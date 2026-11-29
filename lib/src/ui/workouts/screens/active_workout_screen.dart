@@ -101,6 +101,9 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
     required int durationSecs,
     required int rpe,
   }) async {
+    final cubit = context.read<ActiveWorkoutCubit>();
+    if (cubit.state.isLoading) return;
+
     final totalBlocks = activeState.workout?.cardioSets?.length ?? 0;
     final totalExercises = currentCardioSet.exercises?.length ?? 1;
     final isLastExerciseInRound =
@@ -117,7 +120,6 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
       _loggedCardioRpe = rpe;
     });
 
-    final cubit = context.read<ActiveWorkoutCubit>();
     await cubit.logCardioExerciseSet(
       position: cardioExercise.position,
       mode: cardioExercise.mode,
@@ -376,7 +378,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                                 : 'Complete & Next',
                             onComplete:
                                 ({required int elapsedSecs, required int rpe}) {
-                                  _handleCompleteCardioExercise(
+                                  return _handleCompleteCardioExercise(
                                     activeState: activeState,
                                     currentCardioSet: currentCardioSet,
                                     cardioExercise: currentCardioExercise,
@@ -414,7 +416,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                                   required int elapsedSecs,
                                   required int rpe,
                                 }) {
-                                  _handleCompleteCardioExercise(
+                                  return _handleCompleteCardioExercise(
                                     activeState: activeState,
                                     currentCardioSet: currentCardioSet,
                                     cardioExercise: currentCardioExercise,
