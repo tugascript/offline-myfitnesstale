@@ -29,7 +29,8 @@ class ActiveRestTimer extends StatefulWidget {
 
   final int recommendedSecs;
   final int? maxSecs;
-  final void Function(int) onNext;
+  final bool isLoading;
+  final FutureOr<void> Function(int) onNext;
 
   const ActiveRestTimer({
     super.key,
@@ -38,6 +39,7 @@ class ActiveRestTimer extends StatefulWidget {
     required this.theme,
     required this.recommendedSecs,
     this.maxSecs,
+    this.isLoading = false,
     required this.onNext,
   });
 
@@ -51,6 +53,7 @@ const double _kProgressRingBase = 100;
 
 class _ActiveRestTimerState extends State<ActiveRestTimer> {
   int _elapsedSeconds = 0;
+  bool _isSubmitting = false;
   late final Timer? _restTimer;
 
   @override
@@ -69,6 +72,22 @@ class _ActiveRestTimerState extends State<ActiveRestTimer> {
   void dispose() {
     _restTimer?.cancel();
     super.dispose();
+  }
+
+  Future<void> _handleNext() async {
+    if (_isSubmitting || widget.isLoading) return;
+    setState(() {
+      _isSubmitting = true;
+    });
+    try {
+      await widget.onNext(_elapsedSeconds);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
+    }
   }
 
   double get _progress {
@@ -161,7 +180,9 @@ class _ActiveRestTimerState extends State<ActiveRestTimer> {
                         ),
                       ),
                       TextButton(
-                        onPressed: () => widget.onNext(_elapsedSeconds),
+                        onPressed: (_isSubmitting || widget.isLoading)
+                            ? null
+                            : _handleNext,
                         child: Text(
                           'Next',
                           style: TextStyle(
