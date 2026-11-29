@@ -31,6 +31,7 @@ import '../../core/sizes/screen_size.dart';
 import '../../core/utils/converters.dart';
 import '../../core/widgets/layout/app_elevated_button.dart';
 import '../../core/widgets/layout/app_outlined_button.dart';
+import '../../core/widgets/layout/app_text_button.dart';
 import '../../core/widgets/layout/responsive_scaffold.dart';
 import '../../home/view_models/profile_cubit.dart';
 import '../../home/view_models/states/profile_state.dart';
@@ -307,7 +308,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                           setRestSecs: currentCardioSet.restSecs,
                         ),
                         SizedBox(height: sizes.spacing),
-                        if (activeState.isResting)
+                        if (activeState.isResting) ...[
                           ActiveRestTimer(
                             breakPoint: breakpoints,
                             sizes: sizes,
@@ -321,6 +322,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                                 : 1,
                             onNext: (int restTime) async {
                               final cubit = context.read<ActiveWorkoutCubit>();
+                              if (cubit.state.isLoading) return;
                               await cubit.logCardioExerciseSet(
                                 position: currentCardioExercise.position,
                                 mode: currentCardioExercise.mode,
@@ -339,8 +341,23 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                               if (!mounted || cubit.state.error != null) return;
                               cubit.nextExercise();
                             },
-                          )
-                        else if (currentCardioExercise.mode ==
+                          ),
+                          if (activeState.error != null) ...[
+                            SizedBox(height: sizes.inputSpacing),
+                            AppTextButton(
+                              sizes: sizes,
+                              isLoading: activeState.isLoading,
+                              isDense: true,
+                              icon: Icons.skip_next,
+                              label: 'Continue without saving rest',
+                              onPressed: () {
+                                context
+                                    .read<ActiveWorkoutCubit>()
+                                    .nextExercise();
+                              },
+                            ),
+                          ],
+                        ] else if (currentCardioExercise.mode ==
                             CardioBaseMode.time)
                           ActiveCardioTimeExercise(
                             sizes: sizes,
