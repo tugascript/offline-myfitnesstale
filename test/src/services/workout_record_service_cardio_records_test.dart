@@ -21,6 +21,10 @@ import 'package:sqflite/sqflite.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_cardio_set_exercise_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_cardio_set_record_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_record_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_record_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_set_record_model.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_cardio_set_exercise_record_batch_input.dart';
@@ -36,6 +40,8 @@ import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_record_batch_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
+import 'package:myfitnesstale/src/data/services/sqlite/dao.dart';
+import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
@@ -817,6 +823,83 @@ void main() {
       expect(resumedMidRound.state.currentSetNumber, 1);
       expect(resumedMidRound.state.currentExercisePosition, 1);
       expect(resumedMidRound.state.currentSetStartedAt, loggedRound1StartedAt);
+    });
+
+    test('startWorkout emits error instead of resetting cursor when record hydration fails', () async {
+      final db = await testDatabase.db;
+      final workout = await createSampleCardioWorkout(db);
+
+      // Log block 1 so an in-progress record exists with completed rounds
+      final firstSession = ActiveWorkoutCubit(
+        workoutRepository: workoutRepository,
+        workoutRecordRepository: workoutRecordRepository,
+        workoutPlanRecordRepository: workoutPlanRecordRepository,
+      );
+      addTearDown(firstSession.close);
+      await firstSession.startWorkout(workout.id);
+      await firstSession.logCardioExerciseSet(
+        position: 1,
+        mode: CardioBaseMode.time,
+        quantity: 600,
+        durationSecs: 600,
+        roundNumber: 1,
+        rpe: 7,
+        markRoundCompleted: true,
+      );
+
+      // Build a repository whose getOrCreateWorkoutRecord succeeds,
+      // but whose getWorkoutRecord fails while hydrating cardio set records.
+      final helper = DatabaseHelper();
+      final failingHydrationRepo = WorkoutRecordRepository(
+        workoutRecordDao: Dao<WorkoutRecord>(
+          databaseHelper: helper,
+          tableName: WorkoutRecord.table,
+          fromMap: WorkoutRecord.fromMap,
+        ),
+        setRecordDao: Dao<WorkoutSetRecord>(
+          databaseHelper: helper,
+          tableName: WorkoutSetRecord.table,
+          fromMap: WorkoutSetRecord.fromMap,
+        ),
+        setExerciseRecordDao: Dao<WorkoutSetExerciseRecord>(
+          databaseHelper: helper,
+          tableName: WorkoutSetExerciseRecord.table,
+          fromMap: WorkoutSetExerciseRecord.fromMap,
+        ),
+        cardioSetRecordDao: Dao<WorkoutCardioSetRecord>(
+          databaseHelper: helper,
+          tableName: 'missing_cardio_set_records_table',
+          fromMap: WorkoutCardioSetRecord.fromMap,
+        ),
+        cardioSetExerciseRecordDao: Dao<WorkoutCardioSetExerciseRecord>(
+          databaseHelper: helper,
+          tableName: WorkoutCardioSetExerciseRecord.table,
+          fromMap: WorkoutCardioSetExerciseRecord.fromMap,
+        ),
+        workoutDao: Dao<Workout>(
+          databaseHelper: helper,
+          tableName: Workout.table,
+          fromMap: Workout.fromMap,
+        ),
+        exerciseDao: Dao<Exercise>(
+          databaseHelper: helper,
+          tableName: Exercise.table,
+          fromMap: Exercise.fromMap,
+        ),
+      );
+
+      final cubit = ActiveWorkoutCubit(
+        workoutRepository: workoutRepository,
+        workoutRecordRepository: failingHydrationRepo,
+        workoutPlanRecordRepository: workoutPlanRecordRepository,
+      );
+      addTearDown(cubit.close);
+
+      await cubit.startWorkout(workout.id);
+      expect(cubit.state.error, isNotNull);
+      expect(cubit.state.error?.type, SingleErrorTypes.operationFailure.name);
+      expect(cubit.state.workoutRecord, isNull);
+      expect(cubit.state.isLoading, isFalse);
     });
   });
 }
