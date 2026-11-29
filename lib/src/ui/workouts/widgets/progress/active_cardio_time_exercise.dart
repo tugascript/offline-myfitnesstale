@@ -36,7 +36,8 @@ class ActiveCardioTimeExercise extends StatefulWidget {
   final int initialRpe;
   final bool isLoading;
   final String completeLabel;
-  final void Function({required int elapsedSecs, required int rpe}) onComplete;
+  final FutureOr<void> Function({required int elapsedSecs, required int rpe})
+  onComplete;
 
   const ActiveCardioTimeExercise({
     super.key,
@@ -59,6 +60,7 @@ class ActiveCardioTimeExercise extends StatefulWidget {
 class _ActiveCardioTimeExerciseState extends State<ActiveCardioTimeExercise> {
   int _elapsedSeconds = 0;
   bool _isPaused = false;
+  bool _isSubmitting = false;
   late int _rpe;
   Timer? _timer;
 
@@ -108,6 +110,22 @@ class _ActiveCardioTimeExerciseState extends State<ActiveCardioTimeExercise> {
     setState(() {
       _isPaused = !_isPaused;
     });
+  }
+
+  Future<void> _handleComplete() async {
+    if (_isSubmitting || widget.isLoading) return;
+    setState(() {
+      _isSubmitting = true;
+    });
+    try {
+      await widget.onComplete(elapsedSecs: _elapsedSeconds, rpe: _rpe);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
+    }
   }
 
   double get _progress {
@@ -209,7 +227,7 @@ class _ActiveCardioTimeExerciseState extends State<ActiveCardioTimeExercise> {
                 initialRpe: _rpe,
                 theme: widget.theme,
                 sizes: widget.sizes,
-                isLoading: widget.isLoading,
+                isLoading: widget.isLoading || _isSubmitting,
                 onChanged: (value) {
                   _rpe = value;
                 },
@@ -220,7 +238,7 @@ class _ActiveCardioTimeExerciseState extends State<ActiveCardioTimeExercise> {
                 child: AppOutlinedButton(
                   theme: widget.theme,
                   sizes: widget.sizes,
-                  isLoading: widget.isLoading,
+                  isLoading: widget.isLoading || _isSubmitting,
                   isDense: true,
                   color: widget.theme.colorScheme.secondary,
                   icon: _isPaused ? Icons.play_arrow : Icons.pause,
@@ -234,13 +252,11 @@ class _ActiveCardioTimeExerciseState extends State<ActiveCardioTimeExercise> {
                 child: AppOutlinedButton(
                   theme: widget.theme,
                   sizes: widget.sizes,
-                  isLoading: widget.isLoading,
+                  isLoading: widget.isLoading || _isSubmitting,
                   isDense: true,
                   icon: Icons.check,
                   label: widget.completeLabel,
-                  onPressed: () {
-                    widget.onComplete(elapsedSecs: _elapsedSeconds, rpe: _rpe);
-                  },
+                  onPressed: _handleComplete,
                 ),
               ),
             ],

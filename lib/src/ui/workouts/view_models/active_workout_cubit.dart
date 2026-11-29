@@ -551,6 +551,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
     int? roundRestSecs,
     bool markRoundCompleted = false,
   }) async {
+    if (state.isLoading) return;
     final currentCardioSet = state.currentCardioSet;
     final currentCardioExercise = state.currentCardioExercise;
     final workoutRecord = state.workoutRecord;
