@@ -230,6 +230,7 @@ class _FakeActiveWorkoutCubit extends ActiveWorkoutCubit {
   final List<_LoggedCardioCall> loggedCalls = [];
   int completedCount = 0;
   bool failOnRestLog = false;
+  Completer<void>? pendingExerciseLogCompleter;
   Completer<void>? pendingRestLogCompleter;
 
   _FakeActiveWorkoutCubit(this.workout)
@@ -297,6 +298,9 @@ class _FakeActiveWorkoutCubit extends ActiveWorkoutCubit {
       ),
     );
     final isRestFollowUp = roundRestSecs != null || exerciseRestSecs > 0;
+    if (!isRestFollowUp && pendingExerciseLogCompleter != null) {
+      await pendingExerciseLogCompleter!.future;
+    }
     if (isRestFollowUp && pendingRestLogCompleter != null) {
       await pendingRestLogCompleter!.future;
     }
@@ -638,6 +642,84 @@ void main() {
         restCompleter.complete();
         await tester.pumpAndSettle();
         expect(find.byType(ActiveCardioUnitsExercise), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'disables Complete button while cardio exercise upsert is in flight on both time and units modes',
+      (tester) async {
+        final workout = _buildCardioWorkout();
+        final timeCompleter = Completer<void>();
+        final activeCubit = _FakeActiveWorkoutCubit(workout)
+          ..pendingExerciseLogCompleter = timeCompleter;
+        final profileCubit = ProfileCubit(
+          profileRepository: ProfileRepository.create(),
+        );
+        addTearDown(activeCubit.close);
+        addTearDown(profileCubit.close);
+
+        final router = GoRouter(
+          initialLocation: '/workouts/77/active',
+          routes: [
+            GoRoute(
+              path: '/workouts/:id',
+              builder: (_, _) => const Scaffold(body: Text('Workout Detail')),
+            ),
+            GoRoute(
+              path: '/workouts/:id/active',
+              builder: (_, _) => const ActiveWorkoutScreen(workoutId: 77),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<ActiveWorkoutCubit>.value(value: activeCubit),
+              BlocProvider<ProfileCubit>.value(value: profileCubit),
+            ],
+            child: MaterialApp.router(routerConfig: router),
+          ),
+        );
+        await tester.pump();
+
+        // Double-tap Complete on time-based exercise while first upsert is pending
+        await tester.pump(const Duration(seconds: 2));
+        await tester.ensureVisible(find.text('COMPLETE & NEXT'));
+        await tester.tap(find.text('COMPLETE & NEXT'));
+        await tester.pump();
+        await tester.tap(find.text('COMPLETE & NEXT'), warnIfMissed: false);
+        await tester.pump();
+
+        expect(activeCubit.loggedCalls, hasLength(1));
+
+        // Finish time upsert -> transitions to rest timer -> advance to units exercise
+        timeCompleter.complete();
+        await tester.pump();
+        expect(find.byType(ActiveRestTimer), findsOneWidget);
+
+        await tester.ensureVisible(find.text('Next'));
+        await tester.tap(find.text('Next'));
+        await tester.pump();
+        expect(find.byType(ActiveCardioUnitsExercise), findsOneWidget);
+        expect(activeCubit.loggedCalls, hasLength(2));
+
+        // Double-tap Complete on units-based exercise while upsert is pending
+        final unitsCompleter = Completer<void>();
+        activeCubit.pendingExerciseLogCompleter = unitsCompleter;
+
+        await tester.ensureVisible(find.text('FINISH WORKOUT'));
+        await tester.tap(find.text('FINISH WORKOUT'));
+        await tester.pump();
+        await tester.tap(find.text('FINISH WORKOUT'), warnIfMissed: false);
+        await tester.pump();
+
+        expect(activeCubit.loggedCalls, hasLength(3));
+
+        unitsCompleter.complete();
+        await tester.pumpAndSettle();
+        expect(activeCubit.completedCount, 1);
       },
     );
   });

@@ -36,7 +36,7 @@ class ActiveCardioUnitsExercise extends StatefulWidget {
   final int initialRpe;
   final bool isLoading;
   final String completeLabel;
-  final void Function({
+  final FutureOr<void> Function({
     required int quantity,
     required int elapsedSecs,
     required int rpe,
@@ -65,6 +65,7 @@ class ActiveCardioUnitsExercise extends StatefulWidget {
 class _ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise> {
   int _elapsedSeconds = 0;
   bool _isPaused = false;
+  bool _isSubmitting = false;
   late int _rpe;
   late final TextEditingController _quantityController;
   Timer? _timer;
@@ -124,7 +125,8 @@ class _ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise> {
     });
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_isSubmitting || widget.isLoading) return;
     final parsed = int.tryParse(_quantityController.text.trim());
     if (parsed == null || parsed <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -135,11 +137,22 @@ class _ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise> {
       );
       return;
     }
-    widget.onComplete(
-      quantity: parsed,
-      elapsedSecs: _elapsedSeconds,
-      rpe: _rpe,
-    );
+    setState(() {
+      _isSubmitting = true;
+    });
+    try {
+      await widget.onComplete(
+        quantity: parsed,
+        elapsedSecs: _elapsedSeconds,
+        rpe: _rpe,
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
+    }
   }
 
   @override
@@ -200,7 +213,7 @@ class _ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise> {
               hintText: '${widget.initialQuantity}',
               fontSize: widget.sizes.fontSize,
               padding: widget.sizes.padding,
-              isLoading: widget.isLoading,
+              isLoading: widget.isLoading || _isSubmitting,
               filled: true,
               prefixIcon: Icon(
                 Icons.straighten,
@@ -216,7 +229,7 @@ class _ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise> {
               initialRpe: _rpe,
               theme: widget.theme,
               sizes: widget.sizes,
-              isLoading: widget.isLoading,
+              isLoading: widget.isLoading || _isSubmitting,
               onChanged: (value) {
                 _rpe = value;
               },
@@ -227,7 +240,7 @@ class _ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise> {
               child: AppOutlinedButton(
                 theme: widget.theme,
                 sizes: widget.sizes,
-                isLoading: widget.isLoading,
+                isLoading: widget.isLoading || _isSubmitting,
                 isDense: true,
                 color: colors.secondary,
                 icon: _isPaused ? Icons.play_arrow : Icons.pause,
@@ -241,7 +254,7 @@ class _ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise> {
               child: AppOutlinedButton(
                 theme: widget.theme,
                 sizes: widget.sizes,
-                isLoading: widget.isLoading,
+                isLoading: widget.isLoading || _isSubmitting,
                 isDense: true,
                 icon: Icons.check,
                 label: widget.completeLabel,
