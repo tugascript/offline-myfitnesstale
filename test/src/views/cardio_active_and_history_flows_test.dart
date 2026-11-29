@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -228,6 +230,7 @@ class _FakeActiveWorkoutCubit extends ActiveWorkoutCubit {
   final List<_LoggedCardioCall> loggedCalls = [];
   int completedCount = 0;
   bool failOnRestLog = false;
+  Completer<void>? pendingRestLogCompleter;
 
   _FakeActiveWorkoutCubit(this.workout)
     : super(
@@ -293,7 +296,11 @@ class _FakeActiveWorkoutCubit extends ActiveWorkoutCubit {
         markRoundCompleted: markRoundCompleted,
       ),
     );
-    if (failOnRestLog && (roundRestSecs != null || exerciseRestSecs > 0)) {
+    final isRestFollowUp = roundRestSecs != null || exerciseRestSecs > 0;
+    if (isRestFollowUp && pendingRestLogCompleter != null) {
+      await pendingRestLogCompleter!.future;
+    }
+    if (failOnRestLog && isRestFollowUp) {
       emit(
         state.copyWith(
           isLoading: false,
@@ -456,6 +463,7 @@ void main() {
         expect(activeCubit.loggedCalls.first.mode, CardioBaseMode.time);
         expect(activeCubit.loggedCalls.first.durationSecs, 3);
         expect(activeCubit.loggedCalls.first.rpe, 8);
+        expect(activeCubit.loggedCalls.first.markRoundCompleted, isTrue);
         expect(find.byType(ActiveRestTimer), findsOneWidget);
 
         // Advance rest by 2s and tap Next -> persists rest and shows units exercise
@@ -466,6 +474,7 @@ void main() {
 
         expect(activeCubit.loggedCalls, hasLength(2));
         expect(activeCubit.loggedCalls[1].roundRestSecs, 2);
+        expect(activeCubit.loggedCalls[1].markRoundCompleted, isFalse);
 
         // Step 2: Units-based exercise renders live elapsed timer + prefilled units
         expect(find.byType(ActiveCardioUnitsExercise), findsOneWidget);
@@ -565,6 +574,70 @@ void main() {
 
         expect(find.byType(ActiveCardioUnitsExercise), findsOneWidget);
         expect(activeCubit.state.error, isNull);
+      },
+    );
+
+    testWidgets(
+      'disables rest Next button while rest upsert is in flight to prevent duplicate saves',
+      (tester) async {
+        final workout = _buildCardioWorkout();
+        final restCompleter = Completer<void>();
+        final activeCubit = _FakeActiveWorkoutCubit(workout)
+          ..pendingRestLogCompleter = restCompleter;
+        final profileCubit = ProfileCubit(
+          profileRepository: ProfileRepository.create(),
+        );
+        addTearDown(activeCubit.close);
+        addTearDown(profileCubit.close);
+
+        final router = GoRouter(
+          initialLocation: '/workouts/77/active',
+          routes: [
+            GoRoute(
+              path: '/workouts/:id',
+              builder: (_, _) => const Scaffold(body: Text('Workout Detail')),
+            ),
+            GoRoute(
+              path: '/workouts/:id/active',
+              builder: (_, _) => const ActiveWorkoutScreen(workoutId: 77),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<ActiveWorkoutCubit>.value(value: activeCubit),
+              BlocProvider<ProfileCubit>.value(value: profileCubit),
+            ],
+            child: MaterialApp.router(routerConfig: router),
+          ),
+        );
+        await tester.pump();
+
+        await tester.pump(const Duration(seconds: 2));
+        await tester.ensureVisible(find.text('COMPLETE & NEXT'));
+        await tester.tap(find.text('COMPLETE & NEXT'));
+        await tester.pump();
+
+        expect(find.byType(ActiveRestTimer), findsOneWidget);
+        expect(activeCubit.loggedCalls, hasLength(1));
+
+        // Double-tap Next while the first rest upsert is still pending
+        await tester.pump(const Duration(seconds: 2));
+        await tester.ensureVisible(find.text('Next'));
+        await tester.tap(find.text('Next'));
+        await tester.pump();
+        await tester.tap(find.text('Next'), warnIfMissed: false);
+        await tester.pump();
+
+        expect(activeCubit.loggedCalls, hasLength(2));
+
+        // Completing the pending rest upsert advances to the next exercise
+        restCompleter.complete();
+        await tester.pumpAndSettle();
+        expect(find.byType(ActiveCardioUnitsExercise), findsOneWidget);
       },
     );
   });
