@@ -35,6 +35,7 @@ import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
+import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
 import 'package:myfitnesstale/src/ui/workouts/screens/active_workout_screen.dart';
 import 'package:myfitnesstale/src/ui/workouts/screens/create_workout_record_screen.dart';
@@ -226,6 +227,7 @@ class _FakeActiveWorkoutCubit extends ActiveWorkoutCubit {
   final WorkoutDto workout;
   final List<_LoggedCardioCall> loggedCalls = [];
   int completedCount = 0;
+  bool failOnRestLog = false;
 
   _FakeActiveWorkoutCubit(this.workout)
     : super(
@@ -291,6 +293,19 @@ class _FakeActiveWorkoutCubit extends ActiveWorkoutCubit {
         markRoundCompleted: markRoundCompleted,
       ),
     );
+    if (failOnRestLog && (roundRestSecs != null || exerciseRestSecs > 0)) {
+      emit(
+        state.copyWith(
+          isLoading: false,
+          error: const Nullable(
+            ErrorState(
+              type: 'operationFailure',
+              description: 'Failed to save rest',
+            ),
+          ),
+        ),
+      );
+    }
   }
 
   @override
@@ -485,6 +500,71 @@ void main() {
           greaterThanOrEqualTo(4),
         );
         expect(activeCubit.completedCount, 1);
+      },
+    );
+
+    testWidgets(
+      'offers Continue without saving rest escape hatch when cardio rest upsert fails',
+      (tester) async {
+        final workout = _buildCardioWorkout();
+        final activeCubit = _FakeActiveWorkoutCubit(workout)
+          ..failOnRestLog = true;
+        final profileCubit = ProfileCubit(
+          profileRepository: ProfileRepository.create(),
+        );
+        addTearDown(activeCubit.close);
+        addTearDown(profileCubit.close);
+
+        final router = GoRouter(
+          initialLocation: '/workouts/77/active',
+          routes: [
+            GoRoute(
+              path: '/workouts/:id',
+              builder: (_, _) => const Scaffold(body: Text('Workout Detail')),
+            ),
+            GoRoute(
+              path: '/workouts/:id/active',
+              builder: (_, _) => const ActiveWorkoutScreen(workoutId: 77),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<ActiveWorkoutCubit>.value(value: activeCubit),
+              BlocProvider<ProfileCubit>.value(value: profileCubit),
+            ],
+            child: MaterialApp.router(routerConfig: router),
+          ),
+        );
+        await tester.pump();
+
+        await tester.pump(const Duration(seconds: 2));
+        await tester.ensureVisible(find.text('COMPLETE & NEXT'));
+        await tester.tap(find.text('COMPLETE & NEXT'));
+        await tester.pump();
+
+        expect(find.byType(ActiveRestTimer), findsOneWidget);
+        expect(find.text('CONTINUE WITHOUT SAVING REST'), findsNothing);
+
+        // Tap Next -> simulated rest upsert fails -> escape hatch appears
+        await tester.pump(const Duration(seconds: 2));
+        await tester.ensureVisible(find.text('Next'));
+        await tester.tap(find.text('Next'));
+        await tester.pump();
+
+        expect(find.byType(ActiveRestTimer), findsOneWidget);
+        expect(find.text('CONTINUE WITHOUT SAVING REST'), findsOneWidget);
+
+        // Tapping Continue without saving rest advances and clears the error
+        await tester.ensureVisible(find.text('CONTINUE WITHOUT SAVING REST'));
+        await tester.tap(find.text('CONTINUE WITHOUT SAVING REST'));
+        await tester.pump();
+
+        expect(find.byType(ActiveCardioUnitsExercise), findsOneWidget);
+        expect(activeCubit.state.error, isNull);
       },
     );
   });
