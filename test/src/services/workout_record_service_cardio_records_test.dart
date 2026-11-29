@@ -744,5 +744,79 @@ void main() {
       expect(thirdUpsert.value.completedAt, roundCompletedAt);
       expect(thirdUpsert.value.totalRestSecs, 50);
     });
+
+    test('startWorkout resumes an in-progress cardio workout at the next unlogged exercise and preserves mid-round startedAt', () async {
+      final db = await testDatabase.db;
+      final workout = await createSampleCardioWorkout(db);
+
+      final firstSession = ActiveWorkoutCubit(
+        workoutRepository: workoutRepository,
+        workoutRecordRepository: workoutRecordRepository,
+        workoutPlanRecordRepository: workoutPlanRecordRepository,
+      );
+      addTearDown(firstSession.close);
+
+      await firstSession.startWorkout(workout.id);
+      final originalRecordId = firstSession.state.workoutRecord!.id;
+
+      // Complete Block 1 Round 1 Exercise 1
+      await firstSession.logCardioExerciseSet(
+        position: 1,
+        mode: CardioBaseMode.time,
+        quantity: 600,
+        durationSecs: 600,
+        roundNumber: 1,
+        rpe: 7,
+        roundRestSecs: 45,
+        markRoundCompleted: true,
+      );
+
+      // Resume in a fresh cubit -> should land on Block 2, Round 1, Exercise 1
+      final resumedAfterBlock1 = ActiveWorkoutCubit(
+        workoutRepository: workoutRepository,
+        workoutRecordRepository: workoutRecordRepository,
+        workoutPlanRecordRepository: workoutPlanRecordRepository,
+      );
+      addTearDown(resumedAfterBlock1.close);
+
+      await resumedAfterBlock1.startWorkout(workout.id);
+      expect(resumedAfterBlock1.state.workoutRecord?.id, originalRecordId);
+      expect(resumedAfterBlock1.state.currentSetPosition, 1);
+      expect(resumedAfterBlock1.state.currentSetNumber, 1);
+      expect(resumedAfterBlock1.state.currentExercisePosition, 0);
+
+      // Log Block 2 Round 1 Exercise 1 (leaving Exercise 2 unlogged)
+      await resumedAfterBlock1.logCardioExerciseSet(
+        position: 1,
+        mode: CardioBaseMode.time,
+        quantity: 120,
+        durationSecs: 120,
+        roundNumber: 1,
+        rpe: 8,
+        exerciseRestSecs: 30,
+      );
+      final loggedRound1StartedAt = resumedAfterBlock1
+          .state
+          .workoutRecord!
+          .cardioSetRecords!
+          .firstWhere((r) => r.workoutCardioSetId == workout.cardioSets![1].id)
+          .startedAt;
+
+      // Resume mid-round -> should land on Block 2, Round 1, Exercise 2
+      // and preserve the round's original startedAt
+      final resumedMidRound = ActiveWorkoutCubit(
+        workoutRepository: workoutRepository,
+        workoutRecordRepository: workoutRecordRepository,
+        workoutPlanRecordRepository: workoutPlanRecordRepository,
+      );
+      addTearDown(resumedMidRound.close);
+
+      await resumedMidRound.startWorkout(workout.id);
+      expect(resumedMidRound.state.workoutRecord?.id, originalRecordId);
+      expect(resumedMidRound.state.currentSetPosition, 1);
+      expect(resumedMidRound.state.currentSetNumber, 1);
+      expect(resumedMidRound.state.currentExercisePosition, 1);
+      expect(resumedMidRound.state.currentSetStartedAt, loggedRound1StartedAt);
+    });
   });
 }
