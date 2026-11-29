@@ -191,9 +191,23 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
     final hydratedRecordResult = await _workoutRecordService.getWorkoutRecord(
       workoutRecordResult.value.id,
     );
-    final workoutRecord = hydratedRecordResult.isOk()
-        ? hydratedRecordResult.value
-        : workoutRecordResult.value;
+    if (hydratedRecordResult.isErr()) {
+      final error = hydratedRecordResult.error;
+      _logger.warning(
+        'Failed to hydrate workout record ${workoutRecordResult.value.id}',
+      );
+      emit(
+        state.copyWith(
+          error: Nullable(
+            ErrorState(type: error.type.name, description: error.description),
+          ),
+          isLoading: false,
+        ),
+      );
+      return;
+    }
+
+    final workoutRecord = hydratedRecordResult.value;
     final resumeCursor = _resolveResumeCursor(
       workout: workoutResult.value,
       workoutRecord: workoutRecord,
