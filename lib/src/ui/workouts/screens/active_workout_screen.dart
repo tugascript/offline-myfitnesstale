@@ -79,7 +79,6 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
   int _loggedCardioQuantity = 0;
   int _loggedCardioDurationSecs = 0;
   int _loggedCardioRpe = WorkoutSetExerciseDifficultyType.rpe.defaultValue;
-  bool _loggedCardioRoundCompleted = false;
 
   void _leaveActiveWorkout() {
     if (context.canPop()) {
@@ -116,7 +115,6 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
       _loggedCardioQuantity = quantity;
       _loggedCardioDurationSecs = durationSecs;
       _loggedCardioRpe = rpe;
-      _loggedCardioRoundCompleted = isLastExerciseInRound;
     });
 
     final cubit = context.read<ActiveWorkoutCubit>();
@@ -320,6 +318,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                                 ? (activeState.pendingRestSecs ??
                                       currentCardioSet.restSecs)
                                 : 1,
+                            isLoading: activeState.isLoading,
                             onNext: (int restTime) async {
                               final cubit = context.read<ActiveWorkoutCubit>();
                               if (cubit.state.isLoading) return;
@@ -336,7 +335,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                                 roundRestSecs: activeState.isRoundRest
                                     ? restTime
                                     : null,
-                                markRoundCompleted: _loggedCardioRoundCompleted,
+                                markRoundCompleted: false,
                               );
                               if (!mounted || cubit.state.error != null) return;
                               cubit.nextExercise();
@@ -451,8 +450,10 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                             theme: theme,
                             recommendedSecs: currentSet.recommendedRestSecs,
                             maxSecs: currentSet.maxRestSecs,
+                            isLoading: activeState.isLoading,
                             onNext: (int restTime) async {
                               final cubit = context.read<ActiveWorkoutCubit>();
+                              if (cubit.state.isLoading) return;
 
                               await cubit.logExerciseSet(
                                 position: workoutSetExercise.position,
