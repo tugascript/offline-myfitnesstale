@@ -37,6 +37,7 @@ import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
+import 'package:myfitnesstale/src/ui/core/screens/not_found_screen.dart';
 import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
 import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
@@ -50,13 +51,14 @@ import 'package:myfitnesstale/src/ui/workouts/view_models/active_workout_cubit.d
 import 'package:myfitnesstale/src/ui/workouts/view_models/states/active_workout_state.dart';
 import 'package:myfitnesstale/src/ui/workouts/view_models/workout_cubit.dart';
 import 'package:myfitnesstale/src/ui/workouts/view_models/workout_record_cubit.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/details/workout_skeleton_placeholder.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_cardio_exercise_card.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_cardio_time_exercise.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_cardio_units_exercise.dart';
-import 'package:myfitnesstale/src/ui/workouts/widgets/details/workout_skeleton_placeholder.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_pending_completion_card.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_rest_timer.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/cardio_rpe_input.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/progress/create_cardio_workout_record_editor.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/history/detail/workout_cardio_record_sets.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/update_cardio_workout_record_editor.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
@@ -357,11 +359,13 @@ class _FakeActiveWorkoutCubit extends ActiveWorkoutCubit {
 class _FakeWorkoutCubit extends WorkoutCubit {
   final WorkoutDto workout;
   final Completer<void>? loadCompleter;
+  final bool failLoad;
 
   _FakeWorkoutCubit(
     this.workout, {
     WorkoutDto? initialWorkout,
     this.loadCompleter,
+    this.failLoad = false,
   }) : super(workoutRepository: WorkoutRepository.create()) {
     emit(state.copyWith(selectedWorkout: Nullable(initialWorkout ?? workout)));
   }
@@ -371,6 +375,17 @@ class _FakeWorkoutCubit extends WorkoutCubit {
     if (loadCompleter != null) {
       emit(state.copyWith(isLoading: true));
       await loadCompleter!.future;
+    }
+    if (failLoad) {
+      emit(
+        state.copyWith(
+          isLoading: false,
+          error: const Nullable(
+            ErrorState(type: 'notFound', description: 'Workout not found'),
+          ),
+        ),
+      );
+      return;
     }
     emit(state.copyWith(selectedWorkout: Nullable(workout), isLoading: false));
   }
@@ -1783,6 +1798,63 @@ void main() {
         expect(find.byType(DatePickerDialog), findsOneWidget);
         await tester.tap(find.text('Cancel'));
         await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets(
+      'CreateWorkoutRecordScreen renders NotFoundScreen instead of mounting cached workout blocks when requested workout fails to load',
+      (tester) async {
+        final cachedWorkout = _buildCardioWorkout();
+        final loadCompleter = Completer<void>();
+        final workoutCubit = _FakeWorkoutCubit(
+          cachedWorkout,
+          initialWorkout: cachedWorkout,
+          loadCompleter: loadCompleter,
+          failLoad: true,
+        );
+        final recordCubit = _FakeWorkoutRecordCubit(
+          _buildCardioRecord(cachedWorkout),
+        );
+        final profileCubit = ProfileCubit(
+          profileRepository: ProfileRepository.create(),
+        );
+        addTearDown(workoutCubit.close);
+        addTearDown(recordCubit.close);
+        addTearDown(profileCubit.close);
+
+        final router = GoRouter(
+          initialLocation: '/create',
+          routes: [
+            GoRoute(
+              path: '/create',
+              builder: (_, _) =>
+                  const CreateWorkoutRecordScreen(workoutId: 999, version: 2),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<WorkoutCubit>.value(value: workoutCubit),
+              BlocProvider<WorkoutRecordCubit>.value(value: recordCubit),
+              BlocProvider<ProfileCubit>.value(value: profileCubit),
+            ],
+            child: MaterialApp.router(routerConfig: router),
+          ),
+        );
+        await tester.pump();
+
+        // While loading, shows skeleton instead of cached workout #77
+        expect(find.byType(WorkoutSkeletonPlaceholder), findsOneWidget);
+        expect(find.byType(CreateCardioWorkoutRecordEditor), findsNothing);
+
+        // When load fails, shows NotFoundScreen instead of mounting cached workout #77
+        loadCompleter.complete();
+        await tester.pumpAndSettle();
+        expect(find.byType(NotFoundScreen), findsOneWidget);
+        expect(find.byType(CreateCardioWorkoutRecordEditor), findsNothing);
       },
     );
   });

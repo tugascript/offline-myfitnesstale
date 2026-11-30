@@ -20,6 +20,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../data/utils/enums.dart';
+import '../../core/screens/not_found_screen.dart';
 import '../../core/sizes/data_display_sizes.dart';
 import '../../core/sizes/screen_size.dart';
 import '../../core/widgets/layout/responsive_scaffold.dart';
@@ -73,7 +74,7 @@ class _CreateWorkoutRecordScreenState extends State<CreateWorkoutRecordScreen> {
 
     return BlocBuilder<WorkoutCubit, WorkoutState>(
       builder: (context, workoutState) {
-        if (workoutState.isLoading || workoutState.selectedWorkout == null) {
+        if (workoutState.isLoading) {
           return ResponsiveScaffold(
             title: 'Log Past Workout',
             isEntity: false,
@@ -88,7 +89,12 @@ class _CreateWorkoutRecordScreenState extends State<CreateWorkoutRecordScreen> {
           );
         }
 
-        final workout = workoutState.selectedWorkout!;
+        final workout = workoutState.selectedWorkout;
+        if (workout == null ||
+            workout.id != widget.workoutId ||
+            workout.version != widget.version) {
+          return NotFoundScreen();
+        }
         final hasNoSets = workout.isCardio
             ? (workout.cardioSets == null || workout.cardioSets!.isEmpty)
             : (workout.sets == null || workout.sets!.isEmpty);
@@ -128,8 +134,13 @@ class _CreateWorkoutRecordScreenState extends State<CreateWorkoutRecordScreen> {
                 BlocBuilder<ProfileCubit, ProfileState>(
                   builder: (context, profileState) {
                     final units = profileState.system?.units ?? Units.metric;
+                    final editorKey = ValueKey((
+                      widget.workoutId,
+                      widget.version,
+                    ));
                     if (workout.isCardio) {
                       return CreateCardioWorkoutRecordEditor(
+                        key: editorKey,
                         theme: theme,
                         sizes: sizes,
                         units: units,
@@ -139,6 +150,7 @@ class _CreateWorkoutRecordScreenState extends State<CreateWorkoutRecordScreen> {
                       );
                     }
                     return CreateWorkoutRecordEditor(
+                      key: editorKey,
                       theme: theme,
                       sizes: sizes,
                       units: units,
