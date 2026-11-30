@@ -245,35 +245,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
   }) {
     if (workout.isCardio) {
       final cardioSets = workout.cardioSets;
-      final setRecords = workoutRecord.cardioSetRecords;
-      if (cardioSets == null ||
-          cardioSets.isEmpty ||
-          setRecords == null ||
-          setRecords.isEmpty) {
-        return (
-          setPosition: 0,
-          setNumber: 1,
-          exercisePosition: 0,
-          setStartedAt: fallbackStartedAt,
-          isPendingCompletion: false,
-        );
-      }
-
-      final Map<(int, int), WorkoutCardioSetRecordDto> roundRecords = {};
-      final Set<(int, int, int)> loggedExerciseKeys = {};
-      for (final setRecord in setRecords) {
-        roundRecords[(setRecord.workoutCardioSetId, setRecord.roundNumber)] =
-            setRecord;
-        for (final exRecord in setRecord.exerciseRecords ?? const []) {
-          loggedExerciseKeys.add((
-            setRecord.workoutCardioSetId,
-            setRecord.roundNumber,
-            exRecord.workoutCardioSetExerciseId,
-          ));
-        }
-      }
-
-      if (loggedExerciseKeys.isEmpty) {
+      if (cardioSets == null || cardioSets.isEmpty) {
         return (
           setPosition: 0,
           setNumber: 1,
@@ -309,7 +281,22 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
         );
       }
 
+      final Map<(int, int), WorkoutCardioSetRecordDto> roundRecords = {};
+      final Set<(int, int, int)> loggedExerciseKeys = {};
+      for (final setRecord in workoutRecord.cardioSetRecords ?? const []) {
+        roundRecords[(setRecord.workoutCardioSetId, setRecord.roundNumber)] =
+            setRecord;
+        for (final exRecord in setRecord.exerciseRecords ?? const []) {
+          loggedExerciseKeys.add((
+            setRecord.workoutCardioSetId,
+            setRecord.roundNumber,
+            exRecord.workoutCardioSetExerciseId,
+          ));
+        }
+      }
+
       int lastLoggedStepIndex = -1;
+      int checkpointStepIndex = -1;
       for (var i = 0; i < steps.length; i++) {
         final step = steps[i];
         final exercise = cardioSets[step.setPos].exercises![step.exPos];
@@ -320,22 +307,22 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
         ))) {
           lastLoggedStepIndex = i;
         }
+        if (step.setPos == workoutRecord.currentSetPosition &&
+            step.round == workoutRecord.currentSetNumber &&
+            step.exPos == workoutRecord.currentExercisePosition) {
+          checkpointStepIndex = i;
+        }
       }
 
-      if (lastLoggedStepIndex < 0) {
-        return (
-          setPosition: 0,
-          setNumber: 1,
-          exercisePosition: 0,
-          setStartedAt: fallbackStartedAt,
-          isPendingCompletion: false,
-        );
-      }
-
-      final isPendingCompletion = lastLoggedStepIndex >= steps.length - 1;
+      final isPendingCompletion =
+          lastLoggedStepIndex >= steps.length - 1 ||
+          workoutRecord.currentSetPosition >= cardioSets.length;
+      final nextFromLogsIndex = lastLoggedStepIndex + 1;
       final targetIndex = isPendingCompletion
-          ? lastLoggedStepIndex
-          : lastLoggedStepIndex + 1;
+          ? steps.length - 1
+          : (checkpointStepIndex > nextFromLogsIndex
+                ? checkpointStepIndex
+                : nextFromLogsIndex);
       final target = steps[targetIndex];
       final existingRound = roundRecords[(target.blockId, target.round)];
       return (
@@ -348,34 +335,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
     }
 
     final sets = workout.sets;
-    final setRecords = workoutRecord.setRecords;
-    if (sets == null ||
-        sets.isEmpty ||
-        setRecords == null ||
-        setRecords.isEmpty) {
-      return (
-        setPosition: 0,
-        setNumber: 1,
-        exercisePosition: 0,
-        setStartedAt: fallbackStartedAt,
-        isPendingCompletion: false,
-      );
-    }
-
-    final Map<(int, int), WorkoutSetRecordDto> roundRecords = {};
-    final Set<(int, int, int)> loggedExerciseKeys = {};
-    for (final setRecord in setRecords) {
-      roundRecords[(setRecord.workoutSetId, setRecord.setNumber)] = setRecord;
-      for (final exRecord in setRecord.setExerciseRecords ?? const []) {
-        loggedExerciseKeys.add((
-          setRecord.workoutSetId,
-          setRecord.setNumber,
-          exRecord.workoutSetExerciseId,
-        ));
-      }
-    }
-
-    if (loggedExerciseKeys.isEmpty) {
+    if (sets == null || sets.isEmpty) {
       return (
         setPosition: 0,
         setNumber: 1,
@@ -412,29 +372,43 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
       );
     }
 
+    final Map<(int, int), WorkoutSetRecordDto> roundRecords = {};
+    final Set<(int, int, int)> loggedExerciseKeys = {};
+    for (final setRecord in workoutRecord.setRecords ?? const []) {
+      roundRecords[(setRecord.workoutSetId, setRecord.setNumber)] = setRecord;
+      for (final exRecord in setRecord.setExerciseRecords ?? const []) {
+        loggedExerciseKeys.add((
+          setRecord.workoutSetId,
+          setRecord.setNumber,
+          exRecord.workoutSetExerciseId,
+        ));
+      }
+    }
+
     int lastLoggedStepIndex = -1;
+    int checkpointStepIndex = -1;
     for (var i = 0; i < steps.length; i++) {
       final step = steps[i];
       final exercise = sets[step.setPos].exercises![step.exPos];
       if (loggedExerciseKeys.contains((step.setId, step.setNum, exercise.id))) {
         lastLoggedStepIndex = i;
       }
+      if (step.setPos == workoutRecord.currentSetPosition &&
+          step.setNum == workoutRecord.currentSetNumber &&
+          step.exPos == workoutRecord.currentExercisePosition) {
+        checkpointStepIndex = i;
+      }
     }
 
-    if (lastLoggedStepIndex < 0) {
-      return (
-        setPosition: 0,
-        setNumber: 1,
-        exercisePosition: 0,
-        setStartedAt: fallbackStartedAt,
-        isPendingCompletion: false,
-      );
-    }
-
-    final isPendingCompletion = lastLoggedStepIndex >= steps.length - 1;
+    final isPendingCompletion =
+        lastLoggedStepIndex >= steps.length - 1 ||
+        workoutRecord.currentSetPosition >= sets.length;
+    final nextFromLogsIndex = lastLoggedStepIndex + 1;
     final targetIndex = isPendingCompletion
-        ? lastLoggedStepIndex
-        : lastLoggedStepIndex + 1;
+        ? steps.length - 1
+        : (checkpointStepIndex > nextFromLogsIndex
+              ? checkpointStepIndex
+              : nextFromLogsIndex);
     final target = steps[targetIndex];
     final existingSet = roundRecords[(target.setId, target.setNum)];
     return (
@@ -862,13 +836,14 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
     );
   }
 
-  void skipToNextSet() {
+  Future<void> skipToNextSet() async {
     int nextSetIndex = state.currentSetPosition + 1;
     final totalBlocks = state.isCardio
         ? (state.workout?.cardioSets?.length ?? 0)
         : (state.workout?.sets?.length ?? 0);
 
     final isWorkoutCompleted = nextSetIndex >= totalBlocks;
+    final workoutRecord = state.workoutRecord;
 
     if (isWorkoutCompleted) {
       emit(
@@ -880,7 +855,33 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
           error: const Nullable(null),
         ),
       );
-      completeWorkout();
+      if (workoutRecord != null) {
+        final cursorResult = await _workoutRecordService
+            .updateWorkoutRecordCursor(
+              workoutRecord.id,
+              currentSetPosition: totalBlocks,
+              currentSetNumber: 1,
+              currentExercisePosition: 0,
+            );
+        if (!isClosed &&
+            cursorResult.isOk() &&
+            state.workoutRecord?.id == workoutRecord.id) {
+          emit(
+            state.copyWith(
+              workoutRecord: Nullable(
+                state.workoutRecord!.copyWith(
+                  currentSetPosition: totalBlocks,
+                  currentSetNumber: 1,
+                  currentExercisePosition: 0,
+                ),
+              ),
+            ),
+          );
+        }
+      }
+      if (!isClosed) {
+        await completeWorkout();
+      }
       return;
     }
 
@@ -896,6 +897,31 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
         currentSetStartedAt: DateTime.now(),
       ),
     );
+
+    if (workoutRecord != null) {
+      final cursorResult = await _workoutRecordService
+          .updateWorkoutRecordCursor(
+            workoutRecord.id,
+            currentSetPosition: nextSetIndex,
+            currentSetNumber: 1,
+            currentExercisePosition: 0,
+          );
+      if (!isClosed &&
+          cursorResult.isOk() &&
+          state.workoutRecord?.id == workoutRecord.id) {
+        emit(
+          state.copyWith(
+            workoutRecord: Nullable(
+              state.workoutRecord!.copyWith(
+                currentSetPosition: nextSetIndex,
+                currentSetNumber: 1,
+                currentExercisePosition: 0,
+              ),
+            ),
+          ),
+        );
+      }
+    }
   }
 
   Future<void> cancelWorkout() async {
