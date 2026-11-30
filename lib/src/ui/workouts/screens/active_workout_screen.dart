@@ -44,6 +44,7 @@ import '../widgets/progress/active_cardio_time_exercise.dart';
 import '../widgets/progress/active_cardio_units_exercise.dart';
 import '../widgets/progress/active_completed_workout.dart';
 import '../widgets/progress/active_exercise_card.dart';
+import '../widgets/progress/active_pending_completion_card.dart';
 import '../widgets/progress/active_progress_bar.dart';
 import '../widgets/progress/active_rest_timer.dart';
 import '../widgets/progress/active_set_exercise_log.dart';
@@ -279,6 +280,17 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                           breakPoint: breakpoints,
                           sizes: sizes,
                           theme: theme,
+                        )
+                      else if (activeState.isPendingCompletion)
+                        ActivePendingCompletionCard(
+                          sizes: sizes,
+                          theme: theme,
+                          isLoading: activeState.isLoading,
+                          onFinishWorkout: () {
+                            context
+                                .read<ActiveWorkoutCubit>()
+                                .completeWorkout();
+                          },
                         )
                       else if (isMissingStep)
                         NotFoundActiveWorkout(
