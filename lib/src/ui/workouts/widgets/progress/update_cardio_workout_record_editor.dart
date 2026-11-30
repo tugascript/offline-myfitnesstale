@@ -19,6 +19,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../../data/repositories/workouts/dtos/workout_cardio_set_dto.dart';
 import '../../../../data/repositories/workouts/dtos/workout_cardio_set_exercise_dto.dart';
@@ -36,6 +37,7 @@ import '../../../core/widgets/layout/app_outlined_button.dart';
 import '../../../core/widgets/layout/app_text_form_field.dart';
 import '../../view_models/states/workout_record_state.dart';
 import '../../view_models/workout_record_cubit.dart';
+import '../details/workout_skeleton_placeholder.dart';
 import './workout_cardio_set_exercise_record_form.dart';
 
 class UpdateCardioWorkoutRecordEditor extends StatefulWidget {
@@ -248,6 +250,13 @@ class _UpdateCardioWorkoutRecordEditorState
   }
 
   Future<void> _onSave() async {
+    final selectedRecord = context
+        .read<WorkoutRecordCubit>()
+        .state
+        .selectedWorkoutRecord;
+    if (selectedRecord == null || selectedRecord.id != widget.workoutRecordId) {
+      return;
+    }
     if (!_completedAt.isAfter(_startedAt)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('End time must be after start time.')),
@@ -326,12 +335,8 @@ class _UpdateCardioWorkoutRecordEditorState
         if (state.isLoading) {
           return;
         }
-        if (state.error != null) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(state.error!.description)));
-          return;
-        }
-        if (state.selectedWorkoutRecord != null) {
+        if (state.selectedWorkoutRecord != null &&
+            state.selectedWorkoutRecord!.id == widget.workoutRecordId) {
           setState(() {
             _populateInitialData();
             _ensureDefaults();
@@ -349,6 +354,63 @@ class _UpdateCardioWorkoutRecordEditorState
       },
       builder: (context, state) {
         final mutedColor = widget.theme.colorScheme.onSurfaceVariant;
+        final hasMatchingRecord =
+            state.selectedWorkoutRecord?.id == widget.workoutRecordId;
+
+        if (!hasMatchingRecord) {
+          if (state.isLoading) {
+            return Skeletonizer(
+              enabled: true,
+              child: WorkoutSkeletonPlaceholder(
+                theme: widget.theme,
+                sizes: widget.sizes,
+                sectionTitle: 'Update Workout Record',
+              ),
+            );
+          }
+          return Card(
+            margin: EdgeInsets.zero,
+            shape: const BeveledRectangleBorder(),
+            child: Padding(
+              padding: EdgeInsets.all(widget.sizes.padding),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Unable to load workout record',
+                    style: TextStyle(
+                      fontSize: widget.sizes.subtitleFontSize,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  SizedBox(height: widget.sizes.halfSpacing),
+                  Text(
+                    state.error?.description ??
+                        'The requested workout record could not be loaded.',
+                    style: TextStyle(
+                      fontSize: widget.sizes.fontSize,
+                      color: mutedColor,
+                    ),
+                  ),
+                  SizedBox(height: widget.sizes.spacing),
+                  AppOutlinedButton(
+                    theme: widget.theme,
+                    sizes: widget.sizes,
+                    isLoading: state.isLoading,
+                    onPressed: () {
+                      context.read<WorkoutRecordCubit>().getWorkoutRecord(
+                        widget.workoutRecordId,
+                      );
+                    },
+                    label: 'Retry',
+                    icon: Icons.refresh,
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
