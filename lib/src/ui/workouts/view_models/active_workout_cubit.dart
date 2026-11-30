@@ -26,8 +26,7 @@ import '../../../data/repositories/workouts/dtos/workout_cardio_set_record_dto.d
 import '../../../data/repositories/workouts/dtos/workout_dto.dart';
 import '../../../data/repositories/workouts/dtos/workout_record_dto.dart';
 import '../../../data/repositories/workouts/dtos/workout_set_record_dto.dart';
-import '../../../data/repositories/workouts/inputs/workout_cardio_set_exercise_record_input.dart';
-import '../../../data/repositories/workouts/inputs/workout_cardio_set_record_input.dart';
+import '../../../data/repositories/workouts/inputs/workout_cardio_exercise_log_input.dart';
 import '../../../data/repositories/workouts/inputs/workout_record_input.dart';
 import '../../../data/repositories/workouts/inputs/workout_set_exercise_record_input.dart';
 import '../../../data/repositories/workouts/inputs/workout_set_record_input.dart';
@@ -571,54 +570,28 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
     }
 
     emit(state.copyWith(isLoading: true, isCompleted: false));
-    final setRecordResult = await _workoutRecordService
-        .upsertWorkoutCardioSetRecord(
-          WorkoutCardioSetRecordInput(
-            workoutCardioSetId: currentCardioSet.id,
-            workoutRecordId: workoutRecord.id,
-            roundNumber: roundNumber,
-            startedAt: state.currentSetStartedAt,
-            totalRestSecs: Nullable(roundRestSecs),
-            completedAt: markRoundCompleted
-                ? Nullable(DateTime.now())
-                : const Nullable(null),
-          ),
-        );
+    final logResult = await _workoutRecordService.logWorkoutCardioExercise(
+      WorkoutCardioExerciseLogInput(
+        workoutRecordId: workoutRecord.id,
+        workoutCardioSetId: currentCardioSet.id,
+        workoutCardioSetExerciseId: currentCardioExercise.id,
+        exerciseId: currentCardioExercise.exerciseId,
+        roundNumber: roundNumber,
+        position: position,
+        mode: mode,
+        quantity: quantity,
+        durationSecs: durationSecs,
+        rpe: rpe,
+        exerciseRestSecs: exerciseRestSecs,
+        roundRestSecs: roundRestSecs,
+        startedAt: state.currentSetStartedAt,
+        completedAt: markRoundCompleted ? DateTime.now() : null,
+      ),
+    );
 
-    if (setRecordResult.isErr()) {
-      final error = setRecordResult.error;
-      _logger.warning("Failed to upsert cardio set record");
-      emit(
-        state.copyWith(
-          isLoading: false,
-          error: Nullable(
-            ErrorState(type: error.type.name, description: error.description),
-          ),
-        ),
-      );
-      return;
-    }
-
-    final setRecord = setRecordResult.value;
-    final exerciseRecordResult = await _workoutRecordService
-        .upsertWorkoutCardioSetExerciseRecord(
-          WorkoutCardioSetExerciseRecordInput(
-            workoutCardioSetExerciseId: currentCardioExercise.id,
-            workoutRecordId: workoutRecord.id,
-            workoutCardioSetRecordId: setRecord.id,
-            exerciseId: currentCardioExercise.exerciseId,
-            position: position,
-            mode: mode,
-            quantity: quantity,
-            durationSecs: durationSecs,
-            restSecs: exerciseRestSecs,
-            rpe: rpe,
-          ),
-        );
-
-    if (exerciseRecordResult.isErr()) {
-      final error = exerciseRecordResult.error;
-      _logger.warning("Failed to upsert cardio exercise record");
+    if (logResult.isErr()) {
+      final error = logResult.error;
+      _logger.warning("Failed to log cardio exercise");
       emit(
         state.copyWith(
           isLoading: false,
