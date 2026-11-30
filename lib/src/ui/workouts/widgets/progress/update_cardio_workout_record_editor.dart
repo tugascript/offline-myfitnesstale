@@ -87,6 +87,8 @@ class _UpdateCardioWorkoutRecordEditorState
       return;
     }
 
+    _cardioExercises.clear();
+    _roundRestSecs.clear();
     _startedAt = record.startedAt;
     _completedAt =
         record.completedAt ?? _startedAt.add(const Duration(minutes: 30));
@@ -145,6 +147,7 @@ class _UpdateCardioWorkoutRecordEditorState
     super.initState();
     _populateInitialData();
     _ensureDefaults();
+    _cardioSets = _computeBatchSets();
     _startTimeController.text = _formatDateTime(widget.units, _startedAt);
     _endTimeController.text = _formatDateTime(widget.units, _completedAt);
   }
@@ -156,7 +159,7 @@ class _UpdateCardioWorkoutRecordEditorState
     super.dispose();
   }
 
-  void _rebuildBatchSets() {
+  List<WorkoutCardioSetRecordBatchInput> _computeBatchSets() {
     final result = <WorkoutCardioSetRecordBatchInput>[];
     for (final set in widget.cardioSets) {
       final roundsMap = _cardioExercises[set.id] ?? {};
@@ -179,8 +182,56 @@ class _UpdateCardioWorkoutRecordEditorState
         }
       }
     }
+    return result;
+  }
+
+  void _rebuildBatchSets() {
     setState(() {
-      _cardioSets = result;
+      _cardioSets = _computeBatchSets();
+    });
+  }
+
+  void _includeExercise({
+    required WorkoutCardioSetDto set,
+    required int roundNumber,
+    required WorkoutCardioSetExerciseDto exercise,
+    required bool isLastExerciseInRound,
+    required bool isLastRoundInBlock,
+  }) {
+    final showExerciseRest =
+        set.setType == CardioSetType.interval &&
+        (!isLastExerciseInRound ||
+            (!isLastRoundInBlock &&
+                set.restSecs == 0 &&
+                exercise.restSecs > 0));
+    setState(() {
+      _cardioExercises[set.id] ??= {};
+      _cardioExercises[set.id]![roundNumber] ??= {};
+      _cardioExercises[set.id]![roundNumber]![exercise.id] =
+          WorkoutCardioSetExerciseRecordBatchInput(
+            workoutCardioSetExerciseId: exercise.id,
+            exerciseId: exercise.exerciseId,
+            position: exercise.position,
+            mode: exercise.mode,
+            quantity: exercise.quantity,
+            durationSecs: exercise.mode == CardioBaseMode.time
+                ? exercise.quantity
+                : 0,
+            restSecs: showExerciseRest ? exercise.restSecs : 0,
+            rpe: WorkoutSetExerciseDifficultyType.rpe.defaultValue,
+          );
+      _cardioSets = _computeBatchSets();
+    });
+  }
+
+  void _removeExercise({
+    required int setId,
+    required int roundNumber,
+    required int exerciseId,
+  }) {
+    setState(() {
+      _cardioExercises[setId]?[roundNumber]?.remove(exerciseId);
+      _cardioSets = _computeBatchSets();
     });
   }
 
@@ -451,6 +502,11 @@ class _UpdateCardioWorkoutRecordEditorState
                         final roundNumber = roundIdx + 1;
                         final isFinalRoundOfWorkout =
                             isLastBlock && roundNumber == set.rounds;
+                        final roundExercisesMap =
+                            _cardioExercises[set.id]?[roundNumber] ?? const {};
+                        final lastLoggedExIndex = exercises.lastIndexWhere(
+                          (e) => roundExercisesMap.containsKey(e.id),
+                        );
 
                         return Padding(
                           padding: EdgeInsets.all(widget.sizes.padding),
@@ -472,9 +528,7 @@ class _UpdateCardioWorkoutRecordEditorState
                                     exIndex == exercises.length - 1;
                                 final isLastRoundInBlock =
                                     roundNumber == set.rounds;
-                                final loggedEx =
-                                    _cardioExercises[set
-                                        .id]?[roundNumber]?[exercise.id];
+                                final loggedEx = roundExercisesMap[exercise.id];
                                 final showExerciseRest =
                                     (set.setType == CardioSetType.interval &&
                                         (!isLastExerciseInRound ||
@@ -482,6 +536,13 @@ class _UpdateCardioWorkoutRecordEditorState
                                                 set.restSecs == 0 &&
                                                 exercise.restSecs > 0))) ||
                                     (loggedEx?.restSecs ?? 0) > 0;
+                                final showRoundRest =
+                                    loggedEx != null &&
+                                    exIndex == lastLoggedExIndex &&
+                                    (!isFinalRoundOfWorkout ||
+                                        (_roundRestSecs[set.id]?[roundNumber] ??
+                                                0) >
+                                            0);
                                 final unit = exercise.exercise
                                     ?.getDetails<CardioExerciseDetails>()
                                     ?.unit;
@@ -515,81 +576,124 @@ class _UpdateCardioWorkoutRecordEditorState
                                             color: mutedColor,
                                           ),
                                         ),
+                                        if (loggedEx != null)
+                                          TextButton(
+                                            onPressed: state.isLoading
+                                                ? null
+                                                : () => _removeExercise(
+                                                    setId: set.id,
+                                                    roundNumber: roundNumber,
+                                                    exerciseId: exercise.id,
+                                                  ),
+                                            child: Text(
+                                              'Remove',
+                                              style: TextStyle(
+                                                fontSize: widget.sizes.fontSize,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
                                       ],
                                     ),
                                     SizedBox(height: widget.sizes.inputSpacing),
-                                    WorkoutCardioSetExerciseRecordForm(
-                                      key: ValueKey(
-                                        'cardio_update_${set.id}_${roundNumber}_${exercise.id}',
-                                      ),
-                                      theme: widget.theme,
-                                      sizes: widget.sizes,
-                                      isLoading: state.isLoading,
-                                      mode: exercise.mode,
-                                      unit: unit,
-                                      initialQuantity:
-                                          loggedEx?.quantity ??
-                                          exercise.quantity,
-                                      initialDurationSecs:
-                                          loggedEx?.durationSecs ??
-                                          (exercise.mode == CardioBaseMode.time
-                                              ? exercise.quantity
-                                              : 0),
-                                      initialRpe:
-                                          loggedEx?.rpe ??
-                                          WorkoutSetExerciseDifficultyType
-                                              .rpe
-                                              .defaultValue,
-                                      showExerciseRest: showExerciseRest,
-                                      initialExerciseRestSecs:
-                                          loggedEx?.restSecs ??
-                                          exercise.restSecs,
-                                      showRoundRest:
-                                          isLastExerciseInRound &&
-                                          !isFinalRoundOfWorkout,
-                                      initialRoundRestSecs:
-                                          _roundRestSecs[set
-                                              .id]?[roundNumber] ??
-                                          set.restSecs,
-                                      onRoundRestSecsChanged:
-                                          isLastExerciseInRound &&
-                                              !isFinalRoundOfWorkout
-                                          ? (secs) {
+                                    if (loggedEx == null)
+                                      Wrap(
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        spacing: widget.sizes.halfSpacing,
+                                        runSpacing: widget.sizes.quarterSpacing,
+                                        children: [
+                                          Text(
+                                            'Not logged — will not be saved.',
+                                            style: TextStyle(
+                                              fontSize:
+                                                  widget.sizes.fontSize * 0.95,
+                                              color: mutedColor,
+                                            ),
+                                          ),
+                                          TextButton(
+                                            onPressed: state.isLoading
+                                                ? null
+                                                : () => _includeExercise(
+                                                    set: set,
+                                                    roundNumber: roundNumber,
+                                                    exercise: exercise,
+                                                    isLastExerciseInRound:
+                                                        isLastExerciseInRound,
+                                                    isLastRoundInBlock:
+                                                        isLastRoundInBlock,
+                                                  ),
+                                            child: Text(
+                                              'Log exercise',
+                                              style: TextStyle(
+                                                fontSize: widget.sizes.fontSize,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      )
+                                    else
+                                      WorkoutCardioSetExerciseRecordForm(
+                                        key: ValueKey(
+                                          'cardio_update_${set.id}_${roundNumber}_${exercise.id}',
+                                        ),
+                                        theme: widget.theme,
+                                        sizes: widget.sizes,
+                                        isLoading: state.isLoading,
+                                        mode: exercise.mode,
+                                        unit: unit,
+                                        initialQuantity: loggedEx.quantity,
+                                        initialDurationSecs:
+                                            loggedEx.durationSecs,
+                                        initialRpe: loggedEx.rpe,
+                                        showExerciseRest: showExerciseRest,
+                                        initialExerciseRestSecs:
+                                            loggedEx.restSecs,
+                                        showRoundRest: showRoundRest,
+                                        initialRoundRestSecs:
+                                            _roundRestSecs[set
+                                                .id]?[roundNumber] ??
+                                            set.restSecs,
+                                        onRoundRestSecsChanged: showRoundRest
+                                            ? (secs) {
+                                                setState(() {
+                                                  _roundRestSecs[set
+                                                          .id]![roundNumber] =
+                                                      secs;
+                                                });
+                                                _rebuildBatchSets();
+                                              }
+                                            : null,
+                                        onValuesChanged:
+                                            ({
+                                              required int quantity,
+                                              required int durationSecs,
+                                              required int restSecs,
+                                              required int rpe,
+                                            }) {
                                               setState(() {
-                                                _roundRestSecs[set
-                                                        .id]![roundNumber] =
-                                                    secs;
+                                                _cardioExercises[set
+                                                        .id]![roundNumber]![exercise
+                                                        .id] =
+                                                    WorkoutCardioSetExerciseRecordBatchInput(
+                                                      workoutCardioSetExerciseId:
+                                                          exercise.id,
+                                                      exerciseId:
+                                                          exercise.exerciseId,
+                                                      position:
+                                                          exercise.position,
+                                                      mode: exercise.mode,
+                                                      quantity: quantity,
+                                                      durationSecs:
+                                                          durationSecs,
+                                                      restSecs: restSecs,
+                                                      rpe: rpe,
+                                                    );
                                               });
                                               _rebuildBatchSets();
-                                            }
-                                          : null,
-                                      onValuesChanged:
-                                          ({
-                                            required int quantity,
-                                            required int durationSecs,
-                                            required int restSecs,
-                                            required int rpe,
-                                          }) {
-                                            setState(() {
-                                              _cardioExercises[set
-                                                      .id]![roundNumber]![exercise
-                                                      .id] =
-                                                  WorkoutCardioSetExerciseRecordBatchInput(
-                                                    workoutCardioSetExerciseId:
-                                                        exercise.id,
-                                                    exerciseId:
-                                                        exercise.exerciseId,
-                                                    position: exercise.position,
-                                                    mode: exercise.mode,
-                                                    quantity: quantity,
-                                                    durationSecs: durationSecs,
-                                                    restSecs: restSecs,
-                                                    rpe: rpe,
-                                                  );
-                                            });
-                                            _rebuildBatchSets();
-                                          },
-                                    ),
+                                            },
+                                      ),
                                     if (!isLastExerciseInRound)
                                       SizedBox(height: widget.sizes.spacing),
                                   ],
