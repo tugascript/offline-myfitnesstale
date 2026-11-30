@@ -39,6 +39,7 @@ class ActiveWorkoutState extends Equatable {
   final int? pendingRestSecs;
   final bool isRoundRest;
   final bool isLoading;
+  final bool isPendingCompletion;
   final bool isCompleted;
   final ErrorState? error;
   final int? workoutPlanRecordId;
@@ -57,6 +58,7 @@ class ActiveWorkoutState extends Equatable {
     this.isRoundRest = true,
     required this.currentSetStartedAt,
     required this.isLoading,
+    this.isPendingCompletion = false,
     required this.isCompleted,
     this.error,
     this.workoutPlanRecordId,
@@ -244,6 +246,7 @@ class ActiveWorkoutState extends Equatable {
       isResting: false,
       isRoundRest: true,
       isLoading: false,
+      isPendingCompletion: false,
       isCompleted: false,
       currentSetStartedAt: DateTime.now(),
     );
@@ -260,6 +263,7 @@ class ActiveWorkoutState extends Equatable {
     bool? isRoundRest,
     DateTime? currentSetStartedAt,
     bool? isLoading,
+    bool? isPendingCompletion,
     bool? isCompleted,
     Nullable<ErrorState>? error,
     int? workoutPlanRecordId,
@@ -283,6 +287,7 @@ class ActiveWorkoutState extends Equatable {
       isRoundRest: isRoundRest ?? this.isRoundRest,
       currentSetStartedAt: currentSetStartedAt ?? this.currentSetStartedAt,
       isLoading: isLoading ?? this.isLoading,
+      isPendingCompletion: isPendingCompletion ?? this.isPendingCompletion,
       isCompleted: isCompleted ?? this.isCompleted,
       error: error != null ? error.value : this.error,
       workoutPlanRecordId: workoutPlanRecordId ?? this.workoutPlanRecordId,
@@ -304,6 +309,7 @@ class ActiveWorkoutState extends Equatable {
     isRoundRest,
     currentSetStartedAt,
     isLoading,
+    isPendingCompletion,
     error,
     isCompleted,
     workoutPlanRecordId,
