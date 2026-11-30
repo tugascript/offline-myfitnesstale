@@ -47,6 +47,7 @@ import './dtos/workout_record_dto.dart';
 import './dtos/workout_set_exercise_record_dto.dart';
 import './dtos/workout_set_record_dto.dart';
 import './inputs/workout_cardio_set_exercise_record_input.dart';
+import './inputs/workout_cardio_exercise_log_input.dart';
 import './inputs/workout_cardio_set_record_batch_input.dart';
 import './inputs/workout_cardio_set_record_input.dart';
 import './inputs/workout_record_batch_input.dart';
@@ -1232,6 +1233,307 @@ final class WorkoutRecordRepository implements Repository {
         const ServiceError(
           type: OperationErrorTypes.operationFailure,
           description: 'Failed to create workout cardio set exercise record',
+        ),
+      );
+    }
+  }
+
+  Future<
+    Result<WorkoutCardioSetExerciseRecordDto, ServiceError<OperationErrorTypes>>
+  >
+  logWorkoutCardioExercise(WorkoutCardioExerciseLogInput input) async {
+    _logger.info('Atomically logging workout cardio exercise');
+    if (input.roundNumber < 1) {
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.invalidInput,
+          description: 'Round number must be at least 1',
+        ),
+      );
+    }
+    if (input.roundRestSecs != null && input.roundRestSecs! < 0) {
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.invalidInput,
+          description: 'Rest duration cannot be negative',
+        ),
+      );
+    }
+    final validationError = _validateCardioExerciseValues(
+      position: input.position,
+      mode: input.mode,
+      quantity: input.quantity,
+      durationSecs: input.durationSecs,
+      restSecs: input.exerciseRestSecs,
+      rpe: input.rpe,
+    );
+    if (validationError != null) {
+      return err(validationError);
+    }
+
+    final setWhere = WhereBuilder()
+      ..and(
+        WorkoutCardioSetRecordColumns.workoutCardioSetId.equal,
+        input.workoutCardioSetId,
+      )
+      ..and(
+        WorkoutCardioSetRecordColumns.workoutRecordId.equal,
+        input.workoutRecordId,
+      )
+      ..and(WorkoutCardioSetRecordColumns.roundNumber.equal, input.roundNumber);
+
+    try {
+      return await _workoutRecordDao.startTransaction<
+        Result<
+          WorkoutCardioSetExerciseRecordDto,
+          ServiceError<OperationErrorTypes>
+        >
+      >((trx) async {
+        final WorkoutRecord? workoutRecord = await _workoutRecordDao.selectOne(
+          input.workoutRecordId,
+          trx,
+        );
+        if (workoutRecord == null) {
+          return err(
+            ServiceError(
+              type: OperationErrorTypes.invalidInput,
+              description:
+                  'Workout record with id: ${input.workoutRecordId} not found',
+            ),
+          );
+        }
+
+        final Exercise? exercise = await _exerciseDao.selectOne(
+          input.exerciseId,
+          trx,
+        );
+        if (exercise == null) {
+          return err(
+            ServiceError(
+              type: OperationErrorTypes.invalidInput,
+              description: 'Exercise with id: ${input.exerciseId} not found',
+            ),
+          );
+        }
+        if (exercise.type != ExerciseType.cardio) {
+          return err(
+            ServiceError(
+              type: OperationErrorTypes.invalidInput,
+              description:
+                  'Exercise with id: ${input.exerciseId} is not a cardio exercise',
+            ),
+          );
+        }
+
+        final int nowUnix = DateUtilities.getNowUtcUnix();
+        final int incomingStartedAt = DateUtilities.getDateUnix(
+          input.startedAt,
+        );
+        final List<WorkoutCardioSetRecord> existingSetRecords =
+            await _cardioSetRecordDao.selectMany(
+              where: setWhere.where,
+              whereArgs: setWhere.args,
+              limit: 1,
+              trx: trx,
+            );
+
+        late final int setRecordId;
+        late final int setRestDelta;
+        late final bool isNewSetRecord;
+
+        if (existingSetRecords.isNotEmpty) {
+          final WorkoutCardioSetRecord existingSet = existingSetRecords.first;
+          final int oldSetRest = existingSet.totalRestSecs ?? 0;
+          final WorkoutCardioSetRecord updatedSet = existingSet.copyWith(
+            startedAt: incomingStartedAt < existingSet.startedAt
+                ? incomingStartedAt
+                : existingSet.startedAt,
+            totalRestSecs: input.roundRestSecs != null
+                ? Nullable(input.roundRestSecs)
+                : null,
+            completedAt: input.completedAt != null
+                ? Nullable(DateUtilities.getDateUnix(input.completedAt!))
+                : null,
+            updatedAt: nowUnix,
+          );
+          final bool updated = await _cardioSetRecordDao.update(
+            updatedSet,
+            trx,
+          );
+          if (!updated) {
+            return err(
+              const ServiceError(
+                type: OperationErrorTypes.operationFailure,
+                description: 'Failed to update workout cardio set record',
+              ),
+            );
+          }
+          setRecordId = existingSet.id!;
+          setRestDelta = (updatedSet.totalRestSecs ?? 0) - oldSetRest;
+          isNewSetRecord = false;
+        } else {
+          final WorkoutCardioSetRecord newSet = WorkoutCardioSetRecord.create(
+            workoutCardioSetId: input.workoutCardioSetId,
+            workoutRecordId: input.workoutRecordId,
+            roundNumber: input.roundNumber,
+            startedAt: incomingStartedAt,
+            totalRestSecs: input.roundRestSecs,
+            completedAt: input.completedAt != null
+                ? DateUtilities.getDateUnix(input.completedAt!)
+                : null,
+          );
+          final int insertedSetId = await _cardioSetRecordDao.insert(
+            newSet,
+            trx,
+          );
+          if (insertedSetId <= 0) {
+            return err(
+              const ServiceError(
+                type: OperationErrorTypes.operationFailure,
+                description: 'Failed to create workout cardio set record',
+              ),
+            );
+          }
+          setRecordId = insertedSetId;
+          setRestDelta = newSet.totalRestSecs ?? 0;
+          isNewSetRecord = true;
+        }
+
+        final exerciseWhere = WhereBuilder()
+          ..and(
+            WorkoutCardioSetExerciseRecordColumns
+                .workoutCardioSetExerciseId
+                .equal,
+            input.workoutCardioSetExerciseId,
+          )
+          ..and(
+            WorkoutCardioSetExerciseRecordColumns.workoutRecordId.equal,
+            input.workoutRecordId,
+          )
+          ..and(
+            WorkoutCardioSetExerciseRecordColumns
+                .workoutCardioSetRecordId
+                .equal,
+            setRecordId,
+          )
+          ..and(
+            WorkoutCardioSetExerciseRecordColumns.position.equal,
+            input.position,
+          );
+
+        final List<WorkoutCardioSetExerciseRecord> existingExerciseRecords =
+            await _cardioSetExerciseRecordDao.selectMany(
+              where: exerciseWhere.where,
+              whereArgs: exerciseWhere.args,
+              limit: 1,
+              trx: trx,
+            );
+
+        late final WorkoutCardioSetExerciseRecord savedExerciseRecord;
+        late final int exerciseRestDelta;
+        late final bool isNewExerciseRecord;
+
+        if (existingExerciseRecords.isNotEmpty) {
+          final WorkoutCardioSetExerciseRecord existingExercise =
+              existingExerciseRecords.first;
+          final int oldExerciseRest = existingExercise.restSecs;
+          final WorkoutCardioSetExerciseRecord updatedExercise =
+              existingExercise.copyWith(
+                mode: input.mode,
+                quantity: input.quantity,
+                durationSecs: input.durationSecs,
+                restSecs: input.exerciseRestSecs,
+                rpe: input.rpe,
+                exerciseId: input.exerciseId,
+                updatedAt: nowUnix,
+              );
+          final bool updated = await _cardioSetExerciseRecordDao.update(
+            updatedExercise,
+            trx,
+          );
+          if (!updated) {
+            return err(
+              const ServiceError(
+                type: OperationErrorTypes.operationFailure,
+                description:
+                    'Failed to update workout cardio set exercise record',
+              ),
+            );
+          }
+          savedExerciseRecord = updatedExercise;
+          exerciseRestDelta = input.exerciseRestSecs - oldExerciseRest;
+          isNewExerciseRecord = false;
+        } else {
+          final WorkoutCardioSetExerciseRecord newExercise =
+              WorkoutCardioSetExerciseRecord.create(
+                workoutCardioSetExerciseId: input.workoutCardioSetExerciseId,
+                workoutRecordId: input.workoutRecordId,
+                workoutCardioSetRecordId: setRecordId,
+                exerciseId: input.exerciseId,
+                position: input.position,
+                mode: input.mode,
+                quantity: input.quantity,
+                durationSecs: input.durationSecs,
+                restSecs: input.exerciseRestSecs,
+                rpe: input.rpe,
+              );
+          final int insertedExerciseId = await _cardioSetExerciseRecordDao
+              .insert(newExercise, trx);
+          if (insertedExerciseId <= 0) {
+            return err(
+              const ServiceError(
+                type: OperationErrorTypes.operationFailure,
+                description:
+                    'Failed to create workout cardio set exercise record',
+              ),
+            );
+          }
+          savedExerciseRecord = newExercise.copyWith(
+            id: Nullable(insertedExerciseId),
+          );
+          exerciseRestDelta = input.exerciseRestSecs;
+          isNewExerciseRecord = true;
+        }
+
+        final WorkoutRecord updatedWorkoutRecord = workoutRecord.copyWith(
+          totalSets: workoutRecord.totalSets + (isNewSetRecord ? 1 : 0),
+          totalRestSecs:
+              workoutRecord.totalRestSecs + setRestDelta + exerciseRestDelta,
+          currentSetPosition:
+              workoutRecord.currentSetPosition + (isNewSetRecord ? 1 : 0),
+          currentSetNumber:
+              workoutRecord.currentSetNumber + (isNewSetRecord ? 1 : 0),
+          currentExercisePosition:
+              workoutRecord.currentExercisePosition +
+              (isNewExerciseRecord ? 1 : 0),
+          updatedAt: nowUnix,
+        );
+        final bool workoutUpdated = await _workoutRecordDao.update(
+          updatedWorkoutRecord,
+          trx,
+        );
+        if (!workoutUpdated) {
+          return err(
+            const ServiceError(
+              type: OperationErrorTypes.operationFailure,
+              description: 'Failed to update workout record totals',
+            ),
+          );
+        }
+
+        return ok(
+          WorkoutCardioSetExerciseRecordDto.fromModel(
+            savedExerciseRecord,
+            exercise: ExerciseDto.fromModel(exercise),
+          ),
+        );
+      });
+    } catch (e) {
+      _logger.severe('Failed to log workout cardio exercise', e);
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to log workout cardio exercise',
         ),
       );
     }
