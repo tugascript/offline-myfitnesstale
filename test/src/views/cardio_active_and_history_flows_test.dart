@@ -53,9 +53,12 @@ import 'package:myfitnesstale/src/ui/workouts/view_models/workout_record_cubit.d
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_cardio_exercise_card.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_cardio_time_exercise.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_cardio_units_exercise.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/details/workout_skeleton_placeholder.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_pending_completion_card.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_rest_timer.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/progress/cardio_rpe_input.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/history/detail/workout_cardio_record_sets.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/progress/update_cardio_workout_record_editor.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
 
 const _runExercise = ExerciseDto(
@@ -353,14 +356,22 @@ class _FakeActiveWorkoutCubit extends ActiveWorkoutCubit {
 
 class _FakeWorkoutCubit extends WorkoutCubit {
   final WorkoutDto workout;
+  final Completer<void>? loadCompleter;
 
-  _FakeWorkoutCubit(this.workout)
-    : super(workoutRepository: WorkoutRepository.create()) {
-    emit(state.copyWith(selectedWorkout: Nullable(workout)));
+  _FakeWorkoutCubit(
+    this.workout, {
+    WorkoutDto? initialWorkout,
+    this.loadCompleter,
+  }) : super(workoutRepository: WorkoutRepository.create()) {
+    emit(state.copyWith(selectedWorkout: Nullable(initialWorkout ?? workout)));
   }
 
   @override
   Future<void> getWorkout(int id, {int? version, bool refresh = false}) async {
+    if (loadCompleter != null) {
+      emit(state.copyWith(isLoading: true));
+      await loadCompleter!.future;
+    }
     emit(state.copyWith(selectedWorkout: Nullable(workout), isLoading: false));
   }
 }
@@ -1582,6 +1593,196 @@ void main() {
         await tester.tap(find.text('Next'));
         await tester.pump();
         expect(restElapsed, 120);
+      },
+    );
+
+    testWidgets(
+      'UpdateWorkoutRecordScreen waits for requested workout version instead of mounting cardio editor with stale cached template',
+      (tester) async {
+        final requestedWorkout = _buildCardioWorkout();
+        final staleCachedWorkout = requestedWorkout.copyWith(
+          version: 2,
+          name: 'Stale Version 2 Template',
+          cardioSets: const Nullable([
+            WorkoutCardioSetDto(
+              id: 999,
+              position: 1,
+              setType: CardioSetType.constant,
+              restSecs: 0,
+              rounds: 1,
+              exercises: [
+                WorkoutCardioSetExerciseDto(
+                  id: 998,
+                  position: 1,
+                  exerciseId: 201,
+                  restSecs: 0,
+                  mode: CardioBaseMode.time,
+                  quantity: 300,
+                  exercise: _runExercise,
+                ),
+              ],
+            ),
+          ]),
+        );
+        final record = _buildCardioRecord(requestedWorkout);
+        final loadCompleter = Completer<void>();
+        final workoutCubit = _FakeWorkoutCubit(
+          requestedWorkout,
+          initialWorkout: staleCachedWorkout,
+          loadCompleter: loadCompleter,
+        );
+        final recordCubit = _FakeWorkoutRecordCubit(record);
+        final profileCubit = ProfileCubit(
+          profileRepository: ProfileRepository.create(),
+        );
+        addTearDown(workoutCubit.close);
+        addTearDown(recordCubit.close);
+        addTearDown(profileCubit.close);
+
+        final router = GoRouter(
+          initialLocation: '/update',
+          routes: [
+            GoRoute(
+              path: '/update',
+              builder: (_, _) => const UpdateWorkoutRecordScreen(
+                workoutId: 77,
+                workoutRecordId: 901,
+                version: 1,
+              ),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<WorkoutCubit>.value(value: workoutCubit),
+              BlocProvider<WorkoutRecordCubit>.value(value: recordCubit),
+              BlocProvider<ProfileCubit>.value(value: profileCubit),
+            ],
+            child: MaterialApp.router(routerConfig: router),
+          ),
+        );
+        await tester.pump();
+
+        // While version 1 is loading, editor must NOT mount with cached version 2 blocks
+        expect(find.byType(WorkoutSkeletonPlaceholder), findsOneWidget);
+        expect(find.byType(UpdateCardioWorkoutRecordEditor), findsNothing);
+
+        // Once requested version finishes loading, cardio editor mounts with version 1 blocks
+        loadCompleter.complete();
+        await tester.pumpAndSettle();
+        expect(find.byType(UpdateCardioWorkoutRecordEditor), findsOneWidget);
+        expect(find.text('Outdoor Running'), findsOneWidget);
+        expect(find.text('Concept2 Rowing'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'CardioRpeInput bottom sheet opens and confirms without overflow on a 320x480 short portrait screen',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 480);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
+        final theme = ThemeData();
+        int? selectedRpe;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: Scaffold(
+              body: Padding(
+                padding: EdgeInsets.all(sizes.padding),
+                child: CardioRpeInput(
+                  initialRpe: 8,
+                  theme: theme,
+                  sizes: sizes,
+                  onChanged: (value) {
+                    selectedRpe = value;
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        await tester.tap(find.byType(CardioRpeInput));
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('Effort (RPE)'), findsOneWidget);
+        expect(find.text('Confirm'), findsOneWidget);
+
+        await tester.tap(find.text('Confirm'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(selectedRpe, 8);
+      },
+    );
+
+    testWidgets(
+      'UpdateCardioWorkoutRecordEditor opens Start Time and End Time pickers for records older than one year',
+      (tester) async {
+        final workout = _buildCardioWorkout();
+        final oldStart = DateTime(2022, 4, 15, 8, 30);
+        final oldEnd = DateTime(2022, 4, 15, 9, 0);
+        final oldRecord = _buildCardioRecord(workout)
+            .copyWith(startedAt: oldStart, completedAt: Nullable(oldEnd));
+        final workoutCubit = _FakeWorkoutCubit(workout);
+        final recordCubit = _FakeWorkoutRecordCubit(oldRecord);
+        final profileCubit = ProfileCubit(
+          profileRepository: ProfileRepository.create(),
+        );
+        addTearDown(workoutCubit.close);
+        addTearDown(recordCubit.close);
+        addTearDown(profileCubit.close);
+
+        final router = GoRouter(
+          initialLocation: '/update',
+          routes: [
+            GoRoute(
+              path: '/update',
+              builder: (_, _) => const UpdateWorkoutRecordScreen(
+                workoutId: 77,
+                workoutRecordId: 901,
+                version: 1,
+              ),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<WorkoutCubit>.value(value: workoutCubit),
+              BlocProvider<WorkoutRecordCubit>.value(value: recordCubit),
+              BlocProvider<ProfileCubit>.value(value: profileCubit),
+            ],
+            child: MaterialApp.router(routerConfig: router),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Tap Start Time -> date picker opens without assertion error
+        await tester.tap(find.widgetWithText(TextFormField, 'Start Time'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.byType(DatePickerDialog), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+
+        // Tap End Time -> date picker opens without assertion error
+        await tester.tap(find.widgetWithText(TextFormField, 'End Time'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.byType(DatePickerDialog), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
       },
     );
   });

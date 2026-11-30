@@ -383,11 +383,15 @@ class _UpdateCardioWorkoutRecordEditorState
                             isLoading: state.isLoading,
                             onTap: () async {
                               final now = DateTime.now();
+                              final (firstDate, lastDate) = _datePickerBounds(
+                                _startedAt,
+                                now,
+                              );
                               final date = await showDatePicker(
                                 context: context,
                                 initialDate: _startedAt,
-                                firstDate: DateTime(now.year - 1),
-                                lastDate: now,
+                                firstDate: firstDate,
+                                lastDate: lastDate,
                               );
                               if (date != null && context.mounted) {
                                 final time = await showTimePicker(
@@ -431,11 +435,15 @@ class _UpdateCardioWorkoutRecordEditorState
                             isLoading: state.isLoading,
                             onTap: () async {
                               final now = DateTime.now();
+                              final (firstDate, lastDate) = _datePickerBounds(
+                                _completedAt,
+                                now,
+                              );
                               final date = await showDatePicker(
                                 context: context,
                                 initialDate: _completedAt,
-                                firstDate: DateTime(now.year - 1),
-                                lastDate: now,
+                                firstDate: firstDate,
+                                lastDate: lastDate,
                               );
                               if (date != null && context.mounted) {
                                 final time = await showTimePicker(
@@ -743,4 +751,18 @@ String _formatDateTime(Units unit, DateTime dateTime) {
     case Units.imperial:
       return DateFormat("MM/dd/yyyy hh:mm a").format(dateTime);
   }
+}
+
+(DateTime, DateTime) _datePickerBounds(DateTime initialDate, DateTime now) {
+  final defaultFirstDate = DateTime(now.year - 1);
+  final initialDay = DateTime(
+    initialDate.year,
+    initialDate.month,
+    initialDate.day,
+  );
+  final firstDate = initialDay.isBefore(defaultFirstDate)
+      ? initialDay
+      : defaultFirstDate;
+  final lastDate = initialDate.isAfter(now) ? initialDate : now;
+  return (firstDate, lastDate);
 }
