@@ -27,6 +27,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_record
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_record_model.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_cardio_exercise_log_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_cardio_set_exercise_record_batch_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_cardio_set_exercise_record_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_cardio_set_exercise_upsert_input.dart';
@@ -900,6 +901,104 @@ void main() {
       expect(cubit.state.error?.type, SingleErrorTypes.operationFailure.name);
       expect(cubit.state.workoutRecord, isNull);
       expect(cubit.state.isLoading, isFalse);
+    });
+
+    test('logWorkoutCardioExercise rolls back round and aggregate writes atomically when exercise persistence fails', () async {
+      final db = await testDatabase.db;
+      final workout = await createSampleCardioWorkout(db);
+      final intervalBlock = workout.cardioSets![1];
+      final ex1 = intervalBlock.exercises![0];
+      final ex2 = intervalBlock.exercises![1];
+
+      final workoutStartedAt = DateTime(2026, 6, 1, 9, 0);
+      final recordRes = await workoutRecordRepository.getOrCreateWorkoutRecord(
+        WorkoutRecordInput(workoutId: workout.id, startedAt: workoutStartedAt),
+      );
+      expect(recordRes.isOk(), isTrue);
+      final recordId = recordRes.value.id;
+
+      // 1. Failing exercise upsert on a brand-new round (invalid FK id 999999)
+      // must roll back round insertion and workout totals completely.
+      final failedNewRound = await workoutRecordRepository
+          .logWorkoutCardioExercise(
+            WorkoutCardioExerciseLogInput(
+              workoutRecordId: recordId,
+              workoutCardioSetId: intervalBlock.id,
+              workoutCardioSetExerciseId: 999999,
+              exerciseId: ex1.exerciseId,
+              roundNumber: 1,
+              position: 1,
+              mode: CardioBaseMode.time,
+              quantity: 120,
+              durationSecs: 120,
+              rpe: 8,
+              exerciseRestSecs: 30,
+              roundRestSecs: 45,
+              startedAt: workoutStartedAt,
+              completedAt: workoutStartedAt.add(const Duration(minutes: 2)),
+            ),
+          );
+      expect(failedNewRound.isErr(), isTrue);
+
+      final afterNewRoundFail = await workoutRecordRepository.getWorkoutRecord(
+        recordId,
+      );
+      expect(afterNewRoundFail.isOk(), isTrue);
+      expect(afterNewRoundFail.value.cardioSetRecords, isNull);
+      expect(afterNewRoundFail.value.totalSets, 0);
+      expect(afterNewRoundFail.value.totalRestSecs, 0);
+
+      // 2. Log exercise 1 of round 1 successfully (round remains incomplete).
+      final firstLog = await workoutRecordRepository.logWorkoutCardioExercise(
+        WorkoutCardioExerciseLogInput(
+          workoutRecordId: recordId,
+          workoutCardioSetId: intervalBlock.id,
+          workoutCardioSetExerciseId: ex1.id,
+          exerciseId: ex1.exerciseId,
+          roundNumber: 1,
+          position: 1,
+          mode: CardioBaseMode.time,
+          quantity: 120,
+          durationSecs: 120,
+          rpe: 8,
+          exerciseRestSecs: 30,
+          startedAt: workoutStartedAt,
+        ),
+      );
+      expect(firstLog.isOk(), isTrue);
+
+      // 3. Failing final-exercise save with completedAt & roundRestSecs must NOT
+      // leave the existing round marked completed or mutate workout totals.
+      final failedFinalExercise = await workoutRecordRepository
+          .logWorkoutCardioExercise(
+            WorkoutCardioExerciseLogInput(
+              workoutRecordId: recordId,
+              workoutCardioSetId: intervalBlock.id,
+              workoutCardioSetExerciseId: 999999,
+              exerciseId: ex2.exerciseId,
+              roundNumber: 1,
+              position: 2,
+              mode: CardioBaseMode.units,
+              quantity: 500,
+              durationSecs: 110,
+              rpe: 9,
+              roundRestSecs: 90,
+              startedAt: workoutStartedAt.add(const Duration(minutes: 3)),
+              completedAt: workoutStartedAt.add(const Duration(minutes: 5)),
+            ),
+          );
+      expect(failedFinalExercise.isErr(), isTrue);
+
+      final afterExistingRoundFail = await workoutRecordRepository
+          .getWorkoutRecord(recordId);
+      expect(afterExistingRoundFail.isOk(), isTrue);
+      expect(afterExistingRoundFail.value.cardioSetRecords, hasLength(1));
+      final round1 = afterExistingRoundFail.value.cardioSetRecords!.first;
+      expect(round1.completedAt, isNull);
+      expect(round1.totalRestSecs, isNull);
+      expect(round1.exerciseRecords, hasLength(1));
+      expect(afterExistingRoundFail.value.totalSets, 1);
+      expect(afterExistingRoundFail.value.totalRestSecs, 30);
     });
   });
 }
