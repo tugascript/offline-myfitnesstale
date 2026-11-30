@@ -17,6 +17,7 @@
 
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/sizes/data_display_sizes.dart';
@@ -30,6 +31,7 @@ class ActiveRestTimer extends StatefulWidget {
   final int recommendedSecs;
   final int? maxSecs;
   final bool isLoading;
+  final DateTime Function()? now;
   final FutureOr<void> Function(int) onNext;
 
   const ActiveRestTimer({
@@ -40,6 +42,7 @@ class ActiveRestTimer extends StatefulWidget {
     required this.recommendedSecs,
     this.maxSecs,
     this.isLoading = false,
+    this.now,
     required this.onNext,
   });
 
@@ -51,36 +54,53 @@ class ActiveRestTimer extends StatefulWidget {
 /// scale keeps the indicator circular regardless of parent layout quirks.
 const double _kProgressRingBase = 100;
 
-class _ActiveRestTimerState extends State<ActiveRestTimer> {
-  int _elapsedSeconds = 0;
+class _ActiveRestTimerState extends State<ActiveRestTimer>
+    with WidgetsBindingObserver {
+  late final DateTime _startedAt;
   bool _isSubmitting = false;
   late final Timer? _restTimer;
+
+  DateTime _now() => (widget.now ?? clock.now)();
+
+  int get _elapsedSeconds {
+    final delta = _now().difference(_startedAt);
+    return delta.isNegative ? 0 : delta.inSeconds;
+  }
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _startedAt = _now();
     _restTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (mounted) {
-        setState(() {
-          _elapsedSeconds++;
-        });
+        setState(() {});
       }
     });
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _restTimer?.cancel();
     super.dispose();
   }
 
   Future<void> _handleNext() async {
     if (_isSubmitting || widget.isLoading) return;
+    final elapsedSecs = _elapsedSeconds;
     setState(() {
       _isSubmitting = true;
     });
     try {
-      await widget.onNext(_elapsedSeconds);
+      await widget.onNext(elapsedSecs);
     } finally {
       if (mounted) {
         setState(() {
