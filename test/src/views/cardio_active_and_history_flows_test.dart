@@ -395,14 +395,23 @@ class _FakeWorkoutRecordCubit extends WorkoutRecordCubit {
   final WorkoutRecordDto record;
   WorkoutRecordBatchInput? lastCreatedBatch;
   WorkoutRecordBatchInput? lastUpdatedBatch;
+  Completer<void>? loadRecordCompleter;
+  bool failNextGetWorkoutRecord;
 
-  _FakeWorkoutRecordCubit(this.record)
-    : super(workoutRecordRepository: WorkoutRecordRepository.create()) {
+  _FakeWorkoutRecordCubit(
+    this.record, {
+    bool startWithoutSelectedRecord = false,
+    WorkoutRecordDto? initialSelectedRecord,
+    this.loadRecordCompleter,
+    this.failNextGetWorkoutRecord = false,
+  }) : super(workoutRecordRepository: WorkoutRecordRepository.create()) {
     emit(
       state.copyWith(
         latestWorkoutRecord: Nullable(record),
         workoutRecords: [record],
-        selectedWorkoutRecord: Nullable(record),
+        selectedWorkoutRecord: startWithoutSelectedRecord
+            ? const Nullable(null)
+            : Nullable(initialSelectedRecord ?? record),
         isLoadingLatest: false,
         isLoadingRecords: false,
         isLoading: false,
@@ -427,8 +436,31 @@ class _FakeWorkoutRecordCubit extends WorkoutRecordCubit {
 
   @override
   Future<void> getWorkoutRecord(int id) async {
+    emit(state.copyWith(isLoading: true));
+    if (loadRecordCompleter != null && !loadRecordCompleter!.isCompleted) {
+      await loadRecordCompleter!.future;
+    }
+    if (failNextGetWorkoutRecord) {
+      failNextGetWorkoutRecord = false;
+      emit(
+        state.copyWith(
+          isLoading: false,
+          error: const Nullable(
+            ErrorState(
+              type: 'operationFailure',
+              description: 'Failed to get workout record',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
     emit(
-      state.copyWith(selectedWorkoutRecord: Nullable(record), isLoading: false),
+      state.copyWith(
+        selectedWorkoutRecord: Nullable(record),
+        isLoading: false,
+        error: const Nullable(null),
+      ),
     );
   }
 
@@ -1855,6 +1887,76 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(NotFoundScreen), findsOneWidget);
         expect(find.byType(CreateCardioWorkoutRecordEditor), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'UpdateCardioWorkoutRecordEditor blocks editing and saving when requested record fails to load and recovers on retry',
+      (tester) async {
+        final workout = _buildCardioWorkout();
+        final targetRecord = _buildCardioRecord(workout);
+        final loadCompleter = Completer<void>();
+        final workoutCubit = _FakeWorkoutCubit(workout);
+        final recordCubit = _FakeWorkoutRecordCubit(
+          targetRecord,
+          startWithoutSelectedRecord: true,
+          loadRecordCompleter: loadCompleter,
+          failNextGetWorkoutRecord: true,
+        );
+        final profileCubit = ProfileCubit(
+          profileRepository: ProfileRepository.create(),
+        );
+        addTearDown(workoutCubit.close);
+        addTearDown(recordCubit.close);
+        addTearDown(profileCubit.close);
+
+        final router = GoRouter(
+          initialLocation: '/update',
+          routes: [
+            GoRoute(
+              path: '/update',
+              builder: (_, _) => const UpdateWorkoutRecordScreen(
+                workoutId: 77,
+                workoutRecordId: 901,
+                version: 1,
+              ),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<WorkoutCubit>.value(value: workoutCubit),
+              BlocProvider<WorkoutRecordCubit>.value(value: recordCubit),
+              BlocProvider<ProfileCubit>.value(value: profileCubit),
+            ],
+            child: MaterialApp.router(routerConfig: router),
+          ),
+        );
+        await tester.pump();
+
+        // While the record is loading, shows skeleton and does not render editable form or Save button
+        expect(find.byType(WorkoutSkeletonPlaceholder), findsOneWidget);
+        expect(find.text('SAVE WORKOUT RECORD'), findsNothing);
+
+        // When record load fails, surfaces the error and Retry button without exposing Save
+        loadCompleter.complete();
+        await tester.pumpAndSettle();
+        expect(find.text('Unable to load workout record'), findsOneWidget);
+        expect(find.text('Failed to get workout record'), findsOneWidget);
+        expect(find.text('RETRY'), findsOneWidget);
+        expect(find.text('SAVE WORKOUT RECORD'), findsNothing);
+        expect(recordCubit.lastUpdatedBatch, isNull);
+
+        // Tapping Retry loads the matching record and populates the editor
+        await tester.tap(find.text('RETRY'));
+        await tester.pumpAndSettle();
+        expect(find.text('Unable to load workout record'), findsNothing);
+        expect(find.text('Outdoor Running'), findsOneWidget);
+        expect(find.text('Concept2 Rowing'), findsOneWidget);
+        expect(find.text('SAVE WORKOUT RECORD'), findsOneWidget);
       },
     );
   });
