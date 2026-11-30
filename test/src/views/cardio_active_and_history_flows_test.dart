@@ -53,6 +53,7 @@ import 'package:myfitnesstale/src/ui/workouts/view_models/workout_record_cubit.d
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_cardio_exercise_card.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_cardio_time_exercise.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_cardio_units_exercise.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_pending_completion_card.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_rest_timer.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/history/detail/workout_cardio_record_sets.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
@@ -232,6 +233,7 @@ class _FakeActiveWorkoutCubit extends ActiveWorkoutCubit {
   final List<_LoggedCardioCall> loggedCalls = [];
   int completedCount = 0;
   bool failOnRestLog = false;
+  bool startPendingCompletion = false;
   Completer<void>? pendingExerciseLogCompleter;
   Completer<void>? pendingRestLogCompleter;
 
@@ -250,6 +252,12 @@ class _FakeActiveWorkoutCubit extends ActiveWorkoutCubit {
     int? day,
     int? workoutPosition,
   }) async {
+    final lastBlockIndex = (workout.cardioSets?.length ?? 1) - 1;
+    final lastBlock =
+        workout.cardioSets != null && workout.cardioSets!.isNotEmpty
+        ? workout.cardioSets![lastBlockIndex]
+        : null;
+    final lastExerciseIndex = (lastBlock?.exercises?.length ?? 1) - 1;
     emit(
       ActiveWorkoutState.initial().copyWith(
         workout: Nullable(workout),
@@ -258,9 +266,13 @@ class _FakeActiveWorkoutCubit extends ActiveWorkoutCubit {
             id: 500,
             workoutId: workout.id,
             version: workout.version,
-            currentSetPosition: 0,
-            currentSetNumber: 1,
-            currentExercisePosition: 0,
+            currentSetPosition: startPendingCompletion ? lastBlockIndex : 0,
+            currentSetNumber: startPendingCompletion
+                ? (lastBlock?.rounds ?? 1)
+                : 1,
+            currentExercisePosition: startPendingCompletion
+                ? lastExerciseIndex
+                : 0,
             totalSets: 0,
             totalReps: 0,
             totalRestSecs: 0,
@@ -269,6 +281,10 @@ class _FakeActiveWorkoutCubit extends ActiveWorkoutCubit {
             startedAt: DateTime(2026, 6, 10, 9, 0),
           ),
         ),
+        currentSetPosition: startPendingCompletion ? lastBlockIndex : 0,
+        currentSetNumber: startPendingCompletion ? (lastBlock?.rounds ?? 1) : 1,
+        currentExercisePosition: startPendingCompletion ? lastExerciseIndex : 0,
+        isPendingCompletion: startPendingCompletion,
         isLoading: false,
       ),
     );
@@ -324,7 +340,14 @@ class _FakeActiveWorkoutCubit extends ActiveWorkoutCubit {
   @override
   Future<void> completeWorkout() async {
     completedCount++;
-    emit(state.copyWith(isCompleted: true, isLoading: false, isResting: false));
+    emit(
+      state.copyWith(
+        isPendingCompletion: false,
+        isCompleted: true,
+        isLoading: false,
+        isResting: false,
+      ),
+    );
   }
 }
 
@@ -722,6 +745,60 @@ void main() {
         unitsCompleter.complete();
         await tester.pumpAndSettle();
         expect(activeCubit.completedCount, 1);
+      },
+    );
+
+    testWidgets(
+      'shows pending completion card when all exercises are already logged and finishes without re-logging',
+      (tester) async {
+        final workout = _buildCardioWorkout();
+        final activeCubit = _FakeActiveWorkoutCubit(workout)
+          ..startPendingCompletion = true;
+        final profileCubit = ProfileCubit(
+          profileRepository: ProfileRepository.create(),
+        );
+        addTearDown(activeCubit.close);
+        addTearDown(profileCubit.close);
+
+        final router = GoRouter(
+          initialLocation: '/workouts/77/active',
+          routes: [
+            GoRoute(
+              path: '/workouts/:id',
+              builder: (_, _) => const Scaffold(body: Text('Workout Detail')),
+            ),
+            GoRoute(
+              path: '/workouts/:id/active',
+              builder: (_, _) => const ActiveWorkoutScreen(workoutId: 77),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<ActiveWorkoutCubit>.value(value: activeCubit),
+              BlocProvider<ProfileCubit>.value(value: profileCubit),
+            ],
+            child: MaterialApp.router(routerConfig: router),
+          ),
+        );
+        await tester.pump();
+
+        expect(find.byType(ActivePendingCompletionCard), findsOneWidget);
+        expect(find.byType(ActiveCardioExerciseCard), findsNothing);
+        expect(find.byType(ActiveCardioTimeExercise), findsNothing);
+        expect(find.byType(ActiveCardioUnitsExercise), findsNothing);
+        expect(find.text('All exercises completed'), findsOneWidget);
+
+        await tester.ensureVisible(find.text('FINISH WORKOUT'));
+        await tester.tap(find.text('FINISH WORKOUT'));
+        await tester.pumpAndSettle();
+
+        expect(activeCubit.loggedCalls, isEmpty);
+        expect(activeCubit.completedCount, 1);
+        expect(find.text('Workout Detail'), findsOneWidget);
       },
     );
   });
@@ -1191,6 +1268,12 @@ void main() {
         activeCubit.nextExercise();
         await tester.pump();
         expect(tester.takeException(), isNull);
+
+        // Active cardio (pending completion)
+        activeCubit.startPendingCompletion = true;
+        await pumpScaled(const ActiveWorkoutScreen(workoutId: 77));
+        expect(find.byType(ActivePendingCompletionCard), findsOneWidget);
+        activeCubit.startPendingCompletion = false;
 
         // History, Detail, Create Record, Update Record
         await pumpScaled(const WorkoutHistoryScreen(workoutId: 77, version: 1));

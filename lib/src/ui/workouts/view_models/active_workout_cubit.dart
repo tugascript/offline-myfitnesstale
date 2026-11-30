@@ -65,6 +65,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
     emit(
       state.copyWith(
         isLoading: true,
+        isPendingCompletion: false,
         isCompleted: false,
         workoutPlanRecordId: workoutPlanRecordId,
         week: week,
@@ -223,6 +224,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
         pendingRestSecs: const Nullable(null),
         isRoundRest: true,
         currentSetStartedAt: resumeCursor.setStartedAt,
+        isPendingCompletion: resumeCursor.isPendingCompletion,
         isLoading: false,
         error: const Nullable(null),
       ),
@@ -234,6 +236,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
     int setNumber,
     int exercisePosition,
     DateTime setStartedAt,
+    bool isPendingCompletion,
   })
   _resolveResumeCursor({
     required WorkoutDto workout,
@@ -252,6 +255,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
           setNumber: 1,
           exercisePosition: 0,
           setStartedAt: fallbackStartedAt,
+          isPendingCompletion: false,
         );
       }
 
@@ -275,6 +279,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
           setNumber: 1,
           exercisePosition: 0,
           setStartedAt: fallbackStartedAt,
+          isPendingCompletion: false,
         );
       }
 
@@ -300,6 +305,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
           setNumber: 1,
           exercisePosition: 0,
           setStartedAt: fallbackStartedAt,
+          isPendingCompletion: false,
         );
       }
 
@@ -322,12 +328,14 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
           setNumber: 1,
           exercisePosition: 0,
           setStartedAt: fallbackStartedAt,
+          isPendingCompletion: false,
         );
       }
 
-      final targetIndex = lastLoggedStepIndex + 1 < steps.length
-          ? lastLoggedStepIndex + 1
-          : lastLoggedStepIndex;
+      final isPendingCompletion = lastLoggedStepIndex >= steps.length - 1;
+      final targetIndex = isPendingCompletion
+          ? lastLoggedStepIndex
+          : lastLoggedStepIndex + 1;
       final target = steps[targetIndex];
       final existingRound = roundRecords[(target.blockId, target.round)];
       return (
@@ -335,6 +343,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
         setNumber: target.round,
         exercisePosition: target.exPos,
         setStartedAt: existingRound?.startedAt ?? fallbackStartedAt,
+        isPendingCompletion: isPendingCompletion,
       );
     }
 
@@ -349,6 +358,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
         setNumber: 1,
         exercisePosition: 0,
         setStartedAt: fallbackStartedAt,
+        isPendingCompletion: false,
       );
     }
 
@@ -371,6 +381,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
         setNumber: 1,
         exercisePosition: 0,
         setStartedAt: fallbackStartedAt,
+        isPendingCompletion: false,
       );
     }
 
@@ -397,6 +408,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
         setNumber: 1,
         exercisePosition: 0,
         setStartedAt: fallbackStartedAt,
+        isPendingCompletion: false,
       );
     }
 
@@ -415,12 +427,14 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
         setNumber: 1,
         exercisePosition: 0,
         setStartedAt: fallbackStartedAt,
+        isPendingCompletion: false,
       );
     }
 
-    final targetIndex = lastLoggedStepIndex + 1 < steps.length
-        ? lastLoggedStepIndex + 1
-        : lastLoggedStepIndex;
+    final isPendingCompletion = lastLoggedStepIndex >= steps.length - 1;
+    final targetIndex = isPendingCompletion
+        ? lastLoggedStepIndex
+        : lastLoggedStepIndex + 1;
     final target = steps[targetIndex];
     final existingSet = roundRecords[(target.setId, target.setNum)];
     return (
@@ -428,6 +442,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
       setNumber: target.setNum,
       exercisePosition: target.exPos,
       setStartedAt: existingSet?.startedAt ?? fallbackStartedAt,
+      isPendingCompletion: isPendingCompletion,
     );
   }
 
@@ -669,6 +684,15 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
       final isWorkoutCompleted =
           nextSetIndex >= (state.workout?.cardioSets?.length ?? 0);
       if (isWorkoutCompleted) {
+        emit(
+          state.copyWith(
+            isResting: false,
+            pendingRestSecs: const Nullable(null),
+            isRoundRest: true,
+            isPendingCompletion: true,
+            error: const Nullable(null),
+          ),
+        );
         completeWorkout();
         return;
       }
@@ -682,6 +706,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
           isResting: false,
           pendingRestSecs: const Nullable(null),
           isRoundRest: true,
+          isPendingCompletion: false,
           currentSetPosition: nextSetIndex,
           currentExercisePosition: nextExerciseIndex,
           currentSetNumber: nextSetNumber,
@@ -731,6 +756,15 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
     final isWorkoutCompleted =
         nextSetIndex >= (state.workout?.sets?.length ?? 0);
     if (isWorkoutCompleted) {
+      emit(
+        state.copyWith(
+          isResting: false,
+          pendingRestSecs: const Nullable(null),
+          isRoundRest: true,
+          isPendingCompletion: true,
+          error: const Nullable(null),
+        ),
+      );
       completeWorkout();
       return;
     }
@@ -740,6 +774,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
         isResting: false,
         pendingRestSecs: const Nullable(null),
         isRoundRest: true,
+        isPendingCompletion: false,
         currentSetPosition: nextSetIndex,
         currentExercisePosition: nextExerciseIndex,
         currentSetNumber: nextSetNumber,
@@ -784,6 +819,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
           isResting: false,
           pendingRestSecs: const Nullable(null),
           isRoundRest: true,
+          isPendingCompletion: false,
           currentSetPosition: prevSetIndex,
           currentExercisePosition: prevExerciseIndex,
           currentSetNumber: prevSetNumber,
@@ -818,6 +854,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
         isResting: false,
         pendingRestSecs: const Nullable(null),
         isRoundRest: true,
+        isPendingCompletion: false,
         currentSetPosition: prevSetIndex,
         currentExercisePosition: prevExerciseIndex,
         currentSetNumber: prevSetNumber,
@@ -834,6 +871,15 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
     final isWorkoutCompleted = nextSetIndex >= totalBlocks;
 
     if (isWorkoutCompleted) {
+      emit(
+        state.copyWith(
+          isResting: false,
+          pendingRestSecs: const Nullable(null),
+          isRoundRest: true,
+          isPendingCompletion: true,
+          error: const Nullable(null),
+        ),
+      );
       completeWorkout();
       return;
     }
@@ -843,6 +889,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
         isResting: false,
         pendingRestSecs: const Nullable(null),
         isRoundRest: true,
+        isPendingCompletion: false,
         currentSetPosition: nextSetIndex,
         currentExercisePosition: 0,
         currentSetNumber: 1,
@@ -865,7 +912,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
   }
 
   Future<void> completeWorkout() async {
-    if (state.workoutRecord == null) return;
+    if (state.workoutRecord == null || state.isLoading) return;
 
     emit(state.copyWith(isLoading: true, isCompleted: false));
     final result = await _workoutRecordService.updateWorkoutRecord(
@@ -919,6 +966,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
       emit(
         state.copyWith(
           workoutRecord: Nullable(result.value),
+          isPendingCompletion: false,
           isCompleted: true,
           isLoading: false,
           isResting: false,

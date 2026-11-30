@@ -824,6 +824,120 @@ void main() {
       expect(resumedMidRound.state.currentSetNumber, 1);
       expect(resumedMidRound.state.currentExercisePosition, 1);
       expect(resumedMidRound.state.currentSetStartedAt, loggedRound1StartedAt);
+      expect(resumedMidRound.state.isPendingCompletion, isFalse);
+    });
+
+    test('startWorkout resumes a fully logged cardio workout in pending completion without overwriting final exercise', () async {
+      final db = await testDatabase.db;
+      final workout = await createSampleCardioWorkout(db);
+
+      final firstSession = ActiveWorkoutCubit(
+        workoutRepository: workoutRepository,
+        workoutRecordRepository: workoutRecordRepository,
+        workoutPlanRecordRepository: workoutPlanRecordRepository,
+      );
+      addTearDown(firstSession.close);
+
+      await firstSession.startWorkout(workout.id);
+      final originalRecordId = firstSession.state.workoutRecord!.id;
+
+      // Block 1, Round 1, Ex 1
+      await firstSession.logCardioExerciseSet(
+        position: 1,
+        mode: CardioBaseMode.time,
+        quantity: 600,
+        durationSecs: 600,
+        roundNumber: 1,
+        rpe: 7,
+        roundRestSecs: 60,
+        markRoundCompleted: true,
+      );
+      firstSession.nextExercise();
+
+      // Block 2, Round 1, Ex 1
+      await firstSession.logCardioExerciseSet(
+        position: 1,
+        mode: CardioBaseMode.time,
+        quantity: 120,
+        durationSecs: 120,
+        roundNumber: 1,
+        rpe: 8,
+        exerciseRestSecs: 30,
+      );
+      firstSession.nextExercise();
+
+      // Block 2, Round 1, Ex 2
+      await firstSession.logCardioExerciseSet(
+        position: 2,
+        mode: CardioBaseMode.units,
+        quantity: 525,
+        durationSecs: 100,
+        roundNumber: 1,
+        rpe: 9,
+        roundRestSecs: 85,
+        markRoundCompleted: true,
+      );
+      firstSession.nextExercise();
+
+      // Block 2, Round 2, Ex 1
+      await firstSession.logCardioExerciseSet(
+        position: 1,
+        mode: CardioBaseMode.time,
+        quantity: 118,
+        durationSecs: 118,
+        roundNumber: 2,
+        rpe: 9,
+        exerciseRestSecs: 25,
+      );
+      firstSession.nextExercise();
+
+      // Block 2, Round 2, Ex 2 (final exercise logged, simulate crash before completeWorkout)
+      await firstSession.logCardioExerciseSet(
+        position: 2,
+        mode: CardioBaseMode.units,
+        quantity: 540,
+        durationSecs: 105,
+        roundNumber: 2,
+        rpe: 10,
+        markRoundCompleted: true,
+      );
+
+      // Reopen in a fresh cubit -> should enter pending completion instead of repeating final exercise
+      final resumed = ActiveWorkoutCubit(
+        workoutRepository: workoutRepository,
+        workoutRecordRepository: workoutRecordRepository,
+        workoutPlanRecordRepository: workoutPlanRecordRepository,
+      );
+      addTearDown(resumed.close);
+
+      await resumed.startWorkout(workout.id);
+      expect(resumed.state.workoutRecord?.id, originalRecordId);
+      expect(resumed.state.isPendingCompletion, isTrue);
+      expect(resumed.state.isCompleted, isFalse);
+      expect(resumed.state.progress, 1.0);
+
+      // Finishing directly completes the workout while preserving the final exercise values
+      await resumed.completeWorkout();
+      expect(resumed.state.isCompleted, isTrue);
+      expect(resumed.state.isPendingCompletion, isFalse);
+      expect(resumed.state.workoutRecord?.completedAt, isNotNull);
+
+      final hydrated = await workoutRecordRepository.getWorkoutRecord(
+        originalRecordId,
+      );
+      expect(hydrated.isOk(), isTrue);
+      expect(hydrated.value.completedAt, isNotNull);
+      final finalRound = hydrated.value.cardioSetRecords!.firstWhere(
+        (r) =>
+            r.workoutCardioSetId == workout.cardioSets![1].id &&
+            r.roundNumber == 2,
+      );
+      final finalExercise = finalRound.exerciseRecords!.firstWhere(
+        (e) => e.position == 2,
+      );
+      expect(finalExercise.quantity, 540);
+      expect(finalExercise.durationSecs, 105);
+      expect(finalExercise.rpe, 10);
     });
 
     test('startWorkout emits error instead of resetting cursor when record hydration fails', () async {
