@@ -1100,6 +1100,22 @@ void main() {
 
         expect(recordCubit.lastUpdatedBatch, isNotNull);
         expect(recordCubit.lastUpdatedBatch!.cardioSets, hasLength(2));
+        expect(
+          recordCubit.lastUpdatedBatch!.cardioSets[0].startedAt,
+          startedAt,
+        );
+        expect(
+          recordCubit.lastUpdatedBatch!.cardioSets[0].completedAt,
+          startedAt.add(const Duration(minutes: 5)),
+        );
+        expect(
+          recordCubit.lastUpdatedBatch!.cardioSets[1].startedAt,
+          startedAt.add(const Duration(minutes: 6)),
+        );
+        expect(
+          recordCubit.lastUpdatedBatch!.cardioSets[1].completedAt,
+          completedAt,
+        );
         final round1Exercises =
             recordCubit.lastUpdatedBatch!.cardioSets[0].exercises;
         final round2Exercises =
@@ -1199,12 +1215,14 @@ void main() {
     );
 
     testWidgets(
-      'UpdateWorkoutRecordScreen preserves unlogged exercises on partial cardio history unless explicitly logged',
+      'UpdateWorkoutRecordScreen preserves unlogged exercises and round timestamps on partial cardio history unless explicitly logged',
       (tester) async {
         final workout = _buildCardioWorkout();
         final start = DateTime(2026, 6, 10, 9, 0);
+        final round1Start = DateTime(2026, 6, 10, 9, 1);
         final end = DateTime(2026, 6, 10, 9, 10);
-        // Only block 1 (id 701) was performed; block 2 (id 702) was skipped via early Complete.
+        // Only block 1 (id 701) was partially performed (completedAt: null);
+        // block 2 (id 702) was skipped via early Complete.
         final partialRecord = WorkoutRecordDto(
           id: 905,
           workoutId: workout.id,
@@ -1226,8 +1244,8 @@ void main() {
               workoutCardioSetId: 701,
               roundNumber: 1,
               totalRestSecs: 0,
-              startedAt: start,
-              completedAt: end,
+              startedAt: round1Start,
+              completedAt: null,
               exerciseRecords: const [
                 WorkoutCardioSetExerciseRecordDto(
                   id: 815,
@@ -1290,7 +1308,8 @@ void main() {
           await tester.pumpAndSettle();
         }
 
-        // Opening and saving a partial record must NOT fabricate the unlogged block 2
+        // Opening and saving a partial record must NOT fabricate block 2
+        // and must preserve block 1's individual start time and null completedAt.
         await pumpEditor(const ValueKey('partial-cardio-preserve'));
         expect(find.text('Not logged — will not be saved.'), findsOneWidget);
         expect(find.text('Log exercise'), findsOneWidget);
@@ -1305,8 +1324,17 @@ void main() {
           recordCubit.lastUpdatedBatch!.cardioSets.first.workoutCardioSetId,
           701,
         );
+        expect(
+          recordCubit.lastUpdatedBatch!.cardioSets.first.startedAt,
+          round1Start,
+        );
+        expect(
+          recordCubit.lastUpdatedBatch!.cardioSets.first.completedAt,
+          isNull,
+        );
 
-        // Explicitly tapping Log exercise adds block 2 so it can be saved
+        // Explicitly tapping Log exercise adds block 2 with workout-level defaults
+        // while still preserving block 1's original timestamps.
         await pumpEditor(const ValueKey('partial-cardio-add'));
         await tester.ensureVisible(find.text('Log exercise'));
         await tester.tap(find.text('Log exercise'));
@@ -1325,6 +1353,13 @@ void main() {
           ),
           [701, 702],
         );
+        expect(
+          recordCubit.lastUpdatedBatch!.cardioSets[0].startedAt,
+          round1Start,
+        );
+        expect(recordCubit.lastUpdatedBatch!.cardioSets[0].completedAt, isNull);
+        expect(recordCubit.lastUpdatedBatch!.cardioSets[1].startedAt, start);
+        expect(recordCubit.lastUpdatedBatch!.cardioSets[1].completedAt, end);
       },
     );
 
