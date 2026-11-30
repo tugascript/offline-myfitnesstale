@@ -68,6 +68,8 @@ class _UpdateCardioWorkoutRecordEditorState
   final Map<int, Map<int, Map<int, WorkoutCardioSetExerciseRecordBatchInput>>>
   _cardioExercises = {};
   final Map<int, Map<int, int>> _roundRestSecs = {};
+  final Map<int, Map<int, ({DateTime startedAt, DateTime? completedAt})>>
+  _roundTimestamps = {};
 
   final _formKey = GlobalKey<FormState>();
   final _startTimeController = TextEditingController();
@@ -89,6 +91,7 @@ class _UpdateCardioWorkoutRecordEditorState
 
     _cardioExercises.clear();
     _roundRestSecs.clear();
+    _roundTimestamps.clear();
     _startedAt = record.startedAt;
     _completedAt =
         record.completedAt ?? _startedAt.add(const Duration(minutes: 30));
@@ -99,6 +102,12 @@ class _UpdateCardioWorkoutRecordEditorState
 
       _roundRestSecs[setId] ??= {};
       _roundRestSecs[setId]![roundNumber] = setRecord.totalRestSecs ?? 0;
+
+      _roundTimestamps[setId] ??= {};
+      _roundTimestamps[setId]![roundNumber] = (
+        startedAt: setRecord.startedAt,
+        completedAt: setRecord.completedAt,
+      );
 
       final exerciseRecords =
           setRecord.exerciseRecords ?? <WorkoutCardioSetExerciseRecordDto>[];
@@ -169,12 +178,15 @@ class _UpdateCardioWorkoutRecordEditorState
         final exercisesList = exercisesMap.values.toList()
           ..sort((a, b) => a.position.compareTo(b.position));
         if (exercisesList.isNotEmpty) {
+          final existingTimestamps = _roundTimestamps[set.id]?[roundNumber];
           result.add(
             WorkoutCardioSetRecordBatchInput(
               workoutCardioSetId: set.id,
               roundNumber: roundNumber,
-              startedAt: _startedAt,
-              completedAt: _completedAt,
+              startedAt: existingTimestamps?.startedAt ?? _startedAt,
+              completedAt: existingTimestamps != null
+                  ? existingTimestamps.completedAt
+                  : _completedAt,
               totalRestSecs: _roundRestSecs[set.id]?[roundNumber] ?? 0,
               exercises: exercisesList,
             ),
