@@ -175,7 +175,8 @@ class ActiveWorkoutState extends Equatable {
 
       if (setRecord.roundNumber == currentSetNumber) {
         for (final record in exerciseRecords) {
-          if (record.workoutCardioSetExerciseId == cardioExercise.id) {
+          if (record.workoutCardioSetExerciseId == cardioExercise.id &&
+              record.mode == cardioExercise.mode) {
             return record;
           }
         }
@@ -187,7 +188,8 @@ class ActiveWorkoutState extends Equatable {
 
       for (var i = exerciseRecords.length - 1; i >= 0; i--) {
         final record = exerciseRecords[i];
-        if (record.exerciseId == cardioExercise.exerciseId) {
+        if (record.exerciseId == cardioExercise.exerciseId &&
+            record.mode == cardioExercise.mode) {
           latestMatch = record;
           latestRoundNumber = setRecord.roundNumber;
           break;

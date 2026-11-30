@@ -89,55 +89,58 @@ class _CardioRpeInputState extends State<CardioRpeInput> {
     );
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       shape: const BeveledRectangleBorder(),
       builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: EdgeInsets.all(widget.sizes.padding),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  TextButton(
-                    onPressed: () => Navigator.of(sheetContext).pop(),
-                    child: const Text('Cancel'),
-                  ),
-                  Flexible(
-                    child: Text(
-                      'Effort (RPE)',
-                      style: TextStyle(
-                        fontSize: widget.sizes.subtitleFontSize,
-                        fontWeight: FontWeight.w600,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: EdgeInsets.all(widget.sizes.padding),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.of(sheetContext).pop(),
+                      child: const Text('Cancel'),
+                    ),
+                    Flexible(
+                      child: Text(
+                        'Effort (RPE)',
+                        style: TextStyle(
+                          fontSize: widget.sizes.subtitleFontSize,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      final val = _minRpe + controller.selectedItem;
-                      setState(() {
-                        _value = val;
-                        _controller.text = '$val';
-                      });
-                      widget.onChanged(val);
-                      Navigator.of(sheetContext).pop();
-                    },
-                    child: const Text('Confirm'),
-                  ),
-                ],
+                    TextButton(
+                      onPressed: () {
+                        final val = _minRpe + controller.selectedItem;
+                        setState(() {
+                          _value = val;
+                          _controller.text = '$val';
+                        });
+                        widget.onChanged(val);
+                        Navigator.of(sheetContext).pop();
+                      },
+                      child: const Text('Confirm'),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            SizedBox(
-              height: widget.sizes.subtitleFontSize * 3 * 5,
-              child: AppNumberWheel(
-                minValue: _minRpe,
-                maxValue: _maxRpe,
-                scrollController: controller,
-                itemExtent: widget.sizes.subtitleFontSize * 3,
-                fontSize: widget.sizes.subtitleFontSize,
+              SizedBox(
+                height: widget.sizes.subtitleFontSize * 3 * 5,
+                child: AppNumberWheel(
+                  minValue: _minRpe,
+                  maxValue: _maxRpe,
+                  scrollController: controller,
+                  itemExtent: widget.sizes.subtitleFontSize * 3,
+                  fontSize: widget.sizes.subtitleFontSize,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     ).then((_) => controller.dispose());
