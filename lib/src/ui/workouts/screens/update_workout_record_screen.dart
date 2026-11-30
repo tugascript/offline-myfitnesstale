@@ -74,7 +74,7 @@ class _UpdateWorkoutRecordScreenState extends State<UpdateWorkoutRecordScreen> {
 
     return BlocBuilder<WorkoutCubit, WorkoutState>(
       builder: (context, workoutState) {
-        if (workoutState.isLoading && workoutState.selectedWorkout == null) {
+        if (workoutState.isLoading) {
           return ResponsiveScaffold(
             title: 'Update Workout Record',
             isEntity: false,
@@ -89,11 +89,12 @@ class _UpdateWorkoutRecordScreenState extends State<UpdateWorkoutRecordScreen> {
           );
         }
 
-        if (workoutState.selectedWorkout == null) {
+        final workout = workoutState.selectedWorkout;
+        if (workout == null ||
+            workout.id != widget.workoutId ||
+            workout.version != widget.version) {
           return NotFoundScreen();
         }
-
-        final workout = workoutState.selectedWorkout!;
         final hasNoSets = workout.isCardio
             ? (workout.cardioSets == null || workout.cardioSets!.isEmpty)
             : (workout.sets == null || workout.sets!.isEmpty);
@@ -133,8 +134,14 @@ class _UpdateWorkoutRecordScreenState extends State<UpdateWorkoutRecordScreen> {
                 BlocBuilder<ProfileCubit, ProfileState>(
                   builder: (context, profileState) {
                     final units = profileState.system?.units ?? Units.metric;
+                    final editorKey = ValueKey((
+                      widget.workoutId,
+                      widget.version,
+                      widget.workoutRecordId,
+                    ));
                     if (workout.isCardio) {
                       return UpdateCardioWorkoutRecordEditor(
+                        key: editorKey,
                         theme: theme,
                         sizes: sizes,
                         units: units,
@@ -145,6 +152,7 @@ class _UpdateWorkoutRecordScreenState extends State<UpdateWorkoutRecordScreen> {
                       );
                     }
                     return UpdateWorkoutRecordEditor(
+                      key: editorKey,
                       theme: theme,
                       sizes: sizes,
                       units: units,

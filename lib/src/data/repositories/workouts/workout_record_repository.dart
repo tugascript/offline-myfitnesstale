@@ -678,6 +678,58 @@ final class WorkoutRecordRepository implements Repository {
     }
   }
 
+  Future<Result<WorkoutRecordDto, ServiceError<SingleErrorTypes>>>
+  updateWorkoutRecordCursor(
+    int id, {
+    required int currentSetPosition,
+    required int currentSetNumber,
+    required int currentExercisePosition,
+  }) async {
+    if (currentSetPosition < 0 ||
+        currentSetNumber < 1 ||
+        currentExercisePosition < 0) {
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.invalidInput,
+          description: 'Workout record cursor values are out of range',
+        ),
+      );
+    }
+
+    _logger.info(
+      'Updating workout record $id cursor to '
+      '($currentSetPosition, $currentSetNumber, $currentExercisePosition)',
+    );
+    try {
+      final WorkoutRecord? record = await _workoutRecordDao.selectOne(id);
+      if (record == null) {
+        return err(
+          ServiceError(
+            type: SingleErrorTypes.notFound,
+            description: 'Workout record with id: $id not found',
+          ),
+        );
+      }
+
+      final WorkoutRecord updatedRecord = record.copyWith(
+        currentSetPosition: currentSetPosition,
+        currentSetNumber: currentSetNumber,
+        currentExercisePosition: currentExercisePosition,
+        updatedAt: DateUtilities.getNowUtcUnix(),
+      );
+      await _workoutRecordDao.update(updatedRecord);
+      return ok(WorkoutRecordDto.fromModel(updatedRecord));
+    } catch (e) {
+      _logger.severe('Failed to update workout record cursor for id $id', e);
+      return err(
+        ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to update workout record cursor: $e',
+        ),
+      );
+    }
+  }
+
   Future<Result<void, ServiceError<SingleErrorTypes>>> deleteWorkoutRecord(
     int id,
   ) async {
@@ -785,8 +837,6 @@ final class WorkoutRecordRepository implements Repository {
           totalSets: workoutRecord.totalSets + 1,
           totalRestSecs:
               workoutRecord.totalRestSecs + (record.totalRestSecs ?? 0),
-          currentSetPosition: workoutRecord.currentSetPosition + 1,
-          currentSetNumber: workoutRecord.currentSetNumber + 1,
           updatedAt: DateUtilities.getNowUtcUnix(),
         );
         await _workoutRecordDao.update(updatedWorkoutRecord, trx);
@@ -923,7 +973,6 @@ final class WorkoutRecordRepository implements Repository {
           muscles: strengthDetails != null
               ? workoutRecord.muscles.addOther(strengthDetails.muscles)
               : workoutRecord.muscles,
-          currentExercisePosition: workoutRecord.currentExercisePosition + 1,
           updatedAt: DateUtilities.getNowUtcUnix(),
         );
         await _workoutRecordDao.update(updatedWorkoutRecord, trx);
@@ -1050,8 +1099,6 @@ final class WorkoutRecordRepository implements Repository {
           totalSets: workoutRecord.totalSets + 1,
           totalRestSecs:
               workoutRecord.totalRestSecs + (record.totalRestSecs ?? 0),
-          currentSetPosition: workoutRecord.currentSetPosition + 1,
-          currentSetNumber: workoutRecord.currentSetNumber + 1,
           updatedAt: DateUtilities.getNowUtcUnix(),
         );
         await _workoutRecordDao.update(updatedWorkoutRecord, trx);
@@ -1213,7 +1260,6 @@ final class WorkoutRecordRepository implements Repository {
         final int id = await _cardioSetExerciseRecordDao.insert(record, trx);
         final updatedWorkoutRecord = workoutRecord.copyWith(
           totalRestSecs: workoutRecord.totalRestSecs + input.restSecs,
-          currentExercisePosition: workoutRecord.currentExercisePosition + 1,
           updatedAt: DateUtilities.getNowUtcUnix(),
         );
         await _workoutRecordDao.update(updatedWorkoutRecord, trx);
@@ -1431,7 +1477,6 @@ final class WorkoutRecordRepository implements Repository {
 
         late final WorkoutCardioSetExerciseRecord savedExerciseRecord;
         late final int exerciseRestDelta;
-        late final bool isNewExerciseRecord;
 
         if (existingExerciseRecords.isNotEmpty) {
           final WorkoutCardioSetExerciseRecord existingExercise =
@@ -1462,7 +1507,6 @@ final class WorkoutRecordRepository implements Repository {
           }
           savedExerciseRecord = updatedExercise;
           exerciseRestDelta = input.exerciseRestSecs - oldExerciseRest;
-          isNewExerciseRecord = false;
         } else {
           final WorkoutCardioSetExerciseRecord newExercise =
               WorkoutCardioSetExerciseRecord.create(
@@ -1492,20 +1536,12 @@ final class WorkoutRecordRepository implements Repository {
             id: Nullable(insertedExerciseId),
           );
           exerciseRestDelta = input.exerciseRestSecs;
-          isNewExerciseRecord = true;
         }
 
         final WorkoutRecord updatedWorkoutRecord = workoutRecord.copyWith(
           totalSets: workoutRecord.totalSets + (isNewSetRecord ? 1 : 0),
           totalRestSecs:
               workoutRecord.totalRestSecs + setRestDelta + exerciseRestDelta,
-          currentSetPosition:
-              workoutRecord.currentSetPosition + (isNewSetRecord ? 1 : 0),
-          currentSetNumber:
-              workoutRecord.currentSetNumber + (isNewSetRecord ? 1 : 0),
-          currentExercisePosition:
-              workoutRecord.currentExercisePosition +
-              (isNewExerciseRecord ? 1 : 0),
           updatedAt: nowUnix,
         );
         final bool workoutUpdated = await _workoutRecordDao.update(
