@@ -37,6 +37,8 @@ import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
+import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
+import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
 import 'package:myfitnesstale/src/ui/workouts/screens/active_workout_screen.dart';
@@ -1193,6 +1195,275 @@ void main() {
             version: 1,
           ),
         );
+      },
+    );
+
+    testWidgets(
+      'UpdateWorkoutRecordScreen preserves unlogged exercises on partial cardio history unless explicitly logged',
+      (tester) async {
+        final workout = _buildCardioWorkout();
+        final start = DateTime(2026, 6, 10, 9, 0);
+        final end = DateTime(2026, 6, 10, 9, 10);
+        // Only block 1 (id 701) was performed; block 2 (id 702) was skipped via early Complete.
+        final partialRecord = WorkoutRecordDto(
+          id: 905,
+          workoutId: workout.id,
+          version: workout.version,
+          currentSetPosition: 0,
+          currentSetNumber: 1,
+          currentExercisePosition: 0,
+          totalSets: 1,
+          totalReps: 0,
+          totalRestSecs: 0,
+          totalVolume: 0,
+          muscles: const TargetMuscles(primary: {}, secondary: {}),
+          startedAt: start,
+          completedAt: end,
+          workout: workout,
+          cardioSetRecords: [
+            WorkoutCardioSetRecordDto(
+              id: 805,
+              workoutCardioSetId: 701,
+              roundNumber: 1,
+              totalRestSecs: 0,
+              startedAt: start,
+              completedAt: end,
+              exerciseRecords: const [
+                WorkoutCardioSetExerciseRecordDto(
+                  id: 815,
+                  workoutCardioSetExerciseId: 711,
+                  exerciseId: 201,
+                  position: 1,
+                  mode: CardioBaseMode.time,
+                  quantity: 120,
+                  durationSecs: 120,
+                  restSecs: 0,
+                  rpe: 7,
+                  exercise: _runExercise,
+                ),
+              ],
+            ),
+          ],
+        );
+
+        final workoutCubit = _FakeWorkoutCubit(workout);
+        final recordCubit = _FakeWorkoutRecordCubit(partialRecord);
+        final profileCubit = ProfileCubit(
+          profileRepository: ProfileRepository.create(),
+        );
+        addTearDown(workoutCubit.close);
+        addTearDown(recordCubit.close);
+        addTearDown(profileCubit.close);
+
+        Future<void> pumpEditor(Key key) async {
+          final router = GoRouter(
+            initialLocation: '/back/update',
+            routes: [
+              GoRoute(
+                path: '/back',
+                builder: (_, _) => const Scaffold(body: Text('Back')),
+                routes: [
+                  GoRoute(
+                    path: 'update',
+                    builder: (_, _) => const UpdateWorkoutRecordScreen(
+                      workoutId: 77,
+                      workoutRecordId: 905,
+                      version: 1,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          );
+          addTearDown(router.dispose);
+
+          await tester.pumpWidget(
+            MultiBlocProvider(
+              providers: [
+                BlocProvider<WorkoutCubit>.value(value: workoutCubit),
+                BlocProvider<WorkoutRecordCubit>.value(value: recordCubit),
+                BlocProvider<ProfileCubit>.value(value: profileCubit),
+              ],
+              child: MaterialApp.router(key: key, routerConfig: router),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        // Opening and saving a partial record must NOT fabricate the unlogged block 2
+        await pumpEditor(const ValueKey('partial-cardio-preserve'));
+        expect(find.text('Not logged — will not be saved.'), findsOneWidget);
+        expect(find.text('Log exercise'), findsOneWidget);
+
+        await tester.ensureVisible(find.text('SAVE WORKOUT RECORD'));
+        await tester.tap(find.text('SAVE WORKOUT RECORD'));
+        await tester.pumpAndSettle();
+
+        expect(recordCubit.lastUpdatedBatch, isNotNull);
+        expect(recordCubit.lastUpdatedBatch!.cardioSets, hasLength(1));
+        expect(
+          recordCubit.lastUpdatedBatch!.cardioSets.first.workoutCardioSetId,
+          701,
+        );
+
+        // Explicitly tapping Log exercise adds block 2 so it can be saved
+        await pumpEditor(const ValueKey('partial-cardio-add'));
+        await tester.ensureVisible(find.text('Log exercise'));
+        await tester.tap(find.text('Log exercise'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Not logged — will not be saved.'), findsNothing);
+
+        await tester.ensureVisible(find.text('SAVE WORKOUT RECORD'));
+        await tester.tap(find.text('SAVE WORKOUT RECORD'));
+        await tester.pumpAndSettle();
+
+        expect(recordCubit.lastUpdatedBatch!.cardioSets, hasLength(2));
+        expect(
+          recordCubit.lastUpdatedBatch!.cardioSets.map(
+            (s) => s.workoutCardioSetId,
+          ),
+          [701, 702],
+        );
+      },
+    );
+
+    testWidgets(
+      'cardio time, units, and rest timers preserve elapsed time across app suspension and account for pauses',
+      (tester) async {
+        final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
+        final theme = ThemeData.light();
+        var currentTime = DateTime(2026, 6, 10, 9, 0, 0);
+
+        // 1. ActiveCardioTimeExercise
+        int? timeElapsed;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: ActiveCardioTimeExercise(
+                  sizes: sizes,
+                  theme: theme,
+                  workoutCardioSetExerciseId: 711,
+                  roundNumber: 1,
+                  targetSecs: 600,
+                  isLoading: false,
+                  now: () => currentTime,
+                  onComplete: ({required int elapsedSecs, required int rpe}) {
+                    timeElapsed = elapsedSecs;
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // Simulate 5 minutes suspended with zero timer callbacks
+        currentTime = currentTime.add(const Duration(minutes: 5));
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pump();
+        expect(find.text('05:00'), findsOneWidget);
+
+        // Pause for 3 minutes -> display remains 05:00
+        await tester.ensureVisible(find.text('PAUSE'));
+        await tester.tap(find.text('PAUSE'));
+        await tester.pump();
+        currentTime = currentTime.add(const Duration(minutes: 3));
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pump();
+        expect(find.text('05:00'), findsOneWidget);
+
+        // Resume and suspend another 2 minutes -> total active = 7 minutes (420s)
+        await tester.ensureVisible(find.text('RESUME'));
+        await tester.tap(find.text('RESUME'));
+        await tester.pump();
+        currentTime = currentTime.add(const Duration(minutes: 2));
+        await tester.ensureVisible(find.text('COMPLETE & NEXT'));
+        await tester.tap(find.text('COMPLETE & NEXT'));
+        await tester.pump();
+        expect(timeElapsed, 420);
+
+        // 2. ActiveCardioUnitsExercise
+        int? unitsElapsed;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: ActiveCardioUnitsExercise(
+                  sizes: sizes,
+                  theme: theme,
+                  workoutCardioSetExerciseId: 712,
+                  roundNumber: 1,
+                  initialQuantity: 500,
+                  unit: 'm',
+                  isLoading: false,
+                  now: () => currentTime,
+                  onComplete:
+                      ({
+                        required int quantity,
+                        required int elapsedSecs,
+                        required int rpe,
+                      }) {
+                        unitsElapsed = elapsedSecs;
+                      },
+                ),
+              ),
+            ),
+          ),
+        );
+
+        currentTime = currentTime.add(const Duration(minutes: 4));
+        await tester.ensureVisible(find.text('PAUSE'));
+        await tester.tap(find.text('PAUSE'));
+        await tester.pump();
+        expect(find.text('04:00'), findsOneWidget);
+
+        currentTime = currentTime.add(const Duration(minutes: 2));
+        await tester.ensureVisible(find.text('RESUME'));
+        await tester.tap(find.text('RESUME'));
+        await tester.pump();
+
+        currentTime = currentTime.add(const Duration(minutes: 1));
+        await tester.ensureVisible(find.text('COMPLETE & NEXT'));
+        await tester.tap(find.text('COMPLETE & NEXT'));
+        await tester.pump();
+        expect(unitsElapsed, 300);
+
+        // 3. ActiveRestTimer
+        int? restElapsed;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: ActiveRestTimer(
+                  breakPoint: const BreakPoint(400, 800),
+                  sizes: sizes,
+                  theme: theme,
+                  recommendedSecs: 60,
+                  now: () => currentTime,
+                  onNext: (secs) {
+                    restElapsed = secs;
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+
+        currentTime = currentTime.add(const Duration(minutes: 2));
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pump();
+        expect(find.text('02:00'), findsOneWidget);
+
+        await tester.tap(find.text('Next'));
+        await tester.pump();
+        expect(restElapsed, 120);
       },
     );
   });

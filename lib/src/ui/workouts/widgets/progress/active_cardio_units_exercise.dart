@@ -17,6 +17,7 @@
 
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -36,6 +37,7 @@ class ActiveCardioUnitsExercise extends StatefulWidget {
   final int initialRpe;
   final bool isLoading;
   final String completeLabel;
+  final DateTime Function()? now;
   final FutureOr<void> Function({
     required int quantity,
     required int elapsedSecs,
@@ -54,6 +56,7 @@ class ActiveCardioUnitsExercise extends StatefulWidget {
     this.initialRpe = 8,
     required this.isLoading,
     this.completeLabel = 'Complete & Next',
+    this.now,
     required this.onComplete,
   });
 
@@ -62,17 +65,37 @@ class ActiveCardioUnitsExercise extends StatefulWidget {
       _ActiveCardioUnitsExerciseState();
 }
 
-class _ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise> {
-  int _elapsedSeconds = 0;
-  bool _isPaused = false;
+class _ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
+    with WidgetsBindingObserver {
+  Duration _accumulatedElapsed = Duration.zero;
+  DateTime? _runningSince;
   bool _isSubmitting = false;
   late int _rpe;
   late final TextEditingController _quantityController;
   Timer? _timer;
 
+  DateTime _now() => (widget.now ?? clock.now)();
+
+  bool get _isPaused => _runningSince == null;
+
+  Duration get _currentElapsed {
+    final runningSince = _runningSince;
+    if (runningSince == null) {
+      return _accumulatedElapsed;
+    }
+    final delta = _now().difference(runningSince);
+    if (delta.isNegative) {
+      return _accumulatedElapsed;
+    }
+    return _accumulatedElapsed + delta;
+  }
+
+  int get _elapsedSeconds => _currentElapsed.inSeconds;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _rpe = widget.initialRpe.clamp(
       WorkoutSetExerciseDifficultyType.rpe.minValue,
       WorkoutSetExerciseDifficultyType.rpe.maxValue,
@@ -80,6 +103,7 @@ class _ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise> {
     _quantityController = TextEditingController(
       text: widget.initialQuantity > 0 ? '${widget.initialQuantity}' : '',
     );
+    _resetClock();
     _startTimer();
   }
 
@@ -89,8 +113,6 @@ class _ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise> {
     if (oldWidget.workoutCardioSetExerciseId !=
             widget.workoutCardioSetExerciseId ||
         oldWidget.roundNumber != widget.roundNumber) {
-      _elapsedSeconds = 0;
-      _isPaused = false;
       _rpe = widget.initialRpe.clamp(
         WorkoutSetExerciseDifficultyType.rpe.minValue,
         WorkoutSetExerciseDifficultyType.rpe.maxValue,
@@ -98,30 +120,51 @@ class _ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise> {
       _quantityController.text = widget.initialQuantity > 0
           ? '${widget.initialQuantity}'
           : '';
+      _resetClock();
       _startTimer();
     }
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted && !_isPaused) {
+      setState(() {});
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _quantityController.dispose();
     super.dispose();
+  }
+
+  void _resetClock() {
+    _accumulatedElapsed = Duration.zero;
+    _runningSince = _now();
   }
 
   void _startTimer() {
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted || _isPaused) return;
-      setState(() {
-        _elapsedSeconds++;
-      });
+      setState(() {});
     });
   }
 
   void _togglePause() {
     setState(() {
-      _isPaused = !_isPaused;
+      final runningSince = _runningSince;
+      if (runningSince != null) {
+        final delta = _now().difference(runningSince);
+        if (!delta.isNegative) {
+          _accumulatedElapsed += delta;
+        }
+        _runningSince = null;
+      } else {
+        _runningSince = _now();
+      }
     });
   }
 
@@ -137,13 +180,14 @@ class _ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise> {
       );
       return;
     }
+    final elapsedSecs = _elapsedSeconds;
     setState(() {
       _isSubmitting = true;
     });
     try {
       await widget.onComplete(
         quantity: parsed,
-        elapsedSecs: _elapsedSeconds,
+        elapsedSecs: elapsedSecs,
         rpe: _rpe,
       );
     } finally {
