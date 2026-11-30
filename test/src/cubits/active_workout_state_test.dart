@@ -21,6 +21,10 @@ import 'package:myfitnesstale/src/ui/workouts/view_models/states/active_workout_
 import 'package:myfitnesstale/src/utils/nullable.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_cardio_set_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_cardio_set_exercise_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_cardio_set_exercise_record_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_cardio_set_record_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_record_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_dto.dart';
@@ -189,5 +193,139 @@ void main() {
 
     final beyondEnd = state.copyWith(currentSetNumber: 99);
     expect(beyondEnd.progress, 1.0);
+  });
+
+  test('latestMatchingCardioExerciseRecord requires matching mode before carrying prior values', () {
+    const timeRun = WorkoutCardioSetExerciseDto(
+      id: 211,
+      position: 1,
+      exerciseId: 300,
+      restSecs: 0,
+      mode: CardioBaseMode.time,
+      quantity: 60,
+    );
+    const distanceRun = WorkoutCardioSetExerciseDto(
+      id: 212,
+      position: 2,
+      exerciseId: 300,
+      restSecs: 0,
+      mode: CardioBaseMode.units,
+      quantity: 500,
+    );
+    const intervalBlock = WorkoutCardioSetDto(
+      id: 210,
+      position: 1,
+      setType: CardioSetType.interval,
+      restSecs: 30,
+      rounds: 2,
+      exercises: [timeRun, distanceRun],
+    );
+    const cardioWorkout = WorkoutDto(
+      id: 3,
+      name: 'Mixed mode run',
+      muscleGroups: {},
+      muscles: TargetMuscles(primary: {}, secondary: {}),
+      difficulty: Difficulty.intermediate,
+      version: 1,
+      isFavorite: false,
+      totalSets: 2,
+      totalReps: 0,
+      editorType: EditorType.cardio,
+      createdBy: CreatedBy.user,
+      cardioSets: [intervalBlock],
+    );
+
+    final recordAfterTimeStep = WorkoutRecordDto(
+      id: 301,
+      workoutId: cardioWorkout.id,
+      version: 1,
+      currentSetPosition: 0,
+      currentSetNumber: 1,
+      currentExercisePosition: 1,
+      totalSets: 1,
+      totalReps: 0,
+      totalRestSecs: 0,
+      totalVolume: 0,
+      muscles: const TargetMuscles(primary: {}, secondary: {}),
+      startedAt: DateTime(2026),
+      cardioSetRecords: [
+        WorkoutCardioSetRecordDto(
+          id: 401,
+          workoutCardioSetId: intervalBlock.id,
+          roundNumber: 1,
+          startedAt: DateTime(2026),
+          exerciseRecords: const [
+            WorkoutCardioSetExerciseRecordDto(
+              id: 501,
+              workoutCardioSetExerciseId: 211,
+              exerciseId: 300,
+              position: 1,
+              mode: CardioBaseMode.time,
+              quantity: 60,
+              durationSecs: 60,
+              restSecs: 0,
+              rpe: 8,
+            ),
+          ],
+        ),
+      ],
+    );
+
+    // Moving to the units-mode step of the same exercise must NOT carry 60s as 60 units
+    final unitsStepState = ActiveWorkoutState.initial().copyWith(
+      workout: const Nullable(cardioWorkout),
+      workoutRecord: Nullable(recordAfterTimeStep),
+      currentSetPosition: 0,
+      currentSetNumber: 1,
+      currentExercisePosition: 1,
+    );
+    expect(unitsStepState.latestMatchingCardioExerciseRecord, isNull);
+
+    // Once a units-mode entry is logged in round 1, round 2 carries that units record forward
+    final recordAfterRound1 = recordAfterTimeStep.copyWith(
+      cardioSetRecords: Nullable([
+        WorkoutCardioSetRecordDto(
+          id: 401,
+          workoutCardioSetId: intervalBlock.id,
+          roundNumber: 1,
+          startedAt: DateTime(2026),
+          exerciseRecords: const [
+            WorkoutCardioSetExerciseRecordDto(
+              id: 501,
+              workoutCardioSetExerciseId: 211,
+              exerciseId: 300,
+              position: 1,
+              mode: CardioBaseMode.time,
+              quantity: 60,
+              durationSecs: 60,
+              restSecs: 0,
+              rpe: 8,
+            ),
+            WorkoutCardioSetExerciseRecordDto(
+              id: 502,
+              workoutCardioSetExerciseId: 212,
+              exerciseId: 300,
+              position: 2,
+              mode: CardioBaseMode.units,
+              quantity: 520,
+              durationSecs: 115,
+              restSecs: 0,
+              rpe: 9,
+            ),
+          ],
+        ),
+      ]),
+    );
+
+    final round2UnitsStep = unitsStepState.copyWith(
+      workoutRecord: Nullable(recordAfterRound1),
+      currentSetNumber: 2,
+      currentExercisePosition: 1,
+    );
+    expect(round2UnitsStep.latestMatchingCardioExerciseRecord?.quantity, 520);
+    expect(
+      round2UnitsStep.latestMatchingCardioExerciseRecord?.mode,
+      CardioBaseMode.units,
+    );
   });
 }

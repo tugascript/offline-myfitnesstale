@@ -38,7 +38,9 @@ import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_inpu
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_record_batch_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_record_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_exercise_record_batch_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_exercise_upsert_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_record_batch_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_upsert_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/dao.dart';
@@ -1113,6 +1115,130 @@ void main() {
       expect(round1.exerciseRecords, hasLength(1));
       expect(afterExistingRoundFail.value.totalSets, 1);
       expect(afterExistingRoundFail.value.totalRestSecs, 30);
+    });
+
+    test('startWorkout preserves skipped-group navigation checkpoint when resuming strength workouts', () async {
+      final db = await testDatabase.db;
+      final ex1Id = await createStrengthExercise(db);
+      final ex2Id = await createStrengthExercise(db);
+
+      final created = await workoutRepository.createWorkout(
+        WorkoutInput(
+          name: uniqueName('Strength Optional Skip'),
+          description: const Nullable(
+            'Group 1 optional set skipped to Group 2',
+          ),
+          difficulty: Difficulty.intermediate,
+          editorType: EditorType.advanced,
+        ),
+      );
+      expect(created.isOk(), isTrue);
+
+      final setsResult = await workoutRepository.batchUpsertWorkoutSets(
+        workoutId: created.value.id,
+        inputs: [
+          WorkoutSetUpsertInput(
+            position: 1,
+            setType: WorkoutSetType.standard,
+            minSets: 1,
+            maxSets: 2,
+            recommendedRestSecs: 60,
+            exercises: [
+              WorkoutSetExerciseUpsertInput(
+                position: 1,
+                minReps: 8,
+                exerciseId: ex1Id,
+              ),
+            ],
+          ),
+          WorkoutSetUpsertInput(
+            position: 2,
+            setType: WorkoutSetType.standard,
+            minSets: 2,
+            recommendedRestSecs: 60,
+            exercises: [
+              WorkoutSetExerciseUpsertInput(
+                position: 1,
+                minReps: 10,
+                exerciseId: ex2Id,
+              ),
+            ],
+          ),
+        ],
+      );
+      expect(setsResult.isOk(), isTrue);
+
+      final fetched = await workoutRepository.getWorkout(created.value.id);
+      expect(fetched.isOk(), isTrue);
+      final workout = fetched.value;
+
+      final firstSession = ActiveWorkoutCubit(
+        workoutRepository: workoutRepository,
+        workoutRecordRepository: workoutRecordRepository,
+        workoutPlanRecordRepository: workoutPlanRecordRepository,
+      );
+      addTearDown(firstSession.close);
+
+      await firstSession.startWorkout(workout.id);
+      final originalRecordId = firstSession.state.workoutRecord!.id;
+
+      // Complete required set 1 of group 0 -> moves to optional set 2 of group 0
+      await firstSession.logExerciseSet(
+        position: 1,
+        reps: 8,
+        weight: 60000,
+        setNumber: 1,
+        difficulty: const WorkoutSetExerciseDifficulty(
+          value: 2,
+          type: WorkoutSetExerciseDifficultyType.rir,
+        ),
+      );
+      firstSession.nextExercise();
+      expect(firstSession.state.currentSetPosition, 0);
+      expect(firstSession.state.currentSetNumber, 2);
+
+      // Skip optional set 2 to advance to group 1, then simulate reopening before logging group 1
+      await firstSession.skipToNextSet();
+      expect(firstSession.state.currentSetPosition, 1);
+      expect(firstSession.state.currentSetNumber, 1);
+
+      final resumedAfterSkip = ActiveWorkoutCubit(
+        workoutRepository: workoutRepository,
+        workoutRecordRepository: workoutRecordRepository,
+        workoutPlanRecordRepository: workoutPlanRecordRepository,
+      );
+      addTearDown(resumedAfterSkip.close);
+
+      await resumedAfterSkip.startWorkout(workout.id);
+      expect(resumedAfterSkip.state.workoutRecord?.id, originalRecordId);
+      expect(resumedAfterSkip.state.currentSetPosition, 1);
+      expect(resumedAfterSkip.state.currentSetNumber, 1);
+      expect(resumedAfterSkip.state.currentExercisePosition, 0);
+      expect(resumedAfterSkip.state.isPendingCompletion, isFalse);
+
+      // Logging set 1 of group 1 and reopening advances past checkpoint to group 1 set 2
+      await resumedAfterSkip.logExerciseSet(
+        position: 1,
+        reps: 10,
+        weight: 40000,
+        setNumber: 1,
+        difficulty: const WorkoutSetExerciseDifficulty(
+          value: 2,
+          type: WorkoutSetExerciseDifficultyType.rir,
+        ),
+      );
+
+      final resumedAfterGroup1Set1 = ActiveWorkoutCubit(
+        workoutRepository: workoutRepository,
+        workoutRecordRepository: workoutRecordRepository,
+        workoutPlanRecordRepository: workoutPlanRecordRepository,
+      );
+      addTearDown(resumedAfterGroup1Set1.close);
+
+      await resumedAfterGroup1Set1.startWorkout(workout.id);
+      expect(resumedAfterGroup1Set1.state.currentSetPosition, 1);
+      expect(resumedAfterGroup1Set1.state.currentSetNumber, 2);
+      expect(resumedAfterGroup1Set1.state.currentExercisePosition, 0);
     });
   });
 }
