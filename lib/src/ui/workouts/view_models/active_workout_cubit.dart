@@ -837,17 +837,59 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
   }
 
   Future<void> skipToNextSet() async {
-    int nextSetIndex = state.currentSetPosition + 1;
+    if (state.isLoading) return;
+
+    final nextSetIndex = state.currentSetPosition + 1;
     final totalBlocks = state.isCardio
         ? (state.workout?.cardioSets?.length ?? 0)
         : (state.workout?.sets?.length ?? 0);
 
     final isWorkoutCompleted = nextSetIndex >= totalBlocks;
+    final targetSetPosition = isWorkoutCompleted ? totalBlocks : nextSetIndex;
     final workoutRecord = state.workoutRecord;
+
+    if (workoutRecord != null) {
+      emit(state.copyWith(isLoading: true, error: const Nullable(null)));
+      final cursorResult = await _workoutRecordService
+          .updateWorkoutRecordCursor(
+            workoutRecord.id,
+            currentSetPosition: targetSetPosition,
+            currentSetNumber: 1,
+            currentExercisePosition: 0,
+          );
+      if (isClosed || state.workoutRecord?.id != workoutRecord.id) {
+        return;
+      }
+      if (cursorResult.isErr()) {
+        final error = cursorResult.error;
+        _logger.warning(
+          'Failed to save skip checkpoint for workout record ${workoutRecord.id}: ${error.description}',
+        );
+        emit(
+          state.copyWith(
+            isLoading: false,
+            error: Nullable(
+              ErrorState(type: error.type.name, description: error.description),
+            ),
+          ),
+        );
+        return;
+      }
+    }
+
+    final updatedRecord = workoutRecord != null
+        ? state.workoutRecord?.copyWith(
+            currentSetPosition: targetSetPosition,
+            currentSetNumber: 1,
+            currentExercisePosition: 0,
+          )
+        : null;
 
     if (isWorkoutCompleted) {
       emit(
         state.copyWith(
+          isLoading: false,
+          workoutRecord: updatedRecord != null ? Nullable(updatedRecord) : null,
           isResting: false,
           pendingRestSecs: const Nullable(null),
           isRoundRest: true,
@@ -855,30 +897,6 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
           error: const Nullable(null),
         ),
       );
-      if (workoutRecord != null) {
-        final cursorResult = await _workoutRecordService
-            .updateWorkoutRecordCursor(
-              workoutRecord.id,
-              currentSetPosition: totalBlocks,
-              currentSetNumber: 1,
-              currentExercisePosition: 0,
-            );
-        if (!isClosed &&
-            cursorResult.isOk() &&
-            state.workoutRecord?.id == workoutRecord.id) {
-          emit(
-            state.copyWith(
-              workoutRecord: Nullable(
-                state.workoutRecord!.copyWith(
-                  currentSetPosition: totalBlocks,
-                  currentSetNumber: 1,
-                  currentExercisePosition: 0,
-                ),
-              ),
-            ),
-          );
-        }
-      }
       if (!isClosed) {
         await completeWorkout();
       }
@@ -887,6 +905,8 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
 
     emit(
       state.copyWith(
+        isLoading: false,
+        workoutRecord: updatedRecord != null ? Nullable(updatedRecord) : null,
         isResting: false,
         pendingRestSecs: const Nullable(null),
         isRoundRest: true,
@@ -895,33 +915,9 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
         currentExercisePosition: 0,
         currentSetNumber: 1,
         currentSetStartedAt: DateTime.now(),
+        error: const Nullable(null),
       ),
     );
-
-    if (workoutRecord != null) {
-      final cursorResult = await _workoutRecordService
-          .updateWorkoutRecordCursor(
-            workoutRecord.id,
-            currentSetPosition: nextSetIndex,
-            currentSetNumber: 1,
-            currentExercisePosition: 0,
-          );
-      if (!isClosed &&
-          cursorResult.isOk() &&
-          state.workoutRecord?.id == workoutRecord.id) {
-        emit(
-          state.copyWith(
-            workoutRecord: Nullable(
-              state.workoutRecord!.copyWith(
-                currentSetPosition: nextSetIndex,
-                currentSetNumber: 1,
-                currentExercisePosition: 0,
-              ),
-            ),
-          ),
-        );
-      }
-    }
   }
 
   Future<void> cancelWorkout() async {

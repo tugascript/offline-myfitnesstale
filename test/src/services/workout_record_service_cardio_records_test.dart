@@ -1240,5 +1240,95 @@ void main() {
       expect(resumedAfterGroup1Set1.state.currentSetNumber, 2);
       expect(resumedAfterGroup1Set1.state.currentExercisePosition, 0);
     });
+
+    test('skipToNextSet does not advance UI and surfaces error when checkpoint write fails', () async {
+      final db = await testDatabase.db;
+      final ex1Id = await createStrengthExercise(db);
+      final ex2Id = await createStrengthExercise(db);
+
+      final created = await workoutRepository.createWorkout(
+        WorkoutInput(
+          name: uniqueName('Skip Failure Strength Workout'),
+          description: const Nullable('Two groups with optional set 2'),
+          difficulty: Difficulty.intermediate,
+          editorType: EditorType.advanced,
+        ),
+      );
+      expect(created.isOk(), isTrue);
+
+      final setsResult = await workoutRepository.batchUpsertWorkoutSets(
+        workoutId: created.value.id,
+        inputs: [
+          WorkoutSetUpsertInput(
+            position: 1,
+            setType: WorkoutSetType.standard,
+            minSets: 1,
+            maxSets: 2,
+            recommendedRestSecs: 60,
+            exercises: [
+              WorkoutSetExerciseUpsertInput(
+                position: 1,
+                minReps: 8,
+                exerciseId: ex1Id,
+              ),
+            ],
+          ),
+          WorkoutSetUpsertInput(
+            position: 2,
+            setType: WorkoutSetType.standard,
+            minSets: 1,
+            recommendedRestSecs: 60,
+            exercises: [
+              WorkoutSetExerciseUpsertInput(
+                position: 1,
+                minReps: 10,
+                exerciseId: ex2Id,
+              ),
+            ],
+          ),
+        ],
+      );
+      expect(setsResult.isOk(), isTrue);
+
+      final cubit = ActiveWorkoutCubit(
+        workoutRepository: workoutRepository,
+        workoutRecordRepository: workoutRecordRepository,
+        workoutPlanRecordRepository: workoutPlanRecordRepository,
+      );
+      addTearDown(cubit.close);
+
+      await cubit.startWorkout(created.value.id);
+      final recordId = cubit.state.workoutRecord!.id;
+
+      // Complete required set 1 of group 0 -> moves to optional set 2
+      await cubit.logExerciseSet(
+        position: 1,
+        reps: 8,
+        weight: 50000,
+        setNumber: 1,
+        difficulty: const WorkoutSetExerciseDifficulty(
+          value: 2,
+          type: WorkoutSetExerciseDifficultyType.rir,
+        ),
+      );
+      cubit.nextExercise();
+      expect(cubit.state.currentSetPosition, 0);
+      expect(cubit.state.currentSetNumber, 2);
+
+      // Delete the underlying record so updateWorkoutRecordCursor returns notFound
+      final deleted = await workoutRecordRepository.deleteWorkoutRecord(
+        recordId,
+      );
+      expect(deleted.isOk(), isTrue);
+
+      await cubit.skipToNextSet();
+
+      expect(cubit.state.isLoading, isFalse);
+      expect(cubit.state.error, isNotNull);
+      expect(cubit.state.currentSetPosition, 0);
+      expect(cubit.state.currentSetNumber, 2);
+      expect(cubit.state.isPendingCompletion, isFalse);
+      expect(cubit.state.isCompleted, isFalse);
+    });
   });
 }
