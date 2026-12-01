@@ -27,6 +27,7 @@ class WorkoutPlanWorkoutEditorData {
   final int? id;
   int? workoutId;
   String? workoutName;
+  bool isCardio;
   WorkoutTimeOfDay? timeOfDay;
 
   WorkoutPlanWorkoutEditorData({
@@ -34,6 +35,7 @@ class WorkoutPlanWorkoutEditorData {
     this.id,
     this.workoutId,
     this.workoutName,
+    this.isCardio = false,
     this.timeOfDay,
   }) : internalId = internalId ?? UniqueKey().toString();
 
@@ -42,6 +44,7 @@ class WorkoutPlanWorkoutEditorData {
       id: dto.id,
       workoutId: dto.workoutId,
       workoutName: dto.workout?.name,
+      isCardio: dto.workout?.isCardio ?? false,
       timeOfDay: dto.timeOfDay,
     );
   }
@@ -52,6 +55,7 @@ class WorkoutPlanWorkoutEditorData {
       id: id,
       workoutId: workoutId,
       workoutName: workoutName,
+      isCardio: isCardio,
       timeOfDay: timeOfDay,
     );
   }

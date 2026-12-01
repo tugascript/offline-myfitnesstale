@@ -231,7 +231,8 @@ class _FakeWorkoutCubit extends WorkoutCubit {
     emit(state.copyWith(isLoading: false, error: const Nullable(null)));
   }
 
-  final List<ExerciseType> selectionTypes = [];
+  final List<ExerciseType?> selectionTypes = [];
+  final List<MuscleGroup?> selectionMuscleGroups = [];
 
   @override
   Future<void> batchUpsertCardioWorkoutSets({
@@ -265,12 +266,13 @@ class _FakeWorkoutCubit extends WorkoutCubit {
 
   @override
   Future<void> getSelectionWorkouts({
-    ExerciseType type = ExerciseType.strength,
+    ExerciseType? type = ExerciseType.strength,
     MuscleGroup? muscleGroup,
     String name = '',
     bool isFavorite = false,
   }) async {
     selectionTypes.add(type);
+    selectionMuscleGroups.add(muscleGroup);
     emit(
       state.copyWith(
         workoutSelection: workoutsToEmit,
@@ -1567,10 +1569,39 @@ void main() {
     );
 
     testWidgets(
-      'WorkoutPlanWorkoutSearchModal restricts plan workout selection searches to strength workouts',
+      'WorkoutPlanWorkoutSearchModal toggles between strength and cardio workouts, hides muscle group for cardio, and selects cardio workouts',
       (tester) async {
-        final cubit = _FakeWorkoutCubit();
+        final strengthWorkout = WorkoutDto(
+          id: 1,
+          name: 'Upper Strength',
+          muscleGroups: const {MuscleGroup.legs},
+          muscles: const TargetMuscles(primary: {}, secondary: {}),
+          difficulty: Difficulty.intermediate,
+          version: 1,
+          isFavorite: false,
+          totalSets: 4,
+          totalReps: 40,
+          editorType: EditorType.basic,
+          createdBy: CreatedBy.user,
+        );
+        final cardioWorkout = WorkoutDto(
+          id: 2,
+          name: 'Interval Run',
+          muscleGroups: const {},
+          muscles: const TargetMuscles(primary: {}, secondary: {}),
+          difficulty: Difficulty.intermediate,
+          version: 1,
+          isFavorite: true,
+          totalSets: 3,
+          totalReps: 0,
+          editorType: EditorType.cardio,
+          createdBy: CreatedBy.user,
+        );
+        final cubit = _FakeWorkoutCubit(
+          workoutsToEmit: [strengthWorkout, cardioWorkout],
+        );
         addTearDown(cubit.close);
+        WorkoutDto? selectedWorkout;
 
         await tester.pumpWidget(
           BlocProvider<WorkoutCubit>.value(
@@ -1580,7 +1611,7 @@ void main() {
                 body: WorkoutPlanWorkoutSearchModal(
                   sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.sm),
                   isLoading: false,
-                  onWorkoutSelected: (_) {},
+                  onWorkoutSelected: (workout) => selectedWorkout = workout,
                 ),
               ),
             ),
@@ -1588,10 +1619,86 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.byIcon(Icons.search).last);
+        // Initial load fetches strength workouts and shows muscle group filter
+        expect(cubit.selectionTypes, [ExerciseType.strength]);
+        expect(find.text('All Muscle Groups'), findsOneWidget);
+        expect(find.text('Upper Strength'), findsOneWidget);
+        expect(find.text('Interval Run'), findsNothing);
+
+        // Switch to Cardio
+        await tester.tap(find.text('Cardio'));
         await tester.pumpAndSettle();
 
-        expect(cubit.selectionTypes, [ExerciseType.strength]);
+        expect(cubit.selectionTypes, [
+          ExerciseType.strength,
+          ExerciseType.cardio,
+        ]);
+        expect(cubit.selectionMuscleGroups.last, isNull);
+        expect(find.text('All Muscle Groups'), findsNothing);
+        expect(find.textContaining('Interval Run'), findsOneWidget);
+        expect(find.text('Upper Strength'), findsNothing);
+
+        // Submitting search in Cardio keeps ExerciseType.cardio and null muscleGroup
+        await tester.tap(find.byIcon(Icons.search).last);
+        await tester.pumpAndSettle();
+        expect(cubit.selectionTypes.last, ExerciseType.cardio);
+        expect(cubit.selectionMuscleGroups.last, isNull);
+
+        // Selecting cardio workout returns it to the caller
+        await tester.tap(find.textContaining('Interval Run'));
+        await tester.pumpAndSettle();
+        expect(selectedWorkout, cardioWorkout);
+      },
+    );
+
+    testWidgets(
+      'WorkoutPlanWorkoutSearchModal renders without overflow at 320px width and 200% text scaling',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final cardioWorkout = WorkoutDto(
+          id: 2,
+          name: 'Interval Run',
+          muscleGroups: const {},
+          muscles: const TargetMuscles(primary: {}, secondary: {}),
+          difficulty: Difficulty.intermediate,
+          version: 1,
+          isFavorite: false,
+          totalSets: 3,
+          totalReps: 0,
+          editorType: EditorType.cardio,
+          createdBy: CreatedBy.user,
+        );
+        final cubit = _FakeWorkoutCubit(workoutsToEmit: [cardioWorkout]);
+        addTearDown(cubit.close);
+
+        await tester.pumpWidget(
+          BlocProvider<WorkoutCubit>.value(
+            value: cubit,
+            child: MaterialApp(
+              home: MediaQuery(
+                data: const MediaQueryData(
+                  size: Size(320, 640),
+                  textScaler: TextScaler.linear(2.0),
+                ),
+                child: Scaffold(
+                  body: WorkoutPlanWorkoutSearchModal(
+                    sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs),
+                    isLoading: false,
+                    initialType: ExerciseType.cardio,
+                    onWorkoutSelected: (_) {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Interval Run'), findsOneWidget);
+        expect(tester.takeException(), isNull);
       },
     );
 
