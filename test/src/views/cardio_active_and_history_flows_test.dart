@@ -400,6 +400,7 @@ class _FakeWorkoutCubit extends WorkoutCubit {
 class _FakeWorkoutRecordCubit extends WorkoutRecordCubit {
   final WorkoutRecordDto record;
   WorkoutRecordBatchInput? lastCreatedBatch;
+  int createBatchCallCount = 0;
   WorkoutRecordBatchInput? lastUpdatedBatch;
   Completer<void>? loadRecordCompleter;
   bool failNextGetWorkoutRecord;
@@ -474,6 +475,7 @@ class _FakeWorkoutRecordCubit extends WorkoutRecordCubit {
   Future<WorkoutRecordDto?> batchCreateWorkoutRecord(
     WorkoutRecordBatchInput input,
   ) async {
+    createBatchCallCount++;
     lastCreatedBatch = input;
     emit(state.copyWith(error: const Nullable(null), isLoading: false));
     return record;
@@ -509,6 +511,7 @@ class _FakeWorkoutPlanRecordCubit extends WorkoutPlanRecordCubit {
   final List<_CompletedPlanWorkoutCall> completedCalls = [];
   bool succeedLink = true;
   String? failureDescription;
+  Completer<void>? pendingCompleteCompleter;
 
   _FakeWorkoutPlanRecordCubit()
     : super(
@@ -534,6 +537,10 @@ class _FakeWorkoutPlanRecordCubit extends WorkoutPlanRecordCubit {
         workoutPosition: workoutPosition,
       ),
     );
+    if (pendingCompleteCompleter != null &&
+        !pendingCompleteCompleter!.isCompleted) {
+      await pendingCompleteCompleter!.future;
+    }
     if (!succeedLink) {
       emit(
         state.copyWith(
@@ -2122,6 +2129,95 @@ void main() {
         expect(find.text('Plan Back'), findsOneWidget);
         expect(
           find.text('The selected workout plan is no longer active'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'CreateCardioWorkoutRecordEditor keeps Save disabled while plan linking is pending to prevent duplicate records',
+      (tester) async {
+        final workout = _buildCardioWorkout();
+        final record = _buildCardioRecord(workout);
+        final planLinkCompleter = Completer<void>();
+        final workoutCubit = _FakeWorkoutCubit(workout);
+        final recordCubit = _FakeWorkoutRecordCubit(record);
+        final planRecordCubit = _FakeWorkoutPlanRecordCubit()
+          ..pendingCompleteCompleter = planLinkCompleter;
+        final profileCubit = ProfileCubit(
+          profileRepository: ProfileRepository.create(),
+        );
+        addTearDown(workoutCubit.close);
+        addTearDown(recordCubit.close);
+        addTearDown(planRecordCubit.close);
+        addTearDown(profileCubit.close);
+
+        final router = GoRouter(
+          initialLocation: '/back/create',
+          routes: [
+            GoRoute(
+              path: '/back',
+              builder: (_, _) => const Scaffold(body: Text('Plan Back')),
+              routes: [
+                GoRoute(
+                  path: 'create',
+                  builder: (_, _) => const CreateWorkoutRecordScreen(
+                    workoutId: 77,
+                    version: 1,
+                    workoutPlanRecordId: 501,
+                    week: 2,
+                    day: 3,
+                    workoutPosition: 1,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<WorkoutCubit>.value(value: workoutCubit),
+              BlocProvider<WorkoutRecordCubit>.value(value: recordCubit),
+              BlocProvider<WorkoutPlanRecordCubit>.value(
+                value: planRecordCubit,
+              ),
+              BlocProvider<ProfileCubit>.value(value: profileCubit),
+            ],
+            child: MaterialApp.router(routerConfig: router),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final saveButtonFinder = find.text('SAVE WORKOUT RECORD');
+        await tester.ensureVisible(saveButtonFinder);
+        await tester.tap(saveButtonFinder);
+        await tester.pump();
+
+        // Record creation completed (WorkoutRecordCubit.state.isLoading == false),
+        // while completePlanWorkout is still pending.
+        expect(recordCubit.state.isLoading, isFalse);
+        expect(recordCubit.createBatchCallCount, 1);
+        expect(planRecordCubit.completedCalls, hasLength(1));
+
+        // Repeated tap while plan linking is pending must not persist another record.
+        await tester.tap(saveButtonFinder, warnIfMissed: false);
+        await tester.pump();
+
+        expect(recordCubit.createBatchCallCount, 1);
+        expect(planRecordCubit.completedCalls, hasLength(1));
+
+        // Completing plan linking pops back cleanly with confirmation.
+        planLinkCompleter.complete();
+        await tester.pumpAndSettle();
+
+        expect(recordCubit.createBatchCallCount, 1);
+        expect(planRecordCubit.completedCalls, hasLength(1));
+        expect(find.text('Plan Back'), findsOneWidget);
+        expect(
+          find.text('Workout record saved and added to the plan.'),
           findsOneWidget,
         );
       },
