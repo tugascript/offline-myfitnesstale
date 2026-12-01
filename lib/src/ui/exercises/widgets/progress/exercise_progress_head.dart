@@ -20,6 +20,7 @@ import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../data/utils/enums.dart';
+import '../../../../data/utils/exercise_record_details.dart';
 import '../../../core/sizes/data_display_sizes.dart';
 import '../exercise_record_reps.dart';
 import '../max_strength_label.dart';
@@ -45,6 +46,8 @@ class ExerciseProgressHead extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isSkeleton = isLoading || exerciseRecord == null;
+    final strengthDetails = exerciseRecord
+        ?.getDetails<StrengthExerciseRecordDetails>();
 
     return Skeletonizer(
       enabled: isSkeleton,
@@ -111,12 +114,12 @@ class ExerciseProgressHead extends StatelessWidget {
                     ExerciseRecordReps(
                       units: units,
                       fontSize: sizes.subtitleFontSize,
-                      reps: exerciseRecord?.reps ?? 0,
-                      weight: exerciseRecord?.weight ?? 0,
+                      reps: strengthDetails?.reps ?? 0,
+                      weight: strengthDetails?.weight ?? 0,
                     ),
                     MaxStrengthLabel(
                       units: units,
-                      maxStrength: exerciseRecord?.maxStrength ?? 0,
+                      maxStrength: strengthDetails?.maxStrength ?? 0,
                       fontSize: sizes.fontSize,
                     ),
                   ],

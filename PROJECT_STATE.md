@@ -155,11 +155,21 @@ transaction and do not schedule reminders.
   pixelated rendering mode. Cardio exercise details render a dedicated cardio
   metadata and equipment summary (`CardioExerciseDetailsSection`) and omit
   strength-only progress/goal actions.
-- Creates, edits, deletes, and filters exercise records via modal/inline editors
-  (`CreateExerciseRecordModal`, `EditExerciseRecordModal`,
-  `UpdateExerciseRecordCard`) using shared `ExerciseRecordInput` PUT semantics.
-- Shows estimated-max progress and kg/lb summaries.
-- Provides aggregate Exercise Progress ordered by exercise name.
+- Persists both strength and cardio exercise records in `exercise_records` via
+  `type` (`ExerciseType`) and JSON `details` (`ExerciseRecordDetails`:
+  `StrengthExerciseRecordDetails` with `weight`, `reps`, and calculated
+  `maxStrength`; `CardioExerciseRecordDetails` with `mode`, positive integer
+  `quantity`, free-form `durationSecs` in `1..18000` seconds / up to 5 hours,
+  and `rpe` `1..10`, with no rep-max calculation). `ExerciseRecordRepository`
+  and `ExerciseRecordCubit` support CRUD, type-mismatch and bounds validation,
+  and optional `ExerciseType` filtering on list and latest-record queries using
+  shared `ExerciseRecordInput` PUT semantics.
+- Strength exercise record UI creates, edits, deletes, and filters strength
+  records via modal/inline editors (`CreateExerciseRecordModal`,
+  `EditExerciseRecordModal`, `UpdateExerciseRecordCard`), shows estimated-max
+  progress and kg/lb summaries, and scopes aggregate `ExerciseProgressScreen`
+  queries to `ExerciseType.strength`. Cardio exercise record UI and cardio goals
+  are not yet implemented.
 
 Aggregate progress intentionally reads at most the most recent 1,000 exercise
 records.
@@ -258,8 +268,9 @@ layers. Historical plan summaries do not expose child-workout detail.
 
 ### Strength goals
 
-- Creates, updates, completes, and deletes strength goals per exercise via modal
-  flows (`CreateStrengthGoalModal`, `EditStrengthGoalModal`).
+- Creates, updates, completes, and deletes strength goals per strength exercise
+  via modal flows (`CreateStrengthGoalModal`, `EditStrengthGoalModal`);
+  repository creation and updates reject non-strength (`cardio`) exercises.
 - Tracks in-progress active goal per exercise separately from historical goals.
 - Completing a goal sets status to completed and sets completion timestamp.
 - Automatically completes matching in-progress goals inside

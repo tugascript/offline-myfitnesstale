@@ -19,34 +19,29 @@ import 'package:equatable/equatable.dart';
 
 import '../../../../utils/nullable.dart';
 import '../../../models/sqlite/exercise_record_model.dart';
+import '../../../utils/enums.dart';
+import '../../../utils/exercise_record_details.dart';
 import '../../../utils/json_data.dart';
 import '../../core/inputs/input.dart';
 
 final class ExerciseRecordInput extends Equatable
     implements ModelInput<ExerciseRecord> {
   final int exerciseId;
-  final int weight;
-  final int reps;
+  final ExerciseRecordDetails details;
   final DateTime recordDate;
   final Nullable<PictureData> picture;
   final Nullable<VideoData> video;
 
   const ExerciseRecordInput({
     required this.exerciseId,
-    required this.weight,
-    required this.reps,
+    required this.details,
     required this.recordDate,
     this.picture = const Nullable<PictureData>(null),
     this.video = const Nullable<VideoData>(null),
   });
 
+  ExerciseType get type => details.type;
+
   @override
-  List<Object?> get props => [
-    exerciseId,
-    weight,
-    reps,
-    recordDate,
-    picture,
-    video,
-  ];
+  List<Object?> get props => [exerciseId, details, recordDate, picture, video];
 }

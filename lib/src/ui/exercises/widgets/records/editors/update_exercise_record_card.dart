@@ -22,6 +22,7 @@ import '../../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../../data/repositories/exercises/inputs/exercise_record_input.dart';
 import '../../../../../data/utils/enums.dart';
+import '../../../../../data/utils/exercise_record_details.dart';
 import '../../../../../data/utils/json_data.dart';
 import '../../../../../utils/nullable.dart';
 import '../../../../core/sizes/data_display_sizes.dart';
@@ -54,6 +55,7 @@ class UpdateExerciseRecordCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strengthDetails = record.getDetails<StrengthExerciseRecordDetails>();
     return Card(
       child: SizedBox(
         width: double.infinity,
@@ -102,8 +104,8 @@ class UpdateExerciseRecordCard extends StatelessWidget {
                 units: units,
                 exerciseId: exercise.id,
                 initialDate: record.recordDate,
-                initialWeight: record.weight,
-                initialReps: record.reps,
+                initialWeight: strengthDetails?.weight ?? 0,
+                initialReps: strengthDetails?.reps ?? 1,
                 onSubmit:
                     ({
                       required int exerciseId,
@@ -119,8 +121,10 @@ class UpdateExerciseRecordCard extends StatelessWidget {
                             record.id,
                             ExerciseRecordInput(
                               exerciseId: exerciseId,
-                              weight: weight,
-                              reps: reps,
+                              details: StrengthExerciseRecordDetails.create(
+                                weight: weight,
+                                reps: reps,
+                              ),
                               recordDate: date,
                               picture: Nullable(
                                 existingPicture != null

@@ -68,6 +68,7 @@ class _ExerciseProgressHistoryState extends State<ExerciseProgressHistory> {
     _scrollController.addListener(_onScroll);
     context.read<ExerciseRecordCubit>().getExerciseRecords(
       dateRange: (widget.dateRange.start, widget.dateRange.end),
+      type: ExerciseType.strength,
       limit: ExerciseProgressHistory.pageSize,
       offset: 0,
     );
@@ -97,6 +98,7 @@ class _ExerciseProgressHistoryState extends State<ExerciseProgressHistory> {
         state.recordsError == null) {
       cubit.getExerciseRecords(
         dateRange: (widget.dateRange.start, widget.dateRange.end),
+        type: ExerciseType.strength,
         limit: state.recordPagination.limit,
         offset: state.exerciseRecords.length,
       );
@@ -139,6 +141,7 @@ class _ExerciseProgressHistoryState extends State<ExerciseProgressHistory> {
       if (mounted) {
         await context.read<ExerciseRecordCubit>().getExerciseRecords(
           dateRange: (picked.start, picked.end),
+          type: ExerciseType.strength,
           limit: ExerciseProgressHistory.pageSize,
           offset: 0,
         );
@@ -150,6 +153,7 @@ class _ExerciseProgressHistoryState extends State<ExerciseProgressHistory> {
     _refetchTriggered = false;
     context.read<ExerciseRecordCubit>().getExerciseRecords(
       dateRange: (widget.dateRange.start, widget.dateRange.end),
+      type: ExerciseType.strength,
       limit: ExerciseProgressHistory.pageSize,
       offset: 0,
     );
@@ -206,6 +210,7 @@ class _ExerciseProgressHistoryState extends State<ExerciseProgressHistory> {
                 _waitingForPostFrame = false;
                 context.read<ExerciseRecordCubit>().getExerciseRecords(
                   dateRange: (widget.dateRange.start, widget.dateRange.end),
+                  type: ExerciseType.strength,
                   limit: ExerciseProgressHistory.pageSize,
                   offset: 0,
                 );
@@ -254,6 +259,7 @@ class _ExerciseProgressHistoryState extends State<ExerciseProgressHistory> {
                 onRetryLoadMore: () {
                   context.read<ExerciseRecordCubit>().getExerciseRecords(
                     dateRange: (widget.dateRange.start, widget.dateRange.end),
+                    type: ExerciseType.strength,
                     limit: state.recordPagination.limit,
                     offset: state.exerciseRecords.length,
                   );

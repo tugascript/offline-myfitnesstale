@@ -53,12 +53,18 @@ class _LatestExerciseProgressRecordState
   @override
   void initState() {
     super.initState();
-    context.read<ExerciseRecordCubit>().getLatestExerciseRecord();
+    context.read<ExerciseRecordCubit>().getLatestExerciseRecord(
+      null,
+      ExerciseType.strength,
+    );
   }
 
   void _retryLoad() {
     _refetchTriggered = false;
-    context.read<ExerciseRecordCubit>().getLatestExerciseRecord();
+    context.read<ExerciseRecordCubit>().getLatestExerciseRecord(
+      null,
+      ExerciseType.strength,
+    );
   }
 
   @override
@@ -77,7 +83,10 @@ class _LatestExerciseProgressRecordState
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) return;
             _waitingForPostFrame = false;
-            context.read<ExerciseRecordCubit>().getLatestExerciseRecord();
+            context.read<ExerciseRecordCubit>().getLatestExerciseRecord(
+              null,
+              ExerciseType.strength,
+            );
           });
         }
 

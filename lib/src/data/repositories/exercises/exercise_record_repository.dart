@@ -30,6 +30,7 @@ import '../../services/sqlite/database_helper.dart';
 import '../../utils/dates.dart';
 import '../../utils/enums.dart';
 import '../../utils/exercise_details.dart';
+import '../../utils/exercise_record_details.dart';
 import '../../utils/where_builder.dart';
 import '../core/dtos/paginated_dto.dart';
 import '../core/repository.dart';
@@ -74,6 +75,83 @@ final class ExerciseRecordRepository implements Repository {
     );
   }
 
+  Result<ExerciseRecordDetails, ServiceError<SingleErrorTypes>>
+  _validateAndNormalizeDetails(
+    Exercise exercise,
+    ExerciseRecordDetails details,
+  ) {
+    if (details.type != exercise.type) {
+      return err(
+        ServiceError(
+          type: SingleErrorTypes.invalidInput,
+          description:
+              'Record details type ${details.type.value} does not match exercise type ${exercise.type.value}',
+        ),
+      );
+    }
+
+    return switch (details) {
+      StrengthExerciseRecordDetails(:final weight, :final reps) => () {
+        if (weight < 0) {
+          return err<ExerciseRecordDetails, ServiceError<SingleErrorTypes>>(
+            const ServiceError(
+              type: SingleErrorTypes.invalidInput,
+              description: 'Weight cannot be negative',
+            ),
+          );
+        }
+        if (reps < 1) {
+          return err<ExerciseRecordDetails, ServiceError<SingleErrorTypes>>(
+            const ServiceError(
+              type: SingleErrorTypes.invalidInput,
+              description: 'Reps must be at least 1',
+            ),
+          );
+        }
+        return ok<ExerciseRecordDetails, ServiceError<SingleErrorTypes>>(
+          StrengthExerciseRecordDetails.create(weight: weight, reps: reps),
+        );
+      }(),
+      CardioExerciseRecordDetails(
+        :final quantity,
+        :final durationSecs,
+        :final rpe,
+      ) =>
+        () {
+          if (durationSecs < kMinCardioRecordDurationSecs ||
+              durationSecs > kMaxCardioRecordDurationSecs) {
+            return err<ExerciseRecordDetails, ServiceError<SingleErrorTypes>>(
+              const ServiceError(
+                type: SingleErrorTypes.invalidInput,
+                description: 'Cardio record timeframe must be between 1 second and 5 hours',
+              ),
+            );
+          }
+          if (quantity <= 0) {
+            return err<ExerciseRecordDetails, ServiceError<SingleErrorTypes>>(
+              const ServiceError(
+                type: SingleErrorTypes.invalidInput,
+                description: 'Cardio record units must be greater than 0',
+              ),
+            );
+          }
+          if (rpe < WorkoutSetExerciseDifficultyType.rpe.minValue ||
+              rpe > WorkoutSetExerciseDifficultyType.rpe.maxValue) {
+            return err<ExerciseRecordDetails, ServiceError<SingleErrorTypes>>(
+              ServiceError(
+                type: SingleErrorTypes.invalidInput,
+                description:
+                    'RPE must be between ${WorkoutSetExerciseDifficultyType.rpe.minValue} and ${WorkoutSetExerciseDifficultyType.rpe.maxValue}',
+              ),
+            );
+          }
+          return ok<ExerciseRecordDetails, ServiceError<SingleErrorTypes>>(
+            details,
+          );
+        }(),
+    };
+  }
+
   Future<Result<ExerciseRecordDto, ServiceError<SingleErrorTypes>>>
   createExerciseRecord(ExerciseRecordInput input) async {
     _logger.info('Creating exercise record for exercise ${input.exerciseId}');
@@ -89,10 +167,18 @@ final class ExerciseRecordRepository implements Repository {
         );
       }
 
+      final detailsResult = _validateAndNormalizeDetails(
+        exercise,
+        input.details,
+      );
+      if (detailsResult.isErr()) {
+        return err(detailsResult.error);
+      }
+      final normalizedDetails = detailsResult.value;
+
       final ExerciseRecord exerciseRecord = ExerciseRecord.create(
         exerciseId: input.exerciseId,
-        weight: input.weight,
-        reps: input.reps,
+        details: normalizedDetails,
         picture: input.picture.value,
         video: input.video.value,
         recordDate: DateUtilities.getDateUnix(input.recordDate),
@@ -103,13 +189,19 @@ final class ExerciseRecordRepository implements Repository {
           txn,
         );
         if (exercise.details case final StrengthExerciseDetails details) {
-          final completionResult = await _completeMatchingStrengthGoals(
-            txn,
-            input,
-            details.weightProgress,
-          );
-          if (completionResult.isErr()) {
-            throw completionResult.error;
+          if (normalizedDetails
+              case final StrengthExerciseRecordDetails strengthRecord) {
+            final completionResult = await _completeMatchingStrengthGoals(
+              txn,
+              exerciseId: input.exerciseId,
+              recordDate: input.recordDate,
+              weight: strengthRecord.weight,
+              reps: strengthRecord.reps,
+              weightProgress: details.weightProgress,
+            );
+            if (completionResult.isErr()) {
+              throw completionResult.error;
+            }
           }
         }
 
@@ -194,6 +286,7 @@ final class ExerciseRecordRepository implements Repository {
   getExerciseRecords({
     (DateTime start, DateTime end)? dateRange,
     int? exerciseId,
+    ExerciseType? type,
     int limit = kDefaultLimit,
     int offset = kDefaultOffset,
   }) async {
@@ -225,6 +318,10 @@ final class ExerciseRecordRepository implements Repository {
         ExerciseRecordColumns.recordDate.lessThanOrEqual,
         DateUtilities.getDateUnix(endOfDay),
       );
+    }
+
+    if (type != null) {
+      query.and(ExerciseRecordColumns.type.equal, type.value);
     }
 
     try {
@@ -320,18 +417,24 @@ final class ExerciseRecordRepository implements Repository {
   }
 
   Future<Result<ExerciseRecordDto, ServiceError<SingleErrorTypes>>>
-  getLatestRecord([int? exerciseId]) async {
+  getLatestRecord([int? exerciseId, ExerciseType? type]) async {
     _logger.info(
       exerciseId != null
           ? 'Getting latest record for exercise $exerciseId'
           : 'Getting latest exercise record',
     );
     try {
+      final WhereBuilder query = WhereBuilder();
+      if (exerciseId != null) {
+        query.and(ExerciseRecordColumns.exerciseId.equal, exerciseId);
+      }
+      if (type != null) {
+        query.and(ExerciseRecordColumns.type.equal, type.value);
+      }
+
       final List<ExerciseRecord> records = await _exerciseRecordDao.selectMany(
-        where: exerciseId != null
-            ? ExerciseRecordColumns.exerciseId.equal
-            : null,
-        whereArgs: exerciseId != null ? [exerciseId] : null,
+        where: query.where,
+        whereArgs: query.args,
         orderBy: [
           ExerciseRecordColumns.recordDate.orderDesc,
           ExerciseRecordColumns.id.orderDesc,
@@ -399,10 +502,28 @@ final class ExerciseRecordRepository implements Repository {
         );
       }
 
+      if (exercise.type != exerciseRecord.type) {
+        return err(
+          ServiceError(
+            type: SingleErrorTypes.invalidInput,
+            description:
+                'Cannot change exercise record type from ${exerciseRecord.type.value} to ${exercise.type.value}',
+          ),
+        );
+      }
+
+      final detailsResult = _validateAndNormalizeDetails(
+        exercise,
+        input.details,
+      );
+      if (detailsResult.isErr()) {
+        return err(detailsResult.error);
+      }
+      final normalizedDetails = detailsResult.value;
+
       final ExerciseRecord updatedExerciseRecord = exerciseRecord.copyWith(
         exerciseId: input.exerciseId,
-        weight: input.weight,
-        reps: input.reps,
+        details: normalizedDetails,
         picture: input.picture,
         video: input.video,
         recordDate: DateUtilities.getDateUnix(input.recordDate),
@@ -411,13 +532,19 @@ final class ExerciseRecordRepository implements Repository {
       await _exerciseRecordDao.startTransaction((txn) async {
         await _exerciseRecordDao.update(updatedExerciseRecord, txn);
         if (exercise.details case final StrengthExerciseDetails details) {
-          final completionResult = await _completeMatchingStrengthGoals(
-            txn,
-            input,
-            details.weightProgress,
-          );
-          if (completionResult.isErr()) {
-            throw completionResult.error;
+          if (normalizedDetails
+              case final StrengthExerciseRecordDetails strengthRecord) {
+            final completionResult = await _completeMatchingStrengthGoals(
+              txn,
+              exerciseId: input.exerciseId,
+              recordDate: input.recordDate,
+              weight: strengthRecord.weight,
+              reps: strengthRecord.reps,
+              weightProgress: details.weightProgress,
+            );
+            if (completionResult.isErr()) {
+              throw completionResult.error;
+            }
           }
         }
       });
@@ -445,32 +572,35 @@ final class ExerciseRecordRepository implements Repository {
 
   Future<Result<void, ServiceError<SingleErrorTypes>>>
   _completeMatchingStrengthGoals(
-    Transaction txn,
-    ExerciseRecordInput input,
-    ExerciseWeightProgress weightProgress,
-  ) async {
+    Transaction txn, {
+    required int exerciseId,
+    required DateTime recordDate,
+    required int weight,
+    required int reps,
+    required ExerciseWeightProgress weightProgress,
+  }) async {
     try {
       final openGoals = await _strengthGoalDao.selectMany(
         where:
             '${StrengthGoalColumns.exerciseId.equal} AND ${StrengthGoalColumns.status.equal}',
-        whereArgs: [input.exerciseId, ProgressStatus.inProgress.value],
+        whereArgs: [exerciseId, ProgressStatus.inProgress.value],
         trx: txn,
       );
 
       final int now = DateUtilities.getNowUtcUnix();
       final int recordNumericDate = DateUtilities.getNumericDate(
-        input.recordDate.toLocal(),
+        recordDate.toLocal(),
       );
       for (final goal in openGoals) {
         final int goalStartNumericDate = DateUtilities.getNumericDate(
           DateUtilities.getDateFromUnix(goal.startDate),
         );
         final bool weightMet = weightProgress == ExerciseWeightProgress.negative
-            ? input.weight <= goal.targetWeight
-            : input.weight >= goal.targetWeight;
+            ? weight <= goal.targetWeight
+            : weight >= goal.targetWeight;
         if (recordNumericDate >= goalStartNumericDate &&
             weightMet &&
-            input.reps >= goal.targetReps) {
+            reps >= goal.targetReps) {
           final completedGoal = goal.copyWith(
             status: ProgressStatus.completed,
             completedAt: Nullable(now),
@@ -530,6 +660,15 @@ final class ExerciseRecordRepository implements Repository {
           ServiceError(
             type: SingleErrorTypes.notFound,
             description: 'Exercise with id ${input.exerciseId} not found',
+          ),
+        );
+      }
+      if (exercise.type != ExerciseType.strength) {
+        return err(
+          const ServiceError(
+            type: SingleErrorTypes.invalidInput,
+            description:
+                'Strength goals can only be created for strength exercises',
           ),
         );
       }
@@ -770,16 +909,23 @@ final class ExerciseRecordRepository implements Repository {
         );
       }
 
-      if (input.exerciseId != goal.exerciseId) {
-        final exercise = await _exerciseDao.selectOne(input.exerciseId);
-        if (exercise == null) {
-          return err(
-            const ServiceError(
-              type: SingleErrorTypes.notFound,
-              description: 'Exercise not found',
-            ),
-          );
-        }
+      final exercise = await _exerciseDao.selectOne(input.exerciseId);
+      if (exercise == null) {
+        return err(
+          const ServiceError(
+            type: SingleErrorTypes.notFound,
+            description: 'Exercise not found',
+          ),
+        );
+      }
+      if (exercise.type != ExerciseType.strength) {
+        return err(
+          const ServiceError(
+            type: SingleErrorTypes.invalidInput,
+            description:
+                'Strength goals can only be assigned to strength exercises',
+          ),
+        );
       }
       final trimmedName = input.name.value?.trim();
       final StrengthGoal updated = goal.copyWith(

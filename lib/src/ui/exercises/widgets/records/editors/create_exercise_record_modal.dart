@@ -20,6 +20,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../data/repositories/exercises/inputs/exercise_record_input.dart';
 import '../../../../../data/utils/enums.dart';
+import '../../../../../data/utils/exercise_record_details.dart';
 import '../../../../core/sizes/data_display_sizes.dart';
 import '../../../../core/widgets/layout/app_modal.dart';
 import '../../../view_models/exercise_record_cubit.dart';
@@ -69,8 +70,10 @@ class CreateExerciseRecordModal extends StatelessWidget {
                       .createExerciseRecord(
                         ExerciseRecordInput(
                           exerciseId: exerciseId,
-                          weight: weight,
-                          reps: reps,
+                          details: StrengthExerciseRecordDetails.create(
+                            weight: weight,
+                            reps: reps,
+                          ),
                           recordDate: date,
                         ),
                       );

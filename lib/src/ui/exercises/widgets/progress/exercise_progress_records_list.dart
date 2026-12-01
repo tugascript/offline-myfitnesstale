@@ -22,6 +22,7 @@ import '../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/exercise_details.dart';
+import '../../../../data/utils/exercise_record_details.dart';
 import '../../../../data/utils/json_data.dart';
 import '../../../core/sizes/data_display_sizes.dart';
 import '../../../core/widgets/layout/app_text_button.dart';
@@ -32,9 +33,11 @@ import './exercise_progress_record_card.dart';
 final _skeletonExerciseRecord = ExerciseRecordDto(
   id: 0,
   exerciseId: 0,
-  weight: 100000,
-  reps: 8,
-  maxStrength: 126667,
+  details: const StrengthExerciseRecordDetails(
+    weight: 100000,
+    reps: 8,
+    maxStrength: 126667,
+  ),
   recordDate: DateTime(2026, 1, 1),
   exercise: const ExerciseDto(
     id: 0,

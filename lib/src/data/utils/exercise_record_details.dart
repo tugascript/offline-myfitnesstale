@@ -24,6 +24,9 @@ import 'enums.dart';
 import 'json_data.dart';
 import 'max_strength_calculator.dart';
 
+const int kMinCardioRecordDurationSecs = 1;
+const int kMaxCardioRecordDurationSecs = 5 * 3600;
+
 sealed class ExerciseRecordDetails extends Equatable implements JsonData {
   const ExerciseRecordDetails();
 

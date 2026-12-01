@@ -22,6 +22,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../data/utils/enums.dart';
+import '../../../../data/utils/exercise_record_details.dart';
 import '../../../core/sizes/data_display_sizes.dart';
 import '../../../core/utils/converters.dart';
 import './editors/exercise_record_point_details_modal.dart';
@@ -63,7 +64,13 @@ class ExerciseRecordsChart extends StatelessWidget {
     }
     final oneYearAgo = DateTime.now().subtract(const Duration(days: 365));
     final chartRecords =
-        records.where((r) => r.recordDate.isAfter(oneYearAgo)).toList()
+        records
+            .where(
+              (r) =>
+                  r.recordDate.isAfter(oneYearAgo) &&
+                  r.details is StrengthExerciseRecordDetails,
+            )
+            .toList()
           ..sort((a, b) => a.recordDate.compareTo(b.recordDate));
 
     if (chartRecords.isEmpty) {
@@ -79,10 +86,11 @@ class ExerciseRecordsChart extends StatelessWidget {
 
     final isMetric = units == Units.metric;
     final spots = chartRecords.map((r) {
+      final strengthDetails = r.getDetails<StrengthExerciseRecordDetails>()!;
       final double x = r.recordDate.millisecondsSinceEpoch.toDouble();
       final double y = isMetric
-          ? Converters.gramsToKg(r.maxStrength)
-          : Converters.gramsToLbs(r.maxStrength);
+          ? Converters.gramsToKg(strengthDetails.maxStrength)
+          : Converters.gramsToLbs(strengthDetails.maxStrength);
       return FlSpot(x, y);
     }).toList();
 

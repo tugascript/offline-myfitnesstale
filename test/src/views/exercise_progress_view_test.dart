@@ -33,6 +33,7 @@ import 'package:myfitnesstale/src/data/repositories/profile/profile_repository.d
 import 'package:myfitnesstale/src/data/utils/dates.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
+import 'package:myfitnesstale/src/data/utils/exercise_record_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/routing/routes.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercise_progress_screen.dart';
@@ -85,20 +86,27 @@ class _ExerciseRecordCubit extends ExerciseRecordCubit {
   }
 
   @override
-  Future<void> getLatestExerciseRecord([int? exerciseId]) async {
+  Future<void> getLatestExerciseRecord([
+    int? exerciseId,
+    ExerciseType? type,
+  ]) async {
     latestCalls++;
     emit(state.copyWith(isLoadingLatest: true));
     await pendingLatest?.future;
     if (isClosed) return;
 
-    final matching = exerciseId == null
-        ? aggregateRecords.firstOrNull
-        : aggregateRecords
-              .where((record) => record.exerciseId == exerciseId)
-              .firstOrNull;
+    final matching = aggregateRecords
+        .where(
+          (record) =>
+              (exerciseId == null || record.exerciseId == exerciseId) &&
+              (type == null || record.type == type),
+        )
+        .firstOrNull;
     emit(
       state.copyWith(
         latestExerciseRecord: Nullable(matching),
+        latestExerciseId: Nullable(exerciseId),
+        latestExerciseType: Nullable(type),
         isLoadingLatest: false,
       ),
     );
@@ -110,6 +118,7 @@ class _ExerciseRecordCubit extends ExerciseRecordCubit {
     int offset = 0,
     (DateTime start, DateTime end)? dateRange,
     int? exerciseId,
+    ExerciseType? type,
   }) async {
     listCalls++;
     requestedDateRanges.add(dateRange);
@@ -117,16 +126,19 @@ class _ExerciseRecordCubit extends ExerciseRecordCubit {
     await pendingRecords?.future;
     if (isClosed) return;
 
-    final filtered = exerciseId == null
-        ? aggregateRecords
-        : aggregateRecords
-              .where((record) => record.exerciseId == exerciseId)
-              .toList();
+    final filtered = aggregateRecords
+        .where(
+          (record) =>
+              (exerciseId == null || record.exerciseId == exerciseId) &&
+              (type == null || record.type == type),
+        )
+        .toList();
     emit(
       state.copyWith(
         exerciseRecords: filtered,
         recordPagination: state.recordPagination.copyWith(
           exerciseId: Nullable(exerciseId),
+          type: Nullable(type),
           dateRange: Nullable(dateRange),
           limit: limit,
           offset: offset,
@@ -190,27 +202,33 @@ void main() {
     ExerciseRecordDto(
       id: 1,
       exerciseId: alpha.id,
-      weight: 100000,
-      reps: 3,
-      maxStrength: 110000,
+      details: const StrengthExerciseRecordDetails(
+        weight: 100000,
+        reps: 3,
+        maxStrength: 110000,
+      ),
       recordDate: DateTime.utc(2026, 8, 13),
       exercise: alpha,
     ),
     ExerciseRecordDto(
       id: 2,
       exerciseId: alpha.id,
-      weight: 90000,
-      reps: 12,
-      maxStrength: 120000,
+      details: const StrengthExerciseRecordDetails(
+        weight: 90000,
+        reps: 12,
+        maxStrength: 120000,
+      ),
       recordDate: DateTime.utc(2026, 8, 12),
       exercise: alpha,
     ),
     ExerciseRecordDto(
       id: 3,
       exerciseId: zulu.id,
-      weight: 50000,
-      reps: 8,
-      maxStrength: 60000,
+      details: const StrengthExerciseRecordDetails(
+        weight: 50000,
+        reps: 8,
+        maxStrength: 60000,
+      ),
       recordDate: DateTime.utc(2026, 8, 11),
       exercise: zulu,
     ),
@@ -489,8 +507,7 @@ void main() {
       ExerciseRecord.table,
       ExerciseRecord.create(
         exerciseId: benchId,
-        weight: 80000,
-        reps: 5,
+        details: StrengthExerciseRecordDetails.create(weight: 80000, reps: 5),
         recordDate: DateUtilities.getDateUnix(DateTime.utc(2026, 8, 10)),
       ).toMap(),
     );
@@ -498,8 +515,7 @@ void main() {
       ExerciseRecord.table,
       ExerciseRecord.create(
         exerciseId: squatId,
-        weight: 120000,
-        reps: 5,
+        details: StrengthExerciseRecordDetails.create(weight: 120000, reps: 5),
         recordDate: DateUtilities.getDateUnix(DateTime.utc(2026, 8, 15)),
       ).toMap(),
     );
@@ -508,6 +524,9 @@ void main() {
     expect(result.isOk(), isTrue);
     expect(result.value.exerciseId, squatId);
     expect(result.value.exercise?.name, 'Back Squat');
-    expect(result.value.weight, 120000);
+    expect(
+      result.value.getDetails<StrengthExerciseRecordDetails>()?.weight,
+      120000,
+    );
   });
 }

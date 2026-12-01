@@ -68,10 +68,14 @@ class _ExerciseRecordCubit extends ExerciseRecordCubit {
     int offset = 0,
     (DateTime start, DateTime end)? dateRange,
     int? exerciseId,
+    ExerciseType? type,
   }) async {}
 
   @override
-  Future<void> getLatestExerciseRecord([int? exerciseId]) async {}
+  Future<void> getLatestExerciseRecord([
+    int? exerciseId,
+    ExerciseType? type,
+  ]) async {}
 }
 
 class _WorkoutCubit extends WorkoutCubit {

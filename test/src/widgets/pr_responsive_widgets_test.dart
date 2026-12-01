@@ -40,6 +40,7 @@ import 'package:myfitnesstale/src/data/repositories/macros/dtos/macro_tracking_d
 import 'package:myfitnesstale/src/data/repositories/recipes/dtos/recipe_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/strength_goal_dto.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
+import 'package:myfitnesstale/src/data/utils/exercise_record_details.dart';
 import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
 import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/strength_goals_list_screen.dart';
@@ -156,9 +157,11 @@ final _strengthGoal = StrengthGoalDto(
 final _exerciseRecord = ExerciseRecordDto(
   id: 1,
   exerciseId: 1,
-  weight: 100000,
-  reps: 12,
-  maxStrength: 120000,
+  details: const StrengthExerciseRecordDetails(
+    weight: 100000,
+    reps: 12,
+    maxStrength: 120000,
+  ),
   recordDate: _date,
   exercise: _exercise,
 );

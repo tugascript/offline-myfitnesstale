@@ -19,6 +19,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../data/utils/enums.dart';
+import '../../../../data/utils/exercise_record_details.dart';
 import '../../../core/sizes/data_display_sizes.dart';
 import '../max_strength_label.dart';
 import '../relative_date_label.dart';
@@ -40,6 +41,8 @@ class ExerciseProgressRecordCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strengthDetails = record.getDetails<StrengthExerciseRecordDetails>();
+
     return Card(
       key: ValueKey('exercise-progress-record-${record.id}'),
       clipBehavior: Clip.antiAlias,
@@ -108,12 +111,12 @@ class ExerciseProgressRecordCard extends StatelessWidget {
                         ExerciseRecordReps(
                           units: units,
                           fontSize: sizes.fontSize,
-                          reps: record.reps,
-                          weight: record.weight,
+                          reps: strengthDetails?.reps ?? 0,
+                          weight: strengthDetails?.weight ?? 0,
                         ),
                         MaxStrengthLabel(
                           units: units,
-                          maxStrength: record.maxStrength,
+                          maxStrength: strengthDetails?.maxStrength ?? 0,
                           fontSize: sizes.subtitleFontSize,
                         ),
                       ],

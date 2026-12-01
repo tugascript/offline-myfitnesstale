@@ -20,6 +20,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
+import 'package:myfitnesstale/src/data/utils/exercise_record_details.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/equipment_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_record_model.dart';
@@ -316,8 +317,7 @@ void main() {
 
       final record = ExerciseRecord.create(
         exerciseId: 2,
-        weight: 80000,
-        reps: 5,
+        details: StrengthExerciseRecordDetails.create(weight: 80000, reps: 5),
         recordDate: 1700000000,
         picture: pic,
         video: vid,

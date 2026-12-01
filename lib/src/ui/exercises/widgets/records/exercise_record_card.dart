@@ -21,6 +21,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../data/utils/enums.dart';
+import '../../../../data/utils/exercise_record_details.dart';
 import '../../../core/sizes/data_display_sizes.dart';
 import '../../../core/widgets/confirmation_dialog.dart';
 import '../../../core/widgets/layout/delete_icon_button.dart';
@@ -51,6 +52,7 @@ class ExerciseRecordCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strengthDetails = record.getDetails<StrengthExerciseRecordDetails>();
     return Card(
       clipBehavior: Clip.antiAlias,
       margin: EdgeInsets.symmetric(vertical: sizes.margins / 2),
@@ -76,12 +78,12 @@ class ExerciseRecordCard extends StatelessWidget {
                       ExerciseRecordReps(
                         units: units,
                         fontSize: sizes.fontSize,
-                        reps: record.reps,
-                        weight: record.weight,
+                        reps: strengthDetails?.reps ?? 0,
+                        weight: strengthDetails?.weight ?? 0,
                       ),
                       MaxStrengthLabel(
                         units: units,
-                        maxStrength: record.maxStrength,
+                        maxStrength: strengthDetails?.maxStrength ?? 0,
                         fontSize: sizes.subtitleFontSize,
                       ),
                     ],

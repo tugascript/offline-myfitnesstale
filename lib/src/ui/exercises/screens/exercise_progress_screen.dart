@@ -64,9 +64,10 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
 
     final cubit = context.read<ExerciseRecordCubit>();
     await Future.wait([
-      cubit.getLatestExerciseRecord(),
+      cubit.getLatestExerciseRecord(null, ExerciseType.strength),
       cubit.getExerciseRecords(
         dateRange: (_dateRange.start, _dateRange.end),
+        type: ExerciseType.strength,
         limit: ExerciseProgressHistory.pageSize,
         offset: 0,
       ),

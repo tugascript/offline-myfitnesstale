@@ -22,6 +22,7 @@ import 'package:skeletonizer/skeletonizer.dart';
 import '../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../data/utils/enums.dart';
+import '../../../../data/utils/exercise_record_details.dart';
 import '../../../core/sizes/data_display_sizes.dart';
 import '../../../core/widgets/confirmation_dialog.dart';
 import '../../../core/widgets/layout/delete_icon_button.dart';
@@ -56,6 +57,9 @@ class LatestExerciseRecordCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strengthDetails = exerciseRecord
+        ?.getDetails<StrengthExerciseRecordDetails>();
+
     return Card(
       margin: EdgeInsets.zero,
       child: SizedBox(
@@ -136,8 +140,8 @@ class LatestExerciseRecordCard extends StatelessWidget {
                           child: ExerciseRecordReps(
                             units: units,
                             fontSize: sizes.subtitleFontSize,
-                            reps: exerciseRecord?.reps ?? 0,
-                            weight: exerciseRecord?.weight ?? 0,
+                            reps: strengthDetails?.reps ?? 0,
+                            weight: strengthDetails?.weight ?? 0,
                           ),
                         ),
                       ],
@@ -156,7 +160,7 @@ class LatestExerciseRecordCard extends StatelessWidget {
                           SizedBox(width: sizes.spacing),
                           MaxStrengthLabel(
                             units: units,
-                            maxStrength: exerciseRecord?.maxStrength ?? 0,
+                            maxStrength: strengthDetails?.maxStrength ?? 0,
                             fontSize: sizes.subtitleFontSize,
                           ),
                         ],
