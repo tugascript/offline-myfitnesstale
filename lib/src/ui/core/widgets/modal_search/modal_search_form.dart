@@ -32,6 +32,9 @@ class ModalSearchForm extends StatefulWidget {
   final String initialName;
   final MuscleGroup? initialMuscleGroup;
   final bool initialIsFavorite;
+  final bool showMuscleGroup;
+  final ValueChanged<String>? onNameChanged;
+  final ValueChanged<bool>? onIsFavoriteChanged;
   final void Function({
     required String name,
     required MuscleGroup? muscleGroup,
@@ -47,6 +50,9 @@ class ModalSearchForm extends StatefulWidget {
     required this.initialName,
     required this.initialMuscleGroup,
     required this.initialIsFavorite,
+    this.showMuscleGroup = true,
+    this.onNameChanged,
+    this.onIsFavoriteChanged,
     required this.onSubmit,
   });
 
@@ -64,10 +70,18 @@ class _ModalSearchFormState extends State<ModalSearchForm> {
     super.initState();
     _data = _FormData(
       name: widget.initialName,
-      muscleGroup: widget.initialMuscleGroup,
+      muscleGroup: widget.showMuscleGroup ? widget.initialMuscleGroup : null,
       isFavorite: widget.initialIsFavorite,
     );
     _nameController.text = _data.name;
+  }
+
+  @override
+  void didUpdateWidget(covariant ModalSearchForm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.showMuscleGroup && !widget.showMuscleGroup) {
+      _data.muscleGroup = null;
+    }
   }
 
   @override
@@ -99,6 +113,7 @@ class _ModalSearchFormState extends State<ModalSearchForm> {
               setState(() {
                 _data.name = value;
               });
+              widget.onNameChanged?.call(value);
             },
             onSaved: (value) {
               if (value != null) {
@@ -121,6 +136,7 @@ class _ModalSearchFormState extends State<ModalSearchForm> {
                         _data.name = '';
                       });
                       _nameController.clear();
+                      widget.onNameChanged?.call('');
                     },
                   )
                 : null,
@@ -135,33 +151,37 @@ class _ModalSearchFormState extends State<ModalSearchForm> {
                   setState(() {
                     _data.isFavorite = value;
                   });
+                  widget.onIsFavoriteChanged?.call(value);
                 },
               ),
               SizedBox(width: spacing),
-              Expanded(
-                child: AppDropdown<MuscleGroup>(
-                  theme: widget.theme,
-                  isLoading: widget.isLoading,
-                  value: _data.muscleGroup,
-                  emptyLabel: 'All Muscle Groups',
-                  items: MuscleGroup.values,
-                  fontSize: widget.sizes.fontSize,
-                  padding: padding / 5,
-                  labelBuilder: (d) {
-                    return EnumDisplayNames.getMuscleGroupDisplayName(d);
-                  },
-                  onChanged: (value) {
-                    setState(() {
-                      _data.muscleGroup = value;
-                    });
-                  },
-                  onSaved: (value) {
-                    setState(() {
-                      _data.muscleGroup = value;
-                    });
-                  },
-                ),
-              ),
+              if (widget.showMuscleGroup)
+                Expanded(
+                  child: AppDropdown<MuscleGroup>(
+                    theme: widget.theme,
+                    isLoading: widget.isLoading,
+                    value: _data.muscleGroup,
+                    emptyLabel: 'All Muscle Groups',
+                    items: MuscleGroup.values,
+                    fontSize: widget.sizes.fontSize,
+                    padding: padding / 5,
+                    labelBuilder: (d) {
+                      return EnumDisplayNames.getMuscleGroupDisplayName(d);
+                    },
+                    onChanged: (value) {
+                      setState(() {
+                        _data.muscleGroup = value;
+                      });
+                    },
+                    onSaved: (value) {
+                      setState(() {
+                        _data.muscleGroup = value;
+                      });
+                    },
+                  ),
+                )
+              else
+                const Spacer(),
               SizedBox(width: spacing),
               _SmallSearchButton(
                 widget: widget,
@@ -204,7 +224,7 @@ class _SmallSearchButton extends StatelessWidget {
           _formKey.currentState!.save();
           widget.onSubmit(
             name: _data.name,
-            muscleGroup: _data.muscleGroup,
+            muscleGroup: widget.showMuscleGroup ? _data.muscleGroup : null,
             isFavorite: _data.isFavorite,
           );
         }

@@ -69,6 +69,9 @@ class _WorkoutPlanWorkoutRowEditorState
         return WorkoutPlanWorkoutSearchModal(
           sizes: widget.sizes,
           isLoading: widget.isLoading,
+          initialType: widget.workout.isCardio
+              ? ExerciseType.cardio
+              : ExerciseType.strength,
           onWorkoutSelected: (workoutDto) {
             Navigator.of(context).pop(workoutDto);
           },
@@ -82,7 +85,8 @@ class _WorkoutPlanWorkoutRowEditorState
 
     final updated = widget.workout.copy()
       ..workoutId = selected.id
-      ..workoutName = selected.name;
+      ..workoutName = selected.name
+      ..isCardio = selected.isCardio;
     widget.onChanged(updated);
   }
 
@@ -102,6 +106,7 @@ class _WorkoutPlanWorkoutRowEditorState
               _openWorkoutPicker(context);
             },
             workoutName: widget.workout.workoutName,
+            isCardio: widget.workout.isCardio,
             sizes: widget.sizes,
             theme: widget.theme,
           ),
