@@ -16,11 +16,13 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:equatable/equatable.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../../utils/nullable.dart';
 import '../../utils/dates.dart';
+import '../../utils/enums.dart';
+import '../../utils/exercise_record_details.dart';
 import '../../utils/json_data.dart';
-import '../../utils/max_strength_calculator.dart';
 import 'exercise_model.dart';
 import 'model.dart';
 
@@ -29,9 +31,8 @@ const String _table = 'exercise_records';
 enum ExerciseRecordColumns with Columns {
   id("id"),
   exerciseId("exercise_id"),
-  weight("weight"),
-  reps("reps"),
-  maxStrength("max_strength"),
+  type("type"),
+  details("details"),
   picture("picture"),
   video("video"),
   recordDate("record_date"),
@@ -44,13 +45,13 @@ enum ExerciseRecordColumns with Columns {
   const ExerciseRecordColumns(this.value);
 }
 
+@immutable
 final class ExerciseRecord extends Equatable implements Model {
   @override
   final int? id;
   final int exerciseId;
-  final int weight;
-  final int reps;
-  final int maxStrength;
+  final ExerciseType type;
+  final ExerciseRecordDetails details;
   final PictureData? picture;
   final VideoData? video;
   final int recordDate;
@@ -62,9 +63,8 @@ final class ExerciseRecord extends Equatable implements Model {
   const ExerciseRecord({
     this.id,
     required this.exerciseId,
-    required this.weight,
-    required this.reps,
-    required this.maxStrength,
+    required this.type,
+    required this.details,
     this.picture,
     this.video,
     required this.recordDate,
@@ -78,9 +78,8 @@ final class ExerciseRecord extends Equatable implements Model {
   CREATE TABLE IF NOT EXISTS $_table (
     ${ExerciseRecordColumns.id.value} INTEGER PRIMARY KEY AUTOINCREMENT,
     ${ExerciseRecordColumns.exerciseId.value} INTEGER NOT NULL,
-    ${ExerciseRecordColumns.weight.value} INTEGER NOT NULL,
-    ${ExerciseRecordColumns.reps.value} INTEGER NOT NULL,
-    ${ExerciseRecordColumns.maxStrength.value} INTEGER NOT NULL,
+    ${ExerciseRecordColumns.type.value} TEXT NOT NULL DEFAULT '${ExerciseType.strength.value}',
+    ${ExerciseRecordColumns.details.value} TEXT NOT NULL,
     ${ExerciseRecordColumns.picture.value} TEXT,
     ${ExerciseRecordColumns.video.value} TEXT,
     ${ExerciseRecordColumns.recordDate.value} INTEGER NOT NULL,
@@ -91,6 +90,7 @@ final class ExerciseRecord extends Equatable implements Model {
   );
   
   CREATE INDEX IF NOT EXISTS idx_exercise_records_exercise_id ON $_table (${ExerciseRecordColumns.exerciseId.value});
+  CREATE INDEX IF NOT EXISTS idx_exercise_records_type ON $_table (${ExerciseRecordColumns.type.value});
   """;
 
   @override
@@ -98,9 +98,8 @@ final class ExerciseRecord extends Equatable implements Model {
     return {
       ExerciseRecordColumns.id.value: id,
       ExerciseRecordColumns.exerciseId.value: exerciseId,
-      ExerciseRecordColumns.weight.value: weight,
-      ExerciseRecordColumns.reps.value: reps,
-      ExerciseRecordColumns.maxStrength.value: maxStrength,
+      ExerciseRecordColumns.type.value: type.value,
+      ExerciseRecordColumns.details.value: details.toJson(),
       ExerciseRecordColumns.picture.value: picture?.toJson(),
       ExerciseRecordColumns.video.value: video?.toJson(),
       ExerciseRecordColumns.recordDate.value: recordDate,
@@ -110,12 +109,19 @@ final class ExerciseRecord extends Equatable implements Model {
   }
 
   factory ExerciseRecord.fromMap(Map<String, Object?> map) {
+    final ExerciseType type = ExerciseType.fromValue(
+      map[ExerciseRecordColumns.type.value] as String? ??
+          ExerciseType.strength.value,
+    );
+
     return ExerciseRecord(
       id: map[ExerciseRecordColumns.id.value] as int?,
       exerciseId: map[ExerciseRecordColumns.exerciseId.value] as int,
-      weight: map[ExerciseRecordColumns.weight.value] as int,
-      reps: map[ExerciseRecordColumns.reps.value] as int,
-      maxStrength: map[ExerciseRecordColumns.maxStrength.value] as int,
+      type: type,
+      details: ExerciseRecordDetails.fromJson(
+        type,
+        map[ExerciseRecordColumns.details.value] as String,
+      ),
       picture: map[ExerciseRecordColumns.picture.value] != null
           ? PictureData.fromJson(
               map[ExerciseRecordColumns.picture.value] as String,
@@ -132,8 +138,7 @@ final class ExerciseRecord extends Equatable implements Model {
 
   factory ExerciseRecord.create({
     required int exerciseId,
-    required int weight,
-    required int reps,
+    required ExerciseRecordDetails details,
     required int recordDate,
     PictureData? picture,
     VideoData? video,
@@ -141,9 +146,8 @@ final class ExerciseRecord extends Equatable implements Model {
     final int now = DateUtilities.getNowUtcUnix();
     return ExerciseRecord(
       exerciseId: exerciseId,
-      weight: weight,
-      reps: reps,
-      maxStrength: MaxStrengthCalculator.calculateMaxStrength(reps, weight),
+      type: details.type,
+      details: details,
       picture: picture,
       video: video,
       recordDate: recordDate,
@@ -156,23 +160,19 @@ final class ExerciseRecord extends Equatable implements Model {
   ExerciseRecord copyWith({
     Nullable<int>? id,
     int? exerciseId,
-    int? weight,
-    int? reps,
+    ExerciseRecordDetails? details,
     Nullable<PictureData>? picture,
     Nullable<VideoData>? video,
     int? recordDate,
     int? createdAt,
     int? updatedAt,
   }) {
+    final ExerciseRecordDetails nextDetails = details ?? this.details;
     return ExerciseRecord(
       id: id != null ? id.value : this.id,
       exerciseId: exerciseId ?? this.exerciseId,
-      weight: weight ?? this.weight,
-      reps: reps ?? this.reps,
-      maxStrength: MaxStrengthCalculator.calculateMaxStrength(
-        reps ?? this.reps,
-        weight ?? this.weight,
-      ),
+      type: nextDetails.type,
+      details: nextDetails,
       picture: picture != null ? picture.value : this.picture,
       video: video != null ? video.value : this.video,
       recordDate: recordDate ?? this.recordDate,
@@ -183,16 +183,15 @@ final class ExerciseRecord extends Equatable implements Model {
 
   @override
   String toString() {
-    return 'ExerciseRecord{id: $id, exerciseId: $exerciseId, weight: $weight, reps: $reps, maxStrength: $maxStrength, createdAt: $createdAt, updatedAt: $updatedAt}';
+    return 'ExerciseRecord{id: $id, exerciseId: $exerciseId, type: ${type.value}, details: $details, picture: $picture, video: $video, recordDate: $recordDate, createdAt: $createdAt, updatedAt: $updatedAt}';
   }
 
   @override
   List<Object?> get props => [
     id,
     exerciseId,
-    weight,
-    reps,
-    maxStrength,
+    type,
+    details,
     picture,
     video,
     recordDate,
