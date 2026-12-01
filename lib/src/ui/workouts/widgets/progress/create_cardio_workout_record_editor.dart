@@ -33,6 +33,7 @@ import '../../../core/widgets/cardio_set_type_badge.dart';
 import '../../../core/widgets/detail_number.dart';
 import '../../../core/widgets/layout/app_outlined_button.dart';
 import '../../../core/widgets/layout/app_text_form_field.dart';
+import '../../../workout_plans/view_models/workout_plan_record_cubit.dart';
 import '../../view_models/states/workout_record_state.dart';
 import '../../view_models/workout_record_cubit.dart';
 import './workout_cardio_set_exercise_record_form.dart';
@@ -44,6 +45,10 @@ class CreateCardioWorkoutRecordEditor extends StatefulWidget {
   final int workoutId;
   final int version;
   final List<WorkoutCardioSetDto> cardioSets;
+  final int? workoutPlanRecordId;
+  final int? week;
+  final int? day;
+  final int? workoutPosition;
 
   const CreateCardioWorkoutRecordEditor({
     super.key,
@@ -53,6 +58,10 @@ class CreateCardioWorkoutRecordEditor extends StatefulWidget {
     required this.workoutId,
     required this.version,
     required this.cardioSets,
+    this.workoutPlanRecordId,
+    this.week,
+    this.day,
+    this.workoutPosition,
   });
 
   @override
@@ -163,15 +172,17 @@ class _CreateCardioWorkoutRecordEditorState
       }
     }
 
-    await context.read<WorkoutRecordCubit>().batchCreateWorkoutRecord(
-      WorkoutRecordBatchInput(
-        workoutId: widget.workoutId,
-        version: widget.version,
-        startedAt: _startedAt,
-        completedAt: _completedAt,
-        cardioSets: _cardioSets,
-      ),
-    );
+    final record = await context
+        .read<WorkoutRecordCubit>()
+        .batchCreateWorkoutRecord(
+          WorkoutRecordBatchInput(
+            workoutId: widget.workoutId,
+            version: widget.version,
+            startedAt: _startedAt,
+            completedAt: _completedAt,
+            cardioSets: _cardioSets,
+          ),
+        );
     if (!mounted) return;
     final err = context.read<WorkoutRecordCubit>().state.error;
     if (err != null) {
@@ -180,8 +191,56 @@ class _CreateCardioWorkoutRecordEditorState
       return;
     }
 
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Workout record saved.')));
+    final planRecordId = widget.workoutPlanRecordId;
+    final week = widget.week;
+    final day = widget.day;
+    final workoutPosition = widget.workoutPosition;
+    if (record != null &&
+        planRecordId != null &&
+        week != null &&
+        day != null &&
+        workoutPosition != null) {
+      final linked = await context
+          .read<WorkoutPlanRecordCubit>()
+          .completePlanWorkout(
+            workoutPlanRecordId: planRecordId,
+            workoutRecordId: record.id,
+            week: week,
+            day: day,
+            workoutPosition: workoutPosition,
+            startedAt: _startedAt,
+          );
+      if (!mounted) return;
+      if (!linked) {
+        final planError = context
+            .read<WorkoutPlanRecordCubit>()
+            .state
+            .error
+            ?.description;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              planError ??
+                  'Workout saved, but it could not be added to the plan.',
+            ),
+          ),
+        );
+        if (context.canPop()) {
+          context.pop();
+        }
+        return;
+      }
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          planRecordId == null
+              ? 'Workout record saved.'
+              : 'Workout record saved and added to the plan.',
+        ),
+      ),
+    );
     if (context.canPop()) {
       context.pop();
     }

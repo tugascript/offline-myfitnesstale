@@ -467,15 +467,6 @@ final class WorkoutPlanRepository implements Repository {
           ),
         );
       }
-      if (workouts.any((workout) => workout.editorType == EditorType.cardio)) {
-        return err(
-          const ServiceError(
-            type: SingleErrorTypes.invalidInput,
-            description: 'Cardio workouts cannot be added to workout plans yet',
-          ),
-        );
-      }
-
       final workoutMap = <int, WorkoutDto>{
         for (final workout in workouts)
           workout.id!: WorkoutDto.fromModel(workout),
@@ -1305,19 +1296,6 @@ final class WorkoutPlanRepository implements Repository {
             ),
           );
         }
-        if (workoutModels.any(
-          (workout) => workout.editorType == EditorType.cardio,
-        )) {
-          _logger.warning('Cardio workouts cannot be added to workout plans');
-          return err(
-            const ServiceError(
-              type: SingleErrorTypes.invalidInput,
-              description:
-                  'Cardio workouts cannot be added to workout plans yet',
-            ),
-          );
-        }
-
         final workoutMap = workoutModels.fold<Map<int, WorkoutDto>>({}, (
           map,
           workout,
@@ -1849,18 +1827,6 @@ final class WorkoutPlanRepository implements Repository {
           ),
         );
       }
-      if (workout.editorType == EditorType.cardio) {
-        _logger.warning(
-          'Cardio workout with id ${input.workoutId} cannot be added to a workout plan',
-        );
-        return err(
-          const ServiceError(
-            type: SingleErrorTypes.invalidInput,
-            description: 'Cardio workouts cannot be added to workout plans yet',
-          ),
-        );
-      }
-
       return await _planWorkoutDao.startTransaction((txn) async {
         final WorkoutPlanDay? planDay = await _dayDao.selectOne(
           workoutPlanDayId,
@@ -1996,18 +1962,6 @@ final class WorkoutPlanRepository implements Repository {
           ),
         );
       }
-      if (workout.editorType == EditorType.cardio) {
-        _logger.warning(
-          'Cardio workout with id ${input.workoutId} cannot be added to a workout plan',
-        );
-        return err(
-          const ServiceError(
-            type: SingleErrorTypes.invalidInput,
-            description: 'Cardio workouts cannot be added to workout plans yet',
-          ),
-        );
-      }
-
       final int requestedPosition = input.position ?? planWorkout.position;
       if (requestedPosition == planWorkout.position) {
         final WorkoutPlanWorkout updatedPlanWorkout = planWorkout.copyWith(
