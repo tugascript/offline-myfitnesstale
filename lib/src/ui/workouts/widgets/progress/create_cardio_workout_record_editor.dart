@@ -82,6 +82,7 @@ class _CreateCardioWorkoutRecordEditorState
   List<WorkoutCardioSetRecordBatchInput> _cardioSets = [];
   DateTime _startedAt = DateTime.now().subtract(const Duration(minutes: 30));
   DateTime _completedAt = DateTime.now();
+  bool _isSubmitting = false;
 
   @override
   void initState() {
@@ -145,6 +146,7 @@ class _CreateCardioWorkoutRecordEditorState
   }
 
   Future<void> _onSave() async {
+    if (_isSubmitting) return;
     if (!_completedAt.isAfter(_startedAt)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('End time must be after start time.')),
@@ -172,77 +174,92 @@ class _CreateCardioWorkoutRecordEditorState
       }
     }
 
-    final record = await context
-        .read<WorkoutRecordCubit>()
-        .batchCreateWorkoutRecord(
-          WorkoutRecordBatchInput(
-            workoutId: widget.workoutId,
-            version: widget.version,
-            startedAt: _startedAt,
-            completedAt: _completedAt,
-            cardioSets: _cardioSets,
-          ),
-        );
-    if (!mounted) return;
-    final err = context.read<WorkoutRecordCubit>().state.error;
-    if (err != null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(err.description)));
-      return;
-    }
+    setState(() {
+      _isSubmitting = true;
+    });
+    var shouldResetSubmitting = true;
 
-    final planRecordId = widget.workoutPlanRecordId;
-    final week = widget.week;
-    final day = widget.day;
-    final workoutPosition = widget.workoutPosition;
-    if (record != null &&
-        planRecordId != null &&
-        week != null &&
-        day != null &&
-        workoutPosition != null) {
-      final linked = await context
-          .read<WorkoutPlanRecordCubit>()
-          .completePlanWorkout(
-            workoutPlanRecordId: planRecordId,
-            workoutRecordId: record.id,
-            week: week,
-            day: day,
-            workoutPosition: workoutPosition,
-            startedAt: _startedAt,
+    try {
+      final record = await context
+          .read<WorkoutRecordCubit>()
+          .batchCreateWorkoutRecord(
+            WorkoutRecordBatchInput(
+              workoutId: widget.workoutId,
+              version: widget.version,
+              startedAt: _startedAt,
+              completedAt: _completedAt,
+              cardioSets: _cardioSets,
+            ),
           );
       if (!mounted) return;
-      if (!linked) {
-        final planError = context
-            .read<WorkoutPlanRecordCubit>()
-            .state
-            .error
-            ?.description;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              planError ??
-                  'Workout saved, but it could not be added to the plan.',
-            ),
-          ),
-        );
-        if (context.canPop()) {
-          context.pop();
-        }
+      final err = context.read<WorkoutRecordCubit>().state.error;
+      if (err != null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(err.description)));
         return;
       }
-    }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          planRecordId == null
-              ? 'Workout record saved.'
-              : 'Workout record saved and added to the plan.',
+      final planRecordId = widget.workoutPlanRecordId;
+      final week = widget.week;
+      final day = widget.day;
+      final workoutPosition = widget.workoutPosition;
+      if (record != null &&
+          planRecordId != null &&
+          week != null &&
+          day != null &&
+          workoutPosition != null) {
+        final linked = await context
+            .read<WorkoutPlanRecordCubit>()
+            .completePlanWorkout(
+              workoutPlanRecordId: planRecordId,
+              workoutRecordId: record.id,
+              week: week,
+              day: day,
+              workoutPosition: workoutPosition,
+              startedAt: _startedAt,
+            );
+        if (!mounted) return;
+        if (!linked) {
+          final planError = context
+              .read<WorkoutPlanRecordCubit>()
+              .state
+              .error
+              ?.description;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                planError ??
+                    'Workout saved, but it could not be added to the plan.',
+              ),
+            ),
+          );
+          if (context.canPop()) {
+            shouldResetSubmitting = false;
+            context.pop();
+          }
+          return;
+        }
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            planRecordId == null
+                ? 'Workout record saved.'
+                : 'Workout record saved and added to the plan.',
+          ),
         ),
-      ),
-    );
-    if (context.canPop()) {
-      context.pop();
+      );
+      if (context.canPop()) {
+        shouldResetSubmitting = false;
+        context.pop();
+      }
+    } finally {
+      if (shouldResetSubmitting && mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
     }
   }
 
@@ -268,6 +285,7 @@ class _CreateCardioWorkoutRecordEditorState
 
     return BlocBuilder<WorkoutRecordCubit, WorkoutRecordState>(
       builder: (context, state) {
+        final isLoading = state.isLoading || _isSubmitting;
         final mutedColor = widget.theme.colorScheme.onSurfaceVariant;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -300,7 +318,7 @@ class _CreateCardioWorkoutRecordEditorState
                             controller: _startTimeController,
                             readOnly: true,
                             filled: true,
-                            isLoading: state.isLoading,
+                            isLoading: isLoading,
                             onTap: () async {
                               final now = DateTime.now();
                               final date = await showDatePicker(
@@ -348,7 +366,7 @@ class _CreateCardioWorkoutRecordEditorState
                             controller: _endTimeController,
                             filled: true,
                             readOnly: true,
-                            isLoading: state.isLoading,
+                            isLoading: isLoading,
                             onTap: () async {
                               final now = DateTime.now();
                               final date = await showDatePicker(
@@ -506,7 +524,7 @@ class _CreateCardioWorkoutRecordEditorState
                                       ),
                                       theme: widget.theme,
                                       sizes: widget.sizes,
-                                      isLoading: state.isLoading,
+                                      isLoading: isLoading,
                                       mode: exercise.mode,
                                       unit: unit,
                                       initialQuantity:
@@ -590,7 +608,7 @@ class _CreateCardioWorkoutRecordEditorState
             AppOutlinedButton(
               theme: widget.theme,
               sizes: widget.sizes,
-              isLoading: state.isLoading,
+              isLoading: isLoading,
               onPressed: _onSave,
               label: 'Save workout record',
               icon: Icons.save,
