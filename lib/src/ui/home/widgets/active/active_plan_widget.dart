@@ -145,7 +145,9 @@ class ActivePlanWidget extends StatelessWidget {
                       child: Row(
                         children: [
                           Icon(
-                            Icons.fitness_center,
+                            currentPlanRecord.todaysWorkouts.first.isCardio
+                                ? Icons.directions_run
+                                : Icons.fitness_center,
                             color: colors.onPrimaryContainer,
                             size: sizes.fontSize * 2,
                           ),

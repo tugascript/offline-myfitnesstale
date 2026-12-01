@@ -147,6 +147,10 @@ class _CreateWorkoutRecordScreenState extends State<CreateWorkoutRecordScreen> {
                         workoutId: widget.workoutId,
                         version: widget.version,
                         cardioSets: workout.cardioSets!,
+                        workoutPlanRecordId: widget.workoutPlanRecordId,
+                        week: widget.week,
+                        day: widget.day,
+                        workoutPosition: widget.workoutPosition,
                       );
                     }
                     return CreateWorkoutRecordEditor(

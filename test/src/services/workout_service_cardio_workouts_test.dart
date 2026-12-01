@@ -25,15 +25,20 @@ import 'package:myfitnesstale/src/data/models/sqlite/workout_record_model.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/week_workout_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/workout_plan_day_batch_create_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/workout_plan_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/workout_plan_record_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/workout_plan_week_batch_create_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/workout_plan_workout_batch_create_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/workout_plan_workout_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/workout_plan_workout_record_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_cardio_set_exercise_upsert_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_cardio_set_upsert_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_record_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_exercise_upsert_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_upsert_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/workout_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
@@ -1001,118 +1006,217 @@ void main() {
     });
   });
 
-  group('WorkoutPlanRepository cardio workout guards', () {
-    test(
-      'rejects cardio workouts across plan version, day, and workout mutations',
-      () async {
-        final strengthWorkout = (await workoutRepository.createWorkout(
-          const WorkoutInput(
-            name: 'Full Body Strength',
-            difficulty: Difficulty.intermediate,
-            isFavorite: false,
-            editorType: EditorType.basic,
-          ),
-        )).value;
-        final cardioWorkout = (await workoutRepository.createWorkout(
-          const WorkoutInput(
-            name: 'Tempo Cardio',
-            difficulty: Difficulty.intermediate,
-            isFavorite: false,
-            editorType: EditorType.cardio,
-          ),
-        )).value;
+  group('WorkoutPlanRepository and WorkoutPlanRecordRepository cardio workout support', () {
+    test('allows cardio workouts across plan version, day, and workout mutations', () async {
+      final strengthWorkout = (await workoutRepository.createWorkout(
+        const WorkoutInput(
+          name: 'Full Body Strength',
+          difficulty: Difficulty.intermediate,
+          isFavorite: false,
+          editorType: EditorType.basic,
+        ),
+      )).value;
+      final cardioWorkout = (await workoutRepository.createWorkout(
+        const WorkoutInput(
+          name: 'Tempo Cardio',
+          difficulty: Difficulty.intermediate,
+          isFavorite: false,
+          editorType: EditorType.cardio,
+        ),
+      )).value;
 
-        final plan = (await workoutPlanRepository.createWorkoutPlan(
-          const WorkoutPlanInput(
-            name: 'Strength Plan',
-            difficulty: Difficulty.intermediate,
-          ),
-        )).value;
+      final plan = (await workoutPlanRepository.createWorkoutPlan(
+        const WorkoutPlanInput(
+          name: 'Hybrid Plan',
+          difficulty: Difficulty.intermediate,
+        ),
+      )).value;
 
-        // 1. Batch plan version creation rejects cardio workouts
-        final batchCardioResult = await workoutPlanRepository
-            .createWorkoutPlanVersionWithWeeks(
+      // 1. Batch plan version creation allows strength + cardio workouts
+      final batchResult = await workoutPlanRepository
+          .createWorkoutPlanVersionWithWeeks(
+            workoutPlanId: plan.id,
+            weeks: [
+              WorkoutPlanWeekBatchCreateInput(
+                startWeek: 1,
+                endWeek: 1,
+                days: [
+                  WorkoutPlanDayBatchCreateInput(
+                    day: 1,
+                    workouts: [
+                      WorkoutPlanWorkoutBatchCreateInput(
+                        workoutId: strengthWorkout.id,
+                      ),
+                      WorkoutPlanWorkoutBatchCreateInput(
+                        workoutId: cardioWorkout.id,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          );
+      expect(batchResult.isOk(), isTrue);
+      final createdVersion = batchResult.value;
+      final week = createdVersion.weeks!.first;
+      final day1 = week.days.first;
+      expect(day1.planWorkouts, hasLength(2));
+      expect(day1.planWorkouts![0].workout?.editorType, EditorType.basic);
+      expect(day1.planWorkouts![1].workout?.editorType, EditorType.cardio);
+
+      final strengthPlanWorkoutId = day1.planWorkouts![0].id;
+
+      // 2. createWorkoutPlanDay allows cardio workouts
+      final createDayResult = await workoutPlanRepository.createWorkoutPlanDay(
+        workoutPlanWeekId: week.id,
+        day: 2,
+        workouts: [WeekWorkoutInput(workoutId: cardioWorkout.id)],
+      );
+      expect(createDayResult.isOk(), isTrue);
+      expect(
+        createDayResult.value.planWorkouts?.first.workout?.editorType,
+        EditorType.cardio,
+      );
+
+      // 3. createWorkoutPlanWorkout allows adding a cardio workout to a day
+      final createPlanWorkoutResult = await workoutPlanRepository
+          .createWorkoutPlanWorkout(
+            day1.id,
+            WorkoutPlanWorkoutInput(workoutId: cardioWorkout.id),
+          );
+      expect(createPlanWorkoutResult.isOk(), isTrue);
+      expect(
+        createPlanWorkoutResult.value.workout?.editorType,
+        EditorType.cardio,
+      );
+
+      // 4. updateWorkoutPlanWorkout allows switching a slot to a cardio workout
+      final updatePlanWorkoutResult = await workoutPlanRepository
+          .updateWorkoutPlanWorkout(
+            strengthPlanWorkoutId,
+            WorkoutPlanWorkoutInput(workoutId: cardioWorkout.id),
+          );
+      expect(updatePlanWorkoutResult.isOk(), isTrue);
+      expect(
+        updatePlanWorkoutResult.value.workout?.editorType,
+        EditorType.cardio,
+      );
+
+      // Reload plan and confirm cardio workouts persist
+      final loadedPlan = await workoutPlanRepository.getWorkoutPlan(plan.id);
+      expect(loadedPlan.isOk(), isTrue);
+      final loadedWorkouts = loadedPlan.value.weeks!
+          .expand((w) => w.days)
+          .expand((d) => d.planWorkouts ?? const [])
+          .toList();
+      expect(loadedWorkouts, hasLength(4));
+      expect(
+        loadedWorkouts.every(
+          (pw) => pw.workout?.editorType == EditorType.cardio,
+        ),
+        isTrue,
+      );
+    });
+
+    test('supports starting, completing, and skipping cardio workouts in active workout plan records', () async {
+      final workoutPlanRecordRepository = WorkoutPlanRecordRepository.create();
+      final workoutRecordRepository = WorkoutRecordRepository.create();
+
+      final cardioWorkout = (await workoutRepository.createWorkout(
+        const WorkoutInput(
+          name: 'Zone 2 Run',
+          difficulty: Difficulty.beginner,
+          isFavorite: false,
+          editorType: EditorType.cardio,
+        ),
+      )).value;
+
+      final plan = (await workoutPlanRepository.createWorkoutPlan(
+        const WorkoutPlanInput(
+          name: 'Cardio Plan',
+          difficulty: Difficulty.beginner,
+        ),
+      )).value;
+
+      final versionResult = await workoutPlanRepository
+          .createWorkoutPlanVersionWithWeeks(
+            workoutPlanId: plan.id,
+            weeks: [
+              WorkoutPlanWeekBatchCreateInput(
+                startWeek: 1,
+                endWeek: 1,
+                days: [
+                  WorkoutPlanDayBatchCreateInput(
+                    day: 1,
+                    workouts: [
+                      WorkoutPlanWorkoutBatchCreateInput(
+                        workoutId: cardioWorkout.id,
+                      ),
+                    ],
+                  ),
+                  WorkoutPlanDayBatchCreateInput(
+                    day: 2,
+                    workouts: [
+                      WorkoutPlanWorkoutBatchCreateInput(
+                        workoutId: cardioWorkout.id,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          );
+      expect(versionResult.isOk(), isTrue);
+
+      final startedAt = DateTime.now();
+      final planRecordResult = await workoutPlanRecordRepository
+          .createWorkoutPlanRecord(
+            WorkoutPlanRecordInput(
               workoutPlanId: plan.id,
-              weeks: [
-                WorkoutPlanWeekBatchCreateInput(
-                  startWeek: 1,
-                  endWeek: 1,
-                  days: [
-                    WorkoutPlanDayBatchCreateInput(
-                      day: 1,
-                      workouts: [
-                        WorkoutPlanWorkoutBatchCreateInput(
-                          workoutId: cardioWorkout.id,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ],
-            );
-        expect(batchCardioResult.isErr(), isTrue);
-        expect(batchCardioResult.error.type, SingleErrorTypes.invalidInput);
+              startedAt: startedAt,
+            ),
+          );
+      expect(planRecordResult.isOk(), isTrue);
+      final planRecord = planRecordResult.value;
 
-        // Seed a valid strength version so day/workout endpoints can be tested
-        final validVersion =
-            (await workoutPlanRepository.createWorkoutPlanVersionWithWeeks(
-              workoutPlanId: plan.id,
-              weeks: [
-                WorkoutPlanWeekBatchCreateInput(
-                  startWeek: 1,
-                  endWeek: 1,
-                  days: [
-                    WorkoutPlanDayBatchCreateInput(
-                      day: 1,
-                      workouts: [
-                        WorkoutPlanWorkoutBatchCreateInput(
-                          workoutId: strengthWorkout.id,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ],
-            )).value;
-        final weekId = validVersion.weeks!.first.id;
-        final dayId = validVersion.weeks!.first.days.first.id;
-        final planWorkoutId =
-            validVersion.weeks!.first.days.first.planWorkouts!.first.id;
+      // Complete Day 1 cardio workout
+      final workoutRecordResult = await workoutRecordRepository
+          .getOrCreateWorkoutRecord(
+            WorkoutRecordInput(
+              workoutId: cardioWorkout.id,
+              startedAt: startedAt,
+            ),
+          );
+      expect(workoutRecordResult.isOk(), isTrue);
 
-        // 2. createWorkoutPlanDay rejects cardio workouts
-        final createDayResult = await workoutPlanRepository
-            .createWorkoutPlanDay(
-              workoutPlanWeekId: weekId,
-              day: 2,
-              workouts: [WeekWorkoutInput(workoutId: cardioWorkout.id)],
-            );
-        expect(createDayResult.isErr(), isTrue);
-        expect(createDayResult.error.type, SingleErrorTypes.invalidInput);
+      final completedResult = await workoutPlanRecordRepository
+          .upsertWorkoutPlanWorkoutRecord(
+            WorkoutPlanWorkoutRecordInput(
+              workoutPlanRecordId: planRecord.id,
+              workoutRecordId: workoutRecordResult.value.id,
+              week: 1,
+              weekDay: 1,
+              workoutPosition: 1,
+              status: ProgressStatus.completed,
+              startedAt: startedAt,
+            ),
+          );
+      expect(completedResult.isOk(), isTrue);
+      expect(
+        completedResult.value.weeks.first.days.first.workouts.first.status,
+        ProgressStatus.completed,
+      );
 
-        // 3. createWorkoutPlanWorkout rejects cardio workouts
-        final createPlanWorkoutResult = await workoutPlanRepository
-            .createWorkoutPlanWorkout(
-              dayId,
-              WorkoutPlanWorkoutInput(workoutId: cardioWorkout.id),
-            );
-        expect(createPlanWorkoutResult.isErr(), isTrue);
-        expect(
-          createPlanWorkoutResult.error.type,
-          SingleErrorTypes.invalidInput,
-        );
-
-        // 4. updateWorkoutPlanWorkout rejects cardio workouts
-        final updatePlanWorkoutResult = await workoutPlanRepository
-            .updateWorkoutPlanWorkout(
-              planWorkoutId,
-              WorkoutPlanWorkoutInput(workoutId: cardioWorkout.id),
-            );
-        expect(updatePlanWorkoutResult.isErr(), isTrue);
-        expect(
-          updatePlanWorkoutResult.error.type,
-          SingleErrorTypes.invalidInput,
-        );
-      },
-    );
+      // Skip Day 2 cardio workout
+      final skippedResult = await workoutPlanRecordRepository.skipPlanWorkout(
+        workoutPlanRecordId: planRecord.id,
+        week: 1,
+        day: 2,
+        workoutPosition: 1,
+        workoutId: cardioWorkout.id,
+      );
+      expect(skippedResult.isOk(), isTrue);
+      expect(skippedResult.value.status, ProgressStatus.completed);
+    });
   });
 }

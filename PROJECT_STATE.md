@@ -194,8 +194,9 @@ records.
   timer for time-based exercises, a live elapsed timer with editable target
   units for unit-based exercises, RPE (1–10) logging, and exercise/round rest
   timers. Both strength and cardio workout detail screens expose Start Workout
-  and History actions; workout plan selection and mutations remain restricted
-  to strength workouts.
+  and History actions, and both strength and cardio workouts can be scheduled,
+  executed, skipped, and manually logged within workout plans (with
+  `WorkoutPlanWorkoutSearchModal` toggling between Strength and Cardio).
 - Completes, cancels, and resumes active strength and cardio workouts within
   the covered lifecycle; manual completion requires confirmation, while
   finishing the final exercise completes the workout automatically.
