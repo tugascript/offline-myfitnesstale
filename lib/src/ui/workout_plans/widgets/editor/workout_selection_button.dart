@@ -21,6 +21,7 @@ import '../../../core/sizes/data_display_sizes.dart';
 
 class WorkoutSelectionButton extends StatelessWidget {
   final String? workoutName;
+  final bool isCardio;
   final DataDisplaySizesList sizes;
   final ThemeData theme;
   final VoidCallback onPressed;
@@ -28,6 +29,7 @@ class WorkoutSelectionButton extends StatelessWidget {
   const WorkoutSelectionButton({
     super.key,
     required this.workoutName,
+    this.isCardio = false,
     required this.sizes,
     required this.theme,
     required this.onPressed,
@@ -39,7 +41,10 @@ class WorkoutSelectionButton extends StatelessWidget {
       height: sizes.fontSize * 3,
       width: double.infinity,
       child: OutlinedButton.icon(
-        icon: Text('🏋️', style: TextStyle(fontSize: sizes.fontSize * 1.2)),
+        icon: Text(
+          isCardio ? '🏃' : '🏋️',
+          style: TextStyle(fontSize: sizes.fontSize * 1.2),
+        ),
         label: Text(
           workoutName == null ? "Select Workout" : workoutName!,
           softWrap: true,

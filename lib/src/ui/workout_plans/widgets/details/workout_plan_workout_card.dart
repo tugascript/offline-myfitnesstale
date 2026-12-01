@@ -41,7 +41,12 @@ class WorkoutPlanWorkoutCard extends StatelessWidget {
     final lightGrey = isDarkTheme ? Colors.grey[200] : Colors.grey[800];
     final grey = isDarkTheme ? Colors.grey[400] : Colors.grey[600];
     return ListTile(
-      leading: Icon(Icons.fitness_center, color: lightGrey),
+      leading: Icon(
+        workoutPlanWorkout.workout?.isCardio == true
+            ? Icons.directions_run
+            : Icons.fitness_center,
+        color: lightGrey,
+      ),
       title: Text(
         workoutPlanWorkout.workout?.name ?? "Unknown Workout",
         style: TextStyle(

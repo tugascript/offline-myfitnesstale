@@ -24,7 +24,10 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/profile_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_day_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_workout_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_record_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_cardio_set_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_cardio_set_exercise_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_cardio_set_exercise_record_dto.dart';
@@ -42,6 +45,9 @@ import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
 import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/view_models/workout_plan_record_cubit.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/widgets/active/active_workout_plan_day_tile.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/widgets/details/workout_plan_workout_card.dart';
 import 'package:myfitnesstale/src/ui/workouts/screens/active_workout_screen.dart';
 import 'package:myfitnesstale/src/ui/workouts/screens/create_workout_record_screen.dart';
 import 'package:myfitnesstale/src/ui/workouts/screens/update_workout_record_screen.dart';
@@ -480,6 +486,71 @@ class _FakeWorkoutRecordCubit extends WorkoutRecordCubit {
   ) async {
     lastUpdatedBatch = input;
     emit(state.copyWith(error: const Nullable(null), isLoading: false));
+  }
+}
+
+class _CompletedPlanWorkoutCall {
+  final int workoutPlanRecordId;
+  final int workoutRecordId;
+  final int week;
+  final int day;
+  final int workoutPosition;
+
+  const _CompletedPlanWorkoutCall({
+    required this.workoutPlanRecordId,
+    required this.workoutRecordId,
+    required this.week,
+    required this.day,
+    required this.workoutPosition,
+  });
+}
+
+class _FakeWorkoutPlanRecordCubit extends WorkoutPlanRecordCubit {
+  final List<_CompletedPlanWorkoutCall> completedCalls = [];
+  bool succeedLink = true;
+  String? failureDescription;
+
+  _FakeWorkoutPlanRecordCubit()
+    : super(
+        workoutPlanRecordRepository: WorkoutPlanRecordRepository.create(),
+        workoutPlanRepository: WorkoutPlanRepository.create(),
+      );
+
+  @override
+  Future<bool> completePlanWorkout({
+    required int workoutPlanRecordId,
+    required int workoutRecordId,
+    required int week,
+    required int day,
+    required int workoutPosition,
+    DateTime? startedAt,
+  }) async {
+    completedCalls.add(
+      _CompletedPlanWorkoutCall(
+        workoutPlanRecordId: workoutPlanRecordId,
+        workoutRecordId: workoutRecordId,
+        week: week,
+        day: day,
+        workoutPosition: workoutPosition,
+      ),
+    );
+    if (!succeedLink) {
+      emit(
+        state.copyWith(
+          error: Nullable(
+            ErrorState(
+              type: 'invalidInput',
+              description:
+                  failureDescription ??
+                  'The selected workout plan is no longer active',
+            ),
+          ),
+        ),
+      );
+      return false;
+    }
+    emit(state.copyWith(error: const Nullable(null)));
+    return true;
   }
 }
 
@@ -1957,6 +2028,171 @@ void main() {
         expect(find.text('Outdoor Running'), findsOneWidget);
         expect(find.text('Concept2 Rowing'), findsOneWidget);
         expect(find.text('SAVE WORKOUT RECORD'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'CreateWorkoutRecordScreen links saved cardio workout record to active workout plan on success and handles link failure',
+      (tester) async {
+        final workout = _buildCardioWorkout();
+        final record = _buildCardioRecord(workout);
+        final workoutCubit = _FakeWorkoutCubit(workout);
+        final recordCubit = _FakeWorkoutRecordCubit(record);
+        final planRecordCubit = _FakeWorkoutPlanRecordCubit();
+        final profileCubit = ProfileCubit(
+          profileRepository: ProfileRepository.create(),
+        );
+        addTearDown(workoutCubit.close);
+        addTearDown(recordCubit.close);
+        addTearDown(planRecordCubit.close);
+        addTearDown(profileCubit.close);
+
+        Future<void> pumpCreateScreen(Key key) async {
+          final router = GoRouter(
+            initialLocation: '/back/create',
+            routes: [
+              GoRoute(
+                path: '/back',
+                builder: (_, _) => const Scaffold(body: Text('Plan Back')),
+                routes: [
+                  GoRoute(
+                    path: 'create',
+                    builder: (_, _) => const CreateWorkoutRecordScreen(
+                      workoutId: 77,
+                      version: 1,
+                      workoutPlanRecordId: 501,
+                      week: 2,
+                      day: 3,
+                      workoutPosition: 1,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          );
+          addTearDown(router.dispose);
+
+          await tester.pumpWidget(
+            MultiBlocProvider(
+              key: key,
+              providers: [
+                BlocProvider<WorkoutCubit>.value(value: workoutCubit),
+                BlocProvider<WorkoutRecordCubit>.value(value: recordCubit),
+                BlocProvider<WorkoutPlanRecordCubit>.value(
+                  value: planRecordCubit,
+                ),
+                BlocProvider<ProfileCubit>.value(value: profileCubit),
+              ],
+              child: MaterialApp.router(routerConfig: router),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        // Success path: saves cardio batch and links it to the active plan
+        await pumpCreateScreen(const ValueKey('cardio-plan-link-success'));
+        await tester.ensureVisible(find.text('SAVE WORKOUT RECORD'));
+        await tester.tap(find.text('SAVE WORKOUT RECORD'));
+        await tester.pumpAndSettle();
+
+        expect(recordCubit.lastCreatedBatch, isNotNull);
+        expect(planRecordCubit.completedCalls, hasLength(1));
+        final call = planRecordCubit.completedCalls.first;
+        expect(call.workoutPlanRecordId, 501);
+        expect(call.workoutRecordId, record.id);
+        expect(call.week, 2);
+        expect(call.day, 3);
+        expect(call.workoutPosition, 1);
+        expect(find.text('Plan Back'), findsOneWidget);
+        expect(
+          find.text('Workout record saved and added to the plan.'),
+          findsOneWidget,
+        );
+
+        // Failure path: shows plan error snackbar and still pops
+        planRecordCubit.succeedLink = false;
+        planRecordCubit.failureDescription =
+            'The selected workout plan is no longer active';
+        await pumpCreateScreen(const ValueKey('cardio-plan-link-failure'));
+        await tester.ensureVisible(find.text('SAVE WORKOUT RECORD'));
+        await tester.tap(find.text('SAVE WORKOUT RECORD'));
+        await tester.pumpAndSettle();
+
+        expect(planRecordCubit.completedCalls, hasLength(2));
+        expect(find.text('Plan Back'), findsOneWidget);
+        expect(
+          find.text('The selected workout plan is no longer active'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'ActiveWorkoutPlanDayTile and WorkoutPlanWorkoutCard display cardio rounds and icon without overflow at 320px width and 200% text scaling',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        final cardioWorkout = _buildCardioWorkout();
+        final planWorkout = WorkoutPlanWorkoutDto(
+          id: 10,
+          planVersion: 1,
+          position: 1,
+          timeOfDay: WorkoutTimeOfDay.morning,
+          workoutId: cardioWorkout.id,
+          workout: cardioWorkout,
+        );
+        final planDay = WorkoutPlanDayDto(
+          id: 20,
+          planVersion: 1,
+          day: 1,
+          totalWorkouts: 1,
+          isRestDay: false,
+          planWorkouts: [planWorkout],
+        );
+        final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
+        final theme = ThemeData();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(320, 640),
+                textScaler: TextScaler.linear(2.0),
+              ),
+              child: Scaffold(
+                body: SingleChildScrollView(
+                  child: Column(
+                    children: [
+                      WorkoutPlanWorkoutCard(
+                        isDarkTheme: false,
+                        sizes: sizes,
+                        workoutPlanWorkout: planWorkout,
+                      ),
+                      ActiveWorkoutPlanDayTile(
+                        sizes: sizes,
+                        theme: theme,
+                        isDarkTheme: false,
+                        day: planDay,
+                        status: DayProgressStatus.current,
+                        week: 1,
+                        workoutPlanRecordId: 501,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byIcon(Icons.directions_run), findsOneWidget);
+        expect(find.text('2 rounds'), findsOneWidget);
+        expect(find.textContaining('reps'), findsNothing);
+        expect(tester.takeException(), isNull);
       },
     );
   });

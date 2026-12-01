@@ -367,7 +367,9 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
                 ),
               ),
               Text(
-                '${workout.totalSets} sets • ${workout.totalReps} reps',
+                workout.isCardio
+                    ? '${workout.totalSets} ${workout.totalSets == 1 ? 'round' : 'rounds'}'
+                    : '${workout.totalSets} sets • ${workout.totalReps} reps',
                 style: TextStyle(
                   fontSize: sizes.smallFontSize,
                   color: isDarkTheme
