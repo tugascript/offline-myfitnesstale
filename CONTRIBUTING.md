@@ -2,7 +2,7 @@
 
 Thanks for contributing. This guide covers the expectations for humans and coding agents working in this repository.
 
-For architecture, layering, and product guardrails, also read[AGENTS.md](AGENTS.md)
+For architecture, layering, and product guardrails, also read [AGENTS.md](AGENTS.md)
 and [PROJECT_STATE.md](PROJECT_STATE.md).
 
 ## Code of collaboration
