@@ -41,6 +41,7 @@ class ExerciseForm extends StatefulWidget {
 
   final ExerciseType initialType;
   final bool allowTypeSelection;
+  final bool allowCardioUnitEditing;
   final String initialName;
   final String? initialDescription;
   final String? initialVideoUrl;
@@ -75,6 +76,7 @@ class ExerciseForm extends StatefulWidget {
     this.submitIcon,
     this.initialType = ExerciseType.strength,
     this.allowTypeSelection = true,
+    this.allowCardioUnitEditing = true,
     required this.initialName,
     required this.initialDescription,
     this.initialVideoUrl,
@@ -131,6 +133,16 @@ class _ExerciseFormState extends State<ExerciseForm> {
     _descriptionController.text = _data.description;
     _videoUrlController.text = _data.videoUrl;
     _cardioUnitController.text = _data.cardioUnit;
+  }
+
+  @override
+  void didUpdateWidget(covariant ExerciseForm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.allowCardioUnitEditing && !widget.allowCardioUnitEditing) {
+      _data.cardioUnitType = widget.initialCardioUnitType;
+      _data.cardioUnit = widget.initialCardioUnit;
+      _cardioUnitController.text = widget.initialCardioUnit;
+    }
   }
 
   @override
@@ -447,6 +459,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
         key: const ValueKey('exercise-form-cardio-unit-type'),
         theme: widget.theme,
         isLoading: widget.isLoading,
+        enabled: widget.allowCardioUnitEditing,
         value: _data.cardioUnitType,
         filled: true,
         emptyLabel: 'Unit Type',
@@ -457,14 +470,14 @@ class _ExerciseFormState extends State<ExerciseForm> {
         padding: widget.sizes.padding,
         labelBuilder: EnumDisplayNames.getCardioUnitTypeDisplayName,
         onChanged: (value) {
-          if (value != null) {
+          if (value != null && widget.allowCardioUnitEditing) {
             setState(() {
               _data.cardioUnitType = value;
             });
           }
         },
         onSaved: (value) {
-          if (value != null) {
+          if (value != null && widget.allowCardioUnitEditing) {
             setState(() {
               _data.cardioUnitType = value;
             });
@@ -478,30 +491,51 @@ class _ExerciseFormState extends State<ExerciseForm> {
         theme: widget.theme,
         maxLines: 1,
         isLoading: widget.isLoading,
+        enabled: widget.allowCardioUnitEditing,
         controller: _cardioUnitController,
         labelText: 'Unit',
         hintText: 'e.g., km, m, laps, steps',
         fontSize: widget.sizes.subtitleFontSize,
         padding: widget.sizes.padding,
         onChanged: (value) {
+          if (!widget.allowCardioUnitEditing) {
+            return;
+          }
           setState(() {
             _data.cardioUnit = value;
           });
         },
         onSaved: (value) {
-          if (value != null) {
+          if (value != null && widget.allowCardioUnitEditing) {
             setState(() {
               _data.cardioUnit = value;
             });
           }
         },
         validator: (value) {
+          if (!widget.allowCardioUnitEditing) {
+            return null;
+          }
           if (value == null || value.trim().isEmpty) {
             return 'Please enter a unit';
           }
           return null;
         },
       ),
+      if (!widget.allowCardioUnitEditing) ...[
+        SizedBox(height: widget.sizes.spacing / 2),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            key: const ValueKey('exercise-form-locked-cardio-unit-note'),
+            'Unit type and unit cannot be changed while this exercise is used in workouts or workout history.',
+            style: TextStyle(
+              fontSize: widget.sizes.smallFontSize,
+              color: widget.theme.colorScheme.secondary,
+            ),
+          ),
+        ),
+      ],
     ];
   }
 
@@ -779,8 +813,12 @@ class _ExerciseFormState extends State<ExerciseForm> {
                 ),
                 ExerciseType.cardio => CardioExerciseDetails(
                   defaultMode: _data.cardioBaseMode,
-                  unitType: _data.cardioUnitType,
-                  unit: _cardioUnitController.text.trim(),
+                  unitType: widget.allowCardioUnitEditing
+                      ? _data.cardioUnitType
+                      : widget.initialCardioUnitType,
+                  unit: widget.allowCardioUnitEditing
+                      ? _cardioUnitController.text.trim()
+                      : widget.initialCardioUnit.trim(),
                 ),
               };
 
