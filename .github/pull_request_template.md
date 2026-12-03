@@ -29,4 +29,4 @@ Issue Number: N/A
 <!-- Please describe the new behavior -->
 
 <!-- Agents: leave this signature and replace <provider> with your provider name (e.g. Cursor, Claude, Codex), and uncomment it -->
-<!-- 🤖 Made with <provider> -->
+<!-- 🤖 Made with [<provider>](provider-url) -->
