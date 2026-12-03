@@ -40,6 +40,7 @@ final class ExerciseDto extends Equatable implements ModelDto<Exercise> {
 
   // Related data
   final List<EquipmentDto>? equipments;
+  final bool isCardioUnitLocked;
 
   const ExerciseDto({
     required this.id,
@@ -52,6 +53,7 @@ final class ExerciseDto extends Equatable implements ModelDto<Exercise> {
     this.isFavorite = false,
     this.difficulty,
     required this.createdBy,
+    this.isCardioUnitLocked = false,
   });
 
   ExerciseType get type => details.type;
@@ -64,6 +66,7 @@ final class ExerciseDto extends Equatable implements ModelDto<Exercise> {
   factory ExerciseDto.fromModel(
     Exercise exercise, {
     List<EquipmentDto>? equipments,
+    bool isCardioUnitLocked = false,
   }) {
     return ExerciseDto(
       id: exercise.id!,
@@ -80,6 +83,7 @@ final class ExerciseDto extends Equatable implements ModelDto<Exercise> {
       difficulty: exercise.difficulty,
       equipments: equipments,
       createdBy: exercise.createdBy,
+      isCardioUnitLocked: isCardioUnitLocked,
     );
   }
 
@@ -95,6 +99,7 @@ final class ExerciseDto extends Equatable implements ModelDto<Exercise> {
     bool? isFavorite,
     Nullable<Difficulty>? difficulty,
     CreatedBy? createdBy,
+    bool? isCardioUnitLocked,
   }) {
     return ExerciseDto(
       id: id ?? this.id,
@@ -107,6 +112,7 @@ final class ExerciseDto extends Equatable implements ModelDto<Exercise> {
       isFavorite: isFavorite ?? this.isFavorite,
       difficulty: difficulty != null ? difficulty.value : this.difficulty,
       createdBy: createdBy ?? this.createdBy,
+      isCardioUnitLocked: isCardioUnitLocked ?? this.isCardioUnitLocked,
     );
   }
 
@@ -122,5 +128,6 @@ final class ExerciseDto extends Equatable implements ModelDto<Exercise> {
     isFavorite,
     difficulty,
     createdBy,
+    isCardioUnitLocked,
   ];
 }
