@@ -925,6 +925,12 @@ void main() {
       expect(strengthOk, isTrue);
       expect(cubit.state.latestExerciseRecord?.id, cardioId);
       expect(cubit.state.latestExerciseRecord?.type, ExerciseType.cardio);
+
+      // Deleting the only cardio record while latestRequestId == 0 must keep cardio
+      // scope (clearing latest to null instead of pulling in the newer strength record)
+      await cubit.deleteExerciseRecord(cardioId);
+      expect(cubit.state.latestRequestId, 0);
+      expect(cubit.state.latestExerciseRecord, isNull);
     });
   });
 }

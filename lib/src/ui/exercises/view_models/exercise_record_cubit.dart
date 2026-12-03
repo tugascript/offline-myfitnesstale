@@ -430,11 +430,12 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
 
     var latestRecord = state.latestExerciseRecord;
     ErrorState? nextLatestError;
-    if (latestRecord?.id == id) {
-      final latestScopeExerciseId = state.latestRequestId > 0
+    if (state.latestRequestId == initialLatestRequestId &&
+        latestRecord?.id == id) {
+      final latestScopeExerciseId = initialLatestRequestId > 0
           ? state.latestExerciseId
           : state.latestExerciseId ?? state.recordPagination.exerciseId;
-      final latestScopeType = state.latestRequestId > 0
+      final latestScopeType = initialLatestRequestId > 0
           ? state.latestExerciseType
           : state.latestExerciseType ?? state.recordPagination.type;
       final latestResult = await _exerciseRecordService.getLatestRecord(
