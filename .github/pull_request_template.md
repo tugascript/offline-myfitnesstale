@@ -28,5 +28,5 @@ Issue Number: N/A
 
 <!-- Please describe the new behavior -->
 
-<!-- Agents: leave this signature and replace <provider> with your provider name (e.g. Cursor, Claude, Codex), and uncomment it -->
-<!-- 🤖 Made with [<provider>](provider-url) -->
+<!-- Agents: uncomment the signature below and replace both <provider> and <provider-url> (e.g. Cursor, https://cursor.com). -->
+<!-- 🤖 Made with [<provider>](<provider-url>) -->
