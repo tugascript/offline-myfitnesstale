@@ -160,7 +160,9 @@ transaction and do not schedule reminders.
   `CreateExerciseModal`, `EditExerciseModal`) and shared `EquipmentInput` /
   `ExerciseInput` PUT semantics (`Nullable<T>` in `copyWith` clears omitted
   nullable fields and replaces equipment links atomically; exercise type is
-  selectable on creation and locked when editing).
+  selectable on creation and locked when editing, and cardio `unitType` and
+  `unit` are rejected on update and disabled in `EditExerciseModal` once the
+  exercise is referenced by any cardio workout set or workout record).
 - Separates Strength and Cardio exercise search on `ExercisesListScreen` via an
   `ExerciseTypeToggle`: Strength searches filter by muscle group, while Cardio
   searches filter by default mode (`CardioBaseMode`) and unit type

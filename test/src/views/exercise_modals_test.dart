@@ -237,6 +237,9 @@ class _FakeExerciseCubit extends ExerciseCubit {
           )
           .toList(),
       createdBy: CreatedBy.user,
+      isCardioUnitLocked: state.selectedExercise?.id == id
+          ? state.selectedExercise!.isCardioUnitLocked
+          : false,
     );
     emit(
       state.copyWith(
@@ -1980,6 +1983,11 @@ void main() {
         findsOneWidget,
       );
 
+      expect(
+        find.byKey(const ValueKey('exercise-form-locked-cardio-unit-note')),
+        findsNothing,
+      );
+
       await tester.enterText(
         find.byKey(const ValueKey('exercise-form-cardio-unit')),
         'miles',
@@ -2001,6 +2009,129 @@ void main() {
       );
       expect(find.byType(EditExerciseModal), findsNothing);
       expect(find.text('Unit: miles'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'EditExerciseModal disables cardio unitType and unit when locked while allowing name and defaultMode edits',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 740);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const lockedCardioExercise = ExerciseDto(
+        id: 45,
+        name: 'Outdoor Run',
+        description: 'Tempo run',
+        details: CardioExerciseDetails(
+          defaultMode: CardioBaseMode.time,
+          unitType: CardioUnitType.distance,
+          unit: 'km',
+        ),
+        difficulty: Difficulty.intermediate,
+        isFavorite: false,
+        createdBy: CreatedBy.user,
+        isCardioUnitLocked: true,
+      );
+      final cubit = _FakeExerciseCubit(initialExercise: lockedCardioExercise);
+      addTearDown(cubit.close);
+
+      final router = GoRouter(
+        initialLocation: '/exercises/45',
+        routes: [
+          GoRoute(
+            path: '/exercises/:id',
+            builder: (_, _) => const ExerciseDetailScreen(exerciseId: 45),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        BlocProvider<ExerciseCubit>.value(
+          value: cubit,
+          child: MaterialApp.router(
+            routerConfig: router,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2.0)),
+              child: child!,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      tester.view.physicalSize = const Size(430, 932);
+      await tester.pumpAndSettle();
+
+      final editButton = find.text('EDIT');
+      await tester.ensureVisible(editButton);
+      await tester.tap(editButton);
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(EditExerciseModal), findsOneWidget);
+
+      final unitTypeField = tester
+          .widget<DropdownButtonFormField<CardioUnitType?>>(
+            find.descendant(
+              of: find.byKey(const ValueKey('exercise-form-cardio-unit-type')),
+              matching: find.byType(DropdownButtonFormField<CardioUnitType?>),
+            ),
+          );
+      expect(unitTypeField.onChanged, isNull);
+
+      final unitField = tester.widget<TextField>(
+        find.descendant(
+          of: find.byKey(const ValueKey('exercise-form-cardio-unit')),
+          matching: find.byType(TextField),
+        ),
+      );
+      expect(unitField.enabled, isFalse);
+
+      expect(
+        find.byKey(const ValueKey('exercise-form-locked-cardio-unit-note')),
+        findsOneWidget,
+      );
+
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(EditExerciseModal),
+          matching: find.byWidgetPredicate(
+            (w) => w is TextField && w.decoration?.labelText == 'Name',
+          ),
+        ),
+        'Trail Run',
+      );
+
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('exercise-form-cardio-mode')),
+      );
+      await tester.tap(find.byKey(const ValueKey('exercise-form-cardio-mode')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Units').last);
+      await tester.pumpAndSettle();
+
+      final updateButton = find.text('UPDATE EXERCISE');
+      await tester.ensureVisible(updateButton);
+      await tester.tap(updateButton);
+      await tester.pumpAndSettle();
+
+      expect(cubit.updatedCalls, hasLength(1));
+      expect(cubit.updatedCalls.first.$1, 45);
+      expect(cubit.updatedCalls.first.$2.name, 'Trail Run');
+      expect(
+        cubit.updatedCalls.first.$2.details,
+        const CardioExerciseDetails(
+          defaultMode: CardioBaseMode.units,
+          unitType: CardioUnitType.distance,
+          unit: 'km',
+        ),
+      );
+      expect(find.byType(EditExerciseModal), findsNothing);
     },
   );
 

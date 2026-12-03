@@ -25,6 +25,14 @@ import 'package:myfitnesstale/src/data/repositories/exercises/exercise_repositor
 import 'package:myfitnesstale/src/data/repositories/exercises/inputs/equipment_input.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/inputs/exercise_input.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/inputs/exercise_record_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_cardio_set_exercise_record_batch_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_cardio_set_exercise_upsert_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_cardio_set_record_batch_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_cardio_set_upsert_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_record_batch_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/workout_record_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
@@ -819,4 +827,244 @@ void main() {
       expect(cardioToStrength.error.type, SingleErrorTypes.invalidInput);
     },
   );
+
+  test('locks cardio unit and unitType once referenced by a workout or history record while still allowing other edits', () async {
+    final workoutRepository = WorkoutRepository.create();
+    final workoutRecordRepository = WorkoutRecordRepository.create();
+
+    final createdRun = await service.createExercise(
+      const ExerciseInput(
+        name: '5K Run',
+        details: CardioExerciseDetails(
+          defaultMode: CardioBaseMode.units,
+          unitType: CardioUnitType.distance,
+          unit: 'km',
+        ),
+      ),
+    );
+    expect(createdRun.isOk(), isTrue);
+    expect(createdRun.value.isCardioUnitLocked, isFalse);
+
+    final createdBike = await service.createExercise(
+      const ExerciseInput(
+        name: 'Assault Bike',
+        details: CardioExerciseDetails(
+          defaultMode: CardioBaseMode.time,
+          unitType: CardioUnitType.action,
+          unit: 'cal',
+        ),
+      ),
+    );
+    expect(createdBike.isOk(), isTrue);
+
+    final initialFetch = await service.getExercise(createdRun.value.id);
+    expect(initialFetch.isOk(), isTrue);
+    expect(initialFetch.value.isCardioUnitLocked, isFalse);
+
+    // Reference the run exercise in a cardio workout template.
+    final createdWorkout = await workoutRepository.createWorkout(
+      const WorkoutInput(
+        name: 'Morning Run',
+        difficulty: Difficulty.beginner,
+        isFavorite: false,
+        editorType: EditorType.cardio,
+      ),
+    );
+    expect(createdWorkout.isOk(), isTrue);
+
+    final savedSets = await workoutRepository.batchUpsertCardioWorkoutSets(
+      workoutId: createdWorkout.value.id,
+      inputs: [
+        WorkoutCardioSetUpsertInput(
+          position: 1,
+          setType: CardioSetType.constant,
+          restSecs: 0,
+          rounds: 1,
+          exercises: [
+            WorkoutCardioSetExerciseUpsertInput(
+              exerciseId: createdRun.value.id,
+              position: 1,
+              mode: CardioBaseMode.units,
+              quantity: 5,
+              restSecs: 0,
+            ),
+          ],
+        ),
+      ],
+    );
+    expect(savedSets.isOk(), isTrue);
+
+    // Exercise detail and favorite toggle report locked cardio unit fields.
+    final lockedFetch = await service.getExercise(createdRun.value.id);
+    expect(lockedFetch.isOk(), isTrue);
+    expect(lockedFetch.value.isCardioUnitLocked, isTrue);
+
+    final favResult = await service.updateExerciseFavorite(
+      createdRun.value.id,
+      true,
+    );
+    expect(favResult.isOk(), isTrue);
+    expect(favResult.value.isCardioUnitLocked, isTrue);
+
+    // Changing unit is rejected and leaves stored details intact.
+    final unitChange = await service.updateExercise(
+      createdRun.value.id,
+      const ExerciseInput(
+        name: '5K Run',
+        details: CardioExerciseDetails(
+          defaultMode: CardioBaseMode.units,
+          unitType: CardioUnitType.distance,
+          unit: 'm',
+        ),
+      ),
+    );
+    expect(unitChange.isErr(), isTrue);
+    expect(unitChange.error.type, SingleErrorTypes.invalidInput);
+
+    // Changing unitType is rejected and leaves stored details intact.
+    final unitTypeChange = await service.updateExercise(
+      createdRun.value.id,
+      const ExerciseInput(
+        name: '5K Run',
+        details: CardioExerciseDetails(
+          defaultMode: CardioBaseMode.units,
+          unitType: CardioUnitType.action,
+          unit: 'km',
+        ),
+      ),
+    );
+    expect(unitTypeChange.isErr(), isTrue);
+    expect(unitTypeChange.error.type, SingleErrorTypes.invalidInput);
+
+    // Editing name, description, and defaultMode with unchanged unit/unitType succeeds.
+    final allowedUpdate = await service.updateExercise(
+      createdRun.value.id,
+      const ExerciseInput(
+        name: 'Outdoor 5K Run',
+        description: Nullable('Easy tempo pace'),
+        details: CardioExerciseDetails(
+          defaultMode: CardioBaseMode.time,
+          unitType: CardioUnitType.distance,
+          unit: '  km  ',
+        ),
+        isFavorite: true,
+      ),
+    );
+    expect(allowedUpdate.isOk(), isTrue);
+    expect(allowedUpdate.value.name, 'Outdoor 5K Run');
+    expect(allowedUpdate.value.isCardioUnitLocked, isTrue);
+    expect(
+      allowedUpdate.value.getDetails<CardioExerciseDetails>(),
+      const CardioExerciseDetails(
+        defaultMode: CardioBaseMode.time,
+        unitType: CardioUnitType.distance,
+        unit: 'km',
+      ),
+    );
+
+    // Log a workout record, then update the workout to a new version that removes the run exercise.
+    // Historical records still reference the run exercise, so its unit remains locked.
+    final savedSet = savedSets.value.cardioSets!.single;
+    final savedSetExercise = savedSet.exercises!.single;
+    final start = DateTime(2026, 12, 1, 8, 0);
+    final end = DateTime(2026, 12, 1, 8, 25);
+    final recordResult = await workoutRecordRepository.batchCreateWorkoutRecord(
+      WorkoutRecordBatchInput(
+        workoutId: createdWorkout.value.id,
+        version: savedSets.value.version,
+        startedAt: start,
+        completedAt: end,
+        cardioSets: [
+          WorkoutCardioSetRecordBatchInput(
+            workoutCardioSetId: savedSet.id,
+            roundNumber: 1,
+            startedAt: start,
+            completedAt: end,
+            totalRestSecs: 0,
+            exercises: [
+              WorkoutCardioSetExerciseRecordBatchInput(
+                workoutCardioSetExerciseId: savedSetExercise.id,
+                exerciseId: createdRun.value.id,
+                position: 1,
+                mode: CardioBaseMode.units,
+                quantity: 5,
+                durationSecs: 1500,
+                restSecs: 0,
+                rpe: 7,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    expect(recordResult.isOk(), isTrue);
+
+    final v2Sets = await workoutRepository.batchUpsertCardioWorkoutSets(
+      workoutId: createdWorkout.value.id,
+      inputs: [
+        WorkoutCardioSetUpsertInput(
+          position: 1,
+          setType: CardioSetType.constant,
+          restSecs: 0,
+          rounds: 1,
+          exercises: [
+            WorkoutCardioSetExerciseUpsertInput(
+              exerciseId: createdBike.value.id,
+              position: 1,
+              mode: CardioBaseMode.time,
+              quantity: 600,
+              restSecs: 0,
+            ),
+          ],
+        ),
+      ],
+    );
+    expect(v2Sets.isOk(), isTrue);
+
+    final stillLocked = await service.getExercise(createdRun.value.id);
+    expect(stillLocked.isOk(), isTrue);
+    expect(stillLocked.value.isCardioUnitLocked, isTrue);
+
+    final stillRejected = await service.updateExercise(
+      createdRun.value.id,
+      const ExerciseInput(
+        name: 'Outdoor 5K Run',
+        details: CardioExerciseDetails(
+          defaultMode: CardioBaseMode.time,
+          unitType: CardioUnitType.distance,
+          unit: 'mi',
+        ),
+      ),
+    );
+    expect(stillRejected.isErr(), isTrue);
+    expect(stillRejected.error.type, SingleErrorTypes.invalidInput);
+
+    // Once the referencing workout (and its cascaded records) is deleted, unit editing unlocks.
+    final deletedWorkout = await workoutRepository.deleteWorkout(
+      createdWorkout.value.id,
+    );
+    expect(deletedWorkout.isOk(), isTrue);
+
+    final unlockedFetch = await service.getExercise(createdRun.value.id);
+    expect(unlockedFetch.isOk(), isTrue);
+    expect(unlockedFetch.value.isCardioUnitLocked, isFalse);
+
+    final unlockedUpdate = await service.updateExercise(
+      createdRun.value.id,
+      const ExerciseInput(
+        name: 'Outdoor 5K Run',
+        details: CardioExerciseDetails(
+          defaultMode: CardioBaseMode.time,
+          unitType: CardioUnitType.distance,
+          unit: 'mi',
+        ),
+      ),
+    );
+    expect(unlockedUpdate.isOk(), isTrue);
+    expect(unlockedUpdate.value.isCardioUnitLocked, isFalse);
+    expect(
+      unlockedUpdate.value.getDetails<CardioExerciseDetails>()?.unit,
+      'mi',
+    );
+  });
 }

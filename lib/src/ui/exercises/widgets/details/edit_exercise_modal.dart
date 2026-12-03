@@ -44,96 +44,106 @@ class EditExerciseModal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final strengthDetails = exercise.getDetails<StrengthExerciseDetails>();
-    final cardioDetails = exercise.getDetails<CardioExerciseDetails>();
-
     return AppModal(
       theme: theme,
       sizes: sizes,
       child: BlocBuilder<ExerciseCubit, ExerciseState>(
-        builder: (context, state) => ExerciseForm(
-          theme: theme,
-          sizes: sizes,
-          isLoading: state.isLoading,
-          submitLabel: "UPDATE EXERCISE",
-          submitIcon: Icons.save,
-          initialType: exercise.type,
-          allowTypeSelection: false,
-          initialName: exercise.name,
-          initialDescription: exercise.description.isEmpty
-              ? null
-              : exercise.description,
-          initialVideoUrl: exercise.video?.platform == VideoPlatform.youtube
-              ? exercise.video!.uri
-              : null,
-          initialMuscleGroup: strengthDetails?.muscleGroup,
-          initialPrimaryMuscles: strengthDetails?.muscles.primary ?? const {},
-          initialSecondaryMuscles:
-              strengthDetails?.muscles.secondary ?? const {},
-          initialEquipmentIds:
-              exercise.equipments?.map((e) => e.id).toSet() ?? const {},
-          initialDifficulty: exercise.difficulty,
-          initialWeightProgress:
-              strengthDetails?.weightProgress ??
-              ExerciseWeightProgress.positive,
-          initialCardioBaseMode:
-              cardioDetails?.defaultMode ?? CardioBaseMode.time,
-          initialCardioUnitType:
-              cardioDetails?.unitType ?? CardioUnitType.distance,
-          initialCardioUnit: cardioDetails?.unit ?? '',
-          initialIsFavorite: exercise.isFavorite,
-          onSubmit:
-              ({
-                String? description,
-                String? videoUrl,
-                Difficulty? difficulty,
-                required ExerciseDetails details,
-                required Set<int> equipmentIds,
-                required bool isFavorite,
-                required String name,
-              }) async {
-                final existingPicture = exercise.picture;
-                final existingVideo = exercise.video;
-                final cubit = context.read<ExerciseCubit>();
-                await cubit.updateExercise(
-                  exercise.id,
-                  ExerciseInput(
-                    name: name,
-                    description: Nullable(description),
-                    details: details,
-                    picture: Nullable(
-                      existingPicture != null
-                          ? PictureData(
-                              uri: existingPicture.uri,
-                              storage: existingPicture.storage,
-                            )
-                          : null,
+        builder: (context, state) {
+          final currentExercise = state.selectedExercise?.id == exercise.id
+              ? state.selectedExercise!
+              : exercise;
+          final strengthDetails = currentExercise
+              .getDetails<StrengthExerciseDetails>();
+          final cardioDetails = currentExercise
+              .getDetails<CardioExerciseDetails>();
+
+          return ExerciseForm(
+            theme: theme,
+            sizes: sizes,
+            isLoading: state.isLoading,
+            submitLabel: "UPDATE EXERCISE",
+            submitIcon: Icons.save,
+            initialType: currentExercise.type,
+            allowTypeSelection: false,
+            allowCardioUnitEditing: !currentExercise.isCardioUnitLocked,
+            initialName: currentExercise.name,
+            initialDescription: currentExercise.description.isEmpty
+                ? null
+                : currentExercise.description,
+            initialVideoUrl:
+                currentExercise.video?.platform == VideoPlatform.youtube
+                ? currentExercise.video!.uri
+                : null,
+            initialMuscleGroup: strengthDetails?.muscleGroup,
+            initialPrimaryMuscles: strengthDetails?.muscles.primary ?? const {},
+            initialSecondaryMuscles:
+                strengthDetails?.muscles.secondary ?? const {},
+            initialEquipmentIds:
+                currentExercise.equipments?.map((e) => e.id).toSet() ??
+                const {},
+            initialDifficulty: currentExercise.difficulty,
+            initialWeightProgress:
+                strengthDetails?.weightProgress ??
+                ExerciseWeightProgress.positive,
+            initialCardioBaseMode:
+                cardioDetails?.defaultMode ?? CardioBaseMode.time,
+            initialCardioUnitType:
+                cardioDetails?.unitType ?? CardioUnitType.distance,
+            initialCardioUnit: cardioDetails?.unit ?? '',
+            initialIsFavorite: currentExercise.isFavorite,
+            onSubmit:
+                ({
+                  String? description,
+                  String? videoUrl,
+                  Difficulty? difficulty,
+                  required ExerciseDetails details,
+                  required Set<int> equipmentIds,
+                  required bool isFavorite,
+                  required String name,
+                }) async {
+                  final existingPicture = currentExercise.picture;
+                  final existingVideo = currentExercise.video;
+                  final cubit = context.read<ExerciseCubit>();
+                  await cubit.updateExercise(
+                    currentExercise.id,
+                    ExerciseInput(
+                      name: name,
+                      description: Nullable(description),
+                      details: details,
+                      picture: Nullable(
+                        existingPicture != null
+                            ? PictureData(
+                                uri: existingPicture.uri,
+                                storage: existingPicture.storage,
+                              )
+                            : null,
+                      ),
+                      video: Nullable(
+                        videoUrl != null
+                            ? VideoData(
+                                uri: videoUrl,
+                                platform: VideoPlatform.youtube,
+                              )
+                            : (existingVideo != null &&
+                                      existingVideo.platform !=
+                                          VideoPlatform.youtube
+                                  ? VideoData(
+                                      uri: existingVideo.uri,
+                                      platform: existingVideo.platform,
+                                    )
+                                  : null),
+                      ),
+                      equipmentIds: equipmentIds,
+                      difficulty: Nullable(difficulty),
+                      isFavorite: isFavorite,
                     ),
-                    video: Nullable(
-                      videoUrl != null
-                          ? VideoData(
-                              uri: videoUrl,
-                              platform: VideoPlatform.youtube,
-                            )
-                          : (existingVideo != null &&
-                                    existingVideo.platform !=
-                                        VideoPlatform.youtube
-                                ? VideoData(
-                                    uri: existingVideo.uri,
-                                    platform: existingVideo.platform,
-                                  )
-                                : null),
-                    ),
-                    equipmentIds: equipmentIds,
-                    difficulty: Nullable(difficulty),
-                    isFavorite: isFavorite,
-                  ),
-                );
-                if (context.mounted && cubit.state.error == null) {
-                  Navigator.of(context).pop();
-                }
-              },
-        ),
+                  );
+                  if (context.mounted && cubit.state.error == null) {
+                    Navigator.of(context).pop();
+                  }
+                },
+          );
+        },
       ),
     );
   }
