@@ -257,8 +257,12 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     required int initialLatestRequestId,
   }) async {
     final currentPagination = state.recordPagination;
-    final initialLatestExerciseId = state.latestExerciseId;
-    final initialLatestExerciseType = state.latestExerciseType;
+    final latestScopeExerciseId = initialLatestRequestId > 0
+        ? state.latestExerciseId
+        : state.latestExerciseId ?? currentPagination.exerciseId;
+    final latestScopeType = initialLatestRequestId > 0
+        ? state.latestExerciseType
+        : state.latestExerciseType ?? currentPagination.type;
     final shouldRefreshRecords =
         state.recordsRequestId == initialRecordsRequestId &&
         (currentPagination.exerciseId == null ||
@@ -296,15 +300,14 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
 
     final shouldRefreshLatest =
         state.latestRequestId == initialLatestRequestId &&
-        (initialLatestExerciseId == null ||
-            initialLatestExerciseId == record.exerciseId) &&
-        (initialLatestExerciseType == null ||
-            initialLatestExerciseType == record.type);
+        (latestScopeExerciseId == null ||
+            latestScopeExerciseId == record.exerciseId) &&
+        (latestScopeType == null || latestScopeType == record.type);
     Nullable<ExerciseRecordDto>? refreshedLatest;
     if (shouldRefreshLatest) {
       final latestResult = await _exerciseRecordService.getLatestRecord(
-        initialLatestExerciseId,
-        initialLatestExerciseType,
+        latestScopeExerciseId,
+        latestScopeType,
       );
       if (isClosed) return;
       if (state.latestRequestId == initialLatestRequestId) {
@@ -430,10 +433,10 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     if (latestRecord?.id == id) {
       final latestScopeExerciseId = state.latestRequestId > 0
           ? state.latestExerciseId
-          : state.recordPagination.exerciseId;
+          : state.latestExerciseId ?? state.recordPagination.exerciseId;
       final latestScopeType = state.latestRequestId > 0
           ? state.latestExerciseType
-          : state.recordPagination.type;
+          : state.latestExerciseType ?? state.recordPagination.type;
       final latestResult = await _exerciseRecordService.getLatestRecord(
         latestScopeExerciseId,
         latestScopeType,

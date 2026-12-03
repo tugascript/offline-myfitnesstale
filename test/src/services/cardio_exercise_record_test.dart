@@ -840,5 +840,91 @@ void main() {
       expect(cubit.state.error?.type, SingleErrorTypes.invalidInput.name);
       expect(cubit.state.error?.description, contains('5 hours'));
     });
+
+    test('create and update fall back to recordPagination scope for latest refresh when getLatestExerciseRecord was never called', () async {
+      final db = await testDatabase.db;
+      final benchId = await insertStrengthExercise(db, 'Bench Press');
+      final runId = await insertCardioExercise(db, 'Tempo Run');
+      final repo = ExerciseRecordRepository.create();
+
+      // Seed a newer strength record directly in the DB
+      final newerStrength = (await repo.createExerciseRecord(
+        ExerciseRecordInput(
+          exerciseId: benchId,
+          details: StrengthExerciseRecordDetails.create(
+            weight: 100000,
+            reps: 5,
+          ),
+          recordDate: DateTime.utc(2026, 9, 25),
+        ),
+      )).value;
+      expect(newerStrength.type, ExerciseType.strength);
+
+      final cubit = ExerciseRecordCubit(exerciseRecordRepository: repo);
+      addTearDown(cubit.close);
+
+      // Only scope the list to cardio; never call getLatestExerciseRecord
+      await cubit.getExerciseRecords(type: ExerciseType.cardio, offset: 0);
+      expect(cubit.state.latestRequestId, 0);
+      expect(cubit.state.latestExerciseType, isNull);
+      expect(cubit.state.recordPagination.type, ExerciseType.cardio);
+
+      // Creating an older cardio record must refresh latest using cardio scope,
+      // NOT pull in the newer strength record.
+      final createdOk = await cubit.createExerciseRecord(
+        ExerciseRecordInput(
+          exerciseId: runId,
+          details: const CardioExerciseRecordDetails(
+            mode: CardioBaseMode.time,
+            quantity: 5000,
+            durationSecs: 1500,
+            rpe: 8,
+          ),
+          recordDate: DateTime.utc(2026, 9, 10),
+        ),
+      );
+      expect(createdOk, isTrue);
+      final cardioId = cubit.state.selectedExerciseRecord!.id;
+      expect(cubit.state.latestExerciseRecord?.id, cardioId);
+      expect(cubit.state.latestExerciseRecord?.type, ExerciseType.cardio);
+
+      // Updating the cardio record must likewise preserve cardio scope for latest
+      final updatedOk = await cubit.updateExerciseRecord(
+        cardioId,
+        ExerciseRecordInput(
+          exerciseId: runId,
+          details: const CardioExerciseRecordDetails(
+            mode: CardioBaseMode.time,
+            quantity: 5500,
+            durationSecs: 1500,
+            rpe: 9,
+          ),
+          recordDate: DateTime.utc(2026, 9, 10),
+        ),
+      );
+      expect(updatedOk, isTrue);
+      expect(cubit.state.latestExerciseRecord?.id, cardioId);
+      expect(
+        cubit.state.latestExerciseRecord
+            ?.getDetails<CardioExerciseRecordDetails>()
+            ?.quantity,
+        5500,
+      );
+
+      // Creating a strength record while cardio-list-scoped must not replace latest
+      final strengthOk = await cubit.createExerciseRecord(
+        ExerciseRecordInput(
+          exerciseId: benchId,
+          details: StrengthExerciseRecordDetails.create(
+            weight: 105000,
+            reps: 5,
+          ),
+          recordDate: DateTime.utc(2026, 9, 28),
+        ),
+      );
+      expect(strengthOk, isTrue);
+      expect(cubit.state.latestExerciseRecord?.id, cardioId);
+      expect(cubit.state.latestExerciseRecord?.type, ExerciseType.cardio);
+    });
   });
 }
