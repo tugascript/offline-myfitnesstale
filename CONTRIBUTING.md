@@ -43,12 +43,49 @@ flutter run
 
 ## Making changes
 
-1. Fork the repository and create a branch with a descriptive name.
+1. Fork the repository (or push from a collaborator remote) and create a branch using the naming guidance below.
 2. Follow the MVVM layering and conventions in [AGENTS.md](AGENTS.md).
 3. Keep UI, Cubit/ViewModel, repository, DAO, and model responsibilities separated.
 4. Add or update unit/widget tests for bug fixes and features when practical.
 5. Update docs (`README.md`, `PROJECT_STATE.md`, or feature docs) when behavior or architecture changes.
 6. Use the pull request template in [`.github/pull_request_template.md`](.github/pull_request_template.md).
+
+### Branch names
+
+Prefer a short kebab-case description, and include the issue number when the work tracks a GitHub issue:
+
+```text
+[<issue-number>-]<description>
+```
+
+Examples for fork-based PRs:
+
+```text
+add-worktrees-support
+42-fix-empty-heads
+```
+
+Maintainers and collaborators who push branches to the shared upstream remote should prefix with their GitHub username
+so ownership stays clear in the shared branch list:
+
+```text
+<github-username>/[<issue-number>-]<description>
+```
+
+Examples:
+
+```text
+tugascript/add-worktrees-support
+tugascript/42-fix-empty-heads
+```
+
+To work on a branch in an isolated checkout, create a git worktree under `.tree/`:
+
+```sh
+make worktree tugascript/my-feature
+make worktree-list
+make worktree-rm tugascript/my-feature
+```
 
 ### Commit messages
 
