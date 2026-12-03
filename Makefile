@@ -1,7 +1,8 @@
+.DEFAULT_GOAL := help
 .PHONY: help worktree worktree-rm worktree-list worktrees
 
-KNOWN_GOALS := help worktree worktree-rm worktree-list worktrees
-BRANCH_ARG := $(firstword $(filter-out $(KNOWN_GOALS),$(MAKECMDGOALS)))
+PRIMARY_GOAL := $(firstword $(MAKECMDGOALS))
+BRANCH_ARG := $(if $(filter worktree worktree-rm,$(PRIMARY_GOAL)),$(word 2,$(MAKECMDGOALS)),)
 ifneq ($(BRANCH_ARG),)
 BRANCH := $(BRANCH_ARG)
 endif
@@ -11,6 +12,7 @@ REMOVE_FLAGS := $(if $(filter-out 0 false no,$(FORCE)),--force,)
 
 export BRANCH TREE_ROOT
 
+ifneq ($(BRANCH_ARG),help)
 help:
 	@echo "Usage:"
 	@echo "  make worktree <branch>              Create a worktree at .tree/<branch>"
@@ -19,7 +21,9 @@ help:
 	@echo "  make worktree-list                  List all git worktrees"
 	@echo ""
 	@echo "BRANCH=<branch> still works as a fallback."
+endif
 
+ifneq ($(PRIMARY_GOAL)_$(BRANCH_ARG),worktree-rm_worktree)
 worktree:
 	@set -e; \
 	if [ -z "$$BRANCH" ]; then \
@@ -67,7 +71,9 @@ worktree:
 		cp -- .gitignore "$$tree_path/.gitignore"; \
 	fi; \
 	printf '%s\n' "Worktree ready at $$tree_path (branch $$BRANCH checked out)"
+endif
 
+ifneq ($(PRIMARY_GOAL)_$(BRANCH_ARG),worktree_worktree-rm)
 worktree-rm:
 	@set -e; \
 	if [ -z "$$BRANCH" ]; then \
@@ -84,13 +90,19 @@ worktree-rm:
 	tree_path="$$TREE_ROOT/$$BRANCH"; \
 	git worktree remove $(REMOVE_FLAGS) -- "$$tree_path"; \
 	rmdir -p -- "$$(dirname -- "$$tree_path")" 2>/dev/null || true
+endif
 
-worktree-list worktrees:
+WORKTREE_LIST_TARGETS := $(filter-out $(BRANCH_ARG),worktree-list worktrees)
+ifneq ($(WORKTREE_LIST_TARGETS),)
+$(WORKTREE_LIST_TARGETS):
 	@git worktree list
+endif
 
-# Ignore positional branch goals so `make worktree foo/bar` does not fail.
+# Ignore positional branch goal so `make worktree <branch>` does not run it as a second target.
 ifneq ($(BRANCH_ARG),)
+ifneq ($(BRANCH_ARG),$(PRIMARY_GOAL))
 .PHONY: $(BRANCH_ARG)
 $(BRANCH_ARG):
 	@:
+endif
 endif
