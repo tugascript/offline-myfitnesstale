@@ -25,8 +25,14 @@ final class BackupState extends Equatable {
   final bool isExporting;
   final JsonExportDto? lastExport;
   final ErrorState? error;
+  final bool exportCancelled;
 
-  const BackupState({required this.isExporting, this.lastExport, this.error});
+  const BackupState({
+    required this.isExporting,
+    this.lastExport,
+    this.error,
+    this.exportCancelled = false,
+  });
 
   factory BackupState.initial() {
     return const BackupState(isExporting: false);
@@ -36,14 +42,16 @@ final class BackupState extends Equatable {
     bool? isExporting,
     Nullable<JsonExportDto?>? lastExport,
     Nullable<ErrorState?>? error,
+    bool? exportCancelled,
   }) {
     return BackupState(
       isExporting: isExporting ?? this.isExporting,
       lastExport: lastExport != null ? lastExport.value : this.lastExport,
       error: error != null ? error.value : this.error,
+      exportCancelled: exportCancelled ?? this.exportCancelled,
     );
   }
 
   @override
-  List<Object?> get props => [isExporting, lastExport, error];
+  List<Object?> get props => [isExporting, lastExport, error, exportCancelled];
 }

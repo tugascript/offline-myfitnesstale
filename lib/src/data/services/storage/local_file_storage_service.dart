@@ -25,6 +25,7 @@ import 'package:path_provider/path_provider.dart';
 
 typedef DirectoryProvider = Future<Directory> Function();
 typedef BackupExclusionHandler = Future<void> Function(FileSystemEntity entity);
+typedef FileExportHandler = Future<bool> Function(File file);
 
 final class LocalFileStorageService {
   static const String picturesFolderName = 'pictures';
@@ -32,24 +33,31 @@ final class LocalFileStorageService {
   static const MethodChannel _backupExclusionChannel = MethodChannel(
     'myfitnesstale/storage_backup_exclusion',
   );
+  static const MethodChannel _fileExportChannel = MethodChannel(
+    'myfitnesstale/file_export',
+  );
   static final Logger _logger = Logger('LocalFileStorageService');
   static final Random _random = Random();
 
   final DirectoryProvider _directoryProvider;
   final BackupExclusionHandler? _backupExclusionHandler;
+  final FileExportHandler? _fileExportHandler;
 
   const LocalFileStorageService({
     DirectoryProvider? directoryProvider,
     this._backupExclusionHandler,
+    this._fileExportHandler,
   }) : _directoryProvider =
            directoryProvider ?? getApplicationDocumentsDirectory;
 
   factory LocalFileStorageService.create({
     DirectoryProvider? directoryProvider,
     BackupExclusionHandler? backupExclusionHandler,
+    FileExportHandler? fileExportHandler,
   }) => LocalFileStorageService(
     directoryProvider: directoryProvider,
     backupExclusionHandler: backupExclusionHandler,
+    fileExportHandler: fileExportHandler,
   );
 
   Future<void> _excludeEntityFromBackup(FileSystemEntity entity) async {
@@ -115,6 +123,30 @@ final class LocalFileStorageService {
       'Saved export JSON to $fileName (${jsonContent.length} chars)',
     );
     return file;
+  }
+
+  Future<bool> presentExportFile(
+    File file, {
+    String mimeType = 'application/json',
+  }) async {
+    final handler = _fileExportHandler;
+    if (handler != null) {
+      return await handler(file);
+    }
+
+    if (!Platform.isAndroid && !Platform.isIOS) {
+      return true;
+    }
+
+    final saved = await _fileExportChannel.invokeMethod<bool>(
+      'saveExportFile',
+      <String, String>{
+        'path': file.path,
+        'fileName': p.basename(file.path),
+        'mimeType': mimeType,
+      },
+    );
+    return saved ?? false;
   }
 
   Future<String> savePictureBytes(

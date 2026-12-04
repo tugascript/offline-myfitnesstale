@@ -48,6 +48,15 @@ class DataExport extends StatelessWidget {
           return;
         }
 
+        if (state.exportCancelled) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              const SnackBar(content: Text('Data export cancelled')),
+            );
+          return;
+        }
+
         final lastExport = state.lastExport;
         if (lastExport != null) {
           ScaffoldMessenger.of(context)
