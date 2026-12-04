@@ -63,7 +63,7 @@ class _YoutubeVideoPlayerState extends State<YoutubeVideoPlayer> {
     final controller = YoutubePlayerController(
       key: _videoId,
       params: const YoutubePlayerParams(showFullscreenButton: true),
-      onWebResourceError: (_) {
+      onLoadError: (_) {
         if (mounted && !_hasLoadError) {
           setState(() {
             _hasLoadError = true;
@@ -73,7 +73,9 @@ class _YoutubeVideoPlayerState extends State<YoutubeVideoPlayer> {
     );
 
     _playerSub = controller.stream.listen((value) {
-      if (value.hasError && mounted && !_hasLoadError) {
+      if ((value.hasError || value.loadError != null) &&
+          mounted &&
+          !_hasLoadError) {
         setState(() {
           _hasLoadError = true;
         });
@@ -81,9 +83,9 @@ class _YoutubeVideoPlayerState extends State<YoutubeVideoPlayer> {
     });
 
     if (widget.autoPlay) {
-      unawaited(controller.loadVideoById(videoId: _videoId!));
+      controller.loadVideoById(videoId: _videoId!);
     } else {
-      unawaited(controller.cueVideoById(videoId: _videoId!));
+      controller.cueVideoById(videoId: _videoId!);
     }
 
     _controller = controller;
@@ -103,18 +105,22 @@ class _YoutubeVideoPlayerState extends State<YoutubeVideoPlayer> {
     if (nextId == null) {
       unawaited(_playerSub?.cancel());
       _playerSub = null;
-      unawaited(_controller?.close());
+      _controller?.close();
       _controller = null;
       return;
     }
 
-    if (_controller != null) {
+    if (_controller != null && _controller!.value.loadError == null) {
       if (widget.autoPlay) {
-        unawaited(_controller!.loadVideoById(videoId: nextId));
+        _controller!.loadVideoById(videoId: nextId);
       } else {
-        unawaited(_controller!.cueVideoById(videoId: nextId));
+        _controller!.cueVideoById(videoId: nextId);
       }
     } else {
+      unawaited(_playerSub?.cancel());
+      _playerSub = null;
+      _controller?.close();
+      _controller = null;
       _initForUrl(widget.videoUrl);
     }
   }
@@ -122,25 +128,20 @@ class _YoutubeVideoPlayerState extends State<YoutubeVideoPlayer> {
   @override
   void dispose() {
     unawaited(_playerSub?.cancel());
-    unawaited(_controller?.close());
+    _controller?.close();
     super.dispose();
   }
 
   void _retry() {
     final id = _videoId;
     if (id == null) return;
+    unawaited(_playerSub?.cancel());
+    _playerSub = null;
+    _controller?.close();
+    _controller = null;
     setState(() {
-      _hasLoadError = false;
-    });
-    if (_controller != null) {
-      if (widget.autoPlay) {
-        unawaited(_controller!.loadVideoById(videoId: id));
-      } else {
-        unawaited(_controller!.cueVideoById(videoId: id));
-      }
-    } else {
       _initForUrl(widget.videoUrl);
-    }
+    });
   }
 
   @override
