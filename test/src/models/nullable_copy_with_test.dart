@@ -21,6 +21,7 @@ import 'package:myfitnesstale/src/utils/nullable.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/cardio_exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/cardio_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/equipment_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_details_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
@@ -172,6 +173,40 @@ void main() {
             .exercise,
         isNull,
       );
+    });
+
+    test('CardioGoal can preserve, clear, and replace nullable fields', () {
+      final model = CardioGoal.create(
+        name: 'Sub-25 5K',
+        mode: CardioBaseMode.units,
+        targetQuantity: 5,
+        targetDurationSecs: 1500,
+        exerciseId: 4,
+        startDate: 1700000000,
+        status: ProgressStatus.completed,
+        completedAt: 1700086400,
+      ).copyWith(id: const Nullable(1));
+
+      expect(model.copyWith().id, 1);
+      expect(model.copyWith(id: const Nullable(null)).id, isNull);
+      expect(model.copyWith().name, 'Sub-25 5K');
+      expect(model.copyWith(name: const Nullable(null)).name, isNull);
+      expect(model.copyWith(name: const Nullable('10K Run')).name, '10K Run');
+      expect(model.copyWith().completedAt, 1700086400);
+      expect(
+        model.copyWith(completedAt: const Nullable(null)).completedAt,
+        isNull,
+      );
+      expect(
+        model.copyWith(completedAt: const Nullable(1700172800)).completedAt,
+        1700172800,
+      );
+      expect(
+        model.copyWith(mode: CardioBaseMode.time).mode,
+        CardioBaseMode.time,
+      );
+      expect(model.copyWith(targetQuantity: 10).targetQuantity, 10);
+      expect(model.copyWith(targetDurationSecs: 3000).targetDurationSecs, 3000);
     });
 
     test('WeightRecord and WeightRecordDto can clear nullable fields', () {
