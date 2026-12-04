@@ -21,11 +21,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/backup_config_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/backup_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/backup_passkeys_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/cardio_goal_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/migration_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/model.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/dao.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
+import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
 import 'package:path/path.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -259,6 +262,85 @@ void main() {
           failure: const Nullable(null),
         ),
       );
+    },
+  );
+
+  test(
+    'cardio_goals table, indexes, CRUD, and exercise cascade delete work',
+    () async {
+      await databaseHelper.useIntegrationTestDatabaseForTesting();
+      final db = await databaseHelper.db;
+
+      final tables = await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'table'",
+      );
+      expect(tables.map((row) => row['name']), contains(CardioGoal.table));
+
+      final cardioGoalIndexes = await db.rawQuery(
+        'PRAGMA index_list(${CardioGoal.table})',
+      );
+      for (final (name, column) in [
+        ('idx_cardio_goal_exercise_id', CardioGoalColumns.exerciseId.value),
+        ('idx_cardio_goal_mode', CardioGoalColumns.mode.value),
+        ('idx_cardio_goal_status', CardioGoalColumns.status.value),
+        ('idx_cardio_goal_start_date', CardioGoalColumns.startDate.value),
+        ('idx_cardio_goal_completed_at', CardioGoalColumns.completedAt.value),
+      ]) {
+        expect(cardioGoalIndexes.map((row) => row['name']), contains(name));
+        final info = await db.rawQuery('PRAGMA index_info($name)');
+        expect(info.single['name'], column);
+      }
+
+      final exerciseDao = Dao<Exercise>(
+        databaseHelper: databaseHelper,
+        tableName: Exercise.table,
+        fromMap: Exercise.fromMap,
+      );
+      final cardioGoalDao = Dao<CardioGoal>(
+        databaseHelper: databaseHelper,
+        tableName: CardioGoal.table,
+        fromMap: CardioGoal.fromMap,
+      );
+
+      final exerciseId = await exerciseDao.insert(
+        Exercise.create(
+          name: 'Running',
+          details: const CardioExerciseDetails(
+            defaultMode: CardioBaseMode.units,
+            unitType: CardioUnitType.distance,
+            unit: 'km',
+          ),
+        ),
+      );
+
+      final goal = CardioGoal.create(
+        name: 'Sub-25 5K',
+        mode: CardioBaseMode.units,
+        targetQuantity: 5,
+        targetDurationSecs: 1500,
+        exerciseId: exerciseId,
+        startDate: 1700000000,
+        completedAt: 1700086400,
+      );
+      await _expectCrud(
+        cardioGoalDao,
+        goal,
+        (id) => goal.copyWith(id: Nullable(id)),
+        (id) => goal.copyWith(
+          id: Nullable(id),
+          name: const Nullable(null),
+          mode: CardioBaseMode.time,
+          targetQuantity: 10,
+          targetDurationSecs: 3000,
+          status: ProgressStatus.completed,
+          completedAt: const Nullable(null),
+        ),
+      );
+
+      final cascadedGoalId = await cardioGoalDao.insert(goal);
+      expect(await cardioGoalDao.selectOne(cascadedGoalId), isNotNull);
+      expect(await exerciseDao.deleteOne(exerciseId), isTrue);
+      expect(await cardioGoalDao.selectOne(cascadedGoalId), isNull);
     },
   );
 }
