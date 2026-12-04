@@ -24,22 +24,57 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 typedef DirectoryProvider = Future<Directory> Function();
+typedef BackupExclusionHandler = Future<void> Function(FileSystemEntity entity);
 
 final class LocalFileStorageService {
   static const String picturesFolderName = 'pictures';
   static const String exportsFolderName = 'exports';
+  static const MethodChannel _backupExclusionChannel = MethodChannel(
+    'myfitnesstale/storage_backup_exclusion',
+  );
   static final Logger _logger = Logger('LocalFileStorageService');
   static final Random _random = Random();
 
   final DirectoryProvider _directoryProvider;
+  final BackupExclusionHandler? _backupExclusionHandler;
 
-  const LocalFileStorageService({DirectoryProvider? directoryProvider})
-    : _directoryProvider =
-          directoryProvider ?? getApplicationDocumentsDirectory;
+  const LocalFileStorageService({
+    DirectoryProvider? directoryProvider,
+    this._backupExclusionHandler,
+  }) : _directoryProvider =
+           directoryProvider ?? getApplicationDocumentsDirectory;
 
   factory LocalFileStorageService.create({
     DirectoryProvider? directoryProvider,
-  }) => LocalFileStorageService(directoryProvider: directoryProvider);
+    BackupExclusionHandler? backupExclusionHandler,
+  }) => LocalFileStorageService(
+    directoryProvider: directoryProvider,
+    backupExclusionHandler: backupExclusionHandler,
+  );
+
+  Future<void> _excludeEntityFromBackup(FileSystemEntity entity) async {
+    final handler = _backupExclusionHandler;
+    if (handler != null) {
+      await handler(entity);
+      return;
+    }
+
+    if (!Platform.isIOS) {
+      return;
+    }
+
+    try {
+      await _backupExclusionChannel.invokeMethod<void>(
+        'excludeFromBackup',
+        <String, String>{'path': entity.path},
+      );
+    } on MissingPluginException catch (e) {
+      _logger.warning(
+        'Backup exclusion channel unavailable for ${entity.path}',
+        e,
+      );
+    }
+  }
 
   Future<Directory> getPicturesDirectory() async {
     final baseDir = await _directoryProvider();
@@ -56,6 +91,7 @@ final class LocalFileStorageService {
     if (!await exportsDir.exists()) {
       await exportsDir.create(recursive: true);
     }
+    await _excludeEntityFromBackup(exportsDir);
     return exportsDir;
   }
 
@@ -74,6 +110,7 @@ final class LocalFileStorageService {
     final exportsDir = await getExportsDirectory();
     final file = File(p.join(exportsDir.path, fileName));
     await file.writeAsString(jsonContent, flush: true);
+    await _excludeEntityFromBackup(file);
     _logger.info(
       'Saved export JSON to $fileName (${jsonContent.length} chars)',
     );

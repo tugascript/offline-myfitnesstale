@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Device-bound KeyStore keys cannot decrypt restored secure-storage files. -->
+<!-- Device-bound KeyStore keys cannot decrypt restored secure-storage files, and plaintext JSON exports must stay local. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
     <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
     <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration.xml" />
     <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:FlutterSecureStorage.xml" />
+    <exclude domain="root" path="app_flutter/exports" />
 </full-backup-content>

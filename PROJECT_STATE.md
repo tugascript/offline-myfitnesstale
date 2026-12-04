@@ -53,11 +53,14 @@ scheduling engine, or cloud/provider integration; `"Database snapshot"`,
 `BackupSettingsConfig`, and `BackupPasskeyModal` remain disabled/coming-soon
 placeholders without persistence.
 
-Android backup rules exclude only the secure-storage plugin's encrypted
-preferences, wrapped keys, and configuration files from legacy backup and
-Android 12+ cloud backup/device transfer. Other app data retains its existing
-OS backup behavior. Cached keys are device-local conveniences, not a recovery
-mechanism; after restore they must be derived again from the passkey and salt.
+Android backup rules exclude the secure-storage plugin's encrypted
+preferences, wrapped keys, and configuration files as well as plaintext JSON
+exports under `app_flutter/exports` from legacy backup and Android 12+ cloud
+backup/device transfer. On iOS, `LocalFileStorageService` sets
+`NSURLIsExcludedFromBackupKey` on `exports/` and saved export files via a native
+method channel. Other app data retains its existing OS backup behavior. Cached
+keys are device-local conveniences, not a recovery mechanism; after restore they
+must be derived again from the passkey and salt.
 
 ## Implemented capabilities
 
@@ -813,13 +816,15 @@ PR #36 review follow-up:
 - `BackupRepository.exportDataToJson()` reads the latest applied `up` migration
   and all 34 user/app tables atomically inside a SQLite transaction, offloads
   JSON conversion and `jsonEncode` to `Isolate.run`, and saves the file under
-  `<appDocs>/exports/`.
+  `<appDocs>/exports/`, excluded from Android Auto Backup (`app_flutter/exports`)
+  and marked `isExcludedFromBackup` on iOS via `AppDelegate`'s method channel.
 - `flutter pub get`, `dart format --output=none --set-exit-if-changed lib test integration_test`
-  (616 files unchanged), `dart analyze` (no issues), `flutter test` (752 passed,
+  (616 files unchanged), `dart analyze` (no issues), `flutter test` (755 passed,
   1 existing skip, including `model_json_test.dart`,
   `local_file_storage_service_test.dart`, `backup_repository_test.dart`,
   `backup_cubit_test.dart`, and `data_backup_settings_config_test.dart`), and
-  `git diff --check` all passed. Device integration journeys were not run.
+  `git diff --check` all passed. Device integration journeys and native iOS
+  compilation/runtime checks were not run on this Linux host.
 
 ## Known gaps and release blockers
 

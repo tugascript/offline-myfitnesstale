@@ -131,4 +131,62 @@ void main() {
       expect(await file.readAsString(), payload);
     },
   );
+
+  test('getExportsDirectory and saveExportJson mark exports dir and file excluded from backup', () async {
+    final excludedPaths = <String>[];
+    final guardedStorage = LocalFileStorageService.create(
+      directoryProvider: () async => tempDir,
+      backupExclusionHandler: (entity) async {
+        expect(await entity.exists(), isTrue);
+        excludedPaths.add(entity.path);
+      },
+    );
+
+    final file = await guardedStorage.saveExportJson('{"ok":true}');
+    final expectedExportsDir = p.join(
+      tempDir.path,
+      LocalFileStorageService.exportsFolderName,
+    );
+
+    expect(excludedPaths, [expectedExportsDir, file.path]);
+  });
+
+  test('saveExportJson aborts without writing file if exports dir backup exclusion fails', () async {
+    final guardedStorage = LocalFileStorageService.create(
+      directoryProvider: () async => tempDir,
+      backupExclusionHandler: (entity) async {
+        throw StateError('failed to exclude');
+      },
+    );
+
+    await expectLater(
+      () => guardedStorage.saveExportJson('{"ok":true}'),
+      throwsStateError,
+    );
+
+    final exportsDir = Directory(
+      p.join(tempDir.path, LocalFileStorageService.exportsFolderName),
+    );
+    expect(await exportsDir.list().isEmpty, isTrue);
+  });
+
+  test('Android backup rules exclude app_flutter/exports across legacy, cloud-backup, and device-transfer', () async {
+    final legacyRules = await File(
+      'android/app/src/main/res/xml/backup_rules.xml',
+    ).readAsString();
+    final extractionRules = await File(
+      'android/app/src/main/res/xml/data_extraction_rules.xml',
+    ).readAsString();
+
+    expect(
+      legacyRules,
+      contains('<exclude domain="root" path="app_flutter/exports" />'),
+    );
+    expect(
+      RegExp(r'<exclude domain="root" path="app_flutter/exports" />')
+          .allMatches(extractionRules)
+          .length,
+      2,
+    );
+  });
 }
