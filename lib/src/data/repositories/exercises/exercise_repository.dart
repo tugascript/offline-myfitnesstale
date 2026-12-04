@@ -168,7 +168,7 @@ final class ExerciseRepository implements Repository {
     };
   }
 
-  void _applyExerciseFilters(
+  Result<void, ServiceError<OperationErrorTypes>> _applyExerciseFilters(
     WhereBuilder query, {
     String? name,
     ExerciseType? type,
@@ -180,6 +180,20 @@ final class ExerciseRepository implements Repository {
     bool isFavorite = false,
     CreatedBy? createdBy,
   }) {
+    final bool hasStrengthFilter = muscleGroup != null;
+    final bool hasCardioFilter =
+        cardioBaseMode != null || cardioUnitType != null;
+    if ((hasStrengthFilter && hasCardioFilter) ||
+        (type == ExerciseType.cardio && hasStrengthFilter) ||
+        (type == ExerciseType.strength && hasCardioFilter)) {
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.invalidInput,
+          description: 'Exercise type conflicts with subtype filters',
+        ),
+      );
+    }
+
     if (name != null && name.isNotEmpty) {
       query.and(ExerciseColumns.name.like, '%$name%');
     }
@@ -244,6 +258,7 @@ final class ExerciseRepository implements Repository {
         equipmentId,
       );
     }
+    return ok(null);
   }
 
   Future<
@@ -267,7 +282,7 @@ final class ExerciseRepository implements Repository {
   }) async {
     _logger.info("Getting exercises...");
     final WhereBuilder query = WhereBuilder();
-    _applyExerciseFilters(
+    final filterResult = _applyExerciseFilters(
       query,
       name: name,
       type: type,
@@ -279,6 +294,9 @@ final class ExerciseRepository implements Repository {
       isFavorite: isFavorite,
       createdBy: createdBy,
     );
+    if (filterResult.isErr()) {
+      return err(filterResult.error);
+    }
 
     try {
       final pageResult = await fetchPaginatedWithTotal(
@@ -332,7 +350,7 @@ final class ExerciseRepository implements Repository {
   }) async {
     _logger.info("Getting all exercises...");
     final WhereBuilder query = WhereBuilder();
-    _applyExerciseFilters(
+    final filterResult = _applyExerciseFilters(
       query,
       name: name,
       type: type,
@@ -341,6 +359,9 @@ final class ExerciseRepository implements Repository {
       cardioUnitType: cardioUnitType,
       isFavorite: isFavorite,
     );
+    if (filterResult.isErr()) {
+      return err(filterResult.error);
+    }
 
     try {
       final List<Exercise> exercises = await _exerciseDao.selectMany(
@@ -508,23 +529,34 @@ final class ExerciseRepository implements Repository {
           );
         }
 
-        switch (normalizedDetails) {
-          case final StrengthExerciseDetails strengthDetails:
+        final int subtypeId = switch (normalizedDetails) {
+          final StrengthExerciseDetails strengthDetails =>
             await _strengthExerciseDao.insert(
               StrengthExercise.fromDetails(
                 exerciseId: exerciseId,
                 details: strengthDetails,
               ),
               txn,
-            );
-          case final CardioExerciseDetails cardioDetails:
+            ),
+          final CardioExerciseDetails cardioDetails =>
             await _cardioExerciseDao.insert(
               CardioExercise.fromDetails(
                 exerciseId: exerciseId,
                 details: cardioDetails,
               ),
               txn,
-            );
+            ),
+        };
+        if (subtypeId <= 0) {
+          _logger.severe(
+            'Failed to insert ${normalizedDetails.type.value} details for exercise id: $exerciseId',
+          );
+          return err(
+            const ServiceError(
+              type: SingleErrorTypes.operationFailure,
+              description: 'Failed to create exercise',
+            ),
+          );
         }
 
         if (input.equipmentIds.isNotEmpty) {
@@ -598,6 +630,17 @@ final class ExerciseRepository implements Repository {
           );
           if (fetchedResult.isErr()) return err(fetchedResult.error);
           final fetched = fetchedResult.value;
+          if (fetched.length != allEquipmentIds.length) {
+            _logger.info(
+              "Not all equipments were found, ${fetched.length} equipments found, ${allEquipmentIds.length} equipments expected",
+            );
+            return err(
+              const ServiceError(
+                type: OperationErrorTypes.invalidInput,
+                description: 'Not all equipments were found',
+              ),
+            );
+          }
           for (final eq in fetched) {
             equipmentMap[eq.id!] = EquipmentDto.fromModel(eq);
           }
