@@ -56,16 +56,11 @@ mixin Columns {
 /// - `factory Foo.fromMap(Map<String, Object?> map)`
 /// - `factory Foo.create({...})`
 abstract interface class Model {
-  final int? id;
-  final int createdAt;
-  final int updatedAt;
-
-  const Model({this.id, required this.createdAt, required this.updatedAt});
+  int? get id;
+  int get createdAt;
+  int get updatedAt;
 
   Map<String, dynamic> toMap();
-
-  static const String table = "table";
-  static const String tableCreate = "tableCreate";
 
   Model copyWith();
 }
@@ -79,9 +74,7 @@ abstract interface class Model {
 /// - `factory Foo.fromMap(Map<String, Object?> map)`
 /// - `factory Foo.create({...})`
 abstract interface class JoinModel {
-  final int createdAt;
-
-  const JoinModel({required this.createdAt});
+  int get createdAt;
 
   Map<String, dynamic> toMap();
 

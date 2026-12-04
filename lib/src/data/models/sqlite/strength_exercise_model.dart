@@ -23,6 +23,7 @@ import '../../utils/dates.dart';
 import '../../utils/enums.dart';
 import '../../utils/exercise_details.dart';
 import '../../utils/json_data.dart';
+import 'exercise_details_model.dart';
 import 'exercise_model.dart';
 import 'model.dart';
 
@@ -44,9 +45,11 @@ enum StrengthExerciseColumns with Columns {
 }
 
 @immutable
-final class StrengthExercise extends Equatable implements Model {
+final class StrengthExercise extends Equatable
+    implements ExerciseDetailsModel<StrengthExerciseDetails> {
   @override
   final int? id;
+  @override
   final int exerciseId;
   final MuscleGroup muscleGroup;
   final TargetMuscles muscles;
@@ -85,6 +88,7 @@ final class StrengthExercise extends Equatable implements Model {
   CREATE INDEX IF NOT EXISTS idx_strength_exercises_muscle_group ON $_table (${StrengthExerciseColumns.muscleGroup.value});
   """;
 
+  @override
   StrengthExerciseDetails toDetails() => StrengthExerciseDetails(
     muscleGroup: muscleGroup,
     muscles: muscles,
