@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
+import android.provider.DocumentsContract
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -178,6 +179,12 @@ class MainActivity : FlutterActivity() {
           runOnUiThread { result.success(true) }
         }
       } catch (e: Exception) {
+        val deleted = runCatching {
+          DocumentsContract.deleteDocument(contentResolver, destinationUri)
+        }.getOrDefault(false)
+        if (!deleted) {
+          runCatching { contentResolver.delete(destinationUri, null, null) }
+        }
         if (result == null) {
           sourceFile.delete()
         } else {

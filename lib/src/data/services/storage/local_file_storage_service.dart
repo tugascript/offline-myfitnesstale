@@ -81,6 +81,7 @@ final class LocalFileStorageService {
         'Backup exclusion channel unavailable for ${entity.path}',
         e,
       );
+      rethrow;
     }
   }
 
@@ -117,8 +118,23 @@ final class LocalFileStorageService {
 
     final exportsDir = await getExportsDirectory();
     final file = File(p.join(exportsDir.path, fileName));
-    await file.writeAsString(jsonContent, flush: true);
-    await _excludeEntityFromBackup(file);
+    try {
+      await file.writeAsString(jsonContent, flush: true);
+      await _excludeEntityFromBackup(file);
+    } catch (_) {
+      if (await file.exists()) {
+        try {
+          await file.delete();
+        } catch (deleteError, st) {
+          _logger.warning(
+            'Failed to clean up partial export file $fileName',
+            deleteError,
+            st,
+          );
+        }
+      }
+      rethrow;
+    }
     _logger.info(
       'Saved export JSON to $fileName (${jsonContent.length} chars)',
     );
