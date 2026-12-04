@@ -1287,4 +1287,127 @@ void main() {
       expect(singleCardio.error.type, SingleErrorTypes.operationFailure);
     },
   );
+
+  test(
+    'createExercise rolls back parent row when subtype insert is ignored',
+    () async {
+      final db = await testDatabase.db;
+      await db.execute('''
+        CREATE TRIGGER test_ignore_strength_insert
+        BEFORE INSERT ON ${StrengthExercise.table}
+        BEGIN
+          SELECT RAISE(IGNORE);
+        END;
+      ''');
+      await db.execute('''
+        CREATE TRIGGER test_ignore_cardio_insert
+        BEFORE INSERT ON ${CardioExercise.table}
+        BEGIN
+          SELECT RAISE(IGNORE);
+        END;
+      ''');
+      addTearDown(() async {
+        await db.execute('DROP TRIGGER IF EXISTS test_ignore_strength_insert');
+        await db.execute('DROP TRIGGER IF EXISTS test_ignore_cardio_insert');
+      });
+
+      final strengthResult = await service.createExercise(
+        const ExerciseInput(
+          name: 'Blocked Strength',
+          details: StrengthExerciseDetails(
+            muscleGroup: MuscleGroup.push,
+            muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+            weightProgress: ExerciseWeightProgress.positive,
+          ),
+        ),
+      );
+      expect(strengthResult.isErr(), isTrue);
+      expect(strengthResult.error.type, SingleErrorTypes.operationFailure);
+
+      final cardioResult = await service.createExercise(
+        const ExerciseInput(
+          name: 'Blocked Cardio',
+          details: CardioExerciseDetails(
+            defaultMode: CardioBaseMode.time,
+            unitType: CardioUnitType.distance,
+            unit: 'km',
+          ),
+        ),
+      );
+      expect(cardioResult.isErr(), isTrue);
+      expect(cardioResult.error.type, SingleErrorTypes.operationFailure);
+
+      expect(await db.query(Exercise.table), isEmpty);
+    },
+  );
+
+  test('createExercises rejects missing equipment IDs with invalidInput before inserting rows', () async {
+    final db = await testDatabase.db;
+    final existingEquipmentId = await db.insert(
+      Equipment.table,
+      Equipment.create(name: 'Kettlebell').toMap(),
+    );
+
+    final result = await service.createExercises([
+      ExerciseInput(
+        name: 'Kettlebell Swing',
+        details: const StrengthExerciseDetails(
+          muscleGroup: MuscleGroup.legs,
+          muscles: TargetMuscles(primary: {Muscle.glutes}, secondary: {}),
+          weightProgress: ExerciseWeightProgress.positive,
+        ),
+        equipmentIds: {existingEquipmentId, 999999},
+      ),
+    ]);
+
+    expect(result.isErr(), isTrue);
+    expect(result.error.type, OperationErrorTypes.invalidInput);
+    expect(await db.query(Exercise.table), isEmpty);
+    expect(await db.query(StrengthExercise.table), isEmpty);
+  });
+
+  test(
+    'rejects contradictory type and subtype filters with invalidInput',
+    () async {
+      final cardioWithMuscleGroup = await service.getExercises(
+        type: ExerciseType.cardio,
+        muscleGroup: MuscleGroup.push,
+      );
+      expect(cardioWithMuscleGroup.isErr(), isTrue);
+      expect(
+        cardioWithMuscleGroup.error.type,
+        OperationErrorTypes.invalidInput,
+      );
+
+      final strengthWithCardioMode = await service.getExercises(
+        type: ExerciseType.strength,
+        cardioBaseMode: CardioBaseMode.time,
+      );
+      expect(strengthWithCardioMode.isErr(), isTrue);
+      expect(
+        strengthWithCardioMode.error.type,
+        OperationErrorTypes.invalidInput,
+      );
+
+      final strengthWithCardioUnitType = await service.getAllExercises(
+        type: ExerciseType.strength,
+        cardioUnitType: CardioUnitType.distance,
+      );
+      expect(strengthWithCardioUnitType.isErr(), isTrue);
+      expect(
+        strengthWithCardioUnitType.error.type,
+        OperationErrorTypes.invalidInput,
+      );
+
+      final mixedSubtypesWithoutType = await service.getAllExercises(
+        muscleGroup: MuscleGroup.pull,
+        cardioBaseMode: CardioBaseMode.units,
+      );
+      expect(mixedSubtypesWithoutType.isErr(), isTrue);
+      expect(
+        mixedSubtypesWithoutType.error.type,
+        OperationErrorTypes.invalidInput,
+      );
+    },
+  );
 }
