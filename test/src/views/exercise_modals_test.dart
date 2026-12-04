@@ -2671,6 +2671,22 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Late strength error'), findsNothing);
 
+      // A strength mutation error (tagged via errorGoalType without setting
+      // load-error fields) arriving while Cardio tab is active should also be
+      // suppressed on the Cardio tab.
+      const strengthMutationError = ErrorState(
+        type: 'operationFailure',
+        description: 'Late strength mutation failed',
+      );
+      recordCubit.emit(
+        recordCubit.state.copyWith(
+          error: const Nullable(strengthMutationError),
+          errorGoalType: const Nullable(ExerciseType.strength),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Late strength mutation failed'), findsNothing);
+
       // A cardio load error while Cardio tab is active still shows a SnackBar.
       const cardioError = ErrorState(
         type: 'operationFailure',
@@ -2680,6 +2696,7 @@ void main() {
         recordCubit.state.copyWith(
           cardioGoalsError: const Nullable(cardioError),
           error: const Nullable(cardioError),
+          errorGoalType: const Nullable(ExerciseType.cardio),
         ),
       );
       await tester.pumpAndSettle();

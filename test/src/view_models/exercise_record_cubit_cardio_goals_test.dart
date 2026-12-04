@@ -198,8 +198,23 @@ void main() {
       );
       expect(result, isFalse);
       expect(cubit.state.error, isNotNull);
+      expect(cubit.state.errorGoalType, ExerciseType.cardio);
+      expect(cubit.state.cardioGoalsError, isNull);
       expect(cubit.state.error?.type, SingleErrorTypes.notFound.name);
       expect(cubit.state.isLoading, isFalse);
+
+      // Switching away from cardio cancels and clears the cardio mutation error.
+      cubit.cancelGoalRequests(ExerciseType.cardio);
+      expect(cubit.state.error, isNull);
+      expect(cubit.state.errorGoalType, isNull);
+
+      // Cross-tab strength goal load also clears a stale cardio mutation error.
+      final secondFailure = await cubit.deleteCardioGoal(999999);
+      expect(secondFailure, isFalse);
+      expect(cubit.state.errorGoalType, ExerciseType.cardio);
+      await cubit.getStrengthGoals();
+      expect(cubit.state.error, isNull);
+      expect(cubit.state.errorGoalType, isNull);
     });
 
     test(

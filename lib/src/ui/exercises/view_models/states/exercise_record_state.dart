@@ -20,6 +20,7 @@ import 'package:equatable/equatable.dart';
 import '../../../../data/repositories/exercises/dtos/cardio_goal_dto.dart';
 import '../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../data/repositories/exercises/dtos/strength_goal_dto.dart';
+import '../../../../data/utils/enums.dart';
 import '../../../../utils/nullable.dart';
 import '../../../core/view_models/states/common_state.dart';
 
@@ -128,6 +129,7 @@ final class ExerciseRecordState extends Equatable {
   final bool hasLoadedActiveCardioGoal;
   final bool isLoadingCardioGoals;
   final ErrorState? error;
+  final ExerciseType? errorGoalType;
   final ErrorState? latestError;
   final ErrorState? recordsError;
   final ErrorState? activeGoalError;
@@ -181,6 +183,7 @@ final class ExerciseRecordState extends Equatable {
     this.hasLoadedActiveCardioGoal = false,
     this.isLoadingCardioGoals = false,
     this.error,
+    this.errorGoalType,
     this.latestError,
     this.recordsError,
     this.activeGoalError,
@@ -231,6 +234,7 @@ final class ExerciseRecordState extends Equatable {
     bool? hasLoadedActiveCardioGoal,
     bool? isLoadingCardioGoals,
     Nullable<ErrorState>? error,
+    Nullable<ExerciseType>? errorGoalType,
     Nullable<ErrorState>? latestError,
     Nullable<ErrorState>? recordsError,
     Nullable<ErrorState>? activeGoalError,
@@ -286,6 +290,9 @@ final class ExerciseRecordState extends Equatable {
           hasLoadedActiveCardioGoal ?? this.hasLoadedActiveCardioGoal,
       isLoadingCardioGoals: isLoadingCardioGoals ?? this.isLoadingCardioGoals,
       error: error != null ? error.value : this.error,
+      errorGoalType: errorGoalType != null
+          ? errorGoalType.value
+          : (error != null ? null : this.errorGoalType),
       latestError: latestError != null ? latestError.value : this.latestError,
       recordsError: recordsError != null
           ? recordsError.value
@@ -334,6 +341,7 @@ final class ExerciseRecordState extends Equatable {
     hasLoadedActiveCardioGoal,
     isLoadingCardioGoals,
     error,
+    errorGoalType,
     latestError,
     recordsError,
     activeGoalError,

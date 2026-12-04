@@ -99,6 +99,9 @@ class _ExerciseGoalsListScreenState extends State<ExerciseGoalsListScreen> {
   bool _isErrorForSelectedType(ExerciseRecordState state) {
     final error = state.error;
     if (error == null) return false;
+    if (state.errorGoalType != null) {
+      return state.errorGoalType == _selectedType;
+    }
     final isStrengthLoadError =
         error == state.activeGoalError || error == state.goalsError;
     final isCardioLoadError =
