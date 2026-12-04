@@ -119,6 +119,7 @@ class _TestBackupCubit extends BackupCubit {
       emit(
         state.copyWith(
           isExporting: false,
+          lastExport: const Nullable(null),
           exportCancelled: true,
           error: const Nullable(null),
         ),

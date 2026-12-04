@@ -504,6 +504,10 @@ void main() {
         createdAt: now,
         updatedAt: now,
       );
+      final planMap = plan.toMap();
+      expect(planMap[WorkoutPlanColumns.picture.value], isA<String>());
+      expect(planMap[WorkoutPlanColumns.video.value], isA<String>());
+      expect(WorkoutPlan.fromMap(planMap), plan);
       expect(WorkoutPlan.fromJson(_encodeDecode(plan.toJson())), plan);
 
       const week = WorkoutPlanWeek(

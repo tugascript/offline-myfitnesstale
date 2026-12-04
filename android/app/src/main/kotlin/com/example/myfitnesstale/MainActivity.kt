@@ -37,12 +37,14 @@ class MainActivity : FlutterActivity() {
     if (isFinishing) {
       pendingExportFile?.delete()
       pendingExportFile = null
+      result?.error(
+        "EXPORT_INTERRUPTED",
+        "Export activity was destroyed before save completed.",
+        null,
+      )
+    } else {
+      pendingExportFile = null
     }
-    result?.error(
-      "EXPORT_INTERRUPTED",
-      "Export activity was destroyed before save completed.",
-      null,
-    )
     super.onDestroy()
   }
 
