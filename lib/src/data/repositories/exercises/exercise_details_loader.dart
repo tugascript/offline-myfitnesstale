@@ -186,25 +186,46 @@ loadExerciseDetailsMap<E extends ErrorTypes>({
   }
 
   final Map<int, ExerciseDetails> detailsMap = {};
-  final strengthResult = await _loadSubtypeDetailsIntoMap(
-    failureType: failureType,
-    dao: strengthExerciseDao,
-    exerciseIdColumn: StrengthExerciseColumns.exerciseId,
-    exerciseIds: strengthIds,
-    detailsMap: detailsMap,
-    trx: trx,
-  );
-  if (strengthResult.isErr()) return err(strengthResult.error);
+  if (trx == null && strengthIds.isNotEmpty && cardioIds.isNotEmpty) {
+    final (strengthResult, cardioResult) = await (
+      _loadSubtypeDetailsIntoMap(
+        failureType: failureType,
+        dao: strengthExerciseDao,
+        exerciseIdColumn: StrengthExerciseColumns.exerciseId,
+        exerciseIds: strengthIds,
+        detailsMap: detailsMap,
+      ),
+      _loadSubtypeDetailsIntoMap(
+        failureType: failureType,
+        dao: cardioExerciseDao,
+        exerciseIdColumn: CardioExerciseColumns.exerciseId,
+        exerciseIds: cardioIds,
+        detailsMap: detailsMap,
+      ),
+    ).wait;
+    if (strengthResult.isErr()) return err(strengthResult.error);
+    if (cardioResult.isErr()) return err(cardioResult.error);
+  } else {
+    final strengthResult = await _loadSubtypeDetailsIntoMap(
+      failureType: failureType,
+      dao: strengthExerciseDao,
+      exerciseIdColumn: StrengthExerciseColumns.exerciseId,
+      exerciseIds: strengthIds,
+      detailsMap: detailsMap,
+      trx: trx,
+    );
+    if (strengthResult.isErr()) return err(strengthResult.error);
 
-  final cardioResult = await _loadSubtypeDetailsIntoMap(
-    failureType: failureType,
-    dao: cardioExerciseDao,
-    exerciseIdColumn: CardioExerciseColumns.exerciseId,
-    exerciseIds: cardioIds,
-    detailsMap: detailsMap,
-    trx: trx,
-  );
-  if (cardioResult.isErr()) return err(cardioResult.error);
+    final cardioResult = await _loadSubtypeDetailsIntoMap(
+      failureType: failureType,
+      dao: cardioExerciseDao,
+      exerciseIdColumn: CardioExerciseColumns.exerciseId,
+      exerciseIds: cardioIds,
+      detailsMap: detailsMap,
+      trx: trx,
+    );
+    if (cardioResult.isErr()) return err(cardioResult.error);
+  }
 
   for (final exercise in exerciseList) {
     final int exerciseId = exercise.id!;
