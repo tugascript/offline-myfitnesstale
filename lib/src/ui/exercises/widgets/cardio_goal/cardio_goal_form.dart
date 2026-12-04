@@ -125,8 +125,14 @@ class _CardioGoalFormState extends State<CardioGoalForm> {
   }
 
   void _onExerciseChanged(int? exerciseId) {
+    if (exerciseId == _selectedExerciseId) return;
+    final hadPreviousExercise = _selectedExerciseId != null;
     setState(() {
       _selectedExerciseId = exerciseId;
+      if (hadPreviousExercise) {
+        _quantityController.clear();
+        _durationSecs = 0;
+      }
       final details = _findSelectedCardioDetails();
       if (details != null) {
         _mode = details.defaultMode;
