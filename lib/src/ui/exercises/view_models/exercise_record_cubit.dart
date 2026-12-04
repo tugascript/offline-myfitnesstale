@@ -683,7 +683,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     required Future<void> Function() refresh,
   }) async {
     _logger.info(action);
-    emit(state.copyWith(isLoading: true));
+    emit(state.copyWith(isLoading: true, error: const Nullable(null)));
     final result = await run();
     if (isClosed) return false;
     if (result.isErr()) {

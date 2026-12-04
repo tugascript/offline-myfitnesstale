@@ -208,10 +208,27 @@ void main() {
       expect(cubit.state.error, isNull);
       expect(cubit.state.errorGoalType, isNull);
 
-      // Cross-tab strength goal load also clears a stale cardio mutation error.
-      final secondFailure = await cubit.deleteCardioGoal(999999);
-      expect(secondFailure, isFalse);
+      // Retrying the same failing mutation clears error first so Bloc listeners
+      // receive a new non-null error transition on repeated identical failures.
+      final emittedErrors = <ErrorState?>[];
+      final sub = cubit.stream.listen((s) => emittedErrors.add(s.error));
+      addTearDown(sub.cancel);
+      final retryFailure = await cubit.deleteCardioGoal(999999);
+      expect(retryFailure, isFalse);
+      final repeatFailure = await cubit.deleteCardioGoal(999999);
+      expect(repeatFailure, isFalse);
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        emittedErrors.where((e) => e == null).length,
+        greaterThanOrEqualTo(2),
+      );
+      expect(
+        emittedErrors.where((e) => e != null).length,
+        greaterThanOrEqualTo(2),
+      );
       expect(cubit.state.errorGoalType, ExerciseType.cardio);
+
+      // Cross-tab strength goal load also clears a stale cardio mutation error.
       await cubit.getStrengthGoals();
       expect(cubit.state.error, isNull);
       expect(cubit.state.errorGoalType, isNull);
