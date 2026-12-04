@@ -138,21 +138,40 @@ final class DayMacroGoal extends Equatable implements Model {
     };
   }
 
-  factory DayMacroGoal.fromMap(Map<String, Object?> map) {
-    final rawDays = map[DayMacroGoalColumns.days.value];
-    List<DayOfWeek> parsedDays = const [];
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      DayMacroGoalColumns.id.value: id,
+      DayMacroGoalColumns.weekMacroGoalId.value: weekMacroGoalId,
+      DayMacroGoalColumns.days.value: days.map((d) => d.value).toList(),
+      DayMacroGoalColumns.name.value: name,
+      DayMacroGoalColumns.targetCalories.value: targetCalories,
+      DayMacroGoalColumns.targetProtein.value: targetProtein,
+      DayMacroGoalColumns.targetCarbs.value: targetCarbs,
+      DayMacroGoalColumns.targetFat.value: targetFat,
+      DayMacroGoalColumns.targetFiber.value: targetFiber,
+      DayMacroGoalColumns.targetSodium.value: targetSodium,
+      DayMacroGoalColumns.targetWaterIntakeMl.value: targetWaterIntakeMl,
+      DayMacroGoalColumns.isActive.value: isActive,
+      DayMacroGoalColumns.phase.value: phase.value,
+      DayMacroGoalColumns.createdAt.value: createdAt,
+      DayMacroGoalColumns.updatedAt.value: updatedAt,
+    };
+  }
+
+  static List<DayOfWeek> _parseDays(Object? rawDays) {
     if (rawDays is String) {
       try {
         final decoded = jsonDecode(rawDays);
         if (decoded is List) {
-          parsedDays = decoded
+          return decoded
               .whereType<int>()
               .map(DayOfWeek.tryFromValue)
               .whereType<DayOfWeek>()
               .toList();
         }
       } catch (_) {
-        parsedDays = rawDays
+        return rawDays
             .split(',')
             .where((s) => s.trim().isNotEmpty)
             .map((s) => int.tryParse(s.trim()))
@@ -162,7 +181,7 @@ final class DayMacroGoal extends Equatable implements Model {
             .toList();
       }
     } else if (rawDays is List) {
-      parsedDays = rawDays
+      return rawDays
           .map(
             (v) => v is DayOfWeek
                 ? v
@@ -171,6 +190,11 @@ final class DayMacroGoal extends Equatable implements Model {
           .whereType<DayOfWeek>()
           .toList();
     }
+    return const [];
+  }
+
+  factory DayMacroGoal.fromMap(Map<String, Object?> map) {
+    final parsedDays = _parseDays(map[DayMacroGoalColumns.days.value]);
 
     return DayMacroGoal(
       id: map[DayMacroGoalColumns.id.value] as int?,
@@ -191,6 +215,36 @@ final class DayMacroGoal extends Equatable implements Model {
       ),
       createdAt: map[DayMacroGoalColumns.createdAt.value] as int,
       updatedAt: map[DayMacroGoalColumns.updatedAt.value] as int,
+    );
+  }
+
+  factory DayMacroGoal.fromJson(Map<String, dynamic> json) {
+    final parsedDays = _parseDays(json[DayMacroGoalColumns.days.value]);
+    final rawIsActive = json[DayMacroGoalColumns.isActive.value];
+
+    return DayMacroGoal(
+      id: json[DayMacroGoalColumns.id.value] as int?,
+      weekMacroGoalId: json[DayMacroGoalColumns.weekMacroGoalId.value] as int,
+      days: parsedDays,
+      name: json[DayMacroGoalColumns.name.value] as String?,
+      targetCalories: json[DayMacroGoalColumns.targetCalories.value] as int,
+      targetProtein: json[DayMacroGoalColumns.targetProtein.value] as int,
+      targetCarbs: json[DayMacroGoalColumns.targetCarbs.value] as int,
+      targetFat: json[DayMacroGoalColumns.targetFat.value] as int,
+      targetFiber: json[DayMacroGoalColumns.targetFiber.value] as int?,
+      targetSodium: json[DayMacroGoalColumns.targetSodium.value] as int?,
+      targetWaterIntakeMl:
+          json[DayMacroGoalColumns.targetWaterIntakeMl.value] as int?,
+      isActive: rawIsActive == null
+          ? true
+          : rawIsActive is bool
+          ? rawIsActive
+          : rawIsActive as int == 1,
+      phase: WeightGoalPhase.fromValue(
+        json[DayMacroGoalColumns.phase.value] as String? ?? 'maintain',
+      ),
+      createdAt: json[DayMacroGoalColumns.createdAt.value] as int,
+      updatedAt: json[DayMacroGoalColumns.updatedAt.value] as int,
     );
   }
 

@@ -22,6 +22,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:myfitnesstale/src/data/repositories/backup/backup_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/dtos/profile_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/dtos/reminders_config_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/dtos/system_dto.dart';
@@ -31,6 +32,7 @@ import 'package:myfitnesstale/src/data/utils/time_of_day_value.dart';
 import 'package:myfitnesstale/src/data/utils/weekday_time_of_day_value.dart';
 import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
 import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
+import 'package:myfitnesstale/src/ui/home/view_models/backup_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/states/profile_state.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/profile/reminders_settings_config.dart';
@@ -149,8 +151,14 @@ void main() {
     ScreenSize screenSize = ScreenSize.md,
   }) {
     final sizes = DataDisplaySizes.getDataDisplaySizes(screenSize);
-    return BlocProvider<ProfileCubit>.value(
-      value: cubit,
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider<ProfileCubit>.value(value: cubit),
+        BlocProvider<BackupCubit>(
+          create: (_) =>
+              BackupCubit(backupRepository: BackupRepository.create()),
+        ),
+      ],
       child: MaterialApp(
         home: Scaffold(
           body: SingleChildScrollView(

@@ -114,6 +114,22 @@ final class WorkoutPlanDay extends Equatable implements Model {
     };
   }
 
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      WorkoutPlanDayColumns.id.value: id,
+      WorkoutPlanDayColumns.workoutPlanId.value: workoutPlanId,
+      WorkoutPlanDayColumns.workoutPlanWeekId.value: workoutPlanWeekId,
+      WorkoutPlanDayColumns.planVersion.value: planVersion,
+      WorkoutPlanDayColumns.day.value: day,
+      WorkoutPlanDayColumns.totalWorkouts.value: totalWorkouts,
+      WorkoutPlanDayColumns.isRestDay.value: isRestDay,
+      WorkoutPlanDayColumns.createdBy.value: createdBy.value,
+      WorkoutPlanDayColumns.createdAt.value: createdAt,
+      WorkoutPlanDayColumns.updatedAt.value: updatedAt,
+    };
+  }
+
   factory WorkoutPlanDay.fromMap(Map<String, Object?> map) {
     return WorkoutPlanDay(
       id: map[WorkoutPlanDayColumns.id.value] as int?,
@@ -129,6 +145,25 @@ final class WorkoutPlanDay extends Equatable implements Model {
       ),
       createdAt: map[WorkoutPlanDayColumns.createdAt.value] as int,
       updatedAt: map[WorkoutPlanDayColumns.updatedAt.value] as int,
+    );
+  }
+
+  factory WorkoutPlanDay.fromJson(Map<String, dynamic> json) {
+    final rawIsRestDay = json[WorkoutPlanDayColumns.isRestDay.value];
+    return WorkoutPlanDay(
+      id: json[WorkoutPlanDayColumns.id.value] as int?,
+      workoutPlanId: json[WorkoutPlanDayColumns.workoutPlanId.value] as int,
+      workoutPlanWeekId:
+          json[WorkoutPlanDayColumns.workoutPlanWeekId.value] as int,
+      planVersion: json[WorkoutPlanDayColumns.planVersion.value] as int? ?? 1,
+      day: json[WorkoutPlanDayColumns.day.value] as int,
+      totalWorkouts: json[WorkoutPlanDayColumns.totalWorkouts.value] as int,
+      isRestDay: rawIsRestDay is bool ? rawIsRestDay : rawIsRestDay as int == 1,
+      createdBy: CreatedBy.fromValue(
+        json[WorkoutPlanDayColumns.createdBy.value] as String,
+      ),
+      createdAt: json[WorkoutPlanDayColumns.createdAt.value] as int,
+      updatedAt: json[WorkoutPlanDayColumns.updatedAt.value] as int,
     );
   }
 

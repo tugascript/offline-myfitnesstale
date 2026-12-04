@@ -109,6 +109,22 @@ final class ExerciseRecord extends Equatable implements Model {
     };
   }
 
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      ExerciseRecordColumns.id.value: id,
+      ExerciseRecordColumns.exerciseId.value: exerciseId,
+      ExerciseRecordColumns.weight.value: weight,
+      ExerciseRecordColumns.reps.value: reps,
+      ExerciseRecordColumns.maxStrength.value: maxStrength,
+      ExerciseRecordColumns.picture.value: picture?.toMap(),
+      ExerciseRecordColumns.video.value: video?.toMap(),
+      ExerciseRecordColumns.recordDate.value: recordDate,
+      ExerciseRecordColumns.createdAt.value: createdAt,
+      ExerciseRecordColumns.updatedAt.value: updatedAt,
+    };
+  }
+
   factory ExerciseRecord.fromMap(Map<String, Object?> map) {
     return ExerciseRecord(
       id: map[ExerciseRecordColumns.id.value] as int?,
@@ -127,6 +143,31 @@ final class ExerciseRecord extends Equatable implements Model {
       recordDate: map[ExerciseRecordColumns.recordDate.value] as int,
       createdAt: map[ExerciseRecordColumns.createdAt.value] as int,
       updatedAt: map[ExerciseRecordColumns.updatedAt.value] as int,
+    );
+  }
+
+  factory ExerciseRecord.fromJson(Map<String, dynamic> json) {
+    final rawPicture = json[ExerciseRecordColumns.picture.value];
+    final rawVideo = json[ExerciseRecordColumns.video.value];
+    return ExerciseRecord(
+      id: json[ExerciseRecordColumns.id.value] as int?,
+      exerciseId: json[ExerciseRecordColumns.exerciseId.value] as int,
+      weight: json[ExerciseRecordColumns.weight.value] as int,
+      reps: json[ExerciseRecordColumns.reps.value] as int,
+      maxStrength: json[ExerciseRecordColumns.maxStrength.value] as int,
+      picture: rawPicture == null
+          ? null
+          : rawPicture is Map<String, dynamic>
+          ? PictureData.fromMap(rawPicture)
+          : PictureData.fromJson(rawPicture as String),
+      video: rawVideo == null
+          ? null
+          : rawVideo is Map<String, dynamic>
+          ? VideoData.fromMap(rawVideo)
+          : VideoData.fromJson(rawVideo as String),
+      recordDate: json[ExerciseRecordColumns.recordDate.value] as int,
+      createdAt: json[ExerciseRecordColumns.createdAt.value] as int,
+      updatedAt: json[ExerciseRecordColumns.updatedAt.value] as int,
     );
   }
 

@@ -92,6 +92,9 @@ final class BackupPasskeys extends Equatable implements Model {
     };
   }
 
+  @override
+  Map<String, dynamic> toJson() => toMap();
+
   factory BackupPasskeys.fromMap(Map<String, Object?> map) {
     return BackupPasskeys(
       id: map[BackupPasskeysColumns.id.value] as int?,
@@ -102,6 +105,9 @@ final class BackupPasskeys extends Equatable implements Model {
       updatedAt: map[BackupPasskeysColumns.updatedAt.value]! as int,
     );
   }
+
+  factory BackupPasskeys.fromJson(Map<String, dynamic> json) =>
+      BackupPasskeys.fromMap(json);
 
   /// [passkey] must already be a bcrypt hash; [salt] must be base64.
   factory BackupPasskeys.create({

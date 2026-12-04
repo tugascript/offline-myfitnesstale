@@ -15,11 +15,15 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:myfitnesstale/src/data/repositories/backup/backup_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/backup/dtos/json_export_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/dtos/profile_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/dtos/reminders_config_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/dtos/system_dto.dart';
@@ -29,7 +33,9 @@ import 'package:myfitnesstale/src/data/utils/time_of_day_value.dart';
 import 'package:myfitnesstale/src/data/utils/weekday_time_of_day_value.dart';
 import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
 import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
+import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/core/widgets/layout/sharp_switch.dart';
+import 'package:myfitnesstale/src/ui/home/view_models/backup_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/states/profile_state.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/profile/backup_passkey_modal.dart';
@@ -37,6 +43,7 @@ import 'package:myfitnesstale/src/ui/home/widgets/profile/backup_settings_config
 import 'package:myfitnesstale/src/ui/home/widgets/profile/data_export.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/profile/reminders_settings_config.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/profile/settings_config.dart';
+import 'package:myfitnesstale/src/utils/nullable.dart';
 
 class _TestProfileCubit extends ProfileCubit {
   _TestProfileCubit() : super(profileRepository: ProfileRepository.create()) {
@@ -72,15 +79,73 @@ class _TestProfileCubit extends ProfileCubit {
   }
 }
 
+class _TestBackupCubit extends BackupCubit {
+  final Completer<void>? gate;
+  final ErrorState? errorResult;
+  int exportCalls = 0;
+
+  _TestBackupCubit({this.gate, this.errorResult})
+    : super(backupRepository: BackupRepository.create());
+
+  @override
+  Future<void> exportDataToJson() async {
+    if (state.isExporting) return;
+    exportCalls++;
+    emit(state.copyWith(isExporting: true, error: const Nullable(null)));
+    if (gate != null) {
+      await gate!.future;
+    }
+    if (isClosed) return;
+
+    if (errorResult != null) {
+      emit(state.copyWith(isExporting: false, error: Nullable(errorResult)));
+      return;
+    }
+
+    emit(
+      state.copyWith(
+        isExporting: false,
+        lastExport: Nullable(
+          JsonExportDto(
+            fileName: 'my_fitness_tale_export_test.json',
+            filePath: '/tmp/exports/my_fitness_tale_export_test.json',
+            migrationVersion: 1,
+            exportedAt: DateTime.utc(2026, 12, 4),
+            totalRows: 12,
+            tableCounts: const {'profiles': 1},
+          ),
+        ),
+        error: const Nullable(null),
+      ),
+    );
+  }
+}
+
 void main() {
   Widget buildSubject(
     _TestProfileCubit cubit, {
+    BackupCubit? backupCubit,
     ScreenSize screenSize = ScreenSize.md,
+    TextScaler? textScaler,
   }) {
     final sizes = DataDisplaySizes.getDataDisplaySizes(screenSize);
-    return BlocProvider<ProfileCubit>.value(
-      value: cubit,
+    final resolvedBackupCubit = backupCubit ?? _TestBackupCubit();
+    if (backupCubit == null) {
+      addTearDown(resolvedBackupCubit.close);
+    }
+
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider<ProfileCubit>.value(value: cubit),
+        BlocProvider<BackupCubit>.value(value: resolvedBackupCubit),
+      ],
       child: MaterialApp(
+        builder: textScaler == null
+            ? null
+            : (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+                child: child!,
+              ),
         home: Scaffold(
           body: SingleChildScrollView(
             child: Padding(
@@ -210,9 +275,11 @@ void main() {
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
 
       final cubit = _TestProfileCubit();
+      final backupCubit = _TestBackupCubit();
       addTearDown(cubit.close);
+      addTearDown(backupCubit.close);
 
-      await tester.pumpWidget(buildSubject(cubit));
+      await tester.pumpWidget(buildSubject(cubit, backupCubit: backupCubit));
       await tester.pumpAndSettle();
 
       await tester.tap(
@@ -234,11 +301,19 @@ void main() {
       expect(find.byType(BackupPasskeyModal), findsNothing);
 
       await tester.ensureVisible(
-        find.byKey(const ValueKey('data-export-json')),
+        find.byKey(const ValueKey('data-export-snapshot')),
       );
+      await tester.tap(find.byKey(const ValueKey('data-export-snapshot')));
+      await tester.pumpAndSettle();
+      expect(find.text('Save Full Backup coming soon!'), findsOneWidget);
+
       await tester.tap(find.byKey(const ValueKey('data-export-json')));
       await tester.pumpAndSettle();
-      expect(find.text('Export Data Copy coming soon!'), findsOneWidget);
+      expect(backupCubit.exportCalls, 1);
+      expect(
+        find.text('Data exported to my_fitness_tale_export_test.json'),
+        findsOneWidget,
+      );
     },
   );
 
@@ -402,4 +477,90 @@ void main() {
     expect(find.byType(BackupSettingsConfig), findsOneWidget);
     expect(find.byType(DataExport), findsOneWidget);
   });
+
+  testWidgets(
+    'disables export buttons while exporting and shows error snackbar on failure',
+    (tester) async {
+      final cubit = _TestProfileCubit();
+      final gate = Completer<void>();
+      final backupCubit = _TestBackupCubit(
+        gate: gate,
+        errorResult: const ErrorState(
+          type: 'Operation Failure',
+          description: 'Failed to export data to JSON',
+        ),
+      );
+      addTearDown(cubit.close);
+      addTearDown(backupCubit.close);
+
+      await tester.pumpWidget(buildSubject(cubit, backupCubit: backupCubit));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('data-export-json')),
+      );
+      await tester.tap(find.byKey(const ValueKey('data-export-json')));
+      await tester.pump();
+
+      expect(backupCubit.state.isExporting, isTrue);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      final jsonButton = tester.widget<ButtonStyleButton>(
+        find.byKey(const ValueKey('data-export-json')),
+      );
+      final snapshotButton = tester.widget<ButtonStyleButton>(
+        find.byKey(const ValueKey('data-export-snapshot')),
+      );
+      expect(jsonButton.onPressed, isNull);
+      expect(snapshotButton.onPressed, isNull);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+
+      expect(backupCubit.state.isExporting, isFalse);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('Failed to export data to JSON'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'DataExport renders without overflow at 200% text scaling on narrow screen',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
+      final backupCubit = _TestBackupCubit();
+      addTearDown(backupCubit.close);
+
+      await tester.pumpWidget(
+        BlocProvider<BackupCubit>.value(
+          value: backupCubit,
+          child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2.0)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: Padding(
+                padding: EdgeInsets.all(sizes.viewPadding),
+                child: DataExport(sizes: sizes, isLoading: false),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(DataExport), findsOneWidget);
+    },
+  );
 }

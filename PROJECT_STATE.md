@@ -17,30 +17,41 @@ and daily nutrition tracking. Data is stored in SQLite and all implemented
 offline features are completely free and do not require a backend or account.
 
 The app is suitable for continued development and simulator testing, but not
-for release or irreplaceable user data. Backup/restore is absent, platform
-identifiers and signing are unfinished, physical-device checks remain, and
-reminder preferences do not schedule notifications.
+for release or irreplaceable user data. Unencrypted local JSON data export is
+implemented, while JSON import/restore, database snapshots, and
+encrypted/scheduled backup/restore remain absent, platform identifiers and
+signing are unfinished, physical-device checks remain, and reminder preferences
+do not schedule notifications.
 
 Repository facts at this review:
 
-- 500 Dart source files under `lib/`;
+- 519 Dart source files under `lib/`;
 - 38 SQLite tables (`migrations` created before transactional schema setup, plus 37 domain/backup tables in the create schema);
 - database schema version 1;
 - 89 seeded exercises and 25 seeded equipment entries;
 - 16 optional starter workouts and one 16-week starter plan;
-- 82 host test files and eight device journey files (plus the shared integration harness);
+- 86 host test files and eight device journey files (plus the shared integration harness);
 - no repository CI configuration;
 - no backend implementation in the current working tree.
 
-Backup foundations were updated on 16 November 2026 after commit `38ab351`.
+Backup foundations were updated on 16 November 2026 after commit `38ab351`, and
+local JSON data export was added on 4 December 2026 on branch
+`tugascript/add-json-exports-imports`.
 The create schema registers `backups`, `backup_configs`, and `backup_passkeys`
 with their indexes. Backup configuration/history and bcrypt
 passkey hashes with PBKDF2 salts can be persisted; crypto helpers derive AES
-keys and optionally cache them in platform secure storage. There is still no
-backup repository, export/import format, restore workflow, scheduling engine,
-or provider integration. Profile backup settings and data-export widgets exist,
-but settings remain widget-local and export actions show coming-soon messages.
-There is no backup repository/Cubit wiring or persisted configuration from the UI.
+keys and optionally cache them in platform secure storage.
+All SQLite models and `JsonData` helpers implement `toJson()` and `fromJson()`.
+`BackupRepository.exportDataToJson()` reads `latest_migration_data` and all 34
+user/app data tables (omitting `migrations`, `backup_configs`, `backup_passkeys`,
+and `backups`) atomically inside a SQLite transaction, encodes JSON via
+`Isolate.run`, and saves files under `<appDocs>/exports/` via
+`LocalFileStorageService`. `BackupCubit` and `BackupState` are provided at the
+app root and wired to `"Export data"` in Profile's `DataExport` widget.
+There is still no JSON import/restore workflow, database snapshot export,
+scheduling engine, or cloud/provider integration; `"Database snapshot"`,
+`BackupSettingsConfig`, and `BackupPasskeyModal` remain disabled/coming-soon
+placeholders without persistence.
 
 Android backup rules exclude only the secure-storage plugin's encrypted
 preferences, wrapped keys, and configuration files from legacy backup and
@@ -488,8 +499,9 @@ instances. Production uses `AppRouter.router`. Used fonts are bundled under
 - SQLite foreign keys are enabled in `onConfigure`.
 - `ProgressStatus` includes in-progress, completed, skipped, and abandoned.
 - Models and DTOs are immutable `Equatable` values. SQLite models expose `Columns`
-  enums, `tableCreate`, `toMap()`, and `fromMap()`. Nullable `copyWith` fields use
-  `Nullable` wrappers to distinguish omission from explicit clearing.
+  enums (or `with Columns` mixins), `tableCreate`, `toMap()`, `fromMap()`,
+  `toJson()`, and `fromJson()`. Nullable `copyWith` fields use `Nullable`
+  wrappers to distinguish omission from explicit clearing.
 
 ### Backup entities
 
@@ -508,9 +520,14 @@ instances. Production uses `AppRouter.router`. Used fonts are bundled under
 - `BackupProvider` and `BackupSchedule` live in `data/utils/enums.dart`. Their values
   describe future configuration options; no storage-provider integration or
   scheduling engine exists.
-- Profile UI placeholders live in `ui/home/widgets/profile/backup_settings_config.dart`,
-  `backup_passkey_modal.dart`, and `data_export.dart`. They do not persist preferences
-  or passkeys, derive keys, or produce backup/export files.
+- `BackupRepository.exportDataToJson()` (`data/repositories/backup/backup_repository.dart`)
+  fetches the latest applied `up` migration and all 34 user/app data tables inside
+  one SQLite transaction, transforms rows to JSON in `Isolate.run`, and writes
+  `<appDocs>/exports/my_fitness_tale_export_*.json` via `LocalFileStorageService`.
+- In Profile settings, `DataExport` (`ui/home/widgets/profile/data_export.dart`)
+  wires `"Export data"` to `BackupCubit.exportDataToJson()`. `"Database snapshot"`,
+  `backup_settings_config.dart`, and `backup_passkey_modal.dart` remain
+  disabled/coming-soon placeholders without persistence or backup-key derivation.
 
 The [README entity diagram](README.md#local-data-model) summarizes all 37 tables.
 It shows domain relationships; for example, `strength_goals.exercise_id` is indexed
@@ -785,9 +802,30 @@ PR #36 review follow-up:
   1 existing skip), and `git diff --check` all passed. Device integration
   journeys were not run.
 
+### JSON data export verification (4 December 2026)
+
+- Added `toJson()` / `fromJson()` across all 38 SQLite models and `JsonData`
+  helpers (`toMap()` / `fromMap()` / `toJson()`), `JoinDao.selectMany`,
+  `LocalFileStorageService.getExportsDirectory` / `saveExportJson`,
+  `JsonExportDto`, `BackupRepository.exportDataToJson()`, `BackupCubit` /
+  `BackupState`, `MyApp` provider wiring, and `DataExport` `"Export data"`
+  integration.
+- `BackupRepository.exportDataToJson()` reads the latest applied `up` migration
+  and all 34 user/app tables atomically inside a SQLite transaction, offloads
+  JSON conversion and `jsonEncode` to `Isolate.run`, and saves the file under
+  `<appDocs>/exports/`.
+- `flutter pub get`, `dart format --output=none --set-exit-if-changed lib test integration_test`
+  (616 files unchanged), `dart analyze` (no issues), `flutter test` (752 passed,
+  1 existing skip, including `model_json_test.dart`,
+  `local_file_storage_service_test.dart`, `backup_repository_test.dart`,
+  `backup_cubit_test.dart`, and `data_backup_settings_config_test.dart`), and
+  `git diff --check` all passed. Device integration journeys were not run.
+
 ## Known gaps and release blockers
 
-- No fitness-data import/export, backup/restore, cloud sync, or account system.
+- No fitness-data JSON import/restore, database snapshot, or encrypted/cloud/scheduled
+  backup/restore (unencrypted local JSON export is implemented); no cloud sync or
+  account system.
 - Food, recipe, macro-goal, and daily nutrition tracking flows are fully implemented offline. No local AI
   trainer.
 - No Apple Watch or Wear OS app.
@@ -862,7 +900,8 @@ validation.
 
 The core mobile fitness feature set, including offline meal and macro tracking, is
 implemented. The immediate priority is device-level nutrition verification and
-consolidating duplicated plan date/progress and nutrition calculations. Local backup
-and restore remains P2 work after the version 1 schema is stabilized. Reminder
-delivery, physical-device testing, and release configuration follow, ahead of advanced
-AI and ecosystem components. See [project.md](project.md) for the ordered plan.
+consolidating duplicated plan date/progress and nutrition calculations. Local JSON
+import/restore and full encrypted/scheduled backup and restore remain P2 work after
+the version 1 schema is stabilized. Reminder delivery, physical-device testing, and
+release configuration follow, ahead of advanced AI and ecosystem components. See
+[project.md](project.md) for the ordered plan.

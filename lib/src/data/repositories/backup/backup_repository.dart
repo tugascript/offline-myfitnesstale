@@ -1,0 +1,713 @@
+// Copyright (C) 2026 Afonso Barracha
+//
+// This file is part of My Fitness Tale.
+//
+// My Fitness Tale is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// My Fitness Tale is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
+
+import 'dart:convert';
+import 'dart:isolate';
+
+import 'package:logging/logging.dart';
+import 'package:path/path.dart' as p;
+
+import '../../../utils/errors.dart';
+import '../../../utils/result.dart';
+import '../../models/sqlite/daily_nutrition_log_model.dart';
+import '../../models/sqlite/day_macro_goal_model.dart';
+import '../../models/sqlite/equipment_model.dart';
+import '../../models/sqlite/exercise_equipment_model.dart';
+import '../../models/sqlite/exercise_model.dart';
+import '../../models/sqlite/exercise_record_model.dart';
+import '../../models/sqlite/food_model.dart';
+import '../../models/sqlite/food_portion_model.dart';
+import '../../models/sqlite/meal_log_item_model.dart';
+import '../../models/sqlite/meal_log_model.dart';
+import '../../models/sqlite/migration_model.dart';
+import '../../models/sqlite/model.dart';
+import '../../models/sqlite/profile_model.dart';
+import '../../models/sqlite/recipe_item_model.dart';
+import '../../models/sqlite/recipe_model.dart';
+import '../../models/sqlite/reminders_config_model.dart';
+import '../../models/sqlite/strength_goal_model.dart';
+import '../../models/sqlite/system_model.dart';
+import '../../models/sqlite/week_macro_goal_model.dart';
+import '../../models/sqlite/weight_goal_model.dart';
+import '../../models/sqlite/weight_record_model.dart';
+import '../../models/sqlite/workout_model.dart';
+import '../../models/sqlite/workout_plan_day_model.dart';
+import '../../models/sqlite/workout_plan_day_record_model.dart';
+import '../../models/sqlite/workout_plan_model.dart';
+import '../../models/sqlite/workout_plan_record_model.dart';
+import '../../models/sqlite/workout_plan_week_model.dart';
+import '../../models/sqlite/workout_plan_week_record_model.dart';
+import '../../models/sqlite/workout_plan_workout_model.dart';
+import '../../models/sqlite/workout_plan_workout_record_model.dart';
+import '../../models/sqlite/workout_record_model.dart';
+import '../../models/sqlite/workout_set_exercise_model.dart';
+import '../../models/sqlite/workout_set_exercise_option_model.dart';
+import '../../models/sqlite/workout_set_exercise_record_model.dart';
+import '../../models/sqlite/workout_set_model.dart';
+import '../../models/sqlite/workout_set_record_model.dart';
+import '../../services/sqlite/dao.dart';
+import '../../services/sqlite/database_helper.dart';
+import '../../services/sqlite/join_dao.dart';
+import '../../services/storage/local_file_storage_service.dart';
+import '../../utils/enums.dart';
+import '../core/repository.dart';
+import 'dtos/json_export_dto.dart';
+
+final class BackupRepository implements Repository {
+  final LocalFileStorageService _fileStorageService;
+  final Dao<Migration> _migrationDao;
+  final Dao<Profile> _profileDao;
+  final Dao<System> _systemDao;
+  final Dao<RemindersConfig> _remindersConfigDao;
+  final Dao<WeightRecord> _weightRecordDao;
+  final Dao<WeightGoal> _weightGoalDao;
+  final Dao<Equipment> _equipmentDao;
+  final Dao<Exercise> _exerciseDao;
+  final JoinDao<ExerciseEquipment, Equipment, Exercise> _exerciseEquipmentDao;
+  final Dao<ExerciseRecord> _exerciseRecordDao;
+  final Dao<StrengthGoal> _strengthGoalDao;
+  final Dao<Workout> _workoutDao;
+  final Dao<WorkoutSet> _workoutSetDao;
+  final Dao<WorkoutSetExercise> _workoutSetExerciseDao;
+  final Dao<WorkoutSetExerciseOption> _workoutSetExerciseOptionDao;
+  final Dao<WorkoutRecord> _workoutRecordDao;
+  final Dao<WorkoutSetRecord> _workoutSetRecordDao;
+  final Dao<WorkoutSetExerciseRecord> _workoutSetExerciseRecordDao;
+  final Dao<WorkoutPlan> _workoutPlanDao;
+  final Dao<WorkoutPlanWeek> _workoutPlanWeekDao;
+  final Dao<WorkoutPlanDay> _workoutPlanDayDao;
+  final Dao<WorkoutPlanWorkout> _workoutPlanWorkoutDao;
+  final Dao<WorkoutPlanRecord> _workoutPlanRecordDao;
+  final Dao<WorkoutPlanWeekRecord> _workoutPlanWeekRecordDao;
+  final Dao<WorkoutPlanDayRecord> _workoutPlanDayRecordDao;
+  final Dao<WorkoutPlanWorkoutRecord> _workoutPlanWorkoutRecordDao;
+  final Dao<Food> _foodDao;
+  final Dao<FoodPortion> _foodPortionDao;
+  final Dao<Recipe> _recipeDao;
+  final Dao<RecipeItem> _recipeItemDao;
+  final Dao<WeekMacroGoal> _weekMacroGoalDao;
+  final Dao<DayMacroGoal> _dayMacroGoalDao;
+  final Dao<DailyNutritionLog> _dailyNutritionLogDao;
+  final Dao<MealLog> _mealLogDao;
+  final Dao<MealLogItem> _mealLogItemDao;
+
+  final Logger _logger = Logger('Backup Repository');
+
+  BackupRepository({
+    required this._fileStorageService,
+    required this._migrationDao,
+    required this._profileDao,
+    required this._systemDao,
+    required this._remindersConfigDao,
+    required this._weightRecordDao,
+    required this._weightGoalDao,
+    required this._equipmentDao,
+    required this._exerciseDao,
+    required this._exerciseEquipmentDao,
+    required this._exerciseRecordDao,
+    required this._strengthGoalDao,
+    required this._workoutDao,
+    required this._workoutSetDao,
+    required this._workoutSetExerciseDao,
+    required this._workoutSetExerciseOptionDao,
+    required this._workoutRecordDao,
+    required this._workoutSetRecordDao,
+    required this._workoutSetExerciseRecordDao,
+    required this._workoutPlanDao,
+    required this._workoutPlanWeekDao,
+    required this._workoutPlanDayDao,
+    required this._workoutPlanWorkoutDao,
+    required this._workoutPlanRecordDao,
+    required this._workoutPlanWeekRecordDao,
+    required this._workoutPlanDayRecordDao,
+    required this._workoutPlanWorkoutRecordDao,
+    required this._foodDao,
+    required this._foodPortionDao,
+    required this._recipeDao,
+    required this._recipeItemDao,
+    required this._weekMacroGoalDao,
+    required this._dayMacroGoalDao,
+    required this._dailyNutritionLogDao,
+    required this._mealLogDao,
+    required this._mealLogItemDao,
+  });
+
+  factory BackupRepository.create({
+    DatabaseHelper? databaseHelper,
+    LocalFileStorageService? fileStorageService,
+  }) {
+    final helper = databaseHelper ?? DatabaseHelper();
+    final storage = fileStorageService ?? LocalFileStorageService.create();
+
+    return BackupRepository(
+      fileStorageService: storage,
+      migrationDao: Dao<Migration>(
+        databaseHelper: helper,
+        tableName: Migration.table,
+        fromMap: Migration.fromMap,
+      ),
+      profileDao: Dao<Profile>(
+        databaseHelper: helper,
+        tableName: Profile.table,
+        fromMap: Profile.fromMap,
+      ),
+      systemDao: Dao<System>(
+        databaseHelper: helper,
+        tableName: System.table,
+        fromMap: System.fromMap,
+      ),
+      remindersConfigDao: Dao<RemindersConfig>(
+        databaseHelper: helper,
+        tableName: RemindersConfig.table,
+        fromMap: RemindersConfig.fromMap,
+      ),
+      weightRecordDao: Dao<WeightRecord>(
+        databaseHelper: helper,
+        tableName: WeightRecord.table,
+        fromMap: WeightRecord.fromMap,
+      ),
+      weightGoalDao: Dao<WeightGoal>(
+        databaseHelper: helper,
+        tableName: WeightGoal.table,
+        fromMap: WeightGoal.fromMap,
+      ),
+      equipmentDao: Dao<Equipment>(
+        databaseHelper: helper,
+        tableName: Equipment.table,
+        fromMap: Equipment.fromMap,
+      ),
+      exerciseDao: Dao<Exercise>(
+        databaseHelper: helper,
+        tableName: Exercise.table,
+        fromMap: Exercise.fromMap,
+      ),
+      exerciseEquipmentDao: JoinDao<ExerciseEquipment, Equipment, Exercise>(
+        databaseHelper: helper,
+        tableName: ExerciseEquipment.table,
+        primaryKeys: ExerciseEquipment.primaryKeys,
+        fromMap: ExerciseEquipment.fromMap,
+        joinTableName: Equipment.table,
+        joinFromMap: Equipment.fromMap,
+        reverseTableName: Exercise.table,
+        reverseFromMap: Exercise.fromMap,
+      ),
+      exerciseRecordDao: Dao<ExerciseRecord>(
+        databaseHelper: helper,
+        tableName: ExerciseRecord.table,
+        fromMap: ExerciseRecord.fromMap,
+      ),
+      strengthGoalDao: Dao<StrengthGoal>(
+        databaseHelper: helper,
+        tableName: StrengthGoal.table,
+        fromMap: StrengthGoal.fromMap,
+      ),
+      workoutDao: Dao<Workout>(
+        databaseHelper: helper,
+        tableName: Workout.table,
+        fromMap: Workout.fromMap,
+      ),
+      workoutSetDao: Dao<WorkoutSet>(
+        databaseHelper: helper,
+        tableName: WorkoutSet.table,
+        fromMap: WorkoutSet.fromMap,
+      ),
+      workoutSetExerciseDao: Dao<WorkoutSetExercise>(
+        databaseHelper: helper,
+        tableName: WorkoutSetExercise.table,
+        fromMap: WorkoutSetExercise.fromMap,
+      ),
+      workoutSetExerciseOptionDao: Dao<WorkoutSetExerciseOption>(
+        databaseHelper: helper,
+        tableName: WorkoutSetExerciseOption.table,
+        fromMap: WorkoutSetExerciseOption.fromMap,
+      ),
+      workoutRecordDao: Dao<WorkoutRecord>(
+        databaseHelper: helper,
+        tableName: WorkoutRecord.table,
+        fromMap: WorkoutRecord.fromMap,
+      ),
+      workoutSetRecordDao: Dao<WorkoutSetRecord>(
+        databaseHelper: helper,
+        tableName: WorkoutSetRecord.table,
+        fromMap: WorkoutSetRecord.fromMap,
+      ),
+      workoutSetExerciseRecordDao: Dao<WorkoutSetExerciseRecord>(
+        databaseHelper: helper,
+        tableName: WorkoutSetExerciseRecord.table,
+        fromMap: WorkoutSetExerciseRecord.fromMap,
+      ),
+      workoutPlanDao: Dao<WorkoutPlan>(
+        databaseHelper: helper,
+        tableName: WorkoutPlan.table,
+        fromMap: WorkoutPlan.fromMap,
+      ),
+      workoutPlanWeekDao: Dao<WorkoutPlanWeek>(
+        databaseHelper: helper,
+        tableName: WorkoutPlanWeek.table,
+        fromMap: WorkoutPlanWeek.fromMap,
+      ),
+      workoutPlanDayDao: Dao<WorkoutPlanDay>(
+        databaseHelper: helper,
+        tableName: WorkoutPlanDay.table,
+        fromMap: WorkoutPlanDay.fromMap,
+      ),
+      workoutPlanWorkoutDao: Dao<WorkoutPlanWorkout>(
+        databaseHelper: helper,
+        tableName: WorkoutPlanWorkout.table,
+        fromMap: WorkoutPlanWorkout.fromMap,
+      ),
+      workoutPlanRecordDao: Dao<WorkoutPlanRecord>(
+        databaseHelper: helper,
+        tableName: WorkoutPlanRecord.table,
+        fromMap: WorkoutPlanRecord.fromMap,
+      ),
+      workoutPlanWeekRecordDao: Dao<WorkoutPlanWeekRecord>(
+        databaseHelper: helper,
+        tableName: WorkoutPlanWeekRecord.table,
+        fromMap: WorkoutPlanWeekRecord.fromMap,
+      ),
+      workoutPlanDayRecordDao: Dao<WorkoutPlanDayRecord>(
+        databaseHelper: helper,
+        tableName: WorkoutPlanDayRecord.table,
+        fromMap: WorkoutPlanDayRecord.fromMap,
+      ),
+      workoutPlanWorkoutRecordDao: Dao<WorkoutPlanWorkoutRecord>(
+        databaseHelper: helper,
+        tableName: WorkoutPlanWorkoutRecord.table,
+        fromMap: WorkoutPlanWorkoutRecord.fromMap,
+      ),
+      foodDao: Dao<Food>(
+        databaseHelper: helper,
+        tableName: Food.table,
+        fromMap: Food.fromMap,
+      ),
+      foodPortionDao: Dao<FoodPortion>(
+        databaseHelper: helper,
+        tableName: FoodPortion.table,
+        fromMap: FoodPortion.fromMap,
+      ),
+      recipeDao: Dao<Recipe>(
+        databaseHelper: helper,
+        tableName: Recipe.table,
+        fromMap: Recipe.fromMap,
+      ),
+      recipeItemDao: Dao<RecipeItem>(
+        databaseHelper: helper,
+        tableName: RecipeItem.table,
+        fromMap: RecipeItem.fromMap,
+      ),
+      weekMacroGoalDao: Dao<WeekMacroGoal>(
+        databaseHelper: helper,
+        tableName: WeekMacroGoal.table,
+        fromMap: WeekMacroGoal.fromMap,
+      ),
+      dayMacroGoalDao: Dao<DayMacroGoal>(
+        databaseHelper: helper,
+        tableName: DayMacroGoal.table,
+        fromMap: DayMacroGoal.fromMap,
+      ),
+      dailyNutritionLogDao: Dao<DailyNutritionLog>(
+        databaseHelper: helper,
+        tableName: DailyNutritionLog.table,
+        fromMap: DailyNutritionLog.fromMap,
+      ),
+      mealLogDao: Dao<MealLog>(
+        databaseHelper: helper,
+        tableName: MealLog.table,
+        fromMap: MealLog.fromMap,
+      ),
+      mealLogItemDao: Dao<MealLogItem>(
+        databaseHelper: helper,
+        tableName: MealLogItem.table,
+        fromMap: MealLogItem.fromMap,
+      ),
+    );
+  }
+
+  Future<Result<JsonExportDto, ServiceError<OperationErrorTypes>>>
+  exportDataToJson() async {
+    _logger.info('Exporting local database data to JSON...');
+    try {
+      final snapshotResult = await _migrationDao
+          .startTransaction<
+            Result<_ExportSnapshot, ServiceError<OperationErrorTypes>>
+          >((txn) async {
+            final migrations = await _migrationDao.selectMany(
+              where:
+                  '${MigrationColumns.status.equal} AND ${MigrationColumns.direction.equal}',
+              whereArgs: [
+                MigrationStatus.applied.value,
+                MigrationDirection.up.value,
+              ],
+              orderBy: [
+                MigrationColumns.version.orderDesc,
+                MigrationColumns.id.orderDesc,
+              ],
+              limit: 1,
+              trx: txn,
+            );
+            if (migrations.isEmpty) {
+              return err(
+                const ServiceError(
+                  type: OperationErrorTypes.operationFailure,
+                  description: 'No applied migration metadata found for export',
+                ),
+              );
+            }
+
+            final profiles = await _profileDao.selectMany(
+              orderBy: [ProfileColumns.id.orderAsc],
+              trx: txn,
+            );
+            final systems = await _systemDao.selectMany(
+              orderBy: [SystemColumns.id.orderAsc],
+              trx: txn,
+            );
+            final remindersConfigs = await _remindersConfigDao.selectMany(
+              orderBy: [RemindersConfigColumns.id.orderAsc],
+              trx: txn,
+            );
+            final weightRecords = await _weightRecordDao.selectMany(
+              orderBy: [WeightRecordColumns.id.orderAsc],
+              trx: txn,
+            );
+            final weightGoals = await _weightGoalDao.selectMany(
+              orderBy: [WeightGoalColumns.id.orderAsc],
+              trx: txn,
+            );
+            final equipment = await _equipmentDao.selectMany(
+              orderBy: [EquipmentColumns.id.orderAsc],
+              trx: txn,
+            );
+            final exercises = await _exerciseDao.selectMany(
+              orderBy: [ExerciseColumns.id.orderAsc],
+              trx: txn,
+            );
+            final exerciseEquipment = await _exerciseEquipmentDao.selectMany(
+              orderBy: [
+                ExerciseEquipmentColumns.exerciseId.orderAsc,
+                ExerciseEquipmentColumns.equipmentId.orderAsc,
+              ],
+              trx: txn,
+            );
+            final exerciseRecords = await _exerciseRecordDao.selectMany(
+              orderBy: [ExerciseRecordColumns.id.orderAsc],
+              trx: txn,
+            );
+            final strengthGoals = await _strengthGoalDao.selectMany(
+              orderBy: [StrengthGoalColumns.id.orderAsc],
+              trx: txn,
+            );
+            final workouts = await _workoutDao.selectMany(
+              orderBy: [WorkoutColumns.id.orderAsc],
+              trx: txn,
+            );
+            final workoutSets = await _workoutSetDao.selectMany(
+              orderBy: [WorkoutSetColumns.id.orderAsc],
+              trx: txn,
+            );
+            final workoutSetExercises = await _workoutSetExerciseDao.selectMany(
+              orderBy: [WorkoutSetExerciseColumns.id.orderAsc],
+              trx: txn,
+            );
+            final workoutSetExerciseOptions = await _workoutSetExerciseOptionDao
+                .selectMany(
+                  orderBy: [WorkoutSetExerciseOptionColumns.id.orderAsc],
+                  trx: txn,
+                );
+            final workoutRecords = await _workoutRecordDao.selectMany(
+              orderBy: [WorkoutRecordColumns.id.orderAsc],
+              trx: txn,
+            );
+            final workoutSetRecords = await _workoutSetRecordDao.selectMany(
+              orderBy: [WorkoutSetRecordColumns.id.orderAsc],
+              trx: txn,
+            );
+            final workoutSetExerciseRecords = await _workoutSetExerciseRecordDao
+                .selectMany(
+                  orderBy: [WorkoutSetExerciseRecordColumns.id.orderAsc],
+                  trx: txn,
+                );
+            final workoutPlans = await _workoutPlanDao.selectMany(
+              orderBy: [WorkoutPlanColumns.id.orderAsc],
+              trx: txn,
+            );
+            final workoutPlanWeeks = await _workoutPlanWeekDao.selectMany(
+              orderBy: [WorkoutPlanWeekColumns.id.orderAsc],
+              trx: txn,
+            );
+            final workoutPlanDays = await _workoutPlanDayDao.selectMany(
+              orderBy: [WorkoutPlanDayColumns.id.orderAsc],
+              trx: txn,
+            );
+            final workoutPlanWorkouts = await _workoutPlanWorkoutDao.selectMany(
+              orderBy: [WorkoutPlanWorkoutColumns.id.orderAsc],
+              trx: txn,
+            );
+            final workoutPlanRecords = await _workoutPlanRecordDao.selectMany(
+              orderBy: [WorkoutPlanRecordColumns.id.orderAsc],
+              trx: txn,
+            );
+            final workoutPlanWeekRecords = await _workoutPlanWeekRecordDao
+                .selectMany(
+                  orderBy: [WorkoutPlanWeekRecordColumns.id.orderAsc],
+                  trx: txn,
+                );
+            final workoutPlanDayRecords = await _workoutPlanDayRecordDao
+                .selectMany(
+                  orderBy: [WorkoutPlanDayRecordColumns.id.orderAsc],
+                  trx: txn,
+                );
+            final workoutPlanWorkoutRecords = await _workoutPlanWorkoutRecordDao
+                .selectMany(
+                  orderBy: [WorkoutPlanWorkoutRecordColumns.id.orderAsc],
+                  trx: txn,
+                );
+            final foods = await _foodDao.selectMany(
+              orderBy: [FoodColumns.id.orderAsc],
+              trx: txn,
+            );
+            final foodPortions = await _foodPortionDao.selectMany(
+              orderBy: [FoodPortionColumns.id.orderAsc],
+              trx: txn,
+            );
+            final recipes = await _recipeDao.selectMany(
+              orderBy: [RecipeColumns.id.orderAsc],
+              trx: txn,
+            );
+            final recipeItems = await _recipeItemDao.selectMany(
+              orderBy: [RecipeItemColumns.id.orderAsc],
+              trx: txn,
+            );
+            final weekMacroGoals = await _weekMacroGoalDao.selectMany(
+              orderBy: [WeekMacroGoalColumns.id.orderAsc],
+              trx: txn,
+            );
+            final dayMacroGoals = await _dayMacroGoalDao.selectMany(
+              orderBy: [DayMacroGoalColumns.id.orderAsc],
+              trx: txn,
+            );
+            final dailyNutritionLogs = await _dailyNutritionLogDao.selectMany(
+              orderBy: [DailyNutritionLogColumns.id.orderAsc],
+              trx: txn,
+            );
+            final mealLogs = await _mealLogDao.selectMany(
+              orderBy: [MealLogColumns.id.orderAsc],
+              trx: txn,
+            );
+            final mealLogItems = await _mealLogItemDao.selectMany(
+              orderBy: [MealLogItemColumns.id.orderAsc],
+              trx: txn,
+            );
+
+            return ok(
+              _ExportSnapshot(
+                latestMigration: migrations.first,
+                tables: [
+                  _ExportTableRows.models(Profile.table, profiles),
+                  _ExportTableRows.models(System.table, systems),
+                  _ExportTableRows.models(
+                    RemindersConfig.table,
+                    remindersConfigs,
+                  ),
+                  _ExportTableRows.models(WeightRecord.table, weightRecords),
+                  _ExportTableRows.models(WeightGoal.table, weightGoals),
+                  _ExportTableRows.models(Equipment.table, equipment),
+                  _ExportTableRows.models(Exercise.table, exercises),
+                  _ExportTableRows.joinModels(
+                    ExerciseEquipment.table,
+                    exerciseEquipment,
+                  ),
+                  _ExportTableRows.models(
+                    ExerciseRecord.table,
+                    exerciseRecords,
+                  ),
+                  _ExportTableRows.models(StrengthGoal.table, strengthGoals),
+                  _ExportTableRows.models(Workout.table, workouts),
+                  _ExportTableRows.models(WorkoutSet.table, workoutSets),
+                  _ExportTableRows.models(
+                    WorkoutSetExercise.table,
+                    workoutSetExercises,
+                  ),
+                  _ExportTableRows.models(
+                    WorkoutSetExerciseOption.table,
+                    workoutSetExerciseOptions,
+                  ),
+                  _ExportTableRows.models(WorkoutRecord.table, workoutRecords),
+                  _ExportTableRows.models(
+                    WorkoutSetRecord.table,
+                    workoutSetRecords,
+                  ),
+                  _ExportTableRows.models(
+                    WorkoutSetExerciseRecord.table,
+                    workoutSetExerciseRecords,
+                  ),
+                  _ExportTableRows.models(WorkoutPlan.table, workoutPlans),
+                  _ExportTableRows.models(
+                    WorkoutPlanWeek.table,
+                    workoutPlanWeeks,
+                  ),
+                  _ExportTableRows.models(
+                    WorkoutPlanDay.table,
+                    workoutPlanDays,
+                  ),
+                  _ExportTableRows.models(
+                    WorkoutPlanWorkout.table,
+                    workoutPlanWorkouts,
+                  ),
+                  _ExportTableRows.models(
+                    WorkoutPlanRecord.table,
+                    workoutPlanRecords,
+                  ),
+                  _ExportTableRows.models(
+                    WorkoutPlanWeekRecord.table,
+                    workoutPlanWeekRecords,
+                  ),
+                  _ExportTableRows.models(
+                    WorkoutPlanDayRecord.table,
+                    workoutPlanDayRecords,
+                  ),
+                  _ExportTableRows.models(
+                    WorkoutPlanWorkoutRecord.table,
+                    workoutPlanWorkoutRecords,
+                  ),
+                  _ExportTableRows.models(Food.table, foods),
+                  _ExportTableRows.models(FoodPortion.table, foodPortions),
+                  _ExportTableRows.models(Recipe.table, recipes),
+                  _ExportTableRows.models(RecipeItem.table, recipeItems),
+                  _ExportTableRows.models(WeekMacroGoal.table, weekMacroGoals),
+                  _ExportTableRows.models(DayMacroGoal.table, dayMacroGoals),
+                  _ExportTableRows.models(
+                    DailyNutritionLog.table,
+                    dailyNutritionLogs,
+                  ),
+                  _ExportTableRows.models(MealLog.table, mealLogs),
+                  _ExportTableRows.models(MealLogItem.table, mealLogItems),
+                ],
+              ),
+            );
+          });
+
+      if (snapshotResult.isErr()) {
+        _logger.warning(
+          'Export transaction failed: ${snapshotResult.error.description}',
+        );
+        return err(snapshotResult.error);
+      }
+
+      final snapshot = snapshotResult.value;
+      final encoded = await _runExportInIsolate(snapshot);
+      final savedFile = await _fileStorageService.saveExportJson(
+        encoded.jsonContent,
+      );
+      final fileName = p.basename(savedFile.path);
+
+      _logger.info(
+        'Exported ${encoded.totalRows} rows (migration v${encoded.migrationVersion}) to $fileName',
+      );
+      return ok(
+        JsonExportDto(
+          fileName: fileName,
+          filePath: savedFile.path,
+          migrationVersion: encoded.migrationVersion,
+          exportedAt: DateTime.now().toUtc(),
+          totalRows: encoded.totalRows,
+          tableCounts: Map<String, int>.unmodifiable(encoded.tableCounts),
+        ),
+      );
+    } catch (e, st) {
+      _logger.severe('Failed to export data to JSON', e, st);
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to export data to JSON',
+        ),
+      );
+    }
+  }
+
+  static Future<_EncodedExport> _runExportInIsolate(_ExportSnapshot snapshot) {
+    return Isolate.run(() => _encodeExportSnapshot(snapshot));
+  }
+
+  static _EncodedExport _encodeExportSnapshot(_ExportSnapshot snapshot) {
+    final tableCounts = <String, int>{};
+    final tablesData = <String, List<Map<String, dynamic>>>{};
+    var totalRows = 0;
+
+    for (final entry in snapshot.tables) {
+      final rowsJson = entry.isJoinTable
+          ? [for (final model in entry.joinModels) model.toJson()]
+          : [for (final model in entry.models) model.toJson()];
+      tablesData[entry.tableName] = rowsJson;
+      tableCounts[entry.tableName] = rowsJson.length;
+      totalRows += rowsJson.length;
+    }
+
+    final payload = <String, dynamic>{
+      'latest_migration_data': <String, dynamic>{
+        MigrationColumns.id.value: snapshot.latestMigration.id,
+        MigrationColumns.version.value: snapshot.latestMigration.version,
+        MigrationColumns.name.value: snapshot.latestMigration.name,
+      },
+      'tables_data': tablesData,
+    };
+
+    return _EncodedExport(
+      jsonContent: jsonEncode(payload),
+      migrationVersion: snapshot.latestMigration.version,
+      totalRows: totalRows,
+      tableCounts: tableCounts,
+    );
+  }
+}
+
+final class _ExportSnapshot {
+  final Migration latestMigration;
+  final List<_ExportTableRows> tables;
+
+  const _ExportSnapshot({required this.latestMigration, required this.tables});
+}
+
+final class _ExportTableRows {
+  final String tableName;
+  final bool isJoinTable;
+  final List<Model> models;
+  final List<JoinModel> joinModels;
+
+  const _ExportTableRows.models(this.tableName, this.models)
+    : isJoinTable = false,
+      joinModels = const [];
+
+  const _ExportTableRows.joinModels(this.tableName, this.joinModels)
+    : isJoinTable = true,
+      models = const [];
+}
+
+final class _EncodedExport {
+  final String jsonContent;
+  final int migrationVersion;
+  final int totalRows;
+  final Map<String, int> tableCounts;
+
+  const _EncodedExport({
+    required this.jsonContent,
+    required this.migrationVersion,
+    required this.totalRows,
+    required this.tableCounts,
+  });
+}

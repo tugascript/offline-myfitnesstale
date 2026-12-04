@@ -116,6 +116,24 @@ final class RemindersConfig extends Equatable implements Model {
     };
   }
 
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      RemindersConfigColumns.id.value: id,
+      RemindersConfigColumns.workoutsOn.value: workoutsOn,
+      RemindersConfigColumns.workoutsReminderTime.value: workoutsReminderTime,
+      RemindersConfigColumns.weightRecordsOn.value: weightRecordsOn,
+      RemindersConfigColumns.weightRecordsReminderTime.value:
+          weightRecordsReminderTime,
+      RemindersConfigColumns.macroTrackingOn.value: macroTrackingOn,
+      RemindersConfigColumns.macroTrackingReminderTime.value:
+          macroTrackingReminderTime,
+      RemindersConfigColumns.profileId.value: profileId,
+      RemindersConfigColumns.createdAt.value: createdAt,
+      RemindersConfigColumns.updatedAt.value: updatedAt,
+    };
+  }
+
   factory RemindersConfig.fromMap(Map<String, Object?> map) {
     return RemindersConfig(
       id: map[RemindersConfigColumns.id.value] as int?,
@@ -133,6 +151,35 @@ final class RemindersConfig extends Equatable implements Model {
       profileId: map[RemindersConfigColumns.profileId.value]! as int,
       createdAt: map[RemindersConfigColumns.createdAt.value]! as int,
       updatedAt: map[RemindersConfigColumns.updatedAt.value]! as int,
+    );
+  }
+
+  factory RemindersConfig.fromJson(Map<String, dynamic> json) {
+    final rawWorkoutsOn = json[RemindersConfigColumns.workoutsOn.value];
+    final rawWeightRecordsOn =
+        json[RemindersConfigColumns.weightRecordsOn.value];
+    final rawMacroTrackingOn =
+        json[RemindersConfigColumns.macroTrackingOn.value];
+    return RemindersConfig(
+      id: json[RemindersConfigColumns.id.value] as int?,
+      workoutsOn: rawWorkoutsOn is bool
+          ? rawWorkoutsOn
+          : rawWorkoutsOn as int == 1,
+      workoutsReminderTime:
+          json[RemindersConfigColumns.workoutsReminderTime.value] as int,
+      weightRecordsOn: rawWeightRecordsOn is bool
+          ? rawWeightRecordsOn
+          : rawWeightRecordsOn as int == 1,
+      weightRecordsReminderTime:
+          json[RemindersConfigColumns.weightRecordsReminderTime.value] as int,
+      macroTrackingOn: rawMacroTrackingOn is bool
+          ? rawMacroTrackingOn
+          : rawMacroTrackingOn as int == 1,
+      macroTrackingReminderTime:
+          json[RemindersConfigColumns.macroTrackingReminderTime.value] as int,
+      profileId: json[RemindersConfigColumns.profileId.value] as int,
+      createdAt: json[RemindersConfigColumns.createdAt.value] as int,
+      updatedAt: json[RemindersConfigColumns.updatedAt.value] as int,
     );
   }
 

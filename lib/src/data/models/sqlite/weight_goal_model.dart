@@ -101,6 +101,9 @@ final class WeightGoal extends Equatable implements Model {
     };
   }
 
+  @override
+  Map<String, dynamic> toJson() => toMap();
+
   factory WeightGoal.fromMap(Map<String, Object?> map) {
     return WeightGoal(
       id: map[WeightGoalColumns.id.value] as int?,
@@ -119,6 +122,9 @@ final class WeightGoal extends Equatable implements Model {
       updatedAt: map[WeightGoalColumns.updatedAt.value] as int,
     );
   }
+
+  factory WeightGoal.fromJson(Map<String, dynamic> json) =>
+      WeightGoal.fromMap(json);
 
   factory WeightGoal.create({
     required int targetWeight,

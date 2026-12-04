@@ -23,7 +23,7 @@ import 'model.dart';
 
 const String _table = 'profiles';
 
-enum ProfileColumns {
+enum ProfileColumns with Columns {
   id("id"),
   name("name"),
   height("height"),
@@ -32,6 +32,7 @@ enum ProfileColumns {
   createdAt("created_at"),
   updatedAt("updated_at");
 
+  @override
   final String value;
 
   const ProfileColumns(this.value);
@@ -86,6 +87,9 @@ final class Profile extends Equatable implements Model {
     };
   }
 
+  @override
+  Map<String, dynamic> toJson() => toMap();
+
   factory Profile.fromMap(Map<String, Object?> map) {
     return Profile(
       id: map[ProfileColumns.id.value] as int?,
@@ -97,6 +101,8 @@ final class Profile extends Equatable implements Model {
       updatedAt: map[ProfileColumns.updatedAt.value] as int,
     );
   }
+
+  factory Profile.fromJson(Map<String, dynamic> json) => Profile.fromMap(json);
 
   factory Profile.create({
     required String name,

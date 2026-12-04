@@ -119,6 +119,23 @@ final class Backup extends Equatable implements Model {
     };
   }
 
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      BackupColumns.id.value: id,
+      BackupColumns.provider.value: provider.value,
+      BackupColumns.startedAt.value: startedAt,
+      BackupColumns.finishedAt.value: finishedAt,
+      BackupColumns.path.value: path,
+      BackupColumns.encrypted.value: encrypted,
+      BackupColumns.schemaVersion.value: schemaVersion,
+      BackupColumns.backupConfigId.value: backupConfigId,
+      BackupColumns.backupPasskeyId.value: backupPasskeyId,
+      BackupColumns.createdAt.value: createdAt,
+      BackupColumns.updatedAt.value: updatedAt,
+    };
+  }
+
   factory Backup.fromMap(Map<String, Object?> map) {
     return Backup(
       id: map[BackupColumns.id.value] as int?,
@@ -134,6 +151,25 @@ final class Backup extends Equatable implements Model {
       backupPasskeyId: map[BackupColumns.backupPasskeyId.value] as int?,
       createdAt: map[BackupColumns.createdAt.value]! as int,
       updatedAt: map[BackupColumns.updatedAt.value]! as int,
+    );
+  }
+
+  factory Backup.fromJson(Map<String, dynamic> json) {
+    final rawEncrypted = json[BackupColumns.encrypted.value];
+    return Backup(
+      id: json[BackupColumns.id.value] as int?,
+      provider: BackupProvider.fromValue(
+        json[BackupColumns.provider.value] as String,
+      ),
+      startedAt: json[BackupColumns.startedAt.value] as int,
+      finishedAt: json[BackupColumns.finishedAt.value] as int?,
+      path: json[BackupColumns.path.value] as String,
+      encrypted: rawEncrypted is bool ? rawEncrypted : rawEncrypted as int == 1,
+      schemaVersion: json[BackupColumns.schemaVersion.value] as int,
+      backupConfigId: json[BackupColumns.backupConfigId.value] as int?,
+      backupPasskeyId: json[BackupColumns.backupPasskeyId.value] as int?,
+      createdAt: json[BackupColumns.createdAt.value] as int,
+      updatedAt: json[BackupColumns.updatedAt.value] as int,
     );
   }
 

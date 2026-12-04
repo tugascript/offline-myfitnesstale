@@ -96,6 +96,20 @@ final class Equipment extends Equatable implements Model {
     };
   }
 
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      EquipmentColumns.id.value: id,
+      EquipmentColumns.name.value: name,
+      EquipmentColumns.picture.value: picture?.toMap(),
+      EquipmentColumns.isFavorite.value: isFavorite,
+      EquipmentColumns.rarity.value: rarity.value,
+      EquipmentColumns.createdBy.value: createdBy.value,
+      EquipmentColumns.createdAt.value: createdAt,
+      EquipmentColumns.updatedAt.value: updatedAt,
+    };
+  }
+
   factory Equipment.fromMap(Map<String, Object?> map) {
     return Equipment(
       id: map[EquipmentColumns.id.value] as int?,
@@ -112,6 +126,31 @@ final class Equipment extends Equatable implements Model {
       ),
       createdAt: map[EquipmentColumns.createdAt.value] as int,
       updatedAt: map[EquipmentColumns.updatedAt.value] as int,
+    );
+  }
+
+  factory Equipment.fromJson(Map<String, dynamic> json) {
+    final rawPicture = json[EquipmentColumns.picture.value];
+    final rawIsFavorite = json[EquipmentColumns.isFavorite.value];
+    return Equipment(
+      id: json[EquipmentColumns.id.value] as int?,
+      name: json[EquipmentColumns.name.value] as String,
+      picture: rawPicture == null
+          ? null
+          : rawPicture is Map<String, dynamic>
+          ? PictureData.fromMap(rawPicture)
+          : PictureData.fromJson(rawPicture as String),
+      isFavorite: rawIsFavorite is bool
+          ? rawIsFavorite
+          : rawIsFavorite as int == 1,
+      rarity: EquipmentRarity.fromValue(
+        json[EquipmentColumns.rarity.value] as String,
+      ),
+      createdBy: CreatedBy.fromValue(
+        json[EquipmentColumns.createdBy.value] as String,
+      ),
+      createdAt: json[EquipmentColumns.createdAt.value] as int,
+      updatedAt: json[EquipmentColumns.updatedAt.value] as int,
     );
   }
 

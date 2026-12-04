@@ -129,6 +129,25 @@ final class WorkoutSetExerciseRecord extends Equatable implements Model {
     };
   }
 
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      WorkoutSetExerciseRecordColumns.id.value: id,
+      WorkoutSetExerciseRecordColumns.workoutSetExerciseId.value:
+          workoutSetExerciseId,
+      WorkoutSetExerciseRecordColumns.workoutRecordId.value: workoutRecordId,
+      WorkoutSetExerciseRecordColumns.workoutSetRecordId.value:
+          workoutSetRecordId,
+      WorkoutSetExerciseRecordColumns.exerciseId.value: exerciseId,
+      WorkoutSetExerciseRecordColumns.position.value: position,
+      WorkoutSetExerciseRecordColumns.reps.value: reps,
+      WorkoutSetExerciseRecordColumns.weightGrams.value: weightGrams,
+      WorkoutSetExerciseRecordColumns.difficulty.value: difficulty.toMap(),
+      WorkoutSetExerciseRecordColumns.createdAt.value: createdAt,
+      WorkoutSetExerciseRecordColumns.updatedAt.value: updatedAt,
+    };
+  }
+
   factory WorkoutSetExerciseRecord.fromMap(Map<String, Object?> map) {
     return WorkoutSetExerciseRecord(
       id: map[WorkoutSetExerciseRecordColumns.id.value] as int?,
@@ -149,6 +168,31 @@ final class WorkoutSetExerciseRecord extends Equatable implements Model {
       ),
       createdAt: map[WorkoutSetExerciseRecordColumns.createdAt.value] as int,
       updatedAt: map[WorkoutSetExerciseRecordColumns.updatedAt.value] as int,
+    );
+  }
+
+  factory WorkoutSetExerciseRecord.fromJson(Map<String, dynamic> json) {
+    final rawDifficulty =
+        json[WorkoutSetExerciseRecordColumns.difficulty.value];
+    return WorkoutSetExerciseRecord(
+      id: json[WorkoutSetExerciseRecordColumns.id.value] as int?,
+      workoutSetExerciseId:
+          json[WorkoutSetExerciseRecordColumns.workoutSetExerciseId.value]
+              as int,
+      workoutRecordId:
+          json[WorkoutSetExerciseRecordColumns.workoutRecordId.value] as int,
+      workoutSetRecordId:
+          json[WorkoutSetExerciseRecordColumns.workoutSetRecordId.value] as int,
+      exerciseId: json[WorkoutSetExerciseRecordColumns.exerciseId.value] as int,
+      position: json[WorkoutSetExerciseRecordColumns.position.value] as int,
+      reps: json[WorkoutSetExerciseRecordColumns.reps.value] as int,
+      weightGrams:
+          json[WorkoutSetExerciseRecordColumns.weightGrams.value] as int,
+      difficulty: rawDifficulty is Map<String, dynamic>
+          ? WorkoutSetExerciseDifficulty.fromMap(rawDifficulty)
+          : WorkoutSetExerciseDifficulty.fromJson(rawDifficulty as String),
+      createdAt: json[WorkoutSetExerciseRecordColumns.createdAt.value] as int,
+      updatedAt: json[WorkoutSetExerciseRecordColumns.updatedAt.value] as int,
     );
   }
 

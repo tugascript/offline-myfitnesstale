@@ -99,4 +99,36 @@ void main() {
       expect(await storage.deletePicture(savedUri), isFalse);
     },
   );
+
+  test(
+    'getExportsDirectory creates exports folder under base directory',
+    () async {
+      final exportsDir = await storage.getExportsDirectory();
+      expect(await exportsDir.exists(), isTrue);
+      expect(
+        exportsDir.path,
+        p.join(tempDir.path, LocalFileStorageService.exportsFolderName),
+      );
+    },
+  );
+
+  test(
+    'saveExportJson writes UTF-8 JSON inside exports dir with sanitized prefix',
+    () async {
+      const payload =
+          '{"latest_migration_data":{"version":1},"tables_data":{}}';
+      final file = await storage.saveExportJson(
+        payload,
+        prefix: 'backup!export@#',
+      );
+
+      final exportsDir = await storage.getExportsDirectory();
+      expect(p.dirname(file.path), exportsDir.path);
+      final fileName = p.basename(file.path);
+      expect(fileName, startsWith('backup_export___'));
+      expect(fileName, endsWith('.json'));
+      expect(await file.exists(), isTrue);
+      expect(await file.readAsString(), payload);
+    },
+  );
 }

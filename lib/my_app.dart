@@ -19,6 +19,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'src/data/repositories/backup/backup_repository.dart';
 import 'src/data/repositories/exercises/exercise_record_repository.dart';
 import 'src/data/repositories/exercises/exercise_repository.dart';
 import 'src/data/repositories/foods/food_repository.dart';
@@ -36,6 +37,7 @@ import 'src/ui/core/themes/theme_generator.dart';
 import 'src/ui/exercises/view_models/exercise_cubit.dart';
 import 'src/ui/exercises/view_models/exercise_record_cubit.dart';
 import 'src/ui/foods/view_models/food_cubit.dart';
+import 'src/ui/home/view_models/backup_cubit.dart';
 import 'src/ui/home/view_models/profile_cubit.dart';
 import 'src/ui/home/view_models/states/profile_state.dart';
 import 'src/ui/macros/view_models/macro_tracking_cubit.dart';
@@ -56,6 +58,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     GoogleFonts.config.allowRuntimeFetching = false;
 
+    final backupRepository = BackupRepository.create();
     final profileRepository = ProfileRepository.create();
     final exerciseRepository = ExerciseRepository.create();
     final exerciseRecordRepository = ExerciseRecordRepository.create();
@@ -82,6 +85,10 @@ class MyApp extends StatelessWidget {
             onboardingService: onboardingRepository,
           )..loadInitialData(),
           lazy: false,
+        ),
+        BlocProvider<BackupCubit>(
+          create: (BuildContext context) =>
+              BackupCubit(backupRepository: backupRepository),
         ),
         BlocProvider<ExerciseCubit>(
           create: (BuildContext context) =>

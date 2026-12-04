@@ -131,6 +131,25 @@ final class MealLogItem extends Equatable implements Model {
     };
   }
 
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      MealLogItemColumns.id.value: id,
+      MealLogItemColumns.mealLogId.value: mealLogId,
+      MealLogItemColumns.foodId.value: foodId,
+      MealLogItemColumns.portionId.value: portionId,
+      MealLogItemColumns.amount.value: amount,
+      MealLogItemColumns.loggedFoodName.value: loggedFoodName,
+      MealLogItemColumns.loggedCalories.value: loggedCalories,
+      MealLogItemColumns.loggedProtein.value: loggedProtein,
+      MealLogItemColumns.loggedCarbs.value: loggedCarbs,
+      MealLogItemColumns.loggedFat.value: loggedFat,
+      MealLogItemColumns.loggedMicros.value: loggedMicros?.toMap(),
+      MealLogItemColumns.createdAt.value: createdAt,
+      MealLogItemColumns.updatedAt.value: updatedAt,
+    };
+  }
+
   factory MealLogItem.fromMap(Map<String, Object?> map) {
     return MealLogItem(
       id: map[MealLogItemColumns.id.value] as int?,
@@ -150,6 +169,29 @@ final class MealLogItem extends Equatable implements Model {
           : null,
       createdAt: map[MealLogItemColumns.createdAt.value] as int,
       updatedAt: map[MealLogItemColumns.updatedAt.value] as int,
+    );
+  }
+
+  factory MealLogItem.fromJson(Map<String, dynamic> json) {
+    final rawMicros = json[MealLogItemColumns.loggedMicros.value];
+    return MealLogItem(
+      id: json[MealLogItemColumns.id.value] as int?,
+      mealLogId: json[MealLogItemColumns.mealLogId.value] as int,
+      foodId: json[MealLogItemColumns.foodId.value] as int?,
+      portionId: json[MealLogItemColumns.portionId.value] as int?,
+      amount: json[MealLogItemColumns.amount.value] as int,
+      loggedFoodName: json[MealLogItemColumns.loggedFoodName.value] as String,
+      loggedCalories: json[MealLogItemColumns.loggedCalories.value] as int,
+      loggedProtein: json[MealLogItemColumns.loggedProtein.value] as int,
+      loggedCarbs: json[MealLogItemColumns.loggedCarbs.value] as int,
+      loggedFat: json[MealLogItemColumns.loggedFat.value] as int,
+      loggedMicros: rawMicros == null
+          ? null
+          : rawMicros is Map<String, dynamic>
+          ? Micronutrients.fromMap(rawMicros)
+          : Micronutrients.fromJson(rawMicros as String),
+      createdAt: json[MealLogItemColumns.createdAt.value] as int,
+      updatedAt: json[MealLogItemColumns.updatedAt.value] as int,
     );
   }
 

@@ -125,6 +125,27 @@ final class WeekMacroGoal extends Equatable implements Model {
     };
   }
 
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      WeekMacroGoalColumns.id.value: id,
+      WeekMacroGoalColumns.name.value: name,
+      WeekMacroGoalColumns.totalTargetCalories.value: totalTargetCalories,
+      WeekMacroGoalColumns.totalTargetProtein.value: totalTargetProtein,
+      WeekMacroGoalColumns.totalTargetCarbs.value: totalTargetCarbs,
+      WeekMacroGoalColumns.totalTargetFat.value: totalTargetFat,
+      WeekMacroGoalColumns.totalTargetFiber.value: totalTargetFiber,
+      WeekMacroGoalColumns.totalTargetSodium.value: totalTargetSodium,
+      WeekMacroGoalColumns.totalTargetWaterIntakeMl.value:
+          totalTargetWaterIntakeMl,
+      WeekMacroGoalColumns.goalType.value: goalType.value,
+      WeekMacroGoalColumns.isActive.value: isActive,
+      WeekMacroGoalColumns.phase.value: phase.value,
+      WeekMacroGoalColumns.createdAt.value: createdAt,
+      WeekMacroGoalColumns.updatedAt.value: updatedAt,
+    };
+  }
+
   factory WeekMacroGoal.fromMap(Map<String, Object?> map) {
     return WeekMacroGoal(
       id: map[WeekMacroGoalColumns.id.value] as int?,
@@ -150,6 +171,40 @@ final class WeekMacroGoal extends Equatable implements Model {
       ),
       createdAt: map[WeekMacroGoalColumns.createdAt.value] as int,
       updatedAt: map[WeekMacroGoalColumns.updatedAt.value] as int,
+    );
+  }
+
+  factory WeekMacroGoal.fromJson(Map<String, dynamic> json) {
+    final rawIsActive = json[WeekMacroGoalColumns.isActive.value];
+    return WeekMacroGoal(
+      id: json[WeekMacroGoalColumns.id.value] as int?,
+      name: json[WeekMacroGoalColumns.name.value] as String?,
+      totalTargetCalories:
+          json[WeekMacroGoalColumns.totalTargetCalories.value] as int,
+      totalTargetProtein:
+          json[WeekMacroGoalColumns.totalTargetProtein.value] as int,
+      totalTargetCarbs:
+          json[WeekMacroGoalColumns.totalTargetCarbs.value] as int,
+      totalTargetFat: json[WeekMacroGoalColumns.totalTargetFat.value] as int,
+      totalTargetFiber:
+          json[WeekMacroGoalColumns.totalTargetFiber.value] as int?,
+      totalTargetSodium:
+          json[WeekMacroGoalColumns.totalTargetSodium.value] as int?,
+      totalTargetWaterIntakeMl:
+          json[WeekMacroGoalColumns.totalTargetWaterIntakeMl.value] as int?,
+      goalType: MacroGoalType.fromValue(
+        json[WeekMacroGoalColumns.goalType.value] as String,
+      ),
+      isActive: rawIsActive == null
+          ? true
+          : rawIsActive is bool
+          ? rawIsActive
+          : rawIsActive as int == 1,
+      phase: WeightGoalPhase.fromValue(
+        json[WeekMacroGoalColumns.phase.value] as String? ?? 'maintain',
+      ),
+      createdAt: json[WeekMacroGoalColumns.createdAt.value] as int,
+      updatedAt: json[WeekMacroGoalColumns.updatedAt.value] as int,
     );
   }
 

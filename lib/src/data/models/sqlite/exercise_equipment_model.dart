@@ -75,6 +75,9 @@ final class ExerciseEquipment extends Equatable implements JoinModel {
     };
   }
 
+  @override
+  Map<String, dynamic> toJson() => toMap();
+
   factory ExerciseEquipment.fromMap(Map<String, Object?> map) {
     return ExerciseEquipment(
       exerciseId: map[ExerciseEquipmentColumns.exerciseId.value] as int,
@@ -82,6 +85,9 @@ final class ExerciseEquipment extends Equatable implements JoinModel {
       createdAt: map[ExerciseEquipmentColumns.createdAt.value] as int,
     );
   }
+
+  factory ExerciseEquipment.fromJson(Map<String, dynamic> json) =>
+      ExerciseEquipment.fromMap(json);
 
   factory ExerciseEquipment.create({
     required int exerciseId,

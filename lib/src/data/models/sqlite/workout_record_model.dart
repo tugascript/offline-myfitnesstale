@@ -155,6 +155,33 @@ final class WorkoutRecord extends Equatable implements Model {
     };
   }
 
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      WorkoutRecordColumns.id.value: id,
+      WorkoutRecordColumns.workoutId.value: workoutId,
+      WorkoutRecordColumns.totalSets.value: totalSets,
+      WorkoutRecordColumns.totalReps.value: totalReps,
+      WorkoutRecordColumns.totalRestSecs.value: totalRestSecs,
+      WorkoutRecordColumns.totalVolume.value: totalVolume,
+      WorkoutRecordColumns.muscleGroups.value: muscleGroups
+          .map((g) => g.value)
+          .toList(),
+      WorkoutRecordColumns.muscles.value: muscles.toMap(),
+      WorkoutRecordColumns.currentSetPosition.value: currentSetPosition,
+      WorkoutRecordColumns.currentSetNumber.value: currentSetNumber,
+      WorkoutRecordColumns.currentExercisePosition.value:
+          currentExercisePosition,
+      WorkoutRecordColumns.version.value: version,
+      WorkoutRecordColumns.startedAt.value: startedAt,
+      WorkoutRecordColumns.status.value: status.value,
+      WorkoutRecordColumns.completedAt.value: completedAt,
+      WorkoutRecordColumns.droppedAt.value: droppedAt,
+      WorkoutRecordColumns.createdAt.value: createdAt,
+      WorkoutRecordColumns.updatedAt.value: updatedAt,
+    };
+  }
+
   factory WorkoutRecord.fromMap(Map<String, Object?> map) {
     return WorkoutRecord(
       id: map[WorkoutRecordColumns.id.value] as int?,
@@ -187,6 +214,48 @@ final class WorkoutRecord extends Equatable implements Model {
       droppedAt: map[WorkoutRecordColumns.droppedAt.value] as int?,
       createdAt: map[WorkoutRecordColumns.createdAt.value] as int,
       updatedAt: map[WorkoutRecordColumns.updatedAt.value] as int,
+    );
+  }
+
+  factory WorkoutRecord.fromJson(Map<String, dynamic> json) {
+    final rawMuscleGroups = json[WorkoutRecordColumns.muscleGroups.value];
+    final rawMuscles = json[WorkoutRecordColumns.muscles.value];
+    return WorkoutRecord(
+      id: json[WorkoutRecordColumns.id.value] as int?,
+      workoutId: json[WorkoutRecordColumns.workoutId.value] as int,
+      totalSets: json[WorkoutRecordColumns.totalSets.value] as int,
+      totalReps: json[WorkoutRecordColumns.totalReps.value] as int,
+      totalRestSecs: json[WorkoutRecordColumns.totalRestSecs.value] as int,
+      totalVolume: json[WorkoutRecordColumns.totalVolume.value] as int,
+      muscleGroups: rawMuscleGroups is List<dynamic>
+          ? rawMuscleGroups
+                .map((g) => MuscleGroup.fromValue(g as String))
+                .toSet()
+          : rawMuscleGroups is String
+          ? (jsonDecode(rawMuscleGroups) as List<dynamic>)
+                .map((g) => MuscleGroup.fromValue(g as String))
+                .toSet()
+          : <MuscleGroup>{},
+      muscles: rawMuscles == null
+          ? const TargetMuscles(primary: {}, secondary: {})
+          : rawMuscles is Map<String, dynamic>
+          ? TargetMuscles.fromMap(rawMuscles)
+          : TargetMuscles.fromJson(rawMuscles as String),
+      currentSetPosition:
+          json[WorkoutRecordColumns.currentSetPosition.value] as int,
+      currentSetNumber:
+          json[WorkoutRecordColumns.currentSetNumber.value] as int,
+      currentExercisePosition:
+          json[WorkoutRecordColumns.currentExercisePosition.value] as int,
+      version: json[WorkoutRecordColumns.version.value] as int,
+      startedAt: json[WorkoutRecordColumns.startedAt.value] as int,
+      status: ProgressStatus.fromValue(
+        json[WorkoutRecordColumns.status.value] as String,
+      ),
+      completedAt: json[WorkoutRecordColumns.completedAt.value] as int?,
+      droppedAt: json[WorkoutRecordColumns.droppedAt.value] as int?,
+      createdAt: json[WorkoutRecordColumns.createdAt.value] as int,
+      updatedAt: json[WorkoutRecordColumns.updatedAt.value] as int,
     );
   }
 
