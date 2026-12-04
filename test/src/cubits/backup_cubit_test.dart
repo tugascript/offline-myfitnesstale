@@ -180,4 +180,38 @@ void main() {
     expect(cubit.state.lastExport, isNotNull);
     expect(directoryRequests, 1);
   });
+
+  test(
+    'exportDataToJson emits exportCancelled when external save is cancelled',
+    () async {
+      final cancellingStorage = LocalFileStorageService.create(
+        directoryProvider: () async => tempDir,
+        fileExportHandler: (_) async => false,
+      );
+      final cubit = BackupCubit(
+        backupRepository: BackupRepository.create(
+          databaseHelper: DatabaseHelper(),
+          fileStorageService: cancellingStorage,
+        ),
+      );
+      addTearDown(cubit.close);
+
+      final expectation = expectLater(
+        cubit.stream,
+        emitsInOrder([
+          isA<BackupState>()
+              .having((s) => s.isExporting, 'isExporting', isTrue)
+              .having((s) => s.exportCancelled, 'exportCancelled', isFalse),
+          isA<BackupState>()
+              .having((s) => s.isExporting, 'isExporting', isFalse)
+              .having((s) => s.exportCancelled, 'exportCancelled', isTrue)
+              .having((s) => s.lastExport, 'lastExport', isNull)
+              .having((s) => s.error, 'error', isNull),
+        ]),
+      );
+
+      await cubit.exportDataToJson();
+      await expectation;
+    },
+  );
 }

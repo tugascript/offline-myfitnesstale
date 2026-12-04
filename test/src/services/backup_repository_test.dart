@@ -132,7 +132,7 @@ void main() {
     final result = await repository.exportDataToJson();
 
     expect(result.isOk(), isTrue);
-    final dto = result.value;
+    final dto = result.value!;
     expect(dto.migrationVersion, 1);
     expect(dto.totalRows, 0);
     expect(dto.tableCounts.keys, containsAll(expectedTableKeys));
@@ -296,7 +296,7 @@ void main() {
     final result = await repository.exportDataToJson();
     expect(result.isOk(), isTrue);
 
-    final dto = result.value;
+    final dto = result.value!;
     expect(dto.totalRows, 9);
     expect(dto.tableCounts[Profile.table], 1);
     expect(dto.tableCounts[System.table], 1);
@@ -355,5 +355,50 @@ void main() {
 
     expect(result.isErr(), isTrue);
     expect(result.error.type, OperationErrorTypes.operationFailure);
+  });
+
+  test('exportDataToJson returns null and removes sandbox file when user cancels external save', () async {
+    File? presentedFile;
+    final cancellingStorage = LocalFileStorageService.create(
+      directoryProvider: () async => tempDir,
+      fileExportHandler: (file) async {
+        presentedFile = file;
+        expect(await file.exists(), isTrue);
+        return false;
+      },
+    );
+    final cancellingRepo = BackupRepository.create(
+      databaseHelper: DatabaseHelper(),
+      fileStorageService: cancellingStorage,
+    );
+
+    final result = await cancellingRepo.exportDataToJson();
+
+    expect(result.isOk(), isTrue);
+    expect(result.value, isNull);
+    expect(presentedFile, isNotNull);
+    expect(await presentedFile!.exists(), isFalse);
+  });
+
+  test('exportDataToJson returns operationFailure and cleans up sandbox file when external save throws', () async {
+    File? presentedFile;
+    final failingStorage = LocalFileStorageService.create(
+      directoryProvider: () async => tempDir,
+      fileExportHandler: (file) async {
+        presentedFile = file;
+        throw StateError('picker unavailable');
+      },
+    );
+    final failingRepo = BackupRepository.create(
+      databaseHelper: DatabaseHelper(),
+      fileStorageService: failingStorage,
+    );
+
+    final result = await failingRepo.exportDataToJson();
+
+    expect(result.isErr(), isTrue);
+    expect(result.error.type, OperationErrorTypes.operationFailure);
+    expect(presentedFile, isNotNull);
+    expect(await presentedFile!.exists(), isFalse);
   });
 }

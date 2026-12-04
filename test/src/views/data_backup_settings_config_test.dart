@@ -82,23 +82,47 @@ class _TestProfileCubit extends ProfileCubit {
 class _TestBackupCubit extends BackupCubit {
   final Completer<void>? gate;
   final ErrorState? errorResult;
+  final bool cancelResult;
   int exportCalls = 0;
 
-  _TestBackupCubit({this.gate, this.errorResult})
+  _TestBackupCubit({this.gate, this.errorResult, this.cancelResult = false})
     : super(backupRepository: BackupRepository.create());
 
   @override
   Future<void> exportDataToJson() async {
     if (state.isExporting) return;
     exportCalls++;
-    emit(state.copyWith(isExporting: true, error: const Nullable(null)));
+    emit(
+      state.copyWith(
+        isExporting: true,
+        error: const Nullable(null),
+        exportCancelled: false,
+      ),
+    );
     if (gate != null) {
       await gate!.future;
     }
     if (isClosed) return;
 
     if (errorResult != null) {
-      emit(state.copyWith(isExporting: false, error: Nullable(errorResult)));
+      emit(
+        state.copyWith(
+          isExporting: false,
+          exportCancelled: false,
+          error: Nullable(errorResult),
+        ),
+      );
+      return;
+    }
+
+    if (cancelResult) {
+      emit(
+        state.copyWith(
+          isExporting: false,
+          exportCancelled: true,
+          error: const Nullable(null),
+        ),
+      );
       return;
     }
 
@@ -115,6 +139,7 @@ class _TestBackupCubit extends BackupCubit {
             tableCounts: const {'profiles': 1},
           ),
         ),
+        exportCancelled: false,
         error: const Nullable(null),
       ),
     );
@@ -561,6 +586,28 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.byType(DataExport), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'shows cancellation snackbar when user cancels saving exported JSON',
+    (tester) async {
+      final cubit = _TestProfileCubit();
+      final backupCubit = _TestBackupCubit(cancelResult: true);
+      addTearDown(cubit.close);
+      addTearDown(backupCubit.close);
+
+      await tester.pumpWidget(buildSubject(cubit, backupCubit: backupCubit));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('data-export-json')),
+      );
+      await tester.tap(find.byKey(const ValueKey('data-export-json')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Data export cancelled'), findsOneWidget);
+      expect(find.textContaining('Data exported to'), findsNothing);
     },
   );
 }

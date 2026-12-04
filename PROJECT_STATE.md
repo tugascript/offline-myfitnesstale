@@ -45,9 +45,12 @@ All SQLite models and `JsonData` helpers implement `toJson()` and `fromJson()`.
 `BackupRepository.exportDataToJson()` reads `latest_migration_data` and all 34
 user/app data tables (omitting `migrations`, `backup_configs`, `backup_passkeys`,
 and `backups`) atomically inside a SQLite transaction, encodes JSON via
-`Isolate.run`, and saves files under `<appDocs>/exports/` via
-`LocalFileStorageService`. `BackupCubit` and `BackupState` are provided at the
-app root and wired to `"Export data"` in Profile's `DataExport` widget.
+`Isolate.run`, saves files under `<appDocs>/exports/` via
+`LocalFileStorageService`, and invokes `presentExportFile` (Android SAF
+`ACTION_CREATE_DOCUMENT` / iOS `UIActivityViewController`) so users can save or
+share the JSON outside the app sandbox. `BackupCubit` and `BackupState` are
+provided at the app root and wired to `"Export data"` in Profile's `DataExport`
+widget.
 There is still no JSON import/restore workflow, database snapshot export,
 scheduling engine, or cloud/provider integration; `"Database snapshot"`,
 `BackupSettingsConfig`, and `BackupPasskeyModal` remain disabled/coming-soon
@@ -815,16 +818,19 @@ PR #36 review follow-up:
   integration.
 - `BackupRepository.exportDataToJson()` reads the latest applied `up` migration
   and all 34 user/app tables atomically inside a SQLite transaction, offloads
-  JSON conversion and `jsonEncode` to `Isolate.run`, and saves the file under
-  `<appDocs>/exports/`, excluded from Android Auto Backup (`app_flutter/exports`)
-  and marked `isExcludedFromBackup` on iOS via `AppDelegate`'s method channel.
+  JSON conversion and `jsonEncode` to `Isolate.run`, writes the file under
+  `<appDocs>/exports/` (excluded from Android Auto Backup `app_flutter/exports`
+  and marked `isExcludedFromBackup` on iOS), and presents the platform
+  save/share dialog (`ACTION_CREATE_DOCUMENT` on Android via `MainActivity`,
+  `UIActivityViewController` on iOS via `AppDelegate`), cleaning up the sandbox
+  file if cancelled.
 - `flutter pub get`, `dart format --output=none --set-exit-if-changed lib test integration_test`
-  (616 files unchanged), `dart analyze` (no issues), `flutter test` (755 passed,
+  (616 files unchanged), `dart analyze` (no issues), `flutter test` (760 passed,
   1 existing skip, including `model_json_test.dart`,
   `local_file_storage_service_test.dart`, `backup_repository_test.dart`,
   `backup_cubit_test.dart`, and `data_backup_settings_config_test.dart`), and
-  `git diff --check` all passed. Device integration journeys and native iOS
-  compilation/runtime checks were not run on this Linux host.
+  `git diff --check` all passed. Device integration journeys and native Android/iOS
+  compilation/runtime checks for platform channels were not run on this Linux host.
 
 ## Known gaps and release blockers
 

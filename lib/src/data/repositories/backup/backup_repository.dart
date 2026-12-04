@@ -338,7 +338,7 @@ final class BackupRepository implements Repository {
     );
   }
 
-  Future<Result<JsonExportDto, ServiceError<OperationErrorTypes>>>
+  Future<Result<JsonExportDto?, ServiceError<OperationErrorTypes>>>
   exportDataToJson() async {
     _logger.info('Exporting local database data to JSON...');
     try {
@@ -614,6 +614,24 @@ final class BackupRepository implements Repository {
       final savedFile = await _fileStorageService.saveExportJson(
         encoded.jsonContent,
       );
+      final bool delivered;
+      try {
+        delivered = await _fileStorageService.presentExportFile(savedFile);
+      } catch (_) {
+        if (await savedFile.exists()) {
+          await savedFile.delete();
+        }
+        rethrow;
+      }
+
+      if (!delivered) {
+        if (await savedFile.exists()) {
+          await savedFile.delete();
+        }
+        _logger.info('Data JSON export cancelled before external save');
+        return ok(null);
+      }
+
       final fileName = p.basename(savedFile.path);
 
       _logger.info(

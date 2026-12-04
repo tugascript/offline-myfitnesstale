@@ -189,4 +189,24 @@ void main() {
       2,
     );
   });
+
+  test('presentExportFile delegates to fileExportHandler and returns its completion state', () async {
+    File? presentedFile;
+    final approvingStorage = LocalFileStorageService.create(
+      directoryProvider: () async => tempDir,
+      fileExportHandler: (file) async {
+        presentedFile = file;
+        return true;
+      },
+    );
+    final cancellingStorage = LocalFileStorageService.create(
+      directoryProvider: () async => tempDir,
+      fileExportHandler: (file) async => false,
+    );
+
+    final saved = await approvingStorage.saveExportJson('{"ok":true}');
+    expect(await approvingStorage.presentExportFile(saved), isTrue);
+    expect(presentedFile?.path, saved.path);
+    expect(await cancellingStorage.presentExportFile(saved), isFalse);
+  });
 }

@@ -36,7 +36,13 @@ class BackupCubit extends Cubit<BackupState> {
     }
 
     _logger.info('Exporting database data to JSON');
-    emit(state.copyWith(isExporting: true, error: const Nullable(null)));
+    emit(
+      state.copyWith(
+        isExporting: true,
+        error: const Nullable(null),
+        exportCancelled: false,
+      ),
+    );
 
     final result = await _backupRepository.exportDataToJson();
     if (isClosed) return;
@@ -47,6 +53,7 @@ class BackupCubit extends Cubit<BackupState> {
       emit(
         state.copyWith(
           isExporting: false,
+          exportCancelled: false,
           error: Nullable(
             ErrorState(type: error.type.name, description: error.description),
           ),
@@ -55,11 +62,25 @@ class BackupCubit extends Cubit<BackupState> {
       return;
     }
 
-    _logger.info('Exported data to JSON: ${result.value.fileName}');
+    final exported = result.value;
+    if (exported == null) {
+      _logger.info('Data JSON export cancelled by user');
+      emit(
+        state.copyWith(
+          isExporting: false,
+          exportCancelled: true,
+          error: const Nullable(null),
+        ),
+      );
+      return;
+    }
+
+    _logger.info('Exported data to JSON: ${exported.fileName}');
     emit(
       state.copyWith(
         isExporting: false,
-        lastExport: Nullable(result.value),
+        lastExport: Nullable(exported),
+        exportCancelled: false,
         error: const Nullable(null),
       ),
     );
