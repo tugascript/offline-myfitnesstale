@@ -601,7 +601,7 @@ Host tests also cover narrow phone layouts, 200% text scaling, onboarding
 rollback/idempotency, route precedence, workout mutation rollback, plan
 lifecycle and pagination, reminder disclosure, and database isolation.
 
-The latest full verification run on 13 October 2026:
+Full verification run on 13 October 2026:
 
 After upgrading to Flutter 3.47.7 / Dart 3.13.5, Android builds use AGP 9.1.1
 and compile SDK 37 with minor API level 0. A scoped Gradle override supplies
@@ -835,6 +835,21 @@ PR #36 review follow-up:
   `backup_cubit_test.dart`, and `data_backup_settings_config_test.dart`), and
   `git diff --check` all passed. Device integration journeys and native Android/iOS
   compilation/runtime checks for platform channels were not run on this Linux host.
+
+### Dependency & YouTube player v11 verification (5 December 2026)
+
+- Upgraded dependencies including `youtube_player_flutter` `^11.0.0`, raising the
+  resolved SDK floor to Flutter `>=3.50.0` / Dart `^3.14.0` (verified on Flutter
+  3.50.0 / Dart 3.14.0).
+- Migrated `YoutubeVideoPlayer` from `youtube_player_iframe`/`webview_flutter` to
+  `youtube_player_flutter` v11 (`onLoadError`, `loadError` stream checks,
+  synchronous `cueVideoById`/`loadVideoById`/`close`, controller recreation on
+  retry), replaced `FakeWebViewPlatform` with `FakeYoutubePlayerPlatform`, and
+  added load-error/retry widget test coverage.
+- `flutter pub get`, repository-wide `dart format --output=none --set-exit-if-changed lib test integration_test`
+  (609 files unchanged), `dart analyze` (no issues), `flutter test` (735 passed,
+  1 existing skip), and `git diff --check` all passed. Device integration
+  journeys and native Android/iOS builds were not run.
 
 ## Known gaps and release blockers
 

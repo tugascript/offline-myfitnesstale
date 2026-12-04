@@ -57,7 +57,7 @@ roadmap is in [project.md](project.md).
 
 ### Requirements
 
-- a Flutter SDK compatible with Dart `^3.13.5` (verified with Flutter 3.47.7);
+- a Flutter SDK `>=3.50.0` compatible with Dart `^3.14.0` (verified with Flutter 3.50.0);
 - Android Studio or Xcode for the target platform;
 - Android SDK Platform 37.0 for Android builds;
 - an Android emulator/device or iOS simulator/device.
