@@ -125,6 +125,9 @@ final class RecipeItem extends Equatable implements Model {
     };
   }
 
+  @override
+  Map<String, dynamic> toJson() => toMap();
+
   factory RecipeItem.fromMap(Map<String, Object?> map) {
     return RecipeItem(
       id: map[RecipeItemColumns.id.value] as int?,
@@ -141,6 +144,9 @@ final class RecipeItem extends Equatable implements Model {
       updatedAt: map[RecipeItemColumns.updatedAt.value] as int,
     );
   }
+
+  factory RecipeItem.fromJson(Map<String, dynamic> json) =>
+      RecipeItem.fromMap(json);
 
   factory RecipeItem.create({
     required int recipeId,

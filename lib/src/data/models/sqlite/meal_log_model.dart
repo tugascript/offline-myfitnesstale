@@ -119,6 +119,9 @@ final class MealLog extends Equatable implements Model {
     };
   }
 
+  @override
+  Map<String, dynamic> toJson() => toMap();
+
   factory MealLog.fromMap(Map<String, Object?> map) {
     return MealLog(
       id: map[MealLogColumns.id.value] as int?,
@@ -137,6 +140,8 @@ final class MealLog extends Equatable implements Model {
       updatedAt: map[MealLogColumns.updatedAt.value] as int,
     );
   }
+
+  factory MealLog.fromJson(Map<String, dynamic> json) => MealLog.fromMap(json);
 
   factory MealLog.create({
     required int dailyLogId,

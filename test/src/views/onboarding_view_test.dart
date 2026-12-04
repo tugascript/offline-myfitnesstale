@@ -21,6 +21,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:myfitnesstale/src/data/repositories/backup/backup_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/macros/macro_tracking_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/onboarding/inputs/onboarding_input.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/dtos/profile_dto.dart';
@@ -38,6 +39,7 @@ import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/home/screens/home_screen.dart';
 import 'package:myfitnesstale/src/ui/home/screens/main_navigation_screen.dart';
 import 'package:myfitnesstale/src/ui/home/screens/profile/onboarding_screen.dart';
+import 'package:myfitnesstale/src/ui/home/view_models/backup_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
 import 'package:myfitnesstale/src/ui/macros/view_models/macro_tracking_cubit.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/view_models/workout_plan_record_cubit.dart';
@@ -270,6 +272,10 @@ Future<void> _pumpOnboardingRouter(
     MultiBlocProvider(
       providers: [
         BlocProvider<ProfileCubit>.value(value: profileCubit),
+        BlocProvider<BackupCubit>(
+          create: (_) =>
+              BackupCubit(backupRepository: BackupRepository.create()),
+        ),
         BlocProvider<WorkoutPlanRecordCubit>.value(value: resolvedWorkoutCubit),
         BlocProvider<MacroTrackingCubit>.value(value: resolvedMacroCubit),
       ],

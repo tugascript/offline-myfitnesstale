@@ -111,6 +111,9 @@ final class Migration extends Equatable implements Model {
     };
   }
 
+  @override
+  Map<String, dynamic> toJson() => toMap();
+
   factory Migration.fromMap(Map<String, Object?> map) {
     return Migration(
       id: map[MigrationColumns.id.value] as int?,
@@ -130,6 +133,9 @@ final class Migration extends Equatable implements Model {
       updatedAt: map[MigrationColumns.updatedAt.value]! as int,
     );
   }
+
+  factory Migration.fromJson(Map<String, dynamic> json) =>
+      Migration.fromMap(json);
 
   factory Migration.create({
     required int version,

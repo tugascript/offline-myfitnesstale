@@ -134,6 +134,25 @@ final class WorkoutSetExercise extends Equatable implements Model {
     };
   }
 
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      WorkoutSetExerciseColumns.id.value: id,
+      WorkoutSetExerciseColumns.workoutId.value: workoutId,
+      WorkoutSetExerciseColumns.workoutVersion.value: workoutVersion,
+      WorkoutSetExerciseColumns.workoutSetId.value: workoutSetId,
+      WorkoutSetExerciseColumns.exerciseId.value: exerciseId,
+      WorkoutSetExerciseColumns.position.value: position,
+      WorkoutSetExerciseColumns.minReps.value: minReps,
+      WorkoutSetExerciseColumns.maxReps.value: maxReps,
+      WorkoutSetExerciseColumns.toMaxReps.value: toMaxReps,
+      WorkoutSetExerciseColumns.difficulty.value: difficulty?.toMap(),
+      WorkoutSetExerciseColumns.createdBy.value: createdBy.value,
+      WorkoutSetExerciseColumns.createdAt.value: createdAt,
+      WorkoutSetExerciseColumns.updatedAt.value: updatedAt,
+    };
+  }
+
   factory WorkoutSetExercise.fromMap(Map<String, Object?> map) {
     return WorkoutSetExercise(
       id: map[WorkoutSetExerciseColumns.id.value] as int?,
@@ -156,6 +175,33 @@ final class WorkoutSetExercise extends Equatable implements Model {
       ),
       createdAt: map[WorkoutSetExerciseColumns.createdAt.value] as int,
       updatedAt: map[WorkoutSetExerciseColumns.updatedAt.value] as int,
+    );
+  }
+
+  factory WorkoutSetExercise.fromJson(Map<String, dynamic> json) {
+    final rawToMaxReps = json[WorkoutSetExerciseColumns.toMaxReps.value];
+    final rawDifficulty = json[WorkoutSetExerciseColumns.difficulty.value];
+    return WorkoutSetExercise(
+      id: json[WorkoutSetExerciseColumns.id.value] as int?,
+      workoutId: json[WorkoutSetExerciseColumns.workoutId.value] as int,
+      workoutVersion:
+          json[WorkoutSetExerciseColumns.workoutVersion.value] as int,
+      workoutSetId: json[WorkoutSetExerciseColumns.workoutSetId.value] as int,
+      exerciseId: json[WorkoutSetExerciseColumns.exerciseId.value] as int,
+      position: json[WorkoutSetExerciseColumns.position.value] as int,
+      minReps: json[WorkoutSetExerciseColumns.minReps.value] as int,
+      maxReps: json[WorkoutSetExerciseColumns.maxReps.value] as int?,
+      toMaxReps: rawToMaxReps is bool ? rawToMaxReps : rawToMaxReps as int == 1,
+      difficulty: rawDifficulty == null
+          ? null
+          : rawDifficulty is Map<String, dynamic>
+          ? WorkoutSetExerciseDifficulty.fromMap(rawDifficulty)
+          : WorkoutSetExerciseDifficulty.fromJson(rawDifficulty as String),
+      createdBy: CreatedBy.fromValue(
+        json[WorkoutSetExerciseColumns.createdBy.value] as String,
+      ),
+      createdAt: json[WorkoutSetExerciseColumns.createdAt.value] as int,
+      updatedAt: json[WorkoutSetExerciseColumns.updatedAt.value] as int,
     );
   }
 

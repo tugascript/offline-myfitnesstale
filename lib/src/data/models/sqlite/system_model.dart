@@ -24,7 +24,7 @@ import 'profile_model.dart';
 
 const String _table = 'systems';
 
-enum SystemColumns {
+enum SystemColumns with Columns {
   id("id"),
   theme("theme"),
   units("units"),
@@ -34,6 +34,7 @@ enum SystemColumns {
   createdAt("created_at"),
   updatedAt("updated_at");
 
+  @override
   final String value;
 
   const SystemColumns(this.value);
@@ -97,6 +98,20 @@ final class System extends Equatable implements Model {
     };
   }
 
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      SystemColumns.id.value: id,
+      SystemColumns.theme.value: theme.value,
+      SystemColumns.units.value: units.value,
+      SystemColumns.initialSetup.value: initialSetup.value,
+      SystemColumns.notificationsOn.value: notificationsOn,
+      SystemColumns.profileId.value: profileId,
+      SystemColumns.createdAt.value: createdAt,
+      SystemColumns.updatedAt.value: updatedAt,
+    };
+  }
+
   factory System.fromMap(Map<String, Object?> map) {
     return System(
       id: map[SystemColumns.id.value] as int?,
@@ -111,6 +126,24 @@ final class System extends Equatable implements Model {
       profileId: map[SystemColumns.profileId.value]! as int,
       createdAt: map[SystemColumns.createdAt.value]! as int,
       updatedAt: map[SystemColumns.updatedAt.value]! as int,
+    );
+  }
+
+  factory System.fromJson(Map<String, dynamic> json) {
+    final rawNotificationsOn = json[SystemColumns.notificationsOn.value];
+    return System(
+      id: json[SystemColumns.id.value] as int?,
+      theme: ThemeType.fromValue(json[SystemColumns.theme.value] as String),
+      units: Units.fromValue(json[SystemColumns.units.value] as String),
+      initialSetup: SetUpStatus.fromValue(
+        json[SystemColumns.initialSetup.value] as String,
+      ),
+      notificationsOn: rawNotificationsOn is bool
+          ? rawNotificationsOn
+          : rawNotificationsOn as int == 1,
+      profileId: json[SystemColumns.profileId.value] as int,
+      createdAt: json[SystemColumns.createdAt.value] as int,
+      updatedAt: json[SystemColumns.updatedAt.value] as int,
     );
   }
 

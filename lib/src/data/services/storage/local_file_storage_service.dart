@@ -27,6 +27,7 @@ typedef DirectoryProvider = Future<Directory> Function();
 
 final class LocalFileStorageService {
   static const String picturesFolderName = 'pictures';
+  static const String exportsFolderName = 'exports';
   static final Logger _logger = Logger('LocalFileStorageService');
   static final Random _random = Random();
 
@@ -47,6 +48,36 @@ final class LocalFileStorageService {
       await picturesDir.create(recursive: true);
     }
     return picturesDir;
+  }
+
+  Future<Directory> getExportsDirectory() async {
+    final baseDir = await _directoryProvider();
+    final exportsDir = Directory(p.join(baseDir.path, exportsFolderName));
+    if (!await exportsDir.exists()) {
+      await exportsDir.create(recursive: true);
+    }
+    return exportsDir;
+  }
+
+  Future<File> saveExportJson(
+    String jsonContent, {
+    String prefix = 'my_fitness_tale_export',
+  }) async {
+    final rawCleanPrefix = prefix.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+    final cleanPrefix = rawCleanPrefix.isEmpty
+        ? 'my_fitness_tale_export'
+        : rawCleanPrefix;
+    final timestamp = DateTime.now().microsecondsSinceEpoch;
+    final suffix = _random.nextInt(1 << 20).toRadixString(16).padLeft(5, '0');
+    final fileName = '${cleanPrefix}_${timestamp}_$suffix.json';
+
+    final exportsDir = await getExportsDirectory();
+    final file = File(p.join(exportsDir.path, fileName));
+    await file.writeAsString(jsonContent, flush: true);
+    _logger.info(
+      'Saved export JSON to $fileName (${jsonContent.length} chars)',
+    );
+    return file;
   }
 
   Future<String> savePictureBytes(

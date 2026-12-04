@@ -98,6 +98,9 @@ final class WeightRecord extends Equatable implements Model {
     };
   }
 
+  @override
+  Map<String, dynamic> toJson() => toMap();
+
   factory WeightRecord.fromMap(Map<String, Object?> map) {
     return WeightRecord(
       id: map[WeightRecordColumns.id.value] as int?,
@@ -110,6 +113,9 @@ final class WeightRecord extends Equatable implements Model {
       updatedAt: map[WeightRecordColumns.updatedAt.value] as int,
     );
   }
+
+  factory WeightRecord.fromJson(Map<String, dynamic> json) =>
+      WeightRecord.fromMap(json);
 
   factory WeightRecord.create({
     required int weight,

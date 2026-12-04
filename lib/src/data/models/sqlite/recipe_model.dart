@@ -122,6 +122,25 @@ final class Recipe extends Equatable implements Model {
     };
   }
 
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      RecipeColumns.id.value: id,
+      RecipeColumns.name.value: name,
+      RecipeColumns.description.value: description,
+      RecipeColumns.servingsYield.value: servingsYield,
+      RecipeColumns.servingCalories.value: servingCalories,
+      RecipeColumns.servingProtein.value: servingProtein,
+      RecipeColumns.servingCarbs.value: servingCarbs,
+      RecipeColumns.servingFat.value: servingFat,
+      RecipeColumns.servingMicros.value: servingMicros?.toMap(),
+      RecipeColumns.isFavorite.value: isFavorite,
+      RecipeColumns.createdBy.value: createdBy.value,
+      RecipeColumns.createdAt.value: createdAt,
+      RecipeColumns.updatedAt.value: updatedAt,
+    };
+  }
+
   factory Recipe.fromMap(Map<String, Object?> map) {
     return Recipe(
       id: map[RecipeColumns.id.value] as int?,
@@ -143,6 +162,36 @@ final class Recipe extends Equatable implements Model {
       ),
       createdAt: map[RecipeColumns.createdAt.value] as int,
       updatedAt: map[RecipeColumns.updatedAt.value] as int,
+    );
+  }
+
+  factory Recipe.fromJson(Map<String, dynamic> json) {
+    final rawMicros = json[RecipeColumns.servingMicros.value];
+    final rawIsFavorite = json[RecipeColumns.isFavorite.value];
+    return Recipe(
+      id: json[RecipeColumns.id.value] as int?,
+      name: json[RecipeColumns.name.value] as String,
+      description: json[RecipeColumns.description.value] as String?,
+      servingsYield: json[RecipeColumns.servingsYield.value] as int,
+      servingCalories: json[RecipeColumns.servingCalories.value] as int,
+      servingProtein: json[RecipeColumns.servingProtein.value] as int,
+      servingCarbs: json[RecipeColumns.servingCarbs.value] as int,
+      servingFat: json[RecipeColumns.servingFat.value] as int,
+      servingMicros: rawMicros == null
+          ? null
+          : rawMicros is Map<String, dynamic>
+          ? Micronutrients.fromMap(rawMicros)
+          : Micronutrients.fromJson(rawMicros as String),
+      isFavorite: rawIsFavorite == null
+          ? false
+          : rawIsFavorite is bool
+          ? rawIsFavorite
+          : rawIsFavorite as int == 1,
+      createdBy: CreatedBy.fromValue(
+        json[RecipeColumns.createdBy.value] as String,
+      ),
+      createdAt: json[RecipeColumns.createdAt.value] as int,
+      updatedAt: json[RecipeColumns.updatedAt.value] as int,
     );
   }
 

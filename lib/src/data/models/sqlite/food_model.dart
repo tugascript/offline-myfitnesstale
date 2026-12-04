@@ -144,6 +144,29 @@ final class Food extends Equatable implements Model {
     };
   }
 
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      FoodColumns.id.value: id,
+      FoodColumns.name.value: name,
+      FoodColumns.category.value: category.value,
+      FoodColumns.brand.value: brand,
+      FoodColumns.barcode.value: barcode,
+      FoodColumns.servingSizeBaseGrams.value: servingSizeBaseGrams,
+      FoodColumns.caloriesBase.value: caloriesBase,
+      FoodColumns.proteinBase.value: proteinBase,
+      FoodColumns.carbsBase.value: carbsBase,
+      FoodColumns.fatBase.value: fatBase,
+      FoodColumns.fiberBase.value: fiberBase,
+      FoodColumns.sodiumBase.value: sodiumBase,
+      FoodColumns.micros.value: micros?.toMap(),
+      FoodColumns.isFavorite.value: isFavorite,
+      FoodColumns.createdBy.value: createdBy.value,
+      FoodColumns.createdAt.value: createdAt,
+      FoodColumns.updatedAt.value: updatedAt,
+    };
+  }
+
   factory Food.fromMap(Map<String, Object?> map) {
     return Food(
       id: map[FoodColumns.id.value] as int?,
@@ -169,6 +192,42 @@ final class Food extends Equatable implements Model {
       ),
       createdAt: map[FoodColumns.createdAt.value] as int,
       updatedAt: map[FoodColumns.updatedAt.value] as int,
+    );
+  }
+
+  factory Food.fromJson(Map<String, dynamic> json) {
+    final rawMicros = json[FoodColumns.micros.value];
+    final rawIsFavorite = json[FoodColumns.isFavorite.value];
+    return Food(
+      id: json[FoodColumns.id.value] as int?,
+      name: json[FoodColumns.name.value] as String,
+      category: FoodCategory.fromValue(
+        json[FoodColumns.category.value] as String,
+      ),
+      brand: json[FoodColumns.brand.value] as String?,
+      barcode: json[FoodColumns.barcode.value] as String?,
+      servingSizeBaseGrams: json[FoodColumns.servingSizeBaseGrams.value] as int,
+      caloriesBase: json[FoodColumns.caloriesBase.value] as int,
+      proteinBase: json[FoodColumns.proteinBase.value] as int,
+      carbsBase: json[FoodColumns.carbsBase.value] as int,
+      fatBase: json[FoodColumns.fatBase.value] as int,
+      fiberBase: json[FoodColumns.fiberBase.value] as int?,
+      sodiumBase: json[FoodColumns.sodiumBase.value] as int?,
+      micros: rawMicros == null
+          ? null
+          : rawMicros is Map<String, dynamic>
+          ? Micronutrients.fromMap(rawMicros)
+          : Micronutrients.fromJson(rawMicros as String),
+      isFavorite: rawIsFavorite == null
+          ? false
+          : rawIsFavorite is bool
+          ? rawIsFavorite
+          : rawIsFavorite as int == 1,
+      createdBy: CreatedBy.fromValue(
+        json[FoodColumns.createdBy.value] as String,
+      ),
+      createdAt: json[FoodColumns.createdAt.value] as int,
+      updatedAt: json[FoodColumns.updatedAt.value] as int,
     );
   }
 

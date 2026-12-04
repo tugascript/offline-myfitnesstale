@@ -23,6 +23,8 @@ import '../../utils/nullable.dart';
 import './enums.dart';
 
 abstract class JsonData {
+  Map<String, dynamic> toMap();
+
   String toJson();
 
   factory JsonData.fromJson(String json) {
@@ -39,16 +41,23 @@ class VideoData extends Equatable implements JsonData {
   const VideoData({required this.platform, required this.uri});
 
   @override
-  String toJson() {
-    return '{"platform":"${platform.value}","uri":"$uri"}';
+  Map<String, Object?> toMap() {
+    return {'platform': platform.value, 'uri': uri};
   }
 
-  factory VideoData.fromJson(String json) {
-    final Map<String, dynamic> map = jsonDecode(json);
+  factory VideoData.fromMap(Map<String, dynamic> map) {
     return VideoData(
       platform: VideoPlatform.fromValue(map['platform'] as String),
       uri: map['uri'] as String,
     );
+  }
+
+  @override
+  String toJson() => jsonEncode(toMap());
+
+  factory VideoData.fromJson(String json) {
+    final Map<String, dynamic> map = jsonDecode(json);
+    return VideoData.fromMap(map);
   }
 
   @override
@@ -67,16 +76,23 @@ class PictureData extends Equatable implements JsonData {
   const PictureData({required this.storage, required this.uri});
 
   @override
-  String toJson() {
-    return '{"storage":"${storage.value}","uri":"$uri"}';
+  Map<String, Object?> toMap() {
+    return {'storage': storage.value, 'uri': uri};
   }
 
-  factory PictureData.fromJson(String json) {
-    final Map<String, dynamic> map = jsonDecode(json);
+  factory PictureData.fromMap(Map<String, dynamic> map) {
     return PictureData(
       storage: PictureStorage.fromValue(map['storage'] as String),
       uri: map['uri'] as String,
     );
+  }
+
+  @override
+  String toJson() => jsonEncode(toMap());
+
+  factory PictureData.fromJson(String json) {
+    final Map<String, dynamic> map = jsonDecode(json);
+    return PictureData.fromMap(map);
   }
 
   @override
@@ -94,6 +110,7 @@ class TargetMuscles extends Equatable implements JsonData {
 
   const TargetMuscles({required this.primary, required this.secondary});
 
+  @override
   Map<String, List<String>> toMap() {
     return {
       'primary': primary.map((m) => m.value).toList(),
@@ -103,18 +120,20 @@ class TargetMuscles extends Equatable implements JsonData {
 
   factory TargetMuscles.fromJson(String json) {
     final Map<String, dynamic> decodedJson = jsonDecode(json);
-    return TargetMuscles.fromMap({
-      'primary': List<String>.from(decodedJson['primary'] ?? []),
-      'secondary': List<String>.from(decodedJson['secondary'] ?? []),
-    });
+    return TargetMuscles.fromMap(decodedJson);
   }
 
-  factory TargetMuscles.fromMap(Map<String, List<String>> map) {
+  factory TargetMuscles.fromMap(Map<String, dynamic> map) {
     return TargetMuscles(
       primary:
-          map['primary']?.map((m) => Muscle.fromValue(m)).toSet() ?? <Muscle>{},
+          (map['primary'] as List<dynamic>?)
+              ?.map((m) => Muscle.fromValue(m as String))
+              .toSet() ??
+          <Muscle>{},
       secondary:
-          map['secondary']?.map((m) => Muscle.fromValue(m)).toSet() ??
+          (map['secondary'] as List<dynamic>?)
+              ?.map((m) => Muscle.fromValue(m as String))
+              .toSet() ??
           <Muscle>{},
     );
   }
@@ -151,9 +170,12 @@ class WorkoutSetExerciseDifficulty extends Equatable implements JsonData {
   const WorkoutSetExerciseDifficulty({required this.value, required this.type});
 
   @override
-  String toJson() {
-    return jsonEncode({'value': value, 'type': type.value});
+  Map<String, Object?> toMap() {
+    return {'value': value, 'type': type.value};
   }
+
+  @override
+  String toJson() => jsonEncode(toMap());
 
   factory WorkoutSetExerciseDifficulty.create({
     required int value,
@@ -162,7 +184,7 @@ class WorkoutSetExerciseDifficulty extends Equatable implements JsonData {
     return WorkoutSetExerciseDifficulty(value: value, type: type);
   }
 
-  factory WorkoutSetExerciseDifficulty.fromMap(Map<String, Object?> map) {
+  factory WorkoutSetExerciseDifficulty.fromMap(Map<String, dynamic> map) {
     return WorkoutSetExerciseDifficulty(
       value: map['value'] as int,
       type: WorkoutSetExerciseDifficultyType.fromValue(map['type'] as String),
@@ -217,6 +239,7 @@ class Micronutrients extends Equatable implements JsonData {
     this.vitaminB12Mcg,
   });
 
+  @override
   Map<String, Object?> toMap() {
     return {
       if (potassiumMg != null) 'potassium_mg': potassiumMg,
@@ -239,7 +262,7 @@ class Micronutrients extends Equatable implements JsonData {
     return Micronutrients.fromMap(decoded);
   }
 
-  factory Micronutrients.fromMap(Map<String, Object?> map) {
+  factory Micronutrients.fromMap(Map<String, dynamic> map) {
     return Micronutrients(
       potassiumMg: map['potassium_mg'] as int?,
       magnesiumMg: map['magnesium_mg'] as int?,

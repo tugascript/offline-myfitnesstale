@@ -20,9 +20,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/profile_model.dart';
+import 'package:myfitnesstale/src/data/repositories/backup/backup_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/profile_repository.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/ui/home/screens/profile/profile_screen.dart';
+import 'package:myfitnesstale/src/ui/home/view_models/backup_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/profile/profile_edit_form.dart';
 
@@ -31,10 +33,12 @@ import '../../support/test_database.dart';
 void main() {
   final testDatabase = TestDatabase();
   late ProfileCubit cubit;
+  late BackupCubit backupCubit;
 
   setUp(() async {
     await testDatabase.initialize();
     cubit = ProfileCubit(profileRepository: ProfileRepository.create());
+    backupCubit = BackupCubit(backupRepository: BackupRepository.create());
     await cubit.onboardProfile(
       units: Units.metric,
       theme: ThemeType.system,
@@ -55,6 +59,7 @@ void main() {
 
   tearDown(() async {
     await cubit.close();
+    await backupCubit.close();
     await testDatabase.destroy();
   });
 
@@ -66,8 +71,11 @@ void main() {
       );
       addTearDown(router.dispose);
       await tester.pumpWidget(
-        BlocProvider.value(
-          value: cubit,
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<ProfileCubit>.value(value: cubit),
+            BlocProvider<BackupCubit>.value(value: backupCubit),
+          ],
           child: MaterialApp.router(routerConfig: router),
         ),
       );

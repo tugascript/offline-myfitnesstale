@@ -113,6 +113,9 @@ final class StrengthGoal extends Equatable implements Model {
     };
   }
 
+  @override
+  Map<String, dynamic> toJson() => toMap();
+
   factory StrengthGoal.fromMap(Map<String, Object?> map) {
     return StrengthGoal(
       id: map[StrengthGoalColumns.id.value] as int?,
@@ -131,6 +134,9 @@ final class StrengthGoal extends Equatable implements Model {
       updatedAt: map[StrengthGoalColumns.updatedAt.value] as int,
     );
   }
+
+  factory StrengthGoal.fromJson(Map<String, dynamic> json) =>
+      StrengthGoal.fromMap(json);
 
   factory StrengthGoal.create({
     String? name,

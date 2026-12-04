@@ -145,6 +145,31 @@ final class Workout extends Equatable implements Model {
     };
   }
 
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      WorkoutColumns.id.value: id,
+      WorkoutColumns.name.value: name,
+      WorkoutColumns.description.value: description,
+      WorkoutColumns.picture.value: picture?.toMap(),
+      WorkoutColumns.video.value: video?.toMap(),
+      WorkoutColumns.muscleGroups.value: muscleGroups
+          .map((g) => g.value)
+          .toList(),
+      WorkoutColumns.muscles.value: muscles.toMap(),
+      WorkoutColumns.isFavorite.value: isFavorite,
+      WorkoutColumns.difficulty.value: difficulty.value,
+      WorkoutColumns.phase.value: phase?.value,
+      WorkoutColumns.version.value: version,
+      WorkoutColumns.totalSets.value: totalSets,
+      WorkoutColumns.totalReps.value: totalReps,
+      WorkoutColumns.editorType.value: editorType.value,
+      WorkoutColumns.createdBy.value: createdBy.value,
+      WorkoutColumns.createdAt.value: createdAt,
+      WorkoutColumns.updatedAt.value: updatedAt,
+    };
+  }
+
   factory Workout.fromMap(Map<String, Object?> map) {
     return Workout(
       id: map[WorkoutColumns.id.value] as int?,
@@ -184,6 +209,64 @@ final class Workout extends Equatable implements Model {
       ),
       createdAt: map[WorkoutColumns.createdAt.value] as int,
       updatedAt: map[WorkoutColumns.updatedAt.value] as int,
+    );
+  }
+
+  factory Workout.fromJson(Map<String, dynamic> json) {
+    final rawPicture = json[WorkoutColumns.picture.value];
+    final rawVideo = json[WorkoutColumns.video.value];
+    final rawMuscleGroups = json[WorkoutColumns.muscleGroups.value];
+    final rawMuscles = json[WorkoutColumns.muscles.value];
+    final rawIsFavorite = json[WorkoutColumns.isFavorite.value];
+    final rawPhase = json[WorkoutColumns.phase.value];
+    return Workout(
+      id: json[WorkoutColumns.id.value] as int?,
+      name: json[WorkoutColumns.name.value] as String,
+      description: json[WorkoutColumns.description.value] as String?,
+      picture: rawPicture == null
+          ? null
+          : rawPicture is Map<String, dynamic>
+          ? PictureData.fromMap(rawPicture)
+          : PictureData.fromJson(rawPicture as String),
+      video: rawVideo == null
+          ? null
+          : rawVideo is Map<String, dynamic>
+          ? VideoData.fromMap(rawVideo)
+          : VideoData.fromJson(rawVideo as String),
+      muscleGroups: rawMuscleGroups is List<dynamic>
+          ? rawMuscleGroups
+                .map((g) => MuscleGroup.fromValue(g as String))
+                .toSet()
+          : rawMuscleGroups is String
+          ? (jsonDecode(rawMuscleGroups) as List<dynamic>)
+                .map((g) => MuscleGroup.fromValue(g as String))
+                .toSet()
+          : <MuscleGroup>{},
+      muscles: rawMuscles == null
+          ? const TargetMuscles(primary: {}, secondary: {})
+          : rawMuscles is Map<String, dynamic>
+          ? TargetMuscles.fromMap(rawMuscles)
+          : TargetMuscles.fromJson(rawMuscles as String),
+      isFavorite: rawIsFavorite is bool
+          ? rawIsFavorite
+          : rawIsFavorite as int == 1,
+      difficulty: Difficulty.fromValue(
+        json[WorkoutColumns.difficulty.value] as int,
+      ),
+      phase: rawPhase != null
+          ? WorkoutPhase.fromValue(rawPhase as String)
+          : null,
+      version: json[WorkoutColumns.version.value] as int,
+      totalSets: json[WorkoutColumns.totalSets.value] as int,
+      totalReps: json[WorkoutColumns.totalReps.value] as int,
+      editorType: EditorType.fromValue(
+        json[WorkoutColumns.editorType.value] as String,
+      ),
+      createdBy: CreatedBy.fromValue(
+        json[WorkoutColumns.createdBy.value] as String,
+      ),
+      createdAt: json[WorkoutColumns.createdAt.value] as int,
+      updatedAt: json[WorkoutColumns.updatedAt.value] as int,
     );
   }
 

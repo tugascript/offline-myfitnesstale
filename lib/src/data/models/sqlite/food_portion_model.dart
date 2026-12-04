@@ -89,6 +89,9 @@ final class FoodPortion extends Equatable implements Model {
     };
   }
 
+  @override
+  Map<String, dynamic> toJson() => toMap();
+
   factory FoodPortion.fromMap(Map<String, Object?> map) {
     return FoodPortion(
       id: map[FoodPortionColumns.id.value] as int?,
@@ -99,6 +102,9 @@ final class FoodPortion extends Equatable implements Model {
       updatedAt: map[FoodPortionColumns.updatedAt.value] as int,
     );
   }
+
+  factory FoodPortion.fromJson(Map<String, dynamic> json) =>
+      FoodPortion.fromMap(json);
 
   factory FoodPortion.create({
     required int foodId,

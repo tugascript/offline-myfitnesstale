@@ -194,4 +194,25 @@ final class JoinDao<T extends JoinModel, J extends Model, R extends Model> {
     _logger.info('selectAllByPk1: ${maps.length}');
     return maps.map((map) => _fromMap(map)).toList();
   }
+
+  Future<List<T>> selectMany({
+    String? where,
+    List<Object?>? whereArgs,
+    List<String>? orderBy,
+    int? limit,
+    Transaction? trx,
+  }) async {
+    _logger.info('selectMany: $where, $whereArgs, $orderBy');
+    final DatabaseExecutor db = trx ?? await _databaseHelper.db;
+    final List<Map<String, dynamic>> maps = await db.query(
+      _tableName,
+      where: where,
+      whereArgs: whereArgs,
+      orderBy: orderBy?.join(', '),
+      limit: limit,
+    );
+
+    _logger.info('selectMany: ${maps.length}');
+    return maps.map((map) => _fromMap(map)).toList();
+  }
 }

@@ -87,6 +87,19 @@ final class BackupConfig extends Equatable implements Model {
     };
   }
 
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      BackupConfigColumns.id.value: id,
+      BackupConfigColumns.provider.value: provider.value,
+      BackupConfigColumns.schedule.value: schedule.value,
+      BackupConfigColumns.backupsOn.value: backupsOn,
+      BackupConfigColumns.encrypted.value: encrypted,
+      BackupConfigColumns.createdAt.value: createdAt,
+      BackupConfigColumns.updatedAt.value: updatedAt,
+    };
+  }
+
   factory BackupConfig.fromMap(Map<String, Object?> map) {
     return BackupConfig(
       id: map[BackupConfigColumns.id.value] as int?,
@@ -100,6 +113,24 @@ final class BackupConfig extends Equatable implements Model {
       encrypted: map[BackupConfigColumns.encrypted.value]! as int == 1,
       createdAt: map[BackupConfigColumns.createdAt.value]! as int,
       updatedAt: map[BackupConfigColumns.updatedAt.value]! as int,
+    );
+  }
+
+  factory BackupConfig.fromJson(Map<String, dynamic> json) {
+    final rawBackupsOn = json[BackupConfigColumns.backupsOn.value];
+    final rawEncrypted = json[BackupConfigColumns.encrypted.value];
+    return BackupConfig(
+      id: json[BackupConfigColumns.id.value] as int?,
+      provider: BackupProvider.fromValue(
+        json[BackupConfigColumns.provider.value] as String,
+      ),
+      schedule: BackupSchedule.fromValue(
+        json[BackupConfigColumns.schedule.value] as String,
+      ),
+      backupsOn: rawBackupsOn is bool ? rawBackupsOn : rawBackupsOn as int == 1,
+      encrypted: rawEncrypted is bool ? rawEncrypted : rawEncrypted as int == 1,
+      createdAt: json[BackupConfigColumns.createdAt.value] as int,
+      updatedAt: json[BackupConfigColumns.updatedAt.value] as int,
     );
   }
 
