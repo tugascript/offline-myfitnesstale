@@ -2909,6 +2909,35 @@ void main() {
         find.byKey(const ValueKey('cardio-goal-quantity-input')),
         '10',
       );
+      await tester.pumpAndSettle();
+
+      // Switching to a different exercise clears previous exercise's quantity
+      // and duration targets so B cannot be submitted with A's values.
+      await tester.tap(
+        find.byKey(const ValueKey('cardio-goal-exercise-dropdown')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rowing Endurance').last);
+      await tester.pumpAndSettle();
+      final quantityFieldAfterSwitch = tester.widget<TextFormField>(
+        find.descendant(
+          of: find.byKey(const ValueKey('cardio-goal-quantity-input')),
+          matching: find.byType(TextFormField),
+        ),
+      );
+      expect(quantityFieldAfterSwitch.controller?.text, isEmpty);
+
+      // Switch back to Outdoor Run and enter fresh values to submit.
+      await tester.tap(
+        find.byKey(const ValueKey('cardio-goal-exercise-dropdown')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Outdoor Run').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('cardio-goal-quantity-input')),
+        '10',
+      );
       await tester.enterText(
         find.byKey(const ValueKey('cardio-goal-name-input')),
         '10K Milestone',
