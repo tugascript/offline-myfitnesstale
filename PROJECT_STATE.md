@@ -140,8 +140,8 @@ transaction and do not schedule reminders.
   clears omitted nullable fields and replaces equipment links atomically;
   exercise type is selectable on creation and locked when editing, and cardio
   `unitType` and `unit` are rejected on update and disabled in
-  `EditExerciseModal` once the exercise is referenced by any cardio workout set
-  or workout record).
+  `EditExerciseModal` once the exercise is referenced by any cardio workout set,
+  workout record, or cardio goal).
 - Separates Strength and Cardio exercise search on `ExercisesListScreen` via an
   `ExerciseTypeToggle`: Strength searches filter by muscle group
   (`strength_exercises.muscle_group`), while Cardio searches filter by default
@@ -159,10 +159,20 @@ transaction and do not schedule reminders.
   supports responsive sizing, large text, touch indicators, and an optional
   pixelated rendering mode. Cardio exercise details render a dedicated cardio
   metadata and equipment summary (`CardioExerciseDetailsSection`) and omit
-  strength-only progress/goal actions.
-- Creates, edits, deletes, and filters exercise records via modal/inline editors
-  (`CreateExerciseRecordModal`, `EditExerciseRecordModal`,
+  strength-only progress/goal actions (cardio detail action buttons are deferred
+  alongside standalone cardio records).
+- Manages both Strength and Cardio exercise goals on the unified
+  `ExerciseGoalsListScreen` (`/exercise-goals`, titled `Strength & Cardio Goals`
+  with an `ExerciseTypeToggle` and optional `?type=strength|cardio` query
+  parameter), supporting active goal display, paginated goal history, modal
+  create/edit (`CreateStrengthGoalModal`/`EditStrengthGoalModal` and
+  `CreateCardioGoalModal`/`EditCardioGoalModal` using shared
+  `CardioDurationInput`), manual cardio goal completion, and deletion.
+- Creates, edits, deletes, and filters strength exercise records via
+  modal/inline editors (`CreateExerciseRecordModal`, `EditExerciseRecordModal`,
   `UpdateExerciseRecordCard`) using shared `ExerciseRecordInput` PUT semantics.
+  Standalone cardio exercise records and cardio progress tracking remain
+  deferred.
 - Shows estimated-max progress and kg/lb summaries.
 - Provides aggregate Exercise Progress ordered by exercise name.
 
@@ -439,7 +449,7 @@ Other notable routes include:
 
 - `/exercises/progress`;
 - `/exercises/:id/records`;
-- `/exercises/:id/strength-goals`;
+- `/exercise-goals` (optional `?type=strength|cardio`);
 - `/workout-plans/:id/history`;
 - `/foods`;
 - `/recipes`;

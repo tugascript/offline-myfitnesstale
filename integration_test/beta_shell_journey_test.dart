@@ -139,7 +139,7 @@ Future<void> _visitQuickActions(
     'weight-goal': ('weight', 'Weight Goals'),
     'exercises': ('exercises', 'Exercises'),
     'exercise-progress': ('exercises', 'Exercise Progress'),
-    'strength-goals': ('exercises', 'Strength Goals'),
+    'exercise-goals': ('exercises', 'Strength & Cardio Goals'),
     'equipments': ('exercises', 'Equipments'),
     'macro-goals': ('nutrition', 'Macro Goals'),
     'recipe': ('nutrition', 'Recipes'),

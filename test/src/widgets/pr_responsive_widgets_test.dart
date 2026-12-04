@@ -38,11 +38,12 @@ import 'package:myfitnesstale/src/data/repositories/exercises/exercise_repositor
 import 'package:myfitnesstale/src/data/repositories/foods/dtos/food_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/macros/dtos/macro_tracking_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/recipes/dtos/recipe_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/exercises/dtos/cardio_goal_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/strength_goal_dto.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
 import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
-import 'package:myfitnesstale/src/ui/exercises/screens/strength_goals_list_screen.dart';
+import 'package:myfitnesstale/src/ui/exercises/screens/exercise_goals_list_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/progress/exercise_progress_head.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/progress/exercise_progress_record_card.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/records/exercise_record_card.dart';
@@ -152,6 +153,28 @@ final _strengthGoal = StrengthGoalDto(
   startDate: _date,
   exercise: _exercise,
 );
+final _cardioExercise = ExerciseDto.fromModel(
+  Exercise.create(
+    name: 'Outdoor marathon running session',
+    type: ExerciseType.cardio,
+  ).copyWith(id: const Nullable(2)),
+  details: const CardioExerciseDetails(
+    defaultMode: CardioBaseMode.units,
+    unitType: CardioUnitType.distance,
+    unit: 'meters',
+  ),
+);
+final _cardioGoal = CardioGoalDto(
+  id: 10,
+  name: 'Sub-20 minute 5K running cardio goal',
+  mode: CardioBaseMode.units,
+  targetQuantity: 5000,
+  targetDurationSecs: 1200,
+  exerciseId: 2,
+  status: ProgressStatus.inProgress,
+  startDate: _date,
+  exercise: _cardioExercise,
+);
 final _exerciseRecord = ExerciseRecordDto(
   id: 1,
   exerciseId: 1,
@@ -228,8 +251,21 @@ class _Goals extends ExerciseRecordCubit {
     emit(
       state.copyWith(
         activeStrengthGoal: Nullable(_strengthGoal),
+        hasLoadedActiveGoal: true,
         strengthGoals: [
           _strengthGoal.copyWith(id: 2, status: ProgressStatus.completed),
+        ],
+        activeCardioGoal: Nullable(_cardioGoal),
+        hasLoadedActiveCardioGoal: true,
+        cardioGoals: [
+          _cardioGoal.copyWith(
+            id: 11,
+            mode: CardioBaseMode.time,
+            targetDurationSecs: 1800,
+            targetQuantity: 6000,
+            status: ProgressStatus.completed,
+            completedAt: Nullable(_date),
+          ),
         ],
       ),
     );
@@ -240,6 +276,17 @@ class _Goals extends ExerciseRecordCubit {
 
   @override
   Future<void> getStrengthGoals({
+    int? exerciseId,
+    bool skipInProgress = false,
+    int limit = 20,
+    int offset = 0,
+  }) async {}
+
+  @override
+  Future<void> getActiveCardioGoal({int? exerciseId}) async {}
+
+  @override
+  Future<void> getCardioGoals({
     int? exerciseId,
     bool skipInProgress = false,
     int limit = 20,
@@ -360,8 +407,10 @@ void main() {
         ],
       ),
     ),
-    'populated strength screen': (sizes, theme) =>
-        const StrengthGoalsListScreen(),
+    'populated strength goals screen': (sizes, theme) =>
+        const ExerciseGoalsListScreen(initialType: ExerciseType.strength),
+    'populated cardio goals screen': (sizes, theme) =>
+        const ExerciseGoalsListScreen(initialType: ExerciseType.cardio),
     'exercise records & progress cards': (sizes, theme) =>
         SingleChildScrollView(
           child: Column(

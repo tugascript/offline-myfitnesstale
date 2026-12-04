@@ -22,6 +22,7 @@ import '../../../utils/errors.dart';
 import '../../../utils/nullable.dart';
 import '../../../utils/result.dart';
 import '../../models/sqlite/cardio_exercise_model.dart';
+import '../../models/sqlite/cardio_goal_model.dart';
 import '../../models/sqlite/equipment_model.dart';
 import '../../models/sqlite/exercise_equipment_model.dart';
 import '../../models/sqlite/exercise_model.dart';
@@ -54,6 +55,7 @@ final class ExerciseRepository implements Repository {
   _exerciseEquipmentJoinDao;
   final Dao<WorkoutCardioSetExercise> _workoutCardioSetExerciseDao;
   final Dao<WorkoutCardioSetExerciseRecord> _workoutCardioSetExerciseRecordDao;
+  final Dao<CardioGoal> _cardioGoalDao;
 
   final Logger _logger = Logger('ExerciseRepository');
 
@@ -65,6 +67,7 @@ final class ExerciseRepository implements Repository {
     required this._exerciseEquipmentJoinDao,
     required this._workoutCardioSetExerciseDao,
     required this._workoutCardioSetExerciseRecordDao,
+    required this._cardioGoalDao,
   });
 
   factory ExerciseRepository.create([DatabaseHelper? databaseHelper]) {
@@ -110,6 +113,11 @@ final class ExerciseRepository implements Repository {
         tableName: WorkoutCardioSetExerciseRecord.table,
         fromMap: WorkoutCardioSetExerciseRecord.fromMap,
       ),
+      cardioGoalDao: Dao(
+        databaseHelper: helper,
+        tableName: CardioGoal.table,
+        fromMap: CardioGoal.fromMap,
+      ),
     );
   }
 
@@ -131,7 +139,16 @@ final class ExerciseRepository implements Repository {
         whereArgs: [exerciseId],
         trx: trx,
       );
-      return ok(recordCount > 0);
+      if (recordCount > 0) {
+        return ok(true);
+      }
+
+      final int goalCount = await _cardioGoalDao.count(
+        where: CardioGoalColumns.exerciseId.equal,
+        whereArgs: [exerciseId],
+        trx: trx,
+      );
+      return ok(goalCount > 0);
     } catch (e) {
       _logger.severe(
         "Failed to check cardio references for exercise id: $exerciseId",
@@ -869,7 +886,7 @@ final class ExerciseRepository implements Repository {
               return err(
                 const ServiceError(
                   type: SingleErrorTypes.invalidInput,
-                  description: 'Cardio unit and unit type cannot be changed while used in workouts or workout history',
+                  description: 'Cardio unit and unit type cannot be changed while used in workouts, workout history, or cardio goals',
                 ),
               );
             }

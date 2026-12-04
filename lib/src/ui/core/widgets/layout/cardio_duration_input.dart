@@ -19,10 +19,10 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../core/sizes/data_display_sizes.dart';
-import '../../../../core/utils/converters.dart';
-import '../../../../core/widgets/layout/app_number_wheel.dart';
-import '../../../../core/widgets/layout/app_text_form_field.dart';
+import '../../sizes/data_display_sizes.dart';
+import '../../utils/converters.dart';
+import './app_number_wheel.dart';
+import './app_text_form_field.dart';
 
 const int _maxHours = 23;
 const int _maxMinutes = 59;
@@ -38,6 +38,8 @@ class CardioDurationInput extends StatefulWidget {
   final int minSeconds;
   final bool enabled;
   final IconData icon;
+  final double? fontSize;
+  final String? Function(String?)? validator;
   final ValueChanged<int>? onChanged;
 
   const CardioDurationInput({
@@ -51,6 +53,8 @@ class CardioDurationInput extends StatefulWidget {
     this.minSeconds = 0,
     this.enabled = true,
     this.icon = Icons.timer,
+    this.fontSize,
+    this.validator,
     this.onChanged,
   });
 
@@ -118,6 +122,7 @@ class _CardioDurationInputState extends State<CardioDurationInput> {
 
   @override
   Widget build(BuildContext context) {
+    final effectiveFontSize = widget.fontSize ?? widget.sizes.fontSize;
     return AppTextFormField(
       controller: _controller,
       readOnly: true,
@@ -128,11 +133,12 @@ class _CardioDurationInputState extends State<CardioDurationInput> {
       theme: widget.theme,
       labelText: widget.labelText,
       hintText: widget.allowHours ? '1m' : '0s',
-      fontSize: widget.sizes.fontSize,
+      fontSize: effectiveFontSize,
       padding: widget.sizes.padding,
       filled: true,
       isLoading: false,
-      prefixIcon: Icon(widget.icon, size: widget.sizes.fontSize * 1.2),
+      prefixIcon: Icon(widget.icon, size: effectiveFontSize * 1.2),
+      validator: widget.validator,
     );
   }
 }
