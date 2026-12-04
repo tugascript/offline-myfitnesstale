@@ -27,8 +27,10 @@ import '../../models/constants/equipment_constants.dart';
 import '../../models/constants/exercise_constants.dart';
 import '../../models/constants/workout_constants.dart';
 import '../../models/constants/workout_plan_constants.dart';
+import '../../models/sqlite/cardio_exercise_model.dart';
 import '../../models/sqlite/equipment_model.dart';
 import '../../models/sqlite/exercise_model.dart';
+import '../../models/sqlite/strength_exercise_model.dart';
 import '../../models/sqlite/system_model.dart';
 import '../../models/sqlite/workout_model.dart';
 import '../../models/sqlite/workout_plan_model.dart';
@@ -428,6 +430,8 @@ final class OnboardingRepository implements Repository {
       final seedData = await _containsAnyRows(transaction, const [
         Equipment.table,
         Exercise.table,
+        StrengthExercise.table,
+        CardioExercise.table,
         Workout.table,
         WorkoutPlan.table,
       ]);

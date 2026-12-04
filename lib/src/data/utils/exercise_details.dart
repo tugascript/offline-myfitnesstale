@@ -15,34 +15,18 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
-import 'dart:convert';
-
 import 'package:equatable/equatable.dart';
 import 'package:flutter/foundation.dart';
 
 import 'enums.dart';
 import 'json_data.dart';
 
-sealed class ExerciseDetails extends Equatable implements JsonData {
+sealed class ExerciseDetails extends Equatable {
   const ExerciseDetails();
 
   ExerciseType get type => switch (this) {
     StrengthExerciseDetails() => ExerciseType.strength,
     CardioExerciseDetails() => ExerciseType.cardio,
-  };
-
-  factory ExerciseDetails.fromJson(ExerciseType type, String json) =>
-      switch (type) {
-        ExerciseType.strength => StrengthExerciseDetails.fromJson(json),
-        ExerciseType.cardio => CardioExerciseDetails.fromJson(json),
-      };
-
-  factory ExerciseDetails.fromMap(
-    ExerciseType type,
-    Map<String, Object?> map,
-  ) => switch (type) {
-    ExerciseType.strength => StrengthExerciseDetails.fromMap(map),
-    ExerciseType.cardio => CardioExerciseDetails.fromMap(map),
   };
 }
 
@@ -58,14 +42,6 @@ final class StrengthExerciseDetails extends ExerciseDetails {
     required this.weightProgress,
   });
 
-  @override
-  Map<String, Object?> toMap() => {
-    'muscleGroup': muscleGroup.value,
-    'muscles': muscles.toMap(),
-    'weightProgress': weightProgress.value,
-  };
-
-  @override
   StrengthExerciseDetails copyWith({
     MuscleGroup? muscleGroup,
     TargetMuscles? muscles,
@@ -75,34 +51,6 @@ final class StrengthExerciseDetails extends ExerciseDetails {
     muscles: muscles ?? this.muscles,
     weightProgress: weightProgress ?? this.weightProgress,
   );
-
-  @override
-  String toJson() => jsonEncode(toMap());
-
-  factory StrengthExerciseDetails.fromMap(Map<String, Object?> map) {
-    final Object? musclesValue = map['muscles'];
-    final TargetMuscles muscles = switch (musclesValue) {
-      final String json => TargetMuscles.fromJson(json),
-      final Map<dynamic, dynamic> musclesMap => TargetMuscles.fromMap({
-        'primary': List<String>.from(musclesMap['primary'] ?? const []),
-        'secondary': List<String>.from(musclesMap['secondary'] ?? const []),
-      }),
-      _ => const TargetMuscles(primary: {}, secondary: {}),
-    };
-
-    return StrengthExerciseDetails(
-      muscleGroup: MuscleGroup.fromValue(map['muscleGroup'] as String),
-      muscles: muscles,
-      weightProgress: ExerciseWeightProgress.fromValue(
-        map['weightProgress'] as String,
-      ),
-    );
-  }
-
-  factory StrengthExerciseDetails.fromJson(String json) =>
-      StrengthExerciseDetails.fromMap(
-        Map<String, Object?>.from(jsonDecode(json) as Map),
-      );
 
   @override
   List<Object?> get props => [muscleGroup, muscles, weightProgress];
@@ -120,14 +68,6 @@ final class CardioExerciseDetails extends ExerciseDetails {
     required this.unit,
   });
 
-  @override
-  Map<String, Object?> toMap() => {
-    'defaultMode': defaultMode.value,
-    'unitType': unitType.value,
-    'unit': unit,
-  };
-
-  @override
   CardioExerciseDetails copyWith({
     CardioBaseMode? defaultMode,
     CardioUnitType? unitType,
@@ -137,22 +77,6 @@ final class CardioExerciseDetails extends ExerciseDetails {
     unitType: unitType ?? this.unitType,
     unit: unit ?? this.unit,
   );
-
-  @override
-  String toJson() => jsonEncode(toMap());
-
-  factory CardioExerciseDetails.fromMap(Map<String, Object?> map) {
-    return CardioExerciseDetails(
-      defaultMode: CardioBaseMode.fromValue(map['defaultMode'] as String),
-      unitType: CardioUnitType.fromValue(map['unitType'] as String),
-      unit: map['unit'] as String,
-    );
-  }
-
-  factory CardioExerciseDetails.fromJson(String json) =>
-      CardioExerciseDetails.fromMap(
-        Map<String, Object?>.from(jsonDecode(json) as Map),
-      );
 
   @override
   List<Object?> get props => [defaultMode, unitType, unit];

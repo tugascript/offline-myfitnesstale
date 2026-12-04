@@ -22,11 +22,13 @@ import 'package:myfitnesstale/src/data/models/constants/exercise_constants.dart'
 import 'package:myfitnesstale/src/data/models/constants/workout_constants.dart';
 import 'package:myfitnesstale/src/data/models/constants/workout_plan_constants.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/cardio_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/equipment_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_equipment_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/profile_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/reminders_config_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/strength_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/system_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_day_model.dart';
@@ -50,6 +52,8 @@ void main() {
     RemindersConfig.table,
     Equipment.table,
     Exercise.table,
+    StrengthExercise.table,
+    CardioExercise.table,
     ExerciseEquipment.table,
     Workout.table,
     WorkoutSet.table,
@@ -106,6 +110,8 @@ void main() {
     expect(await count(RemindersConfig.table), 1);
     expect(await count(Equipment.table), 25);
     expect(await count(Exercise.table), 89);
+    expect(await count(StrengthExercise.table), 89);
+    expect(await count(CardioExercise.table), 0);
     expect(
       await count(ExerciseEquipment.table),
       kInitialExercises.fold<int>(
