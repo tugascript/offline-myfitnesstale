@@ -22,10 +22,10 @@ import '../ui/core/screens/not_found_screen.dart';
 import '../ui/exercises/screens/equipment_details_screen.dart';
 import '../ui/exercises/screens/equipments_list_screen.dart';
 import '../ui/exercises/screens/exercise_detail_screen.dart';
+import '../ui/exercises/screens/exercise_goals_list_screen.dart';
 import '../ui/exercises/screens/exercise_progress_screen.dart';
 import '../ui/exercises/screens/exercise_records_list_screen.dart';
 import '../ui/exercises/screens/exercises_list_screen.dart';
-import '../ui/exercises/screens/strength_goals_list_screen.dart';
 import '../ui/foods/screens/food_creation_screen.dart';
 import '../ui/foods/screens/food_details_screen.dart';
 import '../ui/foods/screens/food_update_screen.dart';
@@ -341,10 +341,16 @@ sealed class AppRouter {
         return WorkoutPlanDetailScreen(workoutPlanId: id);
       },
     ),
-    // Strength Goals
+    // Exercise Goals (Strength & Cardio)
     GoRoute(
-      path: Routes.strengthGoals.name,
-      builder: (context, state) => const StrengthGoalsListScreen(),
+      path: Routes.exerciseGoals.name,
+      builder: (context, state) {
+        final initialType = switch (state.uri.queryParameters['type']) {
+          'cardio' => ExerciseType.cardio,
+          _ => ExerciseType.strength,
+        };
+        return ExerciseGoalsListScreen(initialType: initialType);
+      },
     ),
     // Foods (static before dynamic)
     GoRoute(

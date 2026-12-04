@@ -44,7 +44,7 @@ enum Routes {
   workoutPlanEdit('/workout-plans/:id/edit'),
   activeWorkoutPlan('/workout-plans/:id/active'),
   workoutPlanDetail('/workout-plans/:id'),
-  strengthGoals('/strength-goals'),
+  exerciseGoals('/exercise-goals'),
   foods('/foods'),
   foodCreation('/foods/create'),
   foodUpdate('/foods/:id/edit'),

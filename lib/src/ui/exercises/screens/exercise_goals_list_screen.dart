@@ -26,27 +26,57 @@ import '../../home/view_models/profile_cubit.dart';
 import '../../home/view_models/states/profile_state.dart';
 import '../view_models/exercise_record_cubit.dart';
 import '../view_models/states/exercise_record_state.dart';
+import '../widgets/cardio_goal/active_cardio_goal_card.dart';
+import '../widgets/cardio_goal/cardio_goal_history.dart';
+import '../widgets/cardio_goal/create_cardio_goal_modal.dart';
+import '../widgets/exercise_type_toggle.dart';
 import '../widgets/strength_goal/active_strength_goal_card.dart';
 import '../widgets/strength_goal/create_strength_goal_modal.dart';
 import '../widgets/strength_goal/strength_goal_history.dart';
 
-class StrengthGoalsListScreen extends StatefulWidget {
-  static const name = 'strength-goals';
+class ExerciseGoalsListScreen extends StatefulWidget {
+  static const name = 'exercise-goals';
 
-  const StrengthGoalsListScreen({super.key});
+  final ExerciseType initialType;
+
+  const ExerciseGoalsListScreen({
+    super.key,
+    this.initialType = ExerciseType.strength,
+  });
 
   @override
-  State<StrengthGoalsListScreen> createState() =>
-      _StrengthGoalsListScreenState();
+  State<ExerciseGoalsListScreen> createState() =>
+      _ExerciseGoalsListScreenState();
 }
 
-class _StrengthGoalsListScreenState extends State<StrengthGoalsListScreen> {
+class _ExerciseGoalsListScreenState extends State<ExerciseGoalsListScreen> {
+  late ExerciseType _selectedType;
+
   @override
   void initState() {
     super.initState();
+    _selectedType = widget.initialType;
+    _loadGoalsForType(_selectedType);
+  }
+
+  void _loadGoalsForType(ExerciseType type) {
     final cubit = context.read<ExerciseRecordCubit>();
-    cubit.getActiveStrengthGoal();
-    cubit.getStrengthGoals();
+    switch (type) {
+      case ExerciseType.strength:
+        cubit.getActiveStrengthGoal();
+        cubit.getStrengthGoals();
+      case ExerciseType.cardio:
+        cubit.getActiveCardioGoal();
+        cubit.getCardioGoals();
+    }
+  }
+
+  void _onTypeChanged(ExerciseType nextType) {
+    if (nextType == _selectedType) return;
+    setState(() {
+      _selectedType = nextType;
+    });
+    _loadGoalsForType(nextType);
   }
 
   @override
@@ -56,7 +86,7 @@ class _StrengthGoalsListScreenState extends State<StrengthGoalsListScreen> {
     final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
 
     return ResponsiveScaffold(
-      title: 'Strength Goals',
+      title: 'Strength & Cardio Goals',
       body: BlocBuilder<ProfileCubit, ProfileState>(
         builder: (context, profileState) {
           final units = profileState.system?.units ?? Units.metric;
@@ -81,18 +111,40 @@ class _StrengthGoalsListScreenState extends State<StrengthGoalsListScreen> {
                   mainAxisSize: MainAxisSize.max,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ActiveStrengthGoalCard(
+                    ExerciseTypeToggle(
+                      key: const ValueKey('exercise-goals-type-toggle'),
+                      selectedType: _selectedType,
+                      onChanged: _onTypeChanged,
                       sizes: sizes,
-                      theme: theme,
-                      units: units,
                     ),
                     SizedBox(height: sizes.spacing),
-                    StrengthGoalHistory(
-                      theme: theme,
-                      breakPoint: breakpoints,
-                      sizes: sizes,
-                      units: units,
-                    ),
+                    if (_selectedType == ExerciseType.strength) ...[
+                      ActiveStrengthGoalCard(
+                        sizes: sizes,
+                        theme: theme,
+                        units: units,
+                      ),
+                      SizedBox(height: sizes.spacing),
+                      StrengthGoalHistory(
+                        theme: theme,
+                        breakPoint: breakpoints,
+                        sizes: sizes,
+                        units: units,
+                      ),
+                    ] else ...[
+                      ActiveCardioGoalCard(
+                        sizes: sizes,
+                        theme: theme,
+                        units: units,
+                      ),
+                      SizedBox(height: sizes.spacing),
+                      CardioGoalHistory(
+                        theme: theme,
+                        breakPoint: breakpoints,
+                        sizes: sizes,
+                        units: units,
+                      ),
+                    ],
                   ],
                 );
               },
@@ -101,13 +153,18 @@ class _StrengthGoalsListScreenState extends State<StrengthGoalsListScreen> {
         },
       ),
       floatingActionButton: FloatingActionButton(
-        key: const ValueKey('strength-goal-add-fab'),
+        key: ValueKey(
+          _selectedType == ExerciseType.strength
+              ? 'strength-goal-add-fab'
+              : 'cardio-goal-add-fab',
+        ),
         elevation: sizes.elevation,
         onPressed: () {
           showDialog(
             context: context,
-            builder: (context) =>
-                CreateStrengthGoalModal(theme: theme, sizes: sizes),
+            builder: (context) => _selectedType == ExerciseType.strength
+                ? CreateStrengthGoalModal(theme: theme, sizes: sizes)
+                : CreateCardioGoalModal(theme: theme, sizes: sizes),
           );
         },
         child: Icon(Icons.add, size: sizes.buttonIconSize),

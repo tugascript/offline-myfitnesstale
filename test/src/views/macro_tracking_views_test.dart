@@ -47,7 +47,7 @@ import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_p
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_record_dto.dart';
 import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
 import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
-import 'package:myfitnesstale/src/ui/exercises/screens/strength_goals_list_screen.dart';
+import 'package:myfitnesstale/src/ui/exercises/screens/exercise_goals_list_screen.dart';
 import 'package:myfitnesstale/src/ui/foods/screens/foods_screen.dart';
 import 'package:myfitnesstale/src/ui/home/screens/home_screen.dart';
 import 'package:myfitnesstale/src/ui/home/screens/main_navigation_screen.dart';
@@ -3196,7 +3196,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('StrengthGoalsListScreen renders narrow screen', (
+    testWidgets('ExerciseGoalsListScreen renders narrow screen', (
       tester,
     ) async {
       tester.view.devicePixelRatio = 1;
@@ -3204,11 +3204,11 @@ void main() {
       addTearDown(tester.view.reset);
 
       await tester.pumpWidget(
-        buildAppHarness(child: const StrengthGoalsListScreen()),
+        buildAppHarness(child: const ExerciseGoalsListScreen()),
       );
       await tester.pump();
 
-      expect(find.textContaining('Strength Goals'), findsOneWidget);
+      expect(find.textContaining('Strength & Cardio Goals'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

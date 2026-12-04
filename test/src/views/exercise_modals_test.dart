@@ -22,10 +22,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/data/repositories/core/dtos/picture_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/core/dtos/video_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/equipment_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/exercises/dtos/cardio_goal_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/strength_goal_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/exercises/inputs/cardio_goal_input.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/inputs/exercise_input.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/inputs/strength_goal_input.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/dtos/profile_dto.dart';
@@ -45,11 +47,14 @@ import 'package:myfitnesstale/src/ui/core/widgets/not_found_list.dart';
 import 'package:myfitnesstale/src/ui/core/widgets/progress_status_badge.dart';
 import 'package:myfitnesstale/src/ui/core/widgets/video/app_video_player.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercise_detail_screen.dart';
+import 'package:myfitnesstale/src/ui/exercises/screens/exercise_goals_list_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercises_list_screen.dart';
-import 'package:myfitnesstale/src/ui/exercises/screens/strength_goals_list_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_cubit.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_record_cubit.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/states/exercise_record_state.dart';
+import 'package:myfitnesstale/src/ui/exercises/widgets/cardio_goal/cardio_goal_history_list.dart';
+import 'package:myfitnesstale/src/ui/exercises/widgets/cardio_goal/create_cardio_goal_modal.dart';
+import 'package:myfitnesstale/src/ui/exercises/widgets/cardio_goal/edit_cardio_goal_modal.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/details/cardio_exercise_details_section.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/details/create_exercise_modal.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/details/edit_exercise_modal.dart';
@@ -285,12 +290,23 @@ class _FakeExerciseRecordCubit extends ExerciseRecordCubit {
   final List<StrengthGoalInput> createdStrengthGoals = [];
   final List<(int, StrengthGoalInput)> updatedStrengthGoals = [];
   final List<(int, int)> getStrengthGoalsCalls = [];
+  final List<CardioGoalInput> createdCardioGoals = [];
+  final List<(int, CardioGoalInput)> updatedCardioGoals = [];
+  final List<int> completedCardioGoalIds = [];
+  final List<int> deletedCardioGoalIds = [];
+  final List<(int, int)> getCardioGoalsCalls = [];
+  int getActiveCardioGoalCalls = 0;
 
   _FakeExerciseRecordCubit({
     this.shouldFail = false,
     StrengthGoalDto? activeStrengthGoal,
     List<StrengthGoalDto> strengthGoals = const [],
     StrengthGoalPagination? strengthGoalPagination,
+    CardioGoalDto? activeCardioGoal,
+    List<CardioGoalDto> cardioGoals = const [],
+    CardioGoalPagination? cardioGoalPagination,
+    ErrorState? activeCardioGoalError,
+    ErrorState? cardioGoalsError,
   }) : super(exerciseRecordRepository: ExerciseRecordRepository.create()) {
     emit(
       state.copyWith(
@@ -298,6 +314,12 @@ class _FakeExerciseRecordCubit extends ExerciseRecordCubit {
         hasLoadedActiveGoal: true,
         strengthGoals: strengthGoals,
         strengthGoalPagination: strengthGoalPagination,
+        activeCardioGoal: Nullable(activeCardioGoal),
+        hasLoadedActiveCardioGoal: activeCardioGoalError == null,
+        cardioGoals: cardioGoals,
+        cardioGoalPagination: cardioGoalPagination,
+        activeCardioGoalError: Nullable(activeCardioGoalError),
+        cardioGoalsError: Nullable(cardioGoalsError),
       ),
     );
   }
@@ -358,6 +380,109 @@ class _FakeExerciseRecordCubit extends ExerciseRecordCubit {
             ErrorState(
               type: 'operationFailure',
               description: 'Failed to update strength goal',
+            ),
+          ),
+          isLoading: false,
+        ),
+      );
+      return false;
+    }
+
+    emit(state.copyWith(isLoading: false, error: const Nullable(null)));
+    return true;
+  }
+
+  @override
+  Future<void> getActiveCardioGoal({int? exerciseId}) async {
+    getActiveCardioGoalCalls++;
+  }
+
+  @override
+  Future<void> getCardioGoals({
+    int? exerciseId,
+    bool skipInProgress = false,
+    int limit = 20,
+    int offset = 0,
+  }) async {
+    getCardioGoalsCalls.add((limit, offset));
+  }
+
+  @override
+  Future<bool> createCardioGoal(CardioGoalInput input) async {
+    createdCardioGoals.add(input);
+    if (shouldFail) {
+      emit(
+        state.copyWith(
+          error: const Nullable(
+            ErrorState(
+              type: 'operationFailure',
+              description: 'Failed to create cardio goal',
+            ),
+          ),
+          isLoading: false,
+        ),
+      );
+      return false;
+    }
+
+    emit(state.copyWith(isLoading: false, error: const Nullable(null)));
+    return true;
+  }
+
+  @override
+  Future<bool> updateCardioGoal(int id, CardioGoalInput input) async {
+    updatedCardioGoals.add((id, input));
+    if (shouldFail) {
+      emit(
+        state.copyWith(
+          error: const Nullable(
+            ErrorState(
+              type: 'operationFailure',
+              description: 'Failed to update cardio goal',
+            ),
+          ),
+          isLoading: false,
+        ),
+      );
+      return false;
+    }
+
+    emit(state.copyWith(isLoading: false, error: const Nullable(null)));
+    return true;
+  }
+
+  @override
+  Future<bool> completeCardioGoal(int id) async {
+    completedCardioGoalIds.add(id);
+    if (shouldFail) {
+      emit(
+        state.copyWith(
+          error: const Nullable(
+            ErrorState(
+              type: 'operationFailure',
+              description: 'Failed to complete cardio goal',
+            ),
+          ),
+          isLoading: false,
+        ),
+      );
+      return false;
+    }
+
+    emit(state.copyWith(isLoading: false, error: const Nullable(null)));
+    return true;
+  }
+
+  @override
+  Future<bool> deleteCardioGoal(int id) async {
+    deletedCardioGoalIds.add(id);
+    if (shouldFail) {
+      emit(
+        state.copyWith(
+          error: const Nullable(
+            ErrorState(
+              type: 'operationFailure',
+              description: 'Failed to delete cardio goal',
             ),
           ),
           isLoading: false,
@@ -943,7 +1068,7 @@ void main() {
             builder: (_, _) => const ExerciseDetailScreen(exerciseId: 33),
           ),
           GoRoute(
-            path: Routes.strengthGoals.name,
+            path: Routes.exerciseGoals.name,
             builder: (_, _) =>
                 const Scaffold(body: Text('Strength Goals Destination')),
           ),
@@ -1028,7 +1153,7 @@ void main() {
             builder: (_, _) => const ExerciseDetailScreen(exerciseId: 34),
           ),
           GoRoute(
-            path: Routes.strengthGoals.name,
+            path: Routes.exerciseGoals.name,
             builder: (_, _) =>
                 const Scaffold(body: Text('Strength Goals Destination')),
           ),
@@ -1085,7 +1210,7 @@ void main() {
             builder: (_, _) => const ExerciseDetailScreen(exerciseId: 35),
           ),
           GoRoute(
-            path: Routes.strengthGoals.name,
+            path: Routes.exerciseGoals.name,
             builder: (_, _) =>
                 const Scaffold(body: Text('Strength Goals Destination')),
           ),
@@ -1688,7 +1813,7 @@ void main() {
   );
 
   testWidgets(
-    'StrengthGoalsListScreen uses core empty widgets, displays error SnackBar, and paginates history on scroll',
+    'ExerciseGoalsListScreen uses core empty widgets, displays error SnackBar, and paginates history on scroll',
     (tester) async {
       final pastGoals = List.generate(
         10,
@@ -1713,7 +1838,7 @@ void main() {
         routes: [
           GoRoute(
             path: '/',
-            builder: (_, _) => const StrengthGoalsListScreen(),
+            builder: (_, _) => const ExerciseGoalsListScreen(),
           ),
         ],
       );
@@ -1754,7 +1879,7 @@ void main() {
         routes: [
           GoRoute(
             path: '/',
-            builder: (_, _) => const StrengthGoalsListScreen(),
+            builder: (_, _) => const ExerciseGoalsListScreen(),
           ),
         ],
       );
@@ -1776,6 +1901,8 @@ void main() {
         of: find.byType(StrengthGoalHistoryList),
         matching: find.byType(ListView),
       );
+      await tester.ensureVisible(historyListView);
+      await tester.pumpAndSettle();
       await tester.drag(historyListView, const Offset(0, -1200));
       await tester.pumpAndSettle();
 
@@ -2196,6 +2323,421 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Deadlift'), findsWidgets);
       expect(find.text('Treadmill Run'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'ExerciseGoalsListScreen switches to Cardio tab, handles complete/delete/pagination, and opens CreateCardioGoalModal',
+    (tester) async {
+      const cardioExercise = ExerciseDto(
+        id: 77,
+        name: 'Treadmill Run',
+        description: 'Run on treadmill',
+        details: CardioExerciseDetails(
+          defaultMode: CardioBaseMode.units,
+          unitType: CardioUnitType.distance,
+          unit: 'm',
+        ),
+        createdBy: CreatedBy.user,
+      );
+      final activeCardioGoal = CardioGoalDto(
+        id: 1,
+        name: 'Sub-25 5K',
+        mode: CardioBaseMode.units,
+        targetQuantity: 5000,
+        targetDurationSecs: 1500,
+        exerciseId: 77,
+        status: ProgressStatus.inProgress,
+        startDate: DateTime(2026, 3, 1),
+        exercise: cardioExercise,
+      );
+      final pastCardioGoals = List.generate(
+        10,
+        (i) => CardioGoalDto(
+          id: i + 10,
+          name: 'Past Cardio ${i + 1}',
+          mode: CardioBaseMode.time,
+          targetQuantity: 0,
+          targetDurationSecs: 1800 + (i * 60),
+          exerciseId: 77,
+          status: ProgressStatus.completed,
+          startDate: DateTime(2026, 1, 1 + i),
+          completedAt: DateTime(2026, 2, 1 + i),
+          exercise: cardioExercise,
+        ),
+      );
+      final exerciseCubit = _FakeExerciseCubit(
+        initialExerciseSelection: [cardioExercise],
+      );
+      final recordCubit = _FakeExerciseRecordCubit(
+        activeCardioGoal: activeCardioGoal,
+        cardioGoals: [activeCardioGoal, ...pastCardioGoals],
+        cardioGoalPagination: const CardioGoalPagination(
+          total: 25,
+          limit: 10,
+          offset: 0,
+        ),
+      );
+      final profileCubit = _FakeProfileCubit();
+      addTearDown(exerciseCubit.close);
+      addTearDown(recordCubit.close);
+      addTearDown(profileCubit.close);
+
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => const ExerciseGoalsListScreen(),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<ExerciseCubit>.value(value: exerciseCubit),
+            BlocProvider<ExerciseRecordCubit>.value(value: recordCubit),
+            BlocProvider<ProfileCubit>.value(value: profileCubit),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(' Strength & Cardio Goals'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('strength-goal-add-fab')),
+        findsOneWidget,
+      );
+
+      // Switch to Cardio tab.
+      await tester.tap(find.text('Cardio'));
+      await tester.pumpAndSettle();
+
+      expect(recordCubit.getActiveCardioGoalCalls, 1);
+      expect(recordCubit.getCardioGoalsCalls, isNotEmpty);
+      expect(find.byKey(const ValueKey('cardio-goal-add-fab')), findsOneWidget);
+      expect(find.text(' Treadmill Run'), findsWidgets);
+      expect(find.text('Sub-25 5K'), findsOneWidget);
+      expect(find.text('5000 m'), findsOneWidget);
+      expect(find.text('25m'), findsOneWidget);
+
+      // Complete active cardio goal via confirmation dialog.
+      final completeBtn = find.byKey(
+        const ValueKey('active-cardio-goal-complete-btn'),
+      );
+      await tester.ensureVisible(completeBtn);
+      await tester.tap(completeBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('COMPLETE'));
+      await tester.pumpAndSettle();
+      expect(recordCubit.completedCardioGoalIds, [1]);
+
+      // Delete active cardio goal via confirmation dialog.
+      final deleteBtn = find.byKey(
+        const ValueKey('active-cardio-goal-delete-btn'),
+      );
+      await tester.ensureVisible(deleteBtn);
+      await tester.tap(deleteBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('DELETE'));
+      await tester.pumpAndSettle();
+      expect(recordCubit.deletedCardioGoalIds, [1]);
+
+      // Scroll cardio history list to trigger pagination.
+      final historyListView = find.descendant(
+        of: find.byType(CardioGoalHistoryList),
+        matching: find.byType(ListView),
+      );
+      await tester.ensureVisible(historyListView);
+      await tester.pumpAndSettle();
+      await tester.drag(historyListView, const Offset(0, -3000));
+      await tester.pumpAndSettle();
+      expect(
+        recordCubit.getCardioGoalsCalls.any((call) => call.$2 == 11),
+        isTrue,
+      );
+
+      // FAB opens CreateCardioGoalModal.
+      await tester.tap(find.byKey(const ValueKey('cardio-goal-add-fab')));
+      await tester.pumpAndSettle();
+      expect(find.byType(CreateCardioGoalModal), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'ExerciseGoalsListScreen cardio tab shows empty and error retry states',
+    (tester) async {
+      final profileCubit = _FakeProfileCubit();
+      addTearDown(profileCubit.close);
+
+      final emptyCubit = _FakeExerciseRecordCubit();
+      addTearDown(emptyCubit.close);
+
+      final emptyRouter = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) =>
+                const ExerciseGoalsListScreen(initialType: ExerciseType.cardio),
+          ),
+        ],
+      );
+      addTearDown(emptyRouter.dispose);
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<ExerciseRecordCubit>.value(value: emptyCubit),
+            BlocProvider<ProfileCubit>.value(value: profileCubit),
+          ],
+          child: MaterialApp.router(routerConfig: emptyRouter),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('No active cardio goal'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('cardio-goal-set-active-button')),
+        findsOneWidget,
+      );
+      expect(find.text('Empty history'), findsOneWidget);
+
+      final errorCubit = _FakeExerciseRecordCubit(
+        activeCardioGoalError: const ErrorState(
+          type: 'operationFailure',
+          description: 'Active failed',
+        ),
+        cardioGoalsError: const ErrorState(
+          type: 'operationFailure',
+          description: 'History failed',
+        ),
+      );
+      addTearDown(errorCubit.close);
+
+      final errorRouter = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) =>
+                const ExerciseGoalsListScreen(initialType: ExerciseType.cardio),
+          ),
+        ],
+      );
+      addTearDown(errorRouter.dispose);
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<ExerciseRecordCubit>.value(value: errorCubit),
+            BlocProvider<ProfileCubit>.value(value: profileCubit),
+          ],
+          child: MaterialApp.router(routerConfig: errorRouter),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Could not load active cardio goal'), findsOneWidget);
+      expect(find.text('Could not load cardio goals history'), findsOneWidget);
+
+      final activeRetry = find.byKey(
+        const ValueKey('active-cardio-goal-retry'),
+      );
+      await tester.ensureVisible(activeRetry);
+      await tester.pumpAndSettle();
+      await tester.tap(activeRetry);
+
+      final historyRetry = find.byKey(
+        const ValueKey('cardio-goal-history-retry'),
+      );
+      await tester.ensureVisible(historyRetry);
+      await tester.pumpAndSettle();
+      await tester.tap(historyRetry);
+      await tester.pumpAndSettle();
+
+      expect(errorCubit.getActiveCardioGoalCalls, 2);
+      expect(errorCubit.getCardioGoalsCalls.length, 2);
+    },
+  );
+
+  testWidgets(
+    'CreateCardioGoalModal loads cardio selection exercises, validates modes, and submits CardioGoalInput',
+    (tester) async {
+      final strengthExercise = _sampleExercise(id: 10, name: 'Deadlift');
+      const runExercise = ExerciseDto(
+        id: 20,
+        name: 'Outdoor Run',
+        description: 'Run outdoors',
+        details: CardioExerciseDetails(
+          defaultMode: CardioBaseMode.units,
+          unitType: CardioUnitType.distance,
+          unit: 'km',
+        ),
+        createdBy: CreatedBy.user,
+      );
+      const plankExercise = ExerciseDto(
+        id: 21,
+        name: 'Rowing Endurance',
+        description: 'Row continuously',
+        details: CardioExerciseDetails(
+          defaultMode: CardioBaseMode.time,
+          unitType: CardioUnitType.distance,
+          unit: 'm',
+        ),
+        createdBy: CreatedBy.user,
+      );
+      final exerciseCubit = _FakeExerciseCubit(
+        initialExerciseSelection: [
+          strengthExercise,
+          runExercise,
+          plankExercise,
+        ],
+      );
+      final recordCubit = _FakeExerciseRecordCubit();
+      addTearDown(exerciseCubit.close);
+      addTearDown(recordCubit.close);
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<ExerciseCubit>.value(value: exerciseCubit),
+            BlocProvider<ExerciseRecordCubit>.value(value: recordCubit),
+          ],
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: CreateCardioGoalModal(
+                  theme: Theme.of(context),
+                  sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.md),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(exerciseCubit.getSelectionExercisesTypes, [ExerciseType.cardio]);
+
+      // Dropdown only exposes cardio exercises.
+      await tester.tap(
+        find.byKey(const ValueKey('cardio-goal-exercise-dropdown')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Deadlift'), findsNothing);
+      expect(find.text('Outdoor Run'), findsWidgets);
+
+      // Select time-default exercise -> switches mode to time and validates > 0 duration.
+      await tester.tap(find.text('Rowing Endurance').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Target Duration'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('cardio-goal-submit-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Duration must be greater than 0'), findsOneWidget);
+      expect(recordCubit.createdCardioGoals, isEmpty);
+
+      // Select units-default exercise -> switches mode to units and updates unit label.
+      await tester.tap(
+        find.byKey(const ValueKey('cardio-goal-exercise-dropdown')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Outdoor Run').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Target Quantity (km)'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('cardio-goal-quantity-input')),
+        '10',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('cardio-goal-name-input')),
+        '10K Milestone',
+      );
+      await tester.tap(find.byKey(const ValueKey('cardio-goal-submit-button')));
+      await tester.pumpAndSettle();
+
+      expect(recordCubit.createdCardioGoals, hasLength(1));
+      final input = recordCubit.createdCardioGoals.single;
+      expect(input.exerciseId, 20);
+      expect(input.mode, CardioBaseMode.units);
+      expect(input.targetQuantity, 10);
+      expect(input.targetDurationSecs, 0);
+      expect(input.name.value, '10K Milestone');
+    },
+  );
+
+  testWidgets(
+    'EditCardioGoalModal prefills existing values and submits updated CardioGoalInput',
+    (tester) async {
+      const runExercise = ExerciseDto(
+        id: 20,
+        name: 'Outdoor Run',
+        description: 'Run outdoors',
+        details: CardioExerciseDetails(
+          defaultMode: CardioBaseMode.units,
+          unitType: CardioUnitType.distance,
+          unit: 'km',
+        ),
+        createdBy: CreatedBy.user,
+      );
+      final existingGoal = CardioGoalDto(
+        id: 99,
+        name: 'Spring 5K',
+        mode: CardioBaseMode.units,
+        targetQuantity: 5,
+        targetDurationSecs: 1500,
+        exerciseId: 20,
+        status: ProgressStatus.inProgress,
+        startDate: DateTime(2026, 3, 1),
+        exercise: runExercise,
+      );
+      final recordCubit = _FakeExerciseRecordCubit();
+      addTearDown(recordCubit.close);
+
+      await tester.pumpWidget(
+        BlocProvider<ExerciseRecordCubit>.value(
+          value: recordCubit,
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: EditCardioGoalModal(
+                  theme: Theme.of(context),
+                  sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.md),
+                  existingGoal: existingGoal,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Target Quantity (km)'), findsOneWidget);
+      expect(find.text('5'), findsOneWidget);
+      expect(find.text('25m'), findsOneWidget);
+      expect(find.text('Spring 5K'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('cardio-goal-quantity-input')),
+        '8',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('cardio-goal-name-input')),
+        'Spring 8K',
+      );
+      await tester.tap(find.byKey(const ValueKey('cardio-goal-submit-button')));
+      await tester.pumpAndSettle();
+
+      expect(recordCubit.updatedCardioGoals, hasLength(1));
+      final (id, input) = recordCubit.updatedCardioGoals.single;
+      expect(id, 99);
+      expect(input.exerciseId, 20);
+      expect(input.mode, CardioBaseMode.units);
+      expect(input.targetQuantity, 8);
+      expect(input.targetDurationSecs, 1500);
+      expect(input.name.value, 'Spring 8K');
     },
   );
 }
