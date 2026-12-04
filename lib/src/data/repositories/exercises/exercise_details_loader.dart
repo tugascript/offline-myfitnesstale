@@ -21,7 +21,9 @@ import 'package:sqflite/sqflite.dart';
 import '../../../utils/errors.dart';
 import '../../../utils/result.dart';
 import '../../models/sqlite/cardio_exercise_model.dart';
+import '../../models/sqlite/exercise_details_model.dart';
 import '../../models/sqlite/exercise_model.dart';
+import '../../models/sqlite/model.dart';
 import '../../models/sqlite/strength_exercise_model.dart';
 import '../../services/sqlite/dao.dart';
 import '../../utils/enums.dart';
@@ -30,6 +32,65 @@ import '../core/repository_helpers.dart';
 import 'dtos/exercise_dto.dart';
 
 final _logger = Logger('ExerciseDetailsLoader');
+
+Future<Result<ExerciseDetails, ServiceError<E>>> _loadSingleDetails<
+  M extends ExerciseDetailsModel<ExerciseDetails>,
+  E extends ErrorTypes
+>({
+  required E failureType,
+  required Dao<M> dao,
+  required Columns exerciseIdColumn,
+  required int exerciseId,
+  required String tableName,
+  Transaction? trx,
+}) async {
+  final rows = await dao.selectMany(
+    where: exerciseIdColumn.equal,
+    whereArgs: [exerciseId],
+    limit: 1,
+    trx: trx,
+  );
+  if (rows.isEmpty) {
+    _logger.severe('Missing $tableName row for exercise id: $exerciseId');
+    return err(
+      ServiceError(
+        type: failureType,
+        description: 'Failed to load exercise details',
+      ),
+    );
+  }
+  return ok(rows.first.toDetails());
+}
+
+Future<Result<void, ServiceError<E>>> _loadSubtypeDetailsIntoMap<
+  M extends ExerciseDetailsModel<ExerciseDetails>,
+  E extends ErrorTypes
+>({
+  required E failureType,
+  required Dao<M> dao,
+  required Columns exerciseIdColumn,
+  required Set<int> exerciseIds,
+  required Map<int, ExerciseDetails> detailsMap,
+  Transaction? trx,
+}) async {
+  if (exerciseIds.isEmpty) {
+    return ok(null);
+  }
+
+  final result = await selectManyInChunks(
+    failureType: failureType,
+    dao: dao,
+    column: exerciseIdColumn,
+    values: exerciseIds,
+    trx: trx,
+  );
+  if (result.isErr()) return err(result.error);
+
+  for (final row in result.value) {
+    detailsMap[row.exerciseId] = row.toDetails();
+  }
+  return ok(null);
+}
 
 /// Loads the subtype [ExerciseDetails] row for a single persisted [exercise].
 Future<Result<ExerciseDetails, ServiceError<E>>>
@@ -54,43 +115,23 @@ loadExerciseDetails<E extends ErrorTypes>({
   try {
     switch (exercise.type) {
       case ExerciseType.strength:
-        final rows = await strengthExerciseDao.selectMany(
-          where: StrengthExerciseColumns.exerciseId.equal,
-          whereArgs: [exerciseId],
-          limit: 1,
+        return await _loadSingleDetails(
+          failureType: failureType,
+          dao: strengthExerciseDao,
+          exerciseIdColumn: StrengthExerciseColumns.exerciseId,
+          exerciseId: exerciseId,
+          tableName: StrengthExercise.table,
           trx: trx,
         );
-        if (rows.isEmpty) {
-          _logger.severe(
-            'Missing strength_exercises row for exercise id: $exerciseId',
-          );
-          return err(
-            ServiceError(
-              type: failureType,
-              description: 'Failed to load exercise details',
-            ),
-          );
-        }
-        return ok(rows.first.toDetails());
       case ExerciseType.cardio:
-        final rows = await cardioExerciseDao.selectMany(
-          where: CardioExerciseColumns.exerciseId.equal,
-          whereArgs: [exerciseId],
-          limit: 1,
+        return await _loadSingleDetails(
+          failureType: failureType,
+          dao: cardioExerciseDao,
+          exerciseIdColumn: CardioExerciseColumns.exerciseId,
+          exerciseId: exerciseId,
+          tableName: CardioExercise.table,
           trx: trx,
         );
-        if (rows.isEmpty) {
-          _logger.severe(
-            'Missing cardio_exercises row for exercise id: $exerciseId',
-          );
-          return err(
-            ServiceError(
-              type: failureType,
-              description: 'Failed to load exercise details',
-            ),
-          );
-        }
-        return ok(rows.first.toDetails());
     }
   } catch (error, stackTrace) {
     _logger.severe(
@@ -145,33 +186,25 @@ loadExerciseDetailsMap<E extends ErrorTypes>({
   }
 
   final Map<int, ExerciseDetails> detailsMap = {};
-  if (strengthIds.isNotEmpty) {
-    final strengthResult = await selectManyInChunks(
-      failureType: failureType,
-      dao: strengthExerciseDao,
-      column: StrengthExerciseColumns.exerciseId,
-      values: strengthIds,
-      trx: trx,
-    );
-    if (strengthResult.isErr()) return err(strengthResult.error);
-    for (final row in strengthResult.value) {
-      detailsMap[row.exerciseId] = row.toDetails();
-    }
-  }
+  final strengthResult = await _loadSubtypeDetailsIntoMap(
+    failureType: failureType,
+    dao: strengthExerciseDao,
+    exerciseIdColumn: StrengthExerciseColumns.exerciseId,
+    exerciseIds: strengthIds,
+    detailsMap: detailsMap,
+    trx: trx,
+  );
+  if (strengthResult.isErr()) return err(strengthResult.error);
 
-  if (cardioIds.isNotEmpty) {
-    final cardioResult = await selectManyInChunks(
-      failureType: failureType,
-      dao: cardioExerciseDao,
-      column: CardioExerciseColumns.exerciseId,
-      values: cardioIds,
-      trx: trx,
-    );
-    if (cardioResult.isErr()) return err(cardioResult.error);
-    for (final row in cardioResult.value) {
-      detailsMap[row.exerciseId] = row.toDetails();
-    }
-  }
+  final cardioResult = await _loadSubtypeDetailsIntoMap(
+    failureType: failureType,
+    dao: cardioExerciseDao,
+    exerciseIdColumn: CardioExerciseColumns.exerciseId,
+    exerciseIds: cardioIds,
+    detailsMap: detailsMap,
+    trx: trx,
+  );
+  if (cardioResult.isErr()) return err(cardioResult.error);
 
   for (final exercise in exerciseList) {
     final int exerciseId = exercise.id!;
