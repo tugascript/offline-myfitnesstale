@@ -21,7 +21,9 @@ import 'package:sqflite/sqflite.dart';
 import '../../../utils/errors.dart';
 import '../../../utils/nullable.dart';
 import '../../../utils/result.dart';
+import '../../models/sqlite/cardio_exercise_model.dart';
 import '../../models/sqlite/exercise_model.dart';
+import '../../models/sqlite/strength_exercise_model.dart';
 import '../../models/sqlite/workout_cardio_set_exercise_model.dart';
 import '../../models/sqlite/workout_cardio_set_model.dart';
 import '../../models/sqlite/workout_model.dart';
@@ -41,6 +43,7 @@ import '../core/dtos/paginated_dto.dart';
 import '../core/repository.dart';
 import '../core/repository_helpers.dart';
 import '../exercises/dtos/exercise_dto.dart';
+import '../exercises/exercise_details_loader.dart';
 import './dtos/workout_cardio_set_dto.dart';
 import './dtos/workout_cardio_set_exercise_dto.dart';
 import './dtos/workout_dto.dart';
@@ -62,6 +65,8 @@ final class WorkoutRepository implements Repository {
   final Dao<WorkoutCardioSet> _cardioSetDao;
   final Dao<WorkoutCardioSetExercise> _cardioSetExerciseDao;
   final Dao<Exercise> _exerciseDao;
+  final Dao<StrengthExercise> _strengthExerciseDao;
+  final Dao<CardioExercise> _cardioExerciseDao;
   final Dao<WorkoutRecord> _workoutRecordDao;
 
   final Logger _logger = Logger('Workout Repository');
@@ -74,6 +79,8 @@ final class WorkoutRepository implements Repository {
     required this._cardioSetDao,
     required this._cardioSetExerciseDao,
     required this._exerciseDao,
+    required this._strengthExerciseDao,
+    required this._cardioExerciseDao,
     required this._workoutRecordDao,
   });
 
@@ -114,6 +121,16 @@ final class WorkoutRepository implements Repository {
         databaseHelper: helper,
         tableName: Exercise.table,
         fromMap: Exercise.fromMap,
+      ),
+      strengthExerciseDao: Dao<StrengthExercise>(
+        databaseHelper: helper,
+        tableName: StrengthExercise.table,
+        fromMap: StrengthExercise.fromMap,
+      ),
+      cardioExerciseDao: Dao<CardioExercise>(
+        databaseHelper: helper,
+        tableName: CardioExercise.table,
+        fromMap: CardioExercise.fromMap,
       ),
       workoutRecordDao: Dao<WorkoutRecord>(
         databaseHelper: helper,
@@ -821,10 +838,14 @@ final class WorkoutRepository implements Repository {
         values: exerciseIds,
       );
       if (exercisesResult.isErr()) return err(exercisesResult.error);
-      final exercises = exercisesResult.value;
-      final Map<int, ExerciseDto> exerciseMap = Map.fromEntries(
-        exercises.map((e) => MapEntry(e.id!, ExerciseDto.fromModel(e))),
+      final exerciseMapResult = await hydrateExerciseDtoMap(
+        failureType: failureType,
+        exercises: exercisesResult.value,
+        strengthExerciseDao: _strengthExerciseDao,
+        cardioExerciseDao: _cardioExerciseDao,
       );
+      if (exerciseMapResult.isErr()) return err(exerciseMapResult.error);
+      final Map<int, ExerciseDto> exerciseMap = exerciseMapResult.value;
 
       return ok(
         workoutSets.map((ws) {
@@ -930,13 +951,14 @@ final class WorkoutRepository implements Repository {
         );
       }
 
-      final exerciseMap = exercises.fold(<int, ExerciseDto>{}, (
-        previousValue,
-        element,
-      ) {
-        previousValue[element.id!] = ExerciseDto.fromModel(element);
-        return previousValue;
-      });
+      final exerciseMapResult = await hydrateExerciseDtoMap(
+        failureType: SingleErrorTypes.operationFailure,
+        exercises: exercises,
+        strengthExerciseDao: _strengthExerciseDao,
+        cardioExerciseDao: _cardioExerciseDao,
+      );
+      if (exerciseMapResult.isErr()) return err(exerciseMapResult.error);
+      final exerciseMap = exerciseMapResult.value;
       return await _setDao.startTransaction<
         Result<void, ServiceError<SingleErrorTypes>>
       >((txn) async {
@@ -1657,11 +1679,15 @@ final class WorkoutRepository implements Repository {
       );
       if (exercisesResult.isErr()) return err(exercisesResult.error);
 
-      final Map<int, ExerciseDto> exerciseMap = Map.fromEntries(
-        exercisesResult.value.map(
-          (e) => MapEntry(e.id!, ExerciseDto.fromModel(e)),
-        ),
+      final exerciseMapResult = await hydrateExerciseDtoMap(
+        failureType: failureType,
+        exercises: exercisesResult.value,
+        strengthExerciseDao: _strengthExerciseDao,
+        cardioExerciseDao: _cardioExerciseDao,
+        trx: trx,
       );
+      if (exerciseMapResult.isErr()) return err(exerciseMapResult.error);
+      final Map<int, ExerciseDto> exerciseMap = exerciseMapResult.value;
       final Map<int, List<WorkoutCardioSetExercise>> setExerciseMap =
           cardioSetExercises.fold<Map<int, List<WorkoutCardioSetExercise>>>(
             {},

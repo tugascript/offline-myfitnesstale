@@ -133,14 +133,13 @@ const _macroGoal = MacroGoalDto(
 );
 final _date = DateTime(2026, 10, 13);
 final _exercise = ExerciseDto.fromModel(
-  Exercise.create(
-    name: 'Bench press with a long exercise name',
-    details: const StrengthExerciseDetails(
-      muscleGroup: MuscleGroup.push,
-      muscles: TargetMuscles(primary: {}, secondary: {}),
-      weightProgress: ExerciseWeightProgress.positive,
-    ),
-  ).copyWith(id: const Nullable(1)),
+  Exercise.create(name: 'Bench press with a long exercise name')
+      .copyWith(id: const Nullable(1)),
+  details: const StrengthExerciseDetails(
+    muscleGroup: MuscleGroup.push,
+    muscles: TargetMuscles(primary: {}, secondary: {}),
+    weightProgress: ExerciseWeightProgress.positive,
+  ),
 );
 final _strengthGoal = StrengthGoalDto(
   id: 1,
@@ -209,14 +208,13 @@ class _Exercises extends ExerciseCubit {
       state.copyWith(
         exercises: [
           ExerciseDto.fromModel(
-            Exercise.create(
-              name: 'Bench press with a long exercise name',
-              details: const StrengthExerciseDetails(
-                muscleGroup: MuscleGroup.push,
-                muscles: TargetMuscles(primary: {}, secondary: {}),
-                weightProgress: ExerciseWeightProgress.positive,
-              ),
-            ).copyWith(id: const Nullable(1)),
+            Exercise.create(name: 'Bench press with a long exercise name')
+                .copyWith(id: const Nullable(1)),
+            details: const StrengthExerciseDetails(
+              muscleGroup: MuscleGroup.push,
+              muscles: TargetMuscles(primary: {}, secondary: {}),
+              weightProgress: ExerciseWeightProgress.positive,
+            ),
           ),
         ],
       ),

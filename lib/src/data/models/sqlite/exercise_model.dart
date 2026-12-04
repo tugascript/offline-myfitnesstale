@@ -21,7 +21,6 @@ import 'package:flutter/foundation.dart';
 import '../../../utils/nullable.dart';
 import '../../utils/dates.dart';
 import '../../utils/enums.dart';
-import '../../utils/exercise_details.dart';
 import '../../utils/json_data.dart';
 import 'model.dart';
 
@@ -34,7 +33,6 @@ enum ExerciseColumns with Columns {
   picture("picture"),
   video("video"),
   type("type"),
-  details("details"),
   isFavorite("is_favorite"),
   difficulty("difficulty"),
   createdBy("created_by"),
@@ -56,7 +54,6 @@ final class Exercise extends Equatable implements Model {
   final PictureData? picture;
   final VideoData? video;
   final ExerciseType type;
-  final ExerciseDetails details;
   final bool isFavorite;
   final Difficulty? difficulty;
   final CreatedBy createdBy;
@@ -72,7 +69,6 @@ final class Exercise extends Equatable implements Model {
     this.picture,
     this.video,
     required this.type,
-    required this.details,
     this.isFavorite = false,
     this.difficulty,
     required this.createdBy,
@@ -90,7 +86,6 @@ final class Exercise extends Equatable implements Model {
     ${ExerciseColumns.picture.value} TEXT,
     ${ExerciseColumns.video.value} TEXT,
     ${ExerciseColumns.type.value} TEXT NOT NULL DEFAULT '${ExerciseType.strength.value}',
-    ${ExerciseColumns.details.value} TEXT NOT NULL,
     ${ExerciseColumns.isFavorite.value} INTEGER NOT NULL DEFAULT 0,
     ${ExerciseColumns.difficulty.value} INTEGER,
     ${ExerciseColumns.createdBy.value} TEXT NOT NULL,
@@ -110,7 +105,6 @@ final class Exercise extends Equatable implements Model {
     ExerciseColumns.picture.value: picture?.toJson(),
     ExerciseColumns.video.value: video?.toJson(),
     ExerciseColumns.type.value: type.value,
-    ExerciseColumns.details.value: details.toJson(),
     ExerciseColumns.isFavorite.value: isFavorite ? 1 : 0,
     ExerciseColumns.difficulty.value: difficulty?.value,
     ExerciseColumns.createdBy.value: createdBy.value,
@@ -119,10 +113,6 @@ final class Exercise extends Equatable implements Model {
   };
 
   factory Exercise.fromMap(Map<String, Object?> map) {
-    final ExerciseType type = ExerciseType.fromValue(
-      map[ExerciseColumns.type.value] as String? ?? ExerciseType.strength.value,
-    );
-
     return Exercise(
       id: map[ExerciseColumns.id.value] as int?,
       name: map[ExerciseColumns.name.value] as String,
@@ -133,10 +123,9 @@ final class Exercise extends Equatable implements Model {
       video: map[ExerciseColumns.video.value] != null
           ? VideoData.fromJson(map[ExerciseColumns.video.value] as String)
           : null,
-      type: type,
-      details: ExerciseDetails.fromJson(
-        type,
-        map[ExerciseColumns.details.value] as String,
+      type: ExerciseType.fromValue(
+        map[ExerciseColumns.type.value] as String? ??
+            ExerciseType.strength.value,
       ),
       isFavorite: map[ExerciseColumns.isFavorite.value] as int == 1,
       difficulty: map[ExerciseColumns.difficulty.value] != null
@@ -152,7 +141,7 @@ final class Exercise extends Equatable implements Model {
 
   factory Exercise.create({
     required String name,
-    required ExerciseDetails details,
+    ExerciseType type = ExerciseType.strength,
     String? description,
     PictureData? picture,
     VideoData? video,
@@ -166,8 +155,7 @@ final class Exercise extends Equatable implements Model {
       description: description,
       picture: picture,
       video: video,
-      type: details.type,
-      details: details,
+      type: type,
       isFavorite: isFavorite ?? false,
       difficulty: difficulty,
       createdBy: createdBy,
@@ -183,22 +171,20 @@ final class Exercise extends Equatable implements Model {
     Nullable<String>? description,
     Nullable<PictureData>? picture,
     Nullable<VideoData>? video,
-    ExerciseDetails? details,
+    ExerciseType? type,
     bool? isFavorite,
     Nullable<Difficulty>? difficulty,
     CreatedBy? createdBy,
     int? createdAt,
     int? updatedAt,
   }) {
-    final ExerciseDetails nextDetails = details ?? this.details;
     return Exercise(
       id: id != null ? id.value : this.id,
       name: name ?? this.name,
       description: description != null ? description.value : this.description,
       picture: picture != null ? picture.value : this.picture,
       video: video != null ? video.value : this.video,
-      type: nextDetails.type,
-      details: nextDetails,
+      type: type ?? this.type,
       isFavorite: isFavorite ?? this.isFavorite,
       difficulty: difficulty != null ? difficulty.value : this.difficulty,
       createdBy: createdBy ?? this.createdBy,
@@ -209,7 +195,7 @@ final class Exercise extends Equatable implements Model {
 
   @override
   String toString() =>
-      'Exercise{id: $id, name: $name, picture: $picture, video: $video, type: ${type.value}, details: $details, isFavorite: $isFavorite, difficulty: $difficulty, createdBy: $createdBy, createdAt: $createdAt, updatedAt: $updatedAt}';
+      'Exercise{id: $id, name: $name, picture: $picture, video: $video, type: ${type.value}, isFavorite: $isFavorite, difficulty: $difficulty, createdBy: $createdBy, createdAt: $createdAt, updatedAt: $updatedAt}';
 
   @override
   List<Object?> get props => [
@@ -219,7 +205,6 @@ final class Exercise extends Equatable implements Model {
     picture,
     video,
     type,
-    details,
     isFavorite,
     difficulty,
     createdBy,

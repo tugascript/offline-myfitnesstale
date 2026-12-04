@@ -24,7 +24,7 @@ reminder preferences do not schedule notifications.
 Repository facts at this review:
 
 - 500 Dart source files under `lib/`;
-- 40 SQLite tables (`migrations` created before transactional schema setup, plus 39 domain/backup tables in the create schema);
+- 44 SQLite tables (`migrations` created before transactional schema setup, plus 43 domain/backup tables in the create schema);
 - database schema version 1;
 - 89 seeded exercises and 25 seeded equipment entries;
 - 16 optional starter workouts and one 16-week starter plan;
@@ -130,21 +130,24 @@ transaction and do not schedule reminders.
 
 - Browses, searches, filters, favorites, creates, edits, and deletes equipment
   (including persisted `equipments.rarity`) and strength or cardio exercises
-  (persisted via `exercises.type` and JSON `exercises.details` —
-  `StrengthExerciseDetails` including `weightProgress` for positive/negative
-  progression, and `CardioExerciseDetails` with `defaultMode`, `unitType`, and
-  `unit`) using modal flows (`CreateEquipmentModal`, `EditEquipmentModal`,
-  `CreateExerciseModal`, `EditExerciseModal`) and shared `EquipmentInput` /
-  `ExerciseInput` PUT semantics (`Nullable<T>` in `copyWith` clears omitted
-  nullable fields and replaces equipment links atomically; exercise type is
-  selectable on creation and locked when editing, and cardio `unitType` and
-  `unit` are rejected on update and disabled in `EditExerciseModal` once the
-  exercise is referenced by any cardio workout set or workout record).
+  (persisted via `exercises.type` plus 1:1 subtype tables `strength_exercises`
+  — storing `muscle_group`, JSON `muscles`, and `weight_progress` — and
+  `cardio_exercises` — storing `default_mode`, `unit_type`, and `unit`, with
+  `ON DELETE CASCADE` from `exercises` and standard SQL filtering without
+  `json_extract`) using modal flows (`CreateEquipmentModal`,
+  `EditEquipmentModal`, `CreateExerciseModal`, `EditExerciseModal`) and shared
+  `EquipmentInput` / `ExerciseInput` PUT semantics (`Nullable<T>` in `copyWith`
+  clears omitted nullable fields and replaces equipment links atomically;
+  exercise type is selectable on creation and locked when editing, and cardio
+  `unitType` and `unit` are rejected on update and disabled in
+  `EditExerciseModal` once the exercise is referenced by any cardio workout set
+  or workout record).
 - Separates Strength and Cardio exercise search on `ExercisesListScreen` via an
-  `ExerciseTypeToggle`: Strength searches filter by muscle group, while Cardio
-  searches filter by default mode (`CardioBaseMode`) and unit type
-  (`CardioUnitType`) alongside shared name, difficulty, equipment, favorite, and
-  creator filters.
+  `ExerciseTypeToggle`: Strength searches filter by muscle group
+  (`strength_exercises.muscle_group`), while Cardio searches filter by default
+  mode (`cardio_exercises.default_mode`) and unit type
+  (`cardio_exercises.unit_type`) alongside shared name, difficulty, equipment,
+  favorite, and creator filters.
 - Supports local picture upload, cropping/compression, and sandboxed file
   storage (`LocalFileStorageService`) for equipment, and validated YouTube
   video IDs for exercises.
