@@ -1288,58 +1288,82 @@ void main() {
     },
   );
 
-  test(
-    'createExercise rolls back parent row when subtype insert is ignored',
-    () async {
-      final db = await testDatabase.db;
-      await db.execute('''
+  test('createExercise rolls back parent row when subtype insert is ignored', () async {
+    final db = await testDatabase.db;
+    await db.execute('''
         CREATE TRIGGER test_ignore_strength_insert
         BEFORE INSERT ON ${StrengthExercise.table}
         BEGIN
           SELECT RAISE(IGNORE);
         END;
       ''');
-      await db.execute('''
+    await db.execute('''
         CREATE TRIGGER test_ignore_cardio_insert
         BEFORE INSERT ON ${CardioExercise.table}
         BEGIN
           SELECT RAISE(IGNORE);
         END;
       ''');
-      addTearDown(() async {
-        await db.execute('DROP TRIGGER IF EXISTS test_ignore_strength_insert');
-        await db.execute('DROP TRIGGER IF EXISTS test_ignore_cardio_insert');
-      });
+    addTearDown(() async {
+      await db.execute('DROP TRIGGER IF EXISTS test_ignore_strength_insert');
+      await db.execute('DROP TRIGGER IF EXISTS test_ignore_cardio_insert');
+    });
 
-      final strengthResult = await service.createExercise(
-        const ExerciseInput(
-          name: 'Blocked Strength',
-          details: StrengthExerciseDetails(
-            muscleGroup: MuscleGroup.push,
-            muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
-            weightProgress: ExerciseWeightProgress.positive,
-          ),
+    final strengthResult = await service.createExercise(
+      const ExerciseInput(
+        name: 'Blocked Strength',
+        details: StrengthExerciseDetails(
+          muscleGroup: MuscleGroup.push,
+          muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+          weightProgress: ExerciseWeightProgress.positive,
         ),
-      );
-      expect(strengthResult.isErr(), isTrue);
-      expect(strengthResult.error.type, SingleErrorTypes.operationFailure);
+      ),
+    );
+    expect(strengthResult.isErr(), isTrue);
+    expect(strengthResult.error.type, SingleErrorTypes.operationFailure);
 
-      final cardioResult = await service.createExercise(
-        const ExerciseInput(
-          name: 'Blocked Cardio',
-          details: CardioExerciseDetails(
-            defaultMode: CardioBaseMode.time,
-            unitType: CardioUnitType.distance,
-            unit: 'km',
-          ),
+    final cardioResult = await service.createExercise(
+      const ExerciseInput(
+        name: 'Blocked Cardio',
+        details: CardioExerciseDetails(
+          defaultMode: CardioBaseMode.time,
+          unitType: CardioUnitType.distance,
+          unit: 'km',
         ),
-      );
-      expect(cardioResult.isErr(), isTrue);
-      expect(cardioResult.error.type, SingleErrorTypes.operationFailure);
+      ),
+    );
+    expect(cardioResult.isErr(), isTrue);
+    expect(cardioResult.error.type, SingleErrorTypes.operationFailure);
 
-      expect(await db.query(Exercise.table), isEmpty);
-    },
-  );
+    expect(await db.query(Exercise.table), isEmpty);
+
+    // Allow strength inserts while blocking cardio inserts to verify a partial
+    // batch in createExercises rolls back earlier rows cleanly.
+    await db.execute('DROP TRIGGER IF EXISTS test_ignore_strength_insert');
+    final batchResult = await service.createExercises(const [
+      ExerciseInput(
+        name: 'Allowed Strength',
+        details: StrengthExerciseDetails(
+          muscleGroup: MuscleGroup.push,
+          muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+          weightProgress: ExerciseWeightProgress.positive,
+        ),
+      ),
+      ExerciseInput(
+        name: 'Blocked Batch Cardio',
+        details: CardioExerciseDetails(
+          defaultMode: CardioBaseMode.time,
+          unitType: CardioUnitType.distance,
+          unit: 'km',
+        ),
+      ),
+    ]);
+    expect(batchResult.isErr(), isTrue);
+    expect(batchResult.error.type, OperationErrorTypes.operationFailure);
+    expect(await db.query(Exercise.table), isEmpty);
+    expect(await db.query(StrengthExercise.table), isEmpty);
+    expect(await db.query(CardioExercise.table), isEmpty);
+  });
 
   test('createExercises rejects missing equipment IDs with invalidInput before inserting rows', () async {
     final db = await testDatabase.db;

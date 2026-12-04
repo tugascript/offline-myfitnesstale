@@ -168,6 +168,53 @@ final class ExerciseRepository implements Repository {
     };
   }
 
+  Future<Result<void, ServiceError<T>>>
+  _insertExerciseDetails<T extends ErrorTypes>({
+    required int exerciseId,
+    required ExerciseDetails details,
+    required Transaction txn,
+    required T failureType,
+    required String failureDescription,
+  }) async {
+    try {
+      final int subtypeId = switch (details) {
+        final StrengthExerciseDetails strengthDetails =>
+          await _strengthExerciseDao.insert(
+            StrengthExercise.fromDetails(
+              exerciseId: exerciseId,
+              details: strengthDetails,
+            ),
+            txn,
+          ),
+        final CardioExerciseDetails cardioDetails =>
+          await _cardioExerciseDao.insert(
+            CardioExercise.fromDetails(
+              exerciseId: exerciseId,
+              details: cardioDetails,
+            ),
+            txn,
+          ),
+      };
+      if (subtypeId <= 0) {
+        _logger.severe(
+          'Failed to insert ${details.type.value} details for exercise id: $exerciseId',
+        );
+        return err(
+          ServiceError(type: failureType, description: failureDescription),
+        );
+      }
+      return ok(null);
+    } catch (e) {
+      _logger.severe(
+        'Failed to insert ${details.type.value} details for exercise id: $exerciseId',
+        e,
+      );
+      return err(
+        ServiceError(type: failureType, description: failureDescription),
+      );
+    }
+  }
+
   Result<void, ServiceError<OperationErrorTypes>> _applyExerciseFilters(
     WhereBuilder query, {
     String? name,
@@ -529,34 +576,15 @@ final class ExerciseRepository implements Repository {
           );
         }
 
-        final int subtypeId = switch (normalizedDetails) {
-          final StrengthExerciseDetails strengthDetails =>
-            await _strengthExerciseDao.insert(
-              StrengthExercise.fromDetails(
-                exerciseId: exerciseId,
-                details: strengthDetails,
-              ),
-              txn,
-            ),
-          final CardioExerciseDetails cardioDetails =>
-            await _cardioExerciseDao.insert(
-              CardioExercise.fromDetails(
-                exerciseId: exerciseId,
-                details: cardioDetails,
-              ),
-              txn,
-            ),
-        };
-        if (subtypeId <= 0) {
-          _logger.severe(
-            'Failed to insert ${normalizedDetails.type.value} details for exercise id: $exerciseId',
-          );
-          return err(
-            const ServiceError(
-              type: SingleErrorTypes.operationFailure,
-              description: 'Failed to create exercise',
-            ),
-          );
+        final detailsInsertResult = await _insertExerciseDetails(
+          exerciseId: exerciseId,
+          details: normalizedDetails,
+          txn: txn,
+          failureType: SingleErrorTypes.operationFailure,
+          failureDescription: 'Failed to create exercise',
+        );
+        if (detailsInsertResult.isErr()) {
+          return err(detailsInsertResult.error);
         }
 
         if (input.equipmentIds.isNotEmpty) {
@@ -646,8 +674,6 @@ final class ExerciseRepository implements Repository {
           }
         }
 
-        final List<StrengthExercise> strengthRows = [];
-        final List<CardioExercise> cardioRows = [];
         final List<ExerciseEquipment> allJoinRows = [];
         for (int index = 0; index < exerciseInputs.length; index++) {
           final exerciseInput = exerciseInputs[index];
@@ -672,21 +698,15 @@ final class ExerciseRepository implements Repository {
             );
           }
 
-          switch (details) {
-            case final StrengthExerciseDetails strengthDetails:
-              strengthRows.add(
-                StrengthExercise.fromDetails(
-                  exerciseId: id,
-                  details: strengthDetails,
-                ),
-              );
-            case final CardioExerciseDetails cardioDetails:
-              cardioRows.add(
-                CardioExercise.fromDetails(
-                  exerciseId: id,
-                  details: cardioDetails,
-                ),
-              );
+          final detailsInsertResult = await _insertExerciseDetails(
+            exerciseId: id,
+            details: details,
+            txn: txn,
+            failureType: OperationErrorTypes.operationFailure,
+            failureDescription: 'Failed to create exercises',
+          );
+          if (detailsInsertResult.isErr()) {
+            return err(detailsInsertResult.error);
           }
 
           if (exerciseInput.equipmentIds.isEmpty) {
@@ -722,12 +742,6 @@ final class ExerciseRepository implements Repository {
           );
         }
 
-        if (strengthRows.isNotEmpty) {
-          await _strengthExerciseDao.insertMany(strengthRows, txn);
-        }
-        if (cardioRows.isNotEmpty) {
-          await _cardioExerciseDao.insertMany(cardioRows, txn);
-        }
         if (allJoinRows.isNotEmpty) {
           await _exerciseEquipmentJoinDao.insertMany(allJoinRows, txn);
         }
