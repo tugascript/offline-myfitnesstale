@@ -25,10 +25,14 @@ import 'package:myfitnesstale/src/ui/core/widgets/video/app_video_player.dart';
 import 'package:myfitnesstale/src/ui/core/widgets/video/youtube_video_player.dart';
 import 'package:youtube_player_flutter/youtube_player_flutter.dart';
 
-import '../../support/fake_webview_platform.dart';
+import '../../support/fake_youtube_player_platform.dart';
 
 void main() {
-  setUpAll(setUpFakeWebViewPlatform);
+  late FakeYoutubePlayerPlatform platform;
+
+  setUp(() {
+    platform = setUpFakeYoutubePlayerPlatform();
+  });
 
   final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
 
@@ -55,6 +59,56 @@ void main() {
 
       expect(find.text('Video'), findsOneWidget);
       expect(find.byType(YoutubeVideoPlayer), findsOneWidget);
+      expect(find.byType(YoutubePlayer), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'AppVideoPlayer renders error state on load failure and recovers on Retry',
+    (tester) async {
+      var attempts = 0;
+      late FakeYoutubePlayerHost firstHost;
+      platform.onCreateHost = (_) async {
+        attempts++;
+        if (attempts == 1) {
+          firstHost = FakeYoutubePlayerHost(emitReady: false);
+          return firstHost;
+        }
+        return FakeYoutubePlayerHost();
+      };
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: AppVideoPlayer(
+                video: const VideoDto(
+                  uri: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+                  platform: VideoPlatform.youtube,
+                ),
+                sizes: sizes,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      firstHost.emitLoadError('Network error');
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('Unable to load YouTube video'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.byType(YoutubePlayer), findsNothing);
+
+      await tester.tap(find.text('Retry'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(attempts, 2);
+      expect(find.text('Unable to load YouTube video'), findsNothing);
       expect(find.byType(YoutubePlayer), findsOneWidget);
     },
   );

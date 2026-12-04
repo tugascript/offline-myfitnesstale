@@ -59,7 +59,7 @@ import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/states/profile_state.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
 
-import '../../support/fake_webview_platform.dart';
+import '../../support/fake_youtube_player_platform.dart';
 
 class _FakeExerciseCubit extends ExerciseCubit {
   final bool shouldFail;
@@ -369,7 +369,7 @@ ExerciseDto _sampleExercise({
 }
 
 void main() {
-  setUpAll(setUpFakeWebViewPlatform);
+  setUpAll(setUpFakeYoutubePlayerPlatform);
 
   testWidgets(
     'ExercisesListScreen FAB opens CreateExerciseModal, creates exercise, and closes modal',
