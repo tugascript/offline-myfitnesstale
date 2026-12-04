@@ -44,23 +44,43 @@ class NotFoundList extends StatelessWidget {
 
     return SizedBox(
       height: height ?? MediaQuery.of(context).size.height / 2,
-      child: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            SizedBox(height: sizes.margins),
-            Icon(
-              icon ?? Icons.sentiment_neutral,
-              size: sizes.titleFontSize * 3,
-              color: lightColor,
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minWidth: constraints.hasBoundedWidth
+                  ? constraints.maxWidth
+                  : 0.0,
+              maxWidth: constraints.maxWidth,
+              minHeight: constraints.hasBoundedHeight
+                  ? constraints.maxHeight
+                  : 0.0,
             ),
-            SizedBox(height: sizes.margins),
-            Text(
-              message ?? 'No ${name ?? 'data'} found',
-              style: TextStyle(fontSize: sizes.titleFontSize, color: color),
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  SizedBox(height: sizes.margins),
+                  Icon(
+                    icon ?? Icons.sentiment_neutral,
+                    size: sizes.titleFontSize * 3,
+                    color: lightColor,
+                  ),
+                  SizedBox(height: sizes.margins),
+                  Text(
+                    message ?? 'No ${name ?? 'data'} found',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: sizes.titleFontSize,
+                      color: color,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ],
+          ),
         ),
       ),
     );
