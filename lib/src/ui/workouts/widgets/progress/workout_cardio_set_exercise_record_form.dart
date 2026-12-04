@@ -21,7 +21,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../core/sizes/data_display_sizes.dart';
 import '../../../core/widgets/layout/app_text_form_field.dart';
-import '../details/cardio_editor/cardio_duration_input.dart';
+import '../../../core/widgets/layout/cardio_duration_input.dart';
 import './cardio_rpe_input.dart';
 
 class WorkoutCardioSetExerciseRecordForm extends StatefulWidget {

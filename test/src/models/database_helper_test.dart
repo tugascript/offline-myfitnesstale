@@ -28,7 +28,6 @@ import 'package:myfitnesstale/src/data/models/sqlite/model.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/dao.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
-import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
 import 'package:path/path.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -452,14 +451,7 @@ void main() {
       );
 
       final exerciseId = await exerciseDao.insert(
-        Exercise.create(
-          name: 'Running',
-          details: const CardioExerciseDetails(
-            defaultMode: CardioBaseMode.units,
-            unitType: CardioUnitType.distance,
-            unit: 'km',
-          ),
-        ),
+        Exercise.create(name: 'Running', type: ExerciseType.cardio),
       );
 
       final goal = CardioGoal.create(

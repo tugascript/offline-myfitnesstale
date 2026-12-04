@@ -18,14 +18,17 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
 
+import '../../../data/repositories/exercises/dtos/cardio_goal_dto.dart';
 import '../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../data/repositories/exercises/dtos/strength_goal_dto.dart';
 import '../../../data/repositories/exercises/exercise_record_repository.dart';
+import '../../../data/repositories/exercises/inputs/cardio_goal_input.dart';
 import '../../../data/repositories/exercises/inputs/exercise_record_input.dart';
 import '../../../data/repositories/exercises/inputs/strength_goal_input.dart';
 import '../../../data/services/common.dart';
 import '../../../utils/errors.dart';
 import '../../../utils/nullable.dart';
+import '../../../utils/result.dart';
 import '../../core/view_models/states/common_state.dart';
 import './states/exercise_record_state.dart';
 
@@ -568,13 +571,18 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     );
   }
 
-  Future<bool> createStrengthGoal(StrengthGoalInput input) async {
-    _logger.info("Creating strength goal");
+  Future<bool> _mutateGoal<T>({
+    required String action,
+    required Future<Result<T, ServiceError<SingleErrorTypes>>> Function() run,
+    required Future<void> Function() refresh,
+  }) async {
+    _logger.info(action);
     emit(state.copyWith(isLoading: true));
-    final result = await _exerciseRecordService.createStrengthGoal(input);
+    final result = await run();
+    if (isClosed) return false;
     if (result.isErr()) {
       final error = result.error;
-      _logger.warning("Failed to create strength goal", error);
+      _logger.warning("Failed while $action", error);
       emit(
         state.copyWith(
           error: Nullable(
@@ -586,75 +594,34 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
       return false;
     }
 
-    await _refreshStrengthGoals();
+    await refresh();
     return true;
   }
 
-  Future<bool> updateStrengthGoal(int id, StrengthGoalInput input) async {
-    _logger.info("Updating strength goal");
-    emit(state.copyWith(isLoading: true));
-    final result = await _exerciseRecordService.updateStrengthGoal(id, input);
-    if (result.isErr()) {
-      final error = result.error;
-      _logger.warning("Failed to update strength goal", error);
-      emit(
-        state.copyWith(
-          error: Nullable(
-            ErrorState(type: error.type.name, description: error.description),
-          ),
-          isLoading: false,
-        ),
+  Future<bool> createStrengthGoal(StrengthGoalInput input) => _mutateGoal(
+    action: "Creating strength goal",
+    run: () => _exerciseRecordService.createStrengthGoal(input),
+    refresh: _refreshStrengthGoals,
+  );
+
+  Future<bool> updateStrengthGoal(int id, StrengthGoalInput input) =>
+      _mutateGoal(
+        action: "Updating strength goal",
+        run: () => _exerciseRecordService.updateStrengthGoal(id, input),
+        refresh: _refreshStrengthGoals,
       );
-      return false;
-    }
 
-    await _refreshStrengthGoals();
-    return true;
-  }
+  Future<bool> completeStrengthGoal(int id) => _mutateGoal(
+    action: "Completing strength goal",
+    run: () => _exerciseRecordService.completeStrengthGoal(id),
+    refresh: _refreshStrengthGoals,
+  );
 
-  Future<bool> completeStrengthGoal(int id) async {
-    _logger.info("Completing strength goal");
-    emit(state.copyWith(isLoading: true));
-    final result = await _exerciseRecordService.completeStrengthGoal(id);
-    if (result.isErr()) {
-      final error = result.error;
-      _logger.warning("Failed to complete strength goal", error);
-      emit(
-        state.copyWith(
-          error: Nullable(
-            ErrorState(type: error.type.name, description: error.description),
-          ),
-          isLoading: false,
-        ),
-      );
-      return false;
-    }
-
-    await _refreshStrengthGoals();
-    return true;
-  }
-
-  Future<bool> deleteStrengthGoal(int id) async {
-    _logger.info("Deleting strength goal");
-    emit(state.copyWith(isLoading: true));
-    final result = await _exerciseRecordService.deleteStrengthGoal(id);
-    if (result.isErr()) {
-      final error = result.error;
-      _logger.warning("Failed to delete strength goal", error);
-      emit(
-        state.copyWith(
-          error: Nullable(
-            ErrorState(type: error.type.name, description: error.description),
-          ),
-          isLoading: false,
-        ),
-      );
-      return false;
-    }
-
-    await _refreshStrengthGoals();
-    return true;
-  }
+  Future<bool> deleteStrengthGoal(int id) => _mutateGoal(
+    action: "Deleting strength goal",
+    run: () => _exerciseRecordService.deleteStrengthGoal(id),
+    refresh: _refreshStrengthGoals,
+  );
 
   Future<void> _refreshStrengthGoals() async {
     final exerciseId = state.strengthGoalPagination.exerciseId;
@@ -750,6 +717,253 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
         isLoading: false,
         isLoadingGoals: goalsCurrent ? false : null,
         isLoadingActiveGoal: activeCurrent ? false : null,
+        error: activeCurrent || goalsCurrent ? Nullable(error) : null,
+      ),
+    );
+  }
+
+  Future<void> getActiveCardioGoal({int? exerciseId}) async {
+    _logger.info("Getting active cardio goal");
+    final requestId = state.activeCardioGoalRequestId + 1;
+    final previousError = state.activeCardioGoalError;
+    emit(
+      state.copyWith(
+        activeCardioGoalRequestId: requestId,
+        isLoadingActiveCardioGoal: true,
+        activeCardioGoalError: const Nullable(null),
+        error: previousError != null && state.error == previousError
+            ? const Nullable(null)
+            : null,
+      ),
+    );
+    final result = await _exerciseRecordService.getActiveCardioGoal(
+      exerciseId: exerciseId,
+    );
+    if (isClosed || requestId != state.activeCardioGoalRequestId) return;
+    if (result.isErr()) {
+      final error = result.error;
+      if (error.type == SingleErrorTypes.notFound) {
+        emit(
+          state.copyWith(
+            activeCardioGoal: const Nullable(null),
+            hasLoadedActiveCardioGoal: true,
+            isLoadingActiveCardioGoal: false,
+            activeCardioGoalError: const Nullable(null),
+          ),
+        );
+      } else {
+        _logger.warning('Failed to load active cardio goal', error);
+        final errorState = ErrorState(
+          type: error.type.name,
+          description: error.description,
+        );
+        emit(
+          state.copyWith(
+            activeCardioGoal: const Nullable(null),
+            hasLoadedActiveCardioGoal: false,
+            isLoadingActiveCardioGoal: false,
+            activeCardioGoalError: Nullable(errorState),
+            error: Nullable(errorState),
+          ),
+        );
+      }
+      return;
+    }
+    emit(
+      state.copyWith(
+        activeCardioGoal: Nullable(result.value),
+        hasLoadedActiveCardioGoal: true,
+        isLoadingActiveCardioGoal: false,
+        activeCardioGoalError: const Nullable(null),
+      ),
+    );
+  }
+
+  Future<void> getCardioGoals({
+    int? exerciseId,
+    bool skipInProgress = false,
+    int limit = 20,
+    int offset = 0,
+  }) async {
+    _logger.info("Getting cardio goals");
+    final requestId = state.cardioGoalsRequestId + 1;
+    final previousError = state.cardioGoalsError;
+    emit(
+      state.copyWith(
+        cardioGoalsRequestId: requestId,
+        isLoadingCardioGoals: true,
+        cardioGoalsError: const Nullable(null),
+        error: previousError != null && state.error == previousError
+            ? const Nullable(null)
+            : null,
+      ),
+    );
+    final result = await _exerciseRecordService.getCardioGoals(
+      exerciseId: exerciseId,
+      skipInProgress: skipInProgress,
+      limit: limit,
+      offset: offset,
+    );
+    if (isClosed || requestId != state.cardioGoalsRequestId) return;
+    if (result.isErr()) {
+      final error = result.error;
+      _logger.warning("Failed to get cardio goals", error);
+      final errorState = ErrorState(
+        type: error.type.name,
+        description: error.description,
+      );
+      emit(
+        state.copyWith(
+          cardioGoals: offset == 0 ? const [] : null,
+          cardioGoalsError: Nullable(errorState),
+          error: Nullable(errorState),
+          isLoadingCardioGoals: false,
+        ),
+      );
+      return;
+    }
+    emit(
+      state.copyWith(
+        cardioGoals: offset > 0
+            ? [...state.cardioGoals, ...result.value.data]
+            : result.value.data,
+        cardioGoalPagination: CardioGoalPagination(
+          exerciseId: exerciseId,
+          skipInProgress: skipInProgress,
+          total: result.value.total,
+          limit: limit,
+          offset: offset,
+        ),
+        isLoadingCardioGoals: false,
+        cardioGoalsError: const Nullable(null),
+        error: previousError != null && state.error == previousError
+            ? const Nullable(null)
+            : null,
+      ),
+    );
+  }
+
+  Future<bool> createCardioGoal(CardioGoalInput input) => _mutateGoal(
+    action: "Creating cardio goal",
+    run: () => _exerciseRecordService.createCardioGoal(input),
+    refresh: _refreshCardioGoals,
+  );
+
+  Future<bool> updateCardioGoal(int id, CardioGoalInput input) => _mutateGoal(
+    action: "Updating cardio goal",
+    run: () => _exerciseRecordService.updateCardioGoal(id, input),
+    refresh: _refreshCardioGoals,
+  );
+
+  Future<bool> completeCardioGoal(int id) => _mutateGoal(
+    action: "Completing cardio goal",
+    run: () => _exerciseRecordService.completeCardioGoal(id),
+    refresh: _refreshCardioGoals,
+  );
+
+  Future<bool> deleteCardioGoal(int id) => _mutateGoal(
+    action: "Deleting cardio goal",
+    run: () => _exerciseRecordService.deleteCardioGoal(id),
+    refresh: _refreshCardioGoals,
+  );
+
+  Future<void> _refreshCardioGoals() async {
+    final exerciseId = state.cardioGoalPagination.exerciseId;
+    final skipInProgress = state.cardioGoalPagination.skipInProgress;
+    final limit = state.cardioGoalPagination.limit;
+    final goalsReqId = state.cardioGoalsRequestId + 1;
+    final activeReqId = state.activeCardioGoalRequestId + 1;
+    emit(
+      state.copyWith(
+        cardioGoalsRequestId: goalsReqId,
+        activeCardioGoalRequestId: activeReqId,
+      ),
+    );
+
+    final activeFuture = _exerciseRecordService.getActiveCardioGoal(
+      exerciseId: exerciseId,
+    );
+    final listFuture = _exerciseRecordService.getCardioGoals(
+      exerciseId: exerciseId,
+      skipInProgress: skipInProgress,
+      limit: limit,
+      offset: 0,
+    );
+
+    final activeResult = await activeFuture;
+    final listResult = await listFuture;
+    if (isClosed) return;
+
+    final activeCurrent = activeReqId == state.activeCardioGoalRequestId;
+    final goalsCurrent = goalsReqId == state.cardioGoalsRequestId;
+
+    Nullable<CardioGoalDto>? activeCardioGoal;
+    bool? hasLoadedActiveCardioGoal;
+    Nullable<ErrorState>? activeCardioGoalError;
+    Nullable<ErrorState>? cardioGoalsError;
+    ErrorState? error;
+
+    if (activeCurrent) {
+      if (activeResult.isErr()) {
+        if (activeResult.error.type == SingleErrorTypes.notFound) {
+          activeCardioGoal = const Nullable(null);
+          hasLoadedActiveCardioGoal = true;
+          activeCardioGoalError = const Nullable(null);
+        } else {
+          _logger.warning(
+            'Failed to load active cardio goal',
+            activeResult.error,
+          );
+          activeCardioGoal = const Nullable(null);
+          hasLoadedActiveCardioGoal = false;
+          error = ErrorState(
+            type: activeResult.error.type.name,
+            description: activeResult.error.description,
+          );
+          activeCardioGoalError = Nullable(error);
+        }
+      } else {
+        activeCardioGoal = Nullable(activeResult.value);
+        hasLoadedActiveCardioGoal = true;
+        activeCardioGoalError = const Nullable(null);
+      }
+    }
+
+    if (goalsCurrent) {
+      if (listResult.isErr()) {
+        _logger.warning("Failed to get cardio goals", listResult.error);
+        final listError = ErrorState(
+          type: listResult.error.type.name,
+          description: listResult.error.description,
+        );
+        cardioGoalsError = Nullable(listError);
+        error ??= listError;
+      } else {
+        cardioGoalsError = const Nullable(null);
+      }
+    }
+
+    emit(
+      state.copyWith(
+        activeCardioGoal: activeCardioGoal,
+        hasLoadedActiveCardioGoal: hasLoadedActiveCardioGoal,
+        activeCardioGoalError: activeCardioGoalError,
+        cardioGoalsError: cardioGoalsError,
+        cardioGoals: goalsCurrent
+            ? (listResult.isOk() ? listResult.value.data : const [])
+            : null,
+        cardioGoalPagination: goalsCurrent && listResult.isOk()
+            ? CardioGoalPagination(
+                exerciseId: exerciseId,
+                skipInProgress: skipInProgress,
+                total: listResult.value.total,
+                limit: limit,
+                offset: 0,
+              )
+            : null,
+        isLoading: false,
+        isLoadingCardioGoals: goalsCurrent ? false : null,
+        isLoadingActiveCardioGoal: activeCurrent ? false : null,
         error: activeCurrent || goalsCurrent ? Nullable(error) : null,
       ),
     );

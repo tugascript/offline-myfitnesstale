@@ -37,6 +37,7 @@ import 'package:myfitnesstale/src/routing/app_router.dart';
 import 'package:myfitnesstale/src/routing/routes.dart';
 import 'package:myfitnesstale/src/ui/core/screens/not_found_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercise_detail_screen.dart';
+import 'package:myfitnesstale/src/ui/exercises/screens/exercise_goals_list_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercise_progress_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercise_records_list_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_cubit.dart';
@@ -72,6 +73,28 @@ class _ExerciseRecordCubit extends ExerciseRecordCubit {
 
   @override
   Future<void> getLatestExerciseRecord([int? exerciseId]) async {}
+
+  @override
+  Future<void> getActiveStrengthGoal({int? exerciseId}) async {}
+
+  @override
+  Future<void> getStrengthGoals({
+    int? exerciseId,
+    bool skipInProgress = false,
+    int limit = 20,
+    int offset = 0,
+  }) async {}
+
+  @override
+  Future<void> getActiveCardioGoal({int? exerciseId}) async {}
+
+  @override
+  Future<void> getCardioGoals({
+    int? exerciseId,
+    bool skipInProgress = false,
+    int limit = 20,
+    int offset = 0,
+  }) async {}
 }
 
 class _WorkoutCubit extends WorkoutCubit {
@@ -370,6 +393,34 @@ void main() {
       find.byType(ExerciseRecordsListScreen),
     );
     expect(view.exerciseId, 17);
+  });
+
+  testWidgets('exercise goals route resolves with optional type query param', (
+    tester,
+  ) async {
+    await pumpRoute(tester, Routes.exerciseGoals.name);
+    var view = tester.widget<ExerciseGoalsListScreen>(
+      find.byType(ExerciseGoalsListScreen),
+    );
+    expect(view.initialType, ExerciseType.strength);
+
+    await pumpRoute(tester, '${Routes.exerciseGoals.name}?type=cardio');
+    view = tester.widget<ExerciseGoalsListScreen>(
+      find.byType(ExerciseGoalsListScreen),
+    );
+    expect(view.initialType, ExerciseType.cardio);
+
+    await pumpRoute(tester, '${Routes.exerciseGoals.name}?type=strength');
+    view = tester.widget<ExerciseGoalsListScreen>(
+      find.byType(ExerciseGoalsListScreen),
+    );
+    expect(view.initialType, ExerciseType.strength);
+
+    await pumpRoute(tester, '${Routes.exerciseGoals.name}?type=unknown');
+    view = tester.widget<ExerciseGoalsListScreen>(
+      find.byType(ExerciseGoalsListScreen),
+    );
+    expect(view.initialType, ExerciseType.strength);
   });
 
   testWidgets('unknown paths still show Not Found', (tester) async {

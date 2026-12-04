@@ -107,10 +107,10 @@ class QuickActionsWidget extends StatelessWidget {
           Routes.exerciseProgress.name,
         ),
         QuickActionDestination(
-          'strength-goals',
-          'Strength Goals',
+          'exercise-goals',
+          'Strength & Cardio Goals',
           Icons.emoji_events_outlined,
-          Routes.strengthGoals.name,
+          Routes.exerciseGoals.name,
         ),
         QuickActionDestination(
           'equipments',
