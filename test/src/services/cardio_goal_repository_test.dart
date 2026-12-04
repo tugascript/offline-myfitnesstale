@@ -423,6 +423,124 @@ void main() {
       expect(missingExerciseUpdate.isErr(), isTrue);
       expect(missingExerciseUpdate.error.type, SingleErrorTypes.notFound);
     });
+
+    test('updateCardioGoal rolls back active goal abandonment when target goal disappears before update', () async {
+      final db = await testDatabase.db;
+      final runId = await insertCardioExercise(db, uniqueName('running'));
+      final repo = ExerciseRecordRepository.create();
+
+      final completedGoal = (await repo.createCardioGoal(
+        CardioGoalInput(
+          exerciseId: runId,
+          name: const Nullable('Completed 5K'),
+          mode: CardioBaseMode.units,
+          targetQuantity: 5,
+          targetDurationSecs: 1500,
+          startDate: DateTime(2026, 11, 1),
+          status: ProgressStatus.completed,
+          completedAt: Nullable(DateTime(2026, 11, 2)),
+        ),
+      )).value;
+
+      final activeGoal = (await repo.createCardioGoal(
+        CardioGoalInput(
+          exerciseId: runId,
+          name: const Nullable('Current 10K'),
+          mode: CardioBaseMode.units,
+          targetQuantity: 10,
+          targetDurationSecs: 3000,
+          startDate: DateTime(2026, 11, 3),
+        ),
+      )).value;
+
+      const triggerName = 'test_delete_goal_on_abandon';
+      await db.execute('''
+          CREATE TRIGGER $triggerName
+          AFTER UPDATE OF ${CardioGoalColumns.status.value} ON ${CardioGoal.table}
+          WHEN NEW.${CardioGoalColumns.id.value} = ${activeGoal.id}
+            AND NEW.${CardioGoalColumns.status.value} = '${ProgressStatus.abandoned.value}'
+          BEGIN
+            DELETE FROM ${CardioGoal.table}
+            WHERE ${CardioGoalColumns.id.value} = ${completedGoal.id};
+          END;
+        ''');
+
+      try {
+        final updateResult = await repo.updateCardioGoal(
+          completedGoal.id,
+          CardioGoalInput(
+            exerciseId: runId,
+            name: const Nullable('Reopened 5K'),
+            mode: CardioBaseMode.units,
+            targetQuantity: 5,
+            targetDurationSecs: 1450,
+            startDate: DateTime(2026, 11, 4),
+            status: ProgressStatus.inProgress,
+          ),
+        );
+
+        expect(updateResult.isErr(), isTrue);
+        expect(updateResult.error.type, SingleErrorTypes.notFound);
+
+        final preservedActive = await repo.getCardioGoal(activeGoal.id);
+        expect(preservedActive.isOk(), isTrue);
+        expect(preservedActive.value.status, ProgressStatus.inProgress);
+        expect(preservedActive.value.completedAt, isNull);
+      } finally {
+        await db.execute('DROP TRIGGER IF EXISTS $triggerName');
+      }
+    });
+
+    test('getActiveCardioGoal and getCardioGoals break startDate and createdAt ties by descending ID', () async {
+      final db = await testDatabase.db;
+      final runId = await insertCardioExercise(db, uniqueName('running'));
+      final rowId = await insertCardioExercise(db, uniqueName('rowing'));
+      final repo = ExerciseRecordRepository.create();
+      final sharedStartDate = DateTime(2026, 11, 5);
+
+      final firstGoal = (await repo.createCardioGoal(
+        CardioGoalInput(
+          exerciseId: runId,
+          name: const Nullable('First Goal'),
+          mode: CardioBaseMode.units,
+          targetQuantity: 5,
+          targetDurationSecs: 0,
+          startDate: sharedStartDate,
+        ),
+      )).value;
+
+      final secondGoal = (await repo.createCardioGoal(
+        CardioGoalInput(
+          exerciseId: rowId,
+          name: const Nullable('Second Goal'),
+          mode: CardioBaseMode.time,
+          targetQuantity: 0,
+          targetDurationSecs: 1200,
+          startDate: sharedStartDate,
+        ),
+      )).value;
+
+      expect(secondGoal.id, greaterThan(firstGoal.id));
+
+      const sharedCreatedAt = 1793836800;
+      await db.update(
+        CardioGoal.table,
+        {CardioGoalColumns.createdAt.value: sharedCreatedAt},
+        where: '${CardioGoalColumns.id.value} IN (?, ?)',
+        whereArgs: [firstGoal.id, secondGoal.id],
+      );
+
+      final activeResult = await repo.getActiveCardioGoal();
+      expect(activeResult.isOk(), isTrue);
+      expect(activeResult.value.id, secondGoal.id);
+
+      final listResult = await repo.getCardioGoals();
+      expect(listResult.isOk(), isTrue);
+      expect(listResult.value.data.map((goal) => goal.id).toList(), [
+        secondGoal.id,
+        firstGoal.id,
+      ]);
+    });
   });
 
   group('ExerciseRecordRepository completeMatchingCardioGoals', () {

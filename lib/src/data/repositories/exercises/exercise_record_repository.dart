@@ -1024,7 +1024,15 @@ final class ExerciseRecordRepository implements Repository {
   >(_GoalSpec<G, D> spec, int id, G updated, ProgressStatus status) async {
     try {
       if (status != ProgressStatus.inProgress) {
-        await spec.dao.update(updated);
+        final bool didUpdate = await spec.dao.update(updated);
+        if (!didUpdate) {
+          return err(
+            ServiceError(
+              type: SingleErrorTypes.notFound,
+              description: '${spec.capitalizedLabel} not found',
+            ),
+          );
+        }
         _logger.info('Updated ${spec.label} with id $id');
         return ok(spec.toDto(updated));
       }
@@ -1040,7 +1048,15 @@ final class ExerciseRecordRepository implements Repository {
               excludeGoalId: id,
             );
             if (abandonResult.isErr()) return err(abandonResult.error);
-            await spec.dao.update(updated, txn);
+            final bool didUpdate = await spec.dao.update(updated, txn);
+            if (!didUpdate) {
+              return err(
+                ServiceError(
+                  type: SingleErrorTypes.notFound,
+                  description: '${spec.capitalizedLabel} not found',
+                ),
+              );
+            }
             _logger.info('Updated ${spec.label} with id $id');
             return ok(spec.toDto(updated));
           });
@@ -1083,6 +1099,7 @@ final class ExerciseRecordRepository implements Repository {
         orderBy: [
           spec.startDateColumn.orderDesc,
           spec.createdAtColumn.orderDesc,
+          spec.idColumn.orderDesc,
         ],
       );
       if (pageResult.isErr()) return err(pageResult.error);
@@ -1157,6 +1174,7 @@ final class ExerciseRecordRepository implements Repository {
         orderBy: [
           spec.startDateColumn.orderDesc,
           spec.createdAtColumn.orderDesc,
+          spec.idColumn.orderDesc,
         ],
         limit: 1,
       );
