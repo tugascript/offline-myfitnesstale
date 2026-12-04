@@ -452,11 +452,13 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
   bool _shouldClearSharedError({
     required ErrorState? previousSectionError,
     required ErrorState? siblingSectionError,
+    required ExerciseType otherTabType,
     required List<ErrorState?> otherTabErrors,
   }) {
     final current = state.error;
     if (current == null) return false;
     if (current == previousSectionError) return true;
+    if (state.errorGoalType == otherTabType) return true;
     if (current == siblingSectionError) return false;
     return otherTabErrors.contains(current);
   }
@@ -466,10 +468,11 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
       case ExerciseType.strength:
         final clearError =
             state.error != null &&
-            state.error != state.activeCardioGoalError &&
-            state.error != state.cardioGoalsError &&
-            (state.error == state.activeGoalError ||
-                state.error == state.goalsError);
+            (state.errorGoalType == ExerciseType.strength ||
+                (state.error != state.activeCardioGoalError &&
+                    state.error != state.cardioGoalsError &&
+                    (state.error == state.activeGoalError ||
+                        state.error == state.goalsError)));
         emit(
           state.copyWith(
             activeGoalRequestId: state.activeGoalRequestId + 1,
@@ -482,10 +485,11 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
       case ExerciseType.cardio:
         final clearError =
             state.error != null &&
-            state.error != state.activeGoalError &&
-            state.error != state.goalsError &&
-            (state.error == state.activeCardioGoalError ||
-                state.error == state.cardioGoalsError);
+            (state.errorGoalType == ExerciseType.cardio ||
+                (state.error != state.activeGoalError &&
+                    state.error != state.goalsError &&
+                    (state.error == state.activeCardioGoalError ||
+                        state.error == state.cardioGoalsError)));
         emit(
           state.copyWith(
             activeCardioGoalRequestId: state.activeCardioGoalRequestId + 1,
@@ -511,6 +515,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
             _shouldClearSharedError(
               previousSectionError: previousActiveGoalError,
               siblingSectionError: state.goalsError,
+              otherTabType: ExerciseType.cardio,
               otherTabErrors: [
                 state.activeCardioGoalError,
                 state.cardioGoalsError,
@@ -537,6 +542,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
                 _shouldClearSharedError(
                   previousSectionError: previousActiveGoalError,
                   siblingSectionError: state.goalsError,
+                  otherTabType: ExerciseType.cardio,
                   otherTabErrors: [
                     state.activeCardioGoalError,
                     state.cardioGoalsError,
@@ -559,6 +565,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
             isLoadingActiveGoal: false,
             activeGoalError: Nullable(errorState),
             error: Nullable(errorState),
+            errorGoalType: const Nullable(ExerciseType.strength),
           ),
         );
       }
@@ -574,6 +581,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
             _shouldClearSharedError(
               previousSectionError: previousActiveGoalError,
               siblingSectionError: state.goalsError,
+              otherTabType: ExerciseType.cardio,
               otherTabErrors: [
                 state.activeCardioGoalError,
                 state.cardioGoalsError,
@@ -603,6 +611,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
             _shouldClearSharedError(
               previousSectionError: previousGoalsError,
               siblingSectionError: state.activeGoalError,
+              otherTabType: ExerciseType.cardio,
               otherTabErrors: [
                 state.activeCardioGoalError,
                 state.cardioGoalsError,
@@ -631,6 +640,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
           strengthGoals: offset == 0 ? const [] : null,
           goalsError: Nullable(errorState),
           error: Nullable(errorState),
+          errorGoalType: const Nullable(ExerciseType.strength),
           isLoadingGoals: false,
         ),
       );
@@ -654,6 +664,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
             _shouldClearSharedError(
               previousSectionError: previousGoalsError,
               siblingSectionError: state.activeGoalError,
+              otherTabType: ExerciseType.cardio,
               otherTabErrors: [
                 state.activeCardioGoalError,
                 state.cardioGoalsError,
@@ -666,6 +677,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
   }
 
   Future<bool> _mutateGoal<T>({
+    required ExerciseType goalType,
     required String action,
     required Future<Result<T, ServiceError<SingleErrorTypes>>> Function() run,
     required Future<void> Function() refresh,
@@ -682,6 +694,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
           error: Nullable(
             ErrorState(type: error.type.name, description: error.description),
           ),
+          errorGoalType: Nullable(goalType),
           isLoading: false,
         ),
       );
@@ -693,6 +706,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
   }
 
   Future<bool> createStrengthGoal(StrengthGoalInput input) => _mutateGoal(
+    goalType: ExerciseType.strength,
     action: "Creating strength goal",
     run: () => _exerciseRecordService.createStrengthGoal(input),
     refresh: _refreshStrengthGoals,
@@ -700,18 +714,21 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
 
   Future<bool> updateStrengthGoal(int id, StrengthGoalInput input) =>
       _mutateGoal(
+        goalType: ExerciseType.strength,
         action: "Updating strength goal",
         run: () => _exerciseRecordService.updateStrengthGoal(id, input),
         refresh: _refreshStrengthGoals,
       );
 
   Future<bool> completeStrengthGoal(int id) => _mutateGoal(
+    goalType: ExerciseType.strength,
     action: "Completing strength goal",
     run: () => _exerciseRecordService.completeStrengthGoal(id),
     refresh: _refreshStrengthGoals,
   );
 
   Future<bool> deleteStrengthGoal(int id) => _mutateGoal(
+    goalType: ExerciseType.strength,
     action: "Deleting strength goal",
     run: () => _exerciseRecordService.deleteStrengthGoal(id),
     refresh: _refreshStrengthGoals,
@@ -812,6 +829,9 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
         isLoadingGoals: goalsCurrent ? false : null,
         isLoadingActiveGoal: activeCurrent ? false : null,
         error: activeCurrent || goalsCurrent ? Nullable(error) : null,
+        errorGoalType: (activeCurrent || goalsCurrent) && error != null
+            ? const Nullable(ExerciseType.strength)
+            : null,
       ),
     );
   }
@@ -829,6 +849,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
             _shouldClearSharedError(
               previousSectionError: previousError,
               siblingSectionError: state.cardioGoalsError,
+              otherTabType: ExerciseType.strength,
               otherTabErrors: [state.activeGoalError, state.goalsError],
             )
             ? const Nullable(null)
@@ -852,6 +873,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
                 _shouldClearSharedError(
                   previousSectionError: previousError,
                   siblingSectionError: state.cardioGoalsError,
+                  otherTabType: ExerciseType.strength,
                   otherTabErrors: [state.activeGoalError, state.goalsError],
                 )
                 ? const Nullable(null)
@@ -871,6 +893,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
             isLoadingActiveCardioGoal: false,
             activeCardioGoalError: Nullable(errorState),
             error: Nullable(errorState),
+            errorGoalType: const Nullable(ExerciseType.cardio),
           ),
         );
       }
@@ -886,6 +909,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
             _shouldClearSharedError(
               previousSectionError: previousError,
               siblingSectionError: state.cardioGoalsError,
+              otherTabType: ExerciseType.strength,
               otherTabErrors: [state.activeGoalError, state.goalsError],
             )
             ? const Nullable(null)
@@ -912,6 +936,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
             _shouldClearSharedError(
               previousSectionError: previousError,
               siblingSectionError: state.activeCardioGoalError,
+              otherTabType: ExerciseType.strength,
               otherTabErrors: [state.activeGoalError, state.goalsError],
             )
             ? const Nullable(null)
@@ -937,6 +962,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
           cardioGoals: offset == 0 ? const [] : null,
           cardioGoalsError: Nullable(errorState),
           error: Nullable(errorState),
+          errorGoalType: const Nullable(ExerciseType.cardio),
           isLoadingCardioGoals: false,
         ),
       );
@@ -960,6 +986,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
             _shouldClearSharedError(
               previousSectionError: previousError,
               siblingSectionError: state.activeCardioGoalError,
+              otherTabType: ExerciseType.strength,
               otherTabErrors: [state.activeGoalError, state.goalsError],
             )
             ? const Nullable(null)
@@ -969,24 +996,28 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
   }
 
   Future<bool> createCardioGoal(CardioGoalInput input) => _mutateGoal(
+    goalType: ExerciseType.cardio,
     action: "Creating cardio goal",
     run: () => _exerciseRecordService.createCardioGoal(input),
     refresh: _refreshCardioGoals,
   );
 
   Future<bool> updateCardioGoal(int id, CardioGoalInput input) => _mutateGoal(
+    goalType: ExerciseType.cardio,
     action: "Updating cardio goal",
     run: () => _exerciseRecordService.updateCardioGoal(id, input),
     refresh: _refreshCardioGoals,
   );
 
   Future<bool> completeCardioGoal(int id) => _mutateGoal(
+    goalType: ExerciseType.cardio,
     action: "Completing cardio goal",
     run: () => _exerciseRecordService.completeCardioGoal(id),
     refresh: _refreshCardioGoals,
   );
 
   Future<bool> deleteCardioGoal(int id) => _mutateGoal(
+    goalType: ExerciseType.cardio,
     action: "Deleting cardio goal",
     run: () => _exerciseRecordService.deleteCardioGoal(id),
     refresh: _refreshCardioGoals,
@@ -1090,6 +1121,9 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
         isLoadingCardioGoals: goalsCurrent ? false : null,
         isLoadingActiveCardioGoal: activeCurrent ? false : null,
         error: activeCurrent || goalsCurrent ? Nullable(error) : null,
+        errorGoalType: (activeCurrent || goalsCurrent) && error != null
+            ? const Nullable(ExerciseType.cardio)
+            : null,
       ),
     );
   }
