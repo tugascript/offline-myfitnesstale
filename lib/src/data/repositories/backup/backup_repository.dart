@@ -618,21 +618,32 @@ final class BackupRepository implements Repository {
       try {
         delivered = await _fileStorageService.presentExportFile(savedFile);
       } catch (_) {
-        if (await savedFile.exists()) {
-          await savedFile.delete();
-        }
+        await _fileStorageService.cleanupExportFiles(
+          directory: savedFile.parent,
+        );
         rethrow;
       }
 
       if (!delivered) {
-        if (await savedFile.exists()) {
-          await savedFile.delete();
-        }
+        await _fileStorageService.cleanupExportFiles(
+          directory: savedFile.parent,
+        );
         _logger.info('Data JSON export cancelled before external save');
         return ok(null);
       }
 
       final fileName = p.basename(savedFile.path);
+      final usesExternalFlow = _fileStorageService.usesExternalExportFlow;
+      if (usesExternalFlow) {
+        await _fileStorageService.cleanupExportFiles(
+          directory: savedFile.parent,
+        );
+      } else {
+        await _fileStorageService.cleanupExportFiles(
+          keepFile: savedFile,
+          directory: savedFile.parent,
+        );
+      }
 
       _logger.info(
         'Exported ${encoded.totalRows} rows (migration v${encoded.migrationVersion}) to $fileName',
@@ -640,7 +651,7 @@ final class BackupRepository implements Repository {
       return ok(
         JsonExportDto(
           fileName: fileName,
-          filePath: savedFile.path,
+          filePath: usesExternalFlow ? null : savedFile.path,
           migrationVersion: encoded.migrationVersion,
           exportedAt: DateTime.now().toUtc(),
           totalRows: encoded.totalRows,

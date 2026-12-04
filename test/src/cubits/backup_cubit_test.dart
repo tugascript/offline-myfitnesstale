@@ -95,7 +95,7 @@ void main() {
     await expectation;
 
     expect(cubit.state.lastExport, isNotNull);
-    expect(await File(cubit.state.lastExport!.filePath).exists(), isTrue);
+    expect(await File(cubit.state.lastExport!.filePath!).exists(), isTrue);
   });
 
   test('exportDataToJson emits error state on failure', () async {

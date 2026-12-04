@@ -3,6 +3,7 @@ package com.example.myfitnesstale
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -11,6 +12,39 @@ import java.io.File
 class MainActivity : FlutterActivity() {
   private var pendingExportResult: MethodChannel.Result? = null
   private var pendingExportFile: File? = null
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    val savedPath = savedInstanceState?.getString(KEY_PENDING_EXPORT_FILE)
+    if (!savedPath.isNullOrEmpty()) {
+      val file = File(savedPath)
+      if (file.exists() && file.isFile) {
+        pendingExportFile = file
+      }
+    }
+  }
+
+  override fun onSaveInstanceState(outState: Bundle) {
+    super.onSaveInstanceState(outState)
+    pendingExportFile?.absolutePath?.let { path ->
+      outState.putString(KEY_PENDING_EXPORT_FILE, path)
+    }
+  }
+
+  override fun onDestroy() {
+    val result = pendingExportResult
+    pendingExportResult = null
+    if (isFinishing) {
+      pendingExportFile?.delete()
+      pendingExportFile = null
+    }
+    result?.error(
+      "EXPORT_INTERRUPTED",
+      "Export activity was destroyed before save completed.",
+      null,
+    )
+    super.onDestroy()
+  }
 
   override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
     super.configureFlutterEngine(flutterEngine)
@@ -88,13 +122,22 @@ class MainActivity : FlutterActivity() {
     pendingExportResult = null
     pendingExportFile = null
 
-    if (result == null) {
+    if (result == null && sourceFile == null) {
       return
     }
 
     val destinationUri = data?.data
-    if (resultCode != Activity.RESULT_OK || destinationUri == null || sourceFile == null) {
-      result.success(false)
+    if (resultCode != Activity.RESULT_OK || destinationUri == null) {
+      if (result == null) {
+        sourceFile?.delete()
+      } else {
+        result.success(false)
+      }
+      return
+    }
+
+    if (sourceFile == null || !sourceFile.exists() || !sourceFile.isFile) {
+      result?.error("FILE_NOT_FOUND", "Export file does not exist.", null)
       return
     }
 
@@ -108,14 +151,22 @@ class MainActivity : FlutterActivity() {
           }
           output.flush()
         }
-        runOnUiThread { result.success(true) }
+        if (result == null) {
+          sourceFile.delete()
+        } else {
+          runOnUiThread { result.success(true) }
+        }
       } catch (e: Exception) {
-        runOnUiThread {
-          result.error(
-            "SAVE_EXPORT_FAILED",
-            e.message ?: "Failed to save export file.",
-            null,
-          )
+        if (result == null) {
+          sourceFile.delete()
+        } else {
+          runOnUiThread {
+            result.error(
+              "SAVE_EXPORT_FAILED",
+              e.message ?: "Failed to save export file.",
+              null,
+            )
+          }
         }
       }
     }.start()
@@ -124,5 +175,6 @@ class MainActivity : FlutterActivity() {
   companion object {
     private const val FILE_EXPORT_CHANNEL = "myfitnesstale/file_export"
     private const val CREATE_DOCUMENT_REQUEST_CODE = 4201
+    private const val KEY_PENDING_EXPORT_FILE = "pending_export_file"
   }
 }

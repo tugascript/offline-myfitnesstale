@@ -45,10 +45,12 @@ All SQLite models and `JsonData` helpers implement `toJson()` and `fromJson()`.
 `BackupRepository.exportDataToJson()` reads `latest_migration_data` and all 34
 user/app data tables (omitting `migrations`, `backup_configs`, `backup_passkeys`,
 and `backups`) atomically inside a SQLite transaction, encodes JSON via
-`Isolate.run`, saves files under `<appDocs>/exports/` via
+`Isolate.run`, stages files under `<appDocs>/exports/` via
 `LocalFileStorageService`, and invokes `presentExportFile` (Android SAF
 `ACTION_CREATE_DOCUMENT` / iOS `UIActivityViewController`) so users can save or
-share the JSON outside the app sandbox. `BackupCubit` and `BackupState` are
+share the JSON outside the app sandbox. External mobile exports remove the
+sandbox staging file and any stale export files afterward, while non-mobile host
+runs retain only the latest export file; `BackupCubit` and `BackupState` are
 provided at the app root and wired to `"Export data"` in Profile's `DataExport`
 widget.
 There is still no JSON import/restore workflow, database snapshot export,
@@ -60,8 +62,8 @@ Android backup rules exclude the secure-storage plugin's encrypted
 preferences, wrapped keys, and configuration files as well as plaintext JSON
 exports under `app_flutter/exports` from legacy backup and Android 12+ cloud
 backup/device transfer. On iOS, `LocalFileStorageService` sets
-`NSURLIsExcludedFromBackupKey` on `exports/` and saved export files via a native
-method channel. Other app data retains its existing OS backup behavior. Cached
+`NSURLIsExcludedFromBackupKey` on `exports/` and staged export files via a
+native method channel. Other app data retains its existing OS backup behavior. Cached
 keys are device-local conveniences, not a recovery mechanism; after restore they
 must be derived again from the passkey and salt.
 
@@ -808,24 +810,26 @@ PR #36 review follow-up:
   1 existing skip), and `git diff --check` all passed. Device integration
   journeys were not run.
 
-### JSON data export verification (4 December 2026)
+### JSON data export verification (4–5 December 2026)
 
 - Added `toJson()` / `fromJson()` across all 38 SQLite models and `JsonData`
   helpers (`toMap()` / `fromMap()` / `toJson()`), `JoinDao.selectMany`,
-  `LocalFileStorageService.getExportsDirectory` / `saveExportJson`,
-  `JsonExportDto`, `BackupRepository.exportDataToJson()`, `BackupCubit` /
-  `BackupState`, `MyApp` provider wiring, and `DataExport` `"Export data"`
-  integration.
+  `LocalFileStorageService.getExportsDirectory` / `saveExportJson` /
+  `presentExportFile` / `cleanupExportFiles`, `JsonExportDto`,
+  `BackupRepository.exportDataToJson()`, `BackupCubit` / `BackupState`, `MyApp`
+  provider wiring, and `DataExport` `"Export data"` integration.
 - `BackupRepository.exportDataToJson()` reads the latest applied `up` migration
-  and all 34 user/app tables atomically inside a SQLite transaction, offloads
-  JSON conversion and `jsonEncode` to `Isolate.run`, writes the file under
+  and all 34 user/app data tables atomically inside a SQLite transaction, offloads
+  JSON conversion and `jsonEncode` to `Isolate.run`, stages the file under
   `<appDocs>/exports/` (excluded from Android Auto Backup `app_flutter/exports`
   and marked `isExcludedFromBackup` on iOS), and presents the platform
   save/share dialog (`ACTION_CREATE_DOCUMENT` on Android via `MainActivity`,
-  `UIActivityViewController` on iOS via `AppDelegate`), cleaning up the sandbox
-  file if cancelled.
+  `UIActivityViewController` on iOS via `AppDelegate`). Mobile/external exports
+  clean up the sandbox staging file and stale exports afterward (or on
+  cancellation/failure), while non-mobile hosts prune older export files to
+  retain only the latest export.
 - `flutter pub get`, `dart format --output=none --set-exit-if-changed lib test integration_test`
-  (616 files unchanged), `dart analyze` (no issues), `flutter test` (760 passed,
+  (616 files unchanged), `dart analyze` (no issues), `flutter test` (763 passed,
   1 existing skip, including `model_json_test.dart`,
   `local_file_storage_service_test.dart`, `backup_repository_test.dart`,
   `backup_cubit_test.dart`, and `data_backup_settings_config_test.dart`), and

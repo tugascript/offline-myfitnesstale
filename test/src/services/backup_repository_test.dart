@@ -138,7 +138,7 @@ void main() {
     expect(dto.tableCounts.keys, containsAll(expectedTableKeys));
     expect(dto.tableCounts.length, 34);
 
-    final exportedFile = File(dto.filePath);
+    final exportedFile = File(dto.filePath!);
     expect(await exportedFile.exists(), isTrue);
 
     final decoded =
@@ -309,7 +309,7 @@ void main() {
     expect(dto.tableCounts[MealLogItem.table], 1);
 
     final decoded = jsonDecode(
-      await File(dto.filePath).readAsString(),
+      await File(dto.filePath!).readAsString(),
     ) as Map<String, dynamic>;
     final tablesData = decoded['tables_data'] as Map<String, dynamic>;
 
@@ -400,5 +400,46 @@ void main() {
     expect(result.error.type, OperationErrorTypes.operationFailure);
     expect(presentedFile, isNotNull);
     expect(await presentedFile!.exists(), isFalse);
+  });
+
+  test('exportDataToJson removes sandbox staging file and stale exports after external save succeeds', () async {
+    final staleFile = await storage.saveExportJson('{"stale":true}');
+    File? presentedFile;
+    final externalStorage = LocalFileStorageService.create(
+      directoryProvider: () async => tempDir,
+      fileExportHandler: (file) async {
+        presentedFile = file;
+        expect(await file.exists(), isTrue);
+        return true;
+      },
+    );
+    final externalRepo = BackupRepository.create(
+      databaseHelper: DatabaseHelper(),
+      fileStorageService: externalStorage,
+    );
+
+    final result = await externalRepo.exportDataToJson();
+
+    expect(result.isOk(), isTrue);
+    final dto = result.value!;
+    expect(dto.filePath, isNull);
+    expect(presentedFile, isNotNull);
+    expect(await presentedFile!.exists(), isFalse);
+    expect(await staleFile.exists(), isFalse);
+    final exportsDir = await externalStorage.getExportsDirectory();
+    expect(await exportsDir.list().isEmpty, isTrue);
+  });
+
+  test('exportDataToJson prunes prior export files when retaining local desktop export', () async {
+    final firstResult = await repository.exportDataToJson();
+    final secondResult = await repository.exportDataToJson();
+
+    expect(firstResult.isOk(), isTrue);
+    expect(secondResult.isOk(), isTrue);
+
+    final firstFile = File(firstResult.value!.filePath!);
+    final secondFile = File(secondResult.value!.filePath!);
+    expect(await firstFile.exists(), isFalse);
+    expect(await secondFile.exists(), isTrue);
   });
 }

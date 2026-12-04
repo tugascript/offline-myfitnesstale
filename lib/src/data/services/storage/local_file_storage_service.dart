@@ -125,6 +125,9 @@ final class LocalFileStorageService {
     return file;
   }
 
+  bool get usesExternalExportFlow =>
+      _fileExportHandler != null || Platform.isAndroid || Platform.isIOS;
+
   Future<bool> presentExportFile(
     File file, {
     String mimeType = 'application/json',
@@ -147,6 +150,33 @@ final class LocalFileStorageService {
       },
     );
     return saved ?? false;
+  }
+
+  Future<void> cleanupExportFiles({
+    File? keepFile,
+    Directory? directory,
+  }) async {
+    try {
+      final exportsDir =
+          directory ?? keepFile?.parent ?? await getExportsDirectory();
+      if (!await exportsDir.exists()) {
+        return;
+      }
+      final keepPath = keepFile != null
+          ? p.normalize(p.absolute(keepFile.path))
+          : null;
+
+      await for (final entity in exportsDir.list()) {
+        if (entity is! File) continue;
+        final entityPath = p.normalize(p.absolute(entity.path));
+        if (keepPath != null && entityPath == keepPath) {
+          continue;
+        }
+        await entity.delete();
+      }
+    } catch (e, st) {
+      _logger.warning('Failed to clean up export files', e, st);
+    }
   }
 
   Future<String> savePictureBytes(

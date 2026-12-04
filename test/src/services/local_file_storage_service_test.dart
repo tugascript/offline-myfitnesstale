@@ -209,4 +209,21 @@ void main() {
     expect(presentedFile?.path, saved.path);
     expect(await cancellingStorage.presentExportFile(saved), isFalse);
   });
+
+  test('cleanupExportFiles prunes prior exports or clears directory when keepFile is omitted', () async {
+    final first = await storage.saveExportJson('{"first":true}');
+    final second = await storage.saveExportJson('{"second":true}');
+
+    expect(await first.exists(), isTrue);
+    expect(await second.exists(), isTrue);
+
+    await storage.cleanupExportFiles(keepFile: second);
+    expect(await first.exists(), isFalse);
+    expect(await second.exists(), isTrue);
+
+    await storage.cleanupExportFiles();
+    expect(await second.exists(), isFalse);
+    final exportsDir = await storage.getExportsDirectory();
+    expect(await exportsDir.list().isEmpty, isTrue);
+  });
 }

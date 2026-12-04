@@ -17,11 +17,12 @@
 
 import 'package:equatable/equatable.dart';
 
+import '../../../../utils/nullable.dart';
 import '../../core/dtos/dto.dart';
 
 final class JsonExportDto extends Equatable implements Dto {
   final String fileName;
-  final String filePath;
+  final String? filePath;
   final int migrationVersion;
   final DateTime exportedAt;
   final int totalRows;
@@ -29,7 +30,7 @@ final class JsonExportDto extends Equatable implements Dto {
 
   const JsonExportDto({
     required this.fileName,
-    required this.filePath,
+    this.filePath,
     required this.migrationVersion,
     required this.exportedAt,
     required this.totalRows,
@@ -39,7 +40,7 @@ final class JsonExportDto extends Equatable implements Dto {
   @override
   JsonExportDto copyWith({
     String? fileName,
-    String? filePath,
+    Nullable<String?>? filePath,
     int? migrationVersion,
     DateTime? exportedAt,
     int? totalRows,
@@ -47,7 +48,7 @@ final class JsonExportDto extends Equatable implements Dto {
   }) {
     return JsonExportDto(
       fileName: fileName ?? this.fileName,
-      filePath: filePath ?? this.filePath,
+      filePath: filePath != null ? filePath.value : this.filePath,
       migrationVersion: migrationVersion ?? this.migrationVersion,
       exportedAt: exportedAt ?? this.exportedAt,
       totalRows: totalRows ?? this.totalRows,

@@ -100,7 +100,12 @@ import UIKit
       }
 
       DispatchQueue.main.async {
-        guard let presenter = Self.topViewController() else {
+        guard
+          let presenter = Self.topViewController(),
+          presenter.viewIfLoaded?.window != nil,
+          !presenter.isBeingDismissed,
+          presenter.presentedViewController == nil
+        else {
           result(
             FlutterError(
               code: "NO_PRESENTER",
@@ -111,7 +116,7 @@ import UIKit
           return
         }
 
-        var didFinish = false
+        let completer = ExportResultCompleter(result: result)
         let activityController = UIActivityViewController(
           activityItems: [fileURL],
           applicationActivities: nil
@@ -126,11 +131,10 @@ import UIKit
           )
           popover.permittedArrowDirections = []
         }
-        activityController.completionWithItemsHandler = { _, completed, _, activityError in
-          guard !didFinish else { return }
-          didFinish = true
+        activityController.completionWithItemsHandler = { [weak activityController] _, completed, _, activityError in
+          activityController?.completionWithItemsHandler = nil
           if let activityError = activityError {
-            result(
+            completer.complete(
               FlutterError(
                 code: "SAVE_EXPORT_FAILED",
                 message: activityError.localizedDescription,
@@ -139,9 +143,34 @@ import UIKit
             )
             return
           }
-          result(completed)
+          completer.complete(completed)
         }
-        presenter.present(activityController, animated: true)
+
+        presenter.present(activityController, animated: true) {
+          if activityController.presentingViewController == nil && !completer.isCompleted {
+            activityController.completionWithItemsHandler = nil
+            completer.complete(
+              FlutterError(
+                code: "PRESENTATION_FAILED",
+                message: "Export share sheet failed to present.",
+                details: nil
+              )
+            )
+          }
+        }
+
+        DispatchQueue.main.async {
+          if activityController.presentingViewController == nil && !completer.isCompleted {
+            activityController.completionWithItemsHandler = nil
+            completer.complete(
+              FlutterError(
+                code: "PRESENTATION_FAILED",
+                message: "Export share sheet failed to present.",
+                details: nil
+              )
+            )
+          }
+        }
       }
     }
   }
@@ -160,5 +189,42 @@ import UIKit
       current = presented
     }
     return current
+  }
+}
+
+private final class ExportResultCompleter {
+  private let lock = NSLock()
+  private var result: FlutterResult?
+
+  init(result: @escaping FlutterResult) {
+    self.result = result
+  }
+
+  var isCompleted: Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return result == nil
+  }
+
+  func complete(_ value: Any?) {
+    let callback: FlutterResult? = {
+      lock.lock()
+      defer { lock.unlock() }
+      let current = result
+      result = nil
+      return current
+    }()
+    guard let callback else { return }
+    if Thread.isMainThread {
+      callback(value)
+    } else {
+      DispatchQueue.main.async {
+        callback(value)
+      }
+    }
+  }
+
+  deinit {
+    complete(false)
   }
 }
