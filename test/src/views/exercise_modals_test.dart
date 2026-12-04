@@ -2613,6 +2613,81 @@ void main() {
   );
 
   testWidgets(
+    'ExerciseGoalsListScreen cancels previous tab requests on switch and ignores inactive-tab load errors',
+    (tester) async {
+      final recordCubit = _FakeExerciseRecordCubit();
+      final profileCubit = _FakeProfileCubit();
+      addTearDown(recordCubit.close);
+      addTearDown(profileCubit.close);
+
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => const ExerciseGoalsListScreen(),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<ExerciseRecordCubit>.value(value: recordCubit),
+            BlocProvider<ProfileCubit>.value(value: profileCubit),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final initialStrengthActiveReqId = recordCubit.state.activeGoalRequestId;
+      final initialStrengthGoalsReqId = recordCubit.state.goalsRequestId;
+
+      // Switching to Cardio cancels in-flight strength requests.
+      await tester.tap(find.text('Cardio'));
+      await tester.pumpAndSettle();
+      expect(
+        recordCubit.state.activeGoalRequestId,
+        greaterThan(initialStrengthActiveReqId),
+      );
+      expect(
+        recordCubit.state.goalsRequestId,
+        greaterThan(initialStrengthGoalsReqId),
+      );
+
+      // A strength load error arriving while Cardio tab is active should not
+      // display a SnackBar on the Cardio tab.
+      const strengthError = ErrorState(
+        type: 'operationFailure',
+        description: 'Late strength error',
+      );
+      recordCubit.emit(
+        recordCubit.state.copyWith(
+          goalsError: const Nullable(strengthError),
+          error: const Nullable(strengthError),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Late strength error'), findsNothing);
+
+      // A cardio load error while Cardio tab is active still shows a SnackBar.
+      const cardioError = ErrorState(
+        type: 'operationFailure',
+        description: 'Cardio load failed',
+      );
+      recordCubit.emit(
+        recordCubit.state.copyWith(
+          cardioGoalsError: const Nullable(cardioError),
+          error: const Nullable(cardioError),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Cardio load failed'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'CardioGoalHistoryCard allows completing older in-progress cardio goals',
     (tester) async {
       const runExercise = ExerciseDto(

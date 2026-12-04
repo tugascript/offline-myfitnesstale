@@ -24,7 +24,9 @@ import 'package:myfitnesstale/src/data/repositories/exercises/exercise_record_re
 import 'package:myfitnesstale/src/data/repositories/exercises/inputs/cardio_goal_input.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
+import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_record_cubit.dart';
+import 'package:myfitnesstale/src/ui/exercises/view_models/states/exercise_record_state.dart';
 import 'package:myfitnesstale/src/utils/errors.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
 
@@ -268,5 +270,87 @@ void main() {
         expect(cubit.state.cardioGoalPagination.exerciseId, rowId);
       },
     );
+
+    test('cancelGoalRequests invalidates in-flight fetches and clears stale tab errors', () async {
+      final cubit = _SeedableExerciseRecordCubit(
+        exerciseRecordRepository: ExerciseRecordRepository.create(),
+      );
+      addTearDown(cubit.close);
+
+      final inFlightActive = cubit.getActiveStrengthGoal();
+      final inFlightList = cubit.getStrengthGoals();
+      expect(cubit.state.isLoadingActiveGoal, isTrue);
+      expect(cubit.state.isLoadingGoals, isTrue);
+
+      cubit.cancelGoalRequests(ExerciseType.strength);
+      expect(cubit.state.isLoadingActiveGoal, isFalse);
+      expect(cubit.state.isLoadingGoals, isFalse);
+      expect(cubit.state.activeGoalRequestId, 2);
+      expect(cubit.state.goalsRequestId, 2);
+
+      await Future.wait([inFlightActive, inFlightList]);
+      expect(cubit.state.hasLoadedActiveGoal, isFalse);
+      expect(cubit.state.error, isNull);
+
+      // Stale strength error is cleared when switching away from strength.
+      const strengthError = ErrorState(
+        type: 'operationFailure',
+        description: 'Strength failed',
+      );
+      cubit.seed(
+        cubit.state.copyWith(
+          goalsError: const Nullable(strengthError),
+          error: const Nullable(strengthError),
+        ),
+      );
+      cubit.cancelGoalRequests(ExerciseType.strength);
+      expect(cubit.state.error, isNull);
+    });
+
+    test('goal loaders clear stale cross-tab errors while preserving same-tab sibling errors', () async {
+      final cubit = _SeedableExerciseRecordCubit(
+        exerciseRecordRepository: ExerciseRecordRepository.create(),
+      );
+      addTearDown(cubit.close);
+
+      // Cross-tab error from strength goals is cleared when cardio goals load.
+      const strengthError = ErrorState(
+        type: 'operationFailure',
+        description: 'Strength goals failed',
+      );
+      cubit.seed(
+        cubit.state.copyWith(
+          goalsError: const Nullable(strengthError),
+          error: const Nullable(strengthError),
+        ),
+      );
+      await cubit.getCardioGoals();
+      expect(cubit.state.error, isNull);
+
+      // Same-tab sibling error (activeCardioGoalError) is preserved when
+      // getCardioGoals succeeds.
+      const activeCardioError = ErrorState(
+        type: 'operationFailure',
+        description: 'Active cardio failed',
+      );
+      cubit.seed(
+        cubit.state.copyWith(
+          activeCardioGoalError: const Nullable(activeCardioError),
+          error: const Nullable(activeCardioError),
+        ),
+      );
+      await cubit.getCardioGoals();
+      expect(cubit.state.error, activeCardioError);
+
+      // Cross-tab cardio error is cleared when strength goals load.
+      await cubit.getStrengthGoals();
+      expect(cubit.state.error, isNull);
+    });
   });
+}
+
+class _SeedableExerciseRecordCubit extends ExerciseRecordCubit {
+  _SeedableExerciseRecordCubit({required super.exerciseRecordRepository});
+
+  void seed(ExerciseRecordState next) => emit(next);
 }

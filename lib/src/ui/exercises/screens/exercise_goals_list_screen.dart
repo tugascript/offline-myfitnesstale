@@ -62,12 +62,8 @@ class _ExerciseGoalsListScreenState extends State<ExerciseGoalsListScreen> {
   @override
   void didUpdateWidget(covariant ExerciseGoalsListScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.initialType != widget.initialType &&
-        _selectedType != widget.initialType) {
-      setState(() {
-        _selectedType = widget.initialType;
-      });
-      _loadGoalsForType(widget.initialType);
+    if (oldWidget.initialType != widget.initialType) {
+      _switchType(widget.initialType, triggerRebuild: false);
     }
   }
 
@@ -83,12 +79,41 @@ class _ExerciseGoalsListScreenState extends State<ExerciseGoalsListScreen> {
     }
   }
 
-  void _onTypeChanged(ExerciseType nextType) {
+  void _switchType(ExerciseType nextType, {required bool triggerRebuild}) {
     if (nextType == _selectedType) return;
-    setState(() {
+    final previousType = _selectedType;
+    if (triggerRebuild) {
+      setState(() {
+        _selectedType = nextType;
+      });
+    } else {
       _selectedType = nextType;
-    });
+    }
+    context.read<ExerciseRecordCubit>().cancelGoalRequests(previousType);
     _loadGoalsForType(nextType);
+  }
+
+  void _onTypeChanged(ExerciseType nextType) =>
+      _switchType(nextType, triggerRebuild: true);
+
+  bool _isErrorForSelectedType(ExerciseRecordState state) {
+    final error = state.error;
+    if (error == null) return false;
+    final isStrengthLoadError =
+        error == state.activeGoalError || error == state.goalsError;
+    final isCardioLoadError =
+        error == state.activeCardioGoalError || error == state.cardioGoalsError;
+    if (_selectedType == ExerciseType.strength &&
+        isCardioLoadError &&
+        !isStrengthLoadError) {
+      return false;
+    }
+    if (_selectedType == ExerciseType.cardio &&
+        isStrengthLoadError &&
+        !isCardioLoadError) {
+      return false;
+    }
+    return true;
   }
 
   @override
@@ -107,7 +132,9 @@ class _ExerciseGoalsListScreenState extends State<ExerciseGoalsListScreen> {
             padding: EdgeInsets.all(sizes.viewPadding),
             child: BlocConsumer<ExerciseRecordCubit, ExerciseRecordState>(
               listenWhen: (previous, current) =>
-                  current.error != null && current.error != previous.error,
+                  current.error != null &&
+                  current.error != previous.error &&
+                  _isErrorForSelectedType(current),
               listener: (context, state) {
                 if (state.error != null) {
                   ScaffoldMessenger.of(context).showSnackBar(
