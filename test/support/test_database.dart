@@ -22,11 +22,13 @@ import 'package:path/path.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/cardio_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/equipment_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_equipment_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/profile_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/reminders_config_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/strength_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/system_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_cardio_set_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_cardio_set_exercise_record_model.dart';
@@ -45,6 +47,39 @@ import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_model.
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_option_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_record_model.dart';
+import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
+
+/// Inserts an [Exercise] row together with its matching subtype row in
+/// `strength_exercises` or `cardio_exercises` and returns the created id.
+Future<int> insertExerciseWithDetails(
+  DatabaseExecutor db, {
+  required Exercise exercise,
+  required ExerciseDetails details,
+}) async {
+  final int exerciseId = await db.insert(
+    Exercise.table,
+    exercise.copyWith(type: details.type).toMap(),
+  );
+  switch (details) {
+    case final StrengthExerciseDetails strengthDetails:
+      await db.insert(
+        StrengthExercise.table,
+        StrengthExercise.fromDetails(
+          exerciseId: exerciseId,
+          details: strengthDetails,
+        ).toMap(),
+      );
+    case final CardioExerciseDetails cardioDetails:
+      await db.insert(
+        CardioExercise.table,
+        CardioExercise.fromDetails(
+          exerciseId: exerciseId,
+          details: cardioDetails,
+        ).toMap(),
+      );
+  }
+  return exerciseId;
+}
 
 class TestDatabase {
   String? _originalDatabasesPath;
@@ -80,6 +115,8 @@ class TestDatabase {
       await txn.delete(WorkoutSetExercise.table);
       await txn.delete(WorkoutSet.table);
       await txn.delete(Workout.table);
+      await txn.delete(StrengthExercise.table);
+      await txn.delete(CardioExercise.table);
       await txn.delete(Exercise.table);
     });
   }
@@ -97,6 +134,8 @@ class TestDatabase {
       await txn.delete(WorkoutPlan.table);
       await txn.delete(WorkoutRecord.table);
       await txn.delete(Workout.table);
+      await txn.delete(StrengthExercise.table);
+      await txn.delete(CardioExercise.table);
       await txn.delete(Exercise.table);
     });
   }
@@ -113,6 +152,8 @@ class TestDatabase {
       await txn.delete(WorkoutSet.table);
       await txn.delete(Workout.table);
       await txn.delete(ExerciseEquipment.table);
+      await txn.delete(StrengthExercise.table);
+      await txn.delete(CardioExercise.table);
       await txn.delete(Exercise.table);
       await txn.delete(Equipment.table);
       await txn.delete(RemindersConfig.table);

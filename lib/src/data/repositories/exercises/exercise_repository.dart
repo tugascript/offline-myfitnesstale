@@ -21,9 +21,11 @@ import 'package:sqflite/sqflite.dart';
 import '../../../utils/errors.dart';
 import '../../../utils/nullable.dart';
 import '../../../utils/result.dart';
+import '../../models/sqlite/cardio_exercise_model.dart';
 import '../../models/sqlite/equipment_model.dart';
 import '../../models/sqlite/exercise_equipment_model.dart';
 import '../../models/sqlite/exercise_model.dart';
+import '../../models/sqlite/strength_exercise_model.dart';
 import '../../models/sqlite/workout_cardio_set_exercise_model.dart';
 import '../../models/sqlite/workout_cardio_set_exercise_record_model.dart';
 import '../../services/common.dart';
@@ -39,11 +41,14 @@ import '../core/repository.dart';
 import '../core/repository_helpers.dart';
 import './dtos/equipment_dto.dart';
 import './dtos/exercise_dto.dart';
+import './exercise_details_loader.dart';
 import './inputs/equipment_input.dart';
 import './inputs/exercise_input.dart';
 
 final class ExerciseRepository implements Repository {
   final Dao<Exercise> _exerciseDao;
+  final Dao<StrengthExercise> _strengthExerciseDao;
+  final Dao<CardioExercise> _cardioExerciseDao;
   final Dao<Equipment> _equipmentDao;
   final JoinDao<ExerciseEquipment, Equipment, Exercise>
   _exerciseEquipmentJoinDao;
@@ -54,6 +59,8 @@ final class ExerciseRepository implements Repository {
 
   ExerciseRepository({
     required this._exerciseDao,
+    required this._strengthExerciseDao,
+    required this._cardioExerciseDao,
     required this._equipmentDao,
     required this._exerciseEquipmentJoinDao,
     required this._workoutCardioSetExerciseDao,
@@ -67,6 +74,16 @@ final class ExerciseRepository implements Repository {
         databaseHelper: helper,
         tableName: Exercise.table,
         fromMap: Exercise.fromMap,
+      ),
+      strengthExerciseDao: Dao(
+        databaseHelper: helper,
+        tableName: StrengthExercise.table,
+        fromMap: StrengthExercise.fromMap,
+      ),
+      cardioExerciseDao: Dao(
+        databaseHelper: helper,
+        tableName: CardioExercise.table,
+        fromMap: CardioExercise.fromMap,
       ),
       equipmentDao: Dao(
         databaseHelper: helper,
@@ -151,13 +168,8 @@ final class ExerciseRepository implements Repository {
     };
   }
 
-  Future<
-    Result<
-      PaginatedDto<ExerciseDto, Exercise>,
-      ServiceError<OperationErrorTypes>
-    >
-  >
-  getExercises({
+  void _applyExerciseFilters(
+    WhereBuilder query, {
     String? name,
     ExerciseType? type,
     MuscleGroup? muscleGroup,
@@ -167,12 +179,7 @@ final class ExerciseRepository implements Repository {
     int? equipmentId,
     bool isFavorite = false,
     CreatedBy? createdBy,
-    int limit = kDefaultLimit,
-    int offset = kDefaultOffset,
-  }) async {
-    _logger.info("Getting exercises...");
-    final WhereBuilder query = WhereBuilder();
-
+  }) {
     if (name != null && name.isNotEmpty) {
       query.and(ExerciseColumns.name.like, '%$name%');
     }
@@ -184,7 +191,11 @@ final class ExerciseRepository implements Repository {
         query.and(ExerciseColumns.type.equal, ExerciseType.strength.value);
       }
       query.and(
-        ExerciseColumns.details.jsonEqual('muscleGroup'),
+        '${ExerciseColumns.id.value} IN ('
+        'SELECT ${StrengthExerciseColumns.exerciseId.value} '
+        'FROM ${StrengthExercise.table} '
+        'WHERE ${StrengthExerciseColumns.muscleGroup.equal}'
+        ')',
         muscleGroup.value,
       );
     }
@@ -193,7 +204,11 @@ final class ExerciseRepository implements Repository {
         query.and(ExerciseColumns.type.equal, ExerciseType.cardio.value);
       }
       query.and(
-        ExerciseColumns.details.jsonEqual('defaultMode'),
+        '${ExerciseColumns.id.value} IN ('
+        'SELECT ${CardioExerciseColumns.exerciseId.value} '
+        'FROM ${CardioExercise.table} '
+        'WHERE ${CardioExerciseColumns.defaultMode.equal}'
+        ')',
         cardioBaseMode.value,
       );
     }
@@ -202,7 +217,11 @@ final class ExerciseRepository implements Repository {
         query.and(ExerciseColumns.type.equal, ExerciseType.cardio.value);
       }
       query.and(
-        ExerciseColumns.details.jsonEqual('unitType'),
+        '${ExerciseColumns.id.value} IN ('
+        'SELECT ${CardioExerciseColumns.exerciseId.value} '
+        'FROM ${CardioExercise.table} '
+        'WHERE ${CardioExerciseColumns.unitType.equal}'
+        ')',
         cardioUnitType.value,
       );
     }
@@ -225,6 +244,41 @@ final class ExerciseRepository implements Repository {
         equipmentId,
       );
     }
+  }
+
+  Future<
+    Result<
+      PaginatedDto<ExerciseDto, Exercise>,
+      ServiceError<OperationErrorTypes>
+    >
+  >
+  getExercises({
+    String? name,
+    ExerciseType? type,
+    MuscleGroup? muscleGroup,
+    CardioBaseMode? cardioBaseMode,
+    CardioUnitType? cardioUnitType,
+    Difficulty? difficulty,
+    int? equipmentId,
+    bool isFavorite = false,
+    CreatedBy? createdBy,
+    int limit = kDefaultLimit,
+    int offset = kDefaultOffset,
+  }) async {
+    _logger.info("Getting exercises...");
+    final WhereBuilder query = WhereBuilder();
+    _applyExerciseFilters(
+      query,
+      name: name,
+      type: type,
+      muscleGroup: muscleGroup,
+      cardioBaseMode: cardioBaseMode,
+      cardioUnitType: cardioUnitType,
+      difficulty: difficulty,
+      equipmentId: equipmentId,
+      isFavorite: isFavorite,
+      createdBy: createdBy,
+    );
 
     try {
       final pageResult = await fetchPaginatedWithTotal(
@@ -238,11 +292,19 @@ final class ExerciseRepository implements Repository {
       );
       if (pageResult.isErr()) return err(pageResult.error);
       final (exercises, total) = pageResult.value;
+      final detailsResult = await loadExerciseDetailsMap(
+        failureType: OperationErrorTypes.operationFailure,
+        exercises: exercises,
+        strengthExerciseDao: _strengthExerciseDao,
+        cardioExerciseDao: _cardioExerciseDao,
+      );
+      if (detailsResult.isErr()) return err(detailsResult.error);
+      final detailsMap = detailsResult.value;
       _logger.info("Found ${exercises.length} exercises");
       return ok(
         PaginatedDto<ExerciseDto, Exercise>.mapData(
           data: exercises,
-          mapper: (e) => ExerciseDto.fromModel(e),
+          mapper: (e) => ExerciseDto.fromModel(e, details: detailsMap[e.id!]!),
           limit: limit,
           offset: offset,
           total: total,
@@ -270,43 +332,15 @@ final class ExerciseRepository implements Repository {
   }) async {
     _logger.info("Getting all exercises...");
     final WhereBuilder query = WhereBuilder();
-
-    if (name.isNotEmpty) {
-      query.and(ExerciseColumns.name.like, '%$name%');
-    }
-    if (type != null) {
-      query.and(ExerciseColumns.type.equal, type.value);
-    }
-    if (muscleGroup != null) {
-      if (type == null) {
-        query.and(ExerciseColumns.type.equal, ExerciseType.strength.value);
-      }
-      query.and(
-        ExerciseColumns.details.jsonEqual('muscleGroup'),
-        muscleGroup.value,
-      );
-    }
-    if (cardioBaseMode != null) {
-      if (type == null) {
-        query.and(ExerciseColumns.type.equal, ExerciseType.cardio.value);
-      }
-      query.and(
-        ExerciseColumns.details.jsonEqual('defaultMode'),
-        cardioBaseMode.value,
-      );
-    }
-    if (cardioUnitType != null) {
-      if (type == null) {
-        query.and(ExerciseColumns.type.equal, ExerciseType.cardio.value);
-      }
-      query.and(
-        ExerciseColumns.details.jsonEqual('unitType'),
-        cardioUnitType.value,
-      );
-    }
-    if (isFavorite) {
-      query.and(ExerciseColumns.isFavorite.equal, 1);
-    }
+    _applyExerciseFilters(
+      query,
+      name: name,
+      type: type,
+      muscleGroup: muscleGroup,
+      cardioBaseMode: cardioBaseMode,
+      cardioUnitType: cardioUnitType,
+      isFavorite: isFavorite,
+    );
 
     try {
       final List<Exercise> exercises = await _exerciseDao.selectMany(
@@ -314,8 +348,15 @@ final class ExerciseRepository implements Repository {
         whereArgs: query.args,
         orderBy: [ExerciseColumns.name.orderCaseInsensitiveAsc],
       );
+      final hydratedResult = await hydrateExerciseDtos(
+        failureType: OperationErrorTypes.operationFailure,
+        exercises: exercises,
+        strengthExerciseDao: _strengthExerciseDao,
+        cardioExerciseDao: _cardioExerciseDao,
+      );
+      if (hydratedResult.isErr()) return err(hydratedResult.error);
       _logger.info("Found ${exercises.length} exercises");
-      return ok(exercises.map((e) => ExerciseDto.fromModel(e)).toList());
+      return ok(hydratedResult.value);
     } catch (e) {
       _logger.severe("Failed to get all exercises", e);
       return err(
@@ -343,6 +384,16 @@ final class ExerciseRepository implements Repository {
         );
       }
 
+      final detailsResult = await loadExerciseDetails(
+        failureType: SingleErrorTypes.operationFailure,
+        exercise: exercise,
+        strengthExerciseDao: _strengthExerciseDao,
+        cardioExerciseDao: _cardioExerciseDao,
+      );
+      if (detailsResult.isErr()) {
+        return err(detailsResult.error);
+      }
+
       _logger.info(
         "Found exercise with id: $id, Getting the equipments for the exercise",
       );
@@ -365,6 +416,7 @@ final class ExerciseRepository implements Repository {
       return ok(
         ExerciseDto.fromModel(
           exercise,
+          details: detailsResult.value,
           equipments: equipments.map((e) => EquipmentDto.fromModel(e)).toList(),
           isCardioUnitLocked: isCardioUnitLocked,
         ),
@@ -405,10 +457,11 @@ final class ExerciseRepository implements Repository {
     if (normalizedDetailsResult.isErr()) {
       return err(normalizedDetailsResult.error);
     }
+    final ExerciseDetails normalizedDetails = normalizedDetailsResult.value;
 
     final Exercise exercise = Exercise.create(
       name: input.name,
-      details: normalizedDetailsResult.value,
+      type: normalizedDetails.type,
       description: input.description.value,
       picture: input.picture.value,
       video: input.video.value,
@@ -418,56 +471,85 @@ final class ExerciseRepository implements Repository {
     );
 
     try {
-      if (input.equipmentIds.isEmpty) {
-        final id = await _exerciseDao.insert(exercise);
+      return await _exerciseDao.startTransaction<
+        Result<ExerciseDto, ServiceError<SingleErrorTypes>>
+      >((txn) async {
+        List<Equipment> equipments = const [];
+        if (input.equipmentIds.isNotEmpty) {
+          final equipmentsResult = await selectManyInChunks(
+            failureType: SingleErrorTypes.operationFailure,
+            dao: _equipmentDao,
+            column: EquipmentColumns.id,
+            values: input.equipmentIds,
+            trx: txn,
+          );
+          if (equipmentsResult.isErr()) return err(equipmentsResult.error);
+          equipments = equipmentsResult.value;
+          if (equipments.length != input.equipmentIds.length) {
+            _logger.info(
+              "Not all equipments were found, ${equipments.length} equipments found, ${input.equipmentIds.length} equipments expected",
+            );
+            return err(
+              const ServiceError(
+                type: SingleErrorTypes.notFound,
+                description: 'Not all equipments were found',
+              ),
+            );
+          }
+        }
+
+        final int exerciseId = await _exerciseDao.insert(exercise, txn);
+        if (exerciseId <= 0) {
+          return err(
+            const ServiceError(
+              type: SingleErrorTypes.operationFailure,
+              description: 'Failed to create exercise',
+            ),
+          );
+        }
+
+        switch (normalizedDetails) {
+          case final StrengthExerciseDetails strengthDetails:
+            await _strengthExerciseDao.insert(
+              StrengthExercise.fromDetails(
+                exerciseId: exerciseId,
+                details: strengthDetails,
+              ),
+              txn,
+            );
+          case final CardioExerciseDetails cardioDetails:
+            await _cardioExerciseDao.insert(
+              CardioExercise.fromDetails(
+                exerciseId: exerciseId,
+                details: cardioDetails,
+              ),
+              txn,
+            );
+        }
+
+        if (input.equipmentIds.isNotEmpty) {
+          final List<ExerciseEquipment> exerciseEquipments = input.equipmentIds
+              .map(
+                (e) => ExerciseEquipment.create(
+                  exerciseId: exerciseId,
+                  equipmentId: e,
+                ),
+              )
+              .toList();
+          await _exerciseEquipmentJoinDao.insertMany(exerciseEquipments, txn);
+        }
+
+        _logger.info("Created exercise with id: $exerciseId");
         return ok(
           ExerciseDto.fromModel(
-            exercise.copyWith(id: Nullable(id)),
-            equipments: const [],
+            exercise.copyWith(id: Nullable(exerciseId)),
+            details: normalizedDetails,
+            equipments: equipments
+                .map((e) => EquipmentDto.fromModel(e))
+                .toList(),
           ),
         );
-      }
-
-      final equipmentsResult = await selectManyInChunks(
-        failureType: SingleErrorTypes.operationFailure,
-        dao: _equipmentDao,
-        column: EquipmentColumns.id,
-        values: input.equipmentIds,
-      );
-      if (equipmentsResult.isErr()) return err(equipmentsResult.error);
-      final List<Equipment> equipments = equipmentsResult.value;
-      if (equipments.length != input.equipmentIds.length) {
-        _logger.info(
-          "Not all equipments were found, ${equipments.length} equipments found, ${input.equipmentIds.length} equipments expected",
-        );
-        return err(
-          const ServiceError(
-            type: SingleErrorTypes.notFound,
-            description: 'Not all equipments were found',
-          ),
-        );
-      }
-
-      final int id = await _exerciseDao.startTransaction((txn) async {
-        final int exerciseId = await _exerciseDao.insert(exercise, txn);
-        final List<ExerciseEquipment> exerciseEquipments = input.equipmentIds
-            .map(
-              (e) => ExerciseEquipment.create(
-                exerciseId: exerciseId,
-                equipmentId: e,
-              ),
-            )
-            .toList();
-        await _exerciseEquipmentJoinDao.insertMany(exerciseEquipments, txn);
-        return exerciseId;
       });
-      _logger.info("Created exercise with id: $id");
-      return ok(
-        ExerciseDto.fromModel(
-          exercise.copyWith(id: Nullable(id)),
-          equipments: equipments.map((e) => EquipmentDto.fromModel(e)).toList(),
-        ),
-      );
     } catch (e) {
       _logger.severe("Failed to create exercise", e);
       return err(
@@ -521,12 +603,15 @@ final class ExerciseRepository implements Repository {
           }
         }
 
+        final List<StrengthExercise> strengthRows = [];
+        final List<CardioExercise> cardioRows = [];
         final List<ExerciseEquipment> allJoinRows = [];
         for (int index = 0; index < exerciseInputs.length; index++) {
           final exerciseInput = exerciseInputs[index];
+          final details = normalizedDetails[index];
           final exercise = Exercise.create(
             name: exerciseInput.name,
-            details: normalizedDetails[index],
+            type: details.type,
             description: exerciseInput.description.value,
             picture: exerciseInput.picture.value,
             video: exerciseInput.video.value,
@@ -535,10 +620,38 @@ final class ExerciseRepository implements Repository {
             createdBy: createdBy,
           );
           final id = await _exerciseDao.insert(exercise, txn);
+          if (id <= 0) {
+            return err(
+              const ServiceError(
+                type: OperationErrorTypes.operationFailure,
+                description: 'Failed to create exercises',
+              ),
+            );
+          }
+
+          switch (details) {
+            case final StrengthExerciseDetails strengthDetails:
+              strengthRows.add(
+                StrengthExercise.fromDetails(
+                  exerciseId: id,
+                  details: strengthDetails,
+                ),
+              );
+            case final CardioExerciseDetails cardioDetails:
+              cardioRows.add(
+                CardioExercise.fromDetails(
+                  exerciseId: id,
+                  details: cardioDetails,
+                ),
+              );
+          }
 
           if (exerciseInput.equipmentIds.isEmpty) {
             exercises.add(
-              ExerciseDto.fromModel(exercise.copyWith(id: Nullable(id))),
+              ExerciseDto.fromModel(
+                exercise.copyWith(id: Nullable(id)),
+                details: details,
+              ),
             );
             continue;
           }
@@ -560,11 +673,18 @@ final class ExerciseRepository implements Repository {
           exercises.add(
             ExerciseDto.fromModel(
               exercise.copyWith(id: Nullable(id)),
+              details: details,
               equipments: equipments,
             ),
           );
         }
 
+        if (strengthRows.isNotEmpty) {
+          await _strengthExerciseDao.insertMany(strengthRows, txn);
+        }
+        if (cardioRows.isNotEmpty) {
+          await _cardioExerciseDao.insertMany(cardioRows, txn);
+        }
         if (allJoinRows.isNotEmpty) {
           await _exerciseEquipmentJoinDao.insertMany(allJoinRows, txn);
         }
@@ -628,94 +748,153 @@ final class ExerciseRepository implements Repository {
           );
         }
 
+        StrengthExercise? existingStrength;
+        CardioExercise? existingCardio;
         bool isCardioUnitLocked = false;
-        if (exercise.details case final CardioExerciseDetails existingCardio) {
-          final referencedResult = await _isCardioExerciseReferenced(
-            id,
-            SingleErrorTypes.operationFailure,
-            txn,
+
+        switch (normalizedDetails) {
+          case StrengthExerciseDetails():
+            final rows = await _strengthExerciseDao.selectMany(
+              where: StrengthExerciseColumns.exerciseId.equal,
+              whereArgs: [id],
+              limit: 1,
+              trx: txn,
+            );
+            if (rows.isEmpty) {
+              _logger.severe(
+                'Missing strength_exercises row when updating exercise id: $id',
+              );
+              return err(
+                const ServiceError(
+                  type: SingleErrorTypes.operationFailure,
+                  description: 'Failed to update exercise',
+                ),
+              );
+            }
+            existingStrength = rows.first;
+          case final CardioExerciseDetails nextCardio:
+            final rows = await _cardioExerciseDao.selectMany(
+              where: CardioExerciseColumns.exerciseId.equal,
+              whereArgs: [id],
+              limit: 1,
+              trx: txn,
+            );
+            if (rows.isEmpty) {
+              _logger.severe(
+                'Missing cardio_exercises row when updating exercise id: $id',
+              );
+              return err(
+                const ServiceError(
+                  type: SingleErrorTypes.operationFailure,
+                  description: 'Failed to update exercise',
+                ),
+              );
+            }
+            existingCardio = rows.first;
+
+            final referencedResult = await _isCardioExerciseReferenced(
+              id,
+              SingleErrorTypes.operationFailure,
+              txn,
+            );
+            if (referencedResult.isErr()) {
+              return err(referencedResult.error);
+            }
+            isCardioUnitLocked = referencedResult.value;
+            if (isCardioUnitLocked &&
+                (existingCardio.unitType != nextCardio.unitType ||
+                    existingCardio.unit.trim() != nextCardio.unit)) {
+              _logger.info(
+                "Rejected cardio unit change for referenced exercise id: $id "
+                "from (${existingCardio.unitType.value}, ${existingCardio.unit}) "
+                "to (${nextCardio.unitType.value}, ${nextCardio.unit})",
+              );
+              return err(
+                const ServiceError(
+                  type: SingleErrorTypes.invalidInput,
+                  description: 'Cardio unit and unit type cannot be changed while used in workouts or workout history',
+                ),
+              );
+            }
+        }
+
+        List<Equipment> equipments = const [];
+        if (input.equipmentIds.isNotEmpty) {
+          final equipmentsResult = await selectManyInChunks(
+            failureType: SingleErrorTypes.operationFailure,
+            dao: _equipmentDao,
+            column: EquipmentColumns.id,
+            values: input.equipmentIds,
+            trx: txn,
           );
-          if (referencedResult.isErr()) {
-            return err(referencedResult.error);
-          }
-          isCardioUnitLocked = referencedResult.value;
-          final nextCardio = normalizedDetails as CardioExerciseDetails;
-          if (isCardioUnitLocked &&
-              (existingCardio.unitType != nextCardio.unitType ||
-                  existingCardio.unit.trim() != nextCardio.unit)) {
+          if (equipmentsResult.isErr()) return err(equipmentsResult.error);
+          equipments = equipmentsResult.value;
+          if (equipments.length != input.equipmentIds.length) {
             _logger.info(
-              "Rejected cardio unit change for referenced exercise id: $id "
-              "from (${existingCardio.unitType.value}, ${existingCardio.unit}) "
-              "to (${nextCardio.unitType.value}, ${nextCardio.unit})",
+              "Not all equipments were found, ${equipments.length} equipments found, ${input.equipmentIds.length} equipments expected",
             );
             return err(
               const ServiceError(
-                type: SingleErrorTypes.invalidInput,
-                description: 'Cardio unit and unit type cannot be changed while used in workouts or workout history',
+                type: SingleErrorTypes.notFound,
+                description: 'Not all equipments were found',
               ),
             );
           }
         }
 
+        final int now = DateUtilities.getNowUtcUnix();
         final Exercise updatedExercise = exercise.copyWith(
           name: input.name,
           description: input.description,
-          details: normalizedDetails,
           picture: input.picture,
           video: input.video,
           isFavorite: input.isFavorite,
           difficulty: input.difficulty,
-          updatedAt: DateUtilities.getNowUtcUnix(),
+          updatedAt: now,
         );
-
-        if (input.equipmentIds.isEmpty) {
-          await _exerciseDao.update(updatedExercise, txn);
-          await _exerciseEquipmentJoinDao.deleteAllByPk1(id, txn);
-          _logger.info("Updated exercise with id: $id");
-          return ok(
-            ExerciseDto.fromModel(
-              updatedExercise,
-              equipments: const [],
-              isCardioUnitLocked: isCardioUnitLocked,
-            ),
-          );
-        }
-
-        final equipmentsResult = await selectManyInChunks(
-          failureType: SingleErrorTypes.operationFailure,
-          dao: _equipmentDao,
-          column: EquipmentColumns.id,
-          values: input.equipmentIds,
-          trx: txn,
-        );
-        if (equipmentsResult.isErr()) return err(equipmentsResult.error);
-        final List<Equipment> equipments = equipmentsResult.value;
-        if (equipments.length != input.equipmentIds.length) {
-          _logger.info(
-            "Not all equipments were found, ${equipments.length} equipments found, ${input.equipmentIds.length} equipments expected",
-          );
-          return err(
-            const ServiceError(
-              type: SingleErrorTypes.notFound,
-              description: 'Not all equipments were found',
-            ),
-          );
-        }
 
         await _exerciseDao.update(updatedExercise, txn);
-        await _exerciseEquipmentJoinDao.deleteAllByPk1(id, txn);
-        await _exerciseEquipmentJoinDao.insertMany(
-          input.equipmentIds
-              .map(
-                (e) => ExerciseEquipment.create(exerciseId: id, equipmentId: e),
-              )
-              .toList(),
-          txn,
-        );
+        switch (normalizedDetails) {
+          case final StrengthExerciseDetails nextStrength:
+            await _strengthExerciseDao.update(
+              existingStrength!.copyWith(
+                muscleGroup: nextStrength.muscleGroup,
+                muscles: nextStrength.muscles,
+                weightProgress: nextStrength.weightProgress,
+                updatedAt: now,
+              ),
+              txn,
+            );
+          case final CardioExerciseDetails nextCardio:
+            await _cardioExerciseDao.update(
+              existingCardio!.copyWith(
+                defaultMode: nextCardio.defaultMode,
+                unitType: nextCardio.unitType,
+                unit: nextCardio.unit,
+                updatedAt: now,
+              ),
+              txn,
+            );
+        }
 
+        await _exerciseEquipmentJoinDao.deleteAllByPk1(id, txn);
+        if (input.equipmentIds.isNotEmpty) {
+          await _exerciseEquipmentJoinDao.insertMany(
+            input.equipmentIds
+                .map(
+                  (e) =>
+                      ExerciseEquipment.create(exerciseId: id, equipmentId: e),
+                )
+                .toList(),
+            txn,
+          );
+        }
+
+        _logger.info("Updated exercise with id: $id");
         return ok(
           ExerciseDto.fromModel(
             updatedExercise,
+            details: normalizedDetails,
             equipments: equipments
                 .map((e) => EquipmentDto.fromModel(e))
                 .toList(),
@@ -752,6 +931,17 @@ final class ExerciseRepository implements Repository {
           );
         }
 
+        final detailsResult = await loadExerciseDetails(
+          failureType: SingleErrorTypes.operationFailure,
+          exercise: exercise,
+          strengthExerciseDao: _strengthExerciseDao,
+          cardioExerciseDao: _cardioExerciseDao,
+          trx: txn,
+        );
+        if (detailsResult.isErr()) {
+          return err(detailsResult.error);
+        }
+
         final List<Equipment> equipments = await _exerciseEquipmentJoinDao
             .selectJoined(id, null, txn);
         bool isCardioUnitLocked = false;
@@ -775,6 +965,7 @@ final class ExerciseRepository implements Repository {
         return ok(
           ExerciseDto.fromModel(
             updatedExercise,
+            details: detailsResult.value,
             equipments: equipments
                 .map((e) => EquipmentDto.fromModel(e))
                 .toList(),
@@ -1167,10 +1358,17 @@ final class ExerciseRepository implements Repository {
           .selectReverseJoined(equipmentId, [
             ExerciseColumns.name.orderCaseInsensitiveAsc,
           ]);
+      final hydratedResult = await hydrateExerciseDtos(
+        failureType: SingleErrorTypes.operationFailure,
+        exercises: exercises,
+        strengthExerciseDao: _strengthExerciseDao,
+        cardioExerciseDao: _cardioExerciseDao,
+      );
+      if (hydratedResult.isErr()) return err(hydratedResult.error);
       _logger.info(
         'Got ${exercises.length} exercises for equipment with id: $equipmentId',
       );
-      return ok(exercises.map((e) => ExerciseDto.fromModel(e)).toList());
+      return ok(hydratedResult.value);
     } catch (e) {
       _logger.severe(
         "Failed to get exercises for equipment with id: $equipmentId",

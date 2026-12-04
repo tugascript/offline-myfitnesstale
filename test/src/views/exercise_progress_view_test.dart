@@ -460,29 +460,23 @@ void main() {
     final repo = ExerciseRecordRepository.create();
     final db = await testDatabase.db;
 
-    final benchId = await db.insert(
-      Exercise.table,
-      Exercise.create(
-        name: 'Bench Press',
-        description: '',
-        details: StrengthExerciseDetails(
-          muscleGroup: MuscleGroup.push,
-          muscles: muscles,
-          weightProgress: ExerciseWeightProgress.positive,
-        ),
-      ).toMap(),
+    final benchId = await insertExerciseWithDetails(
+      db,
+      exercise: Exercise.create(name: 'Bench Press', description: ''),
+      details: StrengthExerciseDetails(
+        muscleGroup: MuscleGroup.push,
+        muscles: muscles,
+        weightProgress: ExerciseWeightProgress.positive,
+      ),
     );
-    final squatId = await db.insert(
-      Exercise.table,
-      Exercise.create(
-        name: 'Back Squat',
-        description: '',
-        details: StrengthExerciseDetails(
-          muscleGroup: MuscleGroup.legs,
-          muscles: muscles,
-          weightProgress: ExerciseWeightProgress.positive,
-        ),
-      ).toMap(),
+    final squatId = await insertExerciseWithDetails(
+      db,
+      exercise: Exercise.create(name: 'Back Squat', description: ''),
+      details: StrengthExerciseDetails(
+        muscleGroup: MuscleGroup.legs,
+        muscles: muscles,
+        weightProgress: ExerciseWeightProgress.positive,
+      ),
     );
 
     await db.insert(

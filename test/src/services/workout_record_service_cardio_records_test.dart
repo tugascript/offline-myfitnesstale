@@ -18,7 +18,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite/sqflite.dart';
 
+import 'package:myfitnesstale/src/data/models/sqlite/cardio_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/strength_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_cardio_set_exercise_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_cardio_set_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_model.dart';
@@ -70,29 +72,35 @@ void main() {
     CardioUnitType unitType = CardioUnitType.distance,
     String unit = 'm',
   }) async {
-    final exercise = Exercise.create(
-      name: name ?? uniqueName('cardio-ex'),
+    return insertExerciseWithDetails(
+      db,
+      exercise: Exercise.create(
+        name: name ?? uniqueName('cardio-ex'),
+        type: ExerciseType.cardio,
+        difficulty: Difficulty.beginner,
+      ),
       details: CardioExerciseDetails(
         defaultMode: defaultMode,
         unitType: unitType,
         unit: unit,
       ),
-      difficulty: Difficulty.beginner,
     );
-    return db.insert(Exercise.table, exercise.toMap());
   }
 
   Future<int> createStrengthExercise(Database db) async {
-    final exercise = Exercise.create(
-      name: uniqueName('strength-ex'),
+    return insertExerciseWithDetails(
+      db,
+      exercise: Exercise.create(
+        name: uniqueName('strength-ex'),
+        type: ExerciseType.strength,
+        difficulty: Difficulty.beginner,
+      ),
       details: const StrengthExerciseDetails(
         muscleGroup: MuscleGroup.push,
         muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
         weightProgress: ExerciseWeightProgress.positive,
       ),
-      difficulty: Difficulty.beginner,
     );
-    return db.insert(Exercise.table, exercise.toMap());
   }
 
   Future<WorkoutDto> createSampleCardioWorkout(Database db) async {
@@ -1002,6 +1010,16 @@ void main() {
           databaseHelper: helper,
           tableName: Exercise.table,
           fromMap: Exercise.fromMap,
+        ),
+        strengthExerciseDao: Dao<StrengthExercise>(
+          databaseHelper: helper,
+          tableName: StrengthExercise.table,
+          fromMap: StrengthExercise.fromMap,
+        ),
+        cardioExerciseDao: Dao<CardioExercise>(
+          databaseHelper: helper,
+          tableName: CardioExercise.table,
+          fromMap: CardioExercise.fromMap,
         ),
       );
 

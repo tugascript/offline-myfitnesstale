@@ -592,21 +592,26 @@ void main() {
 
     test('createWorkouts persists set totalReps/totalExercises and getWorkout returns matching totalReps', () async {
       final db = await testDatabase.db;
+      const benchDetails = StrengthExerciseDetails(
+        muscleGroup: MuscleGroup.push,
+        muscles: TargetMuscles(
+          primary: {Muscle.chest},
+          secondary: {Muscle.triceps},
+        ),
+        weightProgress: ExerciseWeightProgress.positive,
+      );
       final exercise = Exercise.create(
         name: uniqueName('Bench'),
-        details: const StrengthExerciseDetails(
-          muscleGroup: MuscleGroup.push,
-          muscles: TargetMuscles(
-            primary: {Muscle.chest},
-            secondary: {Muscle.triceps},
-          ),
-          weightProgress: ExerciseWeightProgress.positive,
-        ),
         difficulty: Difficulty.beginner,
       );
-      final exerciseId = await db.insert(Exercise.table, exercise.toMap());
+      final exerciseId = await insertExerciseWithDetails(
+        db,
+        exercise: exercise,
+        details: benchDetails,
+      );
       final exerciseDto = ExerciseDto.fromModel(
         exercise.copyWith(id: Nullable(exerciseId)),
+        details: benchDetails,
       );
       final repo = WorkoutRepository.create();
 
@@ -666,17 +671,17 @@ void main() {
 
     test('getWorkout resolves totalReps when legacy workout_sets rows have total_reps = 0', () async {
       final db = await testDatabase.db;
-      final exerciseId = await db.insert(
-        Exercise.table,
-        Exercise.create(
+      final exerciseId = await insertExerciseWithDetails(
+        db,
+        exercise: Exercise.create(
           name: uniqueName('Squat'),
-          details: const StrengthExerciseDetails(
-            muscleGroup: MuscleGroup.legs,
-            muscles: TargetMuscles(primary: {Muscle.quadriceps}, secondary: {}),
-            weightProgress: ExerciseWeightProgress.positive,
-          ),
           difficulty: Difficulty.beginner,
-        ).toMap(),
+        ),
+        details: const StrengthExerciseDetails(
+          muscleGroup: MuscleGroup.legs,
+          muscles: TargetMuscles(primary: {Muscle.quadriceps}, secondary: {}),
+          weightProgress: ExerciseWeightProgress.positive,
+        ),
       );
       final workoutId = await db.insert(
         Workout.table,
@@ -1539,19 +1544,17 @@ void main() {
 
   group('ExerciseRecordRepository strength goal auto-completion', () {
     Future<int> insertExercise(Database db, String name) {
-      return db.insert(
-        Exercise.table,
-        Exercise.create(
-          name: name,
-          details: const StrengthExerciseDetails(
-            muscleGroup: MuscleGroup.push,
-            muscles: TargetMuscles(
-              primary: {Muscle.chest},
-              secondary: {Muscle.triceps},
-            ),
-            weightProgress: ExerciseWeightProgress.positive,
+      return insertExerciseWithDetails(
+        db,
+        exercise: Exercise.create(name: name, type: ExerciseType.strength),
+        details: const StrengthExerciseDetails(
+          muscleGroup: MuscleGroup.push,
+          muscles: TargetMuscles(
+            primary: {Muscle.chest},
+            secondary: {Muscle.triceps},
           ),
-        ).toMap(),
+          weightProgress: ExerciseWeightProgress.positive,
+        ),
       );
     }
 

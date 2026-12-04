@@ -64,29 +64,35 @@ void main() {
     CardioUnitType unitType = CardioUnitType.distance,
     String unit = 'km',
   }) async {
-    final exercise = Exercise.create(
-      name: name ?? uniqueName('cardio-ex'),
+    return insertExerciseWithDetails(
+      db,
+      exercise: Exercise.create(
+        name: name ?? uniqueName('cardio-ex'),
+        type: ExerciseType.cardio,
+        difficulty: Difficulty.beginner,
+      ),
       details: CardioExerciseDetails(
         defaultMode: defaultMode,
         unitType: unitType,
         unit: unit,
       ),
-      difficulty: Difficulty.beginner,
     );
-    return db.insert(Exercise.table, exercise.toMap());
   }
 
   Future<int> createStrengthExercise(Database db) async {
-    final exercise = Exercise.create(
-      name: uniqueName('strength-ex'),
+    return insertExerciseWithDetails(
+      db,
+      exercise: Exercise.create(
+        name: uniqueName('strength-ex'),
+        type: ExerciseType.strength,
+        difficulty: Difficulty.beginner,
+      ),
       details: const StrengthExerciseDetails(
         muscleGroup: MuscleGroup.push,
         muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
         weightProgress: ExerciseWeightProgress.positive,
       ),
-      difficulty: Difficulty.beginner,
     );
-    return db.insert(Exercise.table, exercise.toMap());
   }
 
   setUpAll(() async {

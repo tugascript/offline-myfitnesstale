@@ -20,10 +20,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/cardio_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/equipment_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/food_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/strength_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/strength_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/weight_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/weight_record_model.dart';
@@ -268,13 +270,17 @@ void main() {
         isNull,
       );
 
+      const strengthDetails = StrengthExerciseDetails(
+        muscleGroup: MuscleGroup.push,
+        muscles: TargetMuscles(
+          primary: {Muscle.chest},
+          secondary: {Muscle.triceps},
+        ),
+        weightProgress: ExerciseWeightProgress.positive,
+      );
       final exercise = Exercise.create(
         name: 'Bench Press',
-        details: const StrengthExerciseDetails(
-          muscleGroup: MuscleGroup.push,
-          muscles: TargetMuscles(primary: {}, secondary: {}),
-          weightProgress: ExerciseWeightProgress.positive,
-        ),
+        type: ExerciseType.strength,
         description: 'Flat bench',
         picture: pic,
         video: vid,
@@ -291,17 +297,63 @@ void main() {
         exercise.copyWith(difficulty: const Nullable(null)).difficulty,
         isNull,
       );
+      final cardioExercise = exercise.copyWith(type: ExerciseType.cardio);
+      expect(cardioExercise.type, ExerciseType.cardio);
+
+      final strengthRow = StrengthExercise.fromDetails(
+        exerciseId: 2,
+        details: strengthDetails,
+      ).copyWith(id: const Nullable(10));
+      expect(StrengthExercise.fromMap(strengthRow.toMap()), strengthRow);
+      expect(strengthRow.toDetails(), strengthDetails);
+      expect(strengthRow.copyWith(id: const Nullable(null)).id, isNull);
+      expect(
+        strengthRow
+            .copyWith(
+              muscleGroup: MuscleGroup.pull,
+              weightProgress: ExerciseWeightProgress.negative,
+            )
+            .toDetails(),
+        const StrengthExerciseDetails(
+          muscleGroup: MuscleGroup.pull,
+          muscles: TargetMuscles(
+            primary: {Muscle.chest},
+            secondary: {Muscle.triceps},
+          ),
+          weightProgress: ExerciseWeightProgress.negative,
+        ),
+      );
+
       const cardioDetails = CardioExerciseDetails(
         defaultMode: CardioBaseMode.time,
         unitType: CardioUnitType.distance,
         unit: 'km',
       );
-      final cardioExercise = exercise.copyWith(details: cardioDetails);
-      expect(cardioExercise.details, cardioDetails);
-      expect(cardioExercise.type, ExerciseType.cardio);
+      final cardioRow = CardioExercise.fromDetails(
+        exerciseId: 2,
+        details: cardioDetails,
+      ).copyWith(id: const Nullable(11));
+      expect(CardioExercise.fromMap(cardioRow.toMap()), cardioRow);
+      expect(cardioRow.toDetails(), cardioDetails);
+      expect(cardioRow.copyWith(id: const Nullable(null)).id, isNull);
+      expect(
+        cardioRow
+            .copyWith(
+              defaultMode: CardioBaseMode.units,
+              unitType: CardioUnitType.action,
+              unit: 'jumps',
+            )
+            .toDetails(),
+        const CardioExerciseDetails(
+          defaultMode: CardioBaseMode.units,
+          unitType: CardioUnitType.action,
+          unit: 'jumps',
+        ),
+      );
 
       final exerciseDto = ExerciseDto.fromModel(
         exercise,
+        details: strengthDetails,
         equipments: [equipmentDto],
       );
       expect(exerciseDto.copyWith().difficulty, Difficulty.intermediate);

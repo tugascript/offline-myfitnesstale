@@ -17,9 +17,11 @@
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:myfitnesstale/src/data/models/sqlite/cardio_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/equipment_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_equipment_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/strength_exercise_model.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/inputs/equipment_input.dart';
@@ -57,19 +59,19 @@ void main() {
     required bool isFavorite,
     CreatedBy createdBy = CreatedBy.user,
   }) {
-    return db.insert(
-      Exercise.table,
-      Exercise.create(
+    return insertExerciseWithDetails(
+      db,
+      exercise: Exercise.create(
         name: name,
-        details: StrengthExerciseDetails(
-          muscleGroup: muscleGroup,
-          muscles: const TargetMuscles(primary: {}, secondary: {}),
-          weightProgress: ExerciseWeightProgress.positive,
-        ),
         difficulty: difficulty,
         isFavorite: isFavorite,
         createdBy: createdBy,
-      ).toMap(),
+      ),
+      details: StrengthExerciseDetails(
+        muscleGroup: muscleGroup,
+        muscles: const TargetMuscles(primary: {}, secondary: {}),
+        weightProgress: ExerciseWeightProgress.positive,
+      ),
     );
   }
 
@@ -431,7 +433,7 @@ void main() {
     );
   });
 
-  test('filters strength exercises by muscleGroup inside details JSON and excludes cardio exercises', () async {
+  test('filters strength exercises by muscleGroup in strength_exercises and excludes cardio exercises', () async {
     final db = await testDatabase.db;
     await createExercise(
       db,
@@ -447,17 +449,18 @@ void main() {
       difficulty: Difficulty.intermediate,
       isFavorite: false,
     );
-    await db.insert(
-      Exercise.table,
-      Exercise.create(
+    await insertExerciseWithDetails(
+      db,
+      exercise: Exercise.create(
         name: 'Treadmill Run',
-        details: const CardioExerciseDetails(
-          defaultMode: CardioBaseMode.time,
-          unitType: CardioUnitType.distance,
-          unit: 'km',
-        ),
+        type: ExerciseType.cardio,
         difficulty: Difficulty.beginner,
-      ).toMap(),
+      ),
+      details: const CardioExerciseDetails(
+        defaultMode: CardioBaseMode.time,
+        unitType: CardioUnitType.distance,
+        unit: 'km',
+      ),
     );
 
     final paginatedPush = await service.getExercises(
@@ -1067,4 +1070,221 @@ void main() {
       'mi',
     );
   });
+
+  test('exercises schema omits details column and exposes strength_exercises and cardio_exercises tables', () async {
+    final db = await testDatabase.db;
+
+    final exerciseColumns = (await db.rawQuery(
+      'PRAGMA table_info(${Exercise.table})',
+    )).map((row) => row['name'] as String).toSet();
+    expect(exerciseColumns, isNot(contains('details')));
+    expect(exerciseColumns, contains(ExerciseColumns.type.value));
+
+    final strengthColumns = (await db.rawQuery(
+      'PRAGMA table_info(${StrengthExercise.table})',
+    )).map((row) => row['name'] as String).toSet();
+    expect(
+      strengthColumns,
+      containsAll([
+        StrengthExerciseColumns.id.value,
+        StrengthExerciseColumns.exerciseId.value,
+        StrengthExerciseColumns.muscleGroup.value,
+        StrengthExerciseColumns.muscles.value,
+        StrengthExerciseColumns.weightProgress.value,
+        StrengthExerciseColumns.createdAt.value,
+        StrengthExerciseColumns.updatedAt.value,
+      ]),
+    );
+
+    final cardioColumns = (await db.rawQuery(
+      'PRAGMA table_info(${CardioExercise.table})',
+    )).map((row) => row['name'] as String).toSet();
+    expect(
+      cardioColumns,
+      containsAll([
+        CardioExerciseColumns.id.value,
+        CardioExerciseColumns.exerciseId.value,
+        CardioExerciseColumns.defaultMode.value,
+        CardioExerciseColumns.unitType.value,
+        CardioExerciseColumns.unit.value,
+        CardioExerciseColumns.createdAt.value,
+        CardioExerciseColumns.updatedAt.value,
+      ]),
+    );
+  });
+
+  test('strength_exercises and cardio_exercises rows are persisted, updated, and cascaded on delete', () async {
+    final db = await testDatabase.db;
+
+    final strength = await service.createExercise(
+      const ExerciseInput(
+        name: 'Incline Dumbbell Press',
+        details: StrengthExerciseDetails(
+          muscleGroup: MuscleGroup.push,
+          muscles: TargetMuscles(
+            primary: {Muscle.chest},
+            secondary: {Muscle.shoulders, Muscle.triceps},
+          ),
+          weightProgress: ExerciseWeightProgress.positive,
+        ),
+      ),
+    );
+    expect(strength.isOk(), isTrue);
+
+    final cardio = await service.createExercise(
+      const ExerciseInput(
+        name: 'Stair Climber',
+        details: CardioExerciseDetails(
+          defaultMode: CardioBaseMode.time,
+          unitType: CardioUnitType.action,
+          unit: 'floors',
+        ),
+      ),
+    );
+    expect(cardio.isOk(), isTrue);
+
+    var strengthRows = await db.query(
+      StrengthExercise.table,
+      where: StrengthExerciseColumns.exerciseId.equal,
+      whereArgs: [strength.value.id],
+    );
+    expect(strengthRows, hasLength(1));
+    expect(
+      StrengthExercise.fromMap(strengthRows.single).toDetails(),
+      const StrengthExerciseDetails(
+        muscleGroup: MuscleGroup.push,
+        muscles: TargetMuscles(
+          primary: {Muscle.chest},
+          secondary: {Muscle.shoulders, Muscle.triceps},
+        ),
+        weightProgress: ExerciseWeightProgress.positive,
+      ),
+    );
+    expect(
+      await db.query(
+        CardioExercise.table,
+        where: CardioExerciseColumns.exerciseId.equal,
+        whereArgs: [strength.value.id],
+      ),
+      isEmpty,
+    );
+
+    var cardioRows = await db.query(
+      CardioExercise.table,
+      where: CardioExerciseColumns.exerciseId.equal,
+      whereArgs: [cardio.value.id],
+    );
+    expect(cardioRows, hasLength(1));
+    expect(
+      CardioExercise.fromMap(cardioRows.single).toDetails(),
+      const CardioExerciseDetails(
+        defaultMode: CardioBaseMode.time,
+        unitType: CardioUnitType.action,
+        unit: 'floors',
+      ),
+    );
+    expect(
+      await db.query(
+        StrengthExercise.table,
+        where: StrengthExerciseColumns.exerciseId.equal,
+        whereArgs: [cardio.value.id],
+      ),
+      isEmpty,
+    );
+
+    final updatedStrength = await service.updateExercise(
+      strength.value.id,
+      const ExerciseInput(
+        name: 'Decline Press',
+        details: StrengthExerciseDetails(
+          muscleGroup: MuscleGroup.push,
+          muscles: TargetMuscles(
+            primary: {Muscle.chest},
+            secondary: {Muscle.triceps},
+          ),
+          weightProgress: ExerciseWeightProgress.negative,
+        ),
+      ),
+    );
+    expect(updatedStrength.isOk(), isTrue);
+
+    strengthRows = await db.query(
+      StrengthExercise.table,
+      where: StrengthExerciseColumns.exerciseId.equal,
+      whereArgs: [strength.value.id],
+    );
+    expect(strengthRows, hasLength(1));
+    expect(
+      StrengthExercise.fromMap(strengthRows.single).weightProgress,
+      ExerciseWeightProgress.negative,
+    );
+
+    expect((await service.deleteExercise(strength.value.id)).isOk(), isTrue);
+    expect((await service.deleteExercise(cardio.value.id)).isOk(), isTrue);
+
+    expect(
+      await db.query(
+        StrengthExercise.table,
+        where: StrengthExerciseColumns.exerciseId.equal,
+        whereArgs: [strength.value.id],
+      ),
+      isEmpty,
+    );
+    expect(
+      await db.query(
+        CardioExercise.table,
+        where: CardioExerciseColumns.exerciseId.equal,
+        whereArgs: [cardio.value.id],
+      ),
+      isEmpty,
+    );
+  });
+
+  test(
+    'returns operationFailure when an exercise is missing its subtype row',
+    () async {
+      final db = await testDatabase.db;
+      final orphanStrengthId = await db.insert(
+        Exercise.table,
+        Exercise.create(
+          name: 'Orphan Strength',
+          type: ExerciseType.strength,
+        ).toMap(),
+      );
+
+      final singleResult = await service.getExercise(orphanStrengthId);
+      expect(singleResult.isErr(), isTrue);
+      expect(singleResult.error.type, SingleErrorTypes.operationFailure);
+
+      final listResult = await service.getExercises(
+        type: ExerciseType.strength,
+      );
+      expect(listResult.isErr(), isTrue);
+      expect(listResult.error.type, OperationErrorTypes.operationFailure);
+
+      final allResult = await service.getAllExercises(
+        type: ExerciseType.strength,
+      );
+      expect(allResult.isErr(), isTrue);
+      expect(allResult.error.type, OperationErrorTypes.operationFailure);
+
+      await db.delete(
+        Exercise.table,
+        where: ExerciseColumns.id.equal,
+        whereArgs: [orphanStrengthId],
+      );
+
+      final orphanCardioId = await db.insert(
+        Exercise.table,
+        Exercise.create(
+          name: 'Orphan Cardio',
+          type: ExerciseType.cardio,
+        ).toMap(),
+      );
+
+      final singleCardio = await service.getExercise(orphanCardioId);
+      expect(singleCardio.isErr(), isTrue);
+      expect(singleCardio.error.type, SingleErrorTypes.operationFailure);
+    },
+  );
 }
