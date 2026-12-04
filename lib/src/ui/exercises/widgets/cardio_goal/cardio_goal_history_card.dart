@@ -23,6 +23,7 @@ import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/exercise_details.dart';
 import '../../../core/sizes/data_display_sizes.dart';
 import '../../../core/widgets/confirmation_dialog.dart';
+import '../../../core/widgets/layout/app_icon_button.dart';
 import '../../../core/widgets/layout/delete_icon_button.dart';
 import '../../../core/widgets/layout/edit_icon_button.dart';
 import '../../../core/widgets/layout/list_card.dart';
@@ -141,6 +142,35 @@ class CardioGoalHistoryCard extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
+            if (goal.status == ProgressStatus.inProgress)
+              AppIconButton(
+                key: isSkeleton
+                    ? null
+                    : ValueKey('cardio-goal-history-complete-${goal.id}'),
+                sizes: sizes,
+                small: true,
+                isLoading: disableActions,
+                color: theme.colorScheme.primary,
+                icon: Icons.check,
+                tooltip: 'Complete Goal',
+                onPressed: disableActions
+                    ? null
+                    : () {
+                        showDialog(
+                          context: context,
+                          builder: (ctx) => ConfirmationDialog(
+                            title: 'Complete Cardio Goal',
+                            content: 'Mark this cardio goal as completed?',
+                            confirmLabel: 'Complete',
+                            onConfirm: () {
+                              context
+                                  .read<ExerciseRecordCubit>()
+                                  .completeCardioGoal(goal.id);
+                            },
+                          ),
+                        );
+                      },
+              ),
             EditIconButton(
               key: isSkeleton
                   ? null
