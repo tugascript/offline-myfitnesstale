@@ -29,6 +29,9 @@ import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_dto.da
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
+import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
+import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
+import 'package:myfitnesstale/src/ui/core/widgets/not_found_list.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/screens/workout_plans_list_screen.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/view_models/states/workout_plan_state.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/view_models/workout_plan_cubit.dart';
@@ -352,5 +355,74 @@ void main() {
       expect(find.text('No workouts found'), findsOneWidget);
       expect(find.byType(WorkoutCard), findsNothing);
     });
+  });
+
+  group('NotFoundList overflow regression', () {
+    testWidgets(
+      'does not overflow when constrained to tight vertical space with 2x text scaling',
+      (tester) async {
+        final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(411.4, 800),
+                textScaler: TextScaler.linear(2.0),
+              ),
+              child: Scaffold(
+                body: SizedBox(
+                  width: 395.4,
+                  height: 103.3,
+                  child: NotFoundList(
+                    sizes: sizes,
+                    message: 'No workout plans found',
+                    icon: Icons.calendar_today,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('No workout plans found'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'WorkoutPlansList empty state does not overflow inside tight Expanded',
+      (tester) async {
+        final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Column(
+                children: [
+                  const SizedBox(height: 600),
+                  Expanded(
+                    child: SizedBox(
+                      width: 395.4,
+                      child: WorkoutPlansList(
+                        sizes: sizes,
+                        isLoading: false,
+                        workoutPlans: const [],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.byType(NotFoundList), findsOneWidget);
+        expect(find.text('No workout plans found'), findsOneWidget);
+      },
+    );
   });
 }

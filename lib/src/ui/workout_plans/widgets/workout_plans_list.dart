@@ -22,6 +22,7 @@ import 'package:skeletonizer/skeletonizer.dart';
 import '../../../data/repositories/workout_plans/dtos/workout_plan_dto.dart';
 import '../../../data/utils/enums.dart';
 import '../../core/sizes/data_display_sizes.dart';
+import '../../core/widgets/not_found_list.dart';
 import './workout_plan_card.dart';
 
 const _skeletonWorkoutPlan = WorkoutPlanDto(
@@ -55,30 +56,10 @@ class WorkoutPlansList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!isLoading && workoutPlans.isEmpty) {
-      return SizedBox(
-        height: MediaQuery.of(context).size.height / 2,
-        child: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              SizedBox(height: sizes.margins),
-              Icon(
-                Icons.calendar_today,
-                size: sizes.titleFontSize * 3,
-                color: Colors.grey[400],
-              ),
-              SizedBox(height: sizes.margins),
-              Text(
-                'No workout plans found',
-                style: TextStyle(
-                  fontSize: sizes.titleFontSize,
-                  color: Colors.grey[600],
-                ),
-              ),
-            ],
-          ),
-        ),
+      return NotFoundList(
+        sizes: sizes,
+        message: 'No workout plans found',
+        icon: Icons.calendar_today,
       );
     }
 
