@@ -170,6 +170,30 @@ void main() {
     expect(await exportsDir.list().isEmpty, isTrue);
   });
 
+  test(
+    'saveExportJson deletes written file if per-file backup exclusion fails',
+    () async {
+      final guardedStorage = LocalFileStorageService.create(
+        directoryProvider: () async => tempDir,
+        backupExclusionHandler: (entity) async {
+          if (entity is File) {
+            throw StateError('failed to exclude file');
+          }
+        },
+      );
+
+      await expectLater(
+        () => guardedStorage.saveExportJson('{"ok":true}'),
+        throwsStateError,
+      );
+
+      final exportsDir = Directory(
+        p.join(tempDir.path, LocalFileStorageService.exportsFolderName),
+      );
+      expect(await exportsDir.list().isEmpty, isTrue);
+    },
+  );
+
   test('Android backup rules exclude app_flutter/exports across legacy, cloud-backup, and device-transfer', () async {
     final legacyRules = await File(
       'android/app/src/main/res/xml/backup_rules.xml',
