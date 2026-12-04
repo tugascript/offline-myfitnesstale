@@ -22,6 +22,10 @@ class MainActivity : FlutterActivity() {
         pendingExportFile = file
       }
     }
+    if (savedInstanceState?.getBoolean(KEY_HAS_PRESERVED_RESULT) == true) {
+      pendingExportResult = preservedExportResult
+      preservedExportResult = null
+    }
   }
 
   override fun onSaveInstanceState(outState: Bundle) {
@@ -29,20 +33,33 @@ class MainActivity : FlutterActivity() {
     pendingExportFile?.absolutePath?.let { path ->
       outState.putString(KEY_PENDING_EXPORT_FILE, path)
     }
+    if (!isFinishing && !shouldDestroyEngineWithHost() && pendingExportResult != null) {
+      preservedExportResult = pendingExportResult
+      pendingExportResult = null
+      outState.putBoolean(KEY_HAS_PRESERVED_RESULT, true)
+    }
   }
 
   override fun onDestroy() {
     val result = pendingExportResult
     pendingExportResult = null
     if (isFinishing) {
+      val finalResult = result ?: preservedExportResult
+      preservedExportResult = null
       pendingExportFile?.delete()
       pendingExportFile = null
-      result?.error(
+      finalResult?.error(
         "EXPORT_INTERRUPTED",
         "Export activity was destroyed before save completed.",
         null,
       )
+    } else if (shouldDestroyEngineWithHost()) {
+      preservedExportResult = null
+      pendingExportFile = null
     } else {
+      if (result != null) {
+        preservedExportResult = result
+      }
       pendingExportFile = null
     }
     super.onDestroy()
@@ -79,7 +96,7 @@ class MainActivity : FlutterActivity() {
           return@setMethodCallHandler
         }
 
-        if (pendingExportResult != null) {
+        if (pendingExportResult != null || preservedExportResult != null) {
           result.error(
             "EXPORT_IN_PROGRESS",
             "An export save dialog is already active.",
@@ -102,6 +119,7 @@ class MainActivity : FlutterActivity() {
           startActivityForResult(intent, CREATE_DOCUMENT_REQUEST_CODE)
         } catch (_: ActivityNotFoundException) {
           pendingExportResult = null
+          preservedExportResult = null
           pendingExportFile = null
           result.error(
             "NO_DOCUMENT_PROVIDER",
@@ -119,9 +137,10 @@ class MainActivity : FlutterActivity() {
       return
     }
 
-    val result = pendingExportResult
+    val result = pendingExportResult ?: preservedExportResult
     val sourceFile = pendingExportFile
     pendingExportResult = null
+    preservedExportResult = null
     pendingExportFile = null
 
     if (result == null && sourceFile == null) {
@@ -178,5 +197,7 @@ class MainActivity : FlutterActivity() {
     private const val FILE_EXPORT_CHANNEL = "myfitnesstale/file_export"
     private const val CREATE_DOCUMENT_REQUEST_CODE = 4201
     private const val KEY_PENDING_EXPORT_FILE = "pending_export_file"
+    private const val KEY_HAS_PRESERVED_RESULT = "has_preserved_export_result"
+    private var preservedExportResult: MethodChannel.Result? = null
   }
 }
