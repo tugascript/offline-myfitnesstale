@@ -59,6 +59,18 @@ class _ExerciseGoalsListScreenState extends State<ExerciseGoalsListScreen> {
     _loadGoalsForType(_selectedType);
   }
 
+  @override
+  void didUpdateWidget(covariant ExerciseGoalsListScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialType != widget.initialType &&
+        _selectedType != widget.initialType) {
+      setState(() {
+        _selectedType = widget.initialType;
+      });
+      _loadGoalsForType(widget.initialType);
+    }
+  }
+
   void _loadGoalsForType(ExerciseType type) {
     final cubit = context.read<ExerciseRecordCubit>();
     switch (type) {
