@@ -18,10 +18,14 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite/sqflite.dart';
 
+import 'package:myfitnesstale/src/data/models/sqlite/cardio_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/cardio_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/strength_exercise_model.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_record_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/exercises/exercise_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/inputs/cardio_goal_input.dart';
+import 'package:myfitnesstale/src/data/repositories/exercises/inputs/exercise_input.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
@@ -46,30 +50,26 @@ void main() {
     CardioUnitType unitType = CardioUnitType.distance,
     String unit = 'km',
   }) {
-    return db.insert(
-      Exercise.table,
-      Exercise.create(
-        name: name,
-        details: CardioExerciseDetails(
-          defaultMode: defaultMode,
-          unitType: unitType,
-          unit: unit,
-        ),
-      ).toMap(),
+    return insertExerciseWithDetails(
+      db,
+      exercise: Exercise.create(name: name, type: ExerciseType.cardio),
+      details: CardioExerciseDetails(
+        defaultMode: defaultMode,
+        unitType: unitType,
+        unit: unit,
+      ),
     );
   }
 
   Future<int> insertStrengthExercise(Database db, String name) {
-    return db.insert(
-      Exercise.table,
-      Exercise.create(
-        name: name,
-        details: const StrengthExerciseDetails(
-          muscleGroup: MuscleGroup.push,
-          muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
-          weightProgress: ExerciseWeightProgress.positive,
-        ),
-      ).toMap(),
+    return insertExerciseWithDetails(
+      db,
+      exercise: Exercise.create(name: name, type: ExerciseType.strength),
+      details: const StrengthExerciseDetails(
+        muscleGroup: MuscleGroup.push,
+        muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+        weightProgress: ExerciseWeightProgress.positive,
+      ),
     );
   }
 
@@ -81,6 +81,8 @@ void main() {
     final db = await testDatabase.db;
     await db.transaction((txn) async {
       await txn.delete(CardioGoal.table);
+      await txn.delete(CardioExercise.table);
+      await txn.delete(StrengthExercise.table);
       await txn.delete(Exercise.table);
     });
   });
@@ -636,6 +638,87 @@ void main() {
       );
       expect(negativeDuration.isErr(), isTrue);
       expect(negativeDuration.error.type, SingleErrorTypes.invalidInput);
+    });
+
+    test('ExerciseRepository locks cardio unit and unitType while referenced by a cardio goal', () async {
+      final db = await testDatabase.db;
+      final runName = uniqueName('locked-run');
+      final runId = await insertExerciseWithDetails(
+        db,
+        exercise: Exercise.create(
+          name: runName,
+          type: ExerciseType.cardio,
+          createdBy: CreatedBy.user,
+        ),
+        details: const CardioExerciseDetails(
+          defaultMode: CardioBaseMode.units,
+          unitType: CardioUnitType.distance,
+          unit: 'km',
+        ),
+      );
+      final recordRepo = ExerciseRecordRepository.create();
+      final exerciseRepo = ExerciseRepository.create();
+
+      // Before any cardio goal exists, unit is unlocked.
+      final beforeGet = await exerciseRepo.getExercise(runId);
+      expect(beforeGet.isOk(), isTrue);
+      expect(beforeGet.value.isCardioUnitLocked, isFalse);
+
+      // Create a cardio goal referencing this exercise.
+      final goalResult = await recordRepo.createCardioGoal(
+        CardioGoalInput(
+          exerciseId: runId,
+          mode: CardioBaseMode.units,
+          targetQuantity: 5,
+          targetDurationSecs: 1500,
+          startDate: DateTime(2026, 11, 1),
+        ),
+      );
+      expect(goalResult.isOk(), isTrue);
+
+      // Now unit is locked and changing unit/unitType is rejected.
+      final lockedGet = await exerciseRepo.getExercise(runId);
+      expect(lockedGet.isOk(), isTrue);
+      expect(lockedGet.value.isCardioUnitLocked, isTrue);
+
+      final rejectedUpdate = await exerciseRepo.updateExercise(
+        runId,
+        ExerciseInput(
+          name: runName,
+          description: const Nullable('Updated description'),
+          details: const CardioExerciseDetails(
+            defaultMode: CardioBaseMode.units,
+            unitType: CardioUnitType.distance,
+            unit: 'mi',
+          ),
+        ),
+      );
+      expect(rejectedUpdate.isErr(), isTrue);
+      expect(rejectedUpdate.error.type, SingleErrorTypes.invalidInput);
+      expect(rejectedUpdate.error.description, contains('cardio goals'));
+
+      // Changing defaultMode without changing unit/unitType still succeeds.
+      final allowedUpdate = await exerciseRepo.updateExercise(
+        runId,
+        ExerciseInput(
+          name: runName,
+          description: const Nullable('Updated description'),
+          details: const CardioExerciseDetails(
+            defaultMode: CardioBaseMode.time,
+            unitType: CardioUnitType.distance,
+            unit: 'km',
+          ),
+        ),
+      );
+      expect(allowedUpdate.isOk(), isTrue);
+
+      // Deleting the cardio goal unlocks the unit again.
+      final deleteGoal = await recordRepo.deleteCardioGoal(goalResult.value.id);
+      expect(deleteGoal.isOk(), isTrue);
+
+      final unlockedGet = await exerciseRepo.getExercise(runId);
+      expect(unlockedGet.isOk(), isTrue);
+      expect(unlockedGet.value.isCardioUnitLocked, isFalse);
     });
   });
 }

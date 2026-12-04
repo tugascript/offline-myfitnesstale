@@ -39,7 +39,7 @@ const _groups = {
   'exercises': {
     'Exercises': '/exercises',
     'Exercise Progress': '/exercises/progress',
-    'Strength Goals': '/strength-goals',
+    'Strength & Cardio Goals': '/exercise-goals',
     'Equipments': '/equipments',
   },
   'nutrition': {
