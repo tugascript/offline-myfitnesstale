@@ -21,8 +21,10 @@ import 'package:sqflite/sqflite.dart';
 import '../../../utils/errors.dart';
 import '../../../utils/nullable.dart';
 import '../../../utils/result.dart';
+import '../../models/sqlite/cardio_exercise_model.dart';
 import '../../models/sqlite/exercise_model.dart';
 import '../../models/sqlite/exercise_record_model.dart';
+import '../../models/sqlite/strength_exercise_model.dart';
 import '../../models/sqlite/strength_goal_model.dart';
 import '../../services/common.dart';
 import '../../services/sqlite/dao.dart';
@@ -37,12 +39,15 @@ import '../core/repository_helpers.dart';
 import './dtos/exercise_dto.dart';
 import './dtos/exercise_record_dto.dart';
 import './dtos/strength_goal_dto.dart';
+import './exercise_details_loader.dart';
 import './inputs/exercise_record_input.dart';
 import './inputs/strength_goal_input.dart';
 
 final class ExerciseRecordRepository implements Repository {
   final Dao<ExerciseRecord> _exerciseRecordDao;
   final Dao<Exercise> _exerciseDao;
+  final Dao<StrengthExercise> _strengthExerciseDao;
+  final Dao<CardioExercise> _cardioExerciseDao;
   final Dao<StrengthGoal> _strengthGoalDao;
 
   final Logger _logger = Logger('Exercise Record Repository');
@@ -50,6 +55,8 @@ final class ExerciseRecordRepository implements Repository {
   ExerciseRecordRepository({
     required this._exerciseRecordDao,
     required this._exerciseDao,
+    required this._strengthExerciseDao,
+    required this._cardioExerciseDao,
     required this._strengthGoalDao,
   });
 
@@ -65,6 +72,16 @@ final class ExerciseRecordRepository implements Repository {
         databaseHelper: helper,
         tableName: Exercise.table,
         fromMap: Exercise.fromMap,
+      ),
+      strengthExerciseDao: Dao(
+        databaseHelper: helper,
+        tableName: StrengthExercise.table,
+        fromMap: StrengthExercise.fromMap,
+      ),
+      cardioExerciseDao: Dao(
+        databaseHelper: helper,
+        tableName: CardioExercise.table,
+        fromMap: CardioExercise.fromMap,
       ),
       strengthGoalDao: Dao(
         databaseHelper: helper,
@@ -89,6 +106,15 @@ final class ExerciseRecordRepository implements Repository {
         );
       }
 
+      final detailsResult = await loadExerciseDetails(
+        failureType: SingleErrorTypes.operationFailure,
+        exercise: exercise,
+        strengthExerciseDao: _strengthExerciseDao,
+        cardioExerciseDao: _cardioExerciseDao,
+      );
+      if (detailsResult.isErr()) return err(detailsResult.error);
+      final ExerciseDetails details = detailsResult.value;
+
       final ExerciseRecord exerciseRecord = ExerciseRecord.create(
         exerciseId: input.exerciseId,
         weight: input.weight,
@@ -102,11 +128,11 @@ final class ExerciseRecordRepository implements Repository {
           exerciseRecord,
           txn,
         );
-        if (exercise.details case final StrengthExerciseDetails details) {
+        if (details case final StrengthExerciseDetails strengthDetails) {
           final completionResult = await _completeMatchingStrengthGoals(
             txn,
             input,
-            details.weightProgress,
+            strengthDetails.weightProgress,
           );
           if (completionResult.isErr()) {
             throw completionResult.error;
@@ -119,7 +145,7 @@ final class ExerciseRecordRepository implements Repository {
       return ok(
         ExerciseRecordDto.fromModel(
           exerciseRecord.copyWith(id: Nullable(id)),
-          exercise: ExerciseDto.fromModel(exercise),
+          exercise: ExerciseDto.fromModel(exercise, details: details),
         ),
       );
     } catch (e) {
@@ -166,11 +192,22 @@ final class ExerciseRecordRepository implements Repository {
         );
       }
 
+      final detailsResult = await loadExerciseDetails(
+        failureType: SingleErrorTypes.operationFailure,
+        exercise: exercise,
+        strengthExerciseDao: _strengthExerciseDao,
+        cardioExerciseDao: _cardioExerciseDao,
+      );
+      if (detailsResult.isErr()) return err(detailsResult.error);
+
       _logger.info('Got exercise record with id $id');
       return ok(
         ExerciseRecordDto.fromModel(
           exerciseRecord,
-          exercise: ExerciseDto.fromModel(exercise),
+          exercise: ExerciseDto.fromModel(
+            exercise,
+            details: detailsResult.value,
+          ),
         ),
       );
     } catch (e) {
@@ -291,10 +328,14 @@ final class ExerciseRecordRepository implements Repository {
         );
       }
 
-      final Map<int, ExerciseDto> exerciseMap = exercises.fold({}, (map, e) {
-        map[e.id!] = ExerciseDto.fromModel(e);
-        return map;
-      });
+      final exerciseMapResult = await hydrateExerciseDtoMap(
+        failureType: SingleErrorTypes.operationFailure,
+        exercises: exercises,
+        strengthExerciseDao: _strengthExerciseDao,
+        cardioExerciseDao: _cardioExerciseDao,
+      );
+      if (exerciseMapResult.isErr()) return err(exerciseMapResult.error);
+      final Map<int, ExerciseDto> exerciseMap = exerciseMapResult.value;
       return ok(
         PaginatedDto<ExerciseRecordDto, ExerciseRecord>.mapData(
           data: records,
@@ -354,7 +395,17 @@ final class ExerciseRecordRepository implements Repository {
           record.exerciseId,
         );
         if (exercise != null) {
-          exerciseDto = ExerciseDto.fromModel(exercise);
+          final detailsResult = await loadExerciseDetails(
+            failureType: SingleErrorTypes.operationFailure,
+            exercise: exercise,
+            strengthExerciseDao: _strengthExerciseDao,
+            cardioExerciseDao: _cardioExerciseDao,
+          );
+          if (detailsResult.isErr()) return err(detailsResult.error);
+          exerciseDto = ExerciseDto.fromModel(
+            exercise,
+            details: detailsResult.value,
+          );
         }
       }
 
@@ -399,6 +450,15 @@ final class ExerciseRecordRepository implements Repository {
         );
       }
 
+      final detailsResult = await loadExerciseDetails(
+        failureType: SingleErrorTypes.operationFailure,
+        exercise: exercise,
+        strengthExerciseDao: _strengthExerciseDao,
+        cardioExerciseDao: _cardioExerciseDao,
+      );
+      if (detailsResult.isErr()) return err(detailsResult.error);
+      final ExerciseDetails details = detailsResult.value;
+
       final ExerciseRecord updatedExerciseRecord = exerciseRecord.copyWith(
         exerciseId: input.exerciseId,
         weight: input.weight,
@@ -410,11 +470,11 @@ final class ExerciseRecordRepository implements Repository {
       );
       await _exerciseRecordDao.startTransaction((txn) async {
         await _exerciseRecordDao.update(updatedExerciseRecord, txn);
-        if (exercise.details case final StrengthExerciseDetails details) {
+        if (details case final StrengthExerciseDetails strengthDetails) {
           final completionResult = await _completeMatchingStrengthGoals(
             txn,
             input,
-            details.weightProgress,
+            strengthDetails.weightProgress,
           );
           if (completionResult.isErr()) {
             throw completionResult.error;
@@ -425,7 +485,7 @@ final class ExerciseRecordRepository implements Repository {
       return ok(
         ExerciseRecordDto.fromModel(
           updatedExerciseRecord,
-          exercise: ExerciseDto.fromModel(exercise),
+          exercise: ExerciseDto.fromModel(exercise, details: details),
         ),
       );
     } catch (e) {
@@ -648,10 +708,14 @@ final class ExerciseRecordRepository implements Repository {
         values: exerciseIds,
       );
       if (exercisesResult.isErr()) return err(exercisesResult.error);
-      final Map<int, ExerciseDto> exerciseMap = {
-        for (final exercise in exercisesResult.value)
-          exercise.id!: ExerciseDto.fromModel(exercise),
-      };
+      final exerciseMapResult = await hydrateExerciseDtoMap(
+        failureType: OperationErrorTypes.operationFailure,
+        exercises: exercisesResult.value,
+        strengthExerciseDao: _strengthExerciseDao,
+        cardioExerciseDao: _cardioExerciseDao,
+      );
+      if (exerciseMapResult.isErr()) return err(exerciseMapResult.error);
+      final Map<int, ExerciseDto> exerciseMap = exerciseMapResult.value;
 
       return ok(
         PaginatedDto<StrengthGoalDto, StrengthGoal>.mapData(
@@ -715,7 +779,17 @@ final class ExerciseRecordRepository implements Repository {
           goal.exerciseId,
         );
         if (exercise != null) {
-          exerciseDto = ExerciseDto.fromModel(exercise);
+          final detailsResult = await loadExerciseDetails(
+            failureType: SingleErrorTypes.operationFailure,
+            exercise: exercise,
+            strengthExerciseDao: _strengthExerciseDao,
+            cardioExerciseDao: _cardioExerciseDao,
+          );
+          if (detailsResult.isErr()) return err(detailsResult.error);
+          exerciseDto = ExerciseDto.fromModel(
+            exercise,
+            details: detailsResult.value,
+          );
         }
       }
 

@@ -90,15 +90,15 @@ void main() {
     'strength-goal create and update share input and clear completion',
     () async {
       final db = await database.db;
-      final exercise = Exercise.create(
-        name: 'Bench press',
+      final exerciseId = await insertExerciseWithDetails(
+        db,
+        exercise: Exercise.create(name: 'Bench press'),
         details: const StrengthExerciseDetails(
           muscleGroup: MuscleGroup.push,
           muscles: TargetMuscles(primary: {}, secondary: {}),
           weightProgress: ExerciseWeightProgress.positive,
         ),
       );
-      final exerciseId = await db.insert(Exercise.table, exercise.toMap());
       final service = ExerciseRecordRepository.create();
       final created = await service.createStrengthGoal(
         StrengthGoalInput(

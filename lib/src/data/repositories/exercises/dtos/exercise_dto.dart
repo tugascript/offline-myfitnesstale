@@ -65,6 +65,7 @@ final class ExerciseDto extends Equatable implements ModelDto<Exercise> {
 
   factory ExerciseDto.fromModel(
     Exercise exercise, {
+    required ExerciseDetails details,
     List<EquipmentDto>? equipments,
     bool isCardioUnitLocked = false,
   }) {
@@ -78,7 +79,7 @@ final class ExerciseDto extends Equatable implements ModelDto<Exercise> {
       video: exercise.video != null
           ? VideoDto.fromModel(exercise.video!)
           : null,
-      details: exercise.details,
+      details: details,
       isFavorite: exercise.isFavorite,
       difficulty: exercise.difficulty,
       equipments: equipments,

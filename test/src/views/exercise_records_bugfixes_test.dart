@@ -332,17 +332,14 @@ void main() {
     addTearDown(testDatabase.destroy);
 
     final db = await testDatabase.db;
-    final exerciseId = await db.insert(
-      Exercise.table,
-      Exercise.create(
-        name: 'Bench Press',
-        description: '',
-        details: StrengthExerciseDetails(
-          muscleGroup: MuscleGroup.push,
-          muscles: emptyMuscles,
-          weightProgress: ExerciseWeightProgress.positive,
-        ),
-      ).toMap(),
+    final exerciseId = await insertExerciseWithDetails(
+      db,
+      exercise: Exercise.create(name: 'Bench Press', description: ''),
+      details: StrengthExerciseDetails(
+        muscleGroup: MuscleGroup.push,
+        muscles: emptyMuscles,
+        weightProgress: ExerciseWeightProgress.positive,
+      ),
     );
 
     final olderUnix = DateUtilities.getDateUnix(DateTime.utc(2025, 1, 10));
@@ -449,29 +446,23 @@ void main() {
     addTearDown(testDatabase.destroy);
 
     final db = await testDatabase.db;
-    final benchId = await db.insert(
-      Exercise.table,
-      Exercise.create(
-        name: 'Bench Press',
-        description: '',
-        details: StrengthExerciseDetails(
-          muscleGroup: MuscleGroup.push,
-          muscles: emptyMuscles,
-          weightProgress: ExerciseWeightProgress.positive,
-        ),
-      ).toMap(),
+    final benchId = await insertExerciseWithDetails(
+      db,
+      exercise: Exercise.create(name: 'Bench Press', description: ''),
+      details: StrengthExerciseDetails(
+        muscleGroup: MuscleGroup.push,
+        muscles: emptyMuscles,
+        weightProgress: ExerciseWeightProgress.positive,
+      ),
     );
-    final squatId = await db.insert(
-      Exercise.table,
-      Exercise.create(
-        name: 'Back Squat',
-        description: '',
-        details: StrengthExerciseDetails(
-          muscleGroup: MuscleGroup.legs,
-          muscles: emptyMuscles,
-          weightProgress: ExerciseWeightProgress.positive,
-        ),
-      ).toMap(),
+    final squatId = await insertExerciseWithDetails(
+      db,
+      exercise: Exercise.create(name: 'Back Squat', description: ''),
+      details: StrengthExerciseDetails(
+        muscleGroup: MuscleGroup.legs,
+        muscles: emptyMuscles,
+        weightProgress: ExerciseWeightProgress.positive,
+      ),
     );
 
     // Newer global record for squat
@@ -583,17 +574,18 @@ void main() {
       addTearDown(testDatabase.destroy);
 
       final db = await testDatabase.db;
-      final benchId = await db.insert(
-        Exercise.table,
-        Exercise.create(
+      final benchId = await insertExerciseWithDetails(
+        db,
+        exercise: Exercise.create(
           name: 'Bench Press',
           description: '',
-          details: StrengthExerciseDetails(
-            muscleGroup: MuscleGroup.push,
-            muscles: emptyMuscles,
-            weightProgress: ExerciseWeightProgress.positive,
-          ),
-        ).toMap(),
+          type: ExerciseType.strength,
+        ),
+        details: StrengthExerciseDetails(
+          muscleGroup: MuscleGroup.push,
+          muscles: emptyMuscles,
+          weightProgress: ExerciseWeightProgress.positive,
+        ),
       );
       final goalId = await db.insert(
         StrengthGoal.table,
@@ -723,17 +715,18 @@ void main() {
     addTearDown(testDatabase.destroy);
 
     final db = await testDatabase.db;
-    final assistedId = await db.insert(
-      Exercise.table,
-      Exercise.create(
+    final assistedId = await insertExerciseWithDetails(
+      db,
+      exercise: Exercise.create(
         name: 'Assisted Pull-Up',
         description: '',
-        details: StrengthExerciseDetails(
-          muscleGroup: MuscleGroup.pull,
-          muscles: emptyMuscles,
-          weightProgress: ExerciseWeightProgress.negative,
-        ),
-      ).toMap(),
+        type: ExerciseType.strength,
+      ),
+      details: StrengthExerciseDetails(
+        muscleGroup: MuscleGroup.pull,
+        muscles: emptyMuscles,
+        weightProgress: ExerciseWeightProgress.negative,
+      ),
     );
     final goalId = await db.insert(
       StrengthGoal.table,

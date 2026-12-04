@@ -69,8 +69,12 @@ void main() {
     required MuscleGroup muscleGroup,
     required Set<Muscle> primaryMuscles,
   }) async {
-    final exercise = Exercise.create(
-      name: uniqueName('exercise'),
+    return insertExerciseWithDetails(
+      db,
+      exercise: Exercise.create(
+        name: uniqueName('exercise'),
+        difficulty: Difficulty.beginner,
+      ),
       details: StrengthExerciseDetails(
         muscleGroup: muscleGroup,
         muscles: TargetMuscles(
@@ -79,9 +83,7 @@ void main() {
         ),
         weightProgress: ExerciseWeightProgress.positive,
       ),
-      difficulty: Difficulty.beginner,
     );
-    return db.insert(Exercise.table, exercise.toMap());
   }
 
   Future<int> createWorkoutSet(
