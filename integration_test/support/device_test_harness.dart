@@ -6,6 +6,7 @@ import 'package:myfitnesstale/my_app.dart';
 
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/routing/app_router.dart';
+import 'package:myfitnesstale/src/ui/core/widgets/layout/sharp_switch_title.dart';
 
 final class DeviceTestHarness {
   GoRouter? _router;
@@ -47,13 +48,20 @@ final class DeviceTestHarness {
     await pumpUntilFound(tester, find.text('Welcome'));
     await tester.enterText(find.widgetWithText(TextFormField, 'Name'), name);
 
-    final checkboxFinder = find.byKey(
+    final preloadFinder = find.byKey(
       const ValueKey('onboarding-preload-workouts'),
     );
-    final checkbox = tester.widget<CheckboxListTile>(checkboxFinder);
-    if (checkbox.value != preloadWorkouts) {
-      await tester.ensureVisible(checkboxFinder);
-      await tester.tap(checkboxFinder);
+    final preloadWidget = tester.widget(preloadFinder);
+    final currentPreloadValue = switch (preloadWidget) {
+      SharpSwitchTitle(:final value) => value,
+      CheckboxListTile(:final value) => value ?? false,
+      _ => throw StateError(
+        'Unexpected preload toggle widget: ${preloadWidget.runtimeType}',
+      ),
+    };
+    if (currentPreloadValue != preloadWorkouts) {
+      await tester.ensureVisible(preloadFinder);
+      await tester.tap(preloadFinder);
       await tester.pump();
     }
 
