@@ -22,6 +22,7 @@ import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/cardio_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/equipment_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/exercise_details_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/food_model.dart';
@@ -304,6 +305,7 @@ void main() {
         exerciseId: 2,
         details: strengthDetails,
       ).copyWith(id: const Nullable(10));
+      expect(strengthRow, isA<ExerciseDetailsModel<StrengthExerciseDetails>>());
       expect(StrengthExercise.fromMap(strengthRow.toMap()), strengthRow);
       expect(strengthRow.toDetails(), strengthDetails);
       expect(strengthRow.copyWith(id: const Nullable(null)).id, isNull);
@@ -333,8 +335,17 @@ void main() {
         exerciseId: 2,
         details: cardioDetails,
       ).copyWith(id: const Nullable(11));
+      expect(cardioRow, isA<ExerciseDetailsModel<CardioExerciseDetails>>());
       expect(CardioExercise.fromMap(cardioRow.toMap()), cardioRow);
       expect(cardioRow.toDetails(), cardioDetails);
+      final List<ExerciseDetailsModel<ExerciseDetails>> detailModels = [
+        strengthRow,
+        cardioRow,
+      ];
+      expect(detailModels.map((model) => model.toDetails()).toList(), [
+        strengthDetails,
+        cardioDetails,
+      ]);
       expect(cardioRow.copyWith(id: const Nullable(null)).id, isNull);
       expect(
         cardioRow

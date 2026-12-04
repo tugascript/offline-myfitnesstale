@@ -22,6 +22,7 @@ import '../../../utils/nullable.dart';
 import '../../utils/dates.dart';
 import '../../utils/enums.dart';
 import '../../utils/exercise_details.dart';
+import 'exercise_details_model.dart';
 import 'exercise_model.dart';
 import 'model.dart';
 
@@ -43,9 +44,11 @@ enum CardioExerciseColumns with Columns {
 }
 
 @immutable
-final class CardioExercise extends Equatable implements Model {
+final class CardioExercise extends Equatable
+    implements ExerciseDetailsModel<CardioExerciseDetails> {
   @override
   final int? id;
+  @override
   final int exerciseId;
   final CardioBaseMode defaultMode;
   final CardioUnitType unitType;
@@ -85,6 +88,7 @@ final class CardioExercise extends Equatable implements Model {
   CREATE INDEX IF NOT EXISTS idx_cardio_exercises_unit_type ON $_table (${CardioExerciseColumns.unitType.value});
   """;
 
+  @override
   CardioExerciseDetails toDetails() => CardioExerciseDetails(
     defaultMode: defaultMode,
     unitType: unitType,
