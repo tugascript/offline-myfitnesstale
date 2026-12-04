@@ -46,6 +46,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_option
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_record_model.dart';
+import 'package:myfitnesstale/src/data/repositories/exercises/dtos/cardio_goal_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/equipment_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_record_dto.dart';
@@ -175,7 +176,8 @@ void main() {
       );
     });
 
-    test('CardioGoal can preserve, clear, and replace nullable fields', () {
+    test('CardioGoal and CardioGoalDto can preserve, clear, and replace nullable fields', () {
+      final completedAt = DateTime(2026, 10, 12);
       final model = CardioGoal.create(
         name: 'Sub-25 5K',
         mode: CardioBaseMode.units,
@@ -207,6 +209,55 @@ void main() {
       );
       expect(model.copyWith(targetQuantity: 10).targetQuantity, 10);
       expect(model.copyWith(targetDurationSecs: 3000).targetDurationSecs, 3000);
+
+      final dto = CardioGoalDto(
+        id: 1,
+        name: 'Sub-25 5K',
+        mode: CardioBaseMode.units,
+        targetQuantity: 5,
+        targetDurationSecs: 1500,
+        exerciseId: 4,
+        status: ProgressStatus.completed,
+        startDate: DateTime(2026, 10, 1),
+        completedAt: completedAt,
+      );
+
+      expect(dto.copyWith().name, 'Sub-25 5K');
+      expect(dto.copyWith(name: const Nullable(null)).name, isNull);
+      expect(dto.copyWith(name: const Nullable('10K Run')).name, '10K Run');
+      expect(dto.copyWith().completedAt, completedAt);
+      expect(
+        dto.copyWith(completedAt: const Nullable(null)).completedAt,
+        isNull,
+      );
+      expect(
+        dto.copyWith(completedAt: Nullable(DateTime(2026, 10, 11))).completedAt,
+        DateTime(2026, 10, 11),
+      );
+
+      final exerciseDto = ExerciseDto(
+        id: 4,
+        name: 'Running',
+        description: '',
+        details: const CardioExerciseDetails(
+          defaultMode: CardioBaseMode.units,
+          unitType: CardioUnitType.distance,
+          unit: 'km',
+        ),
+        createdBy: CreatedBy.system,
+      );
+      expect(dto.copyWith().exercise, isNull);
+      expect(
+        dto.copyWith(exercise: Nullable(exerciseDto)).exercise,
+        exerciseDto,
+      );
+      expect(
+        dto
+            .copyWith(exercise: Nullable(exerciseDto))
+            .copyWith(exercise: const Nullable(null))
+            .exercise,
+        isNull,
+      );
     });
 
     test('WeightRecord and WeightRecordDto can clear nullable fields', () {

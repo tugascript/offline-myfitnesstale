@@ -21,9 +21,11 @@ import 'package:sqflite/sqflite.dart';
 import '../../../utils/errors.dart';
 import '../../../utils/nullable.dart';
 import '../../../utils/result.dart';
+import '../../models/sqlite/cardio_goal_model.dart';
 import '../../models/sqlite/cardio_exercise_model.dart';
 import '../../models/sqlite/exercise_model.dart';
 import '../../models/sqlite/exercise_record_model.dart';
+import '../../models/sqlite/model.dart';
 import '../../models/sqlite/strength_exercise_model.dart';
 import '../../models/sqlite/strength_goal_model.dart';
 import '../../services/common.dart';
@@ -33,12 +35,15 @@ import '../../utils/dates.dart';
 import '../../utils/enums.dart';
 import '../../utils/exercise_details.dart';
 import '../../utils/where_builder.dart';
+import '../core/dtos/dto.dart';
 import '../core/dtos/paginated_dto.dart';
 import '../core/repository.dart';
 import '../core/repository_helpers.dart';
+import './dtos/cardio_goal_dto.dart';
 import './dtos/exercise_dto.dart';
 import './dtos/exercise_record_dto.dart';
 import './dtos/strength_goal_dto.dart';
+import './inputs/cardio_goal_input.dart';
 import './exercise_details_loader.dart';
 import './inputs/exercise_record_input.dart';
 import './inputs/strength_goal_input.dart';
@@ -49,6 +54,9 @@ final class ExerciseRecordRepository implements Repository {
   final Dao<StrengthExercise> _strengthExerciseDao;
   final Dao<CardioExercise> _cardioExerciseDao;
   final Dao<StrengthGoal> _strengthGoalDao;
+  final Dao<CardioGoal> _cardioGoalDao;
+  final _GoalSpec<StrengthGoal, StrengthGoalDto> _strengthGoalSpec;
+  final _GoalSpec<CardioGoal, CardioGoalDto> _cardioGoalSpec;
 
   final Logger _logger = Logger('Exercise Record Repository');
 
@@ -58,7 +66,9 @@ final class ExerciseRecordRepository implements Repository {
     required this._strengthExerciseDao,
     required this._cardioExerciseDao,
     required this._strengthGoalDao,
-  });
+    required this._cardioGoalDao,
+  }) : _strengthGoalSpec = _GoalSpec.strength(_strengthGoalDao),
+       _cardioGoalSpec = _GoalSpec.cardio(_cardioGoalDao);
 
   factory ExerciseRecordRepository.create([DatabaseHelper? databaseHelper]) {
     final helper = databaseHelper ?? DatabaseHelper();
@@ -87,6 +97,11 @@ final class ExerciseRecordRepository implements Repository {
         databaseHelper: helper,
         tableName: StrengthGoal.table,
         fromMap: StrengthGoal.fromMap,
+      ),
+      cardioGoalDao: Dao(
+        databaseHelper: helper,
+        tableName: CardioGoal.table,
+        fromMap: CardioGoal.fromMap,
       ),
     );
   }
@@ -508,48 +523,56 @@ final class ExerciseRecordRepository implements Repository {
     Transaction txn,
     ExerciseRecordInput input,
     ExerciseWeightProgress weightProgress,
-  ) async {
-    try {
-      final openGoals = await _strengthGoalDao.selectMany(
-        where:
-            '${StrengthGoalColumns.exerciseId.equal} AND ${StrengthGoalColumns.status.equal}',
-        whereArgs: [input.exerciseId, ProgressStatus.inProgress.value],
-        trx: txn,
-      );
-
-      final int now = DateUtilities.getNowUtcUnix();
-      final int recordNumericDate = DateUtilities.getNumericDate(
-        input.recordDate.toLocal(),
-      );
-      for (final goal in openGoals) {
-        final int goalStartNumericDate = DateUtilities.getNumericDate(
-          DateUtilities.getDateFromUnix(goal.startDate),
-        );
+  ) {
+    return _completeMatchingGoals(
+      _strengthGoalSpec,
+      trx: txn,
+      exerciseId: input.exerciseId,
+      recordDate: input.recordDate,
+      matches: (goal) {
         final bool weightMet = weightProgress == ExerciseWeightProgress.negative
             ? input.weight <= goal.targetWeight
             : input.weight >= goal.targetWeight;
-        if (recordNumericDate >= goalStartNumericDate &&
-            weightMet &&
-            input.reps >= goal.targetReps) {
-          final completedGoal = goal.copyWith(
-            status: ProgressStatus.completed,
-            completedAt: Nullable(now),
-            updatedAt: now,
-          );
-          await _strengthGoalDao.update(completedGoal, txn);
-        }
-      }
-      return ok(null);
-    } catch (e) {
-      _logger.severe('Failed to complete matching strength goals', e);
+        return weightMet && input.reps >= goal.targetReps;
+      },
+    );
+  }
+
+  Future<Result<void, ServiceError<SingleErrorTypes>>>
+  completeMatchingCardioGoals({
+    Transaction? trx,
+    required int exerciseId,
+    required int quantity,
+    required int durationSecs,
+    required DateTime recordDate,
+  }) async {
+    if (quantity < 0) {
       return err(
-        ServiceError(
-          type: SingleErrorTypes.operationFailure,
-          description:
-              'Failed to complete matching strength goals with error ${e.toString()}',
+        const ServiceError(
+          type: SingleErrorTypes.invalidInput,
+          description: 'Quantity cannot be negative',
         ),
       );
     }
+    if (durationSecs < 0) {
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.invalidInput,
+          description: 'Duration cannot be negative',
+        ),
+      );
+    }
+    return _completeMatchingGoals(
+      _cardioGoalSpec,
+      trx: trx,
+      exerciseId: exerciseId,
+      recordDate: recordDate,
+      matches: (goal) => _matchesCardioGoal(
+        goal,
+        quantity: quantity,
+        durationSecs: durationSecs,
+      ),
+    );
   }
 
   Future<Result<void, ServiceError<SingleErrorTypes>>> deleteExerciseRecord(
@@ -594,12 +617,9 @@ final class ExerciseRecordRepository implements Repository {
         );
       }
 
-      final trimmedName = input.name.value?.trim();
       final StrengthGoal goal = StrengthGoal.create(
         exerciseId: input.exerciseId,
-        name: trimmedName != null && trimmedName.isNotEmpty
-            ? trimmedName
-            : null,
+        name: _normalizeGoalName(input.name),
         targetReps: input.targetReps,
         targetWeight: input.targetWeight,
         targetMaxStrength: input.targetMaxStrength,
@@ -610,32 +630,7 @@ final class ExerciseRecordRepository implements Repository {
             : null,
       );
 
-      if (input.status != ProgressStatus.inProgress) {
-        final int id = await _strengthGoalDao.insert(goal);
-        _logger.info('Created strength goal with id $id');
-        return ok(StrengthGoalDto.fromModel(goal.copyWith(id: Nullable(id))));
-      }
-
-      final int id = input.status == ProgressStatus.inProgress
-          ? await _strengthGoalDao.startTransaction((txn) async {
-              final now = DateUtilities.getNowUtcUnix();
-              await txn.update(
-                StrengthGoal.table,
-                {
-                  StrengthGoalColumns.status.value:
-                      ProgressStatus.abandoned.value,
-                  StrengthGoalColumns.completedAt.value: now,
-                  StrengthGoalColumns.updatedAt.value: now,
-                },
-                where:
-                    '${StrengthGoalColumns.exerciseId.equal} AND ${StrengthGoalColumns.status.equal}',
-                whereArgs: [input.exerciseId, ProgressStatus.inProgress.value],
-              );
-              return await _strengthGoalDao.insert(goal, txn);
-            })
-          : await _strengthGoalDao.insert(goal);
-      _logger.info('Created strength goal with id $id');
-      return ok(StrengthGoalDto.fromModel(goal.copyWith(id: Nullable(id))));
+      return await _insertGoal(_strengthGoalSpec, goal, input.status);
     } catch (e) {
       _logger.severe('Failed to create strength goal', e);
       return err(
@@ -658,177 +653,20 @@ final class ExerciseRecordRepository implements Repository {
     bool skipInProgress = false,
     int limit = kDefaultLimit,
     int offset = kDefaultOffset,
-  }) async {
-    _logger.info('Getting strength goals');
-    try {
-      final where = WhereBuilder();
-      if (exerciseId != null) {
-        where.and(StrengthGoalColumns.exerciseId.equal, exerciseId);
-      }
-      if (skipInProgress) {
-        where.and(
-          StrengthGoalColumns.status.notEqual,
-          ProgressStatus.inProgress.value,
-        );
-      }
-
-      final pageResult = await fetchPaginatedWithTotal(
-        failureType: OperationErrorTypes.operationFailure,
-        dao: _strengthGoalDao,
-        limit: limit,
-        offset: offset,
-        where: where.where,
-        whereArgs: where.args,
-        orderBy: [
-          StrengthGoalColumns.startDate.orderDesc,
-          StrengthGoalColumns.createdAt.orderDesc,
-        ],
-      );
-      if (pageResult.isErr()) return err(pageResult.error);
-      final (goals, total) = pageResult.value;
-      _logger.info('Got ${goals.length} strength goals');
-
-      if (exerciseId != null || goals.isEmpty) {
-        return ok(
-          PaginatedDto<StrengthGoalDto, StrengthGoal>.mapData(
-            data: goals,
-            mapper: (goal) => StrengthGoalDto.fromModel(goal),
-            total: total,
-            limit: limit,
-            offset: offset,
-          ),
-        );
-      }
-
-      final Set<int> exerciseIds = goals.map((goal) => goal.exerciseId).toSet();
-      final exercisesResult = await selectManyInChunks(
-        failureType: OperationErrorTypes.operationFailure,
-        dao: _exerciseDao,
-        column: ExerciseColumns.id,
-        values: exerciseIds,
-      );
-      if (exercisesResult.isErr()) return err(exercisesResult.error);
-      final exerciseMapResult = await hydrateExerciseDtoMap(
-        failureType: OperationErrorTypes.operationFailure,
-        exercises: exercisesResult.value,
-        strengthExerciseDao: _strengthExerciseDao,
-        cardioExerciseDao: _cardioExerciseDao,
-      );
-      if (exerciseMapResult.isErr()) return err(exerciseMapResult.error);
-      final Map<int, ExerciseDto> exerciseMap = exerciseMapResult.value;
-
-      return ok(
-        PaginatedDto<StrengthGoalDto, StrengthGoal>.mapData(
-          data: goals,
-          mapper: (goal) => StrengthGoalDto.fromModel(
-            goal,
-            exercise: exerciseMap[goal.exerciseId],
-          ),
-          total: total,
-          limit: limit,
-          offset: offset,
-        ),
-      );
-    } catch (e) {
-      _logger.severe('Failed to get strength goals', e);
-      return err(
-        const ServiceError(
-          type: OperationErrorTypes.operationFailure,
-          description: 'Failed to get strength goals',
-        ),
-      );
-    }
-  }
+  }) => _getGoals(
+    _strengthGoalSpec,
+    exerciseId: exerciseId,
+    skipInProgress: skipInProgress,
+    limit: limit,
+    offset: offset,
+  );
 
   Future<Result<StrengthGoalDto, ServiceError<SingleErrorTypes>>>
-  getActiveStrengthGoal({int? exerciseId}) async {
-    _logger.info('Getting active strength goal');
-    try {
-      final where = WhereBuilder();
-      where.and(
-        StrengthGoalColumns.status.equal,
-        ProgressStatus.inProgress.value,
-      );
-      if (exerciseId != null) {
-        where.and(StrengthGoalColumns.exerciseId.equal, exerciseId);
-      }
-
-      final List<StrengthGoal> goals = await _strengthGoalDao.selectMany(
-        where: where.where,
-        whereArgs: where.args,
-        orderBy: [
-          StrengthGoalColumns.startDate.orderDesc,
-          StrengthGoalColumns.createdAt.orderDesc,
-        ],
-        limit: 1,
-      );
-      if (goals.isEmpty) {
-        _logger.info('No active strength goal found');
-        return err(
-          const ServiceError(
-            type: SingleErrorTypes.notFound,
-            description: 'No active strength goal found',
-          ),
-        );
-      }
-
-      final goal = goals.first;
-      ExerciseDto? exerciseDto;
-      if (exerciseId == null) {
-        final Exercise? exercise = await _exerciseDao.selectOne(
-          goal.exerciseId,
-        );
-        if (exercise != null) {
-          final detailsResult = await loadExerciseDetails(
-            failureType: SingleErrorTypes.operationFailure,
-            exercise: exercise,
-            strengthExerciseDao: _strengthExerciseDao,
-            cardioExerciseDao: _cardioExerciseDao,
-          );
-          if (detailsResult.isErr()) return err(detailsResult.error);
-          exerciseDto = ExerciseDto.fromModel(
-            exercise,
-            details: detailsResult.value,
-          );
-        }
-      }
-
-      return ok(StrengthGoalDto.fromModel(goal, exercise: exerciseDto));
-    } catch (e) {
-      _logger.severe('Failed to get active strength goal', e);
-      return err(
-        const ServiceError(
-          type: SingleErrorTypes.operationFailure,
-          description: 'Failed to get active strength goal',
-        ),
-      );
-    }
-  }
+  getActiveStrengthGoal({int? exerciseId}) =>
+      _getActiveGoal(_strengthGoalSpec, exerciseId: exerciseId);
 
   Future<Result<StrengthGoalDto, ServiceError<SingleErrorTypes>>>
-  getStrengthGoal(int id) async {
-    _logger.info('Getting strength goal with id $id');
-    try {
-      final StrengthGoal? goal = await _strengthGoalDao.selectOne(id);
-      if (goal == null) {
-        return err(
-          const ServiceError(
-            type: SingleErrorTypes.notFound,
-            description: 'Strength goal not found',
-          ),
-        );
-      }
-      return ok(StrengthGoalDto.fromModel(goal));
-    } catch (e) {
-      _logger.severe('Failed to get strength goal with id $id', e);
-      return err(
-        const ServiceError(
-          type: SingleErrorTypes.operationFailure,
-          description: 'Failed to get strength goal',
-        ),
-      );
-    }
-  }
+  getStrengthGoal(int id) => _getGoal(_strengthGoalSpec, id);
 
   Future<Result<StrengthGoalDto, ServiceError<SingleErrorTypes>>>
   updateStrengthGoal(int id, StrengthGoalInput input) async {
@@ -855,12 +693,9 @@ final class ExerciseRecordRepository implements Repository {
           );
         }
       }
-      final trimmedName = input.name.value?.trim();
       final StrengthGoal updated = goal.copyWith(
         exerciseId: input.exerciseId,
-        name: Nullable(
-          trimmedName != null && trimmedName.isNotEmpty ? trimmedName : null,
-        ),
+        name: Nullable(_normalizeGoalName(input.name)),
         targetReps: input.targetReps,
         targetWeight: input.targetWeight,
         targetMaxStrength: input.targetMaxStrength,
@@ -873,27 +708,7 @@ final class ExerciseRecordRepository implements Repository {
         ),
         updatedAt: DateUtilities.getNowUtcUnix(),
       );
-      if (input.status == ProgressStatus.inProgress) {
-        final now = DateUtilities.getNowUtcUnix();
-        await _strengthGoalDao.startTransaction((txn) async {
-          await txn.update(
-            StrengthGoal.table,
-            {
-              StrengthGoalColumns.status.value: ProgressStatus.abandoned.value,
-              StrengthGoalColumns.completedAt.value: now,
-              StrengthGoalColumns.updatedAt.value: now,
-            },
-            where:
-                '${StrengthGoalColumns.exerciseId.equal} AND ${StrengthGoalColumns.status.equal} AND ${StrengthGoalColumns.id.notEqual}',
-            whereArgs: [input.exerciseId, ProgressStatus.inProgress.value, id],
-          );
-          await _strengthGoalDao.update(updated, txn);
-        });
-      } else {
-        await _strengthGoalDao.update(updated);
-      }
-      _logger.info('Updated strength goal with id $id');
-      return ok(StrengthGoalDto.fromModel(updated));
+      return await _updateGoal(_strengthGoalSpec, id, updated, input.status);
     } catch (e) {
       _logger.severe('Failed to update strength goal with id $id', e);
       return err(
@@ -906,62 +721,743 @@ final class ExerciseRecordRepository implements Repository {
   }
 
   Future<Result<StrengthGoalDto, ServiceError<SingleErrorTypes>>>
-  completeStrengthGoal(int id) async {
-    _logger.info('Completing strength goal with id $id');
+  completeStrengthGoal(int id) => _completeGoal(_strengthGoalSpec, id);
+
+  Future<Result<void, ServiceError<SingleErrorTypes>>> deleteStrengthGoal(
+    int id,
+  ) => _deleteGoal(_strengthGoalSpec, id);
+
+  Future<Result<CardioGoalDto, ServiceError<SingleErrorTypes>>>
+  createCardioGoal(CardioGoalInput input) async {
+    _logger.info('Creating cardio goal for exercise ${input.exerciseId}');
+    final validationResult = _validateCardioGoalInput(input);
+    if (validationResult.isErr()) {
+      return err(validationResult.error);
+    }
+
     try {
-      final StrengthGoal? goal = await _strengthGoalDao.selectOne(id);
+      final Exercise? exercise = await _exerciseDao.selectOne(input.exerciseId);
+      if (exercise == null) {
+        _logger.warning('Exercise with id ${input.exerciseId} not found');
+        return err(
+          ServiceError(
+            type: SingleErrorTypes.notFound,
+            description: 'Exercise with id ${input.exerciseId} not found',
+          ),
+        );
+      }
+      if (exercise.type != ExerciseType.cardio) {
+        _logger.warning(
+          'Rejected cardio goal for non-cardio exercise ${input.exerciseId}',
+        );
+        return err(
+          const ServiceError(
+            type: SingleErrorTypes.invalidInput,
+            description:
+                'Cardio goals can only be created for cardio exercises',
+          ),
+        );
+      }
+
+      final CardioGoal goal = CardioGoal.create(
+        exerciseId: input.exerciseId,
+        name: _normalizeGoalName(input.name),
+        mode: input.mode,
+        targetQuantity: input.targetQuantity,
+        targetDurationSecs: input.targetDurationSecs,
+        startDate: DateUtilities.getDateUnix(input.startDate),
+        status: input.status,
+        completedAt: input.completedAt.value != null
+            ? DateUtilities.getDateUnix(input.completedAt.value!)
+            : null,
+      );
+
+      return await _insertGoal(_cardioGoalSpec, goal, input.status);
+    } catch (e) {
+      _logger.severe('Failed to create cardio goal', e);
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to create cardio goal',
+        ),
+      );
+    }
+  }
+
+  Future<
+    Result<
+      PaginatedDto<CardioGoalDto, CardioGoal>,
+      ServiceError<OperationErrorTypes>
+    >
+  >
+  getCardioGoals({
+    int? exerciseId,
+    bool skipInProgress = false,
+    int limit = kDefaultLimit,
+    int offset = kDefaultOffset,
+  }) => _getGoals(
+    _cardioGoalSpec,
+    exerciseId: exerciseId,
+    skipInProgress: skipInProgress,
+    limit: limit,
+    offset: offset,
+  );
+
+  Future<Result<CardioGoalDto, ServiceError<SingleErrorTypes>>>
+  getActiveCardioGoal({int? exerciseId}) =>
+      _getActiveGoal(_cardioGoalSpec, exerciseId: exerciseId);
+
+  Future<Result<CardioGoalDto, ServiceError<SingleErrorTypes>>> getCardioGoal(
+    int id,
+  ) => _getGoal(_cardioGoalSpec, id);
+
+  Future<Result<CardioGoalDto, ServiceError<SingleErrorTypes>>>
+  updateCardioGoal(int id, CardioGoalInput input) async {
+    _logger.info('Updating cardio goal with id $id');
+    final validationResult = _validateCardioGoalInput(input);
+    if (validationResult.isErr()) {
+      return err(validationResult.error);
+    }
+
+    try {
+      final CardioGoal? goal = await _cardioGoalDao.selectOne(id);
       if (goal == null) {
         return err(
           const ServiceError(
             type: SingleErrorTypes.notFound,
-            description: 'Strength goal not found',
+            description: 'Cardio goal not found',
           ),
         );
       }
 
-      final StrengthGoal updated = goal.copyWith(
-        status: ProgressStatus.completed,
-        completedAt: Nullable(DateUtilities.getNowUtcUnix()),
-        updatedAt: DateUtilities.getNowUtcUnix(),
-      );
-      await _strengthGoalDao.update(updated);
-      _logger.info('Completed strength goal with id $id');
-      return ok(StrengthGoalDto.fromModel(updated));
-    } catch (e) {
-      _logger.severe('Failed to complete strength goal with id $id', e);
-      return err(
-        const ServiceError(
-          type: SingleErrorTypes.operationFailure,
-          description: 'Failed to complete strength goal',
-        ),
-      );
-    }
-  }
-
-  Future<Result<void, ServiceError<SingleErrorTypes>>> deleteStrengthGoal(
-    int id,
-  ) async {
-    _logger.info('Deleting strength goal with id $id');
-    try {
-      final bool deleted = await _strengthGoalDao.deleteOne(id);
-      if (!deleted) {
+      final Exercise? exercise = await _exerciseDao.selectOne(input.exerciseId);
+      if (exercise == null) {
+        return err(
+          ServiceError(
+            type: SingleErrorTypes.notFound,
+            description: 'Exercise with id ${input.exerciseId} not found',
+          ),
+        );
+      }
+      if (exercise.type != ExerciseType.cardio) {
+        _logger.warning(
+          'Rejected cardio goal update for non-cardio exercise ${input.exerciseId}',
+        );
         return err(
           const ServiceError(
-            type: SingleErrorTypes.notFound,
-            description: 'Strength goal not found',
+            type: SingleErrorTypes.invalidInput,
+            description:
+                'Cardio goals can only be assigned to cardio exercises',
           ),
         );
       }
-      _logger.info('Deleted strength goal with id $id');
-      return ok(null);
+
+      final CardioGoal updated = goal.copyWith(
+        exerciseId: input.exerciseId,
+        name: Nullable(_normalizeGoalName(input.name)),
+        mode: input.mode,
+        targetQuantity: input.targetQuantity,
+        targetDurationSecs: input.targetDurationSecs,
+        startDate: DateUtilities.getDateUnix(input.startDate),
+        status: input.status,
+        completedAt: Nullable(
+          input.completedAt.value != null
+              ? DateUtilities.getDateUnix(input.completedAt.value!)
+              : null,
+        ),
+        updatedAt: DateUtilities.getNowUtcUnix(),
+      );
+      return await _updateGoal(_cardioGoalSpec, id, updated, input.status);
     } catch (e) {
-      _logger.severe('Failed to delete strength goal with id $id', e);
+      _logger.severe('Failed to update cardio goal with id $id', e);
       return err(
         const ServiceError(
           type: SingleErrorTypes.operationFailure,
-          description: 'Failed to delete strength goal',
+          description: 'Failed to update cardio goal',
         ),
       );
     }
   }
+
+  Future<Result<CardioGoalDto, ServiceError<SingleErrorTypes>>>
+  completeCardioGoal(int id) => _completeGoal(_cardioGoalSpec, id);
+
+  Future<Result<void, ServiceError<SingleErrorTypes>>> deleteCardioGoal(
+    int id,
+  ) => _deleteGoal(_cardioGoalSpec, id);
+
+  String? _normalizeGoalName(Nullable<String> name) {
+    final trimmed = name.value?.trim();
+    return trimmed != null && trimmed.isNotEmpty ? trimmed : null;
+  }
+
+  Result<void, ServiceError<SingleErrorTypes>> _validateCardioGoalInput(
+    CardioGoalInput input,
+  ) {
+    if (input.targetQuantity < 0) {
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.invalidInput,
+          description: 'Target quantity cannot be negative',
+        ),
+      );
+    }
+    if (input.targetDurationSecs < 0) {
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.invalidInput,
+          description: 'Target duration cannot be negative',
+        ),
+      );
+    }
+    if (input.mode == CardioBaseMode.units && input.targetQuantity <= 0) {
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.invalidInput,
+          description: 'Target quantity must be greater than 0 for units mode',
+        ),
+      );
+    }
+    if (input.mode == CardioBaseMode.time && input.targetDurationSecs <= 0) {
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.invalidInput,
+          description: 'Target duration must be greater than 0 for time mode',
+        ),
+      );
+    }
+    return ok(null);
+  }
+
+  bool _matchesCardioGoal(
+    CardioGoal goal, {
+    required int quantity,
+    required int durationSecs,
+  }) {
+    return switch (goal.mode) {
+      CardioBaseMode.units =>
+        quantity >= goal.targetQuantity &&
+            (goal.targetDurationSecs == 0 ||
+                (durationSecs > 0 && durationSecs <= goal.targetDurationSecs)),
+      CardioBaseMode.time =>
+        durationSecs >= goal.targetDurationSecs &&
+            (goal.targetQuantity == 0 || quantity >= goal.targetQuantity),
+    };
+  }
+
+  Future<Result<void, ServiceError<SingleErrorTypes>>>
+  _abandonActiveGoals<G extends Model, D extends ModelDto<G>>(
+    Transaction txn,
+    _GoalSpec<G, D> spec, {
+    required int exerciseId,
+    int? excludeGoalId,
+  }) async {
+    try {
+      final int now = DateUtilities.getNowUtcUnix();
+      final WhereBuilder where = WhereBuilder()
+        ..and(spec.exerciseIdColumn.equal, exerciseId)
+        ..and(spec.statusColumn.equal, ProgressStatus.inProgress.value);
+      if (excludeGoalId != null) {
+        where.and(spec.idColumn.notEqual, excludeGoalId);
+      }
+      await txn.update(
+        spec.table,
+        {
+          spec.statusColumn.value: ProgressStatus.abandoned.value,
+          spec.completedAtColumn.value: now,
+          spec.updatedAtColumn.value: now,
+        },
+        where: where.where,
+        whereArgs: where.args,
+      );
+      return ok(null);
+    } catch (e) {
+      _logger.severe('Failed to abandon active ${spec.pluralLabel}', e);
+      return err(
+        ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to abandon active ${spec.pluralLabel}',
+        ),
+      );
+    }
+  }
+
+  Future<Result<D, ServiceError<SingleErrorTypes>>> _insertGoal<
+    G extends Model,
+    D extends ModelDto<G>
+  >(_GoalSpec<G, D> spec, G goal, ProgressStatus status) async {
+    try {
+      if (status != ProgressStatus.inProgress) {
+        final int id = await spec.dao.insert(goal);
+        _logger.info('Created ${spec.label} with id $id');
+        return ok(spec.toDto(spec.withId(goal, id)));
+      }
+
+      return await spec.dao
+          .startTransaction<Result<D, ServiceError<SingleErrorTypes>>>((
+            txn,
+          ) async {
+            final abandonResult = await _abandonActiveGoals(
+              txn,
+              spec,
+              exerciseId: spec.getExerciseId(goal),
+            );
+            if (abandonResult.isErr()) return err(abandonResult.error);
+            final int id = await spec.dao.insert(goal, txn);
+            _logger.info('Created ${spec.label} with id $id');
+            return ok(spec.toDto(spec.withId(goal, id)));
+          });
+    } catch (e) {
+      _logger.severe('Failed to create ${spec.label}', e);
+      return err(
+        ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to create ${spec.label}',
+        ),
+      );
+    }
+  }
+
+  Future<Result<D, ServiceError<SingleErrorTypes>>> _updateGoal<
+    G extends Model,
+    D extends ModelDto<G>
+  >(_GoalSpec<G, D> spec, int id, G updated, ProgressStatus status) async {
+    try {
+      if (status != ProgressStatus.inProgress) {
+        await spec.dao.update(updated);
+        _logger.info('Updated ${spec.label} with id $id');
+        return ok(spec.toDto(updated));
+      }
+
+      return await spec.dao
+          .startTransaction<Result<D, ServiceError<SingleErrorTypes>>>((
+            txn,
+          ) async {
+            final abandonResult = await _abandonActiveGoals(
+              txn,
+              spec,
+              exerciseId: spec.getExerciseId(updated),
+              excludeGoalId: id,
+            );
+            if (abandonResult.isErr()) return err(abandonResult.error);
+            await spec.dao.update(updated, txn);
+            _logger.info('Updated ${spec.label} with id $id');
+            return ok(spec.toDto(updated));
+          });
+    } catch (e) {
+      _logger.severe('Failed to update ${spec.label} with id $id', e);
+      return err(
+        ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to update ${spec.label}',
+        ),
+      );
+    }
+  }
+
+  Future<Result<PaginatedDto<D, G>, ServiceError<OperationErrorTypes>>>
+  _getGoals<G extends Model, D extends ModelDto<G>>(
+    _GoalSpec<G, D> spec, {
+    int? exerciseId,
+    bool skipInProgress = false,
+    int limit = kDefaultLimit,
+    int offset = kDefaultOffset,
+  }) async {
+    _logger.info('Getting ${spec.pluralLabel}');
+    try {
+      final where = WhereBuilder();
+      if (exerciseId != null) {
+        where.and(spec.exerciseIdColumn.equal, exerciseId);
+      }
+      if (skipInProgress) {
+        where.and(spec.statusColumn.notEqual, ProgressStatus.inProgress.value);
+      }
+
+      final pageResult = await fetchPaginatedWithTotal(
+        failureType: OperationErrorTypes.operationFailure,
+        dao: spec.dao,
+        limit: limit,
+        offset: offset,
+        where: where.where,
+        whereArgs: where.args,
+        orderBy: [
+          spec.startDateColumn.orderDesc,
+          spec.createdAtColumn.orderDesc,
+        ],
+      );
+      if (pageResult.isErr()) return err(pageResult.error);
+      final (goals, total) = pageResult.value;
+      _logger.info('Got ${goals.length} ${spec.pluralLabel}');
+
+      if (exerciseId != null || goals.isEmpty) {
+        return ok(
+          PaginatedDto<D, G>.mapData(
+            data: goals,
+            mapper: (goal) => spec.toDto(goal),
+            total: total,
+            limit: limit,
+            offset: offset,
+          ),
+        );
+      }
+
+      final Set<int> exerciseIds = goals.map(spec.getExerciseId).toSet();
+      final exercisesResult = await selectManyInChunks(
+        failureType: OperationErrorTypes.operationFailure,
+        dao: _exerciseDao,
+        column: ExerciseColumns.id,
+        values: exerciseIds,
+      );
+      if (exercisesResult.isErr()) return err(exercisesResult.error);
+      final exerciseMapResult = await hydrateExerciseDtoMap(
+        failureType: OperationErrorTypes.operationFailure,
+        exercises: exercisesResult.value,
+        strengthExerciseDao: _strengthExerciseDao,
+        cardioExerciseDao: _cardioExerciseDao,
+      );
+      if (exerciseMapResult.isErr()) return err(exerciseMapResult.error);
+      final Map<int, ExerciseDto> exerciseMap = exerciseMapResult.value;
+
+      return ok(
+        PaginatedDto<D, G>.mapData(
+          data: goals,
+          mapper: (goal) =>
+              spec.toDto(goal, exercise: exerciseMap[spec.getExerciseId(goal)]),
+          total: total,
+          limit: limit,
+          offset: offset,
+        ),
+      );
+    } catch (e) {
+      _logger.severe('Failed to get ${spec.pluralLabel}', e);
+      return err(
+        ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to get ${spec.pluralLabel}',
+        ),
+      );
+    }
+  }
+
+  Future<Result<D, ServiceError<SingleErrorTypes>>> _getActiveGoal<
+    G extends Model,
+    D extends ModelDto<G>
+  >(_GoalSpec<G, D> spec, {int? exerciseId}) async {
+    _logger.info('Getting active ${spec.label}');
+    try {
+      final where = WhereBuilder();
+      where.and(spec.statusColumn.equal, ProgressStatus.inProgress.value);
+      if (exerciseId != null) {
+        where.and(spec.exerciseIdColumn.equal, exerciseId);
+      }
+
+      final List<G> goals = await spec.dao.selectMany(
+        where: where.where,
+        whereArgs: where.args,
+        orderBy: [
+          spec.startDateColumn.orderDesc,
+          spec.createdAtColumn.orderDesc,
+        ],
+        limit: 1,
+      );
+      if (goals.isEmpty) {
+        _logger.info('No active ${spec.label} found');
+        return err(
+          ServiceError(
+            type: SingleErrorTypes.notFound,
+            description: 'No active ${spec.label} found',
+          ),
+        );
+      }
+
+      final goal = goals.first;
+      ExerciseDto? exerciseDto;
+      if (exerciseId == null) {
+        final Exercise? exercise = await _exerciseDao.selectOne(
+          spec.getExerciseId(goal),
+        );
+        if (exercise != null) {
+          final detailsResult = await loadExerciseDetails(
+            failureType: SingleErrorTypes.operationFailure,
+            exercise: exercise,
+            strengthExerciseDao: _strengthExerciseDao,
+            cardioExerciseDao: _cardioExerciseDao,
+          );
+          if (detailsResult.isErr()) return err(detailsResult.error);
+          exerciseDto = ExerciseDto.fromModel(
+            exercise,
+            details: detailsResult.value,
+          );
+        }
+      }
+
+      return ok(spec.toDto(goal, exercise: exerciseDto));
+    } catch (e) {
+      _logger.severe('Failed to get active ${spec.label}', e);
+      return err(
+        ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to get active ${spec.label}',
+        ),
+      );
+    }
+  }
+
+  Future<Result<D, ServiceError<SingleErrorTypes>>> _getGoal<
+    G extends Model,
+    D extends ModelDto<G>
+  >(_GoalSpec<G, D> spec, int id) async {
+    _logger.info('Getting ${spec.label} with id $id');
+    try {
+      final G? goal = await spec.dao.selectOne(id);
+      if (goal == null) {
+        return err(
+          ServiceError(
+            type: SingleErrorTypes.notFound,
+            description: '${spec.capitalizedLabel} not found',
+          ),
+        );
+      }
+      return ok(spec.toDto(goal));
+    } catch (e) {
+      _logger.severe('Failed to get ${spec.label} with id $id', e);
+      return err(
+        ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to get ${spec.label}',
+        ),
+      );
+    }
+  }
+
+  Future<Result<D, ServiceError<SingleErrorTypes>>> _completeGoal<
+    G extends Model,
+    D extends ModelDto<G>
+  >(_GoalSpec<G, D> spec, int id) async {
+    _logger.info('Completing ${spec.label} with id $id');
+    try {
+      final G? goal = await spec.dao.selectOne(id);
+      if (goal == null) {
+        return err(
+          ServiceError(
+            type: SingleErrorTypes.notFound,
+            description: '${spec.capitalizedLabel} not found',
+          ),
+        );
+      }
+
+      final int now = DateUtilities.getNowUtcUnix();
+      final G updated = spec.markCompleted(goal, now);
+      await spec.dao.update(updated);
+      _logger.info('Completed ${spec.label} with id $id');
+      return ok(spec.toDto(updated));
+    } catch (e) {
+      _logger.severe('Failed to complete ${spec.label} with id $id', e);
+      return err(
+        ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to complete ${spec.label}',
+        ),
+      );
+    }
+  }
+
+  Future<Result<void, ServiceError<SingleErrorTypes>>> _deleteGoal<
+    G extends Model,
+    D extends ModelDto<G>
+  >(_GoalSpec<G, D> spec, int id) async {
+    _logger.info('Deleting ${spec.label} with id $id');
+    try {
+      final bool deleted = await spec.dao.deleteOne(id);
+      if (!deleted) {
+        return err(
+          ServiceError(
+            type: SingleErrorTypes.notFound,
+            description: '${spec.capitalizedLabel} not found',
+          ),
+        );
+      }
+      _logger.info('Deleted ${spec.label} with id $id');
+      return ok(null);
+    } catch (e) {
+      _logger.severe('Failed to delete ${spec.label} with id $id', e);
+      return err(
+        ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to delete ${spec.label}',
+        ),
+      );
+    }
+  }
+
+  Future<Result<void, ServiceError<SingleErrorTypes>>>
+  _completeMatchingGoals<G extends Model, D extends ModelDto<G>>(
+    _GoalSpec<G, D> spec, {
+    Transaction? trx,
+    required int exerciseId,
+    required DateTime recordDate,
+    required bool Function(G goal) matches,
+  }) async {
+    try {
+      if (trx != null) {
+        return await _completeMatchingGoalsInTransaction(
+          trx,
+          spec,
+          exerciseId: exerciseId,
+          recordDate: recordDate,
+          matches: matches,
+        );
+      }
+      return await spec.dao.startTransaction(
+        (txn) => _completeMatchingGoalsInTransaction(
+          txn,
+          spec,
+          exerciseId: exerciseId,
+          recordDate: recordDate,
+          matches: matches,
+        ),
+      );
+    } catch (e) {
+      _logger.severe('Failed to complete matching ${spec.pluralLabel}', e);
+      return err(
+        ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description:
+              'Failed to complete matching ${spec.pluralLabel} with error ${e.toString()}',
+        ),
+      );
+    }
+  }
+
+  Future<Result<void, ServiceError<SingleErrorTypes>>>
+  _completeMatchingGoalsInTransaction<G extends Model, D extends ModelDto<G>>(
+    Transaction txn,
+    _GoalSpec<G, D> spec, {
+    required int exerciseId,
+    required DateTime recordDate,
+    required bool Function(G goal) matches,
+  }) async {
+    try {
+      final openGoals = await spec.dao.selectMany(
+        where: '${spec.exerciseIdColumn.equal} AND ${spec.statusColumn.equal}',
+        whereArgs: [exerciseId, ProgressStatus.inProgress.value],
+        trx: txn,
+      );
+
+      final int now = DateUtilities.getNowUtcUnix();
+      final int recordNumericDate = DateUtilities.getNumericDate(
+        recordDate.toLocal(),
+      );
+      for (final goal in openGoals) {
+        final int goalStartNumericDate = DateUtilities.getNumericDate(
+          DateUtilities.getDateFromUnix(spec.getStartDate(goal)),
+        );
+        if (recordNumericDate >= goalStartNumericDate && matches(goal)) {
+          final completedGoal = spec.markCompleted(goal, now);
+          await spec.dao.update(completedGoal, txn);
+        }
+      }
+      return ok(null);
+    } catch (e) {
+      _logger.severe('Failed to complete matching ${spec.pluralLabel}', e);
+      return err(
+        ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description:
+              'Failed to complete matching ${spec.pluralLabel} with error ${e.toString()}',
+        ),
+      );
+    }
+  }
+}
+
+final class _GoalSpec<G extends Model, D extends ModelDto<G>> {
+  final String label;
+  final String capitalizedLabel;
+  final String pluralLabel;
+  final String table;
+  final Dao<G> dao;
+  final Columns idColumn;
+  final Columns exerciseIdColumn;
+  final Columns statusColumn;
+  final Columns startDateColumn;
+  final Columns completedAtColumn;
+  final Columns createdAtColumn;
+  final Columns updatedAtColumn;
+  final int Function(G goal) getExerciseId;
+  final int Function(G goal) getStartDate;
+  final G Function(G goal, int id) withId;
+  final G Function(G goal, int now) markCompleted;
+  final D Function(G goal, {ExerciseDto? exercise}) toDto;
+
+  const _GoalSpec({
+    required this.label,
+    required this.capitalizedLabel,
+    required this.pluralLabel,
+    required this.table,
+    required this.dao,
+    required this.idColumn,
+    required this.exerciseIdColumn,
+    required this.statusColumn,
+    required this.startDateColumn,
+    required this.completedAtColumn,
+    required this.createdAtColumn,
+    required this.updatedAtColumn,
+    required this.getExerciseId,
+    required this.getStartDate,
+    required this.withId,
+    required this.markCompleted,
+    required this.toDto,
+  });
+
+  static _GoalSpec<StrengthGoal, StrengthGoalDto> strength(
+    Dao<StrengthGoal> dao,
+  ) => _GoalSpec(
+    label: 'strength goal',
+    capitalizedLabel: 'Strength goal',
+    pluralLabel: 'strength goals',
+    table: StrengthGoal.table,
+    dao: dao,
+    idColumn: StrengthGoalColumns.id,
+    exerciseIdColumn: StrengthGoalColumns.exerciseId,
+    statusColumn: StrengthGoalColumns.status,
+    startDateColumn: StrengthGoalColumns.startDate,
+    completedAtColumn: StrengthGoalColumns.completedAt,
+    createdAtColumn: StrengthGoalColumns.createdAt,
+    updatedAtColumn: StrengthGoalColumns.updatedAt,
+    getExerciseId: (goal) => goal.exerciseId,
+    getStartDate: (goal) => goal.startDate,
+    withId: (goal, id) => goal.copyWith(id: Nullable(id)),
+    markCompleted: (goal, now) => goal.copyWith(
+      status: ProgressStatus.completed,
+      completedAt: Nullable(now),
+      updatedAt: now,
+    ),
+    toDto: StrengthGoalDto.fromModel,
+  );
+
+  static _GoalSpec<CardioGoal, CardioGoalDto> cardio(Dao<CardioGoal> dao) =>
+      _GoalSpec(
+        label: 'cardio goal',
+        capitalizedLabel: 'Cardio goal',
+        pluralLabel: 'cardio goals',
+        table: CardioGoal.table,
+        dao: dao,
+        idColumn: CardioGoalColumns.id,
+        exerciseIdColumn: CardioGoalColumns.exerciseId,
+        statusColumn: CardioGoalColumns.status,
+        startDateColumn: CardioGoalColumns.startDate,
+        completedAtColumn: CardioGoalColumns.completedAt,
+        createdAtColumn: CardioGoalColumns.createdAt,
+        updatedAtColumn: CardioGoalColumns.updatedAt,
+        getExerciseId: (goal) => goal.exerciseId,
+        getStartDate: (goal) => goal.startDate,
+        withId: (goal, id) => goal.copyWith(id: Nullable(id)),
+        markCompleted: (goal, now) => goal.copyWith(
+          status: ProgressStatus.completed,
+          completedAt: Nullable(now),
+          updatedAt: now,
+        ),
+        toDto: CardioGoalDto.fromModel,
+      );
 }
