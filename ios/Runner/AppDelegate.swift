@@ -158,19 +158,6 @@ import UIKit
             )
           }
         }
-
-        DispatchQueue.main.async {
-          if activityController.presentingViewController == nil && !completer.isCompleted {
-            activityController.completionWithItemsHandler = nil
-            completer.complete(
-              FlutterError(
-                code: "PRESENTATION_FAILED",
-                message: "Export share sheet failed to present.",
-                details: nil
-              )
-            )
-          }
-        }
       }
     }
   }
