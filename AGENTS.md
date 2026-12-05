@@ -138,12 +138,19 @@ docs: clarify offline backup limitations
 ```
 
 When AI agents contribute, prefer adding a `Co-authored-by` line, but the commit owner should always be a human.
-Example:
 
 ```text
-feat(exercise_record): add cardio CRUD support
+<type>[optional scope]: <description>
 
-Co-authored-by: AI Agent <ai-agent@example.com>
+Co-authored-by: <Agent Name> <<Agent Email>>
+```
+
+Example if you are Cursor:
+
+```text
+refactor(ui): resolve ThemeData from context instead of widget params
+
+Co-authored-by: Cursor <cursoragent@cursor.com>
 ```
 
 ## Pull Request Descriptions
