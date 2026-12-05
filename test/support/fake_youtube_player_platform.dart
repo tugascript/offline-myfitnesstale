@@ -45,19 +45,24 @@ class FakeYoutubePlayerPlatform extends YoutubePlayerPlatform {
 }
 
 class FakeYoutubePlayerHost implements YoutubePlayerHost {
-  final _events = StreamController<PlayerEvent>.broadcast();
+  late final StreamController<PlayerEvent> _events;
   final _navigations = StreamController<NavigationRequest>.broadcast();
   final _fullscreen = StreamController<bool>.broadcast();
+  bool _readyEmitted = false;
   bool _disposed = false;
 
   FakeYoutubePlayerHost({bool emitReady = true}) {
-    if (emitReady) {
-      Future.microtask(() {
-        if (_disposed) return;
-        _events.add(const ReadyEvent());
-        _events.add(const StateChangeEvent(PlayerState.cued));
-      });
-    }
+    _events = StreamController<PlayerEvent>.broadcast(
+      onListen: () {
+        if (!emitReady || _readyEmitted || _disposed) return;
+        _readyEmitted = true;
+        Future.microtask(() {
+          if (_disposed) return;
+          _events.add(const ReadyEvent());
+          _events.add(const StateChangeEvent(PlayerState.cued));
+        });
+      },
+    );
   }
 
   void emitEvent(PlayerEvent event) {
