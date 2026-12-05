@@ -247,7 +247,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
               error: Nullable(
                 ErrorState(
                   type: error.type.name,
-                  description: "Failed to create exercise record",
+                  description: error.description,
                 ),
               ),
               errorRecordType: Nullable(input.type),

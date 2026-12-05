@@ -44,6 +44,29 @@ class CreateExerciseRecordModal extends StatelessWidget {
     required this.exercise,
   });
 
+  Future<void> _submitRecord(
+    BuildContext context,
+    ExerciseRecordInput input,
+  ) async {
+    final cubit = context.read<ExerciseRecordCubit>();
+    final created = await cubit.createExerciseRecord(input);
+    if (!context.mounted) return;
+    if (created) {
+      Navigator.pop(context);
+      return;
+    }
+
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          cubit.state.error?.description ?? 'Failed to create exercise record',
+          style: TextStyle(fontSize: sizes.fontSize),
+        ),
+        backgroundColor: theme.colorScheme.error,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return AppModal(
@@ -68,23 +91,17 @@ class CreateExerciseRecordModal extends StatelessWidget {
                     required int weight,
                     required int reps,
                     required DateTime date,
-                  }) async {
-                    final created = await context
-                        .read<ExerciseRecordCubit>()
-                        .createExerciseRecord(
-                          ExerciseRecordInput(
-                            exerciseId: exerciseId,
-                            details: StrengthExerciseRecordDetails.create(
-                              weight: weight,
-                              reps: reps,
-                            ),
-                            recordDate: date,
-                          ),
-                        );
-                    if (created && context.mounted) {
-                      Navigator.pop(context);
-                    }
-                  },
+                  }) => _submitRecord(
+                    context,
+                    ExerciseRecordInput(
+                      exerciseId: exerciseId,
+                      details: StrengthExerciseRecordDetails.create(
+                        weight: weight,
+                        reps: reps,
+                      ),
+                      recordDate: date,
+                    ),
+                  ),
             ),
             final CardioExerciseDetails cardioDetails =>
               CardioExerciseRecordForm(
@@ -106,24 +123,18 @@ class CreateExerciseRecordModal extends StatelessWidget {
                       required int quantity,
                       required int durationSecs,
                       required DateTime date,
-                    }) async {
-                      final created = await context
-                          .read<ExerciseRecordCubit>()
-                          .createExerciseRecord(
-                            ExerciseRecordInput(
-                              exerciseId: exerciseId,
-                              details: CardioExerciseRecordDetails(
-                                mode: mode,
-                                quantity: quantity,
-                                durationSecs: durationSecs,
-                              ),
-                              recordDate: date,
-                            ),
-                          );
-                      if (created && context.mounted) {
-                        Navigator.pop(context);
-                      }
-                    },
+                    }) => _submitRecord(
+                      context,
+                      ExerciseRecordInput(
+                        exerciseId: exerciseId,
+                        details: CardioExerciseRecordDetails(
+                          mode: mode,
+                          quantity: quantity,
+                          durationSecs: durationSecs,
+                        ),
+                        recordDate: date,
+                      ),
+                    ),
               ),
           };
         },

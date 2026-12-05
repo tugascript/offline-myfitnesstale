@@ -36,6 +36,8 @@ import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_record_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/routing/routes.dart';
+import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
+import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercise_detail_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercise_progress_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercise_records_list_screen.dart';
@@ -44,6 +46,9 @@ import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_record_cubit
 import 'package:myfitnesstale/src/ui/exercises/widgets/cardio_goal/create_cardio_goal_modal.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/cardio_metrics_label.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/records/editors/cardio_exercise_record_form.dart';
+import 'package:myfitnesstale/src/ui/exercises/widgets/records/editors/create_exercise_record_modal.dart';
+import 'package:myfitnesstale/src/ui/exercises/widgets/records/editors/edit_exercise_record_modal.dart';
+import 'package:myfitnesstale/src/ui/exercises/widgets/records/editors/update_exercise_record_card.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/records/exercise_records_chart.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/states/profile_state.dart';
@@ -718,6 +723,193 @@ void main() {
       expect(
         reloadedNewer.getDetails<CardioExerciseRecordDetails>()?.quantity,
         12,
+      );
+    },
+  );
+
+  testWidgets(
+    'cardio record create, edit modal, and inline update card display SnackBar errors on save failure',
+    (tester) async {
+      final repo = ExerciseRecordRepository.create();
+      final exerciseRepo = ExerciseRepository.create();
+      final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
+      final theme = ThemeData.light();
+
+      final (exerciseDto, recordDto) = (await tester.runAsync(() async {
+        final db = await testDatabase.db;
+        final id = await insertExerciseWithDetails(
+          db,
+          exercise: Exercise.create(
+            name: 'Error Run',
+            type: ExerciseType.cardio,
+          ),
+          details: const CardioExerciseDetails(
+            defaultMode: CardioBaseMode.units,
+            unitType: CardioUnitType.distance,
+            unit: 'km',
+          ),
+        );
+        final createdRecord = (await repo.createExerciseRecord(
+          ExerciseRecordInput(
+            exerciseId: id,
+            details: const CardioExerciseRecordDetails(
+              mode: CardioBaseMode.units,
+              quantity: 5,
+              durationSecs: 1500,
+            ),
+            recordDate: DateTime(2026, 11, 10),
+          ),
+        )).value;
+        final exercise = (await exerciseRepo.getExercise(id)).value;
+        return (exercise, createdRecord);
+      }))!;
+
+      // Delete the exercise so createExerciseRecord & updateExerciseRecord fail with notFound
+      await tester.runAsync(() async {
+        final db = await testDatabase.db;
+        await db.delete(
+          Exercise.table,
+          where: '${ExerciseColumns.id.value} = ?',
+          whereArgs: [exerciseDto.id],
+        );
+      });
+
+      final recordCubit = ExerciseRecordCubit(exerciseRecordRepository: repo);
+      addTearDown(recordCubit.close);
+
+      // 1) CreateExerciseRecordModal shows SnackBar with repository error and stays open
+      await tester.pumpWidget(
+        BlocProvider<ExerciseRecordCubit>.value(
+          value: recordCubit,
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => ElevatedButton(
+                  onPressed: () {
+                    showDialog<void>(
+                      context: context,
+                      builder: (_) => CreateExerciseRecordModal(
+                        theme: theme,
+                        sizes: sizes,
+                        units: Units.metric,
+                        exercise: exerciseDto,
+                      ),
+                    );
+                  },
+                  child: const Text('OPEN CREATE'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('OPEN CREATE'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('cardio-record-quantity-input')),
+        '7',
+      );
+      await tester.runAsync(() async {
+        await tester.tap(
+          find.byKey(const ValueKey('cardio-record-submit-button')),
+        );
+      });
+      await _settleDb(tester, recordCubit: recordCubit);
+
+      expect(find.byType(CreateExerciseRecordModal), findsOneWidget);
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(
+        find.text('Exercise with id ${exerciseDto.id} not found'),
+        findsOneWidget,
+      );
+
+      // 2) EditExerciseRecordModal shows SnackBar with repository error and stays open
+      await tester.pumpWidget(
+        BlocProvider<ExerciseRecordCubit>.value(
+          value: recordCubit,
+          child: MaterialApp(
+            key: UniqueKey(),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => ElevatedButton(
+                  onPressed: () {
+                    showDialog<void>(
+                      context: context,
+                      builder: (_) => EditExerciseRecordModal(
+                        theme: theme,
+                        sizes: sizes,
+                        isLoading: false,
+                        units: Units.metric,
+                        exercise: exerciseDto,
+                        record: recordDto,
+                      ),
+                    );
+                  },
+                  child: const Text('OPEN EDIT'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('OPEN EDIT'));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(
+          find.byKey(const ValueKey('cardio-record-submit-button')),
+        );
+      });
+      await _settleDb(tester, recordCubit: recordCubit);
+
+      expect(find.byType(EditExerciseRecordModal), findsOneWidget);
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(
+        find.text('Exercise record with id ${recordDto.id} not found'),
+        findsOneWidget,
+      );
+
+      // 3) UpdateExerciseRecordCard shows SnackBar with repository error and does not close
+      var closed = false;
+      await tester.pumpWidget(
+        BlocProvider<ExerciseRecordCubit>.value(
+          value: recordCubit,
+          child: MaterialApp(
+            key: UniqueKey(),
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: UpdateExerciseRecordCard(
+                  theme: theme,
+                  sizes: sizes,
+                  isLoading: false,
+                  units: Units.metric,
+                  exercise: exerciseDto,
+                  record: recordDto,
+                  onClose: () {
+                    closed = true;
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.runAsync(() async {
+        await tester.tap(
+          find.byKey(const ValueKey('cardio-record-submit-button')),
+        );
+      });
+      await _settleDb(tester, recordCubit: recordCubit);
+
+      expect(closed, isFalse);
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(
+        find.text('Exercise record with id ${recordDto.id} not found'),
+        findsOneWidget,
       );
     },
   );
