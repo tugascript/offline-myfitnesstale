@@ -261,6 +261,65 @@ void main() {
       );
     },
   );
+
+  test(
+    'exportSnapshotTo creates a valid standalone SQLite database copy',
+    () async {
+      await databaseHelper.useIntegrationTestDatabaseForTesting();
+      final db = await databaseHelper.db;
+      const now = 1764840000;
+      await db.insert(
+        BackupConfig.table,
+        const BackupConfig(
+          provider: BackupProvider.localFile,
+          schedule: BackupSchedule.daily,
+          backupsOn: false,
+          encrypted: false,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+
+      final snapshotPath = join(temporaryDirectory.path, 'snapshot.db');
+      await databaseHelper.exportSnapshotTo(snapshotPath);
+
+      final snapshotFile = File(snapshotPath);
+      expect(await snapshotFile.exists(), isTrue);
+      expect(await snapshotFile.length(), greaterThan(0));
+
+      final snapshotDb = await openReadOnlyDatabase(snapshotPath);
+      addTearDown(snapshotDb.close);
+
+      final integrity = await snapshotDb.rawQuery('PRAGMA integrity_check');
+      expect(integrity.single.values.single, 'ok');
+      expect(await snapshotDb.getVersion(), 1);
+
+      final configs = await snapshotDb.query(BackupConfig.table);
+      expect(configs, hasLength(1));
+      expect(
+        configs.single[BackupConfigColumns.provider.value],
+        BackupProvider.localFile.value,
+      );
+    },
+  );
+
+  test('exportSnapshotTo rejects empty or already-existing paths', () async {
+    await databaseHelper.useIntegrationTestDatabaseForTesting();
+    await databaseHelper.initialize();
+
+    await expectLater(
+      () => databaseHelper.exportSnapshotTo('   '),
+      throwsArgumentError,
+    );
+
+    final existingFile = File(join(temporaryDirectory.path, 'existing.db'));
+    await existingFile.writeAsString('occupied');
+    await expectLater(
+      () => databaseHelper.exportSnapshotTo(existingFile.path),
+      throwsStateError,
+    );
+    expect(await existingFile.readAsString(), 'occupied');
+  });
 }
 
 Future<void> _expectCrud<T extends Model>(

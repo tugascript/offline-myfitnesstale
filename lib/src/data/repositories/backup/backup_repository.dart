@@ -65,9 +65,13 @@ import '../../services/sqlite/join_dao.dart';
 import '../../services/storage/local_file_storage_service.dart';
 import '../../utils/enums.dart';
 import '../core/repository.dart';
+import 'dtos/db_snapshot_export_dto.dart';
 import 'dtos/json_export_dto.dart';
 
 final class BackupRepository implements Repository {
+  static const String _sqliteMimeType = 'application/vnd.sqlite3';
+
+  final DatabaseHelper _databaseHelper;
   final LocalFileStorageService _fileStorageService;
   final Dao<Migration> _migrationDao;
   final Dao<Profile> _profileDao;
@@ -108,6 +112,7 @@ final class BackupRepository implements Repository {
   final Logger _logger = Logger('Backup Repository');
 
   BackupRepository({
+    required this._databaseHelper,
     required this._fileStorageService,
     required this._migrationDao,
     required this._profileDao,
@@ -154,6 +159,7 @@ final class BackupRepository implements Repository {
     final storage = fileStorageService ?? LocalFileStorageService.create();
 
     return BackupRepository(
+      databaseHelper: helper,
       fileStorageService: storage,
       migrationDao: Dao<Migration>(
         databaseHelper: helper,
@@ -664,6 +670,94 @@ final class BackupRepository implements Repository {
         const ServiceError(
           type: OperationErrorTypes.operationFailure,
           description: 'Failed to export data to JSON',
+        ),
+      );
+    }
+  }
+
+  Future<Result<DbSnapshotExportDto?, ServiceError<OperationErrorTypes>>>
+  exportDatabaseSnapshot() async {
+    _logger.info('Exporting local SQLite database snapshot...');
+    try {
+      final migrations = await _migrationDao.selectMany(
+        where:
+            '${MigrationColumns.status.equal} AND ${MigrationColumns.direction.equal}',
+        whereArgs: [MigrationStatus.applied.value, MigrationDirection.up.value],
+        orderBy: [
+          MigrationColumns.version.orderDesc,
+          MigrationColumns.id.orderDesc,
+        ],
+        limit: 1,
+      );
+      if (migrations.isEmpty) {
+        _logger.warning(
+          'Database snapshot export failed: no applied migration metadata found',
+        );
+        return err(
+          const ServiceError(
+            type: OperationErrorTypes.operationFailure,
+            description: 'No applied migration metadata found for export',
+          ),
+        );
+      }
+
+      final latestMigration = migrations.first;
+      final savedFile = await _fileStorageService.saveExportSnapshot(
+        _databaseHelper.exportSnapshotTo,
+      );
+      final sizeBytes = await savedFile.length();
+      final bool delivered;
+      try {
+        delivered = await _fileStorageService.presentExportFile(
+          savedFile,
+          mimeType: _sqliteMimeType,
+        );
+      } catch (_) {
+        await _fileStorageService.cleanupExportFiles(
+          directory: savedFile.parent,
+        );
+        rethrow;
+      }
+
+      if (!delivered) {
+        await _fileStorageService.cleanupExportFiles(
+          directory: savedFile.parent,
+        );
+        _logger.info('Database snapshot export cancelled before external save');
+        return ok(null);
+      }
+
+      final fileName = p.basename(savedFile.path);
+      final usesExternalFlow = _fileStorageService.usesExternalExportFlow;
+      if (usesExternalFlow) {
+        await _fileStorageService.cleanupExportFiles(
+          directory: savedFile.parent,
+        );
+      } else {
+        await _fileStorageService.cleanupExportFiles(
+          keepFile: savedFile,
+          directory: savedFile.parent,
+        );
+      }
+
+      _logger.info(
+        'Exported database snapshot ($sizeBytes bytes, migration v${latestMigration.version}) to $fileName',
+      );
+      return ok(
+        DbSnapshotExportDto(
+          fileName: fileName,
+          filePath: usesExternalFlow ? null : savedFile.path,
+          migrationVersion: latestMigration.version,
+          exportedAt: DateTime.now().toUtc(),
+          sizeBytes: sizeBytes,
+        ),
+      );
+    } catch (e, st) {
+      _logger.severe('Failed to export database snapshot', e, st);
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to export database snapshot',
         ),
       );
     }

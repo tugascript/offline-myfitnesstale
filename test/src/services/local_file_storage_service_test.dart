@@ -250,4 +250,61 @@ void main() {
     final exportsDir = await storage.getExportsDirectory();
     expect(await exportsDir.list().isEmpty, isTrue);
   });
+
+  test('saveExportSnapshot stages .db file inside exports dir with sanitized prefix and backup exclusion', () async {
+    final excludedPaths = <String>[];
+    final guardedStorage = LocalFileStorageService.create(
+      directoryProvider: () async => tempDir,
+      backupExclusionHandler: (entity) async {
+        expect(await entity.exists(), isTrue);
+        excludedPaths.add(entity.path);
+      },
+    );
+
+    final file = await guardedStorage.saveExportSnapshot((
+      destinationPath,
+    ) async {
+      expect(await File(destinationPath).exists(), isFalse);
+      await File(destinationPath).writeAsBytes([1, 2, 3, 4]);
+    }, prefix: 'db!snap@#');
+
+    final exportsDir = await guardedStorage.getExportsDirectory();
+    expect(p.dirname(file.path), exportsDir.path);
+    final fileName = p.basename(file.path);
+    expect(fileName, startsWith('db_snap___'));
+    expect(fileName, endsWith('.db'));
+    expect(await file.readAsBytes(), [1, 2, 3, 4]);
+    expect(excludedPaths.first, exportsDir.path);
+    expect(excludedPaths, contains(file.path));
+  });
+
+  test('saveExportSnapshot deletes partial file when writer or per-file backup exclusion fails', () async {
+    await expectLater(
+      () => storage.saveExportSnapshot((destinationPath) async {
+        await File(destinationPath).writeAsBytes([1, 2, 3]);
+        throw StateError('snapshot write failed');
+      }),
+      throwsStateError,
+    );
+
+    final exportsDir = await storage.getExportsDirectory();
+    expect(await exportsDir.list().isEmpty, isTrue);
+
+    final guardedStorage = LocalFileStorageService.create(
+      directoryProvider: () async => tempDir,
+      backupExclusionHandler: (entity) async {
+        if (entity is File) {
+          throw StateError('failed to exclude snapshot file');
+        }
+      },
+    );
+
+    await expectLater(
+      () => guardedStorage.saveExportSnapshot((destinationPath) async {
+        await File(destinationPath).writeAsBytes([4, 5, 6]);
+      }),
+      throwsStateError,
+    );
+    expect(await exportsDir.list().isEmpty, isTrue);
+  });
 }

@@ -39,6 +39,7 @@ class BackupCubit extends Cubit<BackupState> {
     emit(
       state.copyWith(
         isExporting: true,
+        activeExportKind: const Nullable(BackupExportKind.json),
         error: const Nullable(null),
         exportCancelled: false,
       ),
@@ -53,6 +54,8 @@ class BackupCubit extends Cubit<BackupState> {
       emit(
         state.copyWith(
           isExporting: false,
+          activeExportKind: const Nullable(null),
+          lastCompletedExportKind: const Nullable(BackupExportKind.json),
           exportCancelled: false,
           error: Nullable(
             ErrorState(type: error.type.name, description: error.description),
@@ -68,6 +71,8 @@ class BackupCubit extends Cubit<BackupState> {
       emit(
         state.copyWith(
           isExporting: false,
+          activeExportKind: const Nullable(null),
+          lastCompletedExportKind: const Nullable(BackupExportKind.json),
           lastExport: const Nullable(null),
           exportCancelled: true,
           error: const Nullable(null),
@@ -80,7 +85,74 @@ class BackupCubit extends Cubit<BackupState> {
     emit(
       state.copyWith(
         isExporting: false,
+        activeExportKind: const Nullable(null),
+        lastCompletedExportKind: const Nullable(BackupExportKind.json),
         lastExport: Nullable(exported),
+        exportCancelled: false,
+        error: const Nullable(null),
+      ),
+    );
+  }
+
+  Future<void> exportDatabaseSnapshot() async {
+    if (state.isExporting) {
+      _logger.info('Export already in progress, skipping database snapshot');
+      return;
+    }
+
+    _logger.info('Exporting SQLite database snapshot');
+    emit(
+      state.copyWith(
+        isExporting: true,
+        activeExportKind: const Nullable(BackupExportKind.snapshot),
+        error: const Nullable(null),
+        exportCancelled: false,
+      ),
+    );
+
+    final result = await _backupRepository.exportDatabaseSnapshot();
+    if (isClosed) return;
+
+    if (result.isErr()) {
+      final error = result.error;
+      _logger.warning('Failed to export database snapshot', error);
+      emit(
+        state.copyWith(
+          isExporting: false,
+          activeExportKind: const Nullable(null),
+          lastCompletedExportKind: const Nullable(BackupExportKind.snapshot),
+          exportCancelled: false,
+          error: Nullable(
+            ErrorState(type: error.type.name, description: error.description),
+          ),
+        ),
+      );
+      return;
+    }
+
+    final exported = result.value;
+    if (exported == null) {
+      _logger.info('Database snapshot export cancelled by user');
+      emit(
+        state.copyWith(
+          isExporting: false,
+          activeExportKind: const Nullable(null),
+          lastCompletedExportKind: const Nullable(BackupExportKind.snapshot),
+          lastSnapshotExport: const Nullable(null),
+          exportCancelled: true,
+          error: const Nullable(null),
+        ),
+      );
+      return;
+    }
+
+    _logger.info('Exported database snapshot: ${exported.fileName}');
+    emit(
+      state.copyWith(
+        isExporting: false,
+        activeExportKind: const Nullable(null),
+        lastCompletedExportKind: const Nullable(BackupExportKind.snapshot),
+        lastSnapshotExport: Nullable(exported),
         exportCancelled: false,
         error: const Nullable(null),
       ),

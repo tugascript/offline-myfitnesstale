@@ -28,12 +28,6 @@ class DataExport extends StatelessWidget {
 
   const DataExport({super.key, required this.sizes, required this.isLoading});
 
-  void _showPlaceholderExportMessage(BuildContext context, String label) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('$label coming soon!')));
-  }
-
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<BackupCubit, BackupState>(
@@ -48,12 +42,37 @@ class DataExport extends StatelessWidget {
           return;
         }
 
+        final isSnapshot =
+            state.lastCompletedExportKind == BackupExportKind.snapshot;
+
         if (state.exportCancelled) {
           ScaffoldMessenger.of(context)
             ..hideCurrentSnackBar()
             ..showSnackBar(
-              const SnackBar(content: Text('Data export cancelled')),
+              SnackBar(
+                content: Text(
+                  isSnapshot
+                      ? 'Database snapshot export cancelled'
+                      : 'Data export cancelled',
+                ),
+              ),
             );
+          return;
+        }
+
+        if (isSnapshot) {
+          final lastSnapshotExport = state.lastSnapshotExport;
+          if (lastSnapshotExport != null) {
+            ScaffoldMessenger.of(context)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'Database snapshot exported to ${lastSnapshotExport.fileName}',
+                  ),
+                ),
+              );
+          }
           return;
         }
 
@@ -103,7 +122,7 @@ class DataExport extends StatelessWidget {
                     onPressed: isBusy
                         ? null
                         : () => context.read<BackupCubit>().exportDataToJson(),
-                    icon: state.isExporting
+                    icon: state.isExportingJson
                         ? SizedBox.square(
                             dimension: sizes.compactIconSize,
                             child: const CircularProgressIndicator(
@@ -127,14 +146,20 @@ class DataExport extends StatelessWidget {
                     key: const ValueKey('data-export-snapshot'),
                     onPressed: isBusy
                         ? null
-                        : () => _showPlaceholderExportMessage(
-                            context,
-                            'Save Full Backup',
+                        : () => context
+                              .read<BackupCubit>()
+                              .exportDatabaseSnapshot(),
+                    icon: state.isExportingSnapshot
+                        ? SizedBox.square(
+                            dimension: sizes.compactIconSize,
+                            child: const CircularProgressIndicator(
+                              strokeWidth: 2,
+                            ),
+                          )
+                        : Icon(
+                            Icons.archive_outlined,
+                            size: sizes.compactIconSize,
                           ),
-                    icon: Icon(
-                      Icons.archive_outlined,
-                      size: sizes.compactIconSize,
-                    ),
                     label: Text(
                       "Database snapshot",
                       overflow: TextOverflow.ellipsis,

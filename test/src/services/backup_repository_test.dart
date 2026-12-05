@@ -19,6 +19,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/backup_config_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/backup_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/backup_passkeys_model.dart';
@@ -433,6 +434,160 @@ void main() {
   test('exportDataToJson prunes prior export files when retaining local desktop export', () async {
     final firstResult = await repository.exportDataToJson();
     final secondResult = await repository.exportDataToJson();
+
+    expect(firstResult.isOk(), isTrue);
+    expect(secondResult.isOk(), isTrue);
+
+    final firstFile = File(firstResult.value!.filePath!);
+    final secondFile = File(secondResult.value!.filePath!);
+    expect(await firstFile.exists(), isFalse);
+    expect(await secondFile.exists(), isTrue);
+  });
+
+  test('exportDatabaseSnapshot exports readable SQLite snapshot with integrity and populated rows', () async {
+    final db = await database.db;
+    const now = 1764840000;
+    final profileId = await db.insert(
+      Profile.table,
+      const Profile(
+        name: 'Snapshot User',
+        height: 180,
+        gender: Gender.other,
+        birthdate: 19950410,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    await db.insert(
+      System.table,
+      System(
+        theme: ThemeType.dark,
+        units: Units.metric,
+        initialSetup: SetUpStatus.completed,
+        notificationsOn: true,
+        profileId: profileId,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+
+    final result = await repository.exportDatabaseSnapshot();
+
+    expect(result.isOk(), isTrue);
+    final dto = result.value!;
+    expect(dto.fileName, startsWith('my_fitness_tale_snapshot_'));
+    expect(dto.fileName, endsWith('.db'));
+    expect(dto.filePath, isNotNull);
+    expect(dto.migrationVersion, 1);
+    expect(dto.sizeBytes, greaterThan(0));
+
+    final exportedFile = File(dto.filePath!);
+    expect(await exportedFile.exists(), isTrue);
+    expect(await exportedFile.length(), dto.sizeBytes);
+
+    final snapshotDb = await openReadOnlyDatabase(exportedFile.path);
+    addTearDown(snapshotDb.close);
+
+    final integrity = await snapshotDb.rawQuery('PRAGMA integrity_check');
+    expect(integrity.single.values.single, 'ok');
+    expect(await snapshotDb.getVersion(), 1);
+
+    final profiles = await snapshotDb.query(Profile.table);
+    expect(profiles, hasLength(1));
+    expect(profiles.single[ProfileColumns.name.value], 'Snapshot User');
+
+    final systems = await snapshotDb.query(System.table);
+    expect(systems, hasLength(1));
+    expect(systems.single[SystemColumns.profileId.value], profileId);
+  });
+
+  test('exportDatabaseSnapshot returns operationFailure when no applied migration exists', () async {
+    final db = await database.db;
+    await db.delete(Migration.table);
+
+    final result = await repository.exportDatabaseSnapshot();
+
+    expect(result.isErr(), isTrue);
+    expect(result.error.type, OperationErrorTypes.operationFailure);
+  });
+
+  test('exportDatabaseSnapshot returns null and removes sandbox file when user cancels external save', () async {
+    File? presentedFile;
+    final cancellingStorage = LocalFileStorageService.create(
+      directoryProvider: () async => tempDir,
+      fileExportHandler: (file) async {
+        presentedFile = file;
+        expect(await file.exists(), isTrue);
+        return false;
+      },
+    );
+    final cancellingRepo = BackupRepository.create(
+      databaseHelper: DatabaseHelper(),
+      fileStorageService: cancellingStorage,
+    );
+
+    final result = await cancellingRepo.exportDatabaseSnapshot();
+
+    expect(result.isOk(), isTrue);
+    expect(result.value, isNull);
+    expect(presentedFile, isNotNull);
+    expect(await presentedFile!.exists(), isFalse);
+  });
+
+  test('exportDatabaseSnapshot returns operationFailure and cleans up sandbox file when external save throws', () async {
+    File? presentedFile;
+    final failingStorage = LocalFileStorageService.create(
+      directoryProvider: () async => tempDir,
+      fileExportHandler: (file) async {
+        presentedFile = file;
+        throw StateError('picker unavailable');
+      },
+    );
+    final failingRepo = BackupRepository.create(
+      databaseHelper: DatabaseHelper(),
+      fileStorageService: failingStorage,
+    );
+
+    final result = await failingRepo.exportDatabaseSnapshot();
+
+    expect(result.isErr(), isTrue);
+    expect(result.error.type, OperationErrorTypes.operationFailure);
+    expect(presentedFile, isNotNull);
+    expect(await presentedFile!.exists(), isFalse);
+  });
+
+  test('exportDatabaseSnapshot removes sandbox staging file and stale exports after external save succeeds', () async {
+    final staleFile = await storage.saveExportJson('{"stale":true}');
+    File? presentedFile;
+    final externalStorage = LocalFileStorageService.create(
+      directoryProvider: () async => tempDir,
+      fileExportHandler: (file) async {
+        presentedFile = file;
+        expect(await file.exists(), isTrue);
+        return true;
+      },
+    );
+    final externalRepo = BackupRepository.create(
+      databaseHelper: DatabaseHelper(),
+      fileStorageService: externalStorage,
+    );
+
+    final result = await externalRepo.exportDatabaseSnapshot();
+
+    expect(result.isOk(), isTrue);
+    final dto = result.value!;
+    expect(dto.filePath, isNull);
+    expect(dto.sizeBytes, greaterThan(0));
+    expect(presentedFile, isNotNull);
+    expect(await presentedFile!.exists(), isFalse);
+    expect(await staleFile.exists(), isFalse);
+    final exportsDir = await externalStorage.getExportsDirectory();
+    expect(await exportsDir.list().isEmpty, isTrue);
+  });
+
+  test('exportDatabaseSnapshot prunes prior export files when retaining local desktop export', () async {
+    final firstResult = await repository.exportDatabaseSnapshot();
+    final secondResult = await repository.exportDatabaseSnapshot();
 
     expect(firstResult.isOk(), isTrue);
     expect(secondResult.isOk(), isTrue);

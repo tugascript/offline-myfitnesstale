@@ -141,6 +141,47 @@ final class LocalFileStorageService {
     return file;
   }
 
+  Future<File> saveExportSnapshot(
+    Future<void> Function(String destinationPath) writeSnapshot, {
+    String prefix = 'my_fitness_tale_snapshot',
+  }) async {
+    final rawCleanPrefix = prefix.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+    final cleanPrefix = rawCleanPrefix.isEmpty
+        ? 'my_fitness_tale_snapshot'
+        : rawCleanPrefix;
+    final timestamp = DateTime.now().microsecondsSinceEpoch;
+    final suffix = _random.nextInt(1 << 20).toRadixString(16).padLeft(5, '0');
+    final fileName = '${cleanPrefix}_${timestamp}_$suffix.db';
+
+    final exportsDir = await getExportsDirectory();
+    final file = File(p.join(exportsDir.path, fileName));
+    try {
+      await writeSnapshot(file.path);
+      if (!await file.exists() || await file.length() == 0) {
+        throw StateError('Snapshot file was not created: $fileName');
+      }
+      await _excludeEntityFromBackup(file);
+    } catch (_) {
+      if (await file.exists()) {
+        try {
+          await file.delete();
+        } catch (deleteError, st) {
+          _logger.warning(
+            'Failed to clean up partial snapshot export file $fileName',
+            deleteError,
+            st,
+          );
+        }
+      }
+      rethrow;
+    }
+    final sizeBytes = await file.length();
+    _logger.info(
+      'Saved export database snapshot to $fileName ($sizeBytes bytes)',
+    );
+    return file;
+  }
+
   bool get usesExternalExportFlow =>
       _fileExportHandler != null || Platform.isAndroid || Platform.isIOS;
 

@@ -17,11 +17,11 @@ and daily nutrition tracking. Data is stored in SQLite and all implemented
 offline features are completely free and do not require a backend or account.
 
 The app is suitable for continued development and simulator testing, but not
-for release or irreplaceable user data. Unencrypted local JSON data export is
-implemented, while JSON import/restore, database snapshots, and
-encrypted/scheduled backup/restore remain absent, platform identifiers and
-signing are unfinished, physical-device checks remain, and reminder preferences
-do not schedule notifications.
+for release or irreplaceable user data. Unencrypted local JSON data export and
+local SQLite database snapshot export are implemented, while JSON/snapshot
+import/restore and encrypted/scheduled backup/restore remain absent, platform
+identifiers and signing are unfinished, physical-device checks remain, and
+reminder preferences do not schedule notifications.
 
 Repository facts at this review:
 
@@ -51,12 +51,16 @@ and `backups`) atomically inside a SQLite transaction, encodes JSON via
 share the JSON outside the app sandbox. External mobile exports remove the
 sandbox staging file and any stale export files afterward, while non-mobile host
 runs retain only the latest export file; `BackupCubit` and `BackupState` are
-provided at the app root and wired to `"Export data"` in Profile's `DataExport`
-widget.
-There is still no JSON import/restore workflow, database snapshot export,
-scheduling engine, or cloud/provider integration; `"Database snapshot"`,
-`BackupSettingsConfig`, and `BackupPasskeyModal` remain disabled/coming-soon
-placeholders without persistence.
+provided at the app root and wired to `"Export data"` and `"Database snapshot"`
+in Profile's `DataExport` widget. `BackupRepository.exportDatabaseSnapshot()`
+uses `DatabaseHelper.exportSnapshotTo()` (`VACUUM INTO`, with a WAL checkpoint
+copy fallback for older SQLite runtimes) to stage a standalone `.db` snapshot
+under `<appDocs>/exports/`, presents it via `presentExportFile` with
+`application/vnd.sqlite3`, and applies the same sandbox cleanup and OS backup
+exclusion rules.
+There is still no JSON or snapshot import/restore workflow, scheduling engine,
+or cloud/provider integration; `BackupSettingsConfig` and `BackupPasskeyModal`
+remain disabled/coming-soon placeholders without persistence.
 
 Android backup rules exclude the secure-storage plugin's encrypted
 preferences, wrapped keys, and configuration files as well as plaintext JSON
@@ -532,10 +536,16 @@ instances. Production uses `AppRouter.router`. Used fonts are bundled under
   fetches the latest applied `up` migration and all 34 user/app data tables inside
   one SQLite transaction, transforms rows to JSON in `Isolate.run`, and writes
   `<appDocs>/exports/my_fitness_tale_export_*.json` via `LocalFileStorageService`.
+- `BackupRepository.exportDatabaseSnapshot()` (`data/repositories/backup/backup_repository.dart`)
+  verifies applied migration metadata, creates a standalone SQLite snapshot via
+  `DatabaseHelper.exportSnapshotTo()` (`VACUUM INTO`, with a WAL checkpoint copy
+  fallback) staged at `<appDocs>/exports/my_fitness_tale_snapshot_*.db`, and
+  presents it via `LocalFileStorageService.presentExportFile(..., mimeType: 'application/vnd.sqlite3')`.
 - In Profile settings, `DataExport` (`ui/home/widgets/profile/data_export.dart`)
-  wires `"Export data"` to `BackupCubit.exportDataToJson()`. `"Database snapshot"`,
-  `backup_settings_config.dart`, and `backup_passkey_modal.dart` remain
-  disabled/coming-soon placeholders without persistence or backup-key derivation.
+  wires `"Export data"` to `BackupCubit.exportDataToJson()` and `"Database snapshot"`
+  to `BackupCubit.exportDatabaseSnapshot()`. `backup_settings_config.dart` and
+  `backup_passkey_modal.dart` remain disabled/coming-soon placeholders without
+  persistence or backup-key derivation.
 
 The [README entity diagram](README.md#local-data-model) summarizes all 37 tables.
 It shows domain relationships; for example, `strength_goals.exercise_id` is indexed
@@ -851,11 +861,30 @@ PR #36 review follow-up:
   1 existing skip), and `git diff --check` all passed. Device integration
   journeys and native Android/iOS builds were not run.
 
+### SQLite database snapshot export verification (5 December 2026)
+
+- Added `DatabaseHelper.exportSnapshotTo()` (`VACUUM INTO ?` with a
+  `PRAGMA wal_checkpoint(TRUNCATE)` + file-copy fallback for pre-3.27 SQLite),
+  `LocalFileStorageService.saveExportSnapshot()`, `DbSnapshotExportDto`,
+  `BackupRepository.exportDatabaseSnapshot()`, `BackupExportKind` /
+  `BackupState` / `BackupCubit.exportDatabaseSnapshot()`, and `DataExport`
+  `"Database snapshot"` UI wiring.
+- `flutter pub get`, `dart format --output=none --set-exit-if-changed lib test integration_test`,
+  `dart analyze` (no issues), `flutter test` (781 passed, 1 existing skip), and
+  `git diff --check` all passed.
+- Device E2E integration tests (`integration_test/db_snapshot_export_journey_test.dart`)
+  passed on both iOS Simulator (`DFDFA3A2-277F-486A-BB74-E8007BA9CBE6`, iOS 26.5)
+  and Android Emulator (`emulator-5554`, Android 15 / API 35), verifying
+  on-device SQLite snapshot creation, `PRAGMA integrity_check == 'ok'`, schema
+  version and persisted rows, native `myfitnesstale/file_export` channel
+  validation with `application/vnd.sqlite3`, iOS backup exclusion and share sheet
+  presentation, and sandbox cleanup.
+
 ## Known gaps and release blockers
 
-- No fitness-data JSON import/restore, database snapshot, or encrypted/cloud/scheduled
-  backup/restore (unencrypted local JSON export is implemented); no cloud sync or
-  account system.
+- No fitness-data JSON/snapshot import/restore or encrypted/cloud/scheduled
+  backup/restore (unencrypted local JSON and SQLite snapshot exports are
+  implemented); no cloud sync or account system.
 - Food, recipe, macro-goal, and daily nutrition tracking flows are fully implemented offline. No local AI
   trainer.
 - No Apple Watch or Wear OS app.

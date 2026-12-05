@@ -23,6 +23,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:myfitnesstale/src/data/repositories/backup/backup_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/backup/dtos/db_snapshot_export_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/dtos/json_export_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/dtos/profile_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/dtos/reminders_config_dto.dart';
@@ -37,6 +38,7 @@ import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/core/widgets/layout/sharp_switch.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/backup_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
+import 'package:myfitnesstale/src/ui/home/view_models/states/backup_state.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/states/profile_state.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/profile/backup_passkey_modal.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/profile/backup_settings_config.dart';
@@ -84,6 +86,7 @@ class _TestBackupCubit extends BackupCubit {
   final ErrorState? errorResult;
   final bool cancelResult;
   int exportCalls = 0;
+  int snapshotExportCalls = 0;
 
   _TestBackupCubit({this.gate, this.errorResult, this.cancelResult = false})
     : super(backupRepository: BackupRepository.create());
@@ -95,6 +98,7 @@ class _TestBackupCubit extends BackupCubit {
     emit(
       state.copyWith(
         isExporting: true,
+        activeExportKind: const Nullable(BackupExportKind.json),
         error: const Nullable(null),
         exportCancelled: false,
       ),
@@ -108,6 +112,8 @@ class _TestBackupCubit extends BackupCubit {
       emit(
         state.copyWith(
           isExporting: false,
+          activeExportKind: const Nullable(null),
+          lastCompletedExportKind: const Nullable(BackupExportKind.json),
           exportCancelled: false,
           error: Nullable(errorResult),
         ),
@@ -119,6 +125,8 @@ class _TestBackupCubit extends BackupCubit {
       emit(
         state.copyWith(
           isExporting: false,
+          activeExportKind: const Nullable(null),
+          lastCompletedExportKind: const Nullable(BackupExportKind.json),
           lastExport: const Nullable(null),
           exportCancelled: true,
           error: const Nullable(null),
@@ -130,6 +138,8 @@ class _TestBackupCubit extends BackupCubit {
     emit(
       state.copyWith(
         isExporting: false,
+        activeExportKind: const Nullable(null),
+        lastCompletedExportKind: const Nullable(BackupExportKind.json),
         lastExport: Nullable(
           JsonExportDto(
             fileName: 'my_fitness_tale_export_test.json',
@@ -138,6 +148,70 @@ class _TestBackupCubit extends BackupCubit {
             exportedAt: DateTime.utc(2026, 12, 4),
             totalRows: 12,
             tableCounts: const {'profiles': 1},
+          ),
+        ),
+        exportCancelled: false,
+        error: const Nullable(null),
+      ),
+    );
+  }
+
+  @override
+  Future<void> exportDatabaseSnapshot() async {
+    if (state.isExporting) return;
+    snapshotExportCalls++;
+    emit(
+      state.copyWith(
+        isExporting: true,
+        activeExportKind: const Nullable(BackupExportKind.snapshot),
+        error: const Nullable(null),
+        exportCancelled: false,
+      ),
+    );
+    if (gate != null) {
+      await gate!.future;
+    }
+    if (isClosed) return;
+
+    if (errorResult != null) {
+      emit(
+        state.copyWith(
+          isExporting: false,
+          activeExportKind: const Nullable(null),
+          lastCompletedExportKind: const Nullable(BackupExportKind.snapshot),
+          exportCancelled: false,
+          error: Nullable(errorResult),
+        ),
+      );
+      return;
+    }
+
+    if (cancelResult) {
+      emit(
+        state.copyWith(
+          isExporting: false,
+          activeExportKind: const Nullable(null),
+          lastCompletedExportKind: const Nullable(BackupExportKind.snapshot),
+          lastSnapshotExport: const Nullable(null),
+          exportCancelled: true,
+          error: const Nullable(null),
+        ),
+      );
+      return;
+    }
+
+    emit(
+      state.copyWith(
+        isExporting: false,
+        activeExportKind: const Nullable(null),
+        lastCompletedExportKind: const Nullable(BackupExportKind.snapshot),
+        lastSnapshotExport: Nullable(
+          DbSnapshotExportDto(
+            fileName: 'my_fitness_tale_snapshot_test.db',
+            filePath: '/tmp/exports/my_fitness_tale_snapshot_test.db',
+            migrationVersion: 1,
+            exportedAt: DateTime.utc(2026, 12, 5),
+            sizeBytes: 4096,
           ),
         ),
         exportCancelled: false,
@@ -331,7 +405,17 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('data-export-snapshot')));
       await tester.pumpAndSettle();
-      expect(find.text('Save Full Backup coming soon!'), findsOneWidget);
+      expect(backupCubit.snapshotExportCalls, 1);
+      expect(
+        find.text(
+          'Database snapshot exported to my_fitness_tale_snapshot_test.db',
+        ),
+        findsOneWidget,
+      );
+
+      ScaffoldMessenger.of(tester.element(find.byType(DataExport)))
+          .hideCurrentSnackBar();
+      await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const ValueKey('data-export-json')));
       await tester.pumpAndSettle();
@@ -609,6 +693,88 @@ void main() {
 
       expect(find.text('Data export cancelled'), findsOneWidget);
       expect(find.textContaining('Data exported to'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'disables export buttons while exporting database snapshot and shows error snackbar on failure',
+    (tester) async {
+      final cubit = _TestProfileCubit();
+      final gate = Completer<void>();
+      final backupCubit = _TestBackupCubit(
+        gate: gate,
+        errorResult: const ErrorState(
+          type: 'Operation Failure',
+          description: 'Failed to export database snapshot',
+        ),
+      );
+      addTearDown(cubit.close);
+      addTearDown(backupCubit.close);
+
+      await tester.pumpWidget(buildSubject(cubit, backupCubit: backupCubit));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('data-export-snapshot')),
+      );
+      await tester.tap(find.byKey(const ValueKey('data-export-snapshot')));
+      await tester.pump();
+
+      expect(backupCubit.state.isExportingSnapshot, isTrue);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('data-export-snapshot')),
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('data-export-json')),
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsNothing,
+      );
+      final jsonButton = tester.widget<ButtonStyleButton>(
+        find.byKey(const ValueKey('data-export-json')),
+      );
+      final snapshotButton = tester.widget<ButtonStyleButton>(
+        find.byKey(const ValueKey('data-export-snapshot')),
+      );
+      expect(jsonButton.onPressed, isNull);
+      expect(snapshotButton.onPressed, isNull);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+
+      expect(backupCubit.state.isExporting, isFalse);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('Failed to export database snapshot'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'shows cancellation snackbar when user cancels saving database snapshot',
+    (tester) async {
+      final cubit = _TestProfileCubit();
+      final backupCubit = _TestBackupCubit(cancelResult: true);
+      addTearDown(cubit.close);
+      addTearDown(backupCubit.close);
+
+      await tester.pumpWidget(buildSubject(cubit, backupCubit: backupCubit));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('data-export-snapshot')),
+      );
+      await tester.tap(find.byKey(const ValueKey('data-export-snapshot')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Database snapshot export cancelled'), findsOneWidget);
+      expect(
+        find.textContaining('Database snapshot exported to'),
+        findsNothing,
+      );
     },
   );
 }
