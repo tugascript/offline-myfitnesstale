@@ -320,6 +320,96 @@ void main() {
     );
     expect(await existingFile.readAsString(), 'occupied');
   });
+
+  test(
+    'checkpoint fallback exports a valid standalone snapshot after WAL writes',
+    () async {
+      await databaseHelper.useIntegrationTestDatabaseForTesting();
+      final db = await databaseHelper.db;
+      await db.rawQuery('PRAGMA journal_mode = WAL');
+      const now = 1764840000;
+      await db.insert(
+        BackupConfig.table,
+        const BackupConfig(
+          provider: BackupProvider.localFile,
+          schedule: BackupSchedule.weekly,
+          backupsOn: true,
+          encrypted: false,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+
+      final snapshotPath = join(temporaryDirectory.path, 'fallback.db');
+      await databaseHelper.exportSnapshotWithCheckpointFallbackForTesting(
+        snapshotPath,
+      );
+
+      final snapshotFile = File(snapshotPath);
+      expect(await snapshotFile.exists(), isTrue);
+      expect(await snapshotFile.length(), greaterThan(0));
+
+      final snapshotDb = await openReadOnlyDatabase(snapshotPath);
+      addTearDown(snapshotDb.close);
+
+      final integrity = await snapshotDb.rawQuery('PRAGMA integrity_check');
+      expect(integrity.single.values.single, 'ok');
+      expect(await snapshotDb.getVersion(), 1);
+
+      final configs = await snapshotDb.query(BackupConfig.table);
+      expect(configs, hasLength(1));
+      expect(
+        configs.single[BackupConfigColumns.schedule.value],
+        BackupSchedule.weekly.value,
+      );
+    },
+  );
+
+  test(
+    'checkpoint fallback fails and cleans up when WAL cannot be checkpointed',
+    () async {
+      await databaseHelper.useIntegrationTestDatabaseForTesting();
+      final db = await databaseHelper.db;
+      await db.rawQuery('PRAGMA journal_mode = WAL');
+      const now = 1764840000;
+      await db.insert(
+        BackupConfig.table,
+        const BackupConfig(
+          provider: BackupProvider.localFile,
+          schedule: BackupSchedule.monthly,
+          backupsOn: false,
+          encrypted: false,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+
+      // Hold a read transaction on a separate connection so TRUNCATE checkpoint
+      // reports busy != 0 and refuses to copy an incomplete snapshot.
+      final reader = await openDatabase(
+        db.path,
+        readOnly: true,
+        singleInstance: false,
+      );
+      addTearDown(reader.close);
+      await reader.execute('BEGIN');
+      await reader.query(BackupConfig.table);
+      addTearDown(() async {
+        try {
+          await reader.execute('ROLLBACK');
+        } catch (_) {}
+      });
+
+      final snapshotPath = join(temporaryDirectory.path, 'busy_fallback.db');
+      await expectLater(
+        () => databaseHelper.exportSnapshotWithCheckpointFallbackForTesting(
+          snapshotPath,
+        ),
+        throwsStateError,
+      );
+      expect(await File(snapshotPath).exists(), isFalse);
+    },
+  );
 }
 
 Future<void> _expectCrud<T extends Model>(
