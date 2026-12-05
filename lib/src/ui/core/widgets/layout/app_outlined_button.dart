@@ -46,7 +46,8 @@ class AppOutlinedButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final baseColor = (color ?? theme.colorScheme.primary);
-    final btnColor = isLoading
+    final isDisabled = isLoading || onPressed == null;
+    final btnColor = isDisabled
         ? ThemedColors.themedGrey.fromBrightness(theme.brightness)
         : baseColor;
     return OutlinedButton.icon(

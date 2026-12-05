@@ -30,8 +30,10 @@ class BackupCubit extends Cubit<BackupState> {
   BackupCubit({required this._backupRepository}) : super(BackupState.initial());
 
   Future<void> exportDataToJson() async {
-    if (state.isExporting) {
-      _logger.info('JSON export already in progress, skipping');
+    if (state.isBusy) {
+      _logger.info(
+        'Backup operation already in progress, skipping JSON export',
+      );
       return;
     }
 
@@ -95,8 +97,10 @@ class BackupCubit extends Cubit<BackupState> {
   }
 
   Future<void> exportDatabaseSnapshot() async {
-    if (state.isExporting) {
-      _logger.info('Export already in progress, skipping database snapshot');
+    if (state.isBusy) {
+      _logger.info(
+        'Backup operation already in progress, skipping database snapshot',
+      );
       return;
     }
 
@@ -154,6 +158,68 @@ class BackupCubit extends Cubit<BackupState> {
         lastCompletedExportKind: const Nullable(BackupExportKind.snapshot),
         lastSnapshotExport: Nullable(exported),
         exportCancelled: false,
+        error: const Nullable(null),
+      ),
+    );
+  }
+
+  Future<void> importDataFromJson() async {
+    if (state.isBusy) {
+      _logger.info(
+        'Backup operation already in progress, skipping JSON import',
+      );
+      return;
+    }
+
+    _logger.info('Importing database data from JSON');
+    emit(
+      state.copyWith(
+        isImporting: true,
+        error: const Nullable(null),
+        importCancelled: false,
+      ),
+    );
+
+    final result = await _backupRepository.importDataFromJson();
+    if (isClosed) return;
+
+    if (result.isErr()) {
+      final error = result.error;
+      _logger.warning('Failed to import data from JSON', error);
+      emit(
+        state.copyWith(
+          isImporting: false,
+          importCancelled: false,
+          error: Nullable(
+            ErrorState(type: error.type.name, description: error.description),
+          ),
+        ),
+      );
+      return;
+    }
+
+    final imported = result.value;
+    if (imported == null) {
+      _logger.info('Data JSON import cancelled by user');
+      emit(
+        state.copyWith(
+          isImporting: false,
+          lastImport: const Nullable(null),
+          importCancelled: true,
+          error: const Nullable(null),
+        ),
+      );
+      return;
+    }
+
+    _logger.info(
+      'Imported ${imported.totalRows} rows from JSON (v${imported.migrationVersion})',
+    );
+    emit(
+      state.copyWith(
+        isImporting: false,
+        lastImport: Nullable(imported),
+        importCancelled: false,
         error: const Nullable(null),
       ),
     );

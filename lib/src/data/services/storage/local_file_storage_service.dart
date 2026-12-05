@@ -26,15 +26,20 @@ import 'package:path_provider/path_provider.dart';
 typedef DirectoryProvider = Future<Directory> Function();
 typedef BackupExclusionHandler = Future<void> Function(FileSystemEntity entity);
 typedef FileExportHandler = Future<bool> Function(File file);
+typedef FileImportHandler = Future<bool> Function(File destinationFile);
 
 final class LocalFileStorageService {
   static const String picturesFolderName = 'pictures';
   static const String exportsFolderName = 'exports';
+  static const String importsFolderName = 'imports';
   static const MethodChannel _backupExclusionChannel = MethodChannel(
     'myfitnesstale/storage_backup_exclusion',
   );
   static const MethodChannel _fileExportChannel = MethodChannel(
     'myfitnesstale/file_export',
+  );
+  static const MethodChannel _fileImportChannel = MethodChannel(
+    'myfitnesstale/file_import',
   );
   static final Logger _logger = Logger('LocalFileStorageService');
   static final Random _random = Random();
@@ -42,11 +47,13 @@ final class LocalFileStorageService {
   final DirectoryProvider _directoryProvider;
   final BackupExclusionHandler? _backupExclusionHandler;
   final FileExportHandler? _fileExportHandler;
+  final FileImportHandler? _fileImportHandler;
 
   const LocalFileStorageService({
     DirectoryProvider? directoryProvider,
     this._backupExclusionHandler,
     this._fileExportHandler,
+    this._fileImportHandler,
   }) : _directoryProvider =
            directoryProvider ?? getApplicationDocumentsDirectory;
 
@@ -54,10 +61,12 @@ final class LocalFileStorageService {
     DirectoryProvider? directoryProvider,
     BackupExclusionHandler? backupExclusionHandler,
     FileExportHandler? fileExportHandler,
+    FileImportHandler? fileImportHandler,
   }) => LocalFileStorageService(
     directoryProvider: directoryProvider,
     backupExclusionHandler: backupExclusionHandler,
     fileExportHandler: fileExportHandler,
+    fileImportHandler: fileImportHandler,
   );
 
   Future<void> _excludeEntityFromBackup(FileSystemEntity entity) async {
@@ -102,6 +111,94 @@ final class LocalFileStorageService {
     }
     await _excludeEntityFromBackup(exportsDir);
     return exportsDir;
+  }
+
+  Future<Directory> getImportsDirectory() async {
+    final baseDir = await _directoryProvider();
+    final importsDir = Directory(p.join(baseDir.path, importsFolderName));
+    if (!await importsDir.exists()) {
+      await importsDir.create(recursive: true);
+    }
+    await _excludeEntityFromBackup(importsDir);
+    return importsDir;
+  }
+
+  Future<File?> pickImportJsonFile({
+    String prefix = 'my_fitness_tale_import',
+  }) async {
+    final rawCleanPrefix = prefix.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+    final cleanPrefix = rawCleanPrefix.isEmpty
+        ? 'my_fitness_tale_import'
+        : rawCleanPrefix;
+    final timestamp = DateTime.now().microsecondsSinceEpoch;
+    final suffix = _random.nextInt(1 << 20).toRadixString(16).padLeft(5, '0');
+    final fileName = '${cleanPrefix}_${timestamp}_$suffix.json';
+
+    final importsDir = await getImportsDirectory();
+    final stagedFile = File(p.join(importsDir.path, fileName));
+
+    try {
+      final bool picked;
+      final handler = _fileImportHandler;
+      if (handler != null) {
+        picked = await handler(stagedFile);
+      } else if (Platform.isAndroid || Platform.isIOS) {
+        final result = await _fileImportChannel.invokeMethod<bool>(
+          'pickImportFile',
+          <String, String>{'destinationPath': stagedFile.path},
+        );
+        picked = result ?? false;
+      } else {
+        throw UnsupportedError(
+          'Interactive file import picker is only supported on Android and iOS.',
+        );
+      }
+
+      if (!picked) {
+        if (await stagedFile.exists()) {
+          await stagedFile.delete();
+        }
+        return null;
+      }
+
+      if (!await stagedFile.exists() || await stagedFile.length() == 0) {
+        throw StateError('Selected import file is missing or empty.');
+      }
+
+      await _excludeEntityFromBackup(stagedFile);
+      _logger.info(
+        'Staged import JSON file $fileName (${await stagedFile.length()} bytes)',
+      );
+      return stagedFile;
+    } catch (_) {
+      if (await stagedFile.exists()) {
+        try {
+          await stagedFile.delete();
+        } catch (deleteError, st) {
+          _logger.warning(
+            'Failed to clean up staged import file $fileName',
+            deleteError,
+            st,
+          );
+        }
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> cleanupImportFiles({Directory? directory}) async {
+    try {
+      final importsDir = directory ?? await getImportsDirectory();
+      if (!await importsDir.exists()) {
+        return;
+      }
+      await for (final entity in importsDir.list()) {
+        if (entity is! File) continue;
+        await entity.delete();
+      }
+    } catch (e, st) {
+      _logger.warning('Failed to clean up import files', e, st);
+    }
   }
 
   Future<File> saveExportJson(

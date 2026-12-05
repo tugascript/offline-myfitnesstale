@@ -830,4 +830,278 @@ void main() {
     expect(await firstFile.exists(), isFalse);
     expect(await secondFile.exists(), isTrue);
   });
+
+  test('importDataFromJson round-trips exported data including FK relations and cleans up staged file', () async {
+    final db = await database.db;
+    const now = 1764840000;
+
+    final profileId = await db.insert(
+      Profile.table,
+      const Profile(
+        name: 'Roundtrip User',
+        height: 182,
+        gender: Gender.male,
+        birthdate: 19930512,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    await db.insert(
+      System.table,
+      System(
+        theme: ThemeType.dark,
+        units: Units.imperial,
+        initialSetup: SetUpStatus.completed,
+        notificationsOn: true,
+        profileId: profileId,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    final weightGoalId = await db.insert(
+      WeightGoal.table,
+      const WeightGoal(
+        targetWeight: 78000,
+        startDate: now,
+        status: ProgressStatus.inProgress,
+        phase: WeightGoalPhase.cut,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    await db.insert(
+      WeightRecord.table,
+      WeightRecord(
+        weight: 81500,
+        recordDate: now,
+        weightGoalId: weightGoalId,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    final equipmentId = await db.insert(
+      Equipment.table,
+      const Equipment(
+        name: 'Kettlebell',
+        rarity: EquipmentRarity.common,
+        isFavorite: true,
+        createdBy: CreatedBy.user,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    final exerciseId = await db.insert(
+      Exercise.table,
+      const Exercise(
+        name: 'Kettlebell Swing',
+        type: ExerciseType.strength,
+        isFavorite: true,
+        difficulty: Difficulty.intermediate,
+        createdBy: CreatedBy.user,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    await db.insert(
+      StrengthExercise.table,
+      StrengthExercise(
+        exerciseId: exerciseId,
+        muscleGroup: MuscleGroup.legs,
+        muscles: const TargetMuscles(
+          primary: {Muscle.glutes, Muscle.hamstrings},
+          secondary: {Muscle.lowerBack},
+        ),
+        weightProgress: ExerciseWeightProgress.positive,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    await db.insert(
+      ExerciseEquipment.table,
+      ExerciseEquipment(
+        exerciseId: exerciseId,
+        equipmentId: equipmentId,
+        createdAt: now,
+      ).toMap(),
+    );
+
+    final exportResult = await repository.exportDataToJson();
+    expect(exportResult.isOk(), isTrue);
+    final exportedJson = await File(exportResult.value!.filePath!)
+        .readAsString();
+
+    // Reset database to a clean pre-onboarding state.
+    await database.destroy();
+    await database.initialize();
+
+    File? stagedImportFile;
+    final importStorage = LocalFileStorageService.create(
+      directoryProvider: () async => tempDir,
+      fileImportHandler: (destinationFile) async {
+        stagedImportFile = destinationFile;
+        await destinationFile.writeAsString(exportedJson);
+        return true;
+      },
+    );
+    final importRepo = BackupRepository.create(
+      databaseHelper: DatabaseHelper(),
+      fileStorageService: importStorage,
+    );
+
+    final importResult = await importRepo.importDataFromJson();
+    expect(importResult.isOk(), isTrue);
+    final importDto = importResult.value!;
+    expect(importDto.migrationVersion, 1);
+    expect(importDto.tableCounts[Profile.table], 1);
+    expect(importDto.tableCounts[System.table], 1);
+    expect(importDto.tableCounts[WeightGoal.table], 1);
+    expect(importDto.tableCounts[WeightRecord.table], 1);
+    expect(importDto.tableCounts[ExerciseEquipment.table], 1);
+
+    final restoredDb = await database.db;
+    final profiles = await restoredDb.query(Profile.table);
+    expect(profiles, hasLength(1));
+    expect(profiles.single[ProfileColumns.name.value], 'Roundtrip User');
+
+    final weightRecords = await restoredDb.query(WeightRecord.table);
+    expect(weightRecords, hasLength(1));
+    expect(
+      weightRecords.single[WeightRecordColumns.weightGoalId.value],
+      weightGoalId,
+    );
+
+    final fkCheck = await restoredDb.rawQuery('PRAGMA foreign_key_check');
+    expect(fkCheck, isEmpty);
+
+    expect(stagedImportFile, isNotNull);
+    expect(await stagedImportFile!.exists(), isFalse);
+  });
+
+  test(
+    'importDataFromJson returns null when user cancels file selection',
+    () async {
+      final cancellingRepo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: LocalFileStorageService.create(
+          directoryProvider: () async => tempDir,
+          fileImportHandler: (_) async => false,
+        ),
+      );
+
+      final result = await cancellingRepo.importDataFromJson();
+      expect(result.isOk(), isTrue);
+      expect(result.value, isNull);
+    },
+  );
+
+  test('importDataFromJson rejects incompatible version and preserves existing data', () async {
+    final db = await database.db;
+    const now = 1764840000;
+    await db.insert(
+      Profile.table,
+      const Profile(
+        name: 'Existing User',
+        height: 170,
+        gender: Gender.female,
+        birthdate: 19950101,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+
+    final badPayload = jsonEncode({
+      'latest_migration_data': {'id': 2, 'version': 99, 'name': 'future'},
+      'tables_data': <String, dynamic>{},
+    });
+    final importRepo = BackupRepository.create(
+      databaseHelper: DatabaseHelper(),
+      fileStorageService: LocalFileStorageService.create(
+        directoryProvider: () async => tempDir,
+        fileImportHandler: (dest) async {
+          await dest.writeAsString(badPayload);
+          return true;
+        },
+      ),
+    );
+
+    final result = await importRepo.importDataFromJson();
+    expect(result.isErr(), isTrue);
+    expect(result.error.type, OperationErrorTypes.operationFailure);
+    expect(result.error.description, contains('Incompatible export schema'));
+
+    final profiles = await db.query(Profile.table);
+    expect(profiles, hasLength(1));
+    expect(profiles.single[ProfileColumns.name.value], 'Existing User');
+  });
+
+  test(
+    'importDataFromJson rolls back atomically on foreign key violation',
+    () async {
+      final db = await database.db;
+      const now = 1764840000;
+      await db.insert(
+        Profile.table,
+        const Profile(
+          name: 'Preserved User',
+          height: 175,
+          gender: Gender.other,
+          birthdate: 19910304,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+
+      final brokenFkPayload = jsonEncode({
+        'latest_migration_data': {
+          'id': 1,
+          'version': 1,
+          'name': 'initial_schema',
+        },
+        'tables_data': {
+          Profile.table: [
+            const Profile(
+              id: 1,
+              name: 'Broken Import',
+              height: 175,
+              gender: Gender.male,
+              birthdate: 19900101,
+              createdAt: now,
+              updatedAt: now,
+            ).toJson(),
+          ],
+          System.table: [
+            const System(
+              id: 1,
+              theme: ThemeType.system,
+              units: Units.metric,
+              initialSetup: SetUpStatus.completed,
+              notificationsOn: false,
+              profileId: 999,
+              createdAt: now,
+              updatedAt: now,
+            ).toJson(),
+          ],
+        },
+      });
+
+      final importRepo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: LocalFileStorageService.create(
+          directoryProvider: () async => tempDir,
+          fileImportHandler: (dest) async {
+            await dest.writeAsString(brokenFkPayload);
+            return true;
+          },
+        ),
+      );
+
+      final result = await importRepo.importDataFromJson();
+      expect(result.isErr(), isTrue);
+      expect(result.error.type, OperationErrorTypes.operationFailure);
+
+      final profiles = await db.query(Profile.table);
+      expect(profiles, hasLength(1));
+      expect(profiles.single[ProfileColumns.name.value], 'Preserved User');
+    },
+  );
 }

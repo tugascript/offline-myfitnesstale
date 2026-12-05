@@ -19,6 +19,7 @@ import 'package:equatable/equatable.dart';
 
 import '../../../../data/repositories/backup/dtos/db_snapshot_export_dto.dart';
 import '../../../../data/repositories/backup/dtos/json_export_dto.dart';
+import '../../../../data/repositories/backup/dtos/json_import_dto.dart';
 import '../../../../utils/nullable.dart';
 import '../../../core/view_models/states/common_state.dart';
 
@@ -26,26 +27,34 @@ enum BackupExportKind { json, snapshot }
 
 final class BackupState extends Equatable {
   final bool isExporting;
+  final bool isImporting;
   final BackupExportKind? activeExportKind;
   final BackupExportKind? lastCompletedExportKind;
   final JsonExportDto? lastExport;
   final DbSnapshotExportDto? lastSnapshotExport;
+  final JsonImportDto? lastImport;
   final ErrorState? error;
   final bool exportCancelled;
+  final bool importCancelled;
 
   const BackupState({
     required this.isExporting,
+    this.isImporting = false,
     this.activeExportKind,
     this.lastCompletedExportKind,
     this.lastExport,
     this.lastSnapshotExport,
+    this.lastImport,
     this.error,
     this.exportCancelled = false,
+    this.importCancelled = false,
   });
 
   factory BackupState.initial() {
     return const BackupState(isExporting: false);
   }
+
+  bool get isBusy => isExporting || isImporting;
 
   bool get isExportingJson =>
       isExporting && activeExportKind != BackupExportKind.snapshot;
@@ -55,15 +64,19 @@ final class BackupState extends Equatable {
 
   BackupState copyWith({
     bool? isExporting,
+    bool? isImporting,
     Nullable<BackupExportKind?>? activeExportKind,
     Nullable<BackupExportKind?>? lastCompletedExportKind,
     Nullable<JsonExportDto?>? lastExport,
     Nullable<DbSnapshotExportDto?>? lastSnapshotExport,
+    Nullable<JsonImportDto?>? lastImport,
     Nullable<ErrorState?>? error,
     bool? exportCancelled,
+    bool? importCancelled,
   }) {
     return BackupState(
       isExporting: isExporting ?? this.isExporting,
+      isImporting: isImporting ?? this.isImporting,
       activeExportKind: activeExportKind != null
           ? activeExportKind.value
           : this.activeExportKind,
@@ -74,19 +87,24 @@ final class BackupState extends Equatable {
       lastSnapshotExport: lastSnapshotExport != null
           ? lastSnapshotExport.value
           : this.lastSnapshotExport,
+      lastImport: lastImport != null ? lastImport.value : this.lastImport,
       error: error != null ? error.value : this.error,
       exportCancelled: exportCancelled ?? this.exportCancelled,
+      importCancelled: importCancelled ?? this.importCancelled,
     );
   }
 
   @override
   List<Object?> get props => [
     isExporting,
+    isImporting,
     activeExportKind,
     lastCompletedExportKind,
     lastExport,
     lastSnapshotExport,
+    lastImport,
     error,
     exportCancelled,
+    importCancelled,
   ];
 }
