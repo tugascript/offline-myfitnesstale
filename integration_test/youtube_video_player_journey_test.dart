@@ -121,23 +121,31 @@ void main() {
         ),
       );
 
-      // Wait up to 8 seconds for the native player to either report an error
-      // or stay mounted cleanly without crashing.
+      // Wait up to 15 seconds for the native player to report an error and
+      // display the fallback UI with Retry.
       final retryFinder = find.text('Retry');
-      for (var i = 0; i < 40; i++) {
+      for (var i = 0; i < 75; i++) {
         await tester.pump(const Duration(milliseconds: 200));
         if (retryFinder.evaluate().isNotEmpty) {
           break;
         }
       }
       expect(tester.takeException(), isNull);
+      expect(
+        find.text('Unable to load YouTube video'),
+        findsOneWidget,
+        reason: 'Expected native player error fallback for unplayable video ID',
+      );
+      expect(retryFinder, findsOneWidget);
 
-      if (retryFinder.evaluate().isNotEmpty) {
-        expect(find.text('Unable to load YouTube video'), findsOneWidget);
-        await tester.tap(retryFinder);
-        await _pumpFor(tester, const Duration(seconds: 2));
-        expect(tester.takeException(), isNull);
-      }
+      // Tap Retry unconditionally and verify the fallback clears and a fresh
+      // native YoutubePlayer mounts cleanly.
+      await tester.tap(retryFinder);
+      await tester.pump();
+      expect(find.text('Unable to load YouTube video'), findsNothing);
+      expect(find.byType(YoutubePlayer), findsOneWidget);
+      await _pumpFor(tester, const Duration(seconds: 2));
+      expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await _pumpFor(tester, const Duration(milliseconds: 500));
