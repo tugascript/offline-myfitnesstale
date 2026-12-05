@@ -147,8 +147,13 @@ final class OnboardingRepository implements Repository {
     OnboardingInput input,
   ) async {
     try {
+      var reusedExisting = false;
       final result = await _systemDao.startTransaction((transaction) async {
-        final transactionResult = await _onboard(transaction, input);
+        final transactionResult = await _onboard(
+          transaction,
+          input,
+          onReusedExisting: () => reusedExisting = true,
+        );
         if (transactionResult.isErr()) throw transactionResult.error;
         return transactionResult;
       });
@@ -165,7 +170,7 @@ final class OnboardingRepository implements Repository {
               reminders.workoutsOn ||
               reminders.weightRecordsOn ||
               reminders.macroTrackingOn;
-          if (hasEnabledReminder) {
+          if (!reusedExisting && hasEnabledReminder) {
             final resetResult = await _profileService.updateRemindersConfig(
               RemindersConfigInput(
                 workoutsOn: false,
@@ -204,12 +209,14 @@ final class OnboardingRepository implements Repository {
 
   Future<Result<OnboardingDto, ServiceError<OperationErrorTypes>>> _onboard(
     Transaction transaction,
-    OnboardingInput input,
-  ) async {
+    OnboardingInput input, {
+    required void Function() onReusedExisting,
+  }) async {
     try {
       final existing = await _resolveExistingOrRejectIncomplete(transaction);
       if (existing.isErr()) return err(existing.error);
       if (existing.value case final existingDto?) {
+        onReusedExisting();
         return ok(existingDto);
       }
 

@@ -437,4 +437,39 @@ void main() {
     expect(persisted.value.weightRecordsOn, isFalse);
     expect(spy.scheduledDates, isEmpty);
   });
+
+  test('idempotent onboard replay does not wipe existing enabled reminders when OS sync fails', () async {
+    final spy = _SpyNotificationsClient();
+    final notificationsService = LocalNotificationsService(
+      client: spy,
+      timezoneNameResolver: () async => 'UTC',
+      nowProvider: (loc) => tz.TZDateTime(loc, 2026, 12, 7, 6, 0),
+    );
+    final profileRepo = ProfileRepository.create(null, notificationsService);
+    final onboardingRepo = OnboardingRepository.create(
+      profileService: profileRepo,
+    );
+
+    final first = await onboardingRepo.onboard(
+      buildOnboardingInput(notificationsOn: true),
+    );
+    expect(first.isOk(), isTrue);
+    expect(first.value.remindersConfig.workoutsOn, isTrue);
+
+    // Simulate transient OS scheduling failure on a subsequent idempotent replay.
+    spy.shouldThrowOnSchedule = true;
+    final replay = await onboardingRepo.onboard(
+      buildOnboardingInput(notificationsOn: true),
+    );
+    expect(replay.isOk(), isTrue);
+    expect(replay.value.remindersConfig.workoutsOn, isTrue);
+    expect(replay.value.remindersConfig.macroTrackingOn, isTrue);
+    expect(replay.value.remindersConfig.weightRecordsOn, isTrue);
+
+    final persisted = await profileRepo.selectRemindersConfig();
+    expect(persisted.isOk(), isTrue);
+    expect(persisted.value.workoutsOn, isTrue);
+    expect(persisted.value.macroTrackingOn, isTrue);
+    expect(persisted.value.weightRecordsOn, isTrue);
+  });
 }
