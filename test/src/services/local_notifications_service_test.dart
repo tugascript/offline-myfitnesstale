@@ -144,6 +144,36 @@ void main() {
 
       expect(next, tz.TZDateTime(loc, 2026, 12, 8, 8, 0));
     });
+
+    test('preserves wall-clock hour across DST spring-forward transition', () {
+      final loc = tz.getLocation('America/New_York');
+      // 2026-03-08 is US DST spring-forward (02:00 -> 03:00).
+      final now = tz.TZDateTime(loc, 2026, 3, 7, 9, 0);
+
+      final next = LocalNotificationsService.nextDailyInstance(
+        now,
+        const TimeOfDayValue(hour: 8, minute: 30),
+      );
+
+      expect(next, tz.TZDateTime(loc, 2026, 3, 8, 8, 30));
+      expect(next.hour, 8);
+      expect(next.minute, 30);
+    });
+
+    test('preserves wall-clock hour across DST fall-back transition', () {
+      final loc = tz.getLocation('America/New_York');
+      // 2026-11-01 is US DST fall-back (02:00 -> 01:00).
+      final now = tz.TZDateTime(loc, 2026, 10, 31, 9, 0);
+
+      final next = LocalNotificationsService.nextDailyInstance(
+        now,
+        const TimeOfDayValue(hour: 8, minute: 30),
+      );
+
+      expect(next, tz.TZDateTime(loc, 2026, 11, 1, 8, 30));
+      expect(next.hour, 8);
+      expect(next.minute, 30);
+    });
   });
 
   group('LocalNotificationsService.nextWeeklyInstance', () {
@@ -229,6 +259,29 @@ void main() {
       expect(next, tz.TZDateTime(loc, 2026, 12, 14, 7, 15));
       expect(next.weekday, DateTime.monday);
     });
+
+    test(
+      'preserves wall-clock hour across DST transition for weekly rollover',
+      () {
+        final loc = tz.getLocation('America/New_York');
+        // 2026-03-08 is US DST spring-forward; same-day time already passed -> next Sunday 2026-03-15.
+        // 2026-03-01 is Sunday before DST; time already passed -> 2026-03-08 (after DST).
+        final now = tz.TZDateTime(loc, 2026, 3, 1, 9, 0);
+
+        final next = LocalNotificationsService.nextWeeklyInstance(
+          now,
+          const WeekdayTimeOfDayValue(
+            dayOfWeek: DayOfWeek.sunday,
+            timeOfDay: TimeOfDayValue(hour: 8, minute: 0),
+          ),
+        );
+
+        expect(next, tz.TZDateTime(loc, 2026, 3, 8, 8, 0));
+        expect(next.hour, 8);
+        expect(next.minute, 0);
+        expect(next.weekday, DateTime.sunday);
+      },
+    );
   });
 
   group('LocalNotificationsService.syncReminders', () {

@@ -52,18 +52,20 @@ import 'src/ui/workouts/view_models/workout_record_cubit.dart';
 
 class MyApp extends StatelessWidget {
   final RouterConfig<Object>? routerConfig;
+  final LocalNotificationsService? localNotificationsService;
 
-  const MyApp({super.key, this.routerConfig});
+  const MyApp({super.key, this.routerConfig, this.localNotificationsService});
 
   @override
   Widget build(BuildContext context) {
     GoogleFonts.config.allowRuntimeFetching = false;
 
-    final localNotificationsService = LocalNotificationsService.create();
+    final notificationsService =
+        localNotificationsService ?? LocalNotificationsService.create();
     final backupRepository = BackupRepository.create();
     final profileRepository = ProfileRepository.create(
       null,
-      localNotificationsService,
+      notificationsService,
     );
     final exerciseRepository = ExerciseRepository.create();
     final exerciseRecordRepository = ExerciseRecordRepository.create();

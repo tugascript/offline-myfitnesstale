@@ -254,52 +254,59 @@ final class LocalNotificationsService {
     await initialize();
     final now = _nowProvider(tz.local);
 
-    if (config.workoutsOn) {
-      await _client.zonedSchedule(
-        id: workoutsReminderId,
-        title: workoutsReminderTitle,
-        body: workoutsReminderBody,
-        scheduledDate: nextDailyInstance(now, config.workoutsReminderTime),
-        notificationDetails: _reminderNotificationDetails,
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        matchDateTimeComponents: DateTimeComponents.time,
-        payload: workoutsReminderPayload,
-      );
-    } else {
-      await _client.cancel(id: workoutsReminderId);
-    }
+    await _syncReminder(
+      id: workoutsReminderId,
+      enabled: config.workoutsOn,
+      title: workoutsReminderTitle,
+      body: workoutsReminderBody,
+      scheduledDate: nextDailyInstance(now, config.workoutsReminderTime),
+      matchDateTimeComponents: DateTimeComponents.time,
+      payload: workoutsReminderPayload,
+    );
 
-    if (config.macroTrackingOn) {
-      await _client.zonedSchedule(
-        id: macroTrackingReminderId,
-        title: macroTrackingReminderTitle,
-        body: macroTrackingReminderBody,
-        scheduledDate: nextDailyInstance(now, config.macroTrackingReminderTime),
-        notificationDetails: _reminderNotificationDetails,
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        matchDateTimeComponents: DateTimeComponents.time,
-        payload: macroTrackingReminderPayload,
-      );
-    } else {
-      await _client.cancel(id: macroTrackingReminderId);
-    }
+    await _syncReminder(
+      id: macroTrackingReminderId,
+      enabled: config.macroTrackingOn,
+      title: macroTrackingReminderTitle,
+      body: macroTrackingReminderBody,
+      scheduledDate: nextDailyInstance(now, config.macroTrackingReminderTime),
+      matchDateTimeComponents: DateTimeComponents.time,
+      payload: macroTrackingReminderPayload,
+    );
 
-    if (config.weightRecordsOn) {
+    await _syncReminder(
+      id: weightRecordsReminderId,
+      enabled: config.weightRecordsOn,
+      title: weightRecordsReminderTitle,
+      body: weightRecordsReminderBody,
+      scheduledDate: nextWeeklyInstance(now, config.weightRecordsReminderTime),
+      matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+      payload: weightRecordsReminderPayload,
+    );
+  }
+
+  Future<void> _syncReminder({
+    required int id,
+    required bool enabled,
+    required String title,
+    required String body,
+    required tz.TZDateTime scheduledDate,
+    required DateTimeComponents matchDateTimeComponents,
+    required String payload,
+  }) async {
+    if (enabled) {
       await _client.zonedSchedule(
-        id: weightRecordsReminderId,
-        title: weightRecordsReminderTitle,
-        body: weightRecordsReminderBody,
-        scheduledDate: nextWeeklyInstance(
-          now,
-          config.weightRecordsReminderTime,
-        ),
+        id: id,
+        title: title,
+        body: body,
+        scheduledDate: scheduledDate,
         notificationDetails: _reminderNotificationDetails,
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
-        payload: weightRecordsReminderPayload,
+        matchDateTimeComponents: matchDateTimeComponents,
+        payload: payload,
       );
     } else {
-      await _client.cancel(id: weightRecordsReminderId);
+      await _client.cancel(id: id);
     }
   }
 
@@ -320,7 +327,7 @@ final class LocalNotificationsService {
     tz.TZDateTime now,
     TimeOfDayValue time,
   ) {
-    var scheduled = tz.TZDateTime(
+    final today = tz.TZDateTime(
       now.location,
       now.year,
       now.month,
@@ -328,10 +335,17 @@ final class LocalNotificationsService {
       time.hour,
       time.minute,
     );
-    if (!scheduled.isAfter(now)) {
-      scheduled = scheduled.add(const Duration(days: 1));
+    if (today.isAfter(now)) {
+      return today;
     }
-    return scheduled;
+    return tz.TZDateTime(
+      now.location,
+      now.year,
+      now.month,
+      now.day + 1,
+      time.hour,
+      time.minute,
+    );
   }
 
   /// Computes the next weekly occurrence of [schedule] strictly after [now].
@@ -341,7 +355,7 @@ final class LocalNotificationsService {
   ) {
     final targetWeekday = schedule.dayOfWeek.value;
     final daysUntilTarget = (targetWeekday - now.weekday + 7) % 7;
-    var scheduled = tz.TZDateTime(
+    final candidate = tz.TZDateTime(
       now.location,
       now.year,
       now.month,
@@ -349,9 +363,16 @@ final class LocalNotificationsService {
       schedule.hour,
       schedule.minute,
     );
-    if (!scheduled.isAfter(now)) {
-      scheduled = scheduled.add(const Duration(days: 7));
+    if (candidate.isAfter(now)) {
+      return candidate;
     }
-    return scheduled;
+    return tz.TZDateTime(
+      now.location,
+      now.year,
+      now.month,
+      now.day + daysUntilTarget + 7,
+      schedule.hour,
+      schedule.minute,
+    );
   }
 }

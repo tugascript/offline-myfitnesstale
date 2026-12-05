@@ -44,9 +44,10 @@ void main() async {
     rethrow;
   }
 
+  final localNotificationsService = LocalNotificationsService.create();
   try {
     Logger('Notifications').info('Initializing local notifications...');
-    await LocalNotificationsService.create().initialize();
+    await localNotificationsService.initialize();
     Logger('Notifications').info('Local notifications initialized');
   } catch (e, stackTrace) {
     Logger('Notifications')
@@ -57,6 +58,6 @@ void main() async {
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]).then((_) {
-    runApp(MyApp());
+    runApp(MyApp(localNotificationsService: localNotificationsService));
   });
 }
