@@ -1293,4 +1293,192 @@ void main() {
     expect(reminders, hasLength(1));
     expect(reminders.single[RemindersConfigColumns.profileId.value], 1);
   });
+
+  test('importDataFromJson rejects invalid calendar dates and out-of-range Unix timestamps', () async {
+    const now = 1764840000;
+    const validMigration = <String, dynamic>{
+      'id': 1,
+      'version': 1,
+      'name': 'initial_schema',
+    };
+    final validSystem = const System(
+      id: 1,
+      theme: ThemeType.system,
+      units: Units.metric,
+      initialSetup: SetUpStatus.completed,
+      notificationsOn: false,
+      profileId: 1,
+      createdAt: now,
+      updatedAt: now,
+    ).toJson();
+    final validProfile = const Profile(
+      id: 1,
+      name: 'Valid User',
+      height: 175,
+      gender: Gender.other,
+      birthdate: 19940101,
+      createdAt: now,
+      updatedAt: now,
+    ).toJson();
+
+    Future<void> expectRejected(
+      Map<String, dynamic> tablesData,
+      String expectedTable,
+    ) async {
+      final payload = jsonEncode({
+        'latest_migration_data': validMigration,
+        'tables_data': tablesData,
+      });
+      final importRepo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: LocalFileStorageService.create(
+          directoryProvider: () async => tempDir,
+          fileImportHandler: (dest) async {
+            await dest.writeAsString(payload);
+            return true;
+          },
+        ),
+      );
+      final result = await importRepo.importDataFromJson();
+      expect(result.isErr(), isTrue);
+      expect(result.error.type, OperationErrorTypes.operationFailure);
+      expect(
+        result.error.description,
+        'Invalid JSON export format: invalid data in "$expectedTable"',
+      );
+    }
+
+    await expectRejected({
+      Profile.table: [
+        const Profile(
+          id: 1,
+          name: 'Bad Birthdate',
+          height: 175,
+          gender: Gender.other,
+          birthdate: 9999999999,
+          createdAt: now,
+          updatedAt: now,
+        ).toJson(),
+      ],
+      System.table: [validSystem],
+    }, Profile.table);
+
+    await expectRejected({
+      Profile.table: [
+        const Profile(
+          id: 1,
+          name: 'Impossible Calendar Date',
+          height: 175,
+          gender: Gender.other,
+          birthdate: 20260230,
+          createdAt: now,
+          updatedAt: now,
+        ).toJson(),
+      ],
+      System.table: [validSystem],
+    }, Profile.table);
+
+    await expectRejected({
+      Profile.table: [validProfile],
+      System.table: [validSystem],
+      StrengthGoal.table: [
+        const StrengthGoal(
+          id: 1,
+          targetReps: 5,
+          targetWeight: 100000,
+          targetMaxStrength: 115000,
+          exerciseId: 1,
+          status: ProgressStatus.inProgress,
+          startDate: 9000000000000,
+          createdAt: now,
+          updatedAt: now,
+        ).toJson(),
+      ],
+    }, StrengthGoal.table);
+  });
+
+  test('importDataFromJson rolls back atomically on orphan strength goal exercise reference', () async {
+    final db = await database.db;
+    const now = 1764840000;
+    await db.insert(
+      Profile.table,
+      const Profile(
+        name: 'Preserved User',
+        height: 175,
+        gender: Gender.other,
+        birthdate: 19910304,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+
+    final orphanGoalPayload = jsonEncode({
+      'latest_migration_data': {
+        'id': 1,
+        'version': 1,
+        'name': 'initial_schema',
+      },
+      'tables_data': {
+        Profile.table: [
+          const Profile(
+            id: 1,
+            name: 'Imported User',
+            height: 175,
+            gender: Gender.male,
+            birthdate: 19900101,
+            createdAt: now,
+            updatedAt: now,
+          ).toJson(),
+        ],
+        System.table: [
+          const System(
+            id: 1,
+            theme: ThemeType.system,
+            units: Units.metric,
+            initialSetup: SetUpStatus.completed,
+            notificationsOn: false,
+            profileId: 1,
+            createdAt: now,
+            updatedAt: now,
+          ).toJson(),
+        ],
+        StrengthGoal.table: [
+          const StrengthGoal(
+            id: 1,
+            targetReps: 5,
+            targetWeight: 100000,
+            targetMaxStrength: 115000,
+            exerciseId: 999,
+            status: ProgressStatus.inProgress,
+            startDate: now,
+            createdAt: now,
+            updatedAt: now,
+          ).toJson(),
+        ],
+      },
+    });
+
+    final importRepo = BackupRepository.create(
+      databaseHelper: DatabaseHelper(),
+      fileStorageService: LocalFileStorageService.create(
+        directoryProvider: () async => tempDir,
+        fileImportHandler: (dest) async {
+          await dest.writeAsString(orphanGoalPayload);
+          return true;
+        },
+      ),
+    );
+
+    final result = await importRepo.importDataFromJson();
+    expect(result.isErr(), isTrue);
+    expect(result.error.type, OperationErrorTypes.operationFailure);
+    expect(
+      result.error.description,
+      'Imported JSON contains strength goals referencing unknown exercises',
+    );
+
+    final profiles = await db.query(Profile.table);
+    expect(profiles, hasLength(1));
+    expect(profiles.single[ProfileColumns.name.value], 'Preserved User');
+  });
 }

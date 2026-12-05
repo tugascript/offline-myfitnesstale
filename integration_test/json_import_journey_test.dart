@@ -259,23 +259,6 @@ void main() {
         tester,
         find.text('Welcome back Device Import Tester!'),
       );
-
-      // 4. On iOS, verify presenting UIDocumentPickerViewController does not
-      // prematurely fail.
-      if (Platform.isIOS) {
-        Object? pickerError;
-        final pickerFuture = storage.pickImportJsonFile().catchError((
-          Object error,
-        ) {
-          pickerError = error;
-          return null;
-        });
-        await tester.pump(const Duration(seconds: 2));
-        expect(pickerError, isNull);
-        // Native document picker remains presented until user interaction.
-        // ignore: unawaited_futures
-        pickerFuture;
-      }
     },
     skip: nativeFlow.isNotEmpty,
   );

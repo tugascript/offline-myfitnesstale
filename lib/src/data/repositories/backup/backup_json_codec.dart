@@ -62,6 +62,7 @@ import '../../models/sqlite/workout_set_exercise_option_model.dart';
 import '../../models/sqlite/workout_set_exercise_record_model.dart';
 import '../../models/sqlite/workout_set_model.dart';
 import '../../models/sqlite/workout_set_record_model.dart';
+import '../../utils/dates.dart';
 import '../../utils/enums.dart';
 import '../../utils/time_of_day_value.dart';
 import '../../utils/weekday_time_of_day_value.dart';
@@ -140,9 +141,73 @@ final class _ImportTableSpec {
 }
 
 sealed class BackupJsonCodec {
+  static const int _minUnixSeconds = -8640000000000;
+  static const int _maxUnixSeconds = 8640000000000;
+  static const Set<String> _unixTimestampColumns = <String>{
+    'created_at',
+    'updated_at',
+    'started_at',
+    'completed_at',
+    'dropped_at',
+    'start_date',
+    'record_date',
+  };
+
   static final List<String> importTableNames = List<String>.unmodifiable(
     _importTableSpecs.map((spec) => spec.tableName),
   );
+
+  static void _validateNumericDate(int value) {
+    if (value < 10000101 || value > 99991231) {
+      throw const FormatException('Numeric date out of range');
+    }
+    final year = value ~/ 10000;
+    final month = (value ~/ 100) % 100;
+    final day = value % 100;
+    if (month < 1 || month > 12 || day < 1 || day > 31) {
+      throw const FormatException('Invalid calendar date');
+    }
+    final parsed = DateUtilities.convertNumericDate(value);
+    if (parsed.year != year || parsed.month != month || parsed.day != day) {
+      throw const FormatException('Invalid calendar date');
+    }
+  }
+
+  static void _validateUnixTimestamp(int value) {
+    if (value < _minUnixSeconds || value > _maxUnixSeconds) {
+      throw const FormatException('Unix timestamp out of range');
+    }
+    DateUtilities.getDateFromUnix(value);
+  }
+
+  static void _validateRowTemporalFields(
+    String tableName,
+    Map<String, Object?> row,
+  ) {
+    if (tableName == Profile.table) {
+      final birthdate = row[ProfileColumns.birthdate.value];
+      if (birthdate is! int) {
+        throw const FormatException('Invalid profile birthdate');
+      }
+      _validateNumericDate(birthdate);
+    } else if (tableName == DailyNutritionLog.table) {
+      final date = row[DailyNutritionLogColumns.date.value];
+      if (date is! int) {
+        throw const FormatException('Invalid daily nutrition log date');
+      }
+      _validateNumericDate(date);
+    }
+
+    for (final column in _unixTimestampColumns) {
+      if (!row.containsKey(column)) continue;
+      final value = row[column];
+      if (value == null) continue;
+      if (value is! int) {
+        throw FormatException('Invalid timestamp in "$column"');
+      }
+      _validateUnixTimestamp(value);
+    }
+  }
 
   static Future<BackupEncodedExport> encodeExportInIsolate(
     BackupExportSnapshot snapshot,
@@ -276,7 +341,9 @@ sealed class BackupJsonCodec {
           );
         }
         try {
-          rows.add(spec.parseRow(item));
+          final parsedRow = spec.parseRow(item);
+          _validateRowTemporalFields(spec.tableName, parsedRow);
+          rows.add(parsedRow);
         } catch (_) {
           throw BackupImportValidationException(
             'Invalid JSON export format: invalid data in "${spec.tableName}"',
