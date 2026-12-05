@@ -333,56 +333,74 @@ final class LocalNotificationsService {
   }
 
   /// Computes the next daily occurrence of [time] strictly after [now].
+  ///
+  /// If a candidate calendar day falls inside a DST spring-forward gap where
+  /// [time] does not exist, advances to the next day so the recurring
+  /// wall-clock hour and minute are preserved.
   static tz.TZDateTime nextDailyInstance(
     tz.TZDateTime now,
     TimeOfDayValue time,
   ) {
-    final today = tz.TZDateTime(
-      now.location,
-      now.year,
-      now.month,
-      now.day,
-      time.hour,
-      time.minute,
-    );
-    if (today.isAfter(now)) {
-      return today;
-    }
-    return tz.TZDateTime(
-      now.location,
-      now.year,
-      now.month,
-      now.day + 1,
-      time.hour,
-      time.minute,
+    return _nextValidLocalDateTime(
+      now: now,
+      initialDayOffset: 0,
+      stepDays: 1,
+      hour: time.hour,
+      minute: time.minute,
     );
   }
 
   /// Computes the next weekly occurrence of [schedule] strictly after [now].
+  ///
+  /// If a candidate calendar day falls inside a DST spring-forward gap where
+  /// [schedule.timeOfDay] does not exist, advances by 7 days so the recurring
+  /// weekday, hour, and minute are preserved.
   static tz.TZDateTime nextWeeklyInstance(
     tz.TZDateTime now,
     WeekdayTimeOfDayValue schedule,
   ) {
     final targetWeekday = schedule.dayOfWeek.value;
     final daysUntilTarget = (targetWeekday - now.weekday + 7) % 7;
-    final candidate = tz.TZDateTime(
-      now.location,
-      now.year,
-      now.month,
-      now.day + daysUntilTarget,
-      schedule.hour,
-      schedule.minute,
+    return _nextValidLocalDateTime(
+      now: now,
+      initialDayOffset: daysUntilTarget,
+      stepDays: 7,
+      hour: schedule.hour,
+      minute: schedule.minute,
     );
-    if (candidate.isAfter(now)) {
-      return candidate;
+  }
+
+  static tz.TZDateTime _nextValidLocalDateTime({
+    required tz.TZDateTime now,
+    required int initialDayOffset,
+    required int stepDays,
+    required int hour,
+    required int minute,
+  }) {
+    var dayOffset = initialDayOffset;
+    for (var attempt = 0; attempt < 8; attempt++) {
+      final candidate = tz.TZDateTime(
+        now.location,
+        now.year,
+        now.month,
+        now.day + dayOffset,
+        hour,
+        minute,
+      );
+      if (candidate.isAfter(now) &&
+          candidate.hour == hour &&
+          candidate.minute == minute) {
+        return candidate;
+      }
+      dayOffset += stepDays;
     }
     return tz.TZDateTime(
       now.location,
       now.year,
       now.month,
-      now.day + daysUntilTarget + 7,
-      schedule.hour,
-      schedule.minute,
+      now.day + dayOffset,
+      hour,
+      minute,
     );
   }
 }
