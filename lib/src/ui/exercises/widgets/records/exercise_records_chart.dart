@@ -94,7 +94,7 @@ class _ExerciseRecordsChartState extends State<ExerciseRecordsChart> {
         .getDetails<CardioExerciseDetails>();
     final isCardio = cardioExerciseDetails != null;
     final oneYearAgo = DateTime.now().subtract(const Duration(days: 365));
-    final chartRecords =
+    final typedRecords =
         widget.records
             .where(
               (r) =>
@@ -106,12 +106,36 @@ class _ExerciseRecordsChartState extends State<ExerciseRecordsChart> {
             .toList()
           ..sort((a, b) => a.recordDate.compareTo(b.recordDate));
 
-    if (chartRecords.isEmpty) {
+    if (typedRecords.isEmpty) {
       return Center(
         child: Text(
           "No exercise logs",
           style: widget.theme.textTheme.bodyMedium?.copyWith(
             color: widget.theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      );
+    }
+
+    final chartRecords = isCardio
+        ? typedRecords.where((r) {
+            final details = r.details as CardioExerciseRecordDetails;
+            return _cardioMetric == CardioBaseMode.time
+                ? details.durationSecs > 0
+                : details.quantity > 0;
+          }).toList()
+        : typedRecords;
+
+    if (isCardio && chartRecords.isEmpty) {
+      return _buildCardioLayout(
+        Center(
+          child: Text(
+            _cardioMetric == CardioBaseMode.time
+                ? 'No duration records'
+                : 'No quantity records',
+            style: widget.theme.textTheme.bodyMedium?.copyWith(
+              color: widget.theme.colorScheme.onSurfaceVariant,
+            ),
           ),
         ),
       );
@@ -385,6 +409,10 @@ class _ExerciseRecordsChartState extends State<ExerciseRecordsChart> {
       );
     }
 
+    return _buildCardioLayout(lineChart);
+  }
+
+  Widget _buildCardioLayout(Widget chartContent) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final metricToggle = SizedBox(
@@ -442,7 +470,7 @@ class _ExerciseRecordsChartState extends State<ExerciseRecordsChart> {
             children: [
               metricToggle,
               SizedBox(height: widget.sizes.halfSpacing),
-              Expanded(child: lineChart),
+              Expanded(child: chartContent),
             ],
           );
         }
@@ -452,7 +480,7 @@ class _ExerciseRecordsChartState extends State<ExerciseRecordsChart> {
           children: [
             metricToggle,
             SizedBox(height: widget.sizes.halfSpacing),
-            AspectRatio(aspectRatio: 1.7, child: lineChart),
+            AspectRatio(aspectRatio: 1.7, child: chartContent),
           ],
         );
       },

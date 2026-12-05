@@ -312,5 +312,74 @@ void main() {
       expect(cubit.state.error, isNull);
       expect(cubit.state.recordsError, isNull);
     });
+
+    test('deleteExerciseRecord refreshes global latest using latest scope instead of history pagination exerciseId', () async {
+      final db = await testDatabase.db;
+      final benchId = await insertExerciseWithDetails(
+        db,
+        exercise: Exercise.create(
+          name: uniqueName('bench_scope'),
+          type: ExerciseType.strength,
+        ),
+        details: const StrengthExerciseDetails(
+          muscleGroup: MuscleGroup.push,
+          muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+          weightProgress: ExerciseWeightProgress.positive,
+        ),
+      );
+      final runId = await insertExerciseWithDetails(
+        db,
+        exercise: Exercise.create(
+          name: uniqueName('run_scope'),
+          type: ExerciseType.cardio,
+        ),
+        details: const CardioExerciseDetails(
+          defaultMode: CardioBaseMode.units,
+          unitType: CardioUnitType.distance,
+          unit: 'km',
+        ),
+      );
+
+      final repo = ExerciseRecordRepository.create();
+      final olderCardio = (await repo.createExerciseRecord(
+        ExerciseRecordInput(
+          exerciseId: runId,
+          details: const CardioExerciseRecordDetails(
+            mode: CardioBaseMode.units,
+            quantity: 5,
+            durationSecs: 1500,
+          ),
+          recordDate: DateTime.utc(2026, 11, 1),
+        ),
+      )).value;
+      final newerCardio = (await repo.createExerciseRecord(
+        ExerciseRecordInput(
+          exerciseId: runId,
+          details: const CardioExerciseRecordDetails(
+            mode: CardioBaseMode.units,
+            quantity: 10,
+            durationSecs: 3000,
+          ),
+          recordDate: DateTime.utc(2026, 11, 5),
+        ),
+      )).value;
+
+      final cubit = ExerciseRecordCubit(exerciseRecordRepository: repo);
+      addTearDown(cubit.close);
+
+      // Latest is scoped globally to Cardio (latestExerciseId == null),
+      // while history pagination is scoped to a Strength exercise.
+      await cubit.getLatestExerciseRecord(type: ExerciseType.cardio);
+      await cubit.getExerciseRecords(exerciseId: benchId);
+      expect(cubit.state.latestExerciseId, isNull);
+      expect(cubit.state.latestExerciseType, ExerciseType.cardio);
+      expect(cubit.state.recordPagination.exerciseId, benchId);
+      expect(cubit.state.latestExerciseRecord?.id, newerCardio.id);
+
+      await cubit.deleteExerciseRecord(newerCardio.id);
+      expect(cubit.state.latestError, isNull);
+      expect(cubit.state.error, isNull);
+      expect(cubit.state.latestExerciseRecord?.id, olderCardio.id);
+    });
   });
 }

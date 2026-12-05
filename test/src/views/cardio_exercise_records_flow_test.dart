@@ -218,7 +218,8 @@ void main() {
       expect(find.byType(CardioMetricsLabel), findsWidgets);
       expect(find.textContaining('5 km'), findsWidgets);
 
-      // Chart renders with cardio metric toggle and toggles Quantity <-> Duration
+      // Chart renders with cardio metric toggle; quantity-only record has no
+      // duration so Duration tab shows empty-metric state while keeping toggle.
       expect(find.byType(ExerciseRecordsChart), findsOneWidget);
       final chartToggle = find.byKey(
         const ValueKey('cardio-chart-metric-toggle'),
@@ -228,6 +229,28 @@ void main() {
         find.descendant(of: chartToggle, matching: find.text('Duration')),
       );
       await tester.pumpAndSettle();
+      expect(find.text('No duration records'), findsOneWidget);
+      expect(chartToggle, findsOneWidget);
+
+      // Adding a record with duration plots Duration (min) without error
+      await tester.runAsync(() async {
+        await recordCubit.createExerciseRecord(
+          ExerciseRecordInput(
+            exerciseId: runId,
+            details: const CardioExerciseRecordDetails(
+              mode: CardioBaseMode.units,
+              quantity: 6,
+              durationSecs: 1800,
+            ),
+            recordDate: DateTime.now(),
+          ),
+        );
+      });
+      await _settleDb(
+        tester,
+        exerciseCubit: exerciseCubit,
+        recordCubit: recordCubit,
+      );
       expect(find.textContaining('Duration (min)'), findsOneWidget);
 
       // Inline edit from LatestExerciseRecordCard
@@ -254,19 +277,21 @@ void main() {
 
       expect(find.textContaining('10 km'), findsWidgets);
 
-      // Delete latest record via confirmation dialog
-      await tester.tap(
-        find.byKey(const ValueKey('latest-exercise-record-delete')),
-      );
-      await tester.pumpAndSettle();
-      await tester.runAsync(() async {
-        await tester.tap(find.text('DELETE'));
-      });
-      await _settleDb(
-        tester,
-        exerciseCubit: exerciseCubit,
-        recordCubit: recordCubit,
-      );
+      // Delete both records via confirmation dialog -> returns to empty state
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(
+          find.byKey(const ValueKey('latest-exercise-record-delete')),
+        );
+        await tester.pumpAndSettle();
+        await tester.runAsync(() async {
+          await tester.tap(find.text('DELETE'));
+        });
+        await _settleDb(
+          tester,
+          exerciseCubit: exerciseCubit,
+          recordCubit: recordCubit,
+        );
+      }
 
       expect(find.text('No Track Run records'), findsOneWidget);
     },
@@ -390,17 +415,21 @@ void main() {
   );
 
   testWidgets(
-    'ExerciseDetailScreen exposes Log Progress and Create Goal for cardio exercises',
+    'ExerciseDetailScreen exposes Log Progress and Create Goal for cardio exercises, passes configured goal metrics, and refreshes unit lock on return',
     (tester) async {
       final runId = (await tester.runAsync(() async {
         final db = await testDatabase.db;
         return insertExerciseWithDetails(
           db,
-          exercise: Exercise.create(name: 'Rowing', type: ExerciseType.cardio),
+          exercise: Exercise.create(
+            name: 'Rowing',
+            type: ExerciseType.cardio,
+            createdBy: CreatedBy.user,
+          ),
           details: const CardioExerciseDetails(
-            defaultMode: CardioBaseMode.units,
+            defaultMode: CardioBaseMode.time,
             unitType: CardioUnitType.distance,
-            unit: 'm',
+            unit: 'km',
           ),
         );
       }))!;
@@ -434,7 +463,28 @@ void main() {
           GoRoute(
             path: Routes.exerciseRecords.name,
             builder: (context, state) => Scaffold(
-              body: Text('Records route ${state.pathParameters['id']}'),
+              body: Column(
+                children: [
+                  Text('Records route ${state.pathParameters['id']}'),
+                  ElevatedButton(
+                    onPressed: () async {
+                      await recordCubit.createExerciseRecord(
+                        ExerciseRecordInput(
+                          exerciseId: runId,
+                          details: const CardioExerciseRecordDetails(
+                            mode: CardioBaseMode.time,
+                            quantity: 5,
+                            durationSecs: 1500,
+                          ),
+                          recordDate: DateTime.now(),
+                        ),
+                      );
+                      if (context.mounted) context.pop();
+                    },
+                    child: const Text('LOG AND POP'),
+                  ),
+                ],
+              ),
             ),
           ),
           GoRoute(
@@ -467,12 +517,53 @@ void main() {
 
       expect(find.text('LOG PROGRESS'), findsOneWidget);
       expect(find.text('CREATE GOAL'), findsOneWidget);
+      expect(exerciseCubit.state.selectedExercise?.isCardioUnitLocked, isFalse);
 
+      // Opening Create Goal passes the exercise's configured defaultMode & unit.
       await tester.tap(
         find.byKey(const ValueKey('exercise-create-goal-button')),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(CreateCardioGoalModal), findsOneWidget);
+      final goalModal = tester.widget<CreateCardioGoalModal>(
+        find.byType(CreateCardioGoalModal),
+      );
+      expect(goalModal.initialMode, CardioBaseMode.time);
+      expect(goalModal.initialUnit, 'km');
+      expect(find.text('Min Quantity (km, optional)'), findsOneWidget);
+      expect(find.textContaining('units'), findsNothing);
+
+      // Dismiss modal
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+
+      // Pushing to Log Progress, creating a cardio record, and popping back
+      // refreshes ExerciseCubit so isCardioUnitLocked reflects the new record.
+      await tester.runAsync(() async {
+        await tester.tap(find.text('LOG PROGRESS'));
+      });
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(find.text('LOG AND POP'));
+      });
+      await _settleDb(
+        tester,
+        exerciseCubit: exerciseCubit,
+        recordCubit: recordCubit,
+      );
+
+      expect(exerciseCubit.state.selectedExercise?.isCardioUnitLocked, isTrue);
+      await tester.runAsync(() async {
+        await tester.tap(find.text('EDIT'));
+      });
+      await _settleDb(
+        tester,
+        exerciseCubit: exerciseCubit,
+        recordCubit: recordCubit,
+      );
+      expect(
+        find.byKey(const ValueKey('exercise-form-locked-cardio-unit-note')),
+        findsOneWidget,
+      );
     },
   );
 }

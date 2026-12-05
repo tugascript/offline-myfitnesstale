@@ -448,7 +448,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     ErrorState? nextLatestError;
     if (latestRecord?.id == id) {
       final latestResult = await _exerciseRecordService.getLatestRecord(
-        exerciseId: state.latestExerciseId ?? state.recordPagination.exerciseId,
+        exerciseId: state.latestExerciseId,
         type: state.latestExerciseType,
       );
       if (isClosed) return;

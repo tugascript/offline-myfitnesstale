@@ -285,13 +285,18 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                             theme: theme,
                             isLoading: exerciseState.isLoading,
                             sizes: sizes,
-                            onPressed: () {
-                              context.push(
+                            onPressed: () async {
+                              await context.push(
                                 Routes.exerciseRecords.name.replaceFirst(
                                   ":id",
                                   exercise.id.toString(),
                                 ),
                               );
+                              if (context.mounted) {
+                                context.read<ExerciseCubit>().getExercise(
+                                  exercise.id,
+                                );
+                              }
                             },
                             label: 'Log Progress',
                             icon: Icons.history,
@@ -306,8 +311,9 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                             isSecondary: true,
                             sizes: sizes,
                             onPressed: () async {
-                              final isCardio =
-                                  exercise.type == ExerciseType.cardio;
+                              final cardioDetails = exercise
+                                  .getDetails<CardioExerciseDetails>();
+                              final isCardio = cardioDetails != null;
                               final created = await showDialog<bool>(
                                 context: context,
                                 builder: (context) => isCardio
@@ -315,6 +321,8 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                                         theme: theme,
                                         sizes: sizes,
                                         exerciseId: exercise.id,
+                                        initialMode: cardioDetails.defaultMode,
+                                        initialUnit: cardioDetails.unit,
                                       )
                                     : CreateStrengthGoalModal(
                                         theme: theme,
@@ -323,11 +331,16 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                                       ),
                               );
                               if (created == true && context.mounted) {
-                                context.push(
+                                await context.push(
                                   isCardio
                                       ? '${Routes.exerciseGoals.name}?type=cardio'
                                       : Routes.exerciseGoals.name,
                                 );
+                                if (context.mounted) {
+                                  context.read<ExerciseCubit>().getExercise(
+                                    exercise.id,
+                                  );
+                                }
                               }
                             },
                             label: 'Create Goal',
