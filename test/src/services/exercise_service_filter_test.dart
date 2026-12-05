@@ -1482,6 +1482,7 @@ void main() {
     );
     expect(unitChange.isErr(), isTrue);
     expect(unitChange.error.type, SingleErrorTypes.invalidInput);
+    expect(unitChange.error.description, contains('exercise records'));
 
     final modeOnlyChange = await service.updateExercise(
       exerciseId,

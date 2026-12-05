@@ -904,7 +904,7 @@ final class ExerciseRepository implements Repository {
               return err(
                 const ServiceError(
                   type: SingleErrorTypes.invalidInput,
-                  description: 'Cardio unit and unit type cannot be changed while used in workouts, workout history, or cardio goals',
+                  description: 'Cardio unit and unit type cannot be changed while used in workouts, workout history, cardio goals, or exercise records',
                 ),
               );
             }

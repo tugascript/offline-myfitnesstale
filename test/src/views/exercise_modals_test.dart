@@ -2219,9 +2219,13 @@ void main() {
       );
       expect(unitField.enabled, isFalse);
 
+      final lockedNoteFinder = find.byKey(
+        const ValueKey('exercise-form-locked-cardio-unit-note'),
+      );
+      expect(lockedNoteFinder, findsOneWidget);
       expect(
-        find.byKey(const ValueKey('exercise-form-locked-cardio-unit-note')),
-        findsOneWidget,
+        tester.widget<Text>(lockedNoteFinder).data,
+        contains('exercise records'),
       );
 
       await tester.enterText(
