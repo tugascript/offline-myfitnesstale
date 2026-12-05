@@ -39,27 +39,13 @@ class ImportDataModal extends StatelessWidget {
 
     return AppModal(
       sizes: sizes,
+      title: 'Import Data',
+      icon: Icons.file_upload_outlined,
       child: Column(
         key: const ValueKey('import-data-modal'),
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Icon(Icons.file_upload_outlined, size: sizes.titleIconSize),
-              SizedBox(width: sizes.halfSpacing),
-              Expanded(
-                child: Text(
-                  'Import Data',
-                  style: TextStyle(
-                    fontSize: sizes.titleFontSize,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: sizes.halfSpacing),
           Text(
             'Choose a JSON export file to restore your fitness data.',
             style: TextStyle(fontSize: sizes.fontSize, color: mutedColor),

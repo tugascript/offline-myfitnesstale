@@ -273,6 +273,13 @@ void main() {
 
       expect(find.byType(ImportDataModal), findsOneWidget);
       expect(
+        find.descendant(
+          of: find.byType(ImportDataModal),
+          matching: find.text('Import Data'),
+        ),
+        findsOneWidget,
+      );
+      expect(
         find.byKey(const ValueKey('import-data-from-files')),
         findsOneWidget,
       );
