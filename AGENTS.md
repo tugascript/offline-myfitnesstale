@@ -115,6 +115,47 @@ Follow a strict MVVM flow aligned with the Flutter app architecture guide:
 - Reuse existing helpers, components, widgets, repositories, and patterns consistently with surrounding code. Otherwise,
   write the simplest implementation that meets the requirements; avoid speculative abstractions.
 
+## Commit Messages
+
+Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/):
+
+```text
+<type>[optional scope]: <description>
+
+[optional body]
+
+[optional footer(s)]
+```
+
+Common types: `feat`, `fix`, `build`, `chore`, `ci`, `docs`, `refactor`, `perf`, `test`.
+
+Examples:
+
+```text
+feat(exercise_record): add cardio CRUD support
+fix(workouts): guard duplicate cardio submissions
+docs: clarify offline backup limitations
+```
+
+When AI agents contribute, prefer adding a `Co-authored-by` line, but the commit owner should always be a human.
+Example:
+
+```text
+feat(exercise_record): add cardio CRUD support
+
+Co-authored-by: AI Agent <ai-agent@example.com>
+```
+
+## Pull Request Descriptions
+
+Use [`.github/pull_request_template.md`](.github/pull_request_template.md). Open a PR with the minimum amount of text
+possible while keeping the full context (current behavior, new behavior, issue link when relevant).
+
+Only mark the checklist and PR type boxes that apply. Leave the rest unchecked; do not delete them.
+
+Uncomment the agent signature at the bottom of the template and replace `<provider>` and `<provider-url>` (e.g. Cursor,
+https://cursor.com).
+
 ## Testing and Verification Baseline
 
 Run these standard checks before concluding any coding task:
