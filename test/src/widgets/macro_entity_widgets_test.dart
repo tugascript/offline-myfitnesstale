@@ -598,16 +598,55 @@ void main() {
       expect(find.byIcon(Icons.close), findsOneWidget);
       expect(find.text('Amount (g)'), findsOneWidget);
 
-      // Select portion "1 cup" for first ingredient.
+      // Select portion "1 cup (80g)" for first ingredient.
       final portionDropdown = find.byKey(
         const ValueKey('recipe-form-item-portion-0'),
       );
       await tester.ensureVisible(portionDropdown);
       await tester.tap(portionDropdown);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('1 cup').last);
+      await tester.tap(find.text('1 cup (80g)').last);
       await tester.pumpAndSettle();
       expect(find.text('Portion Count'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextFormField>(
+              find.descendant(
+                of: find.byKey(const ValueKey('recipe-form-item-amount-0')),
+                matching: find.byType(TextFormField),
+              ),
+            )
+            .controller
+            ?.text,
+        '1',
+      );
+
+      // Switching back to Grams restores '100' when still at '1', then re-select portion.
+      await tester.tap(
+        find.byKey(const ValueKey('recipe-form-item-portion-0')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Grams').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Amount (g)'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextFormField>(
+              find.descendant(
+                of: find.byKey(const ValueKey('recipe-form-item-amount-0')),
+                matching: find.byType(TextFormField),
+              ),
+            )
+            .controller
+            ?.text,
+        '100',
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('recipe-form-item-portion-0')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('1 cup (80g)').last);
+      await tester.pumpAndSettle();
 
       // Add second ingredient, then remove it via close icon.
       await tester.ensureVisible(addButton);
@@ -638,6 +677,113 @@ void main() {
       expect(submitted!.items.first.foodId, 1);
       expect(submitted!.items.first.portionId, 10);
       expect(submitted!.items.first.amount, 2);
+    },
+  );
+
+  testWidgets(
+    'recipe ingredient lays out Food on row 1, Portion + Amount on row 2 with centered close button, and shows Grams when food has no portions',
+    (tester) async {
+      tester.view.physicalSize = const Size(420, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final foodCubit = _FakeFoodCubit(const [
+        FoodDto(
+          id: 1,
+          name: 'Oats',
+          category: FoodCategory.grainsAndCereals,
+          servingSizeBaseGrams: 50,
+          caloriesBase: 200,
+          proteinBase: 5,
+          carbsBase: 30,
+          fatBase: 4,
+          isFavorite: false,
+          createdBy: CreatedBy.user,
+          portions: [
+            FoodPortionDto(
+              id: 10,
+              foodId: 1,
+              portionName: '1 cup',
+              gramWeight: 80,
+            ),
+          ],
+        ),
+        FoodDto(
+          id: 2,
+          name: 'Banana',
+          category: FoodCategory.fruits,
+          servingSizeBaseGrams: 100,
+          caloriesBase: 89,
+          proteinBase: 1,
+          carbsBase: 23,
+          fatBase: 0,
+          isFavorite: false,
+          createdBy: CreatedBy.user,
+        ),
+      ]);
+      addTearDown(foodCubit.close);
+
+      await tester.pumpWidget(
+        BlocProvider<FoodCubit>.value(
+          value: foodCubit,
+          child: MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: RecipeFormWidget(sizes: sizes, onSubmit: (_) {}),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('recipe-form-add-item-btn')));
+      await tester.pumpAndSettle();
+
+      final foodRect = tester.getRect(
+        find.byKey(const ValueKey('recipe-form-item-food-0')),
+      );
+      final portionRect = tester.getRect(
+        find.byKey(const ValueKey('recipe-form-item-portion-0')),
+      );
+      final amountRect = tester.getRect(
+        find.byKey(const ValueKey('recipe-form-item-amount-0')),
+      );
+      final closeCenter = tester.getCenter(
+        find.byKey(const ValueKey('recipe-form-remove-item-0')),
+      );
+
+      // Row 1 (Food) is above Row 2 (Portion + Amount side-by-side).
+      expect(portionRect.top, greaterThan(foodRect.bottom));
+      expect(amountRect.top, equals(portionRect.top));
+      expect(amountRect.left, greaterThan(portionRect.right));
+      // Delete button sits to the right and vertically centered across both rows.
+      expect(closeCenter.dx, greaterThan(amountRect.right));
+      expect(closeCenter.dy, greaterThan(foodRect.top));
+      expect(closeCenter.dy, lessThan(amountRect.bottom));
+
+      // Switch to Banana (no portions): Portion stays visible showing Grams (disabled).
+      await tester.tap(find.byKey(const ValueKey('recipe-form-item-food-0')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Banana').last);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('recipe-form-item-portion-0')),
+        findsOneWidget,
+      );
+      expect(find.text('Grams'), findsOneWidget);
+      expect(find.text('Amount (g)'), findsOneWidget);
+      final disabledPortion = tester.widget<DropdownButtonFormField<int?>>(
+        find.descendant(
+          of: find.byKey(const ValueKey('recipe-form-item-portion-0')),
+          matching: find.byType(DropdownButtonFormField<int?>),
+        ),
+      );
+      expect(disabledPortion.onChanged, isNull);
     },
   );
 

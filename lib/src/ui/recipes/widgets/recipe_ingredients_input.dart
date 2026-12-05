@@ -182,6 +182,8 @@ class _RecipeIngredientsInputState extends State<RecipeIngredientsInput> {
           final row = entry.value;
           final currentFood = row.foodId == null ? null : foodById[row.foodId];
           final validFoodId = currentFood?.id;
+          final hasPortions =
+              currentFood != null && currentFood.portions.isNotEmpty;
           final portionById = {
             if (currentFood != null)
               for (final p in currentFood.portions) p.id: p,
@@ -193,102 +195,146 @@ class _RecipeIngredientsInputState extends State<RecipeIngredientsInput> {
 
           return Padding(
             key: ObjectKey(row),
-            padding: EdgeInsets.only(bottom: widget.sizes.halfPadding),
-            child: ResponsiveFields(
-              sizes: widget.sizes,
-              trailing: InkWell(
-                key: ValueKey('recipe-form-remove-item-$idx'),
-                customBorder: const CircleBorder(),
-                onTap: widget.isLoading ? null : () => _removeItem(idx),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: widget.sizes.thirdPadding,
-                  ),
-                  child: Icon(
-                    Icons.close,
-                    color: Colors.red,
-                    size: widget.sizes.btnMediumIconSize,
-                  ),
-                ),
-              ),
+            padding: EdgeInsets.only(
+              bottom: idx < _itemRows.length - 1
+                  ? widget.sizes.spacing
+                  : widget.sizes.halfPadding,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                KeyedSubtree(
-                  key: ValueKey(validFoodId),
-                  child: AppDropdown<int>(
-                    key: ValueKey('recipe-form-item-food-$idx'),
-                    filled: true,
-                    isLoading: widget.isLoading,
-                    value: validFoodId,
-                    emptyLabel: 'Select food',
-                    labelText: 'Food',
-                    showEmptyValue: validFoodId == null,
-                    items: widget.foods.map((f) => f.id).toList(),
-                    fontSize: fontSize,
-                    padding: widget.sizes.padding,
-                    labelBuilder: (id) => foodById[id]?.name ?? '',
-                    validator: (val) => val == null ? 'Required' : null,
-                    onChanged: (val) {
-                      setState(() {
-                        row.foodId = val;
-                        row.portionId = null;
-                      });
-                      _emitChanged();
-                    },
-                    onSaved: (val) {
-                      if (val != null) {
-                        row.foodId = val;
-                      }
-                      _emitChanged();
-                    },
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      KeyedSubtree(
+                        key: ValueKey(validFoodId),
+                        child: AppDropdown<int>(
+                          key: ValueKey('recipe-form-item-food-$idx'),
+                          filled: true,
+                          isLoading: widget.isLoading,
+                          value: validFoodId,
+                          emptyLabel: 'Select food',
+                          labelText: 'Food',
+                          showEmptyValue: validFoodId == null,
+                          items: widget.foods.map((f) => f.id).toList(),
+                          fontSize: fontSize,
+                          padding: widget.sizes.padding,
+                          labelBuilder: (id) => foodById[id]?.name ?? '',
+                          validator: (val) => val == null ? 'Required' : null,
+                          onChanged: (val) {
+                            final previousPortionId = row.portionId;
+                            setState(() {
+                              row.foodId = val;
+                              row.portionId = null;
+                              if (previousPortionId != null &&
+                                  row.amountController.text.trim() == '1') {
+                                row.amountController.text = '100';
+                              }
+                            });
+                            _emitChanged();
+                          },
+                          onSaved: (val) {
+                            if (val != null) {
+                              row.foodId = val;
+                            }
+                            _emitChanged();
+                          },
+                        ),
+                      ),
+                      SizedBox(height: widget.sizes.inputSpacing),
+                      ResponsiveFields(
+                        sizes: widget.sizes,
+                        children: [
+                          KeyedSubtree(
+                            key: ValueKey('${validFoodId}_$validPortionId'),
+                            child: AppDropdown<int>(
+                              key: ValueKey('recipe-form-item-portion-$idx'),
+                              filled: true,
+                              enabled: !widget.isLoading && hasPortions,
+                              isLoading: widget.isLoading,
+                              value: validPortionId,
+                              emptyLabel: 'Grams',
+                              labelText: 'Portion',
+                              showEmptyValue: true,
+                              items: hasPortions
+                                  ? currentFood.portions
+                                        .map((p) => p.id)
+                                        .toList()
+                                  : const [],
+                              fontSize: fontSize,
+                              padding: widget.sizes.padding,
+                              labelBuilder: (id) {
+                                final portion = portionById[id];
+                                if (portion == null) return '';
+                                return '${portion.portionName} (${portion.gramWeight}g)';
+                              },
+                              onChanged: (val) {
+                                final previousPortionId = row.portionId;
+                                setState(() {
+                                  row.portionId = val;
+                                  final trimmed = row.amountController.text
+                                      .trim();
+                                  if (previousPortionId == null &&
+                                      val != null &&
+                                      trimmed == '100') {
+                                    row.amountController.text = '1';
+                                  } else if (previousPortionId != null &&
+                                      val == null &&
+                                      trimmed == '1') {
+                                    row.amountController.text = '100';
+                                  }
+                                });
+                                _emitChanged();
+                              },
+                              onSaved: (val) {
+                                row.portionId = val;
+                                _emitChanged();
+                              },
+                            ),
+                          ),
+                          AppTextFormField(
+                            key: ValueKey('recipe-form-item-amount-$idx'),
+                            filled: true,
+                            maxLines: 1,
+                            fontSize: fontSize,
+                            padding: widget.sizes.padding,
+                            isLoading: widget.isLoading,
+                            controller: row.amountController,
+                            keyboardType: TextInputType.number,
+                            labelText: validPortionId == null
+                                ? 'Amount (g)'
+                                : 'Portion Count',
+                            validator: (val) {
+                              if (val == null || val.trim().isEmpty) {
+                                return 'Required';
+                              }
+                              final n = int.tryParse(val.trim());
+                              if (n == null || n <= 0) return 'Min 1';
+                              return null;
+                            },
+                            onChanged: (_) => _emitChanged(),
+                            onSaved: (_) => _emitChanged(),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-                if (currentFood != null && currentFood.portions.isNotEmpty)
-                  KeyedSubtree(
-                    key: ValueKey('${validFoodId}_$validPortionId'),
-                    child: AppDropdown<int>(
-                      key: ValueKey('recipe-form-item-portion-$idx'),
-                      filled: true,
-                      isLoading: widget.isLoading,
-                      value: validPortionId,
-                      emptyLabel: 'Grams',
-                      labelText: 'Portion',
-                      showEmptyValue: true,
-                      items: currentFood.portions.map((p) => p.id).toList(),
-                      fontSize: fontSize,
-                      padding: widget.sizes.padding,
-                      labelBuilder: (id) => portionById[id]?.portionName ?? '',
-                      onChanged: (val) {
-                        setState(() {
-                          row.portionId = val;
-                        });
-                        _emitChanged();
-                      },
-                      onSaved: (val) {
-                        row.portionId = val;
-                        _emitChanged();
-                      },
+                InkWell(
+                  key: ValueKey('recipe-form-remove-item-$idx'),
+                  customBorder: const CircleBorder(),
+                  onTap: widget.isLoading ? null : () => _removeItem(idx),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: widget.sizes.thirdPadding,
+                    ),
+                    child: Icon(
+                      Icons.close,
+                      color: Colors.red,
+                      size: widget.sizes.btnMediumIconSize,
                     ),
                   ),
-                AppTextFormField(
-                  key: ValueKey('recipe-form-item-amount-$idx'),
-                  filled: true,
-                  maxLines: 1,
-                  fontSize: fontSize,
-                  padding: widget.sizes.padding,
-                  isLoading: widget.isLoading,
-                  controller: row.amountController,
-                  keyboardType: TextInputType.number,
-                  labelText: validPortionId == null
-                      ? 'Amount (g)'
-                      : 'Portion Count',
-                  validator: (val) {
-                    if (val == null || val.trim().isEmpty) return 'Required';
-                    final n = int.tryParse(val.trim());
-                    if (n == null || n <= 0) return 'Min 1';
-                    return null;
-                  },
-                  onChanged: (_) => _emitChanged(),
-                  onSaved: (_) => _emitChanged(),
                 ),
               ],
             ),
