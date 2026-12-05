@@ -89,13 +89,17 @@ make worktree-rm tugascript/my-feature
 
 ### Commit messages
 
-Use Conventional Commits:
+Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/):
 
 ```text
-<type>(optional-scope): <short imperative summary>
+<type>[optional scope]: <description>
+
+[optional body]
+
+[optional footer(s)]
 ```
 
-Common types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `ci`.
+Common types: `feat`, `fix`, `build`, `chore`, `ci`, `docs`, `refactor`, `perf`, `test`.
 
 Examples:
 
@@ -103,6 +107,15 @@ Examples:
 feat(exercise_record): add cardio CRUD support
 fix(workouts): guard duplicate cardio submissions
 docs: clarify offline backup limitations
+```
+
+When AI agents contribute, prefer adding a `Co-authored-by` line, but the commit owner should always be a human.
+Example:
+
+```text
+feat(exercise_record): add cardio CRUD support
+
+Co-authored-by: AI Agent <ai-agent@example.com>
 ```
 
 ### Required checks
@@ -156,6 +169,15 @@ PRs should:
 3. Note tests added or explain why tests were not added.
 4. Call out schema, migration, or breaking UX changes.
 5. Stay scoped to one concern when possible.
+
+### Pull request descriptions
+
+Use [`.github/pull_request_template.md`](.github/pull_request_template.md). Write the minimum text that still
+keeps full context: current behavior, new behavior, and any issue link.
+
+Only mark the checklist and PR type boxes that apply. Leave the rest unchecked; do not delete them.
+
+Agents: uncomment the signature at the bottom of the template and replace `<provider>` and `<provider-url>`.
 
 ## Guidance for coding agents
 
