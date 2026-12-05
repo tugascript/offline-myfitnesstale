@@ -28,6 +28,7 @@ import 'package:myfitnesstale/src/data/repositories/foods/dtos/food_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/recipes/dtos/recipe_dto.dart';
 import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
 import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
+import 'package:myfitnesstale/src/ui/core/widgets/layout/responsive_fields.dart';
 import 'package:myfitnesstale/src/ui/foods/widgets/food_details_widget.dart';
 import 'package:myfitnesstale/src/ui/recipes/widgets/recipe_details_widget.dart';
 
@@ -344,5 +345,147 @@ void main() {
     expect(find.textContaining('Calorie Cycling'), findsOneWidget);
     expect(find.text('Mon, Tue, Wed, Thu, Fri'), findsOneWidget);
     expect(find.text('Sat, Sun'), findsOneWidget);
+  });
+
+  testWidgets('food editor adds, edits, and removes portions with close icon', (
+    tester,
+  ) async {
+    FoodInput? submitted;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: FoodFormWidget(
+              sizes: sizes,
+              initialFood: const FoodDto(
+                id: 1,
+                name: 'Oats',
+                category: FoodCategory.grainsAndCereals,
+                servingSizeBaseGrams: 50,
+                caloriesBase: 200,
+                proteinBase: 5,
+                carbsBase: 30,
+                fatBase: 4,
+                isFavorite: false,
+                createdBy: CreatedBy.user,
+                portions: [
+                  FoodPortionDto(
+                    id: 1,
+                    foodId: 1,
+                    portionName: '1 cup',
+                    gramWeight: 80,
+                  ),
+                ],
+              ),
+              onSubmit: (input) => submitted = input,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byIcon(Icons.remove_circle_outline), findsNothing);
+    expect(find.byIcon(Icons.close), findsOneWidget);
+
+    final addButton = find.byKey(const ValueKey('food-form-add-portion-btn'));
+    await tester.ensureVisible(addButton);
+    await tester.tap(addButton);
+    await tester.pump();
+
+    expect(find.byIcon(Icons.close), findsNWidgets(2));
+
+    // Remove the first portion ("1 cup").
+    final removeFirst = find.byKey(
+      const ValueKey('food-form-remove-portion-0'),
+    );
+    await tester.ensureVisible(removeFirst);
+    await tester.tap(removeFirst);
+    await tester.pump();
+
+    expect(find.byIcon(Icons.close), findsOneWidget);
+    expect(find.text('1 cup'), findsNothing);
+    expect(find.text('Serving'), findsOneWidget);
+    expect(find.text('50'), findsNWidgets(2));
+
+    final saveButton = find.byKey(const ValueKey('food-form-save-btn'));
+    await tester.ensureVisible(saveButton);
+    await tester.tap(saveButton);
+    await tester.pump();
+
+    expect(submitted, isNotNull);
+    expect(submitted!.portions.length, 1);
+    expect(submitted!.portions.first.portionName, 'Serving');
+    expect(submitted!.portions.first.gramWeight, 50);
+  });
+
+  testWidgets(
+    'ResponsiveFields keeps fields and trailing inline on standard width',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(16),
+              child: ResponsiveFields(
+                sizes: sizes,
+                trailing: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: sizes.thirdPadding),
+                  child: const Icon(Icons.close),
+                ),
+                children: const [
+                  TextField(key: ValueKey('field-1')),
+                  TextField(key: ValueKey('field-2')),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final f1TopLeft = tester.getTopLeft(
+        find.byKey(const ValueKey('field-1')),
+      );
+      final f2TopLeft = tester.getTopLeft(
+        find.byKey(const ValueKey('field-2')),
+      );
+      final closeTopLeft = tester.getTopLeft(find.byIcon(Icons.close));
+
+      expect(f1TopLeft.dy, equals(f2TopLeft.dy));
+      expect(closeTopLeft.dx, greaterThan(f2TopLeft.dx));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('ResponsiveFields with trailing fits at 320px and 200% text', (
+    tester,
+  ) async {
+    await pumpNarrow(
+      tester,
+      ResponsiveFields(
+        sizes: sizes,
+        trailing: Padding(
+          padding: EdgeInsets.symmetric(horizontal: sizes.thirdPadding),
+          child: const Icon(Icons.close),
+        ),
+        children: const [
+          TextField(key: ValueKey('narrow-field-1')),
+          TextField(key: ValueKey('narrow-field-2')),
+        ],
+      ),
+    );
+
+    final f1TopLeft = tester.getTopLeft(
+      find.byKey(const ValueKey('narrow-field-1')),
+    );
+    final f2TopLeft = tester.getTopLeft(
+      find.byKey(const ValueKey('narrow-field-2')),
+    );
+    expect(f2TopLeft.dy, greaterThan(f1TopLeft.dy));
+    expect(find.byIcon(Icons.close), findsOneWidget);
   });
 }

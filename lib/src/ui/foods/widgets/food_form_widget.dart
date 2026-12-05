@@ -31,6 +31,7 @@ import '../../core/widgets/layout/app_text_form_field.dart';
 import '../../core/widgets/layout/expanding_section.dart';
 import '../../core/widgets/layout/responsive_fields.dart';
 import '../utils/micronutrient_fields.dart';
+import './food_portions_input.dart';
 
 class FoodFormWidget extends StatefulWidget {
   final DataDisplaySizesList sizes;
@@ -50,20 +51,6 @@ class FoodFormWidget extends StatefulWidget {
   State<FoodFormWidget> createState() => _FoodFormWidgetState();
 }
 
-class _FoodPortionRow {
-  final TextEditingController nameController;
-  final TextEditingController gramsController;
-
-  _FoodPortionRow({String name = '', String grams = ''})
-    : nameController = TextEditingController(text: name),
-      gramsController = TextEditingController(text: grams);
-
-  void dispose() {
-    nameController.dispose();
-    gramsController.dispose();
-  }
-}
-
 class _FoodFormWidgetState extends State<FoodFormWidget> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
@@ -77,7 +64,7 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
   final _sodiumController = TextEditingController();
 
   late final _FormData _data;
-  final List<_FoodPortionRow> _portionRows = [];
+  late List<FoodPortionInput> _portions;
   final Map<String, TextEditingController> _microControllers = {};
 
   @override
@@ -115,13 +102,14 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
       );
     }
 
-    if (f != null && f.portions.isNotEmpty) {
-      for (final p in f.portions) {
-        _portionRows.add(
-          _FoodPortionRow(name: p.portionName, grams: p.gramWeight.toString()),
-        );
-      }
-    }
+    _portions = [
+      if (f != null)
+        for (final p in f.portions)
+          FoodPortionInput(
+            portionName: p.portionName,
+            gramWeight: p.gramWeight,
+          ),
+    ];
   }
 
   @override
@@ -137,9 +125,6 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
     _sodiumController.dispose();
     for (final controller in _microControllers.values) {
       controller.dispose();
-    }
-    for (final row in _portionRows) {
-      row.dispose();
     }
     super.dispose();
   }
@@ -171,37 +156,8 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
     return Micronutrients.fromMap(map);
   }
 
-  void _addPortion() {
-    setState(() {
-      _portionRows.add(
-        _FoodPortionRow(
-          name: 'Serving',
-          grams: _data.servingSizeBaseGrams.isNotEmpty
-              ? _data.servingSizeBaseGrams
-              : '100',
-        ),
-      );
-    });
-  }
-
-  void _removePortion(int index) {
-    setState(() {
-      final removed = _portionRows.removeAt(index);
-      removed.dispose();
-    });
-  }
-
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
-
-    final portions = <FoodPortionInput>[];
-    for (final row in _portionRows) {
-      final name = row.nameController.text.trim();
-      final grams = int.tryParse(row.gramsController.text.trim());
-      if (name.isNotEmpty && grams != null && grams > 0) {
-        portions.add(FoodPortionInput(portionName: name, gramWeight: grams));
-      }
-    }
 
     widget.onSubmit(
       FoodInput(
@@ -214,7 +170,7 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
         carbsBase: int.tryParse(_data.carbsBase) ?? 0,
         fatBase: int.tryParse(_data.fatBase) ?? 0,
         fiberBase: Nullable(int.tryParse(_data.fiberBase)),
-        portions: portions,
+        portions: _portions,
         sodiumBase: Nullable(int.tryParse(_data.sodiumBase)),
         barcode: Nullable(widget.initialFood?.barcode),
         micros: Nullable(_buildMicronutrients()),
@@ -558,78 +514,15 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
             ),
           ),
           SizedBox(height: widget.sizes.spacing),
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: widget.sizes.spacing / 2,
-            runSpacing: widget.sizes.spacing / 2,
-            children: [
-              Text(
-                'Portions',
-                style: TextStyle(
-                  fontSize: fontSize,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              TextButton.icon(
-                key: const ValueKey('food-form-add-portion-btn'),
-                icon: Icon(Icons.add, size: widget.sizes.buttonIconSize),
-                label: Text(
-                  'Add Portion',
-                  style: TextStyle(fontSize: fontSize),
-                ),
-                onPressed: _addPortion,
-              ),
-            ],
+          FoodPortionsInput(
+            sizes: widget.sizes,
+            initialPortions: widget.initialFood?.portions ?? const [],
+            defaultServingGrams: _data.servingSizeBaseGrams,
+            isLoading: widget.isLoading,
+            onChanged: (portions) {
+              _portions = portions;
+            },
           ),
-          if (_portionRows.isEmpty)
-            Padding(
-              padding: EdgeInsets.symmetric(vertical: widget.sizes.padding),
-              child: Text(
-                'No additional portions defined. Default serving size will be used.',
-                style: TextStyle(fontSize: fontSize * 0.9, color: Colors.grey),
-              ),
-            ),
-          ..._portionRows.asMap().entries.map((entry) {
-            final idx = entry.key;
-            final row = entry.value;
-            return Padding(
-              padding: EdgeInsets.only(bottom: widget.sizes.padding / 2),
-              child: ResponsiveFields(
-                sizes: widget.sizes,
-                children: [
-                  AppTextFormField(
-                    filled: true,
-                    maxLines: 1,
-                    fontSize: fontSize,
-                    padding: widget.sizes.padding,
-                    isLoading: widget.isLoading,
-                    controller: row.nameController,
-                    labelText: 'Portion Name',
-                    hintText: 'e.g. 1 slice, 1 cup',
-                  ),
-                  AppTextFormField(
-                    filled: true,
-                    maxLines: 1,
-                    fontSize: fontSize,
-                    padding: widget.sizes.padding,
-                    isLoading: widget.isLoading,
-                    controller: row.gramsController,
-                    keyboardType: TextInputType.number,
-                    labelText: 'Grams',
-                  ),
-                  IconButton(
-                    icon: Icon(
-                      Icons.remove_circle_outline,
-                      color: Colors.red,
-                      size: widget.sizes.buttonIconSize,
-                    ),
-                    onPressed: () => _removePortion(idx),
-                  ),
-                ],
-              ),
-            );
-          }),
           SizedBox(height: widget.sizes.spacing),
           AppElevatedButton(
             key: const ValueKey('food-form-save-btn'),
