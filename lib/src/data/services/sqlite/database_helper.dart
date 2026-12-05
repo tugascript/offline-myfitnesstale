@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
 import 'package:path/path.dart';
@@ -108,6 +110,74 @@ final class DatabaseHelper {
     } catch (e) {
       Logger('Database').severe('Database initialization error: $e');
       rethrow;
+    }
+  }
+
+  Future<void> exportSnapshotTo(String destinationPath) async {
+    final trimmedPath = destinationPath.trim();
+    if (trimmedPath.isEmpty) {
+      throw ArgumentError.value(
+        destinationPath,
+        'destinationPath',
+        'Snapshot destination path must not be empty.',
+      );
+    }
+
+    final destinationFile = File(trimmedPath);
+    if (await destinationFile.exists()) {
+      throw StateError(
+        'Snapshot destination file already exists: $trimmedPath',
+      );
+    }
+
+    final database = await db;
+    try {
+      await database.execute('VACUUM INTO ?', [trimmedPath]);
+    } on DatabaseException catch (e) {
+      if (!e.toString().toLowerCase().contains('near "into"')) {
+        await _deleteFileIfExists(destinationFile);
+        rethrow;
+      }
+
+      Logger('Database').warning(
+        'VACUUM INTO unsupported by SQLite runtime; falling back to WAL checkpoint copy',
+        e,
+      );
+      await _deleteFileIfExists(destinationFile);
+      await _copyDatabaseWithCheckpoint(database, trimmedPath);
+    } catch (_) {
+      await _deleteFileIfExists(destinationFile);
+      rethrow;
+    }
+  }
+
+  Future<void> _copyDatabaseWithCheckpoint(
+    Database database,
+    String destinationPath,
+  ) async {
+    try {
+      await database.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
+    } catch (e, st) {
+      Logger('Database').warning(
+        'WAL checkpoint failed before snapshot file copy; continuing copy',
+        e,
+        st,
+      );
+    }
+    await File(database.path).copy(destinationPath);
+  }
+
+  Future<void> _deleteFileIfExists(File file) async {
+    if (await file.exists()) {
+      try {
+        await file.delete();
+      } catch (e, st) {
+        Logger('Database').warning(
+          'Failed to clean up partial snapshot file: ${file.path}',
+          e,
+          st,
+        );
+      }
     }
   }
 

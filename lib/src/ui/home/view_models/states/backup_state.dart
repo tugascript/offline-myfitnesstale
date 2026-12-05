@@ -17,19 +17,28 @@
 
 import 'package:equatable/equatable.dart';
 
+import '../../../../data/repositories/backup/dtos/db_snapshot_export_dto.dart';
 import '../../../../data/repositories/backup/dtos/json_export_dto.dart';
 import '../../../../utils/nullable.dart';
 import '../../../core/view_models/states/common_state.dart';
 
+enum BackupExportKind { json, snapshot }
+
 final class BackupState extends Equatable {
   final bool isExporting;
+  final BackupExportKind? activeExportKind;
+  final BackupExportKind? lastCompletedExportKind;
   final JsonExportDto? lastExport;
+  final DbSnapshotExportDto? lastSnapshotExport;
   final ErrorState? error;
   final bool exportCancelled;
 
   const BackupState({
     required this.isExporting,
+    this.activeExportKind,
+    this.lastCompletedExportKind,
     this.lastExport,
+    this.lastSnapshotExport,
     this.error,
     this.exportCancelled = false,
   });
@@ -38,20 +47,46 @@ final class BackupState extends Equatable {
     return const BackupState(isExporting: false);
   }
 
+  bool get isExportingJson =>
+      isExporting && activeExportKind != BackupExportKind.snapshot;
+
+  bool get isExportingSnapshot =>
+      isExporting && activeExportKind == BackupExportKind.snapshot;
+
   BackupState copyWith({
     bool? isExporting,
+    Nullable<BackupExportKind?>? activeExportKind,
+    Nullable<BackupExportKind?>? lastCompletedExportKind,
     Nullable<JsonExportDto?>? lastExport,
+    Nullable<DbSnapshotExportDto?>? lastSnapshotExport,
     Nullable<ErrorState?>? error,
     bool? exportCancelled,
   }) {
     return BackupState(
       isExporting: isExporting ?? this.isExporting,
+      activeExportKind: activeExportKind != null
+          ? activeExportKind.value
+          : this.activeExportKind,
+      lastCompletedExportKind: lastCompletedExportKind != null
+          ? lastCompletedExportKind.value
+          : this.lastCompletedExportKind,
       lastExport: lastExport != null ? lastExport.value : this.lastExport,
+      lastSnapshotExport: lastSnapshotExport != null
+          ? lastSnapshotExport.value
+          : this.lastSnapshotExport,
       error: error != null ? error.value : this.error,
       exportCancelled: exportCancelled ?? this.exportCancelled,
     );
   }
 
   @override
-  List<Object?> get props => [isExporting, lastExport, error, exportCancelled];
+  List<Object?> get props => [
+    isExporting,
+    activeExportKind,
+    lastCompletedExportKind,
+    lastExport,
+    lastSnapshotExport,
+    error,
+    exportCancelled,
+  ];
 }

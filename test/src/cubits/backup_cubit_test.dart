@@ -217,4 +217,209 @@ void main() {
     await cubit.exportDataToJson();
     await expectation;
   });
+
+  test(
+    'exportDatabaseSnapshot emits exporting then lastSnapshotExport on success',
+    () async {
+      final cubit = BackupCubit(
+        backupRepository: BackupRepository.create(
+          databaseHelper: DatabaseHelper(),
+          fileStorageService: storage,
+        ),
+      );
+      addTearDown(cubit.close);
+
+      final expectation = expectLater(
+        cubit.stream,
+        emitsInOrder([
+          isA<BackupState>()
+              .having((s) => s.isExporting, 'isExporting', isTrue)
+              .having(
+                (s) => s.activeExportKind,
+                'activeExportKind',
+                BackupExportKind.snapshot,
+              )
+              .having(
+                (s) => s.isExportingSnapshot,
+                'isExportingSnapshot',
+                isTrue,
+              )
+              .having((s) => s.isExportingJson, 'isExportingJson', isFalse)
+              .having((s) => s.error, 'error', isNull),
+          isA<BackupState>()
+              .having((s) => s.isExporting, 'isExporting', isFalse)
+              .having((s) => s.activeExportKind, 'activeExportKind', isNull)
+              .having(
+                (s) => s.lastCompletedExportKind,
+                'lastCompletedExportKind',
+                BackupExportKind.snapshot,
+              )
+              .having(
+                (s) => s.lastSnapshotExport,
+                'lastSnapshotExport',
+                isNotNull,
+              )
+              .having(
+                (s) => s.lastSnapshotExport?.migrationVersion,
+                'migrationVersion',
+                1,
+              )
+              .having(
+                (s) => s.lastSnapshotExport?.sizeBytes,
+                'sizeBytes',
+                greaterThan(0),
+              )
+              .having((s) => s.error, 'error', isNull),
+        ]),
+      );
+
+      await cubit.exportDatabaseSnapshot();
+      await expectation;
+
+      expect(cubit.state.lastSnapshotExport, isNotNull);
+      expect(
+        await File(cubit.state.lastSnapshotExport!.filePath!).exists(),
+        isTrue,
+      );
+    },
+  );
+
+  test('exportDatabaseSnapshot emits error state on failure', () async {
+    final db = await database.db;
+    await db.delete(Migration.table);
+
+    final cubit = BackupCubit(
+      backupRepository: BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: storage,
+      ),
+    );
+    addTearDown(cubit.close);
+
+    final expectation = expectLater(
+      cubit.stream,
+      emitsInOrder([
+        isA<BackupState>()
+            .having((s) => s.isExporting, 'isExporting', isTrue)
+            .having(
+              (s) => s.activeExportKind,
+              'activeExportKind',
+              BackupExportKind.snapshot,
+            ),
+        isA<BackupState>()
+            .having((s) => s.isExporting, 'isExporting', isFalse)
+            .having((s) => s.activeExportKind, 'activeExportKind', isNull)
+            .having((s) => s.lastSnapshotExport, 'lastSnapshotExport', isNull)
+            .having(
+              (s) => s.error?.type,
+              'error.type',
+              OperationErrorTypes.operationFailure.name,
+            )
+            .having(
+              (s) => s.error?.description,
+              'error.description',
+              'No applied migration metadata found for export',
+            ),
+      ]),
+    );
+
+    await cubit.exportDatabaseSnapshot();
+    await expectation;
+  });
+
+  test('exportDatabaseSnapshot ignores concurrent snapshot and JSON calls while exporting', () async {
+    final dirRequested = Completer<void>();
+    final dirCompleter = Completer<Directory>();
+    var directoryRequests = 0;
+    final gatingStorage = LocalFileStorageService.create(
+      directoryProvider: () {
+        directoryRequests++;
+        if (!dirRequested.isCompleted) {
+          dirRequested.complete();
+        }
+        return dirCompleter.future;
+      },
+    );
+    final cubit = BackupCubit(
+      backupRepository: BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: gatingStorage,
+      ),
+    );
+    addTearDown(cubit.close);
+
+    final firstFuture = cubit.exportDatabaseSnapshot();
+    expect(cubit.state.isExportingSnapshot, isTrue);
+
+    await cubit.exportDatabaseSnapshot();
+    await cubit.exportDataToJson();
+    await Future.any<void>([
+      dirRequested.future,
+      firstFuture.then((_) {
+        if (!dirRequested.isCompleted) {
+          fail(
+            'firstFuture finished before directoryProvider was called; '
+            'state=${cubit.state}',
+          );
+        }
+      }),
+    ]);
+    await cubit.exportDatabaseSnapshot();
+    expect(directoryRequests, 1);
+
+    dirCompleter.complete(tempDir);
+    await firstFuture;
+
+    expect(cubit.state.isExporting, isFalse);
+    expect(cubit.state.lastSnapshotExport, isNotNull);
+    expect(directoryRequests, 1);
+  });
+
+  test('exportDatabaseSnapshot emits exportCancelled and clears prior lastSnapshotExport when external save is cancelled', () async {
+    var allowSave = true;
+    final dynamicStorage = LocalFileStorageService.create(
+      directoryProvider: () async => tempDir,
+      fileExportHandler: (_) async => allowSave,
+    );
+    final cubit = BackupCubit(
+      backupRepository: BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: dynamicStorage,
+      ),
+    );
+    addTearDown(cubit.close);
+
+    await cubit.exportDatabaseSnapshot();
+    expect(cubit.state.lastSnapshotExport, isNotNull);
+    expect(cubit.state.exportCancelled, isFalse);
+
+    allowSave = false;
+    final expectation = expectLater(
+      cubit.stream,
+      emitsInOrder([
+        isA<BackupState>()
+            .having((s) => s.isExporting, 'isExporting', isTrue)
+            .having(
+              (s) => s.activeExportKind,
+              'activeExportKind',
+              BackupExportKind.snapshot,
+            )
+            .having((s) => s.exportCancelled, 'exportCancelled', isFalse),
+        isA<BackupState>()
+            .having((s) => s.isExporting, 'isExporting', isFalse)
+            .having((s) => s.activeExportKind, 'activeExportKind', isNull)
+            .having(
+              (s) => s.lastCompletedExportKind,
+              'lastCompletedExportKind',
+              BackupExportKind.snapshot,
+            )
+            .having((s) => s.exportCancelled, 'exportCancelled', isTrue)
+            .having((s) => s.lastSnapshotExport, 'lastSnapshotExport', isNull)
+            .having((s) => s.error, 'error', isNull),
+      ]),
+    );
+
+    await cubit.exportDatabaseSnapshot();
+    await expectation;
+  });
 }
