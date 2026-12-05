@@ -1,0 +1,300 @@
+// Copyright (C) 2026 Afonso Barracha
+//
+// This file is part of My Fitness Tale.
+//
+// My Fitness Tale is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// My Fitness Tale is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../../data/repositories/foods/dtos/food_dto.dart';
+import '../../../data/repositories/recipes/dtos/recipe_dto.dart';
+import '../../../data/repositories/recipes/inputs/recipe_item_input.dart';
+import '../../core/sizes/data_display_sizes.dart';
+import '../../core/widgets/layout/app_dropdown.dart';
+import '../../core/widgets/layout/app_text_form_field.dart';
+import '../../core/widgets/layout/responsive_fields.dart';
+
+class RecipeIngredientsInput extends StatefulWidget {
+  final DataDisplaySizesList sizes;
+  final List<FoodDto> foods;
+  final List<RecipeItemDto> initialItems;
+  final bool isLoading;
+  final String? errorText;
+  final void Function(List<RecipeItemInput> items, bool hasRows) onChanged;
+
+  const RecipeIngredientsInput({
+    super.key,
+    required this.sizes,
+    required this.foods,
+    this.initialItems = const [],
+    this.isLoading = false,
+    this.errorText,
+    required this.onChanged,
+  });
+
+  @override
+  State<RecipeIngredientsInput> createState() => _RecipeIngredientsInputState();
+}
+
+class _RecipeItemRow {
+  int? foodId;
+  int? portionId;
+  final TextEditingController amountController;
+
+  _RecipeItemRow({this.foodId, this.portionId, String amount = '100'})
+    : amountController = TextEditingController(text: amount);
+
+  void dispose() {
+    amountController.dispose();
+  }
+}
+
+class _RecipeIngredientsInputState extends State<RecipeIngredientsInput> {
+  final List<_RecipeItemRow> _itemRows = [];
+
+  @override
+  void initState() {
+    super.initState();
+    for (final item in widget.initialItems) {
+      _itemRows.add(
+        _RecipeItemRow(
+          foodId: item.foodId,
+          portionId: item.portionId,
+          amount: item.amount.toString(),
+        ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final row in _itemRows) {
+      row.dispose();
+    }
+    super.dispose();
+  }
+
+  List<RecipeItemInput> _buildItems() {
+    final items = <RecipeItemInput>[];
+    for (final row in _itemRows) {
+      final foodId = row.foodId;
+      final amount = int.tryParse(row.amountController.text.trim());
+      if (foodId != null && amount != null && amount > 0) {
+        items.add(
+          RecipeItemInput(
+            foodId: foodId,
+            portionId: row.portionId,
+            amount: amount,
+          ),
+        );
+      }
+    }
+    return items;
+  }
+
+  void _emitChanged() {
+    widget.onChanged(_buildItems(), _itemRows.isNotEmpty);
+  }
+
+  void _addItem() {
+    setState(() {
+      _itemRows.add(
+        _RecipeItemRow(
+          foodId: widget.foods.isNotEmpty ? widget.foods.first.id : null,
+          amount: '100',
+        ),
+      );
+    });
+    _emitChanged();
+  }
+
+  void _removeItem(int index) {
+    setState(() {
+      final removed = _itemRows.removeAt(index);
+      removed.dispose();
+    });
+    _emitChanged();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final fontSize = widget.sizes.subtitleFontSize;
+    final foodById = {for (final f in widget.foods) f.id: f};
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: widget.sizes.halfSpacing,
+          runSpacing: widget.sizes.halfSpacing,
+          children: [
+            Text(
+              'Ingredients',
+              style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w600),
+            ),
+            TextButton.icon(
+              key: const ValueKey('recipe-form-add-item-btn'),
+              icon: Icon(Icons.add, size: widget.sizes.buttonIconSize),
+              label: Text(
+                'Add Ingredient',
+                style: TextStyle(fontSize: fontSize),
+              ),
+              onPressed: widget.isLoading ? null : _addItem,
+            ),
+          ],
+        ),
+        if (_itemRows.isEmpty)
+          Padding(
+            padding: EdgeInsets.symmetric(vertical: widget.sizes.padding),
+            child: Text(
+              'No ingredients added. Tap "Add Ingredient" to include foods in this recipe.',
+              style: TextStyle(fontSize: fontSize * 0.9, color: Colors.grey),
+            ),
+          ),
+        if (widget.errorText != null)
+          Padding(
+            key: const ValueKey('recipe-form-ingredients-error'),
+            padding: EdgeInsets.only(bottom: widget.sizes.halfPadding),
+            child: Text(
+              widget.errorText!,
+              style: TextStyle(
+                fontSize: widget.sizes.fontSize,
+                color: theme.colorScheme.error,
+              ),
+            ),
+          ),
+        ..._itemRows.asMap().entries.map((entry) {
+          final idx = entry.key;
+          final row = entry.value;
+          final currentFood = row.foodId == null ? null : foodById[row.foodId];
+          final validFoodId = currentFood?.id;
+          final portionById = {
+            if (currentFood != null)
+              for (final p in currentFood.portions) p.id: p,
+          };
+          final validPortionId =
+              row.portionId != null && portionById.containsKey(row.portionId)
+              ? row.portionId
+              : null;
+
+          return Padding(
+            key: ObjectKey(row),
+            padding: EdgeInsets.only(bottom: widget.sizes.halfPadding),
+            child: ResponsiveFields(
+              sizes: widget.sizes,
+              trailing: InkWell(
+                key: ValueKey('recipe-form-remove-item-$idx'),
+                customBorder: const CircleBorder(),
+                onTap: widget.isLoading ? null : () => _removeItem(idx),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: widget.sizes.thirdPadding,
+                  ),
+                  child: Icon(
+                    Icons.close,
+                    color: Colors.red,
+                    size: widget.sizes.btnMediumIconSize,
+                  ),
+                ),
+              ),
+              children: [
+                KeyedSubtree(
+                  key: ValueKey(validFoodId),
+                  child: AppDropdown<int>(
+                    key: ValueKey('recipe-form-item-food-$idx'),
+                    filled: true,
+                    isLoading: widget.isLoading,
+                    value: validFoodId,
+                    emptyLabel: 'Select food',
+                    labelText: 'Food',
+                    showEmptyValue: validFoodId == null,
+                    items: widget.foods.map((f) => f.id).toList(),
+                    fontSize: fontSize,
+                    padding: widget.sizes.padding,
+                    labelBuilder: (id) => foodById[id]?.name ?? '',
+                    validator: (val) => val == null ? 'Required' : null,
+                    onChanged: (val) {
+                      setState(() {
+                        row.foodId = val;
+                        row.portionId = null;
+                      });
+                      _emitChanged();
+                    },
+                    onSaved: (val) {
+                      if (val != null) {
+                        row.foodId = val;
+                      }
+                      _emitChanged();
+                    },
+                  ),
+                ),
+                if (currentFood != null && currentFood.portions.isNotEmpty)
+                  KeyedSubtree(
+                    key: ValueKey('${validFoodId}_$validPortionId'),
+                    child: AppDropdown<int>(
+                      key: ValueKey('recipe-form-item-portion-$idx'),
+                      filled: true,
+                      isLoading: widget.isLoading,
+                      value: validPortionId,
+                      emptyLabel: 'Grams',
+                      labelText: 'Portion',
+                      showEmptyValue: true,
+                      items: currentFood.portions.map((p) => p.id).toList(),
+                      fontSize: fontSize,
+                      padding: widget.sizes.padding,
+                      labelBuilder: (id) => portionById[id]?.portionName ?? '',
+                      onChanged: (val) {
+                        setState(() {
+                          row.portionId = val;
+                        });
+                        _emitChanged();
+                      },
+                      onSaved: (val) {
+                        row.portionId = val;
+                        _emitChanged();
+                      },
+                    ),
+                  ),
+                AppTextFormField(
+                  key: ValueKey('recipe-form-item-amount-$idx'),
+                  filled: true,
+                  maxLines: 1,
+                  fontSize: fontSize,
+                  padding: widget.sizes.padding,
+                  isLoading: widget.isLoading,
+                  controller: row.amountController,
+                  keyboardType: TextInputType.number,
+                  labelText: validPortionId == null
+                      ? 'Amount (g)'
+                      : 'Portion Count',
+                  validator: (val) {
+                    if (val == null || val.trim().isEmpty) return 'Required';
+                    final n = int.tryParse(val.trim());
+                    if (n == null || n <= 0) return 'Min 1';
+                    return null;
+                  },
+                  onChanged: (_) => _emitChanged(),
+                  onSaved: (_) => _emitChanged(),
+                ),
+              ],
+            ),
+          );
+        }),
+      ],
+    );
+  }
+}
