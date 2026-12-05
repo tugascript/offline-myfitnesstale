@@ -289,17 +289,23 @@ sealed class BackupJsonCodec {
       totalRows += rows.length;
     }
 
-    if ((tableCounts[Profile.table] ?? 0) == 0 ||
-        (tableCounts[System.table] ?? 0) == 0) {
+    final profileCount = tableCounts[Profile.table] ?? 0;
+    final systemCount = tableCounts[System.table] ?? 0;
+    if (profileCount == 0 || systemCount == 0) {
       throw const BackupImportValidationException(
         'Invalid JSON export format: profile and system data are required',
+      );
+    }
+    if (profileCount > 1 || systemCount > 1) {
+      throw const BackupImportValidationException(
+        'Invalid JSON export format: expected a single profile and system record',
       );
     }
 
     final systemRows = parsedTables
         .firstWhere((entry) => entry.tableName == System.table)
         .rows;
-    final importedSystem = System.fromMap(systemRows.first);
+    final importedSystem = System.fromMap(systemRows.single);
     if (importedSystem.initialSetup != SetUpStatus.completed) {
       throw const BackupImportValidationException(
         'Invalid JSON export format: incomplete onboarding state',

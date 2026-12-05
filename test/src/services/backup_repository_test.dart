@@ -1197,6 +1197,43 @@ void main() {
       Profile.table: [validProfile],
       System.table: [incompleteSystem],
     }, 'Invalid JSON export format: incomplete onboarding state');
+    await expectRejected(
+      {
+        Profile.table: [
+          validProfile,
+          const Profile(
+            id: 2,
+            name: 'Second User',
+            height: 170,
+            gender: Gender.female,
+            birthdate: 19950202,
+            createdAt: now,
+            updatedAt: now,
+          ).toJson(),
+        ],
+        System.table: [validSystem],
+      },
+      'Invalid JSON export format: expected a single profile and system record',
+    );
+    await expectRejected(
+      {
+        Profile.table: [validProfile],
+        System.table: [
+          validSystem,
+          const System(
+            id: 2,
+            theme: ThemeType.dark,
+            units: Units.metric,
+            initialSetup: SetUpStatus.notStarted,
+            notificationsOn: false,
+            profileId: 1,
+            createdAt: now,
+            updatedAt: now,
+          ).toJson(),
+        ],
+      },
+      'Invalid JSON export format: expected a single profile and system record',
+    );
   });
 
   test('importDataFromJson synthesizes default RemindersConfig when omitted and counts it in DTO', () async {
