@@ -395,6 +395,138 @@ void main() {
       expect(hydrated.value.muscles.secondary, {Muscle.chest});
     });
 
+    test('upsertWorkoutSetExerciseRecord rejects conflicting exerciseId at a different position in the same set record', () async {
+      final db = await testDatabase.db;
+      final fixture = await createWorkoutWithOptions(db);
+      final setDto = fixture.workout.sets!.first;
+      final setExerciseDto = setDto.exercises!.first;
+      final startedAt = DateTime(2026, 5, 2, 11, 0);
+
+      final recordResult = await workoutRecordRepository
+          .getOrCreateWorkoutRecord(
+            WorkoutRecordInput(
+              workoutId: fixture.workout.id,
+              startedAt: startedAt,
+            ),
+          );
+      final workoutRecordId = recordResult.value.id;
+
+      final set1Result = await workoutRecordRepository.upsertWorkoutSetRecord(
+        WorkoutSetRecordInput(
+          workoutSetId: setDto.id,
+          workoutRecordId: workoutRecordId,
+          setNumber: 1,
+          startedAt: startedAt,
+        ),
+      );
+
+      final pos1 = await workoutRecordRepository.upsertWorkoutSetExerciseRecord(
+        WorkoutSetExerciseRecordInput(
+          workoutSetExerciseId: setExerciseDto.id,
+          workoutRecordId: workoutRecordId,
+          workoutSetRecordId: set1Result.value.id,
+          exerciseId: fixture.primaryId,
+          position: 1,
+          reps: 8,
+          weight: 60000,
+          difficulty: difficulty,
+        ),
+      );
+      expect(pos1.isOk(), isTrue);
+
+      final conflictingPos2 = await workoutRecordRepository
+          .upsertWorkoutSetExerciseRecord(
+            WorkoutSetExerciseRecordInput(
+              workoutSetExerciseId: setExerciseDto.id,
+              workoutRecordId: workoutRecordId,
+              workoutSetRecordId: set1Result.value.id,
+              exerciseId: fixture.optionId,
+              position: 2,
+              reps: 8,
+              weight: 60000,
+              difficulty: difficulty,
+            ),
+          );
+      expect(conflictingPos2.isErr(), isTrue);
+      expect(conflictingPos2.error.type, OperationErrorTypes.invalidInput);
+    });
+
+    test('upsertWorkoutSetExerciseRecord serializes overlapping upserts for different sets of the same slot', () async {
+      final db = await testDatabase.db;
+      final fixture = await createWorkoutWithOptions(db);
+      final setDto = fixture.workout.sets!.first;
+      final setExerciseDto = setDto.exercises!.first;
+      final startedAt = DateTime(2026, 5, 2, 12, 0);
+
+      final recordResult = await workoutRecordRepository
+          .getOrCreateWorkoutRecord(
+            WorkoutRecordInput(
+              workoutId: fixture.workout.id,
+              startedAt: startedAt,
+            ),
+          );
+      final workoutRecordId = recordResult.value.id;
+
+      final set1Result = await workoutRecordRepository.upsertWorkoutSetRecord(
+        WorkoutSetRecordInput(
+          workoutSetId: setDto.id,
+          workoutRecordId: workoutRecordId,
+          setNumber: 1,
+          startedAt: startedAt,
+        ),
+      );
+      final set2Result = await workoutRecordRepository.upsertWorkoutSetRecord(
+        WorkoutSetRecordInput(
+          workoutSetId: setDto.id,
+          workoutRecordId: workoutRecordId,
+          setNumber: 2,
+          startedAt: startedAt.add(const Duration(minutes: 2)),
+        ),
+      );
+
+      final results = await Future.wait([
+        workoutRecordRepository.upsertWorkoutSetExerciseRecord(
+          WorkoutSetExerciseRecordInput(
+            workoutSetExerciseId: setExerciseDto.id,
+            workoutRecordId: workoutRecordId,
+            workoutSetRecordId: set1Result.value.id,
+            exerciseId: fixture.primaryId,
+            position: 1,
+            reps: 8,
+            weight: 60000,
+            difficulty: difficulty,
+          ),
+        ),
+        workoutRecordRepository.upsertWorkoutSetExerciseRecord(
+          WorkoutSetExerciseRecordInput(
+            workoutSetExerciseId: setExerciseDto.id,
+            workoutRecordId: workoutRecordId,
+            workoutSetRecordId: set2Result.value.id,
+            exerciseId: fixture.optionId,
+            position: 1,
+            reps: 8,
+            weight: 60000,
+            difficulty: difficulty,
+          ),
+        ),
+      ]);
+
+      final okCount = results.where((r) => r.isOk()).length;
+      final errResults = results.where((r) => r.isErr()).toList();
+      expect(okCount, 1);
+      expect(errResults, hasLength(1));
+      expect(errResults.single.error.type, OperationErrorTypes.invalidInput);
+
+      final hydrated = await workoutRecordRepository.getWorkoutRecord(
+        workoutRecordId,
+      );
+      final loggedExerciseIds = hydrated.value.setRecords!
+          .expand((s) => s.setExerciseRecords ?? const [])
+          .map((e) => e.exerciseId)
+          .toSet();
+      expect(loggedExerciseIds, hasLength(1));
+    });
+
     test('batchCreateWorkoutRecord and batchUpdateWorkoutRecord validate configured options and consistent group exerciseId', () async {
       final db = await testDatabase.db;
       final fixture = await createWorkoutWithOptions(db);

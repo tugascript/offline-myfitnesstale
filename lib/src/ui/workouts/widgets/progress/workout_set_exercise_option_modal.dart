@@ -107,65 +107,71 @@ class _ExerciseOptionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    return Material(
-      color: isSelected
-          ? colorScheme.primary.withValues(alpha: 0.08)
-          : theme.cardColor,
-      shape: const BeveledRectangleBorder(),
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          constraints: BoxConstraints(minHeight: sizes.minTapTargetHeight),
-          padding: EdgeInsets.all(sizes.padding),
-          decoration: BoxDecoration(
-            border: Border.all(
-              color: isSelected
-                  ? colorScheme.primary
-                  : colorScheme.outlineVariant,
-              width: isSelected ? 1.5 : 1.0,
-            ),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      choice.name,
-                      style: TextStyle(
-                        fontSize: sizes.fontSize,
-                        fontWeight: isSelected
-                            ? FontWeight.bold
-                            : FontWeight.w500,
-                        color: colorScheme.onSurface,
-                      ),
-                      softWrap: true,
-                    ),
-                    if (choice.isDefault) ...[
-                      SizedBox(height: sizes.quarterSpacing / 2),
-                      Text(
-                        'Default',
-                        style: TextStyle(
-                          fontSize: sizes.smallFontSize,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      child: Material(
+        color: isSelected
+            ? colorScheme.primary.withValues(alpha: 0.08)
+            : theme.cardColor,
+        shape: const BeveledRectangleBorder(),
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            constraints: BoxConstraints(minHeight: sizes.minTapTargetHeight),
+            padding: EdgeInsets.all(sizes.padding),
+            decoration: BoxDecoration(
+              border: Border.all(
+                color: isSelected
+                    ? colorScheme.primary
+                    : colorScheme.outlineVariant,
+                width: isSelected ? 1.5 : 1.0,
               ),
-              if (isSelected) ...[
-                SizedBox(width: sizes.halfSpacing),
-                Icon(
-                  Icons.check,
-                  size: sizes.btnIconSize,
-                  color: colorScheme.primary,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        choice.name,
+                        style: TextStyle(
+                          fontSize: sizes.fontSize,
+                          fontWeight: isSelected
+                              ? FontWeight.bold
+                              : FontWeight.w500,
+                          color: colorScheme.onSurface,
+                        ),
+                        softWrap: true,
+                      ),
+                      if (choice.isDefault) ...[
+                        SizedBox(height: sizes.quarterSpacing / 2),
+                        Text(
+                          'Default',
+                          style: TextStyle(
+                            fontSize: sizes.smallFontSize,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
+                if (isSelected) ...[
+                  SizedBox(width: sizes.halfSpacing),
+                  ExcludeSemantics(
+                    child: Icon(
+                      Icons.check,
+                      size: sizes.btnIconSize,
+                      color: colorScheme.primary,
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
