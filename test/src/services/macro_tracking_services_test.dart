@@ -30,6 +30,7 @@ import 'package:myfitnesstale/src/data/repositories/recipes/inputs/recipe_input.
 import 'package:myfitnesstale/src/data/repositories/recipes/inputs/recipe_item_input.dart';
 import 'package:myfitnesstale/src/data/repositories/recipes/recipe_repository.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
+import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/utils/errors.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
 
@@ -502,6 +503,178 @@ void main() {
         whereArgs: [cycling.id],
       );
       expect(dayRowsAfterDelete, isEmpty);
+    });
+
+    test('computes and aggregates micronutrients across foods, recipes, and meal logs', () async {
+      final spinach = (await foodService.createFood(
+        const FoodInput(
+          name: 'Spinach',
+          category: FoodCategory.vegetables,
+          servingSizeBaseGrams: 100,
+          caloriesBase: 23,
+          proteinBase: 3,
+          carbsBase: 4,
+          fatBase: 0,
+          micros: Nullable(
+            Micronutrients(potassiumMg: 558, ironMg: 3, vitaminCMg: 28),
+          ),
+          portions: [FoodPortionInput(portionName: 'Cup', gramWeight: 30)],
+        ),
+      )).value;
+
+      final milk = (await foodService.createFood(
+        const FoodInput(
+          name: 'Fortified Milk',
+          category: FoodCategory.dairyAndEggs,
+          servingSizeBaseGrams: 100,
+          caloriesBase: 50,
+          proteinBase: 3,
+          carbsBase: 5,
+          fatBase: 2,
+          micros: Nullable(
+            Micronutrients(potassiumMg: 150, calciumMg: 120, vitaminDIu: 40),
+          ),
+          portions: [],
+        ),
+      )).value;
+
+      // Reject non-positive recipe item amount.
+      final invalidRecipe = await recipeService.createRecipe(
+        RecipeInput(
+          name: 'Invalid Recipe',
+          servingsYield: 1,
+          items: [RecipeItemInput(foodId: spinach.id, amount: 0)],
+        ),
+      );
+      expect(invalidRecipe.isErr(), isTrue);
+      expect(invalidRecipe.error.type, SingleErrorTypes.invalidInput);
+
+      // 2 cups spinach = 60g (scale 0.6 -> K: 335, Fe: 2, VitC: 17)
+      // 200g milk = 200g (scale 2.0 -> K: 300, Ca: 240, VitD: 80)
+      // Total recipe micros: K: 635, Fe: 2, VitC: 17, Ca: 240, VitD: 80
+      // Servings yield 2 -> per serving: K: 318, Fe: 1, VitC: 9, Ca: 120, VitD: 40
+      final recipeResult = await recipeService.createRecipe(
+        RecipeInput(
+          name: 'Green Smoothie',
+          servingsYield: 2,
+          items: [
+            RecipeItemInput(
+              foodId: spinach.id,
+              portionId: spinach.portions.single.id,
+              amount: 2,
+            ),
+            RecipeItemInput(foodId: milk.id, amount: 200),
+          ],
+        ),
+      );
+      expect(recipeResult.isOk(), isTrue);
+      final recipe = recipeResult.value;
+      expect(
+        recipe.items[0].totalMicros,
+        const Micronutrients(potassiumMg: 335, ironMg: 2, vitaminCMg: 17),
+      );
+      expect(
+        recipe.items[1].totalMicros,
+        const Micronutrients(potassiumMg: 300, calciumMg: 240, vitaminDIu: 80),
+      );
+      expect(
+        recipe.servingMicros,
+        const Micronutrients(
+          potassiumMg: 318,
+          ironMg: 1,
+          vitaminCMg: 9,
+          calciumMg: 120,
+          vitaminDIu: 40,
+        ),
+      );
+
+      final reloadedRecipe = (await recipeService.getRecipe(recipe.id)).value;
+      expect(reloadedRecipe, recipe);
+
+      // Reject non-positive logFoodItem amount.
+      final invalidLog = await macroTrackingService.logFoodItem(
+        logTime: DateTime(2026, 11, 1, 8, 0),
+        mealType: MealType.breakfast,
+        foodId: spinach.id,
+        amount: 0,
+      );
+      expect(invalidLog.isErr(), isTrue);
+      expect(invalidLog.error.type, SingleErrorTypes.invalidInput);
+
+      final logDate = DateTime(2026, 11, 1, 9, 0);
+      final foodLog = (await macroTrackingService.logFoodItem(
+        logTime: logDate,
+        mealType: MealType.breakfast,
+        foodId: spinach.id,
+        portionId: spinach.portions.single.id,
+        amount: 1, // 30g -> scale 0.3 -> K: 167, Fe: 1, VitC: 8
+      )).value;
+      expect(
+        foodLog.items.single.loggedMicros,
+        const Micronutrients(potassiumMg: 167, ironMg: 1, vitaminCMg: 8),
+      );
+      expect(foodLog.totalMicros, foodLog.items.single.loggedMicros);
+
+      final recipeLog = (await macroTrackingService.logRecipe(
+        logTime: DateTime(2026, 11, 1, 13, 0),
+        mealType: MealType.lunch,
+        recipeId: recipe.id,
+        servings: 2, // 2x servingMicros
+      )).value;
+      expect(
+        recipeLog.items.single.loggedMicros,
+        const Micronutrients(
+          potassiumMg: 636,
+          ironMg: 2,
+          vitaminCMg: 18,
+          calciumMg: 240,
+          vitaminDIu: 80,
+        ),
+      );
+
+      var dailyLog = (await macroTrackingService.getDailyLogByDate(logDate))
+          .value;
+      expect(
+        dailyLog.totalMicros,
+        const Micronutrients(
+          potassiumMg: 803,
+          ironMg: 3,
+          vitaminCMg: 26,
+          calciumMg: 240,
+          vitaminDIu: 80,
+        ),
+      );
+
+      await macroTrackingService.deleteMealLogItem(foodLog.items.single.id);
+      dailyLog = (await macroTrackingService.getDailyLogByDate(logDate)).value;
+      expect(dailyLog.totalMicros, recipeLog.items.single.loggedMicros);
+
+      // Updating recipe with a food without micronutrients clears micros.
+      final plainFood = (await foodService.createFood(
+        const FoodInput(
+          name: 'Sugar',
+          category: FoodCategory.snacksAndSweets,
+          servingSizeBaseGrams: 100,
+          caloriesBase: 400,
+          proteinBase: 0,
+          carbsBase: 100,
+          fatBase: 0,
+          micros: Nullable(Micronutrients()),
+          portions: [],
+        ),
+      )).value;
+      expect(plainFood.micros, isNull);
+
+      final clearedRecipe = (await recipeService.updateRecipe(
+        recipe.id,
+        RecipeInput(
+          name: 'Plain Syrup',
+          servingsYield: 1,
+          items: [RecipeItemInput(foodId: plainFood.id, amount: 50)],
+        ),
+      )).value;
+      expect(clearedRecipe.servingMicros, isNull);
+      expect(clearedRecipe.items.single.totalMicros, isNull);
     });
   });
 }

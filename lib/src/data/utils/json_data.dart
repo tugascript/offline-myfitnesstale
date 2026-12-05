@@ -238,19 +238,134 @@ final class Micronutrients extends Equatable implements JsonData {
   );
 
   factory Micronutrients.fromMap(Map<String, Object?> map) => Micronutrients(
-    potassiumMg: map['potassium_mg'] as int?,
-    magnesiumMg: map['magnesium_mg'] as int?,
-    calciumMg: map['calcium_mg'] as int?,
-    ironMg: map['iron_mg'] as int?,
-    zincMg: map['zinc_mg'] as int?,
-    vitaminAMcg: map['vitamin_a_mcg'] as int?,
-    vitaminCMg: map['vitamin_c_mg'] as int?,
-    vitaminDIu: map['vitamin_d_iu'] as int?,
-    vitaminEMg: map['vitamin_e_mg'] as int?,
-    vitaminKMcg: map['vitamin_k_mcg'] as int?,
-    vitaminB6Mg: map['vitamin_b6_mg'] as int?,
-    vitaminB12Mcg: map['vitamin_b12_mcg'] as int?,
+    potassiumMg: (map['potassium_mg'] as num?)?.toInt(),
+    magnesiumMg: (map['magnesium_mg'] as num?)?.toInt(),
+    calciumMg: (map['calcium_mg'] as num?)?.toInt(),
+    ironMg: (map['iron_mg'] as num?)?.toInt(),
+    zincMg: (map['zinc_mg'] as num?)?.toInt(),
+    vitaminAMcg: (map['vitamin_a_mcg'] as num?)?.toInt(),
+    vitaminCMg: (map['vitamin_c_mg'] as num?)?.toInt(),
+    vitaminDIu: (map['vitamin_d_iu'] as num?)?.toInt(),
+    vitaminEMg: (map['vitamin_e_mg'] as num?)?.toInt(),
+    vitaminKMcg: (map['vitamin_k_mcg'] as num?)?.toInt(),
+    vitaminB6Mg: (map['vitamin_b6_mg'] as num?)?.toInt(),
+    vitaminB12Mcg: (map['vitamin_b12_mcg'] as num?)?.toInt(),
   );
+
+  bool get isEmpty =>
+      potassiumMg == null &&
+      magnesiumMg == null &&
+      calciumMg == null &&
+      ironMg == null &&
+      zincMg == null &&
+      vitaminAMcg == null &&
+      vitaminCMg == null &&
+      vitaminDIu == null &&
+      vitaminEMg == null &&
+      vitaminKMcg == null &&
+      vitaminB6Mg == null &&
+      vitaminB12Mcg == null;
+
+  bool get isNotEmpty => !isEmpty;
+
+  Micronutrients? get nonEmptyOrNull => isEmpty ? null : this;
+
+  static int? _addField(int? a, int? b) {
+    if (a == null && b == null) return null;
+    return (a ?? 0) + (b ?? 0);
+  }
+
+  static int? _subtractField(int? a, int? b) {
+    if (a == null) return null;
+    if (b == null) return a;
+    final diff = a - b;
+    return diff <= 0 ? null : diff;
+  }
+
+  static int? _scaleField(int? value, num factor) =>
+      value == null ? null : (value * factor).round();
+
+  static int? _divideField(int? value, num divisor) =>
+      value == null ? null : (value / divisor).round();
+
+  Micronutrients sum(Micronutrients other) => Micronutrients(
+    potassiumMg: _addField(potassiumMg, other.potassiumMg),
+    magnesiumMg: _addField(magnesiumMg, other.magnesiumMg),
+    calciumMg: _addField(calciumMg, other.calciumMg),
+    ironMg: _addField(ironMg, other.ironMg),
+    zincMg: _addField(zincMg, other.zincMg),
+    vitaminAMcg: _addField(vitaminAMcg, other.vitaminAMcg),
+    vitaminCMg: _addField(vitaminCMg, other.vitaminCMg),
+    vitaminDIu: _addField(vitaminDIu, other.vitaminDIu),
+    vitaminEMg: _addField(vitaminEMg, other.vitaminEMg),
+    vitaminKMcg: _addField(vitaminKMcg, other.vitaminKMcg),
+    vitaminB6Mg: _addField(vitaminB6Mg, other.vitaminB6Mg),
+    vitaminB12Mcg: _addField(vitaminB12Mcg, other.vitaminB12Mcg),
+  );
+
+  static Micronutrients? sumAll(Iterable<Micronutrients?> items) {
+    Micronutrients? total;
+    for (final item in items) {
+      if (item == null || item.isEmpty) continue;
+      total = total == null ? item : total.sum(item);
+    }
+    return total;
+  }
+
+  Micronutrients? subtract(Micronutrients other) {
+    if (isEmpty) return null;
+    if (other.isEmpty) return this;
+    return Micronutrients(
+      potassiumMg: _subtractField(potassiumMg, other.potassiumMg),
+      magnesiumMg: _subtractField(magnesiumMg, other.magnesiumMg),
+      calciumMg: _subtractField(calciumMg, other.calciumMg),
+      ironMg: _subtractField(ironMg, other.ironMg),
+      zincMg: _subtractField(zincMg, other.zincMg),
+      vitaminAMcg: _subtractField(vitaminAMcg, other.vitaminAMcg),
+      vitaminCMg: _subtractField(vitaminCMg, other.vitaminCMg),
+      vitaminDIu: _subtractField(vitaminDIu, other.vitaminDIu),
+      vitaminEMg: _subtractField(vitaminEMg, other.vitaminEMg),
+      vitaminKMcg: _subtractField(vitaminKMcg, other.vitaminKMcg),
+      vitaminB6Mg: _subtractField(vitaminB6Mg, other.vitaminB6Mg),
+      vitaminB12Mcg: _subtractField(vitaminB12Mcg, other.vitaminB12Mcg),
+    ).nonEmptyOrNull;
+  }
+
+  Micronutrients? scale(num factor) {
+    if (isEmpty || factor <= 0) return null;
+    return Micronutrients(
+      potassiumMg: _scaleField(potassiumMg, factor),
+      magnesiumMg: _scaleField(magnesiumMg, factor),
+      calciumMg: _scaleField(calciumMg, factor),
+      ironMg: _scaleField(ironMg, factor),
+      zincMg: _scaleField(zincMg, factor),
+      vitaminAMcg: _scaleField(vitaminAMcg, factor),
+      vitaminCMg: _scaleField(vitaminCMg, factor),
+      vitaminDIu: _scaleField(vitaminDIu, factor),
+      vitaminEMg: _scaleField(vitaminEMg, factor),
+      vitaminKMcg: _scaleField(vitaminKMcg, factor),
+      vitaminB6Mg: _scaleField(vitaminB6Mg, factor),
+      vitaminB12Mcg: _scaleField(vitaminB12Mcg, factor),
+    ).nonEmptyOrNull;
+  }
+
+  Micronutrients? divide(num divisor) {
+    if (isEmpty || divisor <= 0) return null;
+    return Micronutrients(
+      potassiumMg: _divideField(potassiumMg, divisor),
+      magnesiumMg: _divideField(magnesiumMg, divisor),
+      calciumMg: _divideField(calciumMg, divisor),
+      ironMg: _divideField(ironMg, divisor),
+      zincMg: _divideField(zincMg, divisor),
+      vitaminAMcg: _divideField(vitaminAMcg, divisor),
+      vitaminCMg: _divideField(vitaminCMg, divisor),
+      vitaminDIu: _divideField(vitaminDIu, divisor),
+      vitaminEMg: _divideField(vitaminEMg, divisor),
+      vitaminKMcg: _divideField(vitaminKMcg, divisor),
+      vitaminB6Mg: _divideField(vitaminB6Mg, divisor),
+      vitaminB12Mcg: _divideField(vitaminB12Mcg, divisor),
+    ).nonEmptyOrNull;
+  }
 
   @override
   Micronutrients copyWith({

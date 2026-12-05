@@ -19,6 +19,7 @@ import 'package:equatable/equatable.dart';
 
 import '../../../utils/nullable.dart';
 import '../../utils/dates.dart';
+import '../../utils/json_data.dart';
 import 'food_model.dart';
 import 'food_portion_model.dart';
 import 'model.dart';
@@ -37,6 +38,7 @@ enum RecipeItemColumns with Columns {
   totalCarbs("total_carbs"),
   totalFat("total_fat"),
   totalFiber("total_fiber"),
+  totalMicros("total_micros"),
   createdAt("created_at"),
   updatedAt("updated_at");
 
@@ -58,6 +60,7 @@ final class RecipeItem extends Equatable implements Model {
   final int totalCarbs;
   final int totalFat;
   final int? totalFiber;
+  final Micronutrients? totalMicros;
   @override
   final int createdAt;
   @override
@@ -74,6 +77,7 @@ final class RecipeItem extends Equatable implements Model {
     required this.totalCarbs,
     required this.totalFat,
     this.totalFiber,
+    this.totalMicros,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -93,6 +97,7 @@ final class RecipeItem extends Equatable implements Model {
     ${RecipeItemColumns.totalCarbs.value} INTEGER NOT NULL,
     ${RecipeItemColumns.totalFat.value} INTEGER NOT NULL,
     ${RecipeItemColumns.totalFiber.value} INTEGER,
+    ${RecipeItemColumns.totalMicros.value} TEXT,
     ${RecipeItemColumns.createdAt.value} INTEGER NOT NULL,
     ${RecipeItemColumns.updatedAt.value} INTEGER NOT NULL,
     FOREIGN KEY (${RecipeItemColumns.recipeId.value}) REFERENCES ${Recipe.table} (${RecipeColumns.id.value})
@@ -120,13 +125,30 @@ final class RecipeItem extends Equatable implements Model {
       RecipeItemColumns.totalCarbs.value: totalCarbs,
       RecipeItemColumns.totalFat.value: totalFat,
       RecipeItemColumns.totalFiber.value: totalFiber,
+      RecipeItemColumns.totalMicros.value: totalMicros?.toJson(),
       RecipeItemColumns.createdAt.value: createdAt,
       RecipeItemColumns.updatedAt.value: updatedAt,
     };
   }
 
   @override
-  Map<String, dynamic> toJson() => toMap();
+  Map<String, dynamic> toJson() {
+    return {
+      RecipeItemColumns.id.value: id,
+      RecipeItemColumns.recipeId.value: recipeId,
+      RecipeItemColumns.foodId.value: foodId,
+      RecipeItemColumns.portionId.value: portionId,
+      RecipeItemColumns.amount.value: amount,
+      RecipeItemColumns.totalCalories.value: totalCalories,
+      RecipeItemColumns.totalProtein.value: totalProtein,
+      RecipeItemColumns.totalCarbs.value: totalCarbs,
+      RecipeItemColumns.totalFat.value: totalFat,
+      RecipeItemColumns.totalFiber.value: totalFiber,
+      RecipeItemColumns.totalMicros.value: totalMicros?.toMap(),
+      RecipeItemColumns.createdAt.value: createdAt,
+      RecipeItemColumns.updatedAt.value: updatedAt,
+    };
+  }
 
   factory RecipeItem.fromMap(Map<String, Object?> map) {
     return RecipeItem(
@@ -140,13 +162,38 @@ final class RecipeItem extends Equatable implements Model {
       totalCarbs: map[RecipeItemColumns.totalCarbs.value] as int,
       totalFat: map[RecipeItemColumns.totalFat.value] as int,
       totalFiber: map[RecipeItemColumns.totalFiber.value] as int?,
+      totalMicros: map[RecipeItemColumns.totalMicros.value] != null
+          ? Micronutrients.fromJson(
+              map[RecipeItemColumns.totalMicros.value] as String,
+            )
+          : null,
       createdAt: map[RecipeItemColumns.createdAt.value] as int,
       updatedAt: map[RecipeItemColumns.updatedAt.value] as int,
     );
   }
 
-  factory RecipeItem.fromJson(Map<String, dynamic> json) =>
-      RecipeItem.fromMap(json);
+  factory RecipeItem.fromJson(Map<String, dynamic> json) {
+    final rawMicros = json[RecipeItemColumns.totalMicros.value];
+    return RecipeItem(
+      id: json[RecipeItemColumns.id.value] as int?,
+      recipeId: json[RecipeItemColumns.recipeId.value] as int,
+      foodId: json[RecipeItemColumns.foodId.value] as int,
+      portionId: json[RecipeItemColumns.portionId.value] as int?,
+      amount: json[RecipeItemColumns.amount.value] as int,
+      totalCalories: json[RecipeItemColumns.totalCalories.value] as int,
+      totalProtein: json[RecipeItemColumns.totalProtein.value] as int,
+      totalCarbs: json[RecipeItemColumns.totalCarbs.value] as int,
+      totalFat: json[RecipeItemColumns.totalFat.value] as int,
+      totalFiber: json[RecipeItemColumns.totalFiber.value] as int?,
+      totalMicros: rawMicros == null
+          ? null
+          : rawMicros is Map<String, dynamic>
+          ? Micronutrients.fromMap(rawMicros)
+          : Micronutrients.fromJson(rawMicros as String),
+      createdAt: json[RecipeItemColumns.createdAt.value] as int,
+      updatedAt: json[RecipeItemColumns.updatedAt.value] as int,
+    );
+  }
 
   factory RecipeItem.create({
     required int recipeId,
@@ -158,6 +205,7 @@ final class RecipeItem extends Equatable implements Model {
     required int totalCarbs,
     required int totalFat,
     int? totalFiber,
+    Micronutrients? totalMicros,
   }) {
     final int now = DateUtilities.getNowUtcUnix();
     return RecipeItem(
@@ -170,6 +218,7 @@ final class RecipeItem extends Equatable implements Model {
       totalCarbs: totalCarbs,
       totalFat: totalFat,
       totalFiber: totalFiber,
+      totalMicros: totalMicros,
       createdAt: now,
       updatedAt: now,
     );
@@ -187,6 +236,7 @@ final class RecipeItem extends Equatable implements Model {
     int? totalCarbs,
     int? totalFat,
     Nullable<int>? totalFiber,
+    Nullable<Micronutrients>? totalMicros,
     int? createdAt,
     int? updatedAt,
   }) {
@@ -201,6 +251,7 @@ final class RecipeItem extends Equatable implements Model {
       totalCarbs: totalCarbs ?? this.totalCarbs,
       totalFat: totalFat ?? this.totalFat,
       totalFiber: totalFiber != null ? totalFiber.value : this.totalFiber,
+      totalMicros: totalMicros != null ? totalMicros.value : this.totalMicros,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -218,6 +269,7 @@ final class RecipeItem extends Equatable implements Model {
     totalCarbs,
     totalFat,
     totalFiber,
+    totalMicros,
     createdAt,
     updatedAt,
   ];

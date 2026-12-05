@@ -36,6 +36,7 @@ final class RecipeItemDto extends Equatable implements ModelDto<RecipeItem> {
   final int totalCarbs;
   final int totalFat;
   final int? totalFiber;
+  final Micronutrients? totalMicros;
   final String? foodName;
   final String? portionName;
 
@@ -50,6 +51,7 @@ final class RecipeItemDto extends Equatable implements ModelDto<RecipeItem> {
     required this.totalCarbs,
     required this.totalFat,
     this.totalFiber,
+    this.totalMicros,
     this.foodName,
     this.portionName,
   });
@@ -70,6 +72,7 @@ final class RecipeItemDto extends Equatable implements ModelDto<RecipeItem> {
       totalCarbs: model.totalCarbs,
       totalFat: model.totalFat,
       totalFiber: model.totalFiber,
+      totalMicros: model.totalMicros,
       foodName: foodName,
       portionName: portionName,
     );
@@ -87,6 +90,7 @@ final class RecipeItemDto extends Equatable implements ModelDto<RecipeItem> {
     int? totalCarbs,
     int? totalFat,
     Nullable<int>? totalFiber,
+    Nullable<Micronutrients>? totalMicros,
     Nullable<String>? foodName,
     Nullable<String>? portionName,
   }) {
@@ -101,6 +105,7 @@ final class RecipeItemDto extends Equatable implements ModelDto<RecipeItem> {
       totalCarbs: totalCarbs ?? this.totalCarbs,
       totalFat: totalFat ?? this.totalFat,
       totalFiber: totalFiber != null ? totalFiber.value : this.totalFiber,
+      totalMicros: totalMicros != null ? totalMicros.value : this.totalMicros,
       foodName: foodName != null ? foodName.value : this.foodName,
       portionName: portionName != null ? portionName.value : this.portionName,
     );
@@ -118,6 +123,7 @@ final class RecipeItemDto extends Equatable implements ModelDto<RecipeItem> {
     totalCarbs,
     totalFat,
     totalFiber,
+    totalMicros,
     foodName,
     portionName,
   ];

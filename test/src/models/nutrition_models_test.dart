@@ -245,9 +245,19 @@ void main() {
       totalProtein: 47,
       totalCarbs: 0,
       totalFat: 6,
+      totalMicros: const Micronutrients(potassiumMg: 384, ironMg: 2),
     );
     final recipeItemId = await db.insert(RecipeItem.table, recipeItem.toMap());
     expect(recipeItemId, isPositive);
+
+    final recipeItemRows = await db.query(
+      RecipeItem.table,
+      where: '${RecipeItemColumns.id.value} = ?',
+      whereArgs: [recipeItemId],
+    );
+    final fetchedRecipeItem = RecipeItem.fromMap(recipeItemRows.first);
+    expect(fetchedRecipeItem.totalMicros?.potassiumMg, 384);
+    expect(fetchedRecipeItem.totalMicros?.ironMg, 2);
 
     // 11. Foreign key validation
     final finalFkCheck = await db.rawQuery('PRAGMA foreign_key_check');
