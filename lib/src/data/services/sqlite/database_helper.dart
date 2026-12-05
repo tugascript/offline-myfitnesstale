@@ -144,7 +144,36 @@ final class DatabaseHelper {
         e,
       );
       await _deleteFileIfExists(destinationFile);
-      await _copyDatabaseWithCheckpoint(database, trimmedPath);
+      await _copyDatabaseWithCheckpoint(database, destinationFile);
+    } catch (_) {
+      await _deleteFileIfExists(destinationFile);
+      rethrow;
+    }
+  }
+
+  @visibleForTesting
+  Future<void> exportSnapshotWithCheckpointFallbackForTesting(
+    String destinationPath,
+  ) async {
+    final trimmedPath = destinationPath.trim();
+    if (trimmedPath.isEmpty) {
+      throw ArgumentError.value(
+        destinationPath,
+        'destinationPath',
+        'Snapshot destination path must not be empty.',
+      );
+    }
+
+    final destinationFile = File(trimmedPath);
+    if (await destinationFile.exists()) {
+      throw StateError(
+        'Snapshot destination file already exists: $trimmedPath',
+      );
+    }
+
+    final database = await db;
+    try {
+      await _copyDatabaseWithCheckpoint(database, destinationFile);
     } catch (_) {
       await _deleteFileIfExists(destinationFile);
       rethrow;
@@ -153,18 +182,58 @@ final class DatabaseHelper {
 
   Future<void> _copyDatabaseWithCheckpoint(
     Database database,
-    String destinationPath,
+    File destinationFile,
   ) async {
-    try {
-      await database.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
-    } catch (e, st) {
-      Logger('Database').warning(
-        'WAL checkpoint failed before snapshot file copy; continuing copy',
-        e,
-        st,
+    const maxAttempts = 3;
+    final walFile = File('${database.path}-wal');
+
+    for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+      final checkpointRows = await database.rawQuery(
+        'PRAGMA wal_checkpoint(TRUNCATE)',
       );
+      if (checkpointRows.isEmpty) {
+        throw StateError('WAL checkpoint returned no status rows.');
+      }
+
+      final status = checkpointRows.first;
+      final busy = (status['busy'] as num?)?.toInt() ?? 1;
+      final log = (status['log'] as num?)?.toInt() ?? -1;
+      final checkpointed = (status['checkpointed'] as num?)?.toInt() ?? -1;
+      final hasUncheckpointedFrames =
+          busy != 0 || (log >= 0 && checkpointed != log);
+
+      if (hasUncheckpointedFrames) {
+        if (attempt == maxAttempts) {
+          throw StateError(
+            'Unable to checkpoint SQLite WAL before snapshot copy '
+            '(busy=$busy, log=$log, checkpointed=$checkpointed).',
+          );
+        }
+        continue;
+      }
+
+      var copied = false;
+      await database.transaction((txn) async {
+        // Hold a transaction on the database connection to serialize writers
+        // while verifying no WAL frames were appended before copying.
+        await txn.rawQuery('SELECT 1');
+        if (await walFile.exists() && await walFile.length() > 0) {
+          return;
+        }
+        await File(database.path).copy(destinationFile.path);
+        copied = true;
+      });
+
+      if (copied) {
+        return;
+      }
+
+      await _deleteFileIfExists(destinationFile);
     }
-    await File(database.path).copy(destinationPath);
+
+    throw StateError(
+      'Unable to obtain a clean SQLite snapshot without pending WAL writes.',
+    );
   }
 
   Future<void> _deleteFileIfExists(File file) async {
