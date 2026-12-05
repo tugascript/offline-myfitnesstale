@@ -72,18 +72,11 @@ class WeightRecordPointDetailsModal extends StatelessWidget {
 
     return AppModal(
       sizes: sizes,
+      title: 'Weight Log',
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            "Weight Log",
-            style: TextStyle(
-              fontSize: sizes.titleFontSize,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          SizedBox(height: sizes.spacing),
           Row(
             children: [
               Icon(Icons.monitor_weight, size: sizes.subtitleFontSize * 1.25),

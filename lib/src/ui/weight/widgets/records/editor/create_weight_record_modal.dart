@@ -38,6 +38,7 @@ class CreateWeightRecordModal extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppModal(
       sizes: sizes,
+      title: 'Log Weight',
       child: BlocBuilder<ProfileCubit, ProfileState>(
         builder: (context, profileState) =>
             BlocBuilder<WeightRecordCubit, WeightRecordState>(

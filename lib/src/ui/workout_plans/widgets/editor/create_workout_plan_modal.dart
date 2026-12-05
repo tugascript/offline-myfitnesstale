@@ -37,6 +37,7 @@ class CreateWorkoutPlanModal extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppModal(
       sizes: sizes,
+      title: 'Create Workout Plan',
       child: BlocBuilder<WorkoutPlanCubit, WorkoutPlanState>(
         builder: (context, state) {
           return WorkoutPlanBaseForm(

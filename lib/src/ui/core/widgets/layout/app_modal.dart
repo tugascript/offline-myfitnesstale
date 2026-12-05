@@ -21,9 +21,17 @@ import '../../sizes/data_display_sizes.dart';
 
 class AppModal extends StatelessWidget {
   final DataDisplaySizesList sizes;
+  final String title;
+  final IconData? icon;
   final Widget child;
 
-  const AppModal({super.key, required this.sizes, required this.child});
+  const AppModal({
+    super.key,
+    required this.sizes,
+    required this.title,
+    this.icon,
+    required this.child,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -46,8 +54,23 @@ class AppModal extends StatelessWidget {
             children: [
               Row(
                 mainAxisSize: MainAxisSize.max,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Spacer(),
+                  if (icon != null) ...[
+                    Icon(icon, size: sizes.titleIconSize),
+                    SizedBox(width: sizes.halfSpacing),
+                  ],
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: sizes.titleFontSize,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      softWrap: true,
+                    ),
+                  ),
+                  SizedBox(width: sizes.halfSpacing),
                   InkWell(
                     onTap: () {
                       if (context.mounted) {

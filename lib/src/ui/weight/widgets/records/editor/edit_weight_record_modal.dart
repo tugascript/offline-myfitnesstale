@@ -44,6 +44,7 @@ class EditWeightRecordModal extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppModal(
       sizes: sizes,
+      title: 'Edit Weight Log',
       child: BlocBuilder<WeightRecordCubit, WeightRecordState>(
         builder: (context, state) {
           return WeightRecordForm(

@@ -72,20 +72,11 @@ class ExerciseRecordPointDetailsModal extends StatelessWidget {
     final theme = Theme.of(context);
     return AppModal(
       sizes: sizes,
+      title: '${exercise.name} Record',
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            "${exercise.name} Record",
-            style: TextStyle(
-              fontSize: sizes.titleFontSize,
-              fontWeight: FontWeight.bold,
-            ),
-            softWrap: true,
-            overflow: TextOverflow.ellipsis,
-          ),
-          SizedBox(height: sizes.spacing),
           MaxStrengthLabel(
             units: units,
             maxStrength: record.maxStrength,

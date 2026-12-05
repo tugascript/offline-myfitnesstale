@@ -64,6 +64,8 @@ class _BackupPasskeyModalState extends State<BackupPasskeyModal> {
 
     return AppModal(
       sizes: widget.sizes,
+      title: 'Set Backup Passkey',
+      icon: Icons.lock,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: widget.sizes.modalMaxWidth),
         child: Form(
@@ -72,22 +74,6 @@ class _BackupPasskeyModalState extends State<BackupPasskeyModal> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Icon(Icons.lock, size: widget.sizes.iconSubtitleFontSize),
-                  SizedBox(width: widget.sizes.halfSpacing),
-                  Expanded(
-                    child: Text(
-                      "Set Backup Passkey",
-                      style: TextStyle(
-                        fontSize: widget.sizes.subtitleFontSize,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              SizedBox(height: widget.sizes.halfSpacing),
               Text(
                 "Create a passkey to encrypt your backups. You will need this passkey to restore your data.",
                 style: TextStyle(

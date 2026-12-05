@@ -54,19 +54,11 @@ class WorkoutSetExerciseOptionModal extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     return AppModal(
       sizes: sizes,
+      title: 'Change Exercise',
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Change Exercise',
-            style: TextStyle(
-              fontSize: sizes.subtitleFontSize,
-              fontWeight: FontWeight.bold,
-              color: colorScheme.onSurface,
-            ),
-          ),
-          SizedBox(height: sizes.quarterSpacing),
           Text(
             'Applies to all sets in this group.',
             style: TextStyle(

@@ -113,6 +113,7 @@ class _CreateCardioGoalModalState extends State<CreateCardioGoalModal> {
 
     return AppModal(
       sizes: widget.sizes,
+      title: 'Create Cardio Goal',
       child: BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
         builder: (context, state) => CardioGoalForm(
           sizes: widget.sizes,
