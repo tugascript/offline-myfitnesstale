@@ -332,17 +332,13 @@ final class ProfileRepository implements Repository {
         await _remindersDao.update(updatedConfig, transaction);
         final dto = RemindersConfigDto.fromModel(updatedConfig);
         if (transaction == null) {
-          final synced = await _syncRemindersOrRollback(
+          final syncResult = await _syncRemindersOrRollback(
             dto,
+            failureType: OperationErrorTypes.operationFailure,
             previousConfig: existingConfig,
           );
-          if (!synced) {
-            return err(
-              const ServiceError(
-                type: OperationErrorTypes.operationFailure,
-                description: 'Failed to schedule reminders',
-              ),
-            );
+          if (syncResult.isErr()) {
+            return err(syncResult.error);
           }
         }
         _logger.info('Updated reminders config with id ${updatedConfig.id}');
@@ -363,14 +359,13 @@ final class ProfileRepository implements Repository {
         remindersConfig.copyWith(id: id),
       );
       if (transaction == null) {
-        final synced = await _syncRemindersOrRollback(dto, insertedId: id);
-        if (!synced) {
-          return err(
-            const ServiceError(
-              type: OperationErrorTypes.operationFailure,
-              description: 'Failed to schedule reminders',
-            ),
-          );
+        final syncResult = await _syncRemindersOrRollback(
+          dto,
+          failureType: OperationErrorTypes.operationFailure,
+          insertedId: id,
+        );
+        if (syncResult.isErr()) {
+          return err(syncResult.error);
         }
       }
       _logger.info('Created reminders config with id $id');
@@ -438,17 +433,13 @@ final class ProfileRepository implements Repository {
       );
       await _remindersDao.update(updatedConfig);
       final dto = RemindersConfigDto.fromModel(updatedConfig);
-      final synced = await _syncRemindersOrRollback(
+      final syncResult = await _syncRemindersOrRollback(
         dto,
+        failureType: SingleErrorTypes.operationFailure,
         previousConfig: remindersConfig,
       );
-      if (!synced) {
-        return err(
-          const ServiceError(
-            type: SingleErrorTypes.operationFailure,
-            description: 'Failed to schedule reminders',
-          ),
-        );
+      if (syncResult.isErr()) {
+        return err(syncResult.error);
       }
       _logger.info('Updated reminders config with id ${updatedConfig.id}');
       return ok(dto);
@@ -463,14 +454,16 @@ final class ProfileRepository implements Repository {
     }
   }
 
-  Future<bool> _syncRemindersOrRollback(
+  Future<Result<RemindersConfigDto, ServiceError<E>>>
+  _syncRemindersOrRollback<E extends ErrorTypes>(
     RemindersConfigDto nextConfig, {
+    required E failureType,
     RemindersConfig? previousConfig,
     int? insertedId,
   }) async {
     try {
       await _notificationsService.syncReminders(nextConfig);
-      return true;
+      return ok(nextConfig);
     } catch (e, stackTrace) {
       _logger.severe('Failed to schedule reminders', e, stackTrace);
       try {
@@ -501,7 +494,12 @@ final class ProfileRepository implements Repository {
           osRollbackStackTrace,
         );
       }
-      return false;
+      return err(
+        ServiceError(
+          type: failureType,
+          description: 'Failed to schedule reminders',
+        ),
+      );
     }
   }
 
