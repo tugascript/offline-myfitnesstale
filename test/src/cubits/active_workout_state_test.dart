@@ -17,10 +17,9 @@
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:myfitnesstale/src/ui/workouts/view_models/states/active_workout_state.dart';
-import 'package:myfitnesstale/src/utils/nullable.dart';
-import 'package:myfitnesstale/src/data/utils/json_data.dart';
-import 'package:myfitnesstale/src/data/utils/enums.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
+import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_cardio_set_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_cardio_set_exercise_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_cardio_set_exercise_record_dto.dart';
@@ -29,8 +28,23 @@ import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_dto.da
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_record_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_exercise_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_exercise_option_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_exercise_record_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_record_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_exercise_upsert_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_upsert_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/workout_record_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
+import 'package:myfitnesstale/src/data/utils/enums.dart';
+import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
+import 'package:myfitnesstale/src/data/utils/json_data.dart';
+import 'package:myfitnesstale/src/ui/workouts/view_models/active_workout_cubit.dart';
+import 'package:myfitnesstale/src/ui/workouts/view_models/states/active_workout_state.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/progress/workout_set_exercise_option_choice.dart';
+import 'package:myfitnesstale/src/utils/nullable.dart';
+
+import '../../support/test_database.dart';
 
 void main() {
   const difficulty = WorkoutSetExerciseDifficulty(
@@ -327,5 +341,440 @@ void main() {
       round2UnitsStep.latestMatchingCardioExerciseRecord?.mode,
       CardioBaseMode.units,
     );
+  });
+
+  group('WorkoutSetExerciseOptionChoice', () {
+    const legDetails = StrengthExerciseDetails(
+      muscleGroup: MuscleGroup.legs,
+      muscles: TargetMuscles(primary: {Muscle.quadriceps}, secondary: {}),
+      weightProgress: ExerciseWeightProgress.positive,
+    );
+    const primaryExercise = ExerciseDto(
+      id: 100,
+      name: 'Back Squat',
+      description: '',
+      details: legDetails,
+      difficulty: Difficulty.intermediate,
+      createdBy: CreatedBy.system,
+      isFavorite: false,
+    );
+    const alt1 = ExerciseDto(
+      id: 101,
+      name: 'Front Squat',
+      description: '',
+      details: legDetails,
+      difficulty: Difficulty.intermediate,
+      createdBy: CreatedBy.system,
+      isFavorite: false,
+    );
+    const alt2 = ExerciseDto(
+      id: 102,
+      name: 'Hack Squat',
+      description: '',
+      details: legDetails,
+      difficulty: Difficulty.beginner,
+      createdBy: CreatedBy.system,
+      isFavorite: false,
+    );
+
+    const setExerciseWithDuplicateOptions = WorkoutSetExerciseDto(
+      id: 11,
+      position: 0,
+      minReps: 8,
+      exerciseId: 100,
+      toMaxReps: false,
+      exercise: primaryExercise,
+      options: [
+        WorkoutSetExerciseOptionDto(
+          id: 1,
+          workoutSetExerciseId: 11,
+          exerciseId: 100,
+          position: 1,
+          exercise: primaryExercise,
+        ),
+        WorkoutSetExerciseOptionDto(
+          id: 2,
+          workoutSetExerciseId: 11,
+          exerciseId: 101,
+          position: 2,
+          exercise: alt1,
+        ),
+        WorkoutSetExerciseOptionDto(
+          id: 3,
+          workoutSetExerciseId: 11,
+          exerciseId: 101,
+          position: 3,
+          exercise: alt1,
+        ),
+        WorkoutSetExerciseOptionDto(
+          id: 4,
+          workoutSetExerciseId: 11,
+          exerciseId: 102,
+          position: 4,
+          exercise: alt2,
+        ),
+      ],
+    );
+
+    test('orders primary first, deduplicates IDs, and resolves selections', () {
+      final choices = WorkoutSetExerciseOptionChoice.fromSetExercise(
+        setExerciseWithDuplicateOptions,
+      );
+      expect(choices.map((c) => c.exerciseId).toList(), [100, 101, 102]);
+      expect(choices.first.isDefault, isTrue);
+      expect(choices[1].isDefault, isFalse);
+      expect(
+        WorkoutSetExerciseOptionChoice.hasAlternatives(
+          setExerciseWithDuplicateOptions,
+        ),
+        isTrue,
+      );
+      expect(WorkoutSetExerciseOptionChoice.hasAlternatives(squat), isFalse);
+      expect(
+        WorkoutSetExerciseOptionChoice.resolveSelected(
+          setExerciseWithDuplicateOptions,
+          102,
+        ).name,
+        'Hack Squat',
+      );
+      expect(
+        WorkoutSetExerciseOptionChoice.resolveSelected(
+          setExerciseWithDuplicateOptions,
+          999,
+        ).exerciseId,
+        100,
+      );
+      expect(
+        WorkoutSetExerciseOptionChoice.isAllowedExerciseId(
+          setExerciseWithDuplicateOptions,
+          101,
+        ),
+        isTrue,
+      );
+      expect(
+        WorkoutSetExerciseOptionChoice.isAllowedExerciseId(
+          setExerciseWithDuplicateOptions,
+          999,
+        ),
+        isFalse,
+      );
+    });
+  });
+
+  group('ActiveWorkoutState exercise option getters', () {
+    const legDetails = StrengthExerciseDetails(
+      muscleGroup: MuscleGroup.legs,
+      muscles: TargetMuscles(primary: {Muscle.quadriceps}, secondary: {}),
+      weightProgress: ExerciseWeightProgress.positive,
+    );
+    const primaryExercise = ExerciseDto(
+      id: 100,
+      name: 'Back Squat',
+      description: '',
+      details: legDetails,
+      difficulty: Difficulty.intermediate,
+      createdBy: CreatedBy.system,
+      isFavorite: false,
+    );
+    const frontSquat = ExerciseDto(
+      id: 101,
+      name: 'Front Squat',
+      description: '',
+      details: legDetails,
+      difficulty: Difficulty.intermediate,
+      createdBy: CreatedBy.system,
+      isFavorite: false,
+    );
+    const squatWithOption = WorkoutSetExerciseDto(
+      id: 11,
+      position: 0,
+      minReps: 8,
+      exerciseId: 100,
+      toMaxReps: false,
+      exercise: primaryExercise,
+      options: [
+        WorkoutSetExerciseOptionDto(
+          id: 1,
+          workoutSetExerciseId: 11,
+          exerciseId: 101,
+          position: 1,
+          exercise: frontSquat,
+        ),
+      ],
+    );
+    const optionSet = WorkoutSetDto(
+      id: 10,
+      position: 0,
+      setType: WorkoutSetType.standard,
+      minSets: 2,
+      recommendedRestSecs: 60,
+      totalExercises: 1,
+      totalReps: 16,
+      exercises: [squatWithOption],
+    );
+    const optionWorkout = WorkoutDto(
+      id: 1,
+      name: 'Leg day',
+      muscleGroups: {MuscleGroup.legs},
+      muscles: TargetMuscles(primary: {Muscle.quadriceps}, secondary: {}),
+      difficulty: Difficulty.beginner,
+      version: 1,
+      isFavorite: false,
+      totalSets: 2,
+      totalReps: 16,
+      editorType: EditorType.advanced,
+      createdBy: CreatedBy.user,
+      sets: [optionSet],
+    );
+
+    test('canChangeCurrentExercise is only true on Set 1 when active with alternatives', () {
+      final set1State = ActiveWorkoutState.initial().copyWith(
+        workout: const Nullable(optionWorkout),
+        currentSetNumber: 1,
+      );
+      expect(set1State.canChangeCurrentExercise, isTrue);
+      expect(
+        set1State.copyWith(currentSetNumber: 2).canChangeCurrentExercise,
+        isFalse,
+      );
+      expect(
+        set1State.copyWith(isResting: true).canChangeCurrentExercise,
+        isFalse,
+      );
+      expect(
+        set1State.copyWith(isPendingCompletion: true).canChangeCurrentExercise,
+        isFalse,
+      );
+      expect(
+        set1State.copyWith(isCompleted: true).canChangeCurrentExercise,
+        isFalse,
+      );
+
+      final noOptionState = ActiveWorkoutState.initial().copyWith(
+        workout: const Nullable(workout),
+        currentSetNumber: 1,
+      );
+      expect(noOptionState.canChangeCurrentExercise, isFalse);
+    });
+
+    test('currentSelectedExercise resolves option, falls back on invalid ID, and latestMatchingExerciseRecord carries swapped option values', () {
+      final swappedSet2 = ActiveWorkoutState.initial().copyWith(
+        workout: const Nullable(optionWorkout),
+        workoutRecord: Nullable(
+          recordWith([
+            WorkoutSetRecordDto(
+              id: 60,
+              workoutSetId: optionSet.id,
+              setNumber: 1,
+              startedAt: DateTime(2026),
+              setExerciseRecords: [
+                WorkoutSetExerciseRecordDto(
+                  id: 70,
+                  workoutSetExerciseId: squatWithOption.id,
+                  exerciseId: frontSquat.id,
+                  reps: 10,
+                  weightGrams: 75000,
+                  difficulty: difficulty,
+                ),
+              ],
+            ),
+          ]),
+        ),
+        currentSetNumber: 2,
+        selectedExerciseIds: {squatWithOption.id: frontSquat.id},
+      );
+
+      expect(swappedSet2.currentSelectedExerciseId, frontSquat.id);
+      expect(swappedSet2.currentSelectedExercise?.name, 'Front Squat');
+      expect(
+        swappedSet2.latestMatchingExerciseRecord?.exerciseId,
+        frontSquat.id,
+      );
+      expect(swappedSet2.latestMatchingExerciseRecord?.reps, 10);
+      expect(swappedSet2.latestMatchingExerciseRecord?.weightGrams, 75000);
+
+      // Unknown exercise ID falls back to default primary exercise
+      final invalidSelected = swappedSet2.copyWith(
+        selectedExerciseIds: {squatWithOption.id: 999},
+      );
+      expect(invalidSelected.currentSelectedExerciseId, primaryExercise.id);
+      expect(invalidSelected.currentSelectedExercise?.name, 'Back Squat');
+      expect(invalidSelected.latestMatchingExerciseRecord, isNull);
+    });
+  });
+
+  group('ActiveWorkoutCubit exercise option lifecycle', () {
+    final testDatabase = TestDatabase();
+    final workoutRepository = WorkoutRepository.create();
+    final workoutRecordRepository = WorkoutRecordRepository.create();
+    final workoutPlanRecordRepository = WorkoutPlanRecordRepository.create();
+
+    setUpAll(() => testDatabase.initialize());
+    setUp(() => testDatabase.clearWorkoutTables());
+    tearDownAll(() => testDatabase.destroy());
+
+    test('selectExerciseOption swaps on Set 1, persists option on log, hydrates on resume, and clears on cancel', () async {
+      final db = await testDatabase.db;
+      final primaryId = await insertExerciseWithDetails(
+        db,
+        exercise: Exercise.create(
+          name: 'Barbell Bench Press',
+          type: ExerciseType.strength,
+          difficulty: Difficulty.intermediate,
+        ),
+        details: const StrengthExerciseDetails(
+          muscleGroup: MuscleGroup.push,
+          muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+          weightProgress: ExerciseWeightProgress.positive,
+        ),
+      );
+      final altId = await insertExerciseWithDetails(
+        db,
+        exercise: Exercise.create(
+          name: 'Dumbbell Incline Press',
+          type: ExerciseType.strength,
+          difficulty: Difficulty.intermediate,
+        ),
+        details: const StrengthExerciseDetails(
+          muscleGroup: MuscleGroup.pull,
+          muscles: TargetMuscles(
+            primary: {Muscle.frontDelts},
+            secondary: {Muscle.chest},
+          ),
+          weightProgress: ExerciseWeightProgress.positive,
+        ),
+      );
+
+      final createdWorkout = await workoutRepository.createWorkout(
+        const WorkoutInput(
+          name: 'Push Day',
+          difficulty: Difficulty.intermediate,
+          isFavorite: false,
+          editorType: EditorType.advanced,
+        ),
+      );
+      expect(createdWorkout.isOk(), isTrue);
+      final workoutId = createdWorkout.value.id;
+
+      final setsResult = await workoutRepository.batchUpsertWorkoutSets(
+        workoutId: workoutId,
+        inputs: [
+          WorkoutSetUpsertInput(
+            position: 1,
+            setType: WorkoutSetType.standard,
+            minSets: 2,
+            recommendedRestSecs: 60,
+            exercises: [
+              WorkoutSetExerciseUpsertInput(
+                position: 1,
+                exerciseId: primaryId,
+                minReps: 8,
+                alternativeExerciseIds: [altId],
+              ),
+            ],
+          ),
+        ],
+      );
+      expect(setsResult.isOk(), isTrue);
+
+      final cubit = ActiveWorkoutCubit(
+        workoutRepository: workoutRepository,
+        workoutRecordRepository: workoutRecordRepository,
+        workoutPlanRecordRepository: workoutPlanRecordRepository,
+      );
+      addTearDown(cubit.close);
+
+      await cubit.startWorkout(workoutId);
+      expect(cubit.state.currentSetNumber, 1);
+      expect(cubit.state.canChangeCurrentExercise, isTrue);
+      expect(cubit.state.currentSelectedExerciseId, primaryId);
+
+      // Invalid option ID is ignored
+      cubit.selectExerciseOption(9999);
+      expect(cubit.state.currentSelectedExerciseId, primaryId);
+
+      // Valid option ID swaps on Set 1
+      cubit.selectExerciseOption(altId);
+      expect(cubit.state.currentSelectedExerciseId, altId);
+      expect(
+        cubit.state.currentSelectedExercise?.name,
+        'Dumbbell Incline Press',
+      );
+
+      // Log Set 1 -> persists altId
+      await cubit.logExerciseSet(
+        position: 1,
+        reps: 10,
+        weight: 40000,
+        setNumber: 1,
+        difficulty: difficulty,
+      );
+      expect(cubit.state.error, isNull);
+      final set1Logged = cubit
+          .state
+          .workoutRecord!
+          .setRecords!
+          .first
+          .setExerciseRecords!
+          .first;
+      expect(set1Logged.exerciseId, altId);
+
+      // During rest after Set 1, cannot change exercise
+      cubit.startRest(recommendedSecs: 60);
+      expect(cubit.state.canChangeCurrentExercise, isFalse);
+      cubit.selectExerciseOption(primaryId);
+      expect(cubit.state.currentSelectedExerciseId, altId);
+
+      // Move to Set 2 -> cannot change exercise, still keeps altId
+      cubit.nextExercise();
+      expect(cubit.state.currentSetNumber, 2);
+      expect(cubit.state.canChangeCurrentExercise, isFalse);
+      cubit.selectExerciseOption(primaryId);
+      expect(cubit.state.currentSelectedExerciseId, altId);
+
+      // Simulate app restart / resume with a brand-new ActiveWorkoutCubit
+      final resumedCubit = ActiveWorkoutCubit(
+        workoutRepository: workoutRepository,
+        workoutRecordRepository: workoutRecordRepository,
+        workoutPlanRecordRepository: workoutPlanRecordRepository,
+      );
+      addTearDown(resumedCubit.close);
+
+      await resumedCubit.startWorkout(workoutId);
+      expect(resumedCubit.state.currentSetNumber, 2);
+      expect(resumedCubit.state.currentSelectedExerciseId, altId);
+      expect(
+        resumedCubit.state.currentSelectedExercise?.name,
+        'Dumbbell Incline Press',
+      );
+      expect(resumedCubit.state.canChangeCurrentExercise, isFalse);
+      expect(resumedCubit.state.latestMatchingExerciseRecord?.reps, 10);
+      expect(
+        resumedCubit.state.latestMatchingExerciseRecord?.weightGrams,
+        40000,
+      );
+
+      // Logging Set 2 after resume persists altId cleanly
+      await resumedCubit.logExerciseSet(
+        position: 1,
+        reps: 9,
+        weight: 40000,
+        setNumber: 2,
+        difficulty: difficulty,
+      );
+      expect(resumedCubit.state.error, isNull);
+      final allRecords = resumedCubit.state.workoutRecord!.setRecords!;
+      expect(allRecords, hasLength(2));
+      expect(
+        allRecords.every(
+          (sr) => sr.setExerciseRecords!.every((er) => er.exerciseId == altId),
+        ),
+        isTrue,
+      );
+
+      // Canceling clears selectedExerciseIds
+      await resumedCubit.cancelWorkout();
+      expect(resumedCubit.state.selectedExerciseIds, isEmpty);
+    });
   });
 }

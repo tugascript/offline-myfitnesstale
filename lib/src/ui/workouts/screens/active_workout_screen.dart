@@ -22,6 +22,7 @@ import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../data/repositories/workouts/dtos/workout_cardio_set_dto.dart';
 import '../../../data/repositories/workouts/dtos/workout_cardio_set_exercise_dto.dart';
+import '../../../data/repositories/workouts/dtos/workout_set_exercise_dto.dart';
 import '../../../data/utils/enums.dart';
 import '../../../data/utils/exercise_details.dart';
 import '../../../data/utils/json_data.dart';
@@ -49,6 +50,8 @@ import '../widgets/progress/active_progress_bar.dart';
 import '../widgets/progress/active_rest_timer.dart';
 import '../widgets/progress/active_set_exercise_log.dart';
 import '../widgets/progress/not_found_active_workout.dart';
+import '../widgets/progress/workout_set_exercise_option_choice.dart';
+import '../widgets/progress/workout_set_exercise_option_modal.dart';
 
 class ActiveWorkoutScreen extends StatefulWidget {
   final int workoutId;
@@ -92,6 +95,26 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
         ),
       );
     }
+  }
+
+  Future<void> _openExerciseOptionPicker({
+    required DataDisplaySizesList sizes,
+    required WorkoutSetExerciseDto workoutSetExercise,
+    required int selectedExerciseId,
+  }) async {
+    final choices = WorkoutSetExerciseOptionChoice.fromSetExercise(
+      workoutSetExercise,
+    );
+    if (choices.length <= 1) return;
+
+    final pickedExerciseId = await WorkoutSetExerciseOptionModal.show(
+      context: context,
+      sizes: sizes,
+      choices: choices,
+      selectedExerciseId: selectedExerciseId,
+    );
+    if (!mounted || pickedExerciseId == null) return;
+    context.read<ActiveWorkoutCubit>().selectExerciseOption(pickedExerciseId);
   }
 
   Future<void> _handleCompleteCardioExercise({
@@ -231,7 +254,10 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
             builder: (context, profileState) {
               final isCardio = activeState.isCardio;
               final workoutSetExercise = activeState.currentExercise;
-              final exercise = workoutSetExercise?.exercise;
+              final exercise = activeState.currentSelectedExercise;
+              final selectedExerciseId =
+                  activeState.currentSelectedExerciseId ??
+                  workoutSetExercise?.exerciseId;
               final currentSet = activeState.currentSet;
               final previousRecord = activeState.latestMatchingExerciseRecord;
 
@@ -446,6 +472,16 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                           recommendedRestSecs: currentSet.recommendedRestSecs,
                           maxRestSecs: currentSet.maxRestSecs,
                           difficulty: workoutSetExercise.difficulty,
+                          canChangeExercise:
+                              activeState.canChangeCurrentExercise,
+                          isLoading: activeState.isLoading,
+                          onChangeExercise: activeState.canChangeCurrentExercise
+                              ? () => _openExerciseOptionPicker(
+                                  sizes: sizes,
+                                  workoutSetExercise: workoutSetExercise,
+                                  selectedExerciseId: selectedExerciseId!,
+                                )
+                              : null,
                         ),
                         SizedBox(height: sizes.spacing),
                         if (activeState.isResting)
@@ -489,6 +525,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                             initialDifficultyValue:
                                 workoutSetExercise.difficulty?.value ?? 2,
                             workoutSetExerciseId: workoutSetExercise.id,
+                            exerciseId: selectedExerciseId!,
                             setNumber: activeState.currentSetNumber,
                             initialWeight:
                                 profileState.system?.units == Units.imperial

@@ -244,6 +244,18 @@ records.
   history using shared `WorkoutRecordBatchInput` PUT semantics. The empty
   workout-history actions wrap onto separate rows when the available width
   cannot fit both labels.
+- Supports switching a strength `WorkoutSetExercise` to one of its configured
+  `WorkoutSetExerciseOption` alternatives on the first set of a set group during
+  both live tracking (`ActiveWorkoutScreen` / `ActiveWorkoutCubit` /
+  `ActiveExerciseCard`) and manual record creation (`CreateWorkoutRecordScreen`
+  / `CreateWorkoutRecordEditor`) via `WorkoutSetExerciseOptionModal`. The choice
+  applies to all sets of that exercise slot in the group, is preserved across
+  live workout resume, and is hidden once resting or on Set 2+.
+  `WorkoutRecordRepository` validates that logged strength exercises belong to
+  the template exercise or its configured options, enforces a single consistent
+  `exerciseId` per `workoutSetExerciseId` across sets of a record, and
+  recomputes `workout_records.muscle_groups` and `muscles` when an existing
+  set exercise record's `exerciseId` changes.
 
 ### Weight and goals
 
@@ -943,6 +955,28 @@ PR #36 review follow-up:
   `dart analyze` (no issues), `flutter test` (912 passed, 1 existing skip), and
   `git diff --check` all passed. Device integration journeys were not re-run in
   this pass.
+
+### Strength workout exercise option switching verification (5 December 2026)
+
+- Added first-set-only strength `WorkoutSetExerciseOption` switching on
+  `ActiveWorkoutScreen` (`ActiveWorkoutCubit`, `ActiveWorkoutState`,
+  `ActiveExerciseCard`, `ActiveSetExerciseLog`) and `CreateWorkoutRecordScreen`
+  (`CreateWorkoutRecordEditor`) via `WorkoutSetExerciseOptionChoice` and
+  `WorkoutSetExerciseOptionModal`, plus responsive overflow fixes for 320px at
+  200% text scaling on `ActiveExerciseCard`, `ActiveProgressBar`, and
+  `CreateWorkoutRecordEditor`.
+- Hardened `WorkoutRecordRepository` (`upsertWorkoutSetExerciseRecord`,
+  `batchCreateWorkoutRecord`, `batchUpdateWorkoutRecord`) to validate template
+  ownership, strength exercise type, configured option membership, and a single
+  consistent `exerciseId` per `workoutSetExerciseId` across sets, and to
+  recompute `workout_records.muscle_groups` / `muscles` on `exerciseId` updates;
+  included `exercise` and `options` in `WorkoutSetExerciseDto.props`.
+- `flutter pub get`, `dart format --output=none --set-exit-if-changed lib test integration_test`
+  (689 files unchanged), `dart analyze` (no issues), `flutter test` (924 passed,
+  1 existing skip, including `workout_record_service_exercise_options_test.dart`,
+  `active_workout_state_test.dart`, `active_workout_exercise_options_test.dart`,
+  and `create_workout_record_options_test.dart`), and `git diff --check` all
+  passed. Device integration journeys were not run in this pass.
 
 ## Known gaps and release blockers
 

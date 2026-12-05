@@ -28,6 +28,8 @@ import '../../models/sqlite/workout_cardio_set_exercise_record_model.dart';
 import '../../models/sqlite/workout_cardio_set_record_model.dart';
 import '../../models/sqlite/workout_model.dart';
 import '../../models/sqlite/workout_record_model.dart';
+import '../../models/sqlite/workout_set_exercise_model.dart';
+import '../../models/sqlite/workout_set_exercise_option_model.dart';
 import '../../models/sqlite/workout_set_exercise_record_model.dart';
 import '../../models/sqlite/workout_set_record_model.dart';
 import '../../services/common.dart';
@@ -66,6 +68,8 @@ final class WorkoutRecordRepository implements Repository {
   final Dao<WorkoutCardioSetRecord> _cardioSetRecordDao;
   final Dao<WorkoutCardioSetExerciseRecord> _cardioSetExerciseRecordDao;
   final Dao<Workout> _workoutDao;
+  final Dao<WorkoutSetExercise> _setExerciseDao;
+  final Dao<WorkoutSetExerciseOption> _setExerciseOptionDao;
   final Dao<Exercise> _exerciseDao;
   final Dao<StrengthExercise> _strengthExerciseDao;
   final Dao<CardioExercise> _cardioExerciseDao;
@@ -79,10 +83,25 @@ final class WorkoutRecordRepository implements Repository {
     required this._cardioSetRecordDao,
     required this._cardioSetExerciseRecordDao,
     required this._workoutDao,
+    Dao<WorkoutSetExercise>? setExerciseDao,
+    Dao<WorkoutSetExerciseOption>? setExerciseOptionDao,
     required this._exerciseDao,
     required this._strengthExerciseDao,
     required this._cardioExerciseDao,
-  });
+  }) : _setExerciseDao =
+           setExerciseDao ??
+           Dao<WorkoutSetExercise>(
+             databaseHelper: DatabaseHelper(),
+             tableName: WorkoutSetExercise.table,
+             fromMap: WorkoutSetExercise.fromMap,
+           ),
+       _setExerciseOptionDao =
+           setExerciseOptionDao ??
+           Dao<WorkoutSetExerciseOption>(
+             databaseHelper: DatabaseHelper(),
+             tableName: WorkoutSetExerciseOption.table,
+             fromMap: WorkoutSetExerciseOption.fromMap,
+           );
 
   factory WorkoutRecordRepository.create([DatabaseHelper? databaseHelper]) {
     final helper = databaseHelper ?? DatabaseHelper();
@@ -116,6 +135,16 @@ final class WorkoutRecordRepository implements Repository {
         databaseHelper: helper,
         tableName: Workout.table,
         fromMap: Workout.fromMap,
+      ),
+      setExerciseDao: Dao<WorkoutSetExercise>(
+        databaseHelper: helper,
+        tableName: WorkoutSetExercise.table,
+        fromMap: WorkoutSetExercise.fromMap,
+      ),
+      setExerciseOptionDao: Dao<WorkoutSetExerciseOption>(
+        databaseHelper: helper,
+        tableName: WorkoutSetExerciseOption.table,
+        fromMap: WorkoutSetExerciseOption.fromMap,
       ),
       exerciseDao: Dao<Exercise>(
         databaseHelper: helper,
@@ -898,6 +927,15 @@ final class WorkoutRecordRepository implements Repository {
           input.workoutSetRecordId,
         )
         ..and(WorkoutSetExerciseRecordColumns.position.equal, input.position);
+      final groupRecordsWhere = WhereBuilder()
+        ..and(
+          WorkoutSetExerciseRecordColumns.workoutRecordId.equal,
+          input.workoutRecordId,
+        )
+        ..and(
+          WorkoutSetExerciseRecordColumns.workoutSetExerciseId.equal,
+          input.workoutSetExerciseId,
+        );
       final preloads = await Future.wait([
         _workoutRecordDao.selectOne(input.workoutRecordId),
         _setRecordDao.selectOne(input.workoutSetRecordId),
@@ -906,6 +944,15 @@ final class WorkoutRecordRepository implements Repository {
           where: whereBuild.where,
           whereArgs: whereBuild.args,
           limit: 1,
+        ),
+        _setExerciseDao.selectOne(input.workoutSetExerciseId),
+        _setExerciseOptionDao.selectMany(
+          where: WorkoutSetExerciseOptionColumns.workoutSetExerciseId.equal,
+          whereArgs: [input.workoutSetExerciseId],
+        ),
+        _setExerciseRecordDao.selectMany(
+          where: groupRecordsWhere.where,
+          whereArgs: groupRecordsWhere.args,
         ),
       ]);
       final WorkoutRecord? workoutRecord = preloads[0] as WorkoutRecord?;
@@ -930,6 +977,15 @@ final class WorkoutRecordRepository implements Repository {
           ),
         );
       }
+      if (workoutSetRecord.workoutRecordId != input.workoutRecordId) {
+        return err(
+          ServiceError(
+            type: OperationErrorTypes.invalidInput,
+            description:
+                'Workout set record ${input.workoutSetRecordId} does not belong to workout record ${input.workoutRecordId}',
+          ),
+        );
+      }
 
       final Exercise? exercise = preloads[2] as Exercise?;
       if (exercise == null) {
@@ -940,6 +996,61 @@ final class WorkoutRecordRepository implements Repository {
           ),
         );
       }
+      if (exercise.type != ExerciseType.strength) {
+        return err(
+          ServiceError(
+            type: OperationErrorTypes.invalidInput,
+            description:
+                'Exercise with id: ${input.exerciseId} is not a strength exercise',
+          ),
+        );
+      }
+
+      final WorkoutSetExercise? setExercise =
+          preloads[4] as WorkoutSetExercise?;
+      if (setExercise == null ||
+          setExercise.workoutId != workoutRecord.workoutId ||
+          setExercise.workoutVersion != workoutRecord.version ||
+          setExercise.workoutSetId != workoutSetRecord.workoutSetId) {
+        return err(
+          ServiceError(
+            type: OperationErrorTypes.invalidInput,
+            description:
+                'Workout set exercise with id: ${input.workoutSetExerciseId} does not belong to this workout set',
+          ),
+        );
+      }
+
+      final List<WorkoutSetExerciseOption> options =
+          preloads[5] as List<WorkoutSetExerciseOption>;
+      final bool isAllowedExercise =
+          input.exerciseId == setExercise.exerciseId ||
+          options.any((option) => option.exerciseId == input.exerciseId);
+      if (!isAllowedExercise) {
+        return err(
+          ServiceError(
+            type: OperationErrorTypes.invalidInput,
+            description:
+                'Exercise with id: ${input.exerciseId} is not a valid option for workout set exercise ${input.workoutSetExerciseId}',
+          ),
+        );
+      }
+
+      final List<WorkoutSetExerciseRecord> groupRecords =
+          preloads[6] as List<WorkoutSetExerciseRecord>;
+      final bool hasConflictingGroupExercise = groupRecords.any(
+        (existing) =>
+            existing.workoutSetRecordId != input.workoutSetRecordId &&
+            existing.exerciseId != input.exerciseId,
+      );
+      if (hasConflictingGroupExercise) {
+        return err(
+          const ServiceError(
+            type: OperationErrorTypes.invalidInput,
+            description: 'Exercise option must stay consistent across all sets in a group',
+          ),
+        );
+      }
 
       final List<WorkoutSetExerciseRecord> records =
           preloads[3] as List<WorkoutSetExerciseRecord>;
@@ -947,6 +1058,7 @@ final class WorkoutRecordRepository implements Repository {
         final WorkoutSetExerciseRecord record = records.first;
         final int previousReps = record.reps;
         final int previousVolume = record.reps * record.weightGrams;
+        final bool exerciseChanged = record.exerciseId != input.exerciseId;
         final WorkoutSetExerciseRecord updatedRecord = record.copyWith(
           reps: input.reps,
           weightGrams: input.weight,
@@ -956,11 +1068,24 @@ final class WorkoutRecordRepository implements Repository {
         );
         await _workoutRecordDao.startTransaction((trx) async {
           await _setExerciseRecordDao.update(updatedRecord, trx);
+          Set<MuscleGroup> updatedMuscleGroups = workoutRecord.muscleGroups;
+          TargetMuscles updatedMuscles = workoutRecord.muscles;
+          if (exerciseChanged) {
+            final recomputedResult = await _recomputeWorkoutRecordMuscles(
+              workoutRecordId: input.workoutRecordId,
+              trx: trx,
+            );
+            if (recomputedResult.isErr()) throw recomputedResult.error;
+            updatedMuscleGroups = recomputedResult.value.muscleGroups;
+            updatedMuscles = recomputedResult.value.muscles;
+          }
           final updatedWorkoutRecord = workoutRecord.copyWith(
             totalReps: workoutRecord.totalReps + (input.reps - previousReps),
             totalVolume:
                 workoutRecord.totalVolume +
                 (input.reps * input.weight - previousVolume),
+            muscleGroups: updatedMuscleGroups,
+            muscles: updatedMuscles,
             updatedAt: DateUtilities.getNowUtcUnix(),
           );
           await _workoutRecordDao.update(updatedWorkoutRecord, trx);
@@ -1015,6 +1140,8 @@ final class WorkoutRecordRepository implements Repository {
           record.copyWith(id: Nullable(id)),
         ),
       );
+    } on ServiceError<OperationErrorTypes> catch (error) {
+      return err(error);
     } catch (e) {
       _logger.severe('Failed to create workout set exercise record', e);
       return err(
@@ -1024,6 +1151,64 @@ final class WorkoutRecordRepository implements Repository {
         ),
       );
     }
+  }
+
+  Future<
+    Result<
+      ({Set<MuscleGroup> muscleGroups, TargetMuscles muscles}),
+      ServiceError<OperationErrorTypes>
+    >
+  >
+  _recomputeWorkoutRecordMuscles({
+    required int workoutRecordId,
+    required Transaction trx,
+  }) async {
+    final allRecords = await _setExerciseRecordDao.selectMany(
+      where: WorkoutSetExerciseRecordColumns.workoutRecordId.equal,
+      whereArgs: [workoutRecordId],
+      trx: trx,
+    );
+    final exerciseIds = allRecords.map((record) => record.exerciseId).toSet();
+    if (exerciseIds.isEmpty) {
+      return ok((
+        muscleGroups: const <MuscleGroup>{},
+        muscles: const TargetMuscles(
+          primary: <Muscle>{},
+          secondary: <Muscle>{},
+        ),
+      ));
+    }
+
+    final exercisesResult = await selectManyInChunks(
+      failureType: OperationErrorTypes.operationFailure,
+      dao: _exerciseDao,
+      column: ExerciseColumns.id,
+      values: exerciseIds,
+      trx: trx,
+    );
+    if (exercisesResult.isErr()) return err(exercisesResult.error);
+
+    final detailsResult = await loadExerciseDetailsMap(
+      failureType: OperationErrorTypes.operationFailure,
+      exercises: exercisesResult.value,
+      strengthExerciseDao: _strengthExerciseDao,
+      cardioExerciseDao: _cardioExerciseDao,
+      trx: trx,
+    );
+    if (detailsResult.isErr()) return err(detailsResult.error);
+
+    final Set<MuscleGroup> muscleGroups = {};
+    TargetMuscles muscles = const TargetMuscles(
+      primary: <Muscle>{},
+      secondary: <Muscle>{},
+    );
+    for (final details in detailsResult.value.values) {
+      if (details case final StrengthExerciseDetails strengthDetails) {
+        muscleGroups.add(strengthDetails.muscleGroup);
+        muscles = muscles.addOther(strengthDetails.muscles);
+      }
+    }
+    return ok((muscleGroups: muscleGroups, muscles: muscles));
   }
 
   Future<Result<WorkoutCardioSetRecordDto, ServiceError<OperationErrorTypes>>>
@@ -1694,13 +1879,113 @@ final class WorkoutRecordRepository implements Repository {
     int totalReps = 0;
     int totalVolume = 0;
     final Set<int> allExerciseIds = {};
+    final Map<int, int> selectedExerciseBySlot = {};
+    final Map<int, int> expectedSetIdBySlot = {};
 
     for (final set in input.sets) {
       totalRestSecs += set.totalRestSecs;
       for (final ex in set.exercises) {
+        final previousSelected =
+            selectedExerciseBySlot[ex.workoutSetExerciseId];
+        if (previousSelected != null && previousSelected != ex.exerciseId) {
+          return err(
+            const ServiceError(
+              type: OperationErrorTypes.invalidInput,
+              description: 'Exercise option must stay consistent across all sets in a group',
+            ),
+          );
+        }
+        selectedExerciseBySlot[ex.workoutSetExerciseId] = ex.exerciseId;
+
+        final previousSetId = expectedSetIdBySlot[ex.workoutSetExerciseId];
+        if (previousSetId != null && previousSetId != set.workoutSetId) {
+          return err(
+            ServiceError(
+              type: OperationErrorTypes.invalidInput,
+              description:
+                  'Workout set exercise ${ex.workoutSetExerciseId} cannot belong to multiple workout sets',
+            ),
+          );
+        }
+        expectedSetIdBySlot[ex.workoutSetExerciseId] = set.workoutSetId;
+
         totalReps += ex.reps;
         totalVolume += ex.reps * ex.weight;
         allExerciseIds.add(ex.exerciseId);
+      }
+    }
+
+    if (selectedExerciseBySlot.isNotEmpty) {
+      final slotIds = selectedExerciseBySlot.keys;
+      final slotResults = await Future.wait([
+        selectManyInChunks(
+          failureType: OperationErrorTypes.operationFailure,
+          dao: _setExerciseDao,
+          column: WorkoutSetExerciseColumns.id,
+          values: slotIds,
+        ),
+        selectManyInChunks(
+          failureType: OperationErrorTypes.operationFailure,
+          dao: _setExerciseOptionDao,
+          column: WorkoutSetExerciseOptionColumns.workoutSetExerciseId,
+          values: slotIds,
+        ),
+      ]);
+      final slotsResult =
+          slotResults[0]
+              as Result<
+                List<WorkoutSetExercise>,
+                ServiceError<OperationErrorTypes>
+              >;
+      if (slotsResult.isErr()) return err(slotsResult.error);
+      final optionsResult =
+          slotResults[1]
+              as Result<
+                List<WorkoutSetExerciseOption>,
+                ServiceError<OperationErrorTypes>
+              >;
+      if (optionsResult.isErr()) return err(optionsResult.error);
+
+      final Map<int, WorkoutSetExercise> slotById = {
+        for (final slot in slotsResult.value) slot.id!: slot,
+      };
+      final Map<int, Set<int>> optionExerciseIdsBySlot = {};
+      for (final option in optionsResult.value) {
+        optionExerciseIdsBySlot
+            .putIfAbsent(option.workoutSetExerciseId, () => <int>{})
+            .add(option.exerciseId);
+      }
+
+      for (final entry in selectedExerciseBySlot.entries) {
+        final slotId = entry.key;
+        final chosenExerciseId = entry.value;
+        final slot = slotById[slotId];
+        final expectedSetId = expectedSetIdBySlot[slotId];
+        if (slot == null ||
+            slot.workoutId != input.workoutId ||
+            slot.workoutVersion != input.version ||
+            slot.workoutSetId != expectedSetId) {
+          return err(
+            ServiceError(
+              type: OperationErrorTypes.invalidInput,
+              description:
+                  'Workout set exercise with id: $slotId does not belong to this workout set',
+            ),
+          );
+        }
+        final allowedOptions = optionExerciseIdsBySlot[slotId];
+        final isAllowed =
+            chosenExerciseId == slot.exerciseId ||
+            (allowedOptions?.contains(chosenExerciseId) ?? false);
+        if (!isAllowed) {
+          return err(
+            ServiceError(
+              type: OperationErrorTypes.invalidInput,
+              description:
+                  'Exercise with id: $chosenExerciseId is not a valid option for workout set exercise $slotId',
+            ),
+          );
+        }
       }
     }
 
@@ -1714,6 +1999,25 @@ final class WorkoutRecordRepository implements Repository {
       return err(fetchedExercisesResult.error);
     }
     final fetchedExercises = fetchedExercisesResult.value;
+    if (fetchedExercises.length != allExerciseIds.length) {
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.invalidInput,
+          description: 'One or more strength exercises were not found',
+        ),
+      );
+    }
+    for (final exercise in fetchedExercises) {
+      if (exercise.type != ExerciseType.strength) {
+        return err(
+          ServiceError(
+            type: OperationErrorTypes.invalidInput,
+            description:
+                'Exercise with id: ${exercise.id} is not a strength exercise',
+          ),
+        );
+      }
+    }
     final detailsMapResult = await loadExerciseDetailsMap(
       failureType: OperationErrorTypes.operationFailure,
       exercises: fetchedExercises,
