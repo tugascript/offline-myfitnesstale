@@ -490,6 +490,9 @@ final class MealLogDto extends Equatable implements ModelDto<MealLog> {
     );
   }
 
+  Micronutrients? get totalMicros =>
+      Micronutrients.sumAll(items.map((item) => item.loggedMicros));
+
   @override
   MealLogDto copyWith({
     int? id,
@@ -561,6 +564,9 @@ final class DailyNutritionLogDto extends Equatable
     required this.totalFat,
     required this.totalFiber,
   });
+
+  Micronutrients? get totalMicros =>
+      Micronutrients.sumAll(meals.map((meal) => meal.totalMicros));
 
   factory DailyNutritionLogDto.fromModel(
     DailyNutritionLog model, {

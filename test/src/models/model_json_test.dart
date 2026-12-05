@@ -844,13 +844,13 @@ void main() {
         totalCarbs: 0,
         totalFat: 81,
         totalFiber: 0,
+        totalMicros: micronutrients,
         createdAt: now,
         updatedAt: now,
       );
-      expect(
-        RecipeItem.fromJson(_encodeDecode(recipeItem.toJson())),
-        recipeItem,
-      );
+      final recipeItemJson = recipeItem.toJson();
+      expect(recipeItemJson[RecipeItemColumns.totalMicros.value], isA<Map>());
+      expect(RecipeItem.fromJson(_encodeDecode(recipeItemJson)), recipeItem);
 
       const weekGoal = WeekMacroGoal(
         id: 1,
@@ -944,6 +944,54 @@ void main() {
         isA<Map>(),
       );
       expect(MealLogItem.fromJson(_encodeDecode(mealLogItemJson)), mealLogItem);
+    });
+
+    test('Micronutrients arithmetic helpers handle nulls, scaling, sum, subtract, and divide', () {
+      const empty = Micronutrients();
+      expect(empty.isEmpty, isTrue);
+      expect(empty.isNotEmpty, isFalse);
+      expect(empty.nonEmptyOrNull, isNull);
+      expect(empty.scale(2), isNull);
+      expect(empty.divide(2), isNull);
+
+      const a = Micronutrients(potassiumMg: 200, ironMg: 3, vitaminCMg: 15);
+      const b = Micronutrients(potassiumMg: 100, calciumMg: 80);
+
+      final summed = a.sum(b);
+      expect(summed.potassiumMg, 300);
+      expect(summed.ironMg, 3);
+      expect(summed.calciumMg, 80);
+      expect(summed.vitaminCMg, 15);
+      expect(summed.zincMg, isNull);
+
+      expect(Micronutrients.sumAll([null, empty, a, b]), summed);
+      expect(Micronutrients.sumAll([null, empty]), isNull);
+
+      final divided = summed.divide(2);
+      expect(divided?.potassiumMg, 150);
+      expect(divided?.ironMg, 2);
+      expect(divided?.calciumMg, 40);
+      expect(divided?.vitaminCMg, 8);
+      expect(divided?.zincMg, isNull);
+
+      // Direct division avoids float rounding drift (7 / 14 == 0.5 -> 1).
+      const halfEdge = Micronutrients(vitaminDIu: 7);
+      expect(halfEdge.divide(14)?.vitaminDIu, 1);
+
+      expect(
+        a.scale(1.5),
+        const Micronutrients(potassiumMg: 300, ironMg: 5, vitaminCMg: 23),
+      );
+      expect(a.scale(0), isNull);
+      expect(a.scale(-1), isNull);
+
+      final subtracted = summed.subtract(a);
+      expect(subtracted, b);
+      expect(summed.subtract(summed), isNull);
+      expect(
+        a.subtract(const Micronutrients(potassiumMg: 500)),
+        const Micronutrients(ironMg: 3, vitaminCMg: 15),
+      );
     });
   });
 }

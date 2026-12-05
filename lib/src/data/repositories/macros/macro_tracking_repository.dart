@@ -758,19 +758,6 @@ final class MacroTrackingRepository implements Repository {
     }
   }
 
-  Micronutrients? _scaleMicronutrients(Micronutrients? micros, num scale) {
-    if (micros == null) {
-      return null;
-    }
-    final Map<String, dynamic> scaledMap = {};
-    for (final entry in micros.toMap().entries) {
-      if (entry.value is num) {
-        scaledMap[entry.key] = ((entry.value as num) * scale).round();
-      }
-    }
-    return Micronutrients.fromMap(scaledMap);
-  }
-
   Future<Result<Map<int, List<MealLogDto>>, ServiceError<E>>>
   _loadMealsByDailyLogIds<E extends ErrorTypes>(
     List<int> dailyLogIds,
@@ -991,6 +978,15 @@ final class MacroTrackingRepository implements Repository {
     final numericDate = DateUtilities.getNumericDate(effectiveTime);
 
     _logger.info('Logging food $foodId for meal $mealType at $numericDate');
+    if (amount <= 0) {
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.invalidInput,
+          description: 'Amount must be greater than zero',
+        ),
+      );
+    }
+
     try {
       final foodFuture = _foodDao.selectOne(foodId);
       final portionFuture = portionId != null
@@ -1035,10 +1031,7 @@ final class MacroTrackingRepository implements Repository {
       final int itemProtein = (food.proteinBase * scale).round();
       final int itemCarbs = (food.carbsBase * scale).round();
       final int itemFat = (food.fatBase * scale).round();
-      final Micronutrients? itemMicros = _scaleMicronutrients(
-        food.micros,
-        scale,
-      );
+      final Micronutrients? itemMicros = food.micros?.scale(scale);
 
       return await _dailyLogDao
           .startTransaction<Result<MealLogDto, ServiceError<SingleErrorTypes>>>(
@@ -1196,10 +1189,7 @@ final class MacroTrackingRepository implements Repository {
       final itemProtein = recipe.servingProtein * actualServings;
       final itemCarbs = recipe.servingCarbs * actualServings;
       final itemFat = recipe.servingFat * actualServings;
-      final itemMicros = _scaleMicronutrients(
-        recipe.servingMicros,
-        actualServings,
-      );
+      final itemMicros = recipe.servingMicros?.scale(actualServings);
 
       return await _dailyLogDao.startTransaction<
         Result<MealLogDto, ServiceError<SingleErrorTypes>>

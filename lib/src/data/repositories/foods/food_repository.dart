@@ -77,7 +77,7 @@ final class FoodRepository implements Repository {
         fatBase: input.fatBase,
         fiberBase: input.fiberBase.value,
         sodiumBase: input.sodiumBase.value,
-        micros: input.micros.value,
+        micros: input.micros.value?.nonEmptyOrNull,
         isFavorite: input.isFavorite,
         createdBy: createdBy,
       );
@@ -258,7 +258,7 @@ final class FoodRepository implements Repository {
         fatBase: input.fatBase,
         fiberBase: input.fiberBase,
         sodiumBase: input.sodiumBase,
-        micros: input.micros,
+        micros: Nullable(input.micros.value?.nonEmptyOrNull),
         isFavorite: input.isFavorite,
         updatedAt: DateUtilities.getNowUtcUnix(),
       );

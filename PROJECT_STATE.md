@@ -346,10 +346,17 @@ layers. Historical plan summaries do not expose child-workout detail.
 
 ### Foods and recipes
 
-- Foods & portions: Full CRUD for user-authored foods and portions in a single transaction; filters by name, category,
-  and favorite; prevents mutation/deletion of machine-authored foods (`CreatedBy.system`).
-- Recipes & items: Aggregates recipe items (pointing to foods and portions); calculates serving totals for calories,
-  protein, carbs, fat, and micronutrients inside the transaction; prevents mutation/deletion of system-authored recipes.
+- Foods & portions: Full CRUD for user-authored foods and portions in a single transaction (via `CreateFoodModal` and
+  `EditFoodModal` dialogs on `FoodsScreen` and `FoodDetailsScreen`), including optional `Micronutrients` fields and
+  expandable nutrient details; filters by name, category, and favorite; prevents mutation/deletion of machine-authored
+  foods (`CreatedBy.system`).
+- Recipes & items: Aggregates recipe items (pointing to foods and portions), persisting scaled per-item `total_micros`
+  (`RecipeItem.totalMicros`) alongside calories/macros/fiber and computing serving totals (`Recipe.servingMicros`,
+  calories, protein, carbs, fat) via `Micronutrients` calculation helpers (`scale`, `sum`, `sumAll`, `subtract`,
+  `divide`) inside the transaction; prevents mutation/deletion of system-authored recipes.
+- Micronutrient meal tracking: `MacroTrackingRepository.logFoodItem` and `logRecipe` scale food/recipe micronutrients
+  into `MealLogItem.loggedMicros`, and `MealLogDto.totalMicros` / `DailyNutritionLogDto.totalMicros` aggregate
+  logged micronutrients across items and meals.
 
 The 13 October 2026 refactor applies food/repository PUT conventions across the
 nutrition and strength-goal flows. Create and update share complete inputs under
