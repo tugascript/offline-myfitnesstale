@@ -251,6 +251,8 @@ records.
   / `CreateWorkoutRecordEditor`) via `WorkoutSetExerciseOptionModal`. The choice
   applies to all sets of that exercise slot in the group, is preserved across
   live workout resume, and is hidden once resting or on Set 2+.
+  `UpdateWorkoutRecordEditor` displays and preserves each slot's recorded
+  exercise selection when editing saved records.
   `WorkoutRecordRepository` validates that logged strength exercises belong to
   the template exercise or its configured options, enforces a single consistent
   `exerciseId` per `workoutSetExerciseId` across sets of a record, and
@@ -972,10 +974,11 @@ PR #36 review follow-up:
   recompute `workout_records.muscle_groups` / `muscles` on `exerciseId` updates;
   included `exercise` and `options` in `WorkoutSetExerciseDto.props`.
 - `flutter pub get`, `dart format --output=none --set-exit-if-changed lib test integration_test`
-  (689 files unchanged), `dart analyze` (no issues), `flutter test` (924 passed,
+  (690 files unchanged), `dart analyze` (no issues), `flutter test` (926 passed,
   1 existing skip, including `workout_record_service_exercise_options_test.dart`,
   `active_workout_state_test.dart`, `active_workout_exercise_options_test.dart`,
-  and `create_workout_record_options_test.dart`), and `git diff --check` all
+  `create_workout_record_options_test.dart`, and
+  `update_workout_record_options_test.dart`), and `git diff --check` all
   passed. Device integration journeys were not run in this pass.
 
 ## Known gaps and release blockers

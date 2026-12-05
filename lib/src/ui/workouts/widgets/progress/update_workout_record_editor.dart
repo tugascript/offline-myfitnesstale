@@ -21,6 +21,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/workouts/dtos/workout_set_dto.dart';
+import '../../../../data/repositories/workouts/dtos/workout_set_exercise_dto.dart';
 import '../../../../data/repositories/workouts/dtos/workout_set_exercise_record_dto.dart';
 import '../../../../data/repositories/workouts/inputs/workout_record_batch_input.dart';
 import '../../../../data/repositories/workouts/inputs/workout_set_exercise_record_batch_input.dart';
@@ -35,6 +36,7 @@ import '../../../core/widgets/layout/app_outlined_button.dart';
 import '../../../core/widgets/layout/app_text_form_field.dart';
 import '../../view_models/states/workout_record_state.dart';
 import '../../view_models/workout_record_cubit.dart';
+import './workout_set_exercise_option_choice.dart';
 import './workout_set_exercise_record_form.dart';
 
 class UpdateWorkoutRecordEditor extends StatefulWidget {
@@ -79,19 +81,58 @@ class _UpdateWorkoutRecordEditorState extends State<UpdateWorkoutRecordEditor> {
   /// Optional iterations (set id -> iteration numbers) the user chose not to log.
   final Map<int, Set<int>> _skippedOptionalIterations = {};
 
+  /// WorkoutSetExerciseId -> recorded (or default) ExerciseId for that slot.
+  final Map<int, int> _selectedExerciseIds = {};
+
+  /// WorkoutSetExerciseId -> exercise name from the loaded record (fallback if
+  /// the recorded exercise isn't loaded on template options).
+  final Map<int, String> _recordedExerciseNames = {};
+
+  void _initDefaultSelectedExerciseIds() {
+    for (final set in widget.sets) {
+      for (final exercise in set.exercises ?? const <WorkoutSetExerciseDto>[]) {
+        _selectedExerciseIds.putIfAbsent(
+          exercise.id,
+          () => exercise.exerciseId,
+        );
+      }
+    }
+  }
+
+  String _resolveExerciseDisplayName(WorkoutSetExerciseDto exercise) {
+    final selectedId = _selectedExerciseIds[exercise.id] ?? exercise.exerciseId;
+    final recordedName = _recordedExerciseNames[exercise.id];
+    final resolved = WorkoutSetExerciseOptionChoice.resolveSelected(
+      exercise,
+      selectedId,
+    );
+    if (resolved.exerciseId == selectedId && resolved.exercise != null) {
+      return resolved.name;
+    }
+    return recordedName ?? resolved.name;
+  }
+
   void _populateInitialData() {
     final record = context
         .read<WorkoutRecordCubit>()
         .state
         .selectedWorkoutRecord;
 
-    if (record == null) {
+    if (record == null || record.id != widget.workoutRecordId) {
       return;
     }
 
     _startedAt = record.startedAt;
     _completedAt = record.completedAt ?? DateTime.now();
-    for (final setRecord in record.setRecords ?? []) {
+    _selectedExerciseIds.clear();
+    _recordedExerciseNames.clear();
+    _initDefaultSelectedExerciseIds();
+
+    final sortedSetRecords = List.of(record.setRecords ?? const [])
+      ..sort((a, b) => a.setNumber.compareTo(b.setNumber));
+    final seenSlots = <int>{};
+
+    for (final setRecord in sortedSetRecords) {
       final setId = setRecord.workoutSetId;
       final iterationNumber = setRecord.setNumber;
 
@@ -107,6 +148,19 @@ class _UpdateWorkoutRecordEditorState extends State<UpdateWorkoutRecordEditor> {
       final setDtos =
           setRecord.setExerciseRecords ?? <WorkoutSetExerciseRecordDto>[];
       for (final exRecord in setDtos) {
+        if (seenSlots.add(exRecord.workoutSetExerciseId)) {
+          _selectedExerciseIds[exRecord.workoutSetExerciseId] =
+              exRecord.exerciseId;
+          final recordedName = exRecord.exercise?.name;
+          if (recordedName != null) {
+            _recordedExerciseNames[exRecord.workoutSetExerciseId] =
+                recordedName;
+          }
+        }
+        final slotExerciseId =
+            _selectedExerciseIds[exRecord.workoutSetExerciseId] ??
+            exRecord.exerciseId;
+
         int position = 0;
         if (setDto.exercises != null) {
           final idx = setDto.exercises!.indexWhere(
@@ -122,7 +176,7 @@ class _UpdateWorkoutRecordEditorState extends State<UpdateWorkoutRecordEditor> {
         _setExercises[setId]![iterationNumber]![exRecord.workoutSetExerciseId] =
             WorkoutSetExerciseRecordBatchInput(
               workoutSetExerciseId: exRecord.workoutSetExerciseId,
-              exerciseId: exRecord.exerciseId,
+              exerciseId: slotExerciseId,
               position: position,
               weight: exRecord.weightGrams,
               reps: exRecord.reps,
@@ -130,11 +184,31 @@ class _UpdateWorkoutRecordEditorState extends State<UpdateWorkoutRecordEditor> {
             );
       }
     }
+
+    for (final setEntry in _setExercises.values) {
+      for (final iterationEntry in setEntry.values) {
+        for (final slotId in iterationEntry.keys.toList()) {
+          final existing = iterationEntry[slotId]!;
+          final slotExerciseId = _selectedExerciseIds[slotId];
+          if (slotExerciseId != null && existing.exerciseId != slotExerciseId) {
+            iterationEntry[slotId] = WorkoutSetExerciseRecordBatchInput(
+              workoutSetExerciseId: existing.workoutSetExerciseId,
+              exerciseId: slotExerciseId,
+              position: existing.position,
+              weight: existing.weight,
+              reps: existing.reps,
+              difficulty: existing.difficulty,
+            );
+          }
+        }
+      }
+    }
   }
 
   @override
   void initState() {
     super.initState();
+    _initDefaultSelectedExerciseIds();
     _populateInitialData();
     _startTimeController.text = _formatDateTime(widget.units, _startedAt);
     _endTimeController.text = _formatDateTime(widget.units, _completedAt);
@@ -257,19 +331,29 @@ class _UpdateWorkoutRecordEditorState extends State<UpdateWorkoutRecordEditor> {
               .showSnackBar(SnackBar(content: Text(state.error!.description)));
           return;
         }
-        if (state.selectedWorkoutRecord != null) {
-          _populateInitialData();
-          _startTimeController.text = _formatDateTime(widget.units, _startedAt);
-          _endTimeController.text = _formatDateTime(widget.units, _completedAt);
-          for (final set in widget.sets) {
-            _setExercises[set.id] ??= {};
-            _iterationRestSecs[set.id] ??= {};
-            final int iterations = set.maxSets ?? set.minSets;
-            for (int i = 1; i <= iterations; i++) {
-              _setExercises[set.id]![i] ??= {};
-              _iterationRestSecs[set.id]![i] ??= set.recommendedRestSecs;
+        if (state.selectedWorkoutRecord != null &&
+            state.selectedWorkoutRecord!.id == widget.workoutRecordId) {
+          setState(() {
+            _populateInitialData();
+            _startTimeController.text = _formatDateTime(
+              widget.units,
+              _startedAt,
+            );
+            _endTimeController.text = _formatDateTime(
+              widget.units,
+              _completedAt,
+            );
+            for (final set in widget.sets) {
+              _setExercises[set.id] ??= {};
+              _iterationRestSecs[set.id] ??= {};
+              final int iterations = set.maxSets ?? set.minSets;
+              for (int i = 1; i <= iterations; i++) {
+                _setExercises[set.id]![i] ??= {};
+                _iterationRestSecs[set.id]![i] ??= set.recommendedRestSecs;
+              }
             }
-          }
+          });
+          _updateChanges();
         }
       },
       builder: (context, state) {
@@ -552,7 +636,7 @@ class _UpdateWorkoutRecordEditorState extends State<UpdateWorkoutRecordEditor> {
                                           ),
                                           Flexible(
                                             child: Text(
-                                              ' ${exercise.exercise?.name ?? 'Unknown Exercise'}',
+                                              ' ${_resolveExerciseDisplayName(exercise)}',
                                               style: TextStyle(
                                                 fontSize: widget.sizes.fontSize,
                                                 fontWeight: FontWeight.w600,
@@ -606,6 +690,10 @@ class _UpdateWorkoutRecordEditorState extends State<UpdateWorkoutRecordEditor> {
                                               required WorkoutSetExerciseDifficulty
                                               difficulty,
                                             }) {
+                                              final selectedExerciseId =
+                                                  _selectedExerciseIds[exercise
+                                                      .id] ??
+                                                  exercise.exerciseId;
                                               setState(() {
                                                 _setExercises[set
                                                     .id]![iterationNumber]![exercise
@@ -613,7 +701,7 @@ class _UpdateWorkoutRecordEditorState extends State<UpdateWorkoutRecordEditor> {
                                                   workoutSetExerciseId:
                                                       exercise.id,
                                                   exerciseId:
-                                                      exercise.exerciseId,
+                                                      selectedExerciseId,
                                                   position: exercise.position,
                                                   weight:
                                                       widget.units ==
