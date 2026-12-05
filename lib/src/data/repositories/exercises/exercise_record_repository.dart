@@ -240,7 +240,21 @@ final class ExerciseRecordRepository implements Repository {
       final (
         int id,
         ExerciseRecordDetails savedDetails,
+        ExerciseDetails savedExerciseDetails,
       ) = await _exerciseRecordDao.startTransaction((txn) async {
+        ExerciseDetails currentExerciseDetails = exerciseDetails;
+        if (exerciseDetails case final CardioExerciseDetails cardioExercise) {
+          final revalidationResult = await _revalidateCardioUnitInTransaction(
+            txn,
+            exercise: exercise,
+            expectedDetails: cardioExercise,
+          );
+          if (revalidationResult.isErr()) {
+            throw revalidationResult.error;
+          }
+          currentExerciseDetails = revalidationResult.value;
+        }
+
         final int recordId = await _exerciseRecordDao.insert(
           exerciseRecord,
           txn,
@@ -264,7 +278,7 @@ final class ExerciseRecordRepository implements Repository {
                     'Failed to create strength exercise record details',
               );
             }
-            if (exerciseDetails
+            if (currentExerciseDetails
                 case final StrengthExerciseDetails strengthExercise) {
               final completionResult = await _completeMatchingStrengthGoals(
                 txn,
@@ -278,7 +292,7 @@ final class ExerciseRecordRepository implements Repository {
                 throw completionResult.error;
               }
             }
-            return (recordId, subtypeRow.toDetails());
+            return (recordId, subtypeRow.toDetails(), currentExerciseDetails);
           case final CardioExerciseRecordDetails cardioInput:
             final CardioExerciseRecord subtypeRow =
                 CardioExerciseRecord.fromDetails(
@@ -305,7 +319,7 @@ final class ExerciseRecordRepository implements Repository {
             if (completionResult.isErr()) {
               throw completionResult.error;
             }
-            return (recordId, subtypeRow.toDetails());
+            return (recordId, subtypeRow.toDetails(), currentExerciseDetails);
         }
       });
       _logger.info('Created exercise record with id $id');
@@ -313,7 +327,10 @@ final class ExerciseRecordRepository implements Repository {
         ExerciseRecordDto.fromModel(
           exerciseRecord.copyWith(id: Nullable(id)),
           details: savedDetails,
-          exercise: ExerciseDto.fromModel(exercise, details: exerciseDetails),
+          exercise: ExerciseDto.fromModel(
+            exercise,
+            details: savedExerciseDetails,
+          ),
         ),
       );
     } catch (e) {
@@ -749,8 +766,23 @@ final class ExerciseRecordRepository implements Repository {
         recordDate: DateUtilities.getDateUnix(input.recordDate),
         updatedAt: now,
       );
-      final ExerciseRecordDetails
-      updatedDetails = await _exerciseRecordDao.startTransaction((txn) async {
+      final (
+        ExerciseRecordDetails updatedDetails,
+        ExerciseDetails savedExerciseDetails,
+      ) = await _exerciseRecordDao.startTransaction((txn) async {
+        ExerciseDetails currentExerciseDetails = exerciseDetails;
+        if (exerciseDetails case final CardioExerciseDetails cardioExercise) {
+          final revalidationResult = await _revalidateCardioUnitInTransaction(
+            txn,
+            exercise: exercise,
+            expectedDetails: cardioExercise,
+          );
+          if (revalidationResult.isErr()) {
+            throw revalidationResult.error;
+          }
+          currentExerciseDetails = revalidationResult.value;
+        }
+
         final bool didUpdateBase = await _exerciseRecordDao.update(
           updatedExerciseRecord,
           txn,
@@ -792,7 +824,7 @@ final class ExerciseRecordRepository implements Repository {
                     'Failed to update strength exercise record details',
               );
             }
-            if (exerciseDetails
+            if (currentExerciseDetails
                 case final StrengthExerciseDetails strengthExercise) {
               final completionResult = await _completeMatchingStrengthGoals(
                 txn,
@@ -806,7 +838,7 @@ final class ExerciseRecordRepository implements Repository {
                 throw completionResult.error;
               }
             }
-            return updatedSubtype.toDetails();
+            return (updatedSubtype.toDetails(), currentExerciseDetails);
           case final CardioExerciseRecordDetails cardioInput:
             final existingRows = await _cardioExerciseRecordDao.selectMany(
               where: CardioExerciseRecordColumns.exerciseRecordId.equal,
@@ -848,7 +880,7 @@ final class ExerciseRecordRepository implements Repository {
             if (completionResult.isErr()) {
               throw completionResult.error;
             }
-            return updatedSubtype.toDetails();
+            return (updatedSubtype.toDetails(), currentExerciseDetails);
         }
       });
       _logger.info('Updated exercise record with id $id');
@@ -856,7 +888,10 @@ final class ExerciseRecordRepository implements Repository {
         ExerciseRecordDto.fromModel(
           updatedExerciseRecord,
           details: updatedDetails,
-          exercise: ExerciseDto.fromModel(exercise, details: exerciseDetails),
+          exercise: ExerciseDto.fromModel(
+            exercise,
+            details: savedExerciseDetails,
+          ),
         ),
       );
     } catch (e) {
@@ -872,6 +907,49 @@ final class ExerciseRecordRepository implements Repository {
         ),
       );
     }
+  }
+
+  Future<Result<CardioExerciseDetails, ServiceError<SingleErrorTypes>>>
+  _revalidateCardioUnitInTransaction(
+    Transaction txn, {
+    required Exercise exercise,
+    required CardioExerciseDetails expectedDetails,
+  }) async {
+    final currentDetailsResult = await loadExerciseDetails(
+      failureType: SingleErrorTypes.operationFailure,
+      exercise: exercise,
+      strengthExerciseDao: _strengthExerciseDao,
+      cardioExerciseDao: _cardioExerciseDao,
+      trx: txn,
+    );
+    if (currentDetailsResult.isErr()) {
+      return err(currentDetailsResult.error);
+    }
+    final currentDetails = currentDetailsResult.value;
+    if (currentDetails is! CardioExerciseDetails) {
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.invalidInput,
+          description: 'Exercise record type must match exercise type',
+        ),
+      );
+    }
+    if (currentDetails.unitType != expectedDetails.unitType ||
+        currentDetails.unit.trim() != expectedDetails.unit.trim()) {
+      _logger.warning(
+        'Rejected cardio record write for exercise ${exercise.id}: '
+        'unit changed from (${expectedDetails.unitType.value}, ${expectedDetails.unit}) '
+        'to (${currentDetails.unitType.value}, ${currentDetails.unit})',
+      );
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.invalidInput,
+          description:
+              'Cardio exercise unit changed before the record could be saved',
+        ),
+      );
+    }
+    return ok(currentDetails);
   }
 
   Future<Result<void, ServiceError<SingleErrorTypes>>>

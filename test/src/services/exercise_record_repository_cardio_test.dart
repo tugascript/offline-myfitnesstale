@@ -27,6 +27,8 @@ import 'package:myfitnesstale/src/data/models/sqlite/strength_goal_model.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/inputs/cardio_goal_input.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/inputs/exercise_record_input.dart';
+import 'package:myfitnesstale/src/data/services/sqlite/dao.dart';
+import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_record_details.dart';
@@ -946,6 +948,147 @@ void main() {
       expect(
         (await repo.getCardioGoal(goal.id)).value.status,
         ProgressStatus.inProgress,
+      );
+    });
+
+    test('rejects cardio record create and update if unit or unitType changed before transaction', () async {
+      final db = await testDatabase.db;
+      final runId = await insertCardioExercise(
+        db,
+        name: 'Concurrent Unit Run',
+        unitType: CardioUnitType.distance,
+        unit: 'mi',
+      );
+      final helper = DatabaseHelper();
+
+      ExerciseRecordRepository buildRepoWithStalePreRead(
+        CardioExercise Function(CardioExercise actual) staleTransform,
+      ) {
+        var reads = 0;
+        return ExerciseRecordRepository(
+          exerciseRecordDao: Dao(
+            databaseHelper: helper,
+            tableName: ExerciseRecord.table,
+            fromMap: ExerciseRecord.fromMap,
+          ),
+          strengthExerciseRecordDao: Dao(
+            databaseHelper: helper,
+            tableName: StrengthExerciseRecord.table,
+            fromMap: StrengthExerciseRecord.fromMap,
+          ),
+          cardioExerciseRecordDao: Dao(
+            databaseHelper: helper,
+            tableName: CardioExerciseRecord.table,
+            fromMap: CardioExerciseRecord.fromMap,
+          ),
+          exerciseDao: Dao(
+            databaseHelper: helper,
+            tableName: Exercise.table,
+            fromMap: Exercise.fromMap,
+          ),
+          strengthExerciseDao: Dao(
+            databaseHelper: helper,
+            tableName: StrengthExercise.table,
+            fromMap: StrengthExercise.fromMap,
+          ),
+          cardioExerciseDao: Dao(
+            databaseHelper: helper,
+            tableName: CardioExercise.table,
+            fromMap: (map) {
+              reads += 1;
+              final actual = CardioExercise.fromMap(map);
+              return reads == 1 ? staleTransform(actual) : actual;
+            },
+          ),
+          strengthGoalDao: Dao(
+            databaseHelper: helper,
+            tableName: StrengthGoal.table,
+            fromMap: StrengthGoal.fromMap,
+          ),
+          cardioGoalDao: Dao(
+            databaseHelper: helper,
+            tableName: CardioGoal.table,
+            fromMap: CardioGoal.fromMap,
+          ),
+        );
+      }
+
+      // 1) Unit changed ('km' -> 'mi') between pre-read and create transaction
+      final unitChangedRepo = buildRepoWithStalePreRead(
+        (actual) => actual.copyWith(unit: 'km'),
+      );
+      final createUnitConflict = await unitChangedRepo.createExerciseRecord(
+        ExerciseRecordInput(
+          exerciseId: runId,
+          details: const CardioExerciseRecordDetails(
+            mode: CardioBaseMode.units,
+            quantity: 5,
+            durationSecs: 1500,
+          ),
+          recordDate: DateTime(2026, 11, 10),
+        ),
+      );
+      expect(createUnitConflict.isErr(), isTrue);
+      expect(createUnitConflict.error.type, SingleErrorTypes.invalidInput);
+      expect(await db.query(ExerciseRecord.table), isEmpty);
+      expect(await db.query(CardioExerciseRecord.table), isEmpty);
+
+      // 2) UnitType changed (action -> distance) between pre-read and create transaction
+      final unitTypeChangedRepo = buildRepoWithStalePreRead(
+        (actual) => actual.copyWith(unitType: CardioUnitType.action),
+      );
+      final createTypeConflict = await unitTypeChangedRepo.createExerciseRecord(
+        ExerciseRecordInput(
+          exerciseId: runId,
+          details: const CardioExerciseRecordDetails(
+            mode: CardioBaseMode.units,
+            quantity: 5,
+            durationSecs: 1500,
+          ),
+          recordDate: DateTime(2026, 11, 10),
+        ),
+      );
+      expect(createTypeConflict.isErr(), isTrue);
+      expect(createTypeConflict.error.type, SingleErrorTypes.invalidInput);
+      expect(await db.query(ExerciseRecord.table), isEmpty);
+      expect(await db.query(CardioExerciseRecord.table), isEmpty);
+
+      // 3) Update also rejects when unit changed before write transaction and preserves old values
+      final seeded = (await repo.createExerciseRecord(
+        ExerciseRecordInput(
+          exerciseId: runId,
+          details: const CardioExerciseRecordDetails(
+            mode: CardioBaseMode.units,
+            quantity: 5,
+            durationSecs: 1500,
+          ),
+          recordDate: DateTime(2026, 11, 10),
+        ),
+      )).value;
+
+      final updateConflictRepo = buildRepoWithStalePreRead(
+        (actual) => actual.copyWith(unit: 'km'),
+      );
+      final updateConflict = await updateConflictRepo.updateExerciseRecord(
+        seeded.id,
+        ExerciseRecordInput(
+          exerciseId: runId,
+          details: const CardioExerciseRecordDetails(
+            mode: CardioBaseMode.units,
+            quantity: 8,
+            durationSecs: 2400,
+          ),
+          recordDate: DateTime(2026, 11, 11),
+        ),
+      );
+      expect(updateConflict.isErr(), isTrue);
+      expect(updateConflict.error.type, SingleErrorTypes.invalidInput);
+
+      final reloaded = (await repo.getExerciseRecord(seeded.id)).value;
+      expect(reloaded.getDetails<CardioExerciseRecordDetails>()?.quantity, 5);
+      expect(
+        reloaded.getDetails<CardioExerciseRecordDetails>()?.durationSecs,
+        1500,
       );
     });
   });

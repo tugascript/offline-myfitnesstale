@@ -566,4 +566,159 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'inline editor resets fields when a newer cardio record is created while editing',
+    (tester) async {
+      final repo = ExerciseRecordRepository.create();
+      final now = DateTime.now();
+      final olderDate = now.subtract(const Duration(days: 2));
+
+      final (runId, olderRecordId) = (await tester.runAsync(() async {
+        final db = await testDatabase.db;
+        final id = await insertExerciseWithDetails(
+          db,
+          exercise: Exercise.create(
+            name: 'Tempo Run',
+            type: ExerciseType.cardio,
+          ),
+          details: const CardioExerciseDetails(
+            defaultMode: CardioBaseMode.units,
+            unitType: CardioUnitType.distance,
+            unit: 'km',
+          ),
+        );
+        final first = (await repo.createExerciseRecord(
+          ExerciseRecordInput(
+            exerciseId: id,
+            details: const CardioExerciseRecordDetails(
+              mode: CardioBaseMode.units,
+              quantity: 5,
+              durationSecs: 1500,
+            ),
+            recordDate: olderDate,
+          ),
+        )).value;
+        return (id, first.id);
+      }))!;
+
+      final exerciseCubit = ExerciseCubit(
+        exerciseRepository: ExerciseRepository.create(),
+      );
+      final recordCubit = ExerciseRecordCubit(exerciseRecordRepository: repo);
+      final profileCubit = _TestProfileCubit();
+      addTearDown(() async {
+        await exerciseCubit.close();
+        await recordCubit.close();
+        await profileCubit.close();
+      });
+
+      final router = GoRouter(
+        initialLocation: Routes.exerciseRecords.name.replaceFirst(
+          ':id',
+          runId.toString(),
+        ),
+        routes: [
+          GoRoute(
+            path: Routes.exerciseRecords.name,
+            builder: (context, state) => ExerciseRecordsListScreen(
+              exerciseId: int.parse(state.pathParameters['id']!),
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.runAsync(() async {
+        await tester.pumpWidget(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<ExerciseCubit>.value(value: exerciseCubit),
+              BlocProvider<ExerciseRecordCubit>.value(value: recordCubit),
+              BlocProvider<ProfileCubit>.value(value: profileCubit),
+            ],
+            child: MaterialApp.router(routerConfig: router),
+          ),
+        );
+      });
+      await _settleDb(
+        tester,
+        exerciseCubit: exerciseCubit,
+        recordCubit: recordCubit,
+      );
+
+      // Open inline editor on the older 5 km record
+      await tester.tap(
+        find.byKey(const ValueKey('latest-exercise-record-edit')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(CardioExerciseRecordForm), findsOneWidget);
+
+      final initialQtyField = tester.widget<TextFormField>(
+        find.descendant(
+          of: find.byKey(const ValueKey('cardio-record-quantity-input')),
+          matching: find.byType(TextFormField),
+        ),
+      );
+      expect(initialQtyField.controller?.text, '5');
+
+      // While inline editor stays open, create a newer 12 km record
+      await tester.runAsync(() async {
+        await recordCubit.createExerciseRecord(
+          ExerciseRecordInput(
+            exerciseId: runId,
+            details: const CardioExerciseRecordDetails(
+              mode: CardioBaseMode.units,
+              quantity: 12,
+              durationSecs: 3300,
+            ),
+            recordDate: now,
+          ),
+        );
+      });
+      await _settleDb(
+        tester,
+        exerciseCubit: exerciseCubit,
+        recordCubit: recordCubit,
+      );
+
+      final newerRecordId = recordCubit.state.latestExerciseRecord!.id;
+      expect(newerRecordId, isNot(olderRecordId));
+
+      // Form must reset to the newly created 12 km record instead of keeping stale '5'
+      final updatedQtyField = tester.widget<TextFormField>(
+        find.descendant(
+          of: find.byKey(const ValueKey('cardio-record-quantity-input')),
+          matching: find.byType(TextFormField),
+        ),
+      );
+      expect(updatedQtyField.controller?.text, '12');
+
+      // Submitting updates the newer record with its own 12 km value (no overwrite with 5)
+      await tester.runAsync(() async {
+        await tester.tap(
+          find.byKey(const ValueKey('cardio-record-submit-button')),
+        );
+      });
+      await _settleDb(
+        tester,
+        exerciseCubit: exerciseCubit,
+        recordCubit: recordCubit,
+      );
+
+      final (reloadedOlder, reloadedNewer) = (await tester.runAsync(() async {
+        final oldRec = (await repo.getExerciseRecord(olderRecordId)).value;
+        final newRec = (await repo.getExerciseRecord(newerRecordId)).value;
+        return (oldRec, newRec);
+      }))!;
+      expect(
+        reloadedOlder.getDetails<CardioExerciseRecordDetails>()?.quantity,
+        5,
+      );
+      expect(
+        reloadedNewer.getDetails<CardioExerciseRecordDetails>()?.quantity,
+        12,
+      );
+    },
+  );
 }

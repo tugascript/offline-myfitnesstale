@@ -132,6 +132,7 @@ class UpdateExerciseRecordCard extends StatelessWidget {
               switch (record.details) {
                 final StrengthExerciseRecordDetails strengthDetails =>
                   ExerciseRecordForm(
+                    key: ValueKey('strength-record-form-${record.id}'),
                     theme: theme,
                     sizes: sizes,
                     isLoading: isLoading,
@@ -169,6 +170,7 @@ class UpdateExerciseRecordCard extends StatelessWidget {
                   ),
                 final CardioExerciseRecordDetails cardioDetails =>
                   CardioExerciseRecordForm(
+                    key: ValueKey('cardio-record-form-${record.id}'),
                     theme: theme,
                     sizes: sizes,
                     units: units,
