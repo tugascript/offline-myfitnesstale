@@ -60,6 +60,8 @@ void main() {
       expect(find.text('Video'), findsOneWidget);
       expect(find.byType(YoutubeVideoPlayer), findsOneWidget);
       expect(find.byType(YoutubePlayer), findsOneWidget);
+      final player = tester.widget<YoutubePlayer>(find.byType(YoutubePlayer));
+      expect(player.controller.value.playerState, PlayerState.cued);
     },
   );
 
@@ -110,6 +112,10 @@ void main() {
       expect(attempts, 2);
       expect(find.text('Unable to load YouTube video'), findsNothing);
       expect(find.byType(YoutubePlayer), findsOneWidget);
+      final retriedPlayer = tester.widget<YoutubePlayer>(
+        find.byType(YoutubePlayer),
+      );
+      expect(retriedPlayer.controller.value.playerState, PlayerState.cued);
     },
   );
 
