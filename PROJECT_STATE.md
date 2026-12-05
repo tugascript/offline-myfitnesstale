@@ -974,7 +974,7 @@ PR #36 review follow-up:
   recompute `workout_records.muscle_groups` / `muscles` on `exerciseId` updates;
   included `exercise` and `options` in `WorkoutSetExerciseDto.props`.
 - `flutter pub get`, `dart format --output=none --set-exit-if-changed lib test integration_test`
-  (690 files unchanged), `dart analyze` (no issues), `flutter test` (926 passed,
+  (690 files unchanged), `dart analyze` (no issues), `flutter test` (928 passed,
   1 existing skip, including `workout_record_service_exercise_options_test.dart`,
   `active_workout_state_test.dart`, `active_workout_exercise_options_test.dart`,
   `create_workout_record_options_test.dart`, and

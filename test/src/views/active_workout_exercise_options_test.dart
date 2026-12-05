@@ -324,6 +324,50 @@ void main() {
       expect(find.text('Incline Dumbbell Press'), findsOneWidget);
       expect(find.text('Machine Chest Press'), findsOneWidget);
 
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        final modalFinder = find.byType(WorkoutSetExerciseOptionModal);
+        final selectedTileSemantics = tester.getSemantics(
+          find.descendant(
+            of: modalFinder,
+            matching: find.text('Barbell Bench Press'),
+          ),
+        );
+        expect(
+          selectedTileSemantics,
+          matchesSemantics(
+            isButton: true,
+            hasSelectedState: true,
+            isSelected: true,
+            isFocusable: true,
+            hasFocusAction: true,
+            hasTapAction: true,
+            label: 'Barbell Bench Press\nDefault',
+          ),
+        );
+
+        final unselectedTileSemantics = tester.getSemantics(
+          find.descendant(
+            of: modalFinder,
+            matching: find.text('Incline Dumbbell Press'),
+          ),
+        );
+        expect(
+          unselectedTileSemantics,
+          matchesSemantics(
+            isButton: true,
+            hasSelectedState: true,
+            isSelected: false,
+            isFocusable: true,
+            hasFocusAction: true,
+            hasTapAction: true,
+            label: 'Incline Dumbbell Press',
+          ),
+        );
+      } finally {
+        semanticsHandle.dispose();
+      }
+
       await tester.tap(find.text('Incline Dumbbell Press'));
       await tester.pumpAndSettle();
 

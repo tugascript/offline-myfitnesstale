@@ -913,20 +913,6 @@ final class WorkoutRecordRepository implements Repository {
   upsertWorkoutSetExerciseRecord(WorkoutSetExerciseRecordInput input) async {
     _logger.info('Creating workout set exercise record');
     try {
-      final whereBuild = WhereBuilder()
-        ..and(
-          WorkoutSetExerciseRecordColumns.workoutSetExerciseId.equal,
-          input.workoutSetExerciseId,
-        )
-        ..and(
-          WorkoutSetExerciseRecordColumns.workoutRecordId.equal,
-          input.workoutRecordId,
-        )
-        ..and(
-          WorkoutSetExerciseRecordColumns.workoutSetRecordId.equal,
-          input.workoutSetRecordId,
-        )
-        ..and(WorkoutSetExerciseRecordColumns.position.equal, input.position);
       final groupRecordsWhere = WhereBuilder()
         ..and(
           WorkoutSetExerciseRecordColumns.workoutRecordId.equal,
@@ -937,57 +923,15 @@ final class WorkoutRecordRepository implements Repository {
           input.workoutSetExerciseId,
         );
       final preloads = await Future.wait([
-        _workoutRecordDao.selectOne(input.workoutRecordId),
-        _setRecordDao.selectOne(input.workoutSetRecordId),
         _exerciseDao.selectOne(input.exerciseId),
-        _setExerciseRecordDao.selectMany(
-          where: whereBuild.where,
-          whereArgs: whereBuild.args,
-          limit: 1,
-        ),
         _setExerciseDao.selectOne(input.workoutSetExerciseId),
         _setExerciseOptionDao.selectMany(
           where: WorkoutSetExerciseOptionColumns.workoutSetExerciseId.equal,
           whereArgs: [input.workoutSetExerciseId],
         ),
-        _setExerciseRecordDao.selectMany(
-          where: groupRecordsWhere.where,
-          whereArgs: groupRecordsWhere.args,
-        ),
       ]);
-      final WorkoutRecord? workoutRecord = preloads[0] as WorkoutRecord?;
-      if (workoutRecord == null) {
-        return err(
-          ServiceError(
-            type: OperationErrorTypes.invalidInput,
-            description:
-                'Workout record with id: ${input.workoutRecordId} not found',
-          ),
-        );
-      }
 
-      final WorkoutSetRecord? workoutSetRecord =
-          preloads[1] as WorkoutSetRecord?;
-      if (workoutSetRecord == null) {
-        return err(
-          ServiceError(
-            type: OperationErrorTypes.invalidInput,
-            description:
-                'Workout set record with id: ${input.workoutSetRecordId} not found',
-          ),
-        );
-      }
-      if (workoutSetRecord.workoutRecordId != input.workoutRecordId) {
-        return err(
-          ServiceError(
-            type: OperationErrorTypes.invalidInput,
-            description:
-                'Workout set record ${input.workoutSetRecordId} does not belong to workout record ${input.workoutRecordId}',
-          ),
-        );
-      }
-
-      final Exercise? exercise = preloads[2] as Exercise?;
+      final Exercise? exercise = preloads[0] as Exercise?;
       if (exercise == null) {
         return err(
           ServiceError(
@@ -1007,11 +951,8 @@ final class WorkoutRecordRepository implements Repository {
       }
 
       final WorkoutSetExercise? setExercise =
-          preloads[4] as WorkoutSetExercise?;
-      if (setExercise == null ||
-          setExercise.workoutId != workoutRecord.workoutId ||
-          setExercise.workoutVersion != workoutRecord.version ||
-          setExercise.workoutSetId != workoutSetRecord.workoutSetId) {
+          preloads[1] as WorkoutSetExercise?;
+      if (setExercise == null) {
         return err(
           ServiceError(
             type: OperationErrorTypes.invalidInput,
@@ -1022,7 +963,7 @@ final class WorkoutRecordRepository implements Repository {
       }
 
       final List<WorkoutSetExerciseOption> options =
-          preloads[5] as List<WorkoutSetExerciseOption>;
+          preloads[2] as List<WorkoutSetExerciseOption>;
       final bool isAllowedExercise =
           input.exerciseId == setExercise.exerciseId ||
           options.any((option) => option.exerciseId == input.exerciseId);
@@ -1036,37 +977,113 @@ final class WorkoutRecordRepository implements Repository {
         );
       }
 
-      final List<WorkoutSetExerciseRecord> groupRecords =
-          preloads[6] as List<WorkoutSetExerciseRecord>;
-      final bool hasConflictingGroupExercise = groupRecords.any(
-        (existing) =>
-            existing.workoutSetRecordId != input.workoutSetRecordId &&
-            existing.exerciseId != input.exerciseId,
+      final detailsResult = await loadExerciseDetails(
+        failureType: OperationErrorTypes.operationFailure,
+        exercise: exercise,
+        strengthExerciseDao: _strengthExerciseDao,
+        cardioExerciseDao: _cardioExerciseDao,
       );
-      if (hasConflictingGroupExercise) {
-        return err(
-          const ServiceError(
-            type: OperationErrorTypes.invalidInput,
-            description: 'Exercise option must stay consistent across all sets in a group',
-          ),
-        );
-      }
+      if (detailsResult.isErr()) return err(detailsResult.error);
+      final StrengthExerciseDetails? strengthDetails =
+          switch (detailsResult.value) {
+            final StrengthExerciseDetails details => details,
+            CardioExerciseDetails() => null,
+          };
 
-      final List<WorkoutSetExerciseRecord> records =
-          preloads[3] as List<WorkoutSetExerciseRecord>;
-      if (records.isNotEmpty) {
-        final WorkoutSetExerciseRecord record = records.first;
-        final int previousReps = record.reps;
-        final int previousVolume = record.reps * record.weightGrams;
-        final bool exerciseChanged = record.exerciseId != input.exerciseId;
-        final WorkoutSetExerciseRecord updatedRecord = record.copyWith(
-          reps: input.reps,
-          weightGrams: input.weight,
-          difficulty: input.difficulty,
-          exerciseId: input.exerciseId,
-          updatedAt: DateUtilities.getNowUtcUnix(),
+      return await _workoutRecordDao.startTransaction<
+        Result<WorkoutSetExerciseRecordDto, ServiceError<OperationErrorTypes>>
+      >((trx) async {
+        final WorkoutRecord? workoutRecord = await _workoutRecordDao.selectOne(
+          input.workoutRecordId,
+          trx,
         );
-        await _workoutRecordDao.startTransaction((trx) async {
+        if (workoutRecord == null) {
+          return err(
+            ServiceError(
+              type: OperationErrorTypes.invalidInput,
+              description:
+                  'Workout record with id: ${input.workoutRecordId} not found',
+            ),
+          );
+        }
+
+        final WorkoutSetRecord? workoutSetRecord = await _setRecordDao
+            .selectOne(input.workoutSetRecordId, trx);
+        if (workoutSetRecord == null) {
+          return err(
+            ServiceError(
+              type: OperationErrorTypes.invalidInput,
+              description:
+                  'Workout set record with id: ${input.workoutSetRecordId} not found',
+            ),
+          );
+        }
+        if (workoutSetRecord.workoutRecordId != input.workoutRecordId) {
+          return err(
+            ServiceError(
+              type: OperationErrorTypes.invalidInput,
+              description:
+                  'Workout set record ${input.workoutSetRecordId} does not belong to workout record ${input.workoutRecordId}',
+            ),
+          );
+        }
+
+        if (setExercise.workoutId != workoutRecord.workoutId ||
+            setExercise.workoutVersion != workoutRecord.version ||
+            setExercise.workoutSetId != workoutSetRecord.workoutSetId) {
+          return err(
+            ServiceError(
+              type: OperationErrorTypes.invalidInput,
+              description:
+                  'Workout set exercise with id: ${input.workoutSetExerciseId} does not belong to this workout set',
+            ),
+          );
+        }
+
+        final List<WorkoutSetExerciseRecord> groupRecords =
+            await _setExerciseRecordDao.selectMany(
+              where: groupRecordsWhere.where,
+              whereArgs: groupRecordsWhere.args,
+              trx: trx,
+            );
+        final bool hasConflictingGroupExercise = groupRecords.any(
+          (existing) =>
+              !(existing.workoutSetRecordId == input.workoutSetRecordId &&
+                  existing.position == input.position) &&
+              existing.exerciseId != input.exerciseId,
+        );
+        if (hasConflictingGroupExercise) {
+          return err(
+            const ServiceError(
+              type: OperationErrorTypes.invalidInput,
+              description: 'Exercise option must stay consistent across all sets in a group',
+            ),
+          );
+        }
+
+        WorkoutSetExerciseRecord? existingRecord;
+        for (final existing in groupRecords) {
+          if (existing.workoutSetRecordId == input.workoutSetRecordId &&
+              existing.position == input.position) {
+            existingRecord = existing;
+            break;
+          }
+        }
+
+        if (existingRecord != null) {
+          final int previousReps = existingRecord.reps;
+          final int previousVolume =
+              existingRecord.reps * existingRecord.weightGrams;
+          final bool exerciseChanged =
+              existingRecord.exerciseId != input.exerciseId;
+          final WorkoutSetExerciseRecord updatedRecord = existingRecord
+              .copyWith(
+                reps: input.reps,
+                weightGrams: input.weight,
+                difficulty: input.difficulty,
+                exerciseId: input.exerciseId,
+                updatedAt: DateUtilities.getNowUtcUnix(),
+              );
           await _setExerciseRecordDao.update(updatedRecord, trx);
           Set<MuscleGroup> updatedMuscleGroups = workoutRecord.muscleGroups;
           TargetMuscles updatedMuscles = workoutRecord.muscles;
@@ -1089,35 +1106,20 @@ final class WorkoutRecordRepository implements Repository {
             updatedAt: DateUtilities.getNowUtcUnix(),
           );
           await _workoutRecordDao.update(updatedWorkoutRecord, trx);
-        });
 
-        return ok(WorkoutSetExerciseRecordDto.fromModel(updatedRecord));
-      }
+          return ok(WorkoutSetExerciseRecordDto.fromModel(updatedRecord));
+        }
 
-      final detailsResult = await loadExerciseDetails(
-        failureType: OperationErrorTypes.operationFailure,
-        exercise: exercise,
-        strengthExerciseDao: _strengthExerciseDao,
-        cardioExerciseDao: _cardioExerciseDao,
-      );
-      if (detailsResult.isErr()) return err(detailsResult.error);
-      final StrengthExerciseDetails? strengthDetails =
-          switch (detailsResult.value) {
-            final StrengthExerciseDetails details => details,
-            CardioExerciseDetails() => null,
-          };
-
-      final WorkoutSetExerciseRecord record = WorkoutSetExerciseRecord.create(
-        workoutSetExerciseId: input.workoutSetExerciseId,
-        workoutRecordId: input.workoutRecordId,
-        workoutSetRecordId: input.workoutSetRecordId,
-        exerciseId: input.exerciseId,
-        position: input.position,
-        reps: input.reps,
-        weightGrams: input.weight,
-        difficulty: input.difficulty,
-      );
-      final int id = await _workoutRecordDao.startTransaction((trx) async {
+        final WorkoutSetExerciseRecord record = WorkoutSetExerciseRecord.create(
+          workoutSetExerciseId: input.workoutSetExerciseId,
+          workoutRecordId: input.workoutRecordId,
+          workoutSetRecordId: input.workoutSetRecordId,
+          exerciseId: input.exerciseId,
+          position: input.position,
+          reps: input.reps,
+          weightGrams: input.weight,
+          difficulty: input.difficulty,
+        );
         final int id = await _setExerciseRecordDao.insert(record, trx);
         final updatedWorkoutRecord = workoutRecord.copyWith(
           totalReps: workoutRecord.totalReps + input.reps,
@@ -1131,15 +1133,14 @@ final class WorkoutRecordRepository implements Repository {
           updatedAt: DateUtilities.getNowUtcUnix(),
         );
         await _workoutRecordDao.update(updatedWorkoutRecord, trx);
-        return id;
-      });
-      _logger.info('Created workout set exercise record with id $id');
+        _logger.info('Created workout set exercise record with id $id');
 
-      return ok(
-        WorkoutSetExerciseRecordDto.fromModel(
-          record.copyWith(id: Nullable(id)),
-        ),
-      );
+        return ok(
+          WorkoutSetExerciseRecordDto.fromModel(
+            record.copyWith(id: Nullable(id)),
+          ),
+        );
+      });
     } on ServiceError<OperationErrorTypes> catch (error) {
       return err(error);
     } catch (e) {
