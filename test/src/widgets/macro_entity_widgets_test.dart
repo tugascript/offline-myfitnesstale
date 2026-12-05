@@ -91,25 +91,27 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: FoodFormWidget(
-            sizes: sizes,
-            initialFood: const FoodDto(
-              id: 1,
-              name: 'Oats',
-              brand: 'Mill',
-              barcode: '123',
-              category: FoodCategory.grainsAndCereals,
-              servingSizeBaseGrams: 50,
-              caloriesBase: 200,
-              proteinBase: 5,
-              carbsBase: 30,
-              fatBase: 4,
-              sodiumBase: 10,
-              micros: Micronutrients(potassiumMg: 100),
-              isFavorite: true,
-              createdBy: CreatedBy.user,
+          body: SingleChildScrollView(
+            child: FoodFormWidget(
+              sizes: sizes,
+              initialFood: const FoodDto(
+                id: 1,
+                name: 'Oats',
+                brand: 'Mill',
+                barcode: '123',
+                category: FoodCategory.grainsAndCereals,
+                servingSizeBaseGrams: 50,
+                caloriesBase: 200,
+                proteinBase: 5,
+                carbsBase: 30,
+                fatBase: 4,
+                sodiumBase: 10,
+                micros: Micronutrients(potassiumMg: 100),
+                isFavorite: true,
+                createdBy: CreatedBy.user,
+              ),
+              onSubmit: (input) => submitted = input,
             ),
-            onSubmit: (input) => submitted = input,
           ),
         ),
       ),
@@ -125,6 +127,128 @@ void main() {
     expect(submitted!.sodiumBase.value, 10);
     expect(submitted!.servingSizeBaseGrams, 50);
   });
+
+  testWidgets(
+    'food editor expands micronutrients, submits entered values, and clears to null when emptied',
+    (tester) async {
+      FoodInput? submitted;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: FoodFormWidget(
+                sizes: sizes,
+                initialFood: const FoodDto(
+                  id: 1,
+                  name: 'Oats',
+                  category: FoodCategory.grainsAndCereals,
+                  servingSizeBaseGrams: 50,
+                  caloriesBase: 200,
+                  proteinBase: 5,
+                  carbsBase: 30,
+                  fatBase: 4,
+                  micros: Micronutrients(potassiumMg: 100),
+                  isFavorite: false,
+                  createdBy: CreatedBy.user,
+                ),
+                onSubmit: (input) => submitted = input,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final microsSection = find.byKey(
+        const ValueKey('food-form-micros-section'),
+      );
+      await tester.ensureVisible(microsSection);
+      await tester.tap(microsSection);
+      await tester.pumpAndSettle();
+
+      final magnesiumField = find.byKey(
+        const ValueKey('food-form-micro-magnesium_mg'),
+      );
+      await tester.ensureVisible(magnesiumField);
+      await tester.enterText(magnesiumField, '45');
+
+      final vitB12Field = find.byKey(
+        const ValueKey('food-form-micro-vitamin_b12_mcg'),
+      );
+      await tester.ensureVisible(vitB12Field);
+      await tester.enterText(vitB12Field, '2');
+
+      final button = find.byKey(const ValueKey('food-form-save-btn'));
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pump();
+
+      expect(submitted?.micros.value?.potassiumMg, 100);
+      expect(submitted?.micros.value?.magnesiumMg, 45);
+      expect(submitted?.micros.value?.vitaminB12Mcg, 2);
+
+      // Clear all micronutrient fields and verify micros becomes null.
+      for (final key in ['potassium_mg', 'magnesium_mg', 'vitamin_b12_mcg']) {
+        final field = find.byKey(ValueKey('food-form-micro-$key'));
+        await tester.ensureVisible(field);
+        await tester.enterText(field, '');
+      }
+
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pump();
+
+      expect(submitted?.micros.value, isNull);
+    },
+  );
+
+  testWidgets(
+    'food details displays expanding micronutrients only when populated and fits at 320px and 200% text',
+    (tester) async {
+      await pumpNarrow(
+        tester,
+        FoodDetailsWidget(
+          sizes: sizes,
+          onToggleFavorite: () {},
+          food: const FoodDto(
+            id: 2,
+            name: 'Spinach',
+            category: FoodCategory.vegetables,
+            servingSizeBaseGrams: 100,
+            caloriesBase: 23,
+            proteinBase: 3,
+            carbsBase: 4,
+            fatBase: 0,
+            micros: Micronutrients(
+              potassiumMg: 558,
+              ironMg: 3,
+              vitaminKMcg: 483,
+            ),
+            isFavorite: false,
+            createdBy: CreatedBy.user,
+          ),
+        ),
+      );
+
+      final microsSection = find.byKey(
+        const ValueKey('food-details-micros-section'),
+      );
+      expect(microsSection, findsOneWidget);
+      expect(find.text('3 nutrients'), findsOneWidget);
+
+      await tester.ensureVisible(microsSection);
+      await tester.tap(microsSection);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Potassium'), findsOneWidget);
+      expect(find.text('558 mg'), findsOneWidget);
+      expect(find.text('Iron'), findsOneWidget);
+      expect(find.text('3 mg'), findsOneWidget);
+      expect(find.text('Vitamin K'), findsOneWidget);
+      expect(find.text('483 mcg'), findsOneWidget);
+      expect(find.text('Calcium'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('recipe nutrition fits at 320px and 200% text', (tester) async {
     await pumpNarrow(

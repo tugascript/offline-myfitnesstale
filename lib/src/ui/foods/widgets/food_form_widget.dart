@@ -22,12 +22,15 @@ import '../../../data/repositories/foods/inputs/food_input.dart';
 import '../../../data/repositories/foods/inputs/food_portion_input.dart';
 import '../../../data/utils/display_names.dart';
 import '../../../data/utils/enums.dart';
+import '../../../data/utils/json_data.dart';
 import '../../../utils/nullable.dart';
 import '../../core/sizes/data_display_sizes.dart';
 import '../../core/widgets/layout/app_dropdown.dart';
 import '../../core/widgets/layout/app_elevated_button.dart';
 import '../../core/widgets/layout/app_text_form_field.dart';
+import '../../core/widgets/layout/expanding_section.dart';
 import '../../core/widgets/layout/responsive_fields.dart';
+import '../utils/micronutrient_fields.dart';
 
 class FoodFormWidget extends StatefulWidget {
   final DataDisplaySizesList sizes;
@@ -75,6 +78,7 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
 
   late final _FormData _data;
   final List<_FoodPortionRow> _portionRows = [];
+  final Map<String, TextEditingController> _microControllers = {};
 
   @override
   void initState() {
@@ -103,6 +107,14 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
     _fiberController.text = _data.fiberBase;
     _sodiumController.text = _data.sodiumBase;
 
+    final micros = f?.micros;
+    for (final spec in micronutrientFieldSpecs) {
+      final initialValue = micros != null ? spec.getValue(micros) : null;
+      _microControllers[spec.key] = TextEditingController(
+        text: initialValue?.toString() ?? '',
+      );
+    }
+
     if (f != null && f.portions.isNotEmpty) {
       for (final p in f.portions) {
         _portionRows.add(
@@ -123,10 +135,40 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
     _fatController.dispose();
     _fiberController.dispose();
     _sodiumController.dispose();
+    for (final controller in _microControllers.values) {
+      controller.dispose();
+    }
     for (final row in _portionRows) {
       row.dispose();
     }
     super.dispose();
+  }
+
+  int get _populatedMicrosCount {
+    var count = 0;
+    for (final spec in micronutrientFieldSpecs) {
+      final raw = _microControllers[spec.key]?.text.trim() ?? '';
+      if (raw.isNotEmpty) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  Micronutrients? _buildMicronutrients() {
+    final map = <String, Object?>{};
+    for (final spec in micronutrientFieldSpecs) {
+      final raw = _microControllers[spec.key]?.text.trim() ?? '';
+      if (raw.isEmpty) continue;
+      final parsed = int.tryParse(raw);
+      if (parsed != null) {
+        map[spec.key] = parsed;
+      }
+    }
+    if (map.isEmpty) {
+      return null;
+    }
+    return Micronutrients.fromMap(map);
   }
 
   void _addPortion() {
@@ -175,7 +217,7 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
         portions: portions,
         sodiumBase: Nullable(int.tryParse(_data.sodiumBase)),
         barcode: Nullable(widget.initialFood?.barcode),
-        micros: Nullable(widget.initialFood?.micros),
+        micros: Nullable(_buildMicronutrients()),
         isFavorite: _data.isFavorite,
       ),
     );
@@ -462,6 +504,58 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
                 },
               ),
             ],
+          ),
+          SizedBox(height: widget.sizes.spacing),
+          Card(
+            margin: EdgeInsets.zero,
+            child: ExpandingSection(
+              key: const ValueKey('food-form-micros-section'),
+              icon: Icons.science_outlined,
+              title: 'Micronutrients',
+              subtitle: _populatedMicrosCount > 0
+                  ? '$_populatedMicrosCount added (optional)'
+                  : 'Optional vitamins & minerals',
+              titleFountSize: fontSize,
+              subtitleFontSize: widget.sizes.smallFontSize,
+              padding: widget.sizes.halfPadding,
+              dense: true,
+              children: [
+                for (var i = 0; i < micronutrientFieldSpecs.length; i += 2) ...[
+                  if (i > 0) SizedBox(height: widget.sizes.inputSpacing),
+                  ResponsiveFields(
+                    sizes: widget.sizes,
+                    children: [
+                      for (final spec in micronutrientFieldSpecs.sublist(
+                        i,
+                        (i + 2).clamp(0, micronutrientFieldSpecs.length),
+                      ))
+                        AppTextFormField(
+                          key: ValueKey('food-form-micro-${spec.key}'),
+                          filled: true,
+                          maxLines: 1,
+                          fontSize: fontSize,
+                          padding: widget.sizes.padding,
+                          isLoading: widget.isLoading,
+                          controller: _microControllers[spec.key],
+                          keyboardType: TextInputType.number,
+                          labelText: spec.inputLabel,
+                          onChanged: (_) => setState(() {}),
+                          validator: (val) {
+                            if (val == null || val.trim().isEmpty) {
+                              return null;
+                            }
+                            final parsed = int.tryParse(val.trim());
+                            if (parsed == null || parsed < 0) {
+                              return 'Must be 0 or more';
+                            }
+                            return null;
+                          },
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
           ),
           SizedBox(height: widget.sizes.spacing),
           Wrap(
