@@ -315,19 +315,20 @@ class MainActivity : FlutterActivity() {
     preservedImportResult = null
     pendingImportFile = null
 
-    if (result == null && destinationFile == null) {
+    if (result == null) {
+      destinationFile?.delete()
       return
     }
 
     val sourceUri = data?.data
     if (resultCode != Activity.RESULT_OK || sourceUri == null) {
       destinationFile?.delete()
-      result?.success(false)
+      result.success(false)
       return
     }
 
     if (destinationFile == null) {
-      result?.error("INVALID_ARGS", "Import destination path is missing.", null)
+      result.error("INVALID_ARGS", "Import destination path is missing.", null)
       return
     }
 
@@ -351,21 +352,15 @@ class MainActivity : FlutterActivity() {
             output.flush()
           }
         }
-        if (result == null) {
-          destinationFile.delete()
-        } else {
-          runOnUiThread { result.success(true) }
-        }
+        runOnUiThread { result.success(true) }
       } catch (e: Exception) {
         destinationFile.delete()
-        if (result != null) {
-          runOnUiThread {
-            result.error(
-              "PICK_IMPORT_FAILED",
-              e.message ?: "Failed to read selected import file.",
-              null,
-            )
-          }
+        runOnUiThread {
+          result.error(
+            "PICK_IMPORT_FAILED",
+            e.message ?: "Failed to read selected import file.",
+            null,
+          )
         }
       }
     }.start()

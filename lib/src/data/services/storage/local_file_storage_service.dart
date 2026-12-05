@@ -123,16 +123,33 @@ final class LocalFileStorageService {
     return importsDir;
   }
 
+  String _buildUniqueFileName({
+    required String prefix,
+    required String fallbackPrefix,
+    required String extension,
+    String fallbackExtension = '',
+  }) {
+    final rawCleanPrefix = prefix.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+    final cleanPrefix = rawCleanPrefix.isEmpty
+        ? fallbackPrefix
+        : rawCleanPrefix;
+    final cleanExt = extension.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '');
+    final resolvedExt = cleanExt.isEmpty
+        ? fallbackExtension
+        : cleanExt.toLowerCase();
+    final timestamp = DateTime.now().microsecondsSinceEpoch;
+    final suffix = _random.nextInt(1 << 20).toRadixString(16).padLeft(5, '0');
+    return '${cleanPrefix}_${timestamp}_$suffix.$resolvedExt';
+  }
+
   Future<File?> pickImportJsonFile({
     String prefix = 'my_fitness_tale_import',
   }) async {
-    final rawCleanPrefix = prefix.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
-    final cleanPrefix = rawCleanPrefix.isEmpty
-        ? 'my_fitness_tale_import'
-        : rawCleanPrefix;
-    final timestamp = DateTime.now().microsecondsSinceEpoch;
-    final suffix = _random.nextInt(1 << 20).toRadixString(16).padLeft(5, '0');
-    final fileName = '${cleanPrefix}_${timestamp}_$suffix.json';
+    final fileName = _buildUniqueFileName(
+      prefix: prefix,
+      fallbackPrefix: 'my_fitness_tale_import',
+      extension: 'json',
+    );
 
     final importsDir = await getImportsDirectory();
     final stagedFile = File(p.join(importsDir.path, fileName));
@@ -205,13 +222,11 @@ final class LocalFileStorageService {
     String jsonContent, {
     String prefix = 'my_fitness_tale_export',
   }) async {
-    final rawCleanPrefix = prefix.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
-    final cleanPrefix = rawCleanPrefix.isEmpty
-        ? 'my_fitness_tale_export'
-        : rawCleanPrefix;
-    final timestamp = DateTime.now().microsecondsSinceEpoch;
-    final suffix = _random.nextInt(1 << 20).toRadixString(16).padLeft(5, '0');
-    final fileName = '${cleanPrefix}_${timestamp}_$suffix.json';
+    final fileName = _buildUniqueFileName(
+      prefix: prefix,
+      fallbackPrefix: 'my_fitness_tale_export',
+      extension: 'json',
+    );
 
     final exportsDir = await getExportsDirectory();
     final file = File(p.join(exportsDir.path, fileName));
@@ -242,13 +257,11 @@ final class LocalFileStorageService {
     Future<void> Function(String destinationPath) writeSnapshot, {
     String prefix = 'my_fitness_tale_snapshot',
   }) async {
-    final rawCleanPrefix = prefix.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
-    final cleanPrefix = rawCleanPrefix.isEmpty
-        ? 'my_fitness_tale_snapshot'
-        : rawCleanPrefix;
-    final timestamp = DateTime.now().microsecondsSinceEpoch;
-    final suffix = _random.nextInt(1 << 20).toRadixString(16).padLeft(5, '0');
-    final fileName = '${cleanPrefix}_${timestamp}_$suffix.db';
+    final fileName = _buildUniqueFileName(
+      prefix: prefix,
+      fallbackPrefix: 'my_fitness_tale_snapshot',
+      extension: 'db',
+    );
 
     final exportsDir = await getExportsDirectory();
     final file = File(p.join(exportsDir.path, fileName));
@@ -338,12 +351,12 @@ final class LocalFileStorageService {
     String extension = 'jpg',
     String prefix = 'picture',
   }) async {
-    final cleanPrefix = prefix.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
-    final cleanExt = extension.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '');
-    final resolvedExt = cleanExt.isEmpty ? 'jpg' : cleanExt.toLowerCase();
-    final timestamp = DateTime.now().microsecondsSinceEpoch;
-    final suffix = _random.nextInt(1 << 20).toRadixString(16).padLeft(5, '0');
-    final fileName = '${cleanPrefix}_${timestamp}_$suffix.$resolvedExt';
+    final fileName = _buildUniqueFileName(
+      prefix: prefix,
+      fallbackPrefix: 'picture',
+      extension: extension,
+      fallbackExtension: 'jpg',
+    );
 
     final picturesDir = await getPicturesDirectory();
     final file = File(p.join(picturesDir.path, fileName));
