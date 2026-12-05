@@ -26,9 +26,7 @@ import '../ui/exercises/screens/exercise_goals_list_screen.dart';
 import '../ui/exercises/screens/exercise_progress_screen.dart';
 import '../ui/exercises/screens/exercise_records_list_screen.dart';
 import '../ui/exercises/screens/exercises_list_screen.dart';
-import '../ui/foods/screens/food_creation_screen.dart';
 import '../ui/foods/screens/food_details_screen.dart';
-import '../ui/foods/screens/food_update_screen.dart';
 import '../ui/foods/screens/foods_screen.dart';
 import '../ui/home/screens/main_navigation_screen.dart';
 import '../ui/home/screens/profile/create_profile_screen.dart';
@@ -356,20 +354,6 @@ sealed class AppRouter {
     GoRoute(
       path: Routes.foods.name,
       builder: (context, state) => const FoodsScreen(),
-    ),
-    GoRoute(
-      path: Routes.foodCreation.name,
-      builder: (context, state) => const FoodCreationScreen(),
-    ),
-    GoRoute(
-      path: Routes.foodUpdate.name,
-      builder: (context, state) {
-        final id = int.tryParse(state.pathParameters['id'] ?? '');
-        if (id == null) {
-          return const NotFoundScreen();
-        }
-        return FoodUpdateScreen(foodId: id);
-      },
     ),
     GoRoute(
       path: Routes.foodDetails.name,
