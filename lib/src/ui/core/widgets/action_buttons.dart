@@ -22,7 +22,6 @@ import './layout/app_elevated_button.dart';
 import './mutation_buttons.dart';
 
 class ActionButtons extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final bool isLoading;
   final bool showMutationBtns;
@@ -45,7 +44,6 @@ class ActionButtons extends StatelessWidget {
 
   const ActionButtons({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.isLoading,
     required this.showMutationBtns,
@@ -67,7 +65,6 @@ class ActionButtons extends StatelessWidget {
           width: double.infinity,
           child: AppElevatedButton(
             isLoading: isLoading,
-            theme: theme,
             sizes: sizes,
             onPressed: onStart,
             label: startLabel,
@@ -80,7 +77,6 @@ class ActionButtons extends StatelessWidget {
           child: AppElevatedButton(
             isLoading: isLoading,
             isSecondary: true,
-            theme: theme,
             sizes: sizes,
             onPressed: onHistory,
             label: historyLabel,
@@ -90,7 +86,6 @@ class ActionButtons extends StatelessWidget {
         if (showMutationBtns) ...[
           SizedBox(height: sizes.spacing),
           MutationButtons(
-            theme: theme,
             sizes: sizes,
             isLoading: isLoading,
             onEdit: onEdit,

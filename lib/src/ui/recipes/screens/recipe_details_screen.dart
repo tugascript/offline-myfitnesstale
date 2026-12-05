@@ -51,7 +51,6 @@ class _RecipeDetailsScreenState extends State<RecipeDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final breakpoints = BreakPoint.fromContext(context);
     final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
 
@@ -153,7 +152,6 @@ class _RecipeDetailsScreenState extends State<RecipeDetailsScreen> {
                 else
                   MutationButtons(
                     isLoading: state.isLoading,
-                    theme: theme,
                     sizes: sizes,
                     onEdit: () {
                       context.push(

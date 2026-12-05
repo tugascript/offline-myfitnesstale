@@ -34,7 +34,6 @@ class RemindersSettingsConfig extends StatefulWidget {
   final bool isLoading;
   final int profileId;
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final bool isDarkTheme;
 
   const RemindersSettingsConfig({
@@ -43,7 +42,6 @@ class RemindersSettingsConfig extends StatefulWidget {
     required this.isLoading,
     required this.profileId,
     required this.sizes,
-    required this.theme,
     required this.isDarkTheme,
   });
 
@@ -87,7 +85,7 @@ class _RemindersSettingsConfigState extends State<RemindersSettingsConfig> {
   Widget build(BuildContext context) {
     final remindersConfig = widget.remindersConfig;
     final sizes = widget.sizes;
-    final theme = widget.theme;
+    final theme = Theme.of(context);
     final isLoading = widget.isLoading || _isUpdatingReminder;
     final cubit = context.read<ProfileCubit>();
     final titleColor = ThemedColors.themedGrey.fromBrightness(theme.brightness);
@@ -119,7 +117,6 @@ class _RemindersSettingsConfigState extends State<RemindersSettingsConfig> {
             remindersConfig.workoutsReminderTime,
           ),
           sizes: sizes,
-          theme: theme,
           titleColor: titleColor,
           isLoading: isLoading,
           onChanged: (value) => _updateReminder(
@@ -144,7 +141,6 @@ class _RemindersSettingsConfigState extends State<RemindersSettingsConfig> {
             remindersConfig.macroTrackingReminderTime,
           ),
           sizes: sizes,
-          theme: theme,
           titleColor: titleColor,
           isLoading: isLoading,
           onChanged: (value) => _updateReminder(
@@ -171,7 +167,6 @@ class _RemindersSettingsConfigState extends State<RemindersSettingsConfig> {
             remindersConfig.weightRecordsReminderTime.timeOfDay,
           ),
           sizes: sizes,
-          theme: theme,
           titleColor: titleColor,
           isLoading: isLoading,
           onChanged: (value) => _updateReminder(

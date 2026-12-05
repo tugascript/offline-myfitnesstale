@@ -228,7 +228,6 @@ void main() {
             body: BlocProvider<ExerciseRecordCubit>.value(
               value: cubit,
               child: LatestExerciseRecord(
-                theme: ThemeData.light(),
                 sizes: sizes,
                 units: Units.metric,
                 exercise: exerciseB,
@@ -276,7 +275,6 @@ void main() {
             body: BlocProvider<ExerciseRecordCubit>.value(
               value: cubit,
               child: ExerciseRecordsHistory(
-                theme: ThemeData.light(),
                 breakPoint: testBreakPoint,
                 sizes: sizes,
                 units: Units.metric,
@@ -418,7 +416,6 @@ void main() {
             body: BlocProvider<ExerciseRecordCubit>.value(
               value: cubit,
               child: LatestExerciseProgressRecord(
-                theme: ThemeData.light(),
                 sizes: sizes,
                 units: Units.metric,
                 onOpenExerciseRecords: (_) async {},
@@ -666,14 +663,12 @@ void main() {
               child: Column(
                 children: [
                   LatestExerciseProgressRecord(
-                    theme: ThemeData.light(),
                     sizes: sizes,
                     units: Units.metric,
                     onOpenExerciseRecords: (_) async {},
                   ),
                   Expanded(
                     child: ExerciseProgressHistory(
-                      theme: ThemeData.light(),
                       breakPoint: testBreakPoint,
                       sizes: sizes,
                       units: Units.metric,
@@ -850,14 +845,12 @@ void main() {
               child: Column(
                 children: [
                   LatestExerciseProgressRecord(
-                    theme: ThemeData.light(),
                     sizes: sizes,
                     units: Units.metric,
                     onOpenExerciseRecords: (_) async {},
                   ),
                   Expanded(
                     child: ExerciseProgressHistory(
-                      theme: ThemeData.light(),
                       breakPoint: testBreakPoint,
                       sizes: sizes,
                       units: Units.metric,

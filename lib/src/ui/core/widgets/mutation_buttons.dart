@@ -21,7 +21,6 @@ import '../sizes/data_display_sizes.dart';
 import 'layout/app_outlined_button.dart';
 
 class MutationButtons extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final bool isLoading;
   final double? padding;
@@ -30,7 +29,6 @@ class MutationButtons extends StatelessWidget {
 
   const MutationButtons({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.isLoading,
     required this.onEdit,
@@ -40,6 +38,7 @@ class MutationButtons extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: padding ?? sizes.padding / 3),
       child: Row(
@@ -47,7 +46,6 @@ class MutationButtons extends StatelessWidget {
           Expanded(
             child: AppOutlinedButton(
               isLoading: isLoading,
-              theme: theme,
               sizes: sizes,
               onPressed: onEdit,
               label: 'EDIT',
@@ -58,7 +56,6 @@ class MutationButtons extends StatelessWidget {
           Expanded(
             child: AppOutlinedButton(
               isLoading: isLoading,
-              theme: theme,
               sizes: sizes,
               onPressed: onDelete,
               label: 'DELETE',

@@ -26,7 +26,6 @@ import 'macro_tracker_week_widget.dart';
 
 class MacroTackerScopeWidget extends StatelessWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final DateTime selectedDate;
   final ValueChanged<DateTime> onSelectDate;
   final PageController pageController;
@@ -37,7 +36,6 @@ class MacroTackerScopeWidget extends StatelessWidget {
   const MacroTackerScopeWidget({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.selectedDate,
     required this.onSelectDate,
     required this.pageController,
@@ -77,7 +75,6 @@ class MacroTackerScopeWidget extends StatelessWidget {
           _KeepAliveScopePage(
             padding: pagePadding,
             child: MacroTrackerDayWidget(
-              theme: theme,
               sizes: sizes,
               selectedDate: selectedDate,
             ),
@@ -85,7 +82,6 @@ class MacroTackerScopeWidget extends StatelessWidget {
           _KeepAliveScopePage(
             padding: pagePadding,
             child: MacroTrackerWeekWidget(
-              theme: theme,
               sizes: sizes,
               selectedDate: selectedDate,
               onSelectDate: onSelectDate,
@@ -94,7 +90,6 @@ class MacroTackerScopeWidget extends StatelessWidget {
           _KeepAliveScopePage(
             padding: pagePadding,
             child: MacroTrackerMonthWidget(
-              theme: theme,
               sizes: sizes,
               selectedDate: selectedDate,
               onSelectDate: onSelectDate,

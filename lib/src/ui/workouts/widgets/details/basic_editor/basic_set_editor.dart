@@ -65,7 +65,6 @@ class BasicSetEditor extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -85,7 +84,6 @@ class BasicSetEditor extends StatelessWidget {
                     maxSetsController: maxSetsController,
                     maxSetsOnChanged: onMaxSetsChanged,
                     sizes: sizes,
-                    theme: theme,
                   ),
                 ),
                 SizedBox(width: sizes.spacing / 2),
@@ -98,7 +96,6 @@ class BasicSetEditor extends StatelessWidget {
                     maxRepsController: maxRepsController,
                     maxRepsOnChanged: onMaxRepsChanged,
                     sizes: sizes,
-                    theme: theme,
                     toMaxReps: setData.toMaxReps,
                     onToMaxRepsChanged: onToMaxRepsChanged,
                   ),
@@ -109,7 +106,6 @@ class BasicSetEditor extends StatelessWidget {
             ExerciseSelectionButton(
               exerciseName: setData.exerciseName,
               sizes: sizes,
-              theme: theme,
               onPressed: () {
                 if (onExerciseChanged == null) {
                   return;
@@ -139,7 +135,6 @@ class BasicSetEditor extends StatelessWidget {
               maxRestController: maxRestController,
               maxRestOnChanged: onMaxRestChanged,
               sizes: sizes,
-              theme: theme,
             ),
           ],
         ),

@@ -107,7 +107,6 @@ void main() {
           body: Builder(
             builder: (context) => WorkoutPlanRecordHead(
               sizes: sizes,
-              theme: Theme.of(context),
               units: Units.metric,
               isLoading: false,
               workoutPlanRecord: record,
@@ -197,7 +196,6 @@ void main() {
               child: Builder(
                 builder: (context) => LatestWorkoutPlanRecord(
                   sizes: sizes,
-                  theme: Theme.of(context),
                   units: Units.metric,
                   workoutPlanId: 1,
                 ),
@@ -229,7 +227,6 @@ void main() {
               child: Builder(
                 builder: (context) => LatestWorkoutPlanRecord(
                   sizes: sizes,
-                  theme: Theme.of(context),
                   units: Units.metric,
                   workoutPlanId: 1,
                 ),
@@ -271,7 +268,6 @@ void main() {
             value: cubit,
             child: Builder(
               builder: (context) => WorkoutPlanRecordHistory(
-                theme: Theme.of(context),
                 breakPoint: BreakPoint.fromContext(context),
                 sizes: sizes,
                 units: Units.metric,
@@ -319,7 +315,6 @@ void main() {
                     child: Builder(
                       builder: (context) => LatestWorkoutPlanRecord(
                         sizes: sizes,
-                        theme: Theme.of(context),
                         units: Units.metric,
                         workoutPlanId: 1,
                       ),

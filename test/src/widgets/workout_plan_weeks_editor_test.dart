@@ -134,7 +134,6 @@ void main() {
               child: Builder(
                 builder: (context) {
                   return WorkoutPlanWeeksEditor(
-                    theme: Theme.of(context),
                     sizes: sizes,
                     workoutPlanId: workoutPlanId,
                     currentVersion: currentVersion,

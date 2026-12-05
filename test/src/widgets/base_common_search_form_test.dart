@@ -54,7 +54,6 @@ void main() {
           padding: EdgeInsets.all(sizes.padding),
           child: Builder(
             builder: (context) => BaseCommonSearchForm(
-              theme: Theme.of(context),
               nameLabel: nameLabel,
               padding: sizes.padding,
               fontSize: sizes.fontSize,
@@ -229,7 +228,6 @@ void main() {
                 padding: EdgeInsets.all(xsSizes.viewPadding),
                 child: Builder(
                   builder: (context) => BaseCommonSearchForm(
-                    theme: Theme.of(context),
                     nameLabel: 'Workouts',
                     padding: xsSizes.padding,
                     fontSize: xsSizes.fontSize,

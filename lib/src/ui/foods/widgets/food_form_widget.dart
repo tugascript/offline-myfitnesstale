@@ -30,7 +30,6 @@ import '../../core/widgets/layout/app_text_form_field.dart';
 import '../../core/widgets/layout/responsive_fields.dart';
 
 class FoodFormWidget extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final FoodDto? initialFood;
   final bool isLoading;
@@ -38,7 +37,6 @@ class FoodFormWidget extends StatefulWidget {
 
   const FoodFormWidget({
     super.key,
-    required this.theme,
     required this.sizes,
     this.initialFood,
     this.isLoading = false,
@@ -195,7 +193,6 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
           AppTextFormField(
             key: const ValueKey('food-form-name-input'),
             filled: true,
-            theme: widget.theme,
             maxLines: 1,
             fontSize: fontSize,
             padding: widget.sizes.padding,
@@ -223,7 +220,6 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
           AppTextFormField(
             key: const ValueKey('food-form-brand-input'),
             filled: true,
-            theme: widget.theme,
             maxLines: 1,
             fontSize: fontSize,
             padding: widget.sizes.padding,
@@ -247,7 +243,6 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
           SizedBox(height: widget.sizes.spacing),
           AppDropdown<FoodCategory>(
             key: const ValueKey('food-form-category-dropdown'),
-            theme: widget.theme,
             isLoading: widget.isLoading,
             value: _data.category,
             filled: true,
@@ -276,7 +271,6 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
           AppTextFormField(
             key: const ValueKey('food-form-serving-size-input'),
             filled: true,
-            theme: widget.theme,
             maxLines: 1,
             fontSize: fontSize,
             padding: widget.sizes.padding,
@@ -316,7 +310,6 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
               AppTextFormField(
                 key: const ValueKey('food-form-calories-input'),
                 filled: true,
-                theme: widget.theme,
                 maxLines: 1,
                 fontSize: fontSize,
                 padding: widget.sizes.padding,
@@ -341,7 +334,6 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
               AppTextFormField(
                 key: const ValueKey('food-form-protein-input'),
                 filled: true,
-                theme: widget.theme,
                 maxLines: 1,
                 fontSize: fontSize,
                 padding: widget.sizes.padding,
@@ -372,7 +364,6 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
               AppTextFormField(
                 key: const ValueKey('food-form-carbs-input'),
                 filled: true,
-                theme: widget.theme,
                 maxLines: 1,
                 fontSize: fontSize,
                 padding: widget.sizes.padding,
@@ -397,7 +388,6 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
               AppTextFormField(
                 key: const ValueKey('food-form-fat-input'),
                 filled: true,
-                theme: widget.theme,
                 maxLines: 1,
                 fontSize: fontSize,
                 padding: widget.sizes.padding,
@@ -428,7 +418,6 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
               AppTextFormField(
                 key: const ValueKey('food-form-fiber-input'),
                 filled: true,
-                theme: widget.theme,
                 maxLines: 1,
                 fontSize: fontSize,
                 padding: widget.sizes.padding,
@@ -452,7 +441,6 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
               AppTextFormField(
                 key: const ValueKey('food-form-sodium-input'),
                 filled: true,
-                theme: widget.theme,
                 maxLines: 1,
                 fontSize: fontSize,
                 padding: widget.sizes.padding,
@@ -518,7 +506,6 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
                 children: [
                   AppTextFormField(
                     filled: true,
-                    theme: widget.theme,
                     maxLines: 1,
                     fontSize: fontSize,
                     padding: widget.sizes.padding,
@@ -529,7 +516,6 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
                   ),
                   AppTextFormField(
                     filled: true,
-                    theme: widget.theme,
                     maxLines: 1,
                     fontSize: fontSize,
                     padding: widget.sizes.padding,
@@ -553,7 +539,6 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
           SizedBox(height: widget.sizes.spacing),
           AppElevatedButton(
             key: const ValueKey('food-form-save-btn'),
-            theme: widget.theme,
             isLoading: widget.isLoading,
             sizes: widget.sizes,
             onPressed: _submit,

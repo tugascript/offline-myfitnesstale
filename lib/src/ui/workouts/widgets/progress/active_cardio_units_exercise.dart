@@ -29,7 +29,6 @@ import './cardio_rpe_input.dart';
 
 class ActiveCardioUnitsExercise extends StatefulWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final int workoutCardioSetExerciseId;
   final int roundNumber;
   final int initialQuantity;
@@ -48,7 +47,6 @@ class ActiveCardioUnitsExercise extends StatefulWidget {
   const ActiveCardioUnitsExercise({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.workoutCardioSetExerciseId,
     required this.roundNumber,
     required this.initialQuantity,
@@ -175,7 +173,7 @@ class _ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: const Text('Please enter a valid completed amount'),
-          backgroundColor: widget.theme.colorScheme.error,
+          backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
       return;
@@ -201,7 +199,7 @@ class _ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
 
   @override
   Widget build(BuildContext context) {
-    final colors = widget.theme.colorScheme;
+    final colors = Theme.of(context).colorScheme;
     final trimmedUnit = widget.unit?.trim();
     final quantityLabel = trimmedUnit != null && trimmedUnit.isNotEmpty
         ? 'Completed ($trimmedUnit)'
@@ -249,7 +247,6 @@ class _ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
             ),
             SizedBox(height: widget.sizes.inputSpacing),
             AppTextFormField(
-              theme: widget.theme,
               controller: _quantityController,
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
@@ -271,7 +268,6 @@ class _ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
                 widget.roundNumber,
               )),
               initialRpe: _rpe,
-              theme: widget.theme,
               sizes: widget.sizes,
               isLoading: widget.isLoading || _isSubmitting,
               onChanged: (value) {
@@ -282,7 +278,6 @@ class _ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
             SizedBox(
               width: double.infinity,
               child: AppOutlinedButton(
-                theme: widget.theme,
                 sizes: widget.sizes,
                 isLoading: widget.isLoading || _isSubmitting,
                 isDense: true,
@@ -296,7 +291,6 @@ class _ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
             SizedBox(
               width: double.infinity,
               child: AppOutlinedButton(
-                theme: widget.theme,
                 sizes: widget.sizes,
                 isLoading: widget.isLoading || _isSubmitting,
                 isDense: true,

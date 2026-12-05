@@ -147,7 +147,6 @@ void main() {
                       value: macros,
                       child: MacroGoalFormModal(
                         sizes: sizes,
-                        theme: Theme.of(context),
                         existingGoal: goal,
                         defaults: defaults,
                       ),

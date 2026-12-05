@@ -76,7 +76,6 @@ class _WorkoutHistoryDetailScreenState
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final breakpoints = BreakPoint.fromContext(context);
     final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
 
@@ -133,7 +132,6 @@ class _WorkoutHistoryDetailScreenState
                         SizedBox(height: sizes.spacing),
                         WorkoutRecordHeadCard(
                           sizes: sizes,
-                          theme: theme,
                           units: profileState.system?.units ?? Units.metric,
                           isLoading: workoutRecordState.isLoading,
                           workoutRecord:
@@ -144,7 +142,6 @@ class _WorkoutHistoryDetailScreenState
                         if (isCardio)
                           WorkoutCardioRecordSets(
                             sizes: sizes,
-                            theme: theme,
                             data:
                                 workoutState.selectedWorkout?.cardioSets
                                     ?.where(
@@ -164,7 +161,6 @@ class _WorkoutHistoryDetailScreenState
                         else
                           WorkoutRecordSets(
                             sizes: sizes,
-                            theme: theme,
                             units: profileState.system?.units ?? Units.metric,
                             data:
                                 workoutState.selectedWorkout?.sets
@@ -183,7 +179,6 @@ class _WorkoutHistoryDetailScreenState
                         SizedBox(height: sizes.spacing),
                         MutationButtons(
                           padding: 0,
-                          theme: theme,
                           sizes: sizes,
                           isLoading: workoutRecordState.isLoading,
                           onEdit: () {

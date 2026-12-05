@@ -32,7 +32,6 @@ import './editors/edit_exercise_record_modal.dart';
 import '../exercise_record_reps.dart';
 
 class ExerciseRecordCard extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final Units units;
   final ExerciseDto exercise;
@@ -41,7 +40,6 @@ class ExerciseRecordCard extends StatelessWidget {
 
   const ExerciseRecordCard({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.units,
     required this.exercise,
@@ -112,7 +110,6 @@ class ExerciseRecordCard extends StatelessWidget {
                         showDialog(
                           context: context,
                           builder: (context) => EditExerciseRecordModal(
-                            theme: theme,
                             sizes: sizes,
                             isLoading: isLoading,
                             exercise: exercise,

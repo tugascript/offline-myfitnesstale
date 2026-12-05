@@ -23,17 +23,12 @@ import '../../../data/utils/enums.dart';
 class MuscleBadge extends StatelessWidget {
   final Muscle muscle;
   final double fontSize;
-  final ThemeData theme;
 
-  const MuscleBadge({
-    super.key,
-    required this.muscle,
-    required this.fontSize,
-    required this.theme,
-  });
+  const MuscleBadge({super.key, required this.muscle, required this.fontSize});
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Chip(
       shape: BeveledRectangleBorder(),
       side: BorderSide.none,

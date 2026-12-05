@@ -62,16 +62,10 @@ final _skeletonCardioGoal = CardioGoalDto(
 );
 
 class ActiveCardioGoalCard extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final Units? units;
 
-  const ActiveCardioGoalCard({
-    super.key,
-    required this.theme,
-    required this.sizes,
-    this.units,
-  });
+  const ActiveCardioGoalCard({super.key, required this.sizes, this.units});
 
   @override
   Widget build(BuildContext context) {
@@ -115,7 +109,6 @@ class ActiveCardioGoalCard extends StatelessWidget {
 
         if (!isGoalLoading && state.hasLoadedActiveCardioGoal && goal == null) {
           return EmptyActiveCardioGoalCard(
-            theme: theme,
             sizes: sizes,
             isLoading: state.isMutating,
           );
@@ -164,7 +157,6 @@ class ActiveCardioGoalCard extends StatelessWidget {
                               showDialog(
                                 context: context,
                                 builder: (ctx) => EditCardioGoalModal(
-                                  theme: theme,
                                   sizes: sizes,
                                   existingGoal: goal,
                                 ),
@@ -294,7 +286,6 @@ class ActiveCardioGoalCard extends StatelessWidget {
                                   ),
                                 );
                               },
-                        theme: theme,
                       ),
                     ),
                   ],

@@ -40,7 +40,6 @@ const _skeletonMacroGoal = MacroGoalDto(
 );
 
 class CurrentMacroGoal extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final MacroGoalDto? goal;
   final bool isLoading;
@@ -48,7 +47,6 @@ class CurrentMacroGoal extends StatelessWidget {
 
   const CurrentMacroGoal({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.goal,
     this.isLoading = false,
@@ -71,7 +69,8 @@ class CurrentMacroGoal extends StatelessWidget {
     return sorted.map((d) => _dayLabels[d] ?? '').join(', ');
   }
 
-  Widget _buildCyclingSchedule(MacroGoalDto displayGoal) {
+  Widget _buildCyclingSchedule(BuildContext context, MacroGoalDto displayGoal) {
+    final theme = Theme.of(context);
     if (displayGoal.goalType != MacroGoalType.calorieCycling ||
         displayGoal.days.isEmpty) {
       return const SizedBox.shrink();
@@ -124,6 +123,8 @@ class CurrentMacroGoal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     final isSkeleton = isLoading || goal == null;
     final activeGoal = goal;
     final displayGoal = activeGoal ?? _skeletonMacroGoal;
@@ -170,7 +171,6 @@ class CurrentMacroGoal extends StatelessWidget {
                               showDialog<void>(
                                 context: context,
                                 builder: (_) => MacroGoalFormModal(
-                                  theme: theme,
                                   sizes: sizes,
                                   existingGoal: activeGoal,
                                 ),
@@ -235,7 +235,7 @@ class CurrentMacroGoal extends StatelessWidget {
                     ],
                   ],
                 ),
-                _buildCyclingSchedule(displayGoal),
+                _buildCyclingSchedule(context, displayGoal),
                 SizedBox(height: sizes.spacing),
                 Wrap(
                   alignment: WrapAlignment.end,

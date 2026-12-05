@@ -41,7 +41,6 @@ import '../details/workout_skeleton_placeholder.dart';
 import './workout_cardio_set_exercise_record_form.dart';
 
 class UpdateCardioWorkoutRecordEditor extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final Units units;
   final List<WorkoutCardioSetDto> cardioSets;
@@ -51,7 +50,6 @@ class UpdateCardioWorkoutRecordEditor extends StatefulWidget {
 
   const UpdateCardioWorkoutRecordEditor({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.units,
     required this.cardioSets,
@@ -353,7 +351,7 @@ class _UpdateCardioWorkoutRecordEditorState
         }
       },
       builder: (context, state) {
-        final mutedColor = widget.theme.colorScheme.onSurfaceVariant;
+        final mutedColor = Theme.of(context).colorScheme.onSurfaceVariant;
         final hasMatchingRecord =
             state.selectedWorkoutRecord?.id == widget.workoutRecordId;
 
@@ -362,7 +360,6 @@ class _UpdateCardioWorkoutRecordEditorState
             return Skeletonizer(
               enabled: true,
               child: WorkoutSkeletonPlaceholder(
-                theme: widget.theme,
                 sizes: widget.sizes,
                 sectionTitle: 'Update Workout Record',
               ),
@@ -394,7 +391,6 @@ class _UpdateCardioWorkoutRecordEditorState
                   ),
                   SizedBox(height: widget.sizes.spacing),
                   AppOutlinedButton(
-                    theme: widget.theme,
                     sizes: widget.sizes,
                     isLoading: state.isLoading,
                     onPressed: () {
@@ -435,7 +431,6 @@ class _UpdateCardioWorkoutRecordEditorState
                       child: Column(
                         children: [
                           AppTextFormField(
-                            theme: widget.theme,
                             fontSize: widget.sizes.fontSize,
                             padding: widget.sizes.padding,
                             labelText: 'Start Time',
@@ -487,7 +482,6 @@ class _UpdateCardioWorkoutRecordEditorState
                           ),
                           SizedBox(height: widget.sizes.inputSpacing),
                           AppTextFormField(
-                            theme: widget.theme,
                             fontSize: widget.sizes.fontSize,
                             padding: widget.sizes.padding,
                             labelText: 'End Time',
@@ -640,7 +634,6 @@ class _UpdateCardioWorkoutRecordEditorState
                                       children: [
                                         DetailNumber(
                                           number: exIndex + 1,
-                                          theme: widget.theme,
                                           fontSize: widget.sizes.fontSize,
                                         ),
                                         Text(
@@ -720,7 +713,6 @@ class _UpdateCardioWorkoutRecordEditorState
                                         key: ValueKey(
                                           'cardio_update_${set.id}_${roundNumber}_${exercise.id}',
                                         ),
-                                        theme: widget.theme,
                                         sizes: widget.sizes,
                                         isLoading: state.isLoading,
                                         mode: exercise.mode,
@@ -792,7 +784,6 @@ class _UpdateCardioWorkoutRecordEditorState
             }),
             SizedBox(height: widget.sizes.spacing),
             AppOutlinedButton(
-              theme: widget.theme,
               sizes: widget.sizes,
               isLoading: state.isLoading,
               onPressed: _onSave,

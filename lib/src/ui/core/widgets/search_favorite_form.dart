@@ -22,7 +22,6 @@ import './layout/app_text_form_field.dart';
 import './search_form_button.dart';
 
 class SearchFavoriteForm extends StatefulWidget {
-  final ThemeData theme;
   final String nameLabel;
   final double fontSize;
   final double padding;
@@ -36,7 +35,6 @@ class SearchFavoriteForm extends StatefulWidget {
 
   const SearchFavoriteForm({
     super.key,
-    required this.theme,
     required this.nameLabel,
     required this.padding,
     required this.fontSize,
@@ -109,7 +107,6 @@ class _SearchFavoriteFormState extends State<SearchFavoriteForm> {
           SizedBox(width: widget.spacing),
           Expanded(
             child: AppTextFormField(
-              theme: widget.theme,
               isLoading: widget.isLoading,
               controller: _nameController,
               hintText: 'Search ${widget.nameLabel}...',
@@ -150,7 +147,6 @@ class _SearchFavoriteFormState extends State<SearchFavoriteForm> {
             ),
           ),
           SearchFormButton(
-            theme: widget.theme,
             loadingSize: loadingSize,
             isLoading: widget.isLoading,
             onPressed: _submit,

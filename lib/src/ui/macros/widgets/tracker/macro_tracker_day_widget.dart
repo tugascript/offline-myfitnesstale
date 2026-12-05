@@ -29,11 +29,9 @@ import 'macro_progress_bar.dart';
 
 class MacroTrackerDayWidget extends StatelessWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final DateTime selectedDate;
 
   const MacroTrackerDayWidget({
-    required this.theme,
     super.key,
     required this.sizes,
     required this.selectedDate,
@@ -41,6 +39,8 @@ class MacroTrackerDayWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     final selectedNumericDate = DateUtilities.getNumericDate(selectedDate);
     return BlocBuilder<MacroTrackingCubit, MacroTrackingState>(
       buildWhen: (previous, current) =>
@@ -232,12 +232,10 @@ class MacroTrackerDayWidget extends StatelessWidget {
             NutritionTimelineWidget(
               meals: dailyLog?.meals ?? const [],
               selectedDate: selectedDate,
-              theme: theme,
               sizes: sizes,
               onAdd: (hour) => showDialog(
                 context: context,
                 builder: (_) => LogFoodModal(
-                  theme: theme,
                   sizes: sizes,
                   selectedDate: selectedDate,
                   initialTime: TimeOfDay(hour: hour, minute: 0),

@@ -21,14 +21,12 @@ import '../../../core/sizes/data_display_sizes.dart';
 import '../../../core/widgets/layout/app_elevated_button.dart';
 
 class ExerciseProgressErrorCard extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final String message;
   final VoidCallback onRetry;
 
   const ExerciseProgressErrorCard({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.message,
     required this.onRetry,
@@ -36,6 +34,7 @@ class ExerciseProgressErrorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -56,7 +55,6 @@ class ExerciseProgressErrorCard extends StatelessWidget {
             ),
             SizedBox(height: sizes.spacing),
             AppElevatedButton(
-              theme: theme,
               isLoading: false,
               sizes: sizes,
               onPressed: onRetry,

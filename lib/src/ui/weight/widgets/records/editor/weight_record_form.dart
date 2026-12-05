@@ -25,7 +25,6 @@ import '../../../../core/widgets/layout/app_elevated_button.dart';
 import '../../../../core/widgets/layout/app_text_form_field.dart';
 
 class WeightRecordForm extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final Units units;
 
@@ -46,7 +45,6 @@ class WeightRecordForm extends StatefulWidget {
 
   const WeightRecordForm({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.units,
     required this.isLoading,
@@ -104,7 +102,6 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
         children: [
           AppTextFormField(
             filled: true,
-            theme: widget.theme,
             maxLines: 1,
             isLoading: widget.isLoading,
             controller: _weightController,
@@ -203,7 +200,6 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
           SizedBox(height: widget.sizes.inputSpacing),
           AppTextFormField(
             filled: true,
-            theme: widget.theme,
             maxLines: 1,
             isLoading: widget.isLoading,
             controller: _bodyFatController,
@@ -284,7 +280,6 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
           ),
           SizedBox(height: widget.sizes.inputSpacing),
           AppTextFormField(
-            theme: widget.theme,
             fontSize: widget.sizes.subtitleFontSize,
             padding: widget.sizes.padding * 2,
             filled: true,
@@ -318,7 +313,6 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
           SizedBox(
             width: double.infinity,
             child: AppElevatedButton(
-              theme: widget.theme,
               isLoading: widget.isLoading,
               sizes: widget.sizes,
               onPressed: () {

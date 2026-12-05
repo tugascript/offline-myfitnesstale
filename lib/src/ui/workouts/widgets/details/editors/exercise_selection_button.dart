@@ -22,7 +22,6 @@ import '../../../../core/sizes/data_display_sizes.dart';
 class ExerciseSelectionButton extends StatelessWidget {
   final String? exerciseName;
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final VoidCallback onPressed;
   final IconData icon;
 
@@ -30,13 +29,13 @@ class ExerciseSelectionButton extends StatelessWidget {
     super.key,
     required this.exerciseName,
     required this.sizes,
-    required this.theme,
     required this.onPressed,
     this.icon = Icons.fitness_center,
   });
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return SizedBox(
       height: sizes.fontSize * 3,
       child: OutlinedButton.icon(

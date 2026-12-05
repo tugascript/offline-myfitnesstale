@@ -25,13 +25,8 @@ import './active_plan_widget.dart';
 
 class ActivePlansCarousel extends StatelessWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
 
-  const ActivePlansCarousel({
-    super.key,
-    required this.sizes,
-    required this.theme,
-  });
+  const ActivePlansCarousel({super.key, required this.sizes});
 
   @override
   Widget build(BuildContext context) => TitledSection(
@@ -39,7 +34,6 @@ class ActivePlansCarousel extends StatelessWidget {
     sizes: sizes,
     child: BaseCarousel(
       sizes: sizes,
-      theme: theme,
       keyPrefix: 'active-plans',
       labels: const ['Workout', 'Macros'],
       crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -56,11 +56,9 @@ class WeightGoalScreen extends StatelessWidget {
           padding: EdgeInsets.all(sizes.viewPadding),
           child: Column(
             children: [
-              ActiveWeightGoal(sizes: sizes, theme: theme),
+              ActiveWeightGoal(sizes: sizes),
               SizedBox(height: sizes.spacing * 2),
-              Expanded(
-                child: WeightGoalHistory(sizes: sizes, theme: theme),
-              ),
+              Expanded(child: WeightGoalHistory(sizes: sizes)),
             ],
           ),
         ),
@@ -70,8 +68,7 @@ class WeightGoalScreen extends StatelessWidget {
         onPressed: () {
           showDialog(
             context: context,
-            builder: (context) =>
-                CreateWeightGoalModal(theme: theme, sizes: sizes),
+            builder: (context) => CreateWeightGoalModal(sizes: sizes),
           );
         },
         child: Icon(Icons.add, size: sizes.buttonIconSize),

@@ -27,14 +27,12 @@ import '../../../view_models/states/exercise_record_state.dart';
 import './exercise_record_form.dart';
 
 class CreateExerciseRecordModal extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final Units units;
   final int exerciseId;
 
   const CreateExerciseRecordModal({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.units,
     required this.exerciseId,
@@ -43,12 +41,10 @@ class CreateExerciseRecordModal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppModal(
-      theme: theme,
       sizes: sizes,
       child: BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
         builder: (context, state) {
           return ExerciseRecordForm(
-            theme: theme,
             sizes: sizes,
             units: units,
             exerciseId: exerciseId,

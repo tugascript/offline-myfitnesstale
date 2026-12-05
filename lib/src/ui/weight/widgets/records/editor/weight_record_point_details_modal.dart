@@ -31,7 +31,6 @@ import './edit_weight_record_modal.dart';
 
 class WeightRecordPointDetailsModal extends StatelessWidget {
   final BuildContext parentContext;
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final Units units;
   final WeightRecordDto record;
@@ -39,7 +38,6 @@ class WeightRecordPointDetailsModal extends StatelessWidget {
   const WeightRecordPointDetailsModal({
     super.key,
     required this.parentContext,
-    required this.theme,
     required this.sizes,
     required this.units,
     required this.record,
@@ -47,7 +45,6 @@ class WeightRecordPointDetailsModal extends StatelessWidget {
 
   static Future<void> show({
     required BuildContext context,
-    required ThemeData theme,
     required DataDisplaySizesList sizes,
     required Units units,
     required WeightRecordDto record,
@@ -57,7 +54,6 @@ class WeightRecordPointDetailsModal extends StatelessWidget {
       context: context,
       builder: (context) => WeightRecordPointDetailsModal(
         parentContext: parentContext,
-        theme: theme,
         sizes: sizes,
         units: units,
         record: record,
@@ -67,13 +63,14 @@ class WeightRecordPointDetailsModal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     final weightValue = units == Units.metric
         ? Converters.gramsToKg(record.weight).toStringAsFixed(2)
         : Converters.gramsToLbs(record.weight).toStringAsFixed(1);
     final weightUnit = units == Units.metric ? "KG" : "LBS";
 
     return AppModal(
-      theme: theme,
       sizes: sizes,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -130,7 +127,6 @@ class WeightRecordPointDetailsModal extends StatelessWidget {
           SizedBox(height: sizes.spacing),
           MutationButtons(
             padding: 0,
-            theme: theme,
             sizes: sizes,
             isLoading: false,
             onEdit: () {
@@ -138,7 +134,6 @@ class WeightRecordPointDetailsModal extends StatelessWidget {
               showDialog(
                 context: parentContext,
                 builder: (context) => EditWeightRecordModal(
-                  theme: theme,
                   sizes: sizes,
                   units: units,
                   record: record,

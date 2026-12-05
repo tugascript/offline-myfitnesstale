@@ -38,7 +38,6 @@ import '../../view_models/workout_record_cubit.dart';
 import './workout_set_exercise_record_form.dart';
 
 class UpdateWorkoutRecordEditor extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final Units units;
   final List<WorkoutSetDto> sets;
@@ -48,7 +47,6 @@ class UpdateWorkoutRecordEditor extends StatefulWidget {
 
   const UpdateWorkoutRecordEditor({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.units,
     required this.sets,
@@ -275,7 +273,8 @@ class _UpdateWorkoutRecordEditorState extends State<UpdateWorkoutRecordEditor> {
         }
       },
       builder: (context, state) {
-        final repsGrey = widget.theme.colorScheme.brightness == Brightness.dark
+        final repsGrey =
+            Theme.of(context).colorScheme.brightness == Brightness.dark
             ? Colors.grey.shade400
             : Colors.grey.shade600;
         return Column(
@@ -302,7 +301,6 @@ class _UpdateWorkoutRecordEditorState extends State<UpdateWorkoutRecordEditor> {
                       child: Column(
                         children: [
                           AppTextFormField(
-                            theme: widget.theme,
                             fontSize: widget.sizes.fontSize,
                             padding: widget.sizes.padding,
                             labelText: "Start Time",
@@ -350,7 +348,6 @@ class _UpdateWorkoutRecordEditorState extends State<UpdateWorkoutRecordEditor> {
                           ),
                           SizedBox(height: widget.sizes.inputSpacing),
                           AppTextFormField(
-                            theme: widget.theme,
                             fontSize: widget.sizes.fontSize,
                             padding: widget.sizes.padding,
                             labelText: "End Time",
@@ -510,8 +507,7 @@ class _UpdateWorkoutRecordEditorState extends State<UpdateWorkoutRecordEditor> {
                                   'This set will not be saved.',
                                   style: TextStyle(
                                     fontSize: widget.sizes.fontSize * 0.95,
-                                    color: widget
-                                        .theme
+                                    color: Theme.of(context)
                                         .colorScheme
                                         .onSurfaceVariant,
                                   ),
@@ -535,7 +531,6 @@ class _UpdateWorkoutRecordEditorState extends State<UpdateWorkoutRecordEditor> {
                                         children: [
                                           DetailNumber(
                                             number: index + 1,
-                                            theme: widget.theme,
                                             fontSize: widget.sizes.fontSize,
                                           ),
                                           SizedBox(width: widget.sizes.spacing),
@@ -575,7 +570,6 @@ class _UpdateWorkoutRecordEditorState extends State<UpdateWorkoutRecordEditor> {
                                         key: ValueKey(
                                           '${set.id}_${iterationNumber}_${exercise.id}',
                                         ),
-                                        theme: widget.theme,
                                         sizes: widget.sizes,
                                         units: widget.units,
                                         isLoading: state.isLoading,
@@ -653,7 +647,6 @@ class _UpdateWorkoutRecordEditorState extends State<UpdateWorkoutRecordEditor> {
             }),
             SizedBox(height: widget.sizes.spacing),
             AppOutlinedButton(
-              theme: widget.theme,
               sizes: widget.sizes,
               isLoading: state.isLoading,
               onPressed: _onSave,

@@ -23,13 +23,11 @@ import '../../../core/widgets/layout/empty_card.dart';
 import './create_strength_goal_modal.dart';
 
 class EmptyActiveStrengthGoalCard extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final bool isLoading;
 
   const EmptyActiveStrengthGoalCard({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.isLoading,
   });
@@ -51,8 +49,7 @@ class EmptyActiveStrengthGoalCard extends StatelessWidget {
             onPressed: () {
               showDialog(
                 context: context,
-                builder: (ctx) =>
-                    CreateStrengthGoalModal(theme: theme, sizes: sizes),
+                builder: (ctx) => CreateStrengthGoalModal(sizes: sizes),
               );
             },
             label: 'Set exercise strength goal',

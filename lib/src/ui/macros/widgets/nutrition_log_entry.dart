@@ -25,7 +25,6 @@ class NutritionLogEntry extends StatelessWidget {
   final MealLogItemDto item;
   final DateTime logTime;
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final VoidCallback onDelete;
 
   const NutritionLogEntry({
@@ -33,12 +32,12 @@ class NutritionLogEntry extends StatelessWidget {
     required this.item,
     required this.logTime,
     required this.sizes,
-    required this.theme,
     required this.onDelete,
   });
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final quantity = item.foodId == null
         ? '${item.amount} serving${item.amount == 1 ? '' : 's'}'
         : item.portionName != null

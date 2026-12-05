@@ -56,7 +56,6 @@ final _skeletonHistoryGoal = StrengthGoalDto(
 );
 
 class StrengthGoalHistoryList extends StatelessWidget {
-  final ThemeData theme;
   final bool shrinkWrap;
   final DataDisplaySizesList sizes;
   final Units? units;
@@ -65,7 +64,6 @@ class StrengthGoalHistoryList extends StatelessWidget {
   const StrengthGoalHistoryList({
     super.key,
     this.shrinkWrap = false,
-    required this.theme,
     required this.sizes,
     this.units,
     this.scrollController,
@@ -118,7 +116,6 @@ class StrengthGoalHistoryList extends StatelessWidget {
             itemBuilder: (context, index) {
               if (isInitialLoading) {
                 return StrengthGoalHistoryCard(
-                  theme: theme,
                   sizes: sizes,
                   units: effectiveUnits,
                   goal: _skeletonHistoryGoal,
@@ -167,7 +164,6 @@ class StrengthGoalHistoryList extends StatelessWidget {
                 return Skeletonizer(
                   enabled: true,
                   child: StrengthGoalHistoryCard(
-                    theme: theme,
                     sizes: sizes,
                     units: effectiveUnits,
                     goal: _skeletonHistoryGoal,
@@ -177,7 +173,6 @@ class StrengthGoalHistoryList extends StatelessWidget {
               }
 
               return StrengthGoalHistoryCard(
-                theme: theme,
                 sizes: sizes,
                 units: effectiveUnits,
                 goal: history[index],

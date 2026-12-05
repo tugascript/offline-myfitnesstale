@@ -54,9 +54,9 @@ Follow a strict MVVM flow aligned with the Flutter app architecture guide:
     - When generating a screen, reuse shared UI in `lib/src/ui/core/widgets/` (including `layout/`) and feature widgets
       under `lib/src/ui/<feature>/widgets/`. Keep the screen a compact composition of those widgets plus Cubit wiring.
     - Resolve layout sizes in the screen with `BreakPoint.fromContext(context)` and the matching class in
-      `lib/src/ui/core/sizes` (usually `DataDisplaySizes.getDataDisplaySizes`). Pass that size list, and `ThemeData`
-      when needed, into child widgets. Do not hardcode padding, spacing, icon sizes, or font sizes in screens or
-      widgets.
+      `lib/src/ui/core/sizes` (usually `DataDisplaySizes.getDataDisplaySizes`). Pass that size list into child
+      widgets. Widgets obtain theme via `Theme.of(context)` — do not pass `ThemeData` as a constructor parameter.
+      Do not hardcode padding, spacing, icon sizes, or font sizes in screens or widgets.
 - **Application Root & Wiring (`lib/my_app.dart`)**:
     - Registers app-scoped Cubits using `MultiBlocProvider` and wires the router.
 

@@ -76,7 +76,6 @@ class SetExerciseEditor extends StatelessWidget {
               minRepsOnChanged: onMinRepsChanged,
               maxRepsOnChanged: onMaxRepsChanged,
               sizes: sizes,
-              theme: theme,
               toMaxReps: exerciseData.toMaxReps,
               onToMaxRepsChanged: onToMaxRepsChanged,
             ),
@@ -84,7 +83,6 @@ class SetExerciseEditor extends StatelessWidget {
             ExerciseSelectionButton(
               exerciseName: exerciseData.exerciseName,
               sizes: sizes,
-              theme: theme,
               onPressed: () {
                 if (onExerciseChanged == null) {
                   return;
@@ -109,7 +107,6 @@ class SetExerciseEditor extends StatelessWidget {
             _DifficultyInput(
               difficulty: difficulty,
               sizes: sizes,
-              theme: theme,
               onDifficultyValueChanged: onDifficultyValueChanged,
               isLoading: isLoading,
               onDifficultyTypeChanged: onDifficultyTypeChanged,
@@ -119,7 +116,6 @@ class SetExerciseEditor extends StatelessWidget {
               AlternativeExercisesInput(
                 sizes: sizes,
                 exerciseData: exerciseData,
-                theme: theme,
                 isLoading: isLoading,
                 onAlternativesChanged: onAlternativeExercisesChanged,
               ),
@@ -134,7 +130,6 @@ class SetExerciseEditor extends StatelessWidget {
 class _DifficultyInput extends StatelessWidget {
   final WorkoutSetExerciseDifficulty? difficulty;
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final ValueChanged<String>? onDifficultyValueChanged;
   final bool isLoading;
   final ValueChanged<WorkoutSetExerciseDifficultyType?>?
@@ -143,7 +138,6 @@ class _DifficultyInput extends StatelessWidget {
   const _DifficultyInput({
     required this.difficulty,
     required this.sizes,
-    required this.theme,
     required this.onDifficultyValueChanged,
     required this.isLoading,
     required this.onDifficultyTypeChanged,
@@ -160,7 +154,6 @@ class _DifficultyInput extends StatelessWidget {
             initialValue: difficulty?.value.toString() ?? "",
             difficultyType: difficulty?.type,
             sizes: sizes,
-            theme: theme,
             onChanged: onDifficultyValueChanged,
             enabled: !isLoading,
           ),
@@ -169,7 +162,6 @@ class _DifficultyInput extends StatelessWidget {
         Expanded(
           flex: 3,
           child: AppDropdown<WorkoutSetExerciseDifficultyType>(
-            theme: theme,
             isLoading: isLoading,
             value: difficulty?.type,
             emptyLabel: "None",
@@ -206,7 +198,6 @@ class _DifficultyTypeInput extends StatefulWidget {
   final ValueChanged<String>? onChanged;
   final bool enabled;
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
 
   const _DifficultyTypeInput({
     required this.label,
@@ -215,7 +206,6 @@ class _DifficultyTypeInput extends StatefulWidget {
     required this.onChanged,
     required this.enabled,
     required this.sizes,
-    required this.theme,
   });
 
   @override
@@ -284,7 +274,6 @@ class _DifficultyTypeInputState extends State<_DifficultyTypeInput> {
         enabled: false,
         fontSize: widget.sizes.fontSize,
         labelText: "Difficulty",
-        theme: widget.theme,
         padding: widget.sizes.padding,
         isLoading: false,
         filled: true,
@@ -311,7 +300,6 @@ class _DifficultyTypeInputState extends State<_DifficultyTypeInput> {
               showModalBottomSheet<void>(
                 context: context,
                 builder: (sheetContext) => _DifficultyWheelSheetContent(
-                  theme: widget.theme,
                   sizes: widget.sizes,
                   initialValue: initial,
                   minVal: minVal,
@@ -324,7 +312,6 @@ class _DifficultyTypeInputState extends State<_DifficultyTypeInput> {
                 ),
               );
             },
-      theme: widget.theme,
       labelText: widget.label,
       hintText: 'Value',
       fontSize: widget.sizes.fontSize,
@@ -337,7 +324,6 @@ class _DifficultyTypeInputState extends State<_DifficultyTypeInput> {
 }
 
 class _DifficultyWheelSheetContent extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final int initialValue;
   final int minVal;
@@ -346,7 +332,6 @@ class _DifficultyWheelSheetContent extends StatefulWidget {
   final ValueChanged<String> onChanged;
 
   const _DifficultyWheelSheetContent({
-    required this.theme,
     required this.sizes,
     required this.initialValue,
     required this.minVal,

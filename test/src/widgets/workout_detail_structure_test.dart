@@ -262,7 +262,6 @@ void main() {
           MaterialApp(
             home: Scaffold(
               body: WorkoutSetCard(
-                theme: ThemeData.light(),
                 isDarkTheme: false,
                 sizes: sizes,
                 set: standardSet,
@@ -294,7 +293,6 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: WorkoutSetCard(
-              theme: ThemeData.light(),
               isDarkTheme: false,
               sizes: sizes,
               set: superSet,
@@ -334,7 +332,6 @@ void main() {
           MaterialApp(
             home: Scaffold(
               body: WorkoutSetCard(
-                theme: ThemeData.light(),
                 isDarkTheme: false,
                 sizes: sizes,
                 set: dropSetSingle,
@@ -355,7 +352,6 @@ void main() {
           MaterialApp(
             home: Scaffold(
               body: WorkoutSetCard(
-                theme: ThemeData.light(),
                 isDarkTheme: false,
                 sizes: sizes,
                 set: dropSetMulti,
@@ -380,7 +376,6 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: WorkoutSetCard(
-              theme: theme,
               isDarkTheme: false,
               sizes: sizes,
               set: standardSet,

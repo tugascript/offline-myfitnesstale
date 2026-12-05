@@ -23,7 +23,6 @@ import '../../../core/utils/formatters.dart';
 
 class ActiveExerciseCard extends StatelessWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
 
   final int minSets;
   final int? maxSets;
@@ -41,7 +40,6 @@ class ActiveExerciseCard extends StatelessWidget {
   const ActiveExerciseCard({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.minSets,
     required this.maxSets,
     required this.currentSet,
@@ -58,6 +56,7 @@ class ActiveExerciseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final greyColor = theme.colorScheme.brightness == Brightness.dark
         ? Colors.grey.shade400
         : Colors.grey.shade600;

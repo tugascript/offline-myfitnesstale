@@ -37,7 +37,6 @@ import '../relative_date_label.dart';
 import 'edit_strength_goal_modal.dart';
 
 class StrengthGoalHistoryCard extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final Units units;
   final StrengthGoalDto goal;
@@ -46,7 +45,6 @@ class StrengthGoalHistoryCard extends StatelessWidget {
 
   const StrengthGoalHistoryCard({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.units,
     required this.goal,
@@ -56,6 +54,7 @@ class StrengthGoalHistoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final hasExercise = goal.exercise != null;
     final hasName = goal.name != null && goal.name!.trim().isNotEmpty;
     final displayDate = goal.completedAt ?? goal.startDate;
@@ -179,7 +178,6 @@ class StrengthGoalHistoryCard extends StatelessWidget {
                       showDialog(
                         context: context,
                         builder: (ctx) => CreateExerciseRecordModal(
-                          theme: theme,
                           sizes: sizes,
                           units: units,
                           exerciseId: goal.exerciseId,
@@ -219,11 +217,8 @@ class StrengthGoalHistoryCard extends StatelessWidget {
                 if (disableActions) return;
                 showDialog(
                   context: context,
-                  builder: (ctx) => EditStrengthGoalModal(
-                    theme: theme,
-                    sizes: sizes,
-                    existingGoal: goal,
-                  ),
+                  builder: (ctx) =>
+                      EditStrengthGoalModal(sizes: sizes, existingGoal: goal),
                 );
               },
             ),

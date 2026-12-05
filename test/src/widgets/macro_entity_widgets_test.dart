@@ -92,7 +92,6 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: FoodFormWidget(
-            theme: ThemeData(),
             sizes: sizes,
             initialFood: const FoodDto(
               id: 1,
@@ -152,7 +151,6 @@ void main() {
       tester,
       ActiveMacroGoal(
         sizes: sizes,
-        theme: ThemeData(),
         activeGoal: const MacroGoalDto(
           id: 1,
           name: 'Daily target',
@@ -176,7 +174,6 @@ void main() {
       tester,
       ActiveMacroGoal(
         sizes: sizes,
-        theme: ThemeData(),
         activeGoal: const MacroGoalDto(
           id: 2,
           name: 'Weekend Refeed',

@@ -31,13 +31,11 @@ import '../../view_models/states/exercise_record_state.dart';
 import 'strength_goal_form.dart';
 
 class EditStrengthGoalModal extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final StrengthGoalDto existingGoal;
 
   const EditStrengthGoalModal({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.existingGoal,
   });
@@ -77,6 +75,7 @@ class EditStrengthGoalModal extends StatelessWidget {
       return;
     }
 
+    final theme = Theme.of(context);
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       SnackBar(
         content: Text(
@@ -97,11 +96,9 @@ class EditStrengthGoalModal extends StatelessWidget {
         : Converters.gramsToKg(existingGoal.targetWeight);
 
     return AppModal(
-      theme: theme,
       sizes: sizes,
       child: BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
         builder: (context, state) => StrengthGoalForm(
-          theme: theme,
           sizes: sizes,
           initialName: existingGoal.name,
           initialWeight: weightVal.toStringAsFixed(1),

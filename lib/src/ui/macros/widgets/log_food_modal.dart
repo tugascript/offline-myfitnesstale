@@ -30,7 +30,6 @@ import '../view_models/macro_tracking_cubit.dart';
 import './quick_add_food_form.dart';
 
 class LogFoodModal extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final MealType initialMealType;
   final DateTime selectedDate;
@@ -38,7 +37,6 @@ class LogFoodModal extends StatefulWidget {
 
   const LogFoodModal({
     super.key,
-    required this.theme,
     required this.sizes,
     this.initialMealType = MealType.snack,
     this.initialTime,
@@ -259,7 +257,7 @@ class _LogFoodModalState extends State<LogFoodModal>
                   indicatorSize: TabBarIndicatorSize.tab,
                   indicator: UnderlineTabIndicator(
                     borderSide: BorderSide(
-                      color: widget.theme.colorScheme.primary,
+                      color: Theme.of(context).colorScheme.primary,
                       width: widget.sizes.spacing / 4,
                     ),
                     borderRadius: BorderRadius.zero,
@@ -288,7 +286,6 @@ class _LogFoodModalState extends State<LogFoodModal>
                         maintainState: true,
                         child: QuickAddFoodForm(
                           sizes: widget.sizes,
-                          theme: widget.theme,
                           onSubmit: _logQuickFood,
                         ),
                       ),
@@ -304,8 +301,7 @@ class _LogFoodModalState extends State<LogFoodModal>
                                     iconSize: widget.sizes.buttonIconSize,
                                     style: TextStyle(
                                       fontSize: widget.sizes.fontSize,
-                                      color: widget
-                                          .theme
+                                      color: Theme.of(context)
                                           .textTheme
                                           .bodyMedium
                                           ?.color,
@@ -346,8 +342,7 @@ class _LogFoodModalState extends State<LogFoodModal>
                                       iconSize: widget.sizes.buttonIconSize,
                                       style: TextStyle(
                                         fontSize: widget.sizes.fontSize,
-                                        color: widget
-                                            .theme
+                                        color: Theme.of(context)
                                             .textTheme
                                             .bodyMedium
                                             ?.color,
@@ -388,7 +383,6 @@ class _LogFoodModalState extends State<LogFoodModal>
                                     SizedBox(height: widget.sizes.spacing),
                                   ],
                                   AppTextFormField(
-                                    theme: widget.theme,
                                     fontSize: widget.sizes.fontSize,
                                     padding: widget.sizes.padding,
                                     isLoading: false,
@@ -427,8 +421,7 @@ class _LogFoodModalState extends State<LogFoodModal>
                                     iconSize: widget.sizes.buttonIconSize,
                                     style: TextStyle(
                                       fontSize: widget.sizes.fontSize,
-                                      color: widget
-                                          .theme
+                                      color: Theme.of(context)
                                           .textTheme
                                           .bodyMedium
                                           ?.color,
@@ -461,7 +454,6 @@ class _LogFoodModalState extends State<LogFoodModal>
                                   ),
                                   SizedBox(height: widget.sizes.spacing),
                                   AppTextFormField(
-                                    theme: widget.theme,
                                     fontSize: widget.sizes.fontSize,
                                     padding: widget.sizes.padding,
                                     isLoading: false,

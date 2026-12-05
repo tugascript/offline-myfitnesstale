@@ -23,7 +23,6 @@ class WorkoutSelectionButton extends StatelessWidget {
   final String? workoutName;
   final bool isCardio;
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final VoidCallback onPressed;
 
   const WorkoutSelectionButton({
@@ -31,12 +30,12 @@ class WorkoutSelectionButton extends StatelessWidget {
     required this.workoutName,
     this.isCardio = false,
     required this.sizes,
-    required this.theme,
     required this.onPressed,
   });
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return SizedBox(
       height: sizes.fontSize * 3,
       width: double.infinity,

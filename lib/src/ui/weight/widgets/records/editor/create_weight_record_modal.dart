@@ -30,25 +30,18 @@ import '../../../view_models/weight_record_cubit.dart';
 import './weight_record_form.dart';
 
 class CreateWeightRecordModal extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
 
-  const CreateWeightRecordModal({
-    super.key,
-    required this.theme,
-    required this.sizes,
-  });
+  const CreateWeightRecordModal({super.key, required this.sizes});
 
   @override
   Widget build(BuildContext context) {
     return AppModal(
-      theme: theme,
       sizes: sizes,
       child: BlocBuilder<ProfileCubit, ProfileState>(
         builder: (context, profileState) =>
             BlocBuilder<WeightRecordCubit, WeightRecordState>(
               builder: (context, weightRecordState) => WeightRecordForm(
-                theme: theme,
                 sizes: sizes,
                 isLoading: weightRecordState.isMutating,
                 submitLabel: "LOG WEIGHT",

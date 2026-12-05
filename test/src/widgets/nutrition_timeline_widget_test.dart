@@ -181,7 +181,6 @@ void main() {
                     _meal(4, DateTime(2025, 1, 10, 23, 59)),
                   ],
                   selectedDate: DateTime(2025, 1, 10),
-                  theme: ThemeData(),
                   sizes: sizes,
                   onAdd: (hour) => addedHour = hour,
                   onDelete: (item) => deletedItem = item.id,
@@ -228,7 +227,6 @@ void main() {
             child: MaterialApp(
               home: Scaffold(
                 body: LogFoodModal(
-                  theme: ThemeData(),
                   sizes: sizes,
                   selectedDate: DateTime(2025, 1, 10),
                   initialTime: const TimeOfDay(hour: 0, minute: 0),
@@ -309,7 +307,6 @@ void main() {
                     onPressed: () => showDialog<void>(
                       context: context,
                       builder: (_) => LogFoodModal(
-                        theme: ThemeData(),
                         sizes: sizes,
                         selectedDate: DateTime(2025, 1, 10),
                         initialTime: const TimeOfDay(hour: 23, minute: 0),

@@ -79,7 +79,6 @@ class _RecipesScreenState extends State<RecipesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final breakpoints = BreakPoint.fromContext(context);
     final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
 
@@ -104,7 +103,6 @@ class _RecipesScreenState extends State<RecipesScreen> {
             return Column(
               children: [
                 SearchFavoriteForm(
-                  theme: theme,
                   nameLabel: 'recipes',
                   padding: sizes.padding,
                   fontSize: sizes.fontSize,

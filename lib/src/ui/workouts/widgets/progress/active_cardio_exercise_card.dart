@@ -24,7 +24,6 @@ import '../../../core/widgets/cardio_set_type_badge.dart';
 
 class ActiveCardioExerciseCard extends StatelessWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
 
   final CardioSetType setType;
   final int currentBlock;
@@ -43,7 +42,6 @@ class ActiveCardioExerciseCard extends StatelessWidget {
   const ActiveCardioExerciseCard({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.setType,
     required this.currentBlock,
     required this.totalBlocks,
@@ -72,6 +70,7 @@ class ActiveCardioExerciseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final mutedColor = colors.onSurfaceVariant;
     final targetLabel = _formatTarget();

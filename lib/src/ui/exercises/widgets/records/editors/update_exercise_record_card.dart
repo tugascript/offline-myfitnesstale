@@ -31,7 +31,6 @@ import '../../../view_models/exercise_record_cubit.dart';
 import './exercise_record_form.dart';
 
 class UpdateExerciseRecordCard extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
 
   final bool isLoading;
@@ -43,7 +42,6 @@ class UpdateExerciseRecordCard extends StatelessWidget {
 
   const UpdateExerciseRecordCard({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.onClose,
     required this.isLoading,
@@ -54,6 +52,7 @@ class UpdateExerciseRecordCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Card(
       child: SizedBox(
         width: double.infinity,
@@ -94,7 +93,6 @@ class UpdateExerciseRecordCard extends StatelessWidget {
               ),
               SizedBox(height: sizes.spacing),
               ExerciseRecordForm(
-                theme: theme,
                 sizes: sizes,
                 isLoading: isLoading,
                 submitLabel: "UPDATE",

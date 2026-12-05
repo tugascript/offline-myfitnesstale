@@ -28,7 +28,6 @@ import './workout_plan_day_editor.dart';
 import './workout_plan_editor_data.dart';
 
 class WorkoutPlanWeekEditor extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final bool isLoading;
   final int index;
@@ -37,7 +36,6 @@ class WorkoutPlanWeekEditor extends StatelessWidget {
 
   const WorkoutPlanWeekEditor({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.isLoading,
     required this.index,
@@ -47,6 +45,7 @@ class WorkoutPlanWeekEditor extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -59,7 +58,6 @@ class WorkoutPlanWeekEditor extends StatelessWidget {
                 Expanded(
                   child: WeeksInput(
                     sizes: sizes,
-                    theme: theme,
                     currentWeek: week.startWeek,
                     initialEndWeek: week.endWeek,
                     startWeekOnChanged: (value) {
@@ -77,7 +75,6 @@ class WorkoutPlanWeekEditor extends StatelessWidget {
                 SizedBox(width: sizes.spacing / 2),
                 Expanded(
                   child: AppDropdown<WorkoutPhase>(
-                    theme: theme,
                     isLoading: isLoading,
                     filled: true,
                     value: week.phase,
@@ -100,7 +97,6 @@ class WorkoutPlanWeekEditor extends StatelessWidget {
             ),
             SizedBox(height: sizes.spacing),
             ExpandingDynamicInputWrapper(
-              theme: theme,
               sizes: sizes,
               isLoading: isLoading,
               initiallyExpanded: week.initiallyExpanded,
@@ -119,7 +115,6 @@ class WorkoutPlanWeekEditor extends StatelessWidget {
                 Padding(
                   padding: EdgeInsets.all(sizes.spacing),
                   child: DynamicListInput<WorkoutPlanDayEditorData>(
-                    theme: theme,
                     filled: true,
                     items: week.days,
                     fontSize: sizes.smallFontSize,
@@ -163,7 +158,6 @@ class WorkoutPlanWeekEditor extends StatelessWidget {
                     },
                     itemBuilder: (context, dayIndex, day) {
                       return WorkoutPlanDayEditor(
-                        theme: theme,
                         sizes: sizes,
                         isLoading: isLoading,
                         day: day,

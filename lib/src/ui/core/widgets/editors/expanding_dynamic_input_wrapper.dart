@@ -21,7 +21,6 @@ import '../../sizes/data_display_sizes.dart';
 import '../layout/app_text_form_field.dart';
 
 class ExpandingDynamicInputWrapper extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final bool isLoading;
 
@@ -33,7 +32,6 @@ class ExpandingDynamicInputWrapper extends StatefulWidget {
 
   const ExpandingDynamicInputWrapper({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.isLoading,
     required this.initiallyExpanded,
@@ -73,7 +71,6 @@ class _ExpandingDynamicInputWrapperState
             child: AppTextFormField(
               key: ValueKey(widget.title),
               filled: true,
-              theme: widget.theme,
               labelText: widget.labelText,
               prefixIcon: widget.prefixIcon,
               fontSize: widget.sizes.fontSize,
@@ -87,8 +84,8 @@ class _ExpandingDynamicInputWrapperState
                 child: Icon(
                   _isExpanded ? Icons.expand_less : Icons.expand_more,
                   color: _isExpanded
-                      ? widget.theme.colorScheme.secondary
-                      : widget.theme.colorScheme.onSurface,
+                      ? Theme.of(context).colorScheme.secondary
+                      : Theme.of(context).colorScheme.onSurface,
                   size: widget.sizes.fontSize * 1.5,
                 ),
               ),

@@ -28,7 +28,6 @@ class WorkoutPlanWeekGroupSelector extends StatelessWidget {
   final int selectedGroupIndex;
   final ValueChanged<int> onSelectGroup;
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final bool isDarkTheme;
 
   const WorkoutPlanWeekGroupSelector({
@@ -37,7 +36,6 @@ class WorkoutPlanWeekGroupSelector extends StatelessWidget {
     required this.selectedGroupIndex,
     required this.onSelectGroup,
     required this.sizes,
-    required this.theme,
     required this.isDarkTheme,
   });
 
@@ -49,6 +47,7 @@ class WorkoutPlanWeekGroupSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     if (weekGroups.isEmpty) return const SizedBox.shrink();
 
     final safeIndex = selectedGroupIndex.clamp(0, weekGroups.length - 1);
@@ -68,7 +67,6 @@ class WorkoutPlanWeekGroupSelector extends StatelessWidget {
           )
         else
           AppDropdown<int>(
-            theme: theme,
             isLoading: false,
             filled: true,
             value: safeIndex,

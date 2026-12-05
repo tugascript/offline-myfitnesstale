@@ -34,7 +34,6 @@ import '../relative_date_label.dart';
 import 'edit_cardio_goal_modal.dart';
 
 class CardioGoalHistoryCard extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final Units units;
   final CardioGoalDto goal;
@@ -43,7 +42,6 @@ class CardioGoalHistoryCard extends StatelessWidget {
 
   const CardioGoalHistoryCard({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.units,
     required this.goal,
@@ -53,6 +51,7 @@ class CardioGoalHistoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final hasExercise = goal.exercise != null;
     final hasName = goal.name != null && goal.name!.trim().isNotEmpty;
     final displayDate = goal.completedAt ?? goal.startDate;
@@ -182,11 +181,8 @@ class CardioGoalHistoryCard extends StatelessWidget {
                 if (disableActions) return;
                 showDialog(
                   context: context,
-                  builder: (ctx) => EditCardioGoalModal(
-                    theme: theme,
-                    sizes: sizes,
-                    existingGoal: goal,
-                  ),
+                  builder: (ctx) =>
+                      EditCardioGoalModal(sizes: sizes, existingGoal: goal),
                 );
               },
             ),

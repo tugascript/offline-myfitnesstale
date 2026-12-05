@@ -34,7 +34,6 @@ import './exercise_records_chart.dart';
 import './exercise_records_list.dart';
 
 class ExerciseRecordsHistory extends StatefulWidget {
-  final ThemeData theme;
   final BreakPoint breakPoint;
   final DataDisplaySizesList sizes;
   final Units units;
@@ -43,7 +42,6 @@ class ExerciseRecordsHistory extends StatefulWidget {
 
   const ExerciseRecordsHistory({
     super.key,
-    required this.theme,
     required this.breakPoint,
     required this.sizes,
     required this.units,
@@ -112,10 +110,11 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
       initialDateRange: DateTimeRange(start: initialStart, end: initialEnd),
       initialEntryMode: DatePickerEntryMode.calendarOnly,
       builder: (context, child) {
-        final bodyLarge = widget.theme.textTheme.bodyLarge;
+        final theme = Theme.of(context);
+        final bodyLarge = theme.textTheme.bodyLarge;
         return Theme(
-          data: widget.theme.copyWith(
-            textTheme: widget.theme.textTheme.copyWith(
+          data: theme.copyWith(
+            textTheme: theme.textTheme.copyWith(
               displayLarge: bodyLarge,
               displayMedium: bodyLarge,
               displaySmall: bodyLarge,
@@ -125,7 +124,7 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
               titleLarge: bodyLarge,
               titleMedium: bodyLarge,
             ),
-            datePickerTheme: widget.theme.datePickerTheme.copyWith(
+            datePickerTheme: theme.datePickerTheme.copyWith(
               rangePickerHeaderHeadlineStyle: bodyLarge,
               headerHeadlineStyle: bodyLarge,
             ),
@@ -140,10 +139,11 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
       final difference = picked.end.difference(picked.start).inDays;
       if (difference > 365) {
         if (mounted) {
+          final theme = Theme.of(context);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('Please select a range of one year or less.'),
-              backgroundColor: widget.theme.colorScheme.error,
+              backgroundColor: theme.colorScheme.error,
             ),
           );
         }
@@ -166,6 +166,7 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final dateRangeText =
         "${Formatters.formatDate(widget.units, _dateRange.start)} - ${Formatters.formatDate(widget.units, _dateRange.end)}";
     return Column(
@@ -185,7 +186,6 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
               overflow: TextOverflow.ellipsis,
             ),
             IconsSwitch(
-              theme: widget.theme,
               offIcon: Icons.show_chart,
               onIcon: Icons.list,
               switchOn: _showList,
@@ -203,7 +203,6 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
         ),
         SizedBox(height: widget.sizes.spacing),
         AppTextFormField(
-          theme: widget.theme,
           fontSize: widget.sizes.subtitleFontSize,
           padding: widget.sizes.padding * 2,
           isLoading: false,
@@ -215,7 +214,7 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
           ),
           suffixIcon: Icon(
             Icons.date_range,
-            color: widget.theme.colorScheme.primary,
+            color: theme.colorScheme.primary,
             size: widget.sizes.subtitleFontSize * 2,
           ),
           onTap: _selectDateRange,
@@ -231,7 +230,6 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
 
             if (!isLoading && state.recordsError != null) {
               return ExerciseProgressErrorCard(
-                theme: widget.theme,
                 sizes: widget.sizes,
                 message: state.recordsError!.description,
                 onRetry: () {
@@ -259,7 +257,6 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
               width: double.infinity,
               child: _showList
                   ? ExerciseRecordsList(
-                      theme: widget.theme,
                       sizes: widget.sizes,
                       units: widget.units,
                       exercise: widget.exercise,
@@ -276,7 +273,6 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
                         ),
                         child: ExerciseRecordsChart(
                           exercise: widget.exercise,
-                          theme: widget.theme,
                           sizes: widget.sizes,
                           records: records,
                           units: widget.units,

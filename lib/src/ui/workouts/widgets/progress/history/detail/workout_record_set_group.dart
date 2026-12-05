@@ -29,7 +29,6 @@ import '../../../../../core/widgets/detail_number.dart';
 
 class WorkoutRecordSetGroup extends StatelessWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final bool isDarkTheme;
   final Units units;
   final bool initiallyExpanded;
@@ -40,7 +39,6 @@ class WorkoutRecordSetGroup extends StatelessWidget {
   const WorkoutRecordSetGroup({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.isDarkTheme,
     required this.units,
     required this.initiallyExpanded,
@@ -65,7 +63,6 @@ class WorkoutRecordSetGroup extends StatelessWidget {
         visualDensity: VisualDensity.compact,
         title: BaseSetData(
           sizes: sizes,
-          theme: theme,
           workoutsColor: iconGreyColor,
           restTimeColor: iconLightGreyColor,
           workoutSet: workoutSet,
@@ -74,7 +71,6 @@ class WorkoutRecordSetGroup extends StatelessWidget {
           for (final setRecord in setRecords)
             _WorkoutRecordSet(
               sizes: sizes,
-              theme: theme,
               isDarkTheme: isDarkTheme,
               units: units,
               greyColor: iconLightGreyColor,
@@ -89,7 +85,6 @@ class WorkoutRecordSetGroup extends StatelessWidget {
 
 class _WorkoutRecordSet extends StatelessWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final bool isDarkTheme;
   final Units units;
   final Color greyColor;
@@ -98,7 +93,6 @@ class _WorkoutRecordSet extends StatelessWidget {
 
   const _WorkoutRecordSet({
     required this.sizes,
-    required this.theme,
     required this.isDarkTheme,
     required this.units,
     required this.setRecord,
@@ -115,7 +109,6 @@ class _WorkoutRecordSet extends StatelessWidget {
         visualDensity: VisualDensity.compact,
         leading: DetailNumber(
           number: setRecord.setNumber,
-          theme: theme,
           fontSize: sizes.subtitleFontSize,
         ),
         subtitle: Column(
@@ -125,7 +118,6 @@ class _WorkoutRecordSet extends StatelessWidget {
                 in setRecord.setExerciseRecords ?? []) ...[
               _WorkoutRecordSetExercise(
                 sizes: sizes,
-                theme: theme,
                 isDarkTheme: isDarkTheme,
                 greyColor: greyColor,
                 units: units,
@@ -182,7 +174,6 @@ class _WorkoutRecordSet extends StatelessWidget {
 
 class _WorkoutRecordSetExercise extends StatelessWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final bool isDarkTheme;
   final Units units;
   final Color greyColor;
@@ -191,7 +182,6 @@ class _WorkoutRecordSetExercise extends StatelessWidget {
 
   const _WorkoutRecordSetExercise({
     required this.sizes,
-    required this.theme,
     required this.isDarkTheme,
     required this.units,
     required this.greyColor,

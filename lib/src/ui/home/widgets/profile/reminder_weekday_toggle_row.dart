@@ -29,7 +29,6 @@ class ReminderWeekdayToggleRow extends StatefulWidget {
   final DayOfWeek dayOfWeek;
   final String timeLabel;
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final Color titleColor;
   final bool isLoading;
   final ValueChanged<bool> onChanged;
@@ -49,7 +48,6 @@ class ReminderWeekdayToggleRow extends StatefulWidget {
     required this.dayOfWeek,
     required this.timeLabel,
     required this.sizes,
-    required this.theme,
     required this.titleColor,
     required this.isLoading,
     required this.onChanged,
@@ -114,7 +112,6 @@ class _ReminderWeekdayToggleRowState extends State<ReminderWeekdayToggleRow> {
       key: widget.dayKey,
       child: AppDropdown<DayOfWeek>(
         key: ValueKey(widget.dayOfWeek),
-        theme: widget.theme,
         filled: true,
         value: widget.dayOfWeek,
         emptyLabel: '',
@@ -139,7 +136,6 @@ class _ReminderWeekdayToggleRowState extends State<ReminderWeekdayToggleRow> {
   Widget _buildTimeField() {
     return AppTextFormField(
       key: widget.timeKey,
-      theme: widget.theme,
       controller: _timeController,
       fontSize: widget.sizes.fontSize,
       padding: widget.sizes.halfSpacing,

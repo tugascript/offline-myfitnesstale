@@ -25,7 +25,6 @@ import '../../../core/sizes/data_display_sizes.dart';
 import './exercise_record_card.dart';
 
 class ExerciseRecordsList extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final Units units;
 
@@ -36,7 +35,6 @@ class ExerciseRecordsList extends StatelessWidget {
 
   const ExerciseRecordsList({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.units,
     required this.exercise,
@@ -54,7 +52,6 @@ class ExerciseRecordsList extends StatelessWidget {
         itemBuilder: (context, index) {
           if (isLoading && records.isEmpty) {
             return ExerciseRecordCard(
-              theme: theme,
               sizes: sizes,
               units: units,
               exercise: exercise,
@@ -64,7 +61,6 @@ class ExerciseRecordsList extends StatelessWidget {
 
           final record = records[index];
           return ExerciseRecordCard(
-            theme: theme,
             sizes: sizes,
             units: units,
             exercise: exercise,

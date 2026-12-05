@@ -19,18 +19,13 @@ import 'package:material_ui/material_ui.dart';
 
 class DetailNumber extends StatelessWidget {
   final int number;
-  final ThemeData theme;
   final double fontSize;
 
-  const DetailNumber({
-    super.key,
-    required this.number,
-    required this.theme,
-    required this.fontSize,
-  });
+  const DetailNumber({super.key, required this.number, required this.fontSize});
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Container(
       width: fontSize * 1.75,
       height: fontSize * 1.75,

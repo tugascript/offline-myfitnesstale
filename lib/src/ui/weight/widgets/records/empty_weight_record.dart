@@ -23,14 +23,9 @@ import '../../../core/widgets/layout/empty_card.dart';
 import './editor/create_weight_record_modal.dart';
 
 class EmptyWeightRecord extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
 
-  const EmptyWeightRecord({
-    super.key,
-    required this.theme,
-    required this.sizes,
-  });
+  const EmptyWeightRecord({super.key, required this.sizes});
 
   @override
   Widget build(BuildContext context) {
@@ -48,8 +43,7 @@ class EmptyWeightRecord extends StatelessWidget {
           onPressed: () {
             showDialog(
               context: context,
-              builder: (context) =>
-                  CreateWeightRecordModal(theme: theme, sizes: sizes),
+              builder: (context) => CreateWeightRecordModal(sizes: sizes),
             );
           },
         ),

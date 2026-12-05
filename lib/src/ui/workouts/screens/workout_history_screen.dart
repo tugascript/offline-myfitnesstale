@@ -126,7 +126,6 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
                       children: [
                         LatestWorkoutRecord(
                           sizes: sizes,
-                          theme: theme,
                           units: units,
                           workoutId: widget.workoutId,
                           workoutVersion: workoutVersion,
@@ -134,7 +133,6 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
                         ),
                         SizedBox(height: sizes.spacing),
                         WorkoutRecordHistory(
-                          theme: theme,
                           breakPoint: breakpoints,
                           sizes: sizes,
                           units: units,

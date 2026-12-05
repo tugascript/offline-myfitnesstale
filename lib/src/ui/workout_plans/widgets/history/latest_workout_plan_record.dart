@@ -28,7 +28,6 @@ import './empty_workout_plan_record.dart';
 import './latest_workout_plan_record_card.dart';
 
 class LatestWorkoutPlanRecord extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final Units units;
   final int? workoutPlanId;
@@ -37,7 +36,6 @@ class LatestWorkoutPlanRecord extends StatefulWidget {
   const LatestWorkoutPlanRecord({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.units,
     this.workoutPlanId,
     this.workoutPlanVersion,
@@ -111,7 +109,6 @@ class _LatestWorkoutPlanRecordState extends State<LatestWorkoutPlanRecord> {
 
         return LatestWorkoutPlanRecordCard(
           sizes: widget.sizes,
-          theme: widget.theme,
           units: widget.units,
           isLoading: state.isLoadingLatest,
           isMutating: state.isLoading,

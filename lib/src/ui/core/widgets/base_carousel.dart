@@ -32,7 +32,6 @@ typedef CarouselSemanticLabelBuilder = String Function(
 /// and sizes itself to the natural height of the content.
 class BaseCarousel extends StatefulWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData? theme;
   final List<Widget> children;
   final List<String> labels;
   final String? title;
@@ -49,7 +48,6 @@ class BaseCarousel extends StatefulWidget {
   const BaseCarousel({
     super.key,
     required this.sizes,
-    this.theme,
     required this.children,
     required this.labels,
     this.title,
@@ -103,8 +101,8 @@ class _BaseCarouselState extends State<BaseCarousel> {
 
   @override
   Widget build(BuildContext context) {
-    final resolvedTheme = widget.theme ?? Theme.of(context);
-    final colors = resolvedTheme.colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final prefix = widget.keyPrefix;
 
     return LayoutBuilder(

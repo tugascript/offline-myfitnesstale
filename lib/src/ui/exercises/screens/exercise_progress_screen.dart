@@ -107,13 +107,11 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
                   children: [
                     LatestExerciseProgressRecord(
                       sizes: sizes,
-                      theme: theme,
                       units: units,
                       onOpenExerciseRecords: _openExerciseRecords,
                     ),
                     SizedBox(height: sizes.spacing),
                     ExerciseProgressHistory(
-                      theme: theme,
                       breakPoint: breakpoints,
                       sizes: sizes,
                       units: units,

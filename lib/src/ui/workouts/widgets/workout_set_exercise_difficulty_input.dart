@@ -27,7 +27,6 @@ import '../../core/widgets/layout/app_text_form_field.dart';
 class WorkoutSetExerciseDifficultyInput extends StatefulWidget {
   final WorkoutSetExerciseDifficultyType initialDifficultyType;
   final int initialDifficultyValue;
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final void Function(WorkoutSetExerciseDifficultyType type, int value)
   onChanged;
@@ -36,7 +35,6 @@ class WorkoutSetExerciseDifficultyInput extends StatefulWidget {
     super.key,
     required this.initialDifficultyType,
     required this.initialDifficultyValue,
-    required this.theme,
     required this.sizes,
     required this.onChanged,
   });
@@ -168,7 +166,6 @@ class _WorkoutSetExerciseDifficultyInputState
         Expanded(
           flex: 5,
           child: AppTextFormField(
-            theme: widget.theme,
             controller: _controller,
             readOnly: true,
             onTap: _openWheel,
@@ -185,7 +182,6 @@ class _WorkoutSetExerciseDifficultyInputState
         Expanded(
           flex: 3,
           child: AppDropdown<WorkoutSetExerciseDifficultyType>(
-            theme: widget.theme,
             isLoading: false,
             value: _type,
             emptyLabel: 'None',

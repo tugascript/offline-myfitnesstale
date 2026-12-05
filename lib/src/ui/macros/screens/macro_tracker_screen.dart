@@ -118,7 +118,6 @@ class _MacroTrackerScreenState extends State<MacroTrackerScreen> {
   Future<void> _openCreateMacroGoalModal() async {
     if (!mounted || _isGoalModalOpen) return;
     _isGoalModalOpen = true;
-    final theme = Theme.of(context);
     final sizes = DataDisplaySizes.getDataDisplaySizes(
       BreakPoint.fromContext(context).screenSize,
     );
@@ -126,7 +125,6 @@ class _MacroTrackerScreenState extends State<MacroTrackerScreen> {
       await showDialog<void>(
         context: context,
         builder: (_) => MacroGoalFormModal(
-          theme: theme,
           sizes: sizes,
           defaults: MacroGoalFormDefaults.recommended2000Kcal,
         ),
@@ -344,7 +342,6 @@ class _MacroTrackerScreenState extends State<MacroTrackerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final sizes = DataDisplaySizes.getDataDisplaySizes(
       BreakPoint.fromContext(context).screenSize,
     );
@@ -373,7 +370,6 @@ class _MacroTrackerScreenState extends State<MacroTrackerScreen> {
           body: MacroTrackerBody(
             state: state,
             sizes: sizes,
-            theme: theme,
             scope: _scope,
             selectedDate: _selectedDate,
             firstDate: minDate,
@@ -403,7 +399,6 @@ class _MacroTrackerScreenState extends State<MacroTrackerScreen> {
                     showDialog(
                       context: context,
                       builder: (_) => LogFoodModal(
-                        theme: theme,
                         sizes: sizes,
                         selectedDate: _selectedDate,
                       ),

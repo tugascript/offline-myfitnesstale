@@ -57,12 +57,10 @@ class SettingsConfig extends StatelessWidget {
             isLoading: isLoading,
             system: system,
             sizes: sizes,
-            theme: theme,
             isDarkTheme: isDarkTheme,
           ),
           SizedBox(height: sizes.spacing),
           RemindersSettingsConfig(
-            theme: theme,
             isDarkTheme: isDarkTheme,
             isLoading: isLoading,
             sizes: sizes,
@@ -72,7 +70,6 @@ class SettingsConfig extends StatelessWidget {
           SizedBox(height: sizes.spacing),
           BackupSettingsConfig(
             sizes: sizes,
-            theme: theme,
             isDarkTheme: isDarkTheme,
             isLoading: isLoading,
           ),

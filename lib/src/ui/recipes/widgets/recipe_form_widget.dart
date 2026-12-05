@@ -29,7 +29,6 @@ import '../../core/widgets/layout/responsive_fields.dart';
 import '../../foods/view_models/food_cubit.dart';
 
 class RecipeFormWidget extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final RecipeDto? initialRecipe;
   final bool isLoading;
@@ -37,7 +36,6 @@ class RecipeFormWidget extends StatefulWidget {
 
   const RecipeFormWidget({
     super.key,
-    required this.theme,
     required this.sizes,
     this.initialRecipe,
     this.isLoading = false,
@@ -191,7 +189,6 @@ class _RecipeFormWidgetState extends State<RecipeFormWidget> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             AppTextFormField(
-              theme: widget.theme,
               fontSize: widget.sizes.fontSize,
               padding: widget.sizes.padding,
               isLoading: widget.isLoading,
@@ -203,7 +200,6 @@ class _RecipeFormWidgetState extends State<RecipeFormWidget> {
             ),
             SizedBox(height: widget.sizes.spacing),
             AppTextFormField(
-              theme: widget.theme,
               fontSize: widget.sizes.fontSize,
               padding: widget.sizes.padding,
               isLoading: widget.isLoading,
@@ -214,7 +210,6 @@ class _RecipeFormWidgetState extends State<RecipeFormWidget> {
             ),
             SizedBox(height: widget.sizes.spacing),
             AppTextFormField(
-              theme: widget.theme,
               fontSize: widget.sizes.fontSize,
               padding: widget.sizes.padding,
               isLoading: widget.isLoading,
@@ -290,7 +285,10 @@ class _RecipeFormWidgetState extends State<RecipeFormWidget> {
                             iconSize: widget.sizes.buttonIconSize,
                             style: TextStyle(
                               fontSize: widget.sizes.fontSize,
-                              color: widget.theme.textTheme.bodyMedium?.color,
+                              color: Theme.of(context)
+                                  .textTheme
+                                  .bodyMedium
+                                  ?.color,
                             ),
                             initialValue: row.foodId,
                             decoration: const InputDecoration(
@@ -338,7 +336,10 @@ class _RecipeFormWidgetState extends State<RecipeFormWidget> {
                               iconSize: widget.sizes.buttonIconSize,
                               style: TextStyle(
                                 fontSize: widget.sizes.fontSize,
-                                color: widget.theme.textTheme.bodyMedium?.color,
+                                color: Theme.of(context)
+                                    .textTheme
+                                    .bodyMedium
+                                    ?.color,
                               ),
                               initialValue: row.portionId,
                               decoration: const InputDecoration(
@@ -375,7 +376,6 @@ class _RecipeFormWidgetState extends State<RecipeFormWidget> {
                             ),
                           ],
                           AppTextFormField(
-                            theme: widget.theme,
                             fontSize: widget.sizes.fontSize,
                             padding: widget.sizes.padding,
                             isLoading: widget.isLoading,

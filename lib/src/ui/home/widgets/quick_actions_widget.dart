@@ -27,13 +27,8 @@ import './quick_action_destination_sheet.dart';
 
 class QuickActionsWidget extends StatelessWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
 
-  const QuickActionsWidget({
-    super.key,
-    required this.theme,
-    required this.sizes,
-  });
+  const QuickActionsWidget({super.key, required this.sizes});
 
   static final categories = [
     QuickActionCategory(
@@ -163,11 +158,8 @@ class QuickActionsWidget extends StatelessWidget {
       isScrollControlled: true,
       showDragHandle: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-      builder: (context) => QuickActionDestinationSheet(
-        category: category,
-        sizes: sizes,
-        theme: theme,
-      ),
+      builder: (context) =>
+          QuickActionDestinationSheet(category: category, sizes: sizes),
     );
     final route = await navigator.push(sheet);
     await sheet.completed;
@@ -208,7 +200,6 @@ class QuickActionsWidget extends StatelessWidget {
                         ),
                         category: categories[index],
                         sizes: sizes,
-                        theme: theme,
                         onTap: () => _openCategory(context, categories[index]),
                       ),
                     ),

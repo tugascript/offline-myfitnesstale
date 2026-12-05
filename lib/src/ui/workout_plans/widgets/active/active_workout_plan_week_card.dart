@@ -34,7 +34,6 @@ import './active_workout_plan_day_tile.dart';
 
 class ActiveWorkoutPlanWeekCard extends StatefulWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final bool isDarkTheme;
   final WorkoutPlanWeekDto week;
   final int weekNumber;
@@ -45,7 +44,6 @@ class ActiveWorkoutPlanWeekCard extends StatefulWidget {
   const ActiveWorkoutPlanWeekCard({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.isDarkTheme,
     required this.week,
     required this.weekNumber,
@@ -176,7 +174,7 @@ class _ActiveWorkoutPlanWeekCardState extends State<ActiveWorkoutPlanWeekCard> {
           ? Colors.orange.shade300
           : Colors.orange.shade700;
     } else if (isCurrentWeek) {
-      headerColor = widget.theme.primaryColor;
+      headerColor = Theme.of(context).primaryColor;
     } else {
       headerColor = widget.isDarkTheme
           ? Colors.grey.shade500
@@ -190,7 +188,7 @@ class _ActiveWorkoutPlanWeekCardState extends State<ActiveWorkoutPlanWeekCard> {
       shape: RoundedRectangleBorder(
         side: isCurrentWeek
             ? BorderSide(
-                color: widget.theme.primaryColor.withValues(alpha: 0.5),
+                color: Theme.of(context).primaryColor.withValues(alpha: 0.5),
                 width: 1,
               )
             : BorderSide.none,
@@ -297,7 +295,6 @@ class _ActiveWorkoutPlanWeekCardState extends State<ActiveWorkoutPlanWeekCard> {
                       });
                     },
                     sizes: widget.sizes,
-                    theme: widget.theme,
                     isDarkTheme: widget.isDarkTheme,
                     getDayProgressStatus: _getDayProgressStatus,
                     isDayCompleted: _isDayCompleted,
@@ -306,7 +303,6 @@ class _ActiveWorkoutPlanWeekCardState extends State<ActiveWorkoutPlanWeekCard> {
                   if (canSkipWeek) ...[
                     SizedBox(height: widget.sizes.spacing),
                     AppOutlinedButton(
-                      theme: widget.theme,
                       sizes: widget.sizes,
                       isLoading: false,
                       isDense: true,
@@ -322,7 +318,7 @@ class _ActiveWorkoutPlanWeekCardState extends State<ActiveWorkoutPlanWeekCard> {
                       ),
                       label: 'Skip Week',
                       icon: Icons.skip_next,
-                      color: widget.theme.colorScheme.secondary,
+                      color: Theme.of(context).colorScheme.secondary,
                     ),
                   ],
                   SizedBox(height: widget.sizes.spacing),
@@ -377,7 +373,6 @@ class _ActiveWorkoutPlanWeekCardState extends State<ActiveWorkoutPlanWeekCard> {
     return ActiveWorkoutPlanDayTile(
       sizes: widget.sizes,
       day: selectedDay,
-      theme: widget.theme,
       isDarkTheme: widget.isDarkTheme,
       status: status,
       week: widget.weekNumber,

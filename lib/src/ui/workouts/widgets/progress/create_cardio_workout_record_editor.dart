@@ -39,7 +39,6 @@ import '../../view_models/workout_record_cubit.dart';
 import './workout_cardio_set_exercise_record_form.dart';
 
 class CreateCardioWorkoutRecordEditor extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final Units units;
   final int workoutId;
@@ -52,7 +51,6 @@ class CreateCardioWorkoutRecordEditor extends StatefulWidget {
 
   const CreateCardioWorkoutRecordEditor({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.units,
     required this.workoutId,
@@ -286,7 +284,7 @@ class _CreateCardioWorkoutRecordEditorState
     return BlocBuilder<WorkoutRecordCubit, WorkoutRecordState>(
       builder: (context, state) {
         final isLoading = state.isLoading || _isSubmitting;
-        final mutedColor = widget.theme.colorScheme.onSurfaceVariant;
+        final mutedColor = Theme.of(context).colorScheme.onSurfaceVariant;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -311,7 +309,6 @@ class _CreateCardioWorkoutRecordEditorState
                       child: Column(
                         children: [
                           AppTextFormField(
-                            theme: widget.theme,
                             fontSize: widget.sizes.fontSize,
                             padding: widget.sizes.padding,
                             labelText: 'Start Time',
@@ -359,7 +356,6 @@ class _CreateCardioWorkoutRecordEditorState
                           ),
                           SizedBox(height: widget.sizes.inputSpacing),
                           AppTextFormField(
-                            theme: widget.theme,
                             fontSize: widget.sizes.fontSize,
                             padding: widget.sizes.padding,
                             labelText: 'End Time',
@@ -497,7 +493,6 @@ class _CreateCardioWorkoutRecordEditorState
                                       children: [
                                         DetailNumber(
                                           number: exIndex + 1,
-                                          theme: widget.theme,
                                           fontSize: widget.sizes.fontSize,
                                         ),
                                         Text(
@@ -522,7 +517,6 @@ class _CreateCardioWorkoutRecordEditorState
                                       key: ValueKey(
                                         'cardio_create_${set.id}_${roundNumber}_${exercise.id}',
                                       ),
-                                      theme: widget.theme,
                                       sizes: widget.sizes,
                                       isLoading: isLoading,
                                       mode: exercise.mode,
@@ -606,7 +600,6 @@ class _CreateCardioWorkoutRecordEditorState
             }),
             SizedBox(height: widget.sizes.spacing),
             AppOutlinedButton(
-              theme: widget.theme,
               sizes: widget.sizes,
               isLoading: isLoading,
               onPressed: _onSave,

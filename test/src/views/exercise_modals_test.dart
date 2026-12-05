@@ -1279,7 +1279,6 @@ void main() {
             home: Builder(
               builder: (context) => Scaffold(
                 body: CreateStrengthGoalModal(
-                  theme: Theme.of(context),
                   sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.md),
                 ),
               ),
@@ -1334,7 +1333,6 @@ void main() {
             home: Builder(
               builder: (context) => Scaffold(
                 body: CreateStrengthGoalModal(
-                  theme: Theme.of(context),
                   sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.md),
                   exerciseId: 1,
                 ),
@@ -1386,7 +1384,6 @@ void main() {
             home: Builder(
               builder: (context) => Scaffold(
                 body: CreateStrengthGoalModal(
-                  theme: Theme.of(context),
                   sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.md),
                   exerciseId: 1,
                 ),
@@ -1485,7 +1482,6 @@ void main() {
             home: Builder(
               builder: (context) => Scaffold(
                 body: CreateStrengthGoalModal(
-                  theme: Theme.of(context),
                   sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.md),
                   exerciseId: 1,
                 ),
@@ -1558,7 +1554,6 @@ void main() {
             home: Builder(
               builder: (context) => Scaffold(
                 body: EditStrengthGoalModal(
-                  theme: Theme.of(context),
                   sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.md),
                   existingGoal: existingGoal,
                 ),
@@ -1652,17 +1647,12 @@ void main() {
                 final sizes = DataDisplaySizes.getDataDisplaySizes(
                   ScreenSize.md,
                 );
-                final theme = Theme.of(context);
                 return Scaffold(
                   body: SingleChildScrollView(
                     child: Column(
                       children: [
-                        ActiveStrengthGoalCard(theme: theme, sizes: sizes),
-                        StrengthGoalHistoryList(
-                          shrinkWrap: true,
-                          theme: theme,
-                          sizes: sizes,
-                        ),
+                        ActiveStrengthGoalCard(sizes: sizes),
+                        StrengthGoalHistoryList(shrinkWrap: true, sizes: sizes),
                       ],
                     ),
                   ),
@@ -1781,17 +1771,12 @@ void main() {
                 final sizes = DataDisplaySizes.getDataDisplaySizes(
                   ScreenSize.md,
                 );
-                final theme = Theme.of(context);
                 return Scaffold(
                   body: SingleChildScrollView(
                     child: Column(
                       children: [
-                        ActiveStrengthGoalCard(theme: theme, sizes: sizes),
-                        StrengthGoalHistoryList(
-                          shrinkWrap: true,
-                          theme: theme,
-                          sizes: sizes,
-                        ),
+                        ActiveStrengthGoalCard(sizes: sizes),
+                        StrengthGoalHistoryList(shrinkWrap: true, sizes: sizes),
                       ],
                     ),
                   ),
@@ -2302,7 +2287,6 @@ void main() {
             home: Builder(
               builder: (context) => Scaffold(
                 body: CreateStrengthGoalModal(
-                  theme: Theme.of(context),
                   sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.md),
                 ),
               ),
@@ -2866,7 +2850,6 @@ void main() {
             home: Builder(
               builder: (context) => Scaffold(
                 body: CreateCardioGoalModal(
-                  theme: Theme.of(context),
                   sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.md),
                 ),
               ),
@@ -2990,7 +2973,6 @@ void main() {
             home: Builder(
               builder: (context) => Scaffold(
                 body: EditCardioGoalModal(
-                  theme: Theme.of(context),
                   sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.md),
                   existingGoal: existingGoal,
                 ),

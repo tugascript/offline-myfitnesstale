@@ -35,7 +35,6 @@ void main() {
             child: SizedBox(
               width: 180.2,
               child: MusclesWrap(
-                theme: ThemeData.light(),
                 sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs),
                 leading: const Icon(Icons.fitness_center),
                 title: 'Primary Muscles',

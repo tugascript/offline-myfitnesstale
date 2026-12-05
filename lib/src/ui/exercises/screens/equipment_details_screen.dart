@@ -196,7 +196,6 @@ class _EquipmentDetailsScreenState extends State<EquipmentDetailsScreen> {
                               sizes: sizes,
                               equipment: equipment,
                               relatedExercisesCount: relatedExercises.length,
-                              theme: theme,
                               onFavoriteToggle: () =>
                                   _toggleFavorite(equipment.isFavorite),
                             ),
@@ -213,7 +212,6 @@ class _EquipmentDetailsScreenState extends State<EquipmentDetailsScreen> {
                             ),
                             SizedBox(height: sizes.spacing),
                             ExercisesList(
-                              theme: theme,
                               sizes: sizes,
                               isLoading: isSkeletonLoading
                                   ? false
@@ -231,13 +229,11 @@ class _EquipmentDetailsScreenState extends State<EquipmentDetailsScreen> {
                       SizedBox(height: sizes.spacing),
                       MutationButtons(
                         isLoading: state.isLoading,
-                        theme: theme,
                         sizes: sizes,
                         onEdit: () {
                           showDialog(
                             context: context,
                             builder: (context) => EditEquipmentModal(
-                              theme: theme,
                               sizes: sizes,
                               equipment: equipment,
                             ),

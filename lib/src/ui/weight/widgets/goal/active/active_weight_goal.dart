@@ -31,9 +31,8 @@ import './empty_weight_goal.dart';
 
 class ActiveWeightGoal extends StatefulWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
 
-  const ActiveWeightGoal({super.key, required this.sizes, required this.theme});
+  const ActiveWeightGoal({super.key, required this.sizes});
 
   @override
   State<ActiveWeightGoal> createState() => _ActiveWeightGoalState();
@@ -76,13 +75,12 @@ class _ActiveWeightGoalState extends State<ActiveWeightGoal> {
         final isWaitingForActiveGoal =
             state.isLoadingActiveGoal || !state.hasLoadedActiveGoal;
         if (!isWaitingForActiveGoal && state.activeWeightGoal == null) {
-          return EmptyWeightGoal(theme: widget.theme, sizes: widget.sizes);
+          return EmptyWeightGoal(sizes: widget.sizes);
         }
 
         if (_isUpdating && state.activeWeightGoal != null) {
           final activeGoal = state.activeWeightGoal!;
           return UpdateWeightGoalCard(
-            theme: widget.theme,
             sizes: widget.sizes,
             weightGoal: activeGoal,
             isLoading: state.isMutating,
@@ -115,7 +113,6 @@ class _ActiveWeightGoalState extends State<ActiveWeightGoal> {
         }
 
         return CurrentWeightGoal(
-          theme: widget.theme,
           sizes: widget.sizes,
           weightGoal: state.activeWeightGoal,
           isLoading:

@@ -24,7 +24,6 @@ import './nutrition_hour_row.dart';
 class NutritionTimelineWidget extends StatelessWidget {
   final List<MealLogDto> meals;
   final DateTime selectedDate;
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final ValueChanged<int> onAdd;
   final ValueChanged<MealLogItemDto> onDelete;
@@ -33,7 +32,6 @@ class NutritionTimelineWidget extends StatelessWidget {
     super.key,
     required this.meals,
     required this.selectedDate,
-    required this.theme,
     required this.sizes,
     required this.onAdd,
     required this.onDelete,
@@ -73,7 +71,6 @@ class NutritionTimelineWidget extends StatelessWidget {
             hour: hour,
             meals: hours[hour],
             isCurrentHour: isToday && now.hour == hour,
-            theme: theme,
             sizes: sizes,
             onAdd: () => onAdd(hour),
             onDelete: onDelete,

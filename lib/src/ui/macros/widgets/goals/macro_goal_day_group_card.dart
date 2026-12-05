@@ -117,7 +117,6 @@ class MacroGoalDayGroupCard extends StatelessWidget {
   final int index;
   final DayGroupFormState group;
   final bool canRemove;
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final Map<DayOfWeek, String> dayLabels;
   final VoidCallback onRemove;
@@ -131,7 +130,6 @@ class MacroGoalDayGroupCard extends StatelessWidget {
     required this.index,
     required this.group,
     required this.canRemove,
-    required this.theme,
     required this.sizes,
     required this.dayLabels,
     required this.onRemove,
@@ -196,7 +194,6 @@ class MacroGoalDayGroupCard extends StatelessWidget {
             ),
             SizedBox(height: sizes.spacing),
             AppTextFormField(
-              theme: theme,
               fontSize: sizes.fontSize,
               padding: sizes.padding,
               isLoading: false,
@@ -226,7 +223,6 @@ class MacroGoalDayGroupCard extends StatelessWidget {
               sizes: sizes,
               children: [
                 AppTextFormField(
-                  theme: theme,
                   fontSize: sizes.fontSize,
                   padding: sizes.padding,
                   isLoading: false,
@@ -237,7 +233,6 @@ class MacroGoalDayGroupCard extends StatelessWidget {
                   validator: validateMacro,
                 ),
                 AppTextFormField(
-                  theme: theme,
                   fontSize: sizes.fontSize,
                   padding: sizes.padding,
                   isLoading: false,
@@ -254,7 +249,6 @@ class MacroGoalDayGroupCard extends StatelessWidget {
               sizes: sizes,
               children: [
                 AppTextFormField(
-                  theme: theme,
                   fontSize: sizes.fontSize,
                   padding: sizes.padding,
                   isLoading: false,
@@ -265,7 +259,6 @@ class MacroGoalDayGroupCard extends StatelessWidget {
                   validator: validateMacro,
                 ),
                 AppTextFormField(
-                  theme: theme,
                   fontSize: sizes.fontSize,
                   padding: sizes.padding,
                   isLoading: false,

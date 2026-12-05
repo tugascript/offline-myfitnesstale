@@ -22,7 +22,6 @@ import '../sizes/data_display_sizes.dart';
 import './muscle_badge.dart';
 
 class MusclesWrap extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
 
   final Widget? leading;
@@ -31,7 +30,6 @@ class MusclesWrap extends StatelessWidget {
 
   const MusclesWrap({
     super.key,
-    required this.theme,
     required this.sizes,
     this.leading,
     required this.title,
@@ -64,11 +62,7 @@ class MusclesWrap extends StatelessWidget {
           spacing: sizes.spacing / 4,
           runSpacing: sizes.spacing / 4,
           children: muscles.map((m) {
-            return MuscleBadge(
-              muscle: m,
-              fontSize: sizes.smallFontSize,
-              theme: theme,
-            );
+            return MuscleBadge(muscle: m, fontSize: sizes.smallFontSize);
           }).toList(),
         ),
       ],

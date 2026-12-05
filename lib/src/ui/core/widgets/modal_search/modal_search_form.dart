@@ -25,7 +25,6 @@ import '../layout/app_dropdown.dart';
 import '../layout/app_text_form_field.dart';
 
 class ModalSearchForm extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
 
   final bool isLoading;
@@ -44,7 +43,6 @@ class ModalSearchForm extends StatefulWidget {
 
   const ModalSearchForm({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.isLoading,
     required this.initialName,
@@ -100,7 +98,6 @@ class _ModalSearchFormState extends State<ModalSearchForm> {
       child: Column(
         children: [
           AppTextFormField(
-            theme: widget.theme,
             isLoading: widget.isLoading,
             controller: _nameController,
             hintText: 'Search Workouts...',
@@ -158,7 +155,6 @@ class _ModalSearchFormState extends State<ModalSearchForm> {
               if (widget.showMuscleGroup)
                 Expanded(
                   child: AppDropdown<MuscleGroup>(
-                    theme: widget.theme,
                     isLoading: widget.isLoading,
                     value: _data.muscleGroup,
                     emptyLabel: 'All Muscle Groups',
@@ -241,14 +237,14 @@ class _SmallSearchButton extends StatelessWidget {
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
                   valueColor: AlwaysStoppedAnimation<Color>(
-                    widget.theme.primaryColor,
+                    Theme.of(context).primaryColor,
                   ),
                 ),
               )
             : Icon(
                 Icons.search,
                 size: widget.sizes.fontSize * 2,
-                color: widget.theme.primaryColor,
+                color: Theme.of(context).primaryColor,
               ),
       ),
     );

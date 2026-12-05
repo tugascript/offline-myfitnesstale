@@ -34,18 +34,17 @@ final class WorkoutCardioRecordSetsData {
 
 class WorkoutCardioRecordSets extends StatelessWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final List<WorkoutCardioRecordSetsData> data;
 
   const WorkoutCardioRecordSets({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.data,
   });
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return SizedBox(
       width: double.infinity,
       child: Column(
@@ -64,7 +63,6 @@ class WorkoutCardioRecordSets extends StatelessWidget {
           for (int i = 0; i < data.length; i++)
             WorkoutCardioRecordSetGroup(
               sizes: sizes,
-              theme: theme,
               isDarkTheme: theme.brightness == Brightness.dark,
               workoutCardioSet: data[i].workoutCardioSet,
               cardioSetRecords: data[i].cardioSetRecords,

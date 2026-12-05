@@ -18,7 +18,6 @@
 import 'package:material_ui/material_ui.dart';
 
 class DynamicListInput<T> extends StatelessWidget {
-  final ThemeData theme;
   final bool filled;
   final List<T> items;
   final Widget Function(BuildContext context, int index, T item) itemBuilder;
@@ -38,7 +37,6 @@ class DynamicListInput<T> extends StatelessWidget {
   const DynamicListInput({
     super.key,
     this.filled = false,
-    required this.theme,
     required this.items,
     required this.itemBuilder,
     required this.onChanged,
@@ -57,6 +55,7 @@ class DynamicListInput<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final disabledColor = theme.colorScheme.brightness == Brightness.dark
         ? Colors.grey[400]!
         : Colors.grey[600]!;

@@ -33,7 +33,6 @@ enum DayProgressStatus { past, current, future }
 
 class ActiveWorkoutPlanDayTile extends StatelessWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final bool isDarkTheme;
   final WorkoutPlanDayDto day;
   final DayProgressStatus status;
@@ -46,7 +45,6 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
   const ActiveWorkoutPlanDayTile({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.isDarkTheme,
     required this.day,
     required this.status,
@@ -59,6 +57,7 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final isPast = status == DayProgressStatus.past;
     final isCurrent = status == DayProgressStatus.current;
     final scheduledWorkoutCount = day.planWorkouts?.length ?? 0;
@@ -241,7 +240,6 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
                       SizedBox(
                         width: double.infinity,
                         child: AppOutlinedButton(
-                          theme: theme,
                           sizes: sizes,
                           isLoading: false,
                           isDense: true,
@@ -328,6 +326,7 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
     bool isPast,
     bool isCurrent,
   ) {
+    final theme = Theme.of(context);
     final workout = planWorkout.workout;
     if (workout == null) return const SizedBox.shrink();
     final planRecord = workoutRecords
@@ -385,7 +384,6 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
               children: [
                 Expanded(
                   child: AppOutlinedButton(
-                    theme: theme,
                     sizes: sizes,
                     isLoading: false,
                     isDense: true,
@@ -403,7 +401,6 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
                 SizedBox(width: sizes.spacing / 2),
                 Expanded(
                   child: AppElevatedButton(
-                    theme: theme,
                     sizes: sizes,
                     isLoading: false,
                     isDense: true,
@@ -425,7 +422,6 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
               SizedBox(
                 width: double.infinity,
                 child: AppOutlinedButton(
-                  theme: theme,
                   sizes: sizes,
                   isLoading: false,
                   isDense: true,

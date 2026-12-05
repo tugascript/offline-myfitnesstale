@@ -32,7 +32,6 @@ import '../goal_phase_badge.dart';
 import '../goal_status_badge.dart';
 
 class CurrentWeightGoal extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
 
   final WeightGoalDto? weightGoal;
@@ -43,7 +42,6 @@ class CurrentWeightGoal extends StatelessWidget {
     super.key,
     required this.weightGoal,
     required this.isLoading,
-    required this.theme,
     required this.sizes,
     required this.onEdit,
   });
@@ -61,6 +59,7 @@ class CurrentWeightGoal extends StatelessWidget {
           ),
           child: BlocBuilder<ProfileCubit, ProfileState>(
             builder: (context, state) {
+              final theme = Theme.of(context);
               String displayWeight() {
                 switch (state.system?.units) {
                   case Units.imperial:

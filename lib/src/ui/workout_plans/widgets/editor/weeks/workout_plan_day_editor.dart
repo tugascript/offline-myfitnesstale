@@ -25,7 +25,6 @@ import './workout_plan_editor_data.dart';
 import './workout_plan_workout_row_editor.dart';
 
 class WorkoutPlanDayEditor extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final bool isLoading;
   final WorkoutPlanDayEditorData day;
@@ -33,7 +32,6 @@ class WorkoutPlanDayEditor extends StatelessWidget {
 
   const WorkoutPlanDayEditor({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.isLoading,
     required this.day,
@@ -42,10 +40,10 @@ class WorkoutPlanDayEditor extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Padding(
       padding: EdgeInsets.all(sizes.padding / 2),
       child: ExpandingDynamicInputWrapper(
-        theme: theme,
         sizes: sizes,
         isLoading: isLoading,
         initiallyExpanded: day.initiallyExpanded,
@@ -60,7 +58,6 @@ class WorkoutPlanDayEditor extends StatelessWidget {
         ),
         children: [
           _RestDaySwitch(
-            theme: theme,
             sizes: sizes,
             isLoading: isLoading,
             isRestDay: day.isRestDay,
@@ -82,7 +79,6 @@ class WorkoutPlanDayEditor extends StatelessWidget {
                 vertical: sizes.padding / 4,
               ),
               child: DynamicListInput<WorkoutPlanWorkoutEditorData>(
-                theme: theme,
                 filled: true,
                 items: day.workouts,
                 fontSize: sizes.smallFontSize,
@@ -108,7 +104,6 @@ class WorkoutPlanDayEditor extends StatelessWidget {
                 },
                 itemBuilder: (context, index, item) {
                   return WorkoutPlanWorkoutRowEditor(
-                    theme: theme,
                     sizes: sizes,
                     isLoading: isLoading,
                     workout: item,
@@ -131,14 +126,12 @@ class WorkoutPlanDayEditor extends StatelessWidget {
 }
 
 class _RestDaySwitch extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final bool isLoading;
   final bool isRestDay;
   final ValueChanged<bool> onChanged;
 
   const _RestDaySwitch({
-    required this.theme,
     required this.sizes,
     required this.isLoading,
     required this.isRestDay,
@@ -147,6 +140,7 @@ class _RestDaySwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Padding(
       padding: EdgeInsets.symmetric(
         horizontal: sizes.padding / 2,

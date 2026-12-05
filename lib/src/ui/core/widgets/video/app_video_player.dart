@@ -25,7 +25,6 @@ import 'youtube_video_player.dart';
 class AppVideoPlayer extends StatelessWidget {
   final VideoDto video;
   final DataDisplaySizesList sizes;
-  final ThemeData? theme;
   final String? title;
   final double aspectRatio;
   final bool autoPlay;
@@ -34,7 +33,6 @@ class AppVideoPlayer extends StatelessWidget {
     super.key,
     required this.video,
     required this.sizes,
-    this.theme,
     this.title = 'Video',
     this.aspectRatio = 16 / 9,
     this.autoPlay = false,
@@ -42,8 +40,8 @@ class AppVideoPlayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final resolvedTheme = theme ?? Theme.of(context);
-    final isDarkTheme = resolvedTheme.brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final isDarkTheme = theme.brightness == Brightness.dark;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -63,20 +61,19 @@ class AppVideoPlayer extends StatelessWidget {
           margin: EdgeInsets.zero,
           child: Padding(
             padding: EdgeInsets.all(sizes.halfPadding),
-            child: _buildPlayer(resolvedTheme, isDarkTheme),
+            child: _buildPlayer(theme, isDarkTheme),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildPlayer(ThemeData resolvedTheme, bool isDarkTheme) {
+  Widget _buildPlayer(ThemeData theme, bool isDarkTheme) {
     switch (video.platform) {
       case VideoPlatform.youtube:
         return YoutubeVideoPlayer(
           videoUrl: video.uri,
           sizes: sizes,
-          theme: resolvedTheme,
           aspectRatio: aspectRatio,
           autoPlay: autoPlay,
         );

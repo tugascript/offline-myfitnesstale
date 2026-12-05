@@ -129,7 +129,6 @@ class _OnboardingFormState extends State<OnboardingForm> {
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<ProfileCubit>();
-    final theme = Theme.of(context);
     return Form(
       key: _formKey,
       child: Column(
@@ -143,7 +142,6 @@ class _OnboardingFormState extends State<OnboardingForm> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 AppDropdown<Units>(
-                  theme: theme,
                   isLoading: widget.isLoading,
                   value: _data.units,
                   emptyLabel: '',
@@ -181,7 +179,6 @@ class _OnboardingFormState extends State<OnboardingForm> {
                 ),
                 SizedBox(height: widget.sizes.halfSpacing),
                 AppDropdown<ThemeType>(
-                  theme: theme,
                   isLoading: widget.isLoading,
                   value: _data.themeMode,
                   emptyLabel: '',
@@ -264,7 +261,6 @@ class _OnboardingFormState extends State<OnboardingForm> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 AppTextFormField(
-                  theme: theme,
                   isLoading: widget.isLoading,
                   controller: _nameController,
                   labelText: 'Name',
@@ -300,7 +296,6 @@ class _OnboardingFormState extends State<OnboardingForm> {
                 ),
                 SizedBox(height: widget.sizes.halfSpacing),
                 HeightInput(
-                  theme: theme,
                   sizes: widget.sizes,
                   isLoading: widget.isLoading,
                   initialHeight: _data.height,
@@ -322,7 +317,6 @@ class _OnboardingFormState extends State<OnboardingForm> {
                 ),
                 SizedBox(height: widget.sizes.halfSpacing),
                 AppTextFormField(
-                  theme: theme,
                   isLoading: widget.isLoading,
                   controller: _birthdayController,
                   labelText: 'Birthday',
@@ -359,7 +353,6 @@ class _OnboardingFormState extends State<OnboardingForm> {
                 ),
                 SizedBox(height: widget.sizes.halfSpacing),
                 AppDropdown<Gender>(
-                  theme: theme,
                   isLoading: widget.isLoading,
                   value: _data.gender,
                   emptyLabel: '',
@@ -416,7 +409,6 @@ class _OnboardingFormState extends State<OnboardingForm> {
           SizedBox(height: widget.sizes.betweenSpacing),
           AppElevatedButton(
             key: const ValueKey('onboarding-submit'),
-            theme: theme,
             isLoading: widget.isLoading || _isRequestingPermission,
             sizes: widget.sizes,
             icon: Icons.check,

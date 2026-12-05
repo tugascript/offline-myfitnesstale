@@ -26,7 +26,6 @@ import '../../../../home/view_models/states/profile_state.dart';
 import './weight_goal_form.dart';
 
 class UpdateWeightGoalCard extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final WeightGoalDto weightGoal;
   final bool isLoading;
@@ -44,7 +43,6 @@ class UpdateWeightGoalCard extends StatelessWidget {
 
   const UpdateWeightGoalCard({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.weightGoal,
     required this.isLoading,
@@ -58,6 +56,8 @@ class UpdateWeightGoalCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     return Card(
       margin: EdgeInsets.zero,
       child: SizedBox(
@@ -96,7 +96,6 @@ class UpdateWeightGoalCard extends StatelessWidget {
               BlocBuilder<ProfileCubit, ProfileState>(
                 builder: (context, state) {
                   return WeightGoalForm(
-                    theme: theme,
                     units: state.system?.units ?? Units.metric,
                     sizes: sizes,
                     isLoading: isLoading,

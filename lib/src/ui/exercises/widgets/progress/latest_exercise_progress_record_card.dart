@@ -24,7 +24,6 @@ import './exercise_progress_head.dart';
 
 class LatestExerciseProgressRecordCard extends StatelessWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final Units units;
 
   final bool isLoading;
@@ -34,7 +33,6 @@ class LatestExerciseProgressRecordCard extends StatelessWidget {
   const LatestExerciseProgressRecordCard({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.units,
     required this.isLoading,
     required this.exerciseRecord,
@@ -85,7 +83,6 @@ class LatestExerciseProgressRecordCard extends StatelessWidget {
                 SizedBox(height: sizes.spacing),
                 ExerciseProgressHead(
                   sizes: sizes,
-                  theme: theme,
                   units: units,
                   isLoading: isLoading,
                   exerciseRecord: exerciseRecord,

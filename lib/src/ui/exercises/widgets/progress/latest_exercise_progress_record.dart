@@ -27,7 +27,6 @@ import './exercise_progress_error_card.dart';
 import './latest_exercise_progress_record_card.dart';
 
 class LatestExerciseProgressRecord extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final Units units;
   final Future<void> Function(int exerciseId) onOpenExerciseRecords;
@@ -35,7 +34,6 @@ class LatestExerciseProgressRecord extends StatefulWidget {
   const LatestExerciseProgressRecord({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.units,
     required this.onOpenExerciseRecords,
   });
@@ -93,7 +91,6 @@ class _LatestExerciseProgressRecordState
             state.latestError != null &&
             (isScoped || record == null)) {
           return ExerciseProgressErrorCard(
-            theme: widget.theme,
             sizes: widget.sizes,
             message: state.latestError!.description,
             onRetry: _retryLoad,
@@ -103,14 +100,12 @@ class _LatestExerciseProgressRecordState
         if (!effectiveLoading && record == null) {
           return EmptyExerciseProgressRecord(
             sizes: widget.sizes,
-            theme: widget.theme,
             isLoading: effectiveLoading,
           );
         }
 
         return LatestExerciseProgressRecordCard(
           sizes: widget.sizes,
-          theme: widget.theme,
           units: widget.units,
           isLoading: effectiveLoading,
           exerciseRecord: record,

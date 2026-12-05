@@ -268,7 +268,6 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                     children: [
                       ActiveProgressBar(
                         sizes: sizes,
-                        theme: theme,
                         progress: activeState.progress,
                         totalSets: activeState.totalSets,
                         currentSet: activeState.totalCurrentSet,
@@ -279,12 +278,10 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                         ActiveCompletedWorkout(
                           breakPoint: breakpoints,
                           sizes: sizes,
-                          theme: theme,
                         )
                       else if (activeState.isPendingCompletion)
                         ActivePendingCompletionCard(
                           sizes: sizes,
-                          theme: theme,
                           isLoading: activeState.isLoading,
                           onFinishWorkout: () {
                             context
@@ -294,14 +291,12 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                         )
                       else if (isMissingStep)
                         NotFoundActiveWorkout(
-                          theme: theme,
                           breakPoint: breakpoints,
                           sizes: sizes,
                         )
                       else if (isCardio) ...[
                         ActiveCardioExerciseCard(
                           sizes: sizes,
-                          theme: theme,
                           setType: currentCardioSet!.setType,
                           currentBlock: activeState.currentSetPosition + 1,
                           totalBlocks: totalBlocks,
@@ -324,7 +319,6 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                           ActiveRestTimer(
                             breakPoint: breakpoints,
                             sizes: sizes,
-                            theme: theme,
                             recommendedSecs:
                                 (activeState.pendingRestSecs ??
                                         currentCardioSet.restSecs) >
@@ -374,7 +368,6 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                             CardioBaseMode.time)
                           ActiveCardioTimeExercise(
                             sizes: sizes,
-                            theme: theme,
                             workoutCardioSetExerciseId:
                                 currentCardioExercise.id,
                             roundNumber: activeState.currentSetNumber,
@@ -403,7 +396,6 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                         else
                           ActiveCardioUnitsExercise(
                             sizes: sizes,
-                            theme: theme,
                             workoutCardioSetExerciseId:
                                 currentCardioExercise.id,
                             roundNumber: activeState.currentSetNumber,
@@ -441,7 +433,6 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                       ] else ...[
                         ActiveExerciseCard(
                           sizes: sizes,
-                          theme: theme,
                           minSets: currentSet!.minSets,
                           maxSets: currentSet.maxSets,
                           currentSet: activeState.currentSetNumber,
@@ -461,7 +452,6 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                           ActiveRestTimer(
                             breakPoint: breakpoints,
                             sizes: sizes,
-                            theme: theme,
                             recommendedSecs: currentSet.recommendedRestSecs,
                             maxSecs: currentSet.maxRestSecs,
                             isLoading: activeState.isLoading,
@@ -491,7 +481,6 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                         else
                           // Log Set inputs
                           ActiveSetExerciseLog(
-                            theme: theme,
                             sizes: sizes,
                             units: profileState.system?.units ?? Units.metric,
                             initialDifficultyType:
@@ -595,7 +584,6 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                         children: [
                           Expanded(
                             child: AppOutlinedButton(
-                              theme: theme,
                               sizes: sizes,
                               label: "CANCEL",
                               icon: Icons.close,
@@ -647,7 +635,6 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                           SizedBox(width: sizes.inputSpacing),
                           Expanded(
                             child: AppElevatedButton(
-                              theme: theme,
                               isLoading: activeState.isLoading,
                               sizes: sizes,
                               onPressed: () {

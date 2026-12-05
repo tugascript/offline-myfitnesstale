@@ -30,7 +30,6 @@ import '../../view_models/states/exercise_record_state.dart';
 import 'cardio_goal_form.dart';
 
 class CreateCardioGoalModal extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final int? exerciseId;
   final CardioBaseMode initialMode;
@@ -38,7 +37,6 @@ class CreateCardioGoalModal extends StatefulWidget {
 
   const CreateCardioGoalModal({
     super.key,
-    required this.theme,
     required this.sizes,
     this.exerciseId,
     this.initialMode = CardioBaseMode.units,
@@ -89,13 +87,14 @@ class _CreateCardioGoalModalState extends State<CreateCardioGoalModal> {
       return;
     }
 
+    final theme = Theme.of(context);
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       SnackBar(
         content: Text(
           cubit.state.error?.description ?? 'Failed to save cardio goal',
           style: TextStyle(fontSize: widget.sizes.fontSize),
         ),
-        backgroundColor: widget.theme.colorScheme.error,
+        backgroundColor: theme.colorScheme.error,
       ),
     );
   }
@@ -113,11 +112,9 @@ class _CreateCardioGoalModalState extends State<CreateCardioGoalModal> {
         : const <ExerciseDto>[];
 
     return AppModal(
-      theme: widget.theme,
       sizes: widget.sizes,
       child: BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
         builder: (context, state) => CardioGoalForm(
-          theme: widget.theme,
           sizes: widget.sizes,
           initialMode: widget.initialMode,
           initialExerciseId: widget.exerciseId,

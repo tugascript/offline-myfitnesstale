@@ -82,7 +82,6 @@ class _FoodSearchFormState extends State<FoodSearchForm> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final loadingSize = widget.fontSize * 2;
 
     return Form(
@@ -91,7 +90,6 @@ class _FoodSearchFormState extends State<FoodSearchForm> {
         children: [
           AppTextFormField(
             key: const ValueKey('foods-search-input'),
-            theme: theme,
             isLoading: widget.isLoading,
             controller: _nameController,
             hintText: 'Search ${widget.nameLabel}...',
@@ -147,7 +145,6 @@ class _FoodSearchFormState extends State<FoodSearchForm> {
               Expanded(
                 child: AppDropdown<FoodCategory>(
                   key: const ValueKey('foods-filter-category'),
-                  theme: theme,
                   isLoading: widget.isLoading,
                   value: _data.category,
                   emptyLabel: 'All Categories',
@@ -171,7 +168,6 @@ class _FoodSearchFormState extends State<FoodSearchForm> {
               ),
               SearchFormButton(
                 key: const ValueKey('foods-search-button'),
-                theme: theme,
                 loadingSize: loadingSize,
                 isLoading: widget.isLoading,
                 onPressed: _submit,

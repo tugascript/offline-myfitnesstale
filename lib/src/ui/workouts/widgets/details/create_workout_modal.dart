@@ -40,14 +40,11 @@ class CreateWorkoutDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return AppModal(
-      theme: theme,
       sizes: sizes,
       child: BlocBuilder<WorkoutCubit, WorkoutState>(
         builder: (context, state) {
           return WorkoutBaseForm(
-            theme: theme,
             sizes: sizes,
             isLoading: state.isLoading,
             isEditing: false,

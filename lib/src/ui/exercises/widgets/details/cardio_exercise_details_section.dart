@@ -23,14 +23,12 @@ import '../../../../data/utils/exercise_details.dart';
 import '../../../core/sizes/data_display_sizes.dart';
 
 class CardioExerciseDetailsSection extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final CardioExerciseDetails details;
   final List<EquipmentDto> equipments;
 
   const CardioExerciseDetailsSection({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.details,
     this.equipments = const <EquipmentDto>[],
@@ -38,6 +36,7 @@ class CardioExerciseDetailsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final double chipSpacing = sizes.quarterSpacing;
 
     return Column(
@@ -68,7 +67,6 @@ class CardioExerciseDetailsSection extends StatelessWidget {
               label:
                   'Mode: ${EnumDisplayNames.getCardioBaseModeDisplayName(details.defaultMode)}',
               fontSize: sizes.smallFontSize,
-              theme: theme,
               backgroundColor: theme.colorScheme.secondary.withValues(
                 alpha: 0.2,
               ),
@@ -77,13 +75,11 @@ class CardioExerciseDetailsSection extends StatelessWidget {
               label:
                   'Unit Type: ${EnumDisplayNames.getCardioUnitTypeDisplayName(details.unitType)}',
               fontSize: sizes.smallFontSize,
-              theme: theme,
               backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.2),
             ),
             _CardioDetailChip(
               label: 'Unit: ${details.unit}',
               fontSize: sizes.smallFontSize,
-              theme: theme,
               borderSide: BorderSide(
                 color: theme.colorScheme.onSurface,
                 width: 0.5,
@@ -117,7 +113,6 @@ class CardioExerciseDetailsSection extends StatelessWidget {
                   (equipment) => _CardioDetailChip(
                     label: equipment.name,
                     fontSize: sizes.smallFontSize,
-                    theme: theme,
                     borderSide: BorderSide(
                       color: theme.colorScheme.onSurface,
                       width: 0.5,
@@ -135,14 +130,12 @@ class CardioExerciseDetailsSection extends StatelessWidget {
 class _CardioDetailChip extends StatelessWidget {
   final String label;
   final double fontSize;
-  final ThemeData theme;
   final Color? backgroundColor;
   final BorderSide? borderSide;
 
   const _CardioDetailChip({
     required this.label,
     required this.fontSize,
-    required this.theme,
     this.backgroundColor,
     this.borderSide,
   });

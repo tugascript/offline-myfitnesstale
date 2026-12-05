@@ -270,25 +270,6 @@ void main() {
       },
     );
 
-    testWidgets('uses theme parameter when provided', (tester) async {
-      final customTheme = ThemeData.dark();
-
-      await tester.pumpWidget(
-        buildTestableWidget(
-          MusclesData(
-            theme: customTheme,
-            sizes: sizes,
-            muscleGroup: MuscleGroup.pull,
-            primaryMuscles: const {Muscle.lats},
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final badge = tester.widget<MuscleBadge>(find.byType(MuscleBadge));
-      expect(badge.theme, equals(customTheme));
-    });
-
     testWidgets('renders multiple muscle groups properly', (tester) async {
       await tester.pumpWidget(
         buildTestableWidget(

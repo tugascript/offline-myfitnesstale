@@ -25,7 +25,6 @@ import '../../../core/widgets/layout/app_elevated_button.dart';
 import '../../../core/widgets/layout/app_text_form_field.dart';
 
 class WorkoutPlanBaseForm extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final bool isLoading;
   final String submitLabel;
@@ -45,7 +44,6 @@ class WorkoutPlanBaseForm extends StatefulWidget {
 
   const WorkoutPlanBaseForm({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.isLoading,
     required this.submitLabel,
@@ -111,7 +109,6 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
               Expanded(
                 child: AppTextFormField(
                   filled: true,
-                  theme: widget.theme,
                   maxLines: 1,
                   isLoading: widget.isLoading,
                   controller: _nameController,
@@ -142,7 +139,7 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
               IconButton(
                 icon: Icon(
                   _data.isFavorite ? Icons.favorite : Icons.favorite_border,
-                  color: widget.theme.colorScheme.secondary,
+                  color: Theme.of(context).colorScheme.secondary,
                 ),
                 onPressed: () {
                   setState(() {
@@ -158,7 +155,6 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
           SizedBox(height: widget.sizes.spacing),
           AppTextFormField(
             filled: true,
-            theme: widget.theme,
             isLoading: widget.isLoading,
             controller: _descriptionController,
             labelText: "Description",
@@ -181,7 +177,6 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
           ),
           SizedBox(height: widget.sizes.spacing),
           AppDropdown<Difficulty>(
-            theme: widget.theme,
             isLoading: widget.isLoading,
             value: _data.difficulty,
             filled: true,
@@ -211,7 +206,6 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
           SizedBox(
             width: double.infinity,
             child: AppElevatedButton(
-              theme: widget.theme,
               isLoading: widget.isLoading,
               sizes: widget.sizes,
               onPressed: _submit,

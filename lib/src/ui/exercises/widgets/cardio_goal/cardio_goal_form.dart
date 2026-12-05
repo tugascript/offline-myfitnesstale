@@ -29,7 +29,6 @@ import '../../../core/widgets/layout/app_text_form_field.dart';
 import '../../../core/widgets/layout/cardio_duration_input.dart';
 
 class CardioGoalForm extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final String? initialName;
   final CardioBaseMode initialMode;
@@ -53,7 +52,6 @@ class CardioGoalForm extends StatefulWidget {
 
   const CardioGoalForm({
     super.key,
-    required this.theme,
     required this.sizes,
     this.initialName,
     this.initialMode = CardioBaseMode.units,
@@ -184,7 +182,6 @@ class _CardioGoalFormState extends State<CardioGoalForm> {
           if (widget.showExerciseSelection) ...[
             AppDropdown<int>(
               key: const ValueKey('cardio-goal-exercise-dropdown'),
-              theme: widget.theme,
               filled: true,
               isLoading: widget.isLoading,
               value: _selectedExerciseId,
@@ -261,7 +258,6 @@ class _CardioGoalFormState extends State<CardioGoalForm> {
           AppTextFormField(
             key: const ValueKey('cardio-goal-quantity-input'),
             filled: true,
-            theme: widget.theme,
             fontSize: widget.sizes.subtitleFontSize,
             padding: widget.sizes.padding,
             isLoading: widget.isLoading,
@@ -292,7 +288,6 @@ class _CardioGoalFormState extends State<CardioGoalForm> {
           SizedBox(height: widget.sizes.spacing),
           CardioDurationInput(
             key: const ValueKey('cardio-goal-duration-input'),
-            theme: widget.theme,
             sizes: widget.sizes,
             seconds: _durationSecs,
             allowHours: true,
@@ -319,7 +314,6 @@ class _CardioGoalFormState extends State<CardioGoalForm> {
           AppTextFormField(
             key: const ValueKey('cardio-goal-name-input'),
             filled: true,
-            theme: widget.theme,
             fontSize: widget.sizes.subtitleFontSize,
             padding: widget.sizes.padding,
             isLoading: widget.isLoading,
@@ -332,7 +326,6 @@ class _CardioGoalFormState extends State<CardioGoalForm> {
             isLoading: widget.isLoading,
             onPressed: _handleSubmit,
             sizes: widget.sizes,
-            theme: widget.theme,
             label: widget.submitLabel,
             icon: widget.submitIcon ?? Icons.add,
           ),

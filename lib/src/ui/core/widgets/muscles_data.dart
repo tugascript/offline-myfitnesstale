@@ -25,7 +25,6 @@ import './muscle_group_badge.dart';
 import './muscles_wrap.dart';
 
 class MusclesData extends StatelessWidget {
-  final ThemeData? theme;
   final DataDisplaySizesList sizes;
   final Set<MuscleGroup> muscleGroups;
   final Set<Muscle> primaryMuscles;
@@ -37,7 +36,6 @@ class MusclesData extends StatelessWidget {
 
   MusclesData({
     super.key,
-    this.theme,
     required this.sizes,
     MuscleGroup? muscleGroup,
     Set<MuscleGroup>? muscleGroups,
@@ -50,7 +48,6 @@ class MusclesData extends StatelessWidget {
 
   MusclesData.fromTargetMuscles({
     super.key,
-    this.theme,
     required this.sizes,
     MuscleGroup? muscleGroup,
     Set<MuscleGroup>? muscleGroups,
@@ -67,7 +64,6 @@ class MusclesData extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final resolvedTheme = theme ?? Theme.of(context);
     final hasPrimary = muscleGroups.isNotEmpty || primaryMuscles.isNotEmpty;
     final hasSecondary = secondaryMuscles.isNotEmpty || equipments.isNotEmpty;
 
@@ -84,12 +80,10 @@ class MusclesData extends StatelessWidget {
                     ? _MuscleGroupSection(
                         sizes: sizes,
                         muscleGroups: muscleGroups,
-                        theme: resolvedTheme,
                       )
                     : null,
                 right: primaryMuscles.isNotEmpty
                     ? MusclesWrap(
-                        theme: resolvedTheme,
                         sizes: sizes,
                         title: '💪 Primary Muscles',
                         muscles: primaryMuscles,
@@ -100,15 +94,10 @@ class MusclesData extends StatelessWidget {
             if (hasSecondary)
               _DataRow(
                 left: equipments.isNotEmpty
-                    ? _EquipmentData(
-                        theme: resolvedTheme,
-                        sizes: sizes,
-                        equipments: equipments,
-                      )
+                    ? _EquipmentData(sizes: sizes, equipments: equipments)
                     : null,
                 right: secondaryMuscles.isNotEmpty
                     ? MusclesWrap(
-                        theme: resolvedTheme,
                         sizes: sizes,
                         title: '🥈 Secondary Muscles',
                         muscles: secondaryMuscles,
@@ -148,13 +137,8 @@ class _DataRow extends StatelessWidget {
 class _MuscleGroupSection extends StatelessWidget {
   final DataDisplaySizesList sizes;
   final Set<MuscleGroup> muscleGroups;
-  final ThemeData theme;
 
-  const _MuscleGroupSection({
-    required this.sizes,
-    required this.muscleGroups,
-    required this.theme,
-  });
+  const _MuscleGroupSection({required this.sizes, required this.muscleGroups});
 
   @override
   Widget build(BuildContext context) {
@@ -183,7 +167,6 @@ class _MuscleGroupSection extends StatelessWidget {
             return MuscleGroupBadge(
               muscleGroup: mg,
               fontSize: sizes.smallFontSize,
-              theme: theme,
             );
           }).toList(),
         ),
@@ -193,15 +176,10 @@ class _MuscleGroupSection extends StatelessWidget {
 }
 
 class _EquipmentData extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final List<EquipmentDto> equipments;
 
-  const _EquipmentData({
-    required this.theme,
-    required this.sizes,
-    required this.equipments,
-  });
+  const _EquipmentData({required this.sizes, required this.equipments});
 
   @override
   Widget build(BuildContext context) {
@@ -231,7 +209,6 @@ class _EquipmentData extends StatelessWidget {
             return _EquipmentBadge(
               name: equipment.name,
               fontSize: sizes.smallFontSize,
-              theme: theme,
             );
           }).toList(),
         ),
@@ -243,16 +220,12 @@ class _EquipmentData extends StatelessWidget {
 class _EquipmentBadge extends StatelessWidget {
   final String name;
   final double fontSize;
-  final ThemeData theme;
 
-  const _EquipmentBadge({
-    required this.name,
-    required this.fontSize,
-    required this.theme,
-  });
+  const _EquipmentBadge({required this.name, required this.fontSize});
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Chip(
       shape: const BeveledRectangleBorder(),
       side: BorderSide(color: theme.colorScheme.onSurface, width: 0.5),

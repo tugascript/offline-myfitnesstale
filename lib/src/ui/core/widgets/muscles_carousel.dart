@@ -30,7 +30,6 @@ class MusclesCarousel extends StatelessWidget {
   final Set<MuscleGroup> muscleGroups;
   final TargetMuscles muscles;
   final List<EquipmentDto> equipments;
-  final ThemeData? theme;
   final Color primaryColor;
   final Color secondaryColor;
   final bool pixelated;
@@ -46,7 +45,6 @@ class MusclesCarousel extends StatelessWidget {
     Set<MuscleGroup>? muscleGroups,
     required this.muscles,
     this.equipments = const <EquipmentDto>[],
-    this.theme,
     this.primaryColor = MusclesDiagram.defaultPrimaryColor,
     this.secondaryColor = MusclesDiagram.defaultSecondaryColor,
     this.pixelated = false,
@@ -63,7 +61,6 @@ class MusclesCarousel extends StatelessWidget {
     Set<Muscle> primaryMuscles = const <Muscle>{},
     Set<Muscle> secondaryMuscles = const <Muscle>{},
     List<EquipmentDto> equipments = const <EquipmentDto>[],
-    ThemeData? theme,
     Color primaryColor = MusclesDiagram.defaultPrimaryColor,
     Color secondaryColor = MusclesDiagram.defaultSecondaryColor,
     bool pixelated = false,
@@ -79,7 +76,6 @@ class MusclesCarousel extends StatelessWidget {
         secondary: secondaryMuscles,
       ),
       equipments: equipments,
-      theme: theme,
       primaryColor: primaryColor,
       secondaryColor: secondaryColor,
       pixelated: pixelated,
@@ -89,11 +85,8 @@ class MusclesCarousel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final resolvedTheme = theme ?? Theme.of(context);
-
     return BaseCarousel(
       sizes: sizes,
-      theme: resolvedTheme,
       keyPrefix: 'muscles-carousel',
       labels: pageLabels,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -101,13 +94,11 @@ class MusclesCarousel extends StatelessWidget {
         MusclesDiagram(
           muscles: muscles,
           sizes: sizes,
-          theme: resolvedTheme,
           primaryColor: primaryColor,
           secondaryColor: secondaryColor,
           pixelated: pixelated,
         ),
         MusclesData(
-          theme: resolvedTheme,
           sizes: sizes,
           muscleGroups: muscleGroups,
           primaryMuscles: muscles.primary,

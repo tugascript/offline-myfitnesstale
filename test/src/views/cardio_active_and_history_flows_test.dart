@@ -1586,7 +1586,6 @@ void main() {
       'cardio time, units, and rest timers preserve elapsed time across app suspension and account for pauses',
       (tester) async {
         final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
-        final theme = ThemeData.light();
         var currentTime = DateTime(2026, 6, 10, 9, 0, 0);
 
         // 1. ActiveCardioTimeExercise
@@ -1597,7 +1596,6 @@ void main() {
               body: SingleChildScrollView(
                 child: ActiveCardioTimeExercise(
                   sizes: sizes,
-                  theme: theme,
                   workoutCardioSetExerciseId: 711,
                   roundNumber: 1,
                   targetSecs: 600,
@@ -1649,7 +1647,6 @@ void main() {
               body: SingleChildScrollView(
                 child: ActiveCardioUnitsExercise(
                   sizes: sizes,
-                  theme: theme,
                   workoutCardioSetExerciseId: 712,
                   roundNumber: 1,
                   initialQuantity: 500,
@@ -1696,7 +1693,6 @@ void main() {
                 child: ActiveRestTimer(
                   breakPoint: const BreakPoint(400, 800),
                   sizes: sizes,
-                  theme: theme,
                   recommendedSecs: 60,
                   now: () => currentTime,
                   onNext: (secs) {
@@ -1823,7 +1819,6 @@ void main() {
                 padding: EdgeInsets.all(sizes.padding),
                 child: CardioRpeInput(
                   initialRpe: 8,
-                  theme: theme,
                   sizes: sizes,
                   onChanged: (value) {
                     selectedRpe = value;
@@ -2269,7 +2264,6 @@ void main() {
                       ),
                       ActiveWorkoutPlanDayTile(
                         sizes: sizes,
-                        theme: theme,
                         isDarkTheme: false,
                         day: planDay,
                         status: DayProgressStatus.current,

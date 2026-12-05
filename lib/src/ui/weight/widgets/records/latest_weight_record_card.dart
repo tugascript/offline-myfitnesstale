@@ -29,7 +29,6 @@ import '../../view_models/weight_record_cubit.dart';
 
 class LatestWeightRecordCard extends StatelessWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final Units units;
 
   final bool isLoading;
@@ -39,7 +38,6 @@ class LatestWeightRecordCard extends StatelessWidget {
   const LatestWeightRecordCard({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.units,
     required this.isLoading,
     required this.weightRecord,
@@ -48,6 +46,8 @@ class LatestWeightRecordCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     return Card(
       margin: EdgeInsets.zero,
       child: SizedBox(

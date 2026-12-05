@@ -637,7 +637,6 @@ void main() {
             child: Scaffold(
               body: SingleChildScrollView(
                 child: QuickActionsWidget(
-                  theme: ThemeData(),
                   sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.md),
                 ),
               ),
@@ -685,7 +684,6 @@ void main() {
             child: Scaffold(
               body: SingleChildScrollView(
                 child: ActivePlansCarousel(
-                  theme: ThemeData(),
                   sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs),
                 ),
               ),
@@ -1260,7 +1258,6 @@ void main() {
         final today = DateTime(2026, 11, 24);
         final yesterday = DateTime(2026, 11, 23);
         final macroCubit = _TestMacroTrackingCubit(hasLoadedActiveGoal: true);
-        final theme = ThemeData.light();
         final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
         addTearDown(() async {
           await macroCubit.close();
@@ -1286,11 +1283,7 @@ void main() {
             value: macroCubit,
             child: MaterialApp(
               home: Scaffold(
-                body: MacroTrackerDayWidget(
-                  theme: theme,
-                  sizes: sizes,
-                  selectedDate: today,
-                ),
+                body: MacroTrackerDayWidget(sizes: sizes, selectedDate: today),
               ),
             ),
           ),
@@ -1905,7 +1898,6 @@ void main() {
               home: Scaffold(
                 body: MacroTrackerScopeSelection(
                   sizes: sizes,
-                  theme: ThemeData.light(),
                   scope: TrackerScope.day,
                   onScopeChanged: (_) {},
                   onGoToToday: () {},
@@ -1941,7 +1933,6 @@ void main() {
               body: StatefulBuilder(
                 builder: (context, setState) => MacroTrackerScopeSelection(
                   sizes: sizes,
-                  theme: theme,
                   scope: selected,
                   onScopeChanged: (next) => setState(() => selected = next),
                   onGoToToday: () => todayTapped = true,
@@ -2420,7 +2411,6 @@ void main() {
                 home: Scaffold(
                   body: MacroTrackerWeekWidget(
                     sizes: sizes,
-                    theme: theme,
                     selectedDate: date,
                     onSelectDate: (d) => pickedDate = d,
                   ),
@@ -2506,7 +2496,6 @@ void main() {
                 home: Scaffold(
                   body: MacroTrackerMonthWidget(
                     sizes: sizes,
-                    theme: theme,
                     selectedDate: date,
                     onSelectDate: (d) => pickedDate = d,
                   ),

@@ -29,14 +29,12 @@ import '../../../view_models/weight_record_cubit.dart';
 import './weight_record_form.dart';
 
 class EditWeightRecordModal extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final Units units;
   final WeightRecordDto record;
 
   const EditWeightRecordModal({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.units,
     required this.record,
@@ -45,12 +43,10 @@ class EditWeightRecordModal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppModal(
-      theme: theme,
       sizes: sizes,
       child: BlocBuilder<WeightRecordCubit, WeightRecordState>(
         builder: (context, state) {
           return WeightRecordForm(
-            theme: theme,
             sizes: sizes,
             isLoading: state.isMutating,
             submitLabel: "UPDATE WEIGHT LOG",

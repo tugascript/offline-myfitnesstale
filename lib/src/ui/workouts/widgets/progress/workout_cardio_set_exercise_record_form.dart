@@ -25,7 +25,6 @@ import '../../../core/widgets/layout/cardio_duration_input.dart';
 import './cardio_rpe_input.dart';
 
 class WorkoutCardioSetExerciseRecordForm extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final bool isLoading;
   final CardioBaseMode mode;
@@ -48,7 +47,6 @@ class WorkoutCardioSetExerciseRecordForm extends StatefulWidget {
 
   const WorkoutCardioSetExerciseRecordForm({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.isLoading,
     required this.mode,
@@ -160,7 +158,6 @@ class _WorkoutCardioSetExerciseRecordFormState
       children: [
         if (widget.mode == CardioBaseMode.time)
           CardioDurationInput(
-            theme: widget.theme,
             sizes: widget.sizes,
             seconds: _durationSecs,
             labelText: 'Duration',
@@ -179,7 +176,6 @@ class _WorkoutCardioSetExerciseRecordFormState
           )
         else ...[
           AppTextFormField(
-            theme: widget.theme,
             controller: _quantityController,
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
@@ -202,7 +198,6 @@ class _WorkoutCardioSetExerciseRecordFormState
           ),
           SizedBox(height: widget.sizes.inputSpacing),
           CardioDurationInput(
-            theme: widget.theme,
             sizes: widget.sizes,
             seconds: _durationSecs,
             labelText: 'Elapsed Time',
@@ -222,7 +217,6 @@ class _WorkoutCardioSetExerciseRecordFormState
         SizedBox(height: widget.sizes.inputSpacing),
         CardioRpeInput(
           initialRpe: _rpe,
-          theme: widget.theme,
           sizes: widget.sizes,
           isLoading: widget.isLoading,
           onChanged: (value) {
@@ -234,7 +228,6 @@ class _WorkoutCardioSetExerciseRecordFormState
         if (widget.showExerciseRest) ...[
           SizedBox(height: widget.sizes.inputSpacing),
           CardioDurationInput(
-            theme: widget.theme,
             sizes: widget.sizes,
             seconds: _exerciseRestSecs,
             labelText: 'Exercise Rest',
@@ -254,7 +247,6 @@ class _WorkoutCardioSetExerciseRecordFormState
         if (widget.showRoundRest && widget.onRoundRestSecsChanged != null) ...[
           SizedBox(height: widget.sizes.inputSpacing),
           CardioDurationInput(
-            theme: widget.theme,
             sizes: widget.sizes,
             seconds: _roundRestSecs,
             labelText: 'Round Rest',

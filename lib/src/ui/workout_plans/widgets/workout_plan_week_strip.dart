@@ -27,7 +27,6 @@ class WorkoutPlanWeekStrip extends StatelessWidget {
   final int selectedDay;
   final ValueChanged<int> onSelectDay;
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final bool isDarkTheme;
   final DayProgressStatus? Function(int dayNum)? getDayProgressStatus;
   final bool Function(int dayNum)? isDayCompleted;
@@ -39,7 +38,6 @@ class WorkoutPlanWeekStrip extends StatelessWidget {
     required this.selectedDay,
     required this.onSelectDay,
     required this.sizes,
-    required this.theme,
     required this.isDarkTheme,
     this.getDayProgressStatus,
     this.isDayCompleted,
@@ -48,6 +46,7 @@ class WorkoutPlanWeekStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final byDay = {for (final d in days) d.day: d};
 
     return Row(
@@ -116,7 +115,6 @@ class WorkoutPlanWeekStrip extends StatelessWidget {
                       isCompleted: completed,
                       isMissed: missed,
                       sizes: sizes,
-                      theme: theme,
                       isDarkTheme: isDarkTheme,
                     ),
                   ],
@@ -138,7 +136,6 @@ class _WeekDayCell extends StatelessWidget {
   final bool isCompleted;
   final bool isMissed;
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final bool isDarkTheme;
 
   const _WeekDayCell({
@@ -149,12 +146,12 @@ class _WeekDayCell extends StatelessWidget {
     required this.isCompleted,
     required this.isMissed,
     required this.sizes,
-    required this.theme,
     required this.isDarkTheme,
   });
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final isToday = status == DayProgressStatus.current;
     final isWorkoutDay = day != null && !day!.isRestDay;
     final isRestDay = day != null && day!.isRestDay;

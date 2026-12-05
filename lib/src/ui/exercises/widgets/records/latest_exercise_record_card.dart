@@ -33,7 +33,6 @@ import '../exercise_record_reps.dart';
 
 class LatestExerciseRecordCard extends StatelessWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final Units units;
 
   final bool isLoading;
@@ -45,7 +44,6 @@ class LatestExerciseRecordCard extends StatelessWidget {
   const LatestExerciseRecordCard({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.units,
     required this.isLoading,
     this.isMutating = false,

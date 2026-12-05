@@ -25,7 +25,6 @@ import './workout_record_head.dart';
 
 class LatestWorkoutRecordCard extends StatelessWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final Units units;
 
   final bool isLoading;
@@ -37,7 +36,6 @@ class LatestWorkoutRecordCard extends StatelessWidget {
   const LatestWorkoutRecordCard({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.units,
     required this.isLoading,
     required this.workoutId,
@@ -96,7 +94,6 @@ class LatestWorkoutRecordCard extends StatelessWidget {
                 SizedBox(height: sizes.spacing),
                 WorkoutRecordHead(
                   sizes: sizes,
-                  theme: theme,
                   units: units,
                   isLoading: isLoading,
                   workoutRecord: workoutRecord,

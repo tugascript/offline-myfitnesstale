@@ -39,7 +39,6 @@ void main() {
         body: Padding(
           padding: EdgeInsets.all(sizes.padding),
           child: SearchFavoriteForm(
-            theme: ThemeData(),
             nameLabel: 'recipes',
             padding: sizes.padding,
             fontSize: sizes.fontSize,

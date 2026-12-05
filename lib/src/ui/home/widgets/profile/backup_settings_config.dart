@@ -27,14 +27,12 @@ import 'backup_passkey_modal.dart';
 
 class BackupSettingsConfig extends StatefulWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final bool isDarkTheme;
   final bool isLoading;
 
   const BackupSettingsConfig({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.isDarkTheme,
     required this.isLoading,
   });
@@ -71,8 +69,7 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
 
     final passkey = await showDialog<String>(
       context: context,
-      builder: (_) =>
-          BackupPasskeyModal(theme: widget.theme, sizes: widget.sizes),
+      builder: (_) => BackupPasskeyModal(sizes: widget.sizes),
     );
 
     if (passkey != null && passkey.isNotEmpty && mounted) {
@@ -86,7 +83,7 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
   @override
   Widget build(BuildContext context) {
     final titleColor = ThemedColors.themedGrey.fromBrightness(
-      widget.theme.brightness,
+      Theme.of(context).brightness,
     );
 
     return Column(
@@ -156,7 +153,6 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
                 key: const ValueKey('backup-schedule'),
                 child: AppDropdown<BackupSchedule>(
                   key: ValueKey(_schedule),
-                  theme: widget.theme,
                   filled: true,
                   value: _schedule,
                   emptyLabel: '',
@@ -206,7 +202,6 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
                 key: const ValueKey('backup-provider'),
                 child: AppDropdown<BackupProvider>(
                   key: ValueKey(_provider),
-                  theme: widget.theme,
                   filled: true,
                   value: _provider,
                   emptyLabel: '',
@@ -241,7 +236,7 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
                   Icon(
                     _encrypted ? Icons.lock : Icons.lock_open,
                     size: widget.sizes.iconFontSize,
-                    color: widget.theme.disabledColor,
+                    color: Theme.of(context).disabledColor,
                   ),
                   SizedBox(width: widget.sizes.quarterSpacing),
                   SharpSwitch(

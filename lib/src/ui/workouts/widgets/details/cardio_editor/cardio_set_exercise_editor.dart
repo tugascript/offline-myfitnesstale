@@ -112,7 +112,6 @@ class _CardioSetExerciseEditorState extends State<CardioSetExerciseEditor> {
               icon: Icons.directions_run,
               exerciseName: exerciseData.exerciseName,
               sizes: sizes,
-              theme: theme,
               onPressed: () {
                 if (widget.isLoading || widget.onExerciseChanged == null) {
                   return;
@@ -138,7 +137,6 @@ class _CardioSetExerciseEditorState extends State<CardioSetExerciseEditor> {
                 Expanded(
                   flex: 2,
                   child: AppDropdown<CardioBaseMode>(
-                    theme: theme,
                     isLoading: widget.isLoading,
                     value: exerciseData.mode,
                     emptyLabel: 'Mode',
@@ -164,7 +162,6 @@ class _CardioSetExerciseEditorState extends State<CardioSetExerciseEditor> {
                   flex: 3,
                   child: exerciseData.mode == CardioBaseMode.time
                       ? CardioDurationInput(
-                          theme: theme,
                           sizes: sizes,
                           seconds: exerciseData.quantity,
                           labelText: 'Duration',
@@ -177,7 +174,6 @@ class _CardioSetExerciseEditorState extends State<CardioSetExerciseEditor> {
                         )
                       : AppTextFormField(
                           controller: _unitsController,
-                          theme: theme,
                           isLoading: widget.isLoading,
                           labelText: unitLabel,
                           hintText: 'Enter $unitLabel',
@@ -204,7 +200,6 @@ class _CardioSetExerciseEditorState extends State<CardioSetExerciseEditor> {
             if (widget.setType == CardioSetType.interval) ...[
               SizedBox(height: sizes.spacing / 2),
               CardioDurationInput(
-                theme: theme,
                 sizes: sizes,
                 seconds: exerciseData.restSecs,
                 labelText: 'Exercise Rest',

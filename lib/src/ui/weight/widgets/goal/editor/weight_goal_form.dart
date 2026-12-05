@@ -25,7 +25,6 @@ import '../../../../core/widgets/layout/app_elevated_button.dart';
 import '../../../../core/widgets/layout/app_text_form_field.dart';
 
 class WeightGoalForm extends StatefulWidget {
-  final ThemeData theme;
   final Units units;
   final DataDisplaySizesList sizes;
   final bool isLoading;
@@ -45,7 +44,6 @@ class WeightGoalForm extends StatefulWidget {
 
   const WeightGoalForm({
     super.key,
-    required this.theme,
     required this.units,
     required this.sizes,
     required this.isLoading,
@@ -99,7 +97,6 @@ class _WeightGoalFormState extends State<WeightGoalForm> {
       child: Column(
         children: [
           AppDropdown<WeightGoalPhase>(
-            theme: widget.theme,
             isLoading: widget.isLoading,
             value: _data.phase,
             emptyLabel: "Phase",
@@ -140,7 +137,6 @@ class _WeightGoalFormState extends State<WeightGoalForm> {
           SizedBox(height: widget.sizes.inputSpacing),
           AppTextFormField(
             filled: true,
-            theme: widget.theme,
             maxLines: 1,
             isLoading: false,
             controller: _weightController,
@@ -240,7 +236,6 @@ class _WeightGoalFormState extends State<WeightGoalForm> {
           SizedBox(height: widget.sizes.inputSpacing),
           AppTextFormField(
             filled: true,
-            theme: widget.theme,
             maxLines: 1,
             isLoading: widget.isLoading,
             controller: _fatPercentageController,
@@ -323,7 +318,6 @@ class _WeightGoalFormState extends State<WeightGoalForm> {
           SizedBox(
             width: double.infinity,
             child: AppElevatedButton(
-              theme: widget.theme,
               isLoading: widget.isLoading,
               sizes: widget.sizes,
               onPressed: () {

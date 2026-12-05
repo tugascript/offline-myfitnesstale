@@ -29,14 +29,12 @@ import '../../view_models/states/exercise_record_state.dart';
 import './cardio_goal_history_list.dart';
 
 class CardioGoalHistory extends StatefulWidget {
-  final ThemeData theme;
   final BreakPoint breakPoint;
   final DataDisplaySizesList sizes;
   final Units units;
 
   const CardioGoalHistory({
     super.key,
-    required this.theme,
     required this.breakPoint,
     required this.sizes,
     required this.units,
@@ -146,7 +144,6 @@ class _CardioGoalHistoryState extends State<CardioGoalHistory> {
             return SizedBox(
               height: widget.breakPoint.height / 2,
               child: CardioGoalHistoryList(
-                theme: widget.theme,
                 sizes: widget.sizes,
                 units: widget.units,
                 scrollController: _scrollController,

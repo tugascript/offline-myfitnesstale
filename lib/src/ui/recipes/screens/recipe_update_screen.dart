@@ -50,7 +50,6 @@ class _RecipeUpdateScreenState extends State<RecipeUpdateScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final breakpoints = BreakPoint.fromContext(context);
     final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
 
@@ -96,7 +95,6 @@ class _RecipeUpdateScreenState extends State<RecipeUpdateScreen> {
           body: Padding(
             padding: EdgeInsets.all(sizes.viewPadding),
             child: RecipeFormWidget(
-              theme: theme,
               sizes: sizes,
               initialRecipe: recipe,
               isLoading: state.isLoading,

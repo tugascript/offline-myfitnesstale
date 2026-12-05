@@ -20,7 +20,6 @@ import 'package:material_ui/material_ui.dart';
 import './layout/sharp_switch.dart';
 
 class IconsSwitch extends StatelessWidget {
-  final ThemeData theme;
   final IconData offIcon;
   final IconData onIcon;
   final bool switchOn;
@@ -32,7 +31,6 @@ class IconsSwitch extends StatelessWidget {
 
   const IconsSwitch({
     super.key,
-    required this.theme,
     required this.offIcon,
     required this.onIcon,
     required this.switchOn,
@@ -45,6 +43,7 @@ class IconsSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

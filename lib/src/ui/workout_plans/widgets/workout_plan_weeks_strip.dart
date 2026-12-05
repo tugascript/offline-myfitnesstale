@@ -25,7 +25,6 @@ class WorkoutPlanWeeksStrip extends StatelessWidget {
   final int selectedWeek;
   final ValueChanged<int> onSelectWeek;
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final bool isDarkTheme;
   final int? currentWeekNum;
   final bool Function(int weekNum)? isWeekCompleted;
@@ -38,7 +37,6 @@ class WorkoutPlanWeeksStrip extends StatelessWidget {
     required this.selectedWeek,
     required this.onSelectWeek,
     required this.sizes,
-    required this.theme,
     required this.isDarkTheme,
     this.currentWeekNum,
     this.isWeekCompleted,
@@ -47,6 +45,7 @@ class WorkoutPlanWeeksStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final weekCount = endWeek >= startWeek ? (endWeek - startWeek + 1) : 0;
     if (weekCount <= 0) return const SizedBox.shrink();
 

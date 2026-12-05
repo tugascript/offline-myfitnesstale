@@ -22,7 +22,6 @@ import '../../../core/widgets/layout/app_elevated_button.dart';
 import '../../../core/widgets/layout/app_text_button.dart';
 
 class MacroTrackerPlaceholder extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final String? errorDescription;
   final bool isLoading;
@@ -31,7 +30,6 @@ class MacroTrackerPlaceholder extends StatelessWidget {
 
   const MacroTrackerPlaceholder({
     super.key,
-    required this.theme,
     required this.sizes,
     this.errorDescription,
     this.isLoading = false,
@@ -79,7 +77,6 @@ class MacroTrackerPlaceholder extends StatelessWidget {
                   SizedBox(height: sizes.spacing),
                   AppElevatedButton(
                     key: const ValueKey('macro-tracker-retry-goal'),
-                    theme: theme,
                     isLoading: isLoading,
                     sizes: sizes,
                     onPressed: onRetry,

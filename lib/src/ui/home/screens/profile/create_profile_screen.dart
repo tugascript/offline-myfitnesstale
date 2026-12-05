@@ -70,8 +70,8 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
                       required bool notificationsOn,
                     }) {
                       context.read<ProfileCubit>().createSystem(
-                        units: units,
                         theme: themeMode,
+                        units: units,
                         notificationsOn: notificationsOn,
                       );
                     },

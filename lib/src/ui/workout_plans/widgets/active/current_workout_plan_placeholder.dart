@@ -37,7 +37,6 @@ class CurrentWorkoutPlanPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final hasError = errorDescription != null;
     return LayoutBuilder(
       builder: (context, constraints) => SingleChildScrollView(
@@ -75,7 +74,6 @@ class CurrentWorkoutPlanPlaceholder extends StatelessWidget {
                 if (hasError) ...[
                   SizedBox(height: sizes.spacing),
                   AppElevatedButton(
-                    theme: theme,
                     isLoading: false,
                     sizes: sizes,
                     onPressed: onRetry,

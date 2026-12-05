@@ -120,7 +120,6 @@ class _WorkoutPlanWorkoutSearchModalState
                 ),
                 SizedBox(height: widget.sizes.spacing / 2),
                 ModalSearchForm(
-                  theme: theme,
                   sizes: widget.sizes,
                   isLoading: isBusy,
                   initialName: _name,

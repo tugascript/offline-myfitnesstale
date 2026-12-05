@@ -491,10 +491,7 @@ void main() {
                 onPressed: () async {
                   result = await showDialog<String>(
                     context: context,
-                    builder: (_) => BackupPasskeyModal(
-                      theme: Theme.of(context),
-                      sizes: sizes,
-                    ),
+                    builder: (_) => BackupPasskeyModal(sizes: sizes),
                   );
                 },
                 child: const Text('Open'),

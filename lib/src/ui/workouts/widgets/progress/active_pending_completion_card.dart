@@ -22,20 +22,19 @@ import '../../../core/widgets/layout/app_elevated_button.dart';
 
 class ActivePendingCompletionCard extends StatelessWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final bool isLoading;
   final VoidCallback onFinishWorkout;
 
   const ActivePendingCompletionCard({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.isLoading,
     required this.onFinishWorkout,
   });
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return SizedBox(
       width: double.infinity,
       child: Card(
@@ -74,7 +73,6 @@ class ActivePendingCompletionCard extends StatelessWidget {
               SizedBox(
                 width: double.infinity,
                 child: AppElevatedButton(
-                  theme: theme,
                   sizes: sizes,
                   isLoading: isLoading,
                   isDense: true,

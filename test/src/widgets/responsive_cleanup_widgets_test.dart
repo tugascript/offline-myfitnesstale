@@ -42,7 +42,6 @@ void main() {
             body: SingleChildScrollView(
               child: Builder(
                 builder: (context) => BaseCommonSearchForm(
-                  theme: Theme.of(context),
                   nameLabel: 'Exercise',
                   fontSize: 14,
                   padding: 12,

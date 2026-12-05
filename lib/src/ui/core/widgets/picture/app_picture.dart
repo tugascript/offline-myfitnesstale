@@ -30,7 +30,6 @@ class AppPicture extends StatefulWidget {
   final PictureDto? picture;
   final Uint8List? memoryBytes;
   final DataDisplaySizesList sizes;
-  final ThemeData? theme;
   final double aspectRatio;
   final LocalFileStorageService? storageService;
   final BoxFit fit;
@@ -39,7 +38,6 @@ class AppPicture extends StatefulWidget {
     super.key,
     required PictureDto this.picture,
     required this.sizes,
-    this.theme,
     this.aspectRatio = PictureUtils.horizontalAspectRatio,
     this.storageService,
     this.fit = BoxFit.cover,
@@ -49,7 +47,6 @@ class AppPicture extends StatefulWidget {
     super.key,
     required Uint8List this.memoryBytes,
     required this.sizes,
-    this.theme,
     this.aspectRatio = PictureUtils.horizontalAspectRatio,
     this.fit = BoxFit.cover,
   }) : picture = null,
@@ -100,8 +97,8 @@ class _AppPictureState extends State<AppPicture> {
 
   @override
   Widget build(BuildContext context) {
-    final resolvedTheme = widget.theme ?? Theme.of(context);
-    final isDarkTheme = resolvedTheme.brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final isDarkTheme = theme.brightness == Brightness.dark;
 
     return AspectRatio(
       aspectRatio: widget.aspectRatio,
@@ -110,16 +107,16 @@ class _AppPictureState extends State<AppPicture> {
         decoration: BoxDecoration(
           color: isDarkTheme ? Colors.grey[900] : Colors.grey[200],
           border: Border.all(
-            color: resolvedTheme.colorScheme.outlineVariant,
+            color: theme.colorScheme.outlineVariant,
             width: 0.75,
           ),
         ),
-        child: _buildImageContent(resolvedTheme, isDarkTheme),
+        child: _buildImageContent(theme, isDarkTheme),
       ),
     );
   }
 
-  Widget _buildImageContent(ThemeData resolvedTheme, bool isDarkTheme) {
+  Widget _buildImageContent(ThemeData theme, bool isDarkTheme) {
     if (widget.memoryBytes != null) {
       return Image.memory(
         widget.memoryBytes!,

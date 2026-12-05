@@ -23,10 +23,9 @@ import '../../../../core/widgets/layout/empty_card.dart';
 import '../editor/create_weight_goal_modal.dart';
 
 class EmptyWeightGoal extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
 
-  const EmptyWeightGoal({super.key, required this.theme, required this.sizes});
+  const EmptyWeightGoal({super.key, required this.sizes});
 
   @override
   Widget build(BuildContext context) {
@@ -44,8 +43,7 @@ class EmptyWeightGoal extends StatelessWidget {
           onPressed: () {
             showDialog(
               context: context,
-              builder: (context) =>
-                  CreateWeightGoalModal(theme: theme, sizes: sizes),
+              builder: (context) => CreateWeightGoalModal(sizes: sizes),
             );
           },
         ),

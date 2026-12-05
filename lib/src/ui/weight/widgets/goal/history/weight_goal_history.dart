@@ -32,14 +32,9 @@ import '../../../view_models/weight_record_cubit.dart';
 import './weight_goal_card.dart';
 
 class WeightGoalHistory extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
 
-  const WeightGoalHistory({
-    super.key,
-    required this.theme,
-    required this.sizes,
-  });
+  const WeightGoalHistory({super.key, required this.sizes});
 
   @override
   State<WeightGoalHistory> createState() => _WeightGoalHistoryState();
@@ -202,7 +197,6 @@ class _WeightGoalHistoryState extends State<WeightGoalHistory> {
                       itemBuilder: (context, index) {
                         if (stateIsLoading) {
                           return WeightGoalCard(
-                            theme: widget.theme,
                             units: state.system?.units ?? Units.metric,
                             weightGoal: WeightGoalDto.empty(),
                             sizes: widget.sizes,
@@ -252,7 +246,6 @@ class _WeightGoalHistoryState extends State<WeightGoalHistory> {
 
                         final weightGoal = weightState.weightGoals[index];
                         return WeightGoalCard(
-                          theme: widget.theme,
                           units: state.system?.units ?? Units.metric,
                           weightGoal: weightGoal,
                           sizes: widget.sizes,

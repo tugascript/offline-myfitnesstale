@@ -94,14 +94,12 @@ void main() {
     return MaterialApp(
       home: Builder(
         builder: (context) {
-          final theme = Theme.of(context);
           return Scaffold(
             body: WorkoutPlanWeekStrip(
               days: days,
               selectedDay: selectedDay,
               onSelectDay: onSelectDay,
               sizes: sizes,
-              theme: theme,
               isDarkTheme: false,
               getDayProgressStatus: getDayProgressStatus,
               isDayCompleted: isDayCompleted,
@@ -200,7 +198,6 @@ void main() {
           home: Scaffold(
             body: ActiveWorkoutPlanWeekCard(
               sizes: sizes,
-              theme: ThemeData.light(),
               isDarkTheme: false,
               week: week,
               weekNumber: 1,
@@ -227,7 +224,6 @@ void main() {
           home: Scaffold(
             body: ActiveWorkoutPlanWeekCard(
               sizes: sizes,
-              theme: ThemeData.light(),
               isDarkTheme: false,
               week: week,
               weekNumber: 1,

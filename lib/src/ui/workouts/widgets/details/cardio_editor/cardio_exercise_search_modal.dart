@@ -115,7 +115,6 @@ class _CardioExerciseSearchModalState extends State<CardioExerciseSearchModal> {
             return Column(
               children: [
                 AppTextFormField(
-                  theme: theme,
                   isLoading: isBusy,
                   controller: _nameController,
                   hintText: 'Search Cardio Exercises...',
@@ -166,7 +165,6 @@ class _CardioExerciseSearchModalState extends State<CardioExerciseSearchModal> {
                     SizedBox(width: spacing),
                     Expanded(
                       child: AppDropdown<CardioBaseMode>(
-                        theme: theme,
                         isLoading: isBusy,
                         value: _baseMode,
                         emptyLabel: 'All Modes',

@@ -27,7 +27,6 @@ import '../../../core/widgets/total_numeric_string.dart';
 
 class WorkoutPlanRecordHead extends StatelessWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final Units units;
 
   final bool isLoading;
@@ -36,7 +35,6 @@ class WorkoutPlanRecordHead extends StatelessWidget {
   const WorkoutPlanRecordHead({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.units,
     required this.isLoading,
     required this.workoutPlanRecord,
@@ -44,6 +42,7 @@ class WorkoutPlanRecordHead extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final status = workoutPlanRecord != null
         ? ProgressStatusPresentation.fromStatus(
             workoutPlanRecord!.status,

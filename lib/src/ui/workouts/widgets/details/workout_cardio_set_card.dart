@@ -29,14 +29,12 @@ import '../../../core/widgets/detail_number.dart';
 import '../../../exercises/screens/exercise_detail_screen.dart';
 
 class WorkoutCardioSetCard extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final WorkoutCardioSetDto set;
   final int setNumber;
 
   const WorkoutCardioSetCard({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.set,
     required this.setNumber,
@@ -74,6 +72,7 @@ class WorkoutCardioSetCard extends StatelessWidget {
     BuildContext context,
     WorkoutCardioSetExerciseDto exercise,
   ) {
+    final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final mutedColor = colors.onSurfaceVariant;
     final targetText = _formatTarget(exercise);
@@ -94,11 +93,7 @@ class WorkoutCardioSetCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              DetailNumber(
-                number: setNumber,
-                theme: theme,
-                fontSize: sizes.subtitleFontSize,
-              ),
+              DetailNumber(number: setNumber, fontSize: sizes.subtitleFontSize),
               SizedBox(width: sizes.spacing),
               Expanded(
                 child: Wrap(
@@ -176,6 +171,7 @@ class WorkoutCardioSetCard extends StatelessWidget {
     BuildContext context,
     List<WorkoutCardioSetExerciseDto> exercises,
   ) {
+    final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final mutedColor = colors.onSurfaceVariant;
     final showStepLabels = exercises.length > 1;
@@ -194,7 +190,6 @@ class WorkoutCardioSetCard extends StatelessWidget {
               children: [
                 DetailNumber(
                   number: setNumber,
-                  theme: theme,
                   fontSize: sizes.subtitleFontSize,
                 ),
                 SizedBox(width: sizes.spacing),
@@ -298,7 +293,6 @@ class WorkoutCardioSetCard extends StatelessWidget {
                         color: colors.outlineVariant.withValues(alpha: 0.35),
                       ),
                     _CardioExerciseRow(
-                      theme: theme,
                       sizes: sizes,
                       label: label,
                       exercise: exercise,
@@ -318,7 +312,6 @@ class WorkoutCardioSetCard extends StatelessWidget {
 }
 
 class _CardioExerciseRow extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final String? label;
   final WorkoutCardioSetExerciseDto exercise;
@@ -326,7 +319,6 @@ class _CardioExerciseRow extends StatelessWidget {
   final bool showExerciseRest;
 
   const _CardioExerciseRow({
-    required this.theme,
     required this.sizes,
     required this.label,
     required this.exercise,
@@ -336,6 +328,7 @@ class _CardioExerciseRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final mutedColor = colors.onSurfaceVariant;
 

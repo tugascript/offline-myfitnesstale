@@ -360,41 +360,27 @@ void main() {
     'macro-goals screen': (_, _) => const MacroGoalsScreen(),
     'macro-tracker screen': (_, _) => const MacroTrackerScreen(),
     'food editor': (sizes, theme) => SingleChildScrollView(
-      child: FoodFormWidget(
-        sizes: sizes,
-        theme: theme,
-        initialFood: _food,
-        onSubmit: (_) {},
-      ),
+      child: FoodFormWidget(sizes: sizes, initialFood: _food, onSubmit: (_) {}),
     ),
     'recipe editor': (sizes, theme) => RecipeFormWidget(
       sizes: sizes,
-      theme: theme,
       initialRecipe: _recipe,
       onSubmit: (_) {},
     ),
-    'macro-goal dialog': (sizes, theme) => MacroGoalFormModal(
-      sizes: sizes,
-      theme: theme,
-      existingGoal: _macroGoal,
-    ),
-    'strength-goal dialog': (sizes, theme) => EditStrengthGoalModal(
-      sizes: sizes,
-      theme: theme,
-      existingGoal: _strengthGoal,
-    ),
+    'macro-goal dialog': (sizes, theme) =>
+        MacroGoalFormModal(sizes: sizes, existingGoal: _macroGoal),
+    'strength-goal dialog': (sizes, theme) =>
+        EditStrengthGoalModal(sizes: sizes, existingGoal: _strengthGoal),
     'meal-log dialog': (sizes, theme) =>
-        LogFoodModal(sizes: sizes, theme: theme, selectedDate: _date),
+        LogFoodModal(sizes: sizes, selectedDate: _date),
     'day tracker': (sizes, theme) =>
-        MacroTrackerDayWidget(theme: theme, sizes: sizes, selectedDate: _date),
+        MacroTrackerDayWidget(sizes: sizes, selectedDate: _date),
     'week tracker': (sizes, theme) => MacroTrackerWeekWidget(
-      theme: theme,
       sizes: sizes,
       selectedDate: _date,
       onSelectDate: (_) {},
     ),
     'month tracker': (sizes, theme) => MacroTrackerMonthWidget(
-      theme: theme,
       sizes: sizes,
       selectedDate: _date,
       onSelectDate: (_) {},
@@ -402,8 +388,8 @@ void main() {
     'dashboard': (sizes, theme) => SingleChildScrollView(
       child: Column(
         children: [
-          ActivePlansCarousel(theme: theme, sizes: sizes),
-          QuickActionsWidget(theme: theme, sizes: sizes),
+          ActivePlansCarousel(sizes: sizes),
+          QuickActionsWidget(sizes: sizes),
         ],
       ),
     ),
@@ -417,7 +403,6 @@ void main() {
             children: [
               ExerciseProgressHead(
                 sizes: sizes,
-                theme: theme,
                 units: Units.metric,
                 isLoading: false,
                 exerciseRecord: _exerciseRecord,
@@ -430,7 +415,6 @@ void main() {
               ),
               LatestExerciseRecordCard(
                 sizes: sizes,
-                theme: theme,
                 units: Units.metric,
                 isLoading: false,
                 exercise: _exercise,
@@ -438,7 +422,6 @@ void main() {
                 onEdit: () {},
               ),
               ExerciseRecordCard(
-                theme: theme,
                 sizes: sizes,
                 units: Units.metric,
                 exercise: _exercise,

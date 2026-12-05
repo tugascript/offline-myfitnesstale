@@ -136,7 +136,6 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final sizes = widget.sizes;
     final setData = widget.setData;
 
@@ -148,7 +147,6 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             AppDropdown<WorkoutSetType>(
-              theme: theme,
               isLoading: widget.isLoading,
               value: setData.setType,
               emptyLabel: "Set Type",
@@ -205,7 +203,6 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
                       });
                     },
                     sizes: sizes,
-                    theme: theme,
                   ),
                 ),
                 SizedBox(width: sizes.spacing / 2),
@@ -214,7 +211,6 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
                     initialRest: setData.recommendedRestSecs,
                     initialMaxRest: setData.maxRestSecs,
                     sizes: sizes,
-                    theme: theme,
                     restOnChanged: (value) {
                       final parsed = int.tryParse(value);
                       if (parsed == null) {
@@ -248,7 +244,6 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
                 DynamicListInput<ComplexSetExerciseEditorData>(
                   handlesPadding: sizes.padding / 3,
                   addButtonHeight: sizes.fontSize * 3,
-                  theme: theme,
                   filled: true,
                   items: setData.exercises,
                   fontSize: sizes.fontSize,

@@ -27,7 +27,6 @@ import '../workout_selection_button.dart';
 import './workout_plan_editor_data.dart';
 
 class WorkoutPlanWorkoutRowEditor extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final bool isLoading;
   final WorkoutPlanWorkoutEditorData workout;
@@ -35,7 +34,6 @@ class WorkoutPlanWorkoutRowEditor extends StatefulWidget {
 
   const WorkoutPlanWorkoutRowEditor({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.isLoading,
     required this.workout,
@@ -108,11 +106,9 @@ class _WorkoutPlanWorkoutRowEditorState
             workoutName: widget.workout.workoutName,
             isCardio: widget.workout.isCardio,
             sizes: widget.sizes,
-            theme: widget.theme,
           ),
           SizedBox(height: widget.sizes.spacing / 2),
           AppDropdown<WorkoutTimeOfDay>(
-            theme: widget.theme,
             isLoading: widget.isLoading,
             filled: true,
             value: widget.workout.timeOfDay,

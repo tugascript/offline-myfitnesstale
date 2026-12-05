@@ -24,7 +24,6 @@ import '../../../core/widgets/layout/app_text_form_field.dart';
 
 class CardioRpeInput extends StatefulWidget {
   final int initialRpe;
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final bool isLoading;
   final ValueChanged<int> onChanged;
@@ -32,7 +31,6 @@ class CardioRpeInput extends StatefulWidget {
   const CardioRpeInput({
     super.key,
     required this.initialRpe,
-    required this.theme,
     required this.sizes,
     required this.onChanged,
     this.isLoading = false,
@@ -149,7 +147,6 @@ class _CardioRpeInputState extends State<CardioRpeInput> {
   @override
   Widget build(BuildContext context) {
     return AppTextFormField(
-      theme: widget.theme,
       controller: _controller,
       readOnly: true,
       onTap: _openWheel,

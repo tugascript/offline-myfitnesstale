@@ -30,13 +30,11 @@ import '../../view_models/states/exercise_record_state.dart';
 import 'cardio_goal_form.dart';
 
 class EditCardioGoalModal extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final CardioGoalDto existingGoal;
 
   const EditCardioGoalModal({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.existingGoal,
   });
@@ -70,6 +68,7 @@ class EditCardioGoalModal extends StatelessWidget {
       return;
     }
 
+    final theme = Theme.of(context);
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       SnackBar(
         content: Text(
@@ -87,11 +86,9 @@ class EditCardioGoalModal extends StatelessWidget {
     final unit = details is CardioExerciseDetails ? details.unit : null;
 
     return AppModal(
-      theme: theme,
       sizes: sizes,
       child: BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
         builder: (context, state) => CardioGoalForm(
-          theme: theme,
           sizes: sizes,
           initialName: existingGoal.name,
           initialMode: existingGoal.mode,

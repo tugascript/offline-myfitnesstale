@@ -26,7 +26,6 @@ import '../../../../core/widgets/layout/app_number_wheel.dart';
 import '../../../../core/widgets/layout/app_text_form_field.dart';
 
 class ExerciseRecordForm extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final Units units;
   final int exerciseId;
@@ -49,7 +48,6 @@ class ExerciseRecordForm extends StatefulWidget {
 
   const ExerciseRecordForm({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.units,
     required this.exerciseId,
@@ -111,7 +109,6 @@ class _ExerciseRecordFormState extends State<ExerciseRecordForm> {
             children: [
               Expanded(
                 child: AppTextFormField(
-                  theme: widget.theme,
                   readOnly: true,
                   maxLines: 1,
                   fontSize: widget.sizes.subtitleFontSize,
@@ -129,7 +126,6 @@ class _ExerciseRecordFormState extends State<ExerciseRecordForm> {
                     showModalBottomSheet<void>(
                       context: context,
                       builder: (sheetContext) => _RepsWheelSheetContent(
-                        theme: widget.theme,
                         sizes: widget.sizes,
                         initialReps: _data.reps,
                         onRepsChanged: (value) {
@@ -151,7 +147,6 @@ class _ExerciseRecordFormState extends State<ExerciseRecordForm> {
               Expanded(
                 child: AppTextFormField(
                   filled: true,
-                  theme: widget.theme,
                   maxLines: 1,
                   isLoading: widget.isLoading,
                   controller: _weightController,
@@ -256,7 +251,6 @@ class _ExerciseRecordFormState extends State<ExerciseRecordForm> {
           ),
           SizedBox(height: widget.sizes.inputSpacing),
           AppTextFormField(
-            theme: widget.theme,
             fontSize: widget.sizes.subtitleFontSize,
             padding: widget.sizes.padding * 2,
             filled: true,
@@ -293,7 +287,6 @@ class _ExerciseRecordFormState extends State<ExerciseRecordForm> {
           SizedBox(
             width: double.infinity,
             child: AppElevatedButton(
-              theme: widget.theme,
               isLoading: widget.isLoading,
               sizes: widget.sizes,
               onPressed: () {
@@ -331,13 +324,11 @@ const int _repsMin = 1;
 const int _repsMax = 10;
 
 class _RepsWheelSheetContent extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final int initialReps;
   final ValueChanged<String> onRepsChanged;
 
   const _RepsWheelSheetContent({
-    required this.theme,
     required this.sizes,
     required this.initialReps,
     required this.onRepsChanged,

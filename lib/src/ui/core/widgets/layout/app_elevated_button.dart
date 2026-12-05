@@ -21,7 +21,6 @@ import '../../sizes/data_display_sizes.dart';
 import '../../themes/colors.dart';
 
 class AppElevatedButton extends StatelessWidget {
-  final ThemeData theme;
   final bool isLoading;
   final DataDisplaySizesList sizes;
   final VoidCallback? onPressed;
@@ -32,7 +31,6 @@ class AppElevatedButton extends StatelessWidget {
 
   const AppElevatedButton({
     super.key,
-    required this.theme,
     required this.isLoading,
     required this.sizes,
     required this.onPressed,
@@ -44,6 +42,7 @@ class AppElevatedButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final baseColor = isSecondary
         ? theme.colorScheme.secondary
         : theme.primaryColor;

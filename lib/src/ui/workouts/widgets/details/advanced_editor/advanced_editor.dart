@@ -198,7 +198,6 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final screenSize = BreakPoint.fromContext(context).screenSize;
     final sizes = DataDisplaySizes.getDataDisplaySizes(screenSize);
 
@@ -235,7 +234,6 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             DynamicListInput<ComplexSetEditorData>(
-              theme: theme,
               filled: true,
               items: _displayedSets,
               fontSize: sizes.fontSize,
@@ -285,7 +283,6 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
             ),
             SizedBox(height: sizes.spacing / 2),
             SaveButtons(
-              theme: theme,
               sizes: sizes,
               isLoading: _isCompleting || state.isLoading,
               onCancel: _isCompleting

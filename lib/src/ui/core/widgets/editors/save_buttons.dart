@@ -22,7 +22,6 @@ import '../layout/app_elevated_button.dart';
 import '../layout/app_outlined_button.dart';
 
 class SaveButtons extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final bool isLoading;
   final VoidCallback? onCancel;
@@ -30,7 +29,6 @@ class SaveButtons extends StatelessWidget {
 
   const SaveButtons({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.isLoading,
     required this.onCancel,
@@ -39,12 +37,12 @@ class SaveButtons extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Row(
       children: [
         Expanded(
           child: AppOutlinedButton(
             onPressed: onCancel,
-            theme: theme,
             isLoading: isLoading,
             sizes: sizes,
             label: 'CANCEL',
@@ -56,7 +54,6 @@ class SaveButtons extends StatelessWidget {
         Expanded(
           child: AppElevatedButton(
             onPressed: onSave,
-            theme: theme,
             isLoading: isLoading,
             sizes: sizes,
             label: 'SAVE',

@@ -28,7 +28,6 @@ typedef PictureTransformCallback = Future<Uint8List> Function(Uint8List bytes);
 
 Future<Uint8List?> showPictureEditorDialog({
   required BuildContext context,
-  required ThemeData theme,
   required DataDisplaySizesList sizes,
   required Uint8List imageBytes,
   PictureTransformCallback? preparePicture,
@@ -43,6 +42,7 @@ Future<Uint8List?> showPictureEditorDialog({
       final maxHeight = (mediaSize.height * 0.8).clamp(320.0, 680.0);
       final maxWidth = (mediaSize.width * 0.92).clamp(280.0, 620.0);
 
+      final theme = Theme.of(dialogContext);
       return Dialog(
         backgroundColor: theme.scaffoldBackgroundColor,
         shape: BeveledRectangleBorder(
@@ -54,7 +54,6 @@ Future<Uint8List?> showPictureEditorDialog({
           child: Padding(
             padding: EdgeInsets.all(sizes.padding),
             child: AppPictureEditor(
-              theme: theme,
               sizes: sizes,
               imageBytes: imageBytes,
               preparePicture: preparePicture,
@@ -72,7 +71,6 @@ Future<Uint8List?> showPictureEditorDialog({
 }
 
 class AppPictureEditor extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final Uint8List imageBytes;
   final ValueChanged<Uint8List> onSaved;
@@ -83,7 +81,6 @@ class AppPictureEditor extends StatefulWidget {
 
   const AppPictureEditor({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.imageBytes,
     required this.onSaved,
@@ -197,7 +194,7 @@ class _AppPictureEditorState extends State<AppPictureEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final isDarkTheme = widget.theme.brightness == Brightness.dark;
+    final isDarkTheme = Theme.of(context).brightness == Brightness.dark;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -252,10 +249,10 @@ class _AppPictureEditorState extends State<AppPictureEditor> {
                     size: 0.9,
                     aspectRatio: PictureUtils.horizontalAspectRatio,
                   ),
-                  baseColor: widget.theme.scaffoldBackgroundColor,
+                  baseColor: Theme.of(context).scaffoldBackgroundColor,
                   maskColor: Colors.black.withValues(alpha: 0.55),
                   cornerDotBuilder: (_, _) =>
-                      DotControl(color: widget.theme.colorScheme.primary),
+                      DotControl(color: Theme.of(context).colorScheme.primary),
                   progressIndicator: const Center(
                     child: CircularProgressIndicator(),
                   ),
@@ -291,7 +288,7 @@ class _AppPictureEditorState extends State<AppPictureEditor> {
           Text(
             _errorMessage!,
             style: TextStyle(
-              color: widget.theme.colorScheme.error,
+              color: Theme.of(context).colorScheme.error,
               fontSize: widget.sizes.smallFontSize,
             ),
           ),
@@ -308,7 +305,6 @@ class _AppPictureEditorState extends State<AppPictureEditor> {
             SizedBox(width: widget.sizes.spacing),
             Expanded(
               child: AppElevatedButton(
-                theme: widget.theme,
                 sizes: widget.sizes,
                 isDense: true,
                 isLoading: _isProcessing,

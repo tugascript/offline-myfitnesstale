@@ -31,7 +31,6 @@ import '../../../view_models/states/exercise_record_state.dart';
 import './exercise_record_form.dart';
 
 class EditExerciseRecordModal extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
 
   final bool isLoading;
@@ -41,7 +40,6 @@ class EditExerciseRecordModal extends StatelessWidget {
 
   const EditExerciseRecordModal({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.isLoading,
     required this.units,
@@ -52,11 +50,9 @@ class EditExerciseRecordModal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppModal(
-      theme: theme,
       sizes: sizes,
       child: BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
         builder: (context, state) => ExerciseRecordForm(
-          theme: theme,
           sizes: sizes,
           isLoading: isLoading || state.isLoading,
           submitLabel: "UPDATE ${exercise.name} RECORD",

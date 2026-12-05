@@ -31,14 +31,12 @@ class AlternativeExercisesInput extends StatelessWidget {
     super.key,
     required this.sizes,
     required this.exerciseData,
-    required this.theme,
     required this.isLoading,
     required this.onAlternativesChanged,
   });
 
   final DataDisplaySizesList sizes;
   final ComplexSetExerciseEditorData exerciseData;
-  final ThemeData theme;
   final bool isLoading;
   final ValueChanged<Set<AlternativeExerciseData>>? onAlternativesChanged;
 
@@ -57,7 +55,6 @@ class AlternativeExercisesInput extends StatelessWidget {
         DynamicListInput<AlternativeExerciseData>(
           handlesPadding: sizes.padding / 4,
           addButtonHeight: sizes.smallFontSize * 3,
-          theme: theme,
           filled: true,
           items: exerciseData.alternativeExercises.toList(),
           fontSize: sizes.smallFontSize,
@@ -104,7 +101,6 @@ class AlternativeExercisesInput extends StatelessWidget {
                       .elementAt(index)
                       .name,
                   sizes: sizes,
-                  theme: theme,
                   onPressed: () {
                     showDialog<void>(
                       context: context,
@@ -144,18 +140,17 @@ class AlternativeExercisesInput extends StatelessWidget {
 class _SmallButton extends StatelessWidget {
   const _SmallButton({
     required this.sizes,
-    required this.theme,
     required this.onPressed,
     required this.exerciseName,
   });
 
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final VoidCallback onPressed;
   final String exerciseName;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return SizedBox(
       height: sizes.smallFontSize * 3,
       child: OutlinedButton.icon(

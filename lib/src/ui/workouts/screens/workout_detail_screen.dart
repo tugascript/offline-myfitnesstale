@@ -297,7 +297,6 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
             body: Skeletonizer(
               enabled: true,
               child: WorkoutSkeletonPlaceholder(
-                theme: theme,
                 sizes: sizes,
                 sectionTitle: 'Workout Structure',
               ),
@@ -376,7 +375,6 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                                 : 0,
                           ),
                           child: WorkoutCardioSetCard(
-                            theme: theme,
                             sizes: sizes,
                             set: entry.value,
                             setNumber: index + 1,
@@ -389,7 +387,6 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                         sets: sets,
                         selectedBlockIndex: _selectedBlockIndex,
                         sizes: sizes,
-                        theme: theme,
                         onSelectBlock: (index) {
                           setState(() {
                             _selectedBlockIndex = index;
@@ -419,7 +416,6 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                           ),
                           child: WorkoutSetCard(
                             key: _getBlockKey(entry.value.id),
-                            theme: theme,
                             isDarkTheme: isDarkTheme,
                             sizes: sizes,
                             set: entry.value,
@@ -434,7 +430,6 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                   SizedBox(height: sizes.spacing),
                   ActionButtons(
                     isLoading: workoutState.isLoading,
-                    theme: theme,
                     sizes: sizes,
                     showMutationBtns: workout.createdBy == CreatedBy.user,
                     onStart: () =>

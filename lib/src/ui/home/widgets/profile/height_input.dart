@@ -22,7 +22,6 @@ import '../../../core/utils/converters.dart';
 import '../../../core/widgets/layout/app_text_form_field.dart';
 
 final class HeightInput extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final bool isLoading;
   final bool isMetric;
@@ -32,7 +31,6 @@ final class HeightInput extends StatefulWidget {
 
   const HeightInput({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.isLoading,
     required this.initialHeight,
@@ -83,7 +81,6 @@ class _HeightInputState extends State<HeightInput> {
   Widget build(BuildContext context) {
     return widget.isMetric
         ? AppTextFormField(
-            theme: widget.theme,
             isLoading: widget.isLoading,
             controller: _cmController,
             labelText: 'Height (cm)',
@@ -111,7 +108,6 @@ class _HeightInputState extends State<HeightInput> {
             children: [
               Expanded(
                 child: AppTextFormField(
-                  theme: widget.theme,
                   isLoading: widget.isLoading,
                   controller: _feetController,
                   labelText: 'Feet',
@@ -142,7 +138,6 @@ class _HeightInputState extends State<HeightInput> {
               SizedBox(width: widget.sizes.halfSpacing),
               Expanded(
                 child: AppTextFormField(
-                  theme: widget.theme,
                   isLoading: widget.isLoading,
                   controller: _inchesController,
                   labelText: 'Inches',
