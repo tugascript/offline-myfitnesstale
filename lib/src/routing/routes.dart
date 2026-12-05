@@ -48,8 +48,6 @@ enum Routes {
   foods('/foods'),
   foodDetails('/foods/:id'),
   recipes('/recipes'),
-  recipeCreation('/recipes/create'),
-  recipeUpdate('/recipes/:id/edit'),
   recipeDetails('/recipes/:id'),
   macroGoals('/macro-goals'),
   macroTracker('/macro-tracker');
