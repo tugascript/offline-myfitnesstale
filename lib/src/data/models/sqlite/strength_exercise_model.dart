@@ -106,6 +106,17 @@ final class StrengthExercise extends Equatable
     StrengthExerciseColumns.updatedAt.value: updatedAt,
   };
 
+  @override
+  Map<String, dynamic> toJson() => {
+    StrengthExerciseColumns.id.value: id,
+    StrengthExerciseColumns.exerciseId.value: exerciseId,
+    StrengthExerciseColumns.muscleGroup.value: muscleGroup.value,
+    StrengthExerciseColumns.muscles.value: muscles.toMap(),
+    StrengthExerciseColumns.weightProgress.value: weightProgress.value,
+    StrengthExerciseColumns.createdAt.value: createdAt,
+    StrengthExerciseColumns.updatedAt.value: updatedAt,
+  };
+
   factory StrengthExercise.fromMap(Map<String, Object?> map) {
     return StrengthExercise(
       id: map[StrengthExerciseColumns.id.value] as int?,
@@ -122,6 +133,28 @@ final class StrengthExercise extends Equatable
       ),
       createdAt: map[StrengthExerciseColumns.createdAt.value]! as int,
       updatedAt: map[StrengthExerciseColumns.updatedAt.value]! as int,
+    );
+  }
+
+  factory StrengthExercise.fromJson(Map<String, dynamic> json) {
+    final rawMuscles = json[StrengthExerciseColumns.muscles.value];
+    return StrengthExercise(
+      id: json[StrengthExerciseColumns.id.value] as int?,
+      exerciseId: json[StrengthExerciseColumns.exerciseId.value]! as int,
+      muscleGroup: MuscleGroup.fromValue(
+        json[StrengthExerciseColumns.muscleGroup.value]! as String,
+      ),
+      muscles: rawMuscles == null
+          ? const TargetMuscles(primary: {}, secondary: {})
+          : rawMuscles is Map<String, dynamic>
+          ? TargetMuscles.fromMap(rawMuscles)
+          : TargetMuscles.fromJson(rawMuscles as String),
+      weightProgress: ExerciseWeightProgress.fromValue(
+        json[StrengthExerciseColumns.weightProgress.value] as String? ??
+            ExerciseWeightProgress.positive.value,
+      ),
+      createdAt: json[StrengthExerciseColumns.createdAt.value]! as int,
+      updatedAt: json[StrengthExerciseColumns.updatedAt.value]! as int,
     );
   }
 

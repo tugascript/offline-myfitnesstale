@@ -25,6 +25,7 @@ import 'model.dart';
 /// - `static const String table`
 /// - `static final String tableCreate`
 /// - `factory Foo.fromMap(Map<String, Object?> map)`
+/// - `factory Foo.fromJson(Map<String, dynamic> json)`
 /// - `factory Foo.create({...})`
 /// - `factory Foo.fromDetails({required int exerciseId, required T details})`
 abstract interface class ExerciseDetailsModel<T extends ExerciseDetails>

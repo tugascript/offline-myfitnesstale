@@ -106,6 +106,9 @@ final class CardioExercise extends Equatable
     CardioExerciseColumns.updatedAt.value: updatedAt,
   };
 
+  @override
+  Map<String, dynamic> toJson() => toMap();
+
   factory CardioExercise.fromMap(Map<String, Object?> map) {
     return CardioExercise(
       id: map[CardioExerciseColumns.id.value] as int?,
@@ -121,6 +124,9 @@ final class CardioExercise extends Equatable
       updatedAt: map[CardioExerciseColumns.updatedAt.value]! as int,
     );
   }
+
+  factory CardioExercise.fromJson(Map<String, dynamic> json) =>
+      CardioExercise.fromMap(json);
 
   factory CardioExercise.create({
     required int exerciseId,

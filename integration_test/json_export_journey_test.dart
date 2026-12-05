@@ -126,7 +126,7 @@ void main() {
       expect(completedResult.isOk(), isTrue);
       final dto = completedResult.value!;
       expect(dto.migrationVersion, 1);
-      expect(dto.tableCounts.length, 34);
+      expect(dto.tableCounts.length, 41);
       expect(dto.filePath, isNull);
       expect(completedFile, isNotNull);
       expect(await completedFile!.exists(), isFalse);
@@ -137,7 +137,7 @@ void main() {
         'tables_data',
       });
       final tablesData = capturedJson!['tables_data'] as Map<String, dynamic>;
-      expect(tablesData.length, 34);
+      expect(tablesData.length, 41);
       expect((tablesData[Profile.table] as List).length, 1);
       expect((tablesData[System.table] as List).length, 1);
       expect(tablesData.containsKey(Migration.table), isFalse);
