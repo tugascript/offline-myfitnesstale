@@ -21,6 +21,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/backup_config_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/backup_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/backup_passkeys_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/cardio_exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/cardio_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/daily_nutrition_log_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/day_macro_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/equipment_model.dart';
@@ -37,11 +39,16 @@ import 'package:myfitnesstale/src/data/models/sqlite/profile_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/recipe_item_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/recipe_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/reminders_config_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/strength_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/strength_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/system_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/week_macro_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/weight_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/weight_record_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_cardio_set_exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_cardio_set_exercise_record_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_cardio_set_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_cardio_set_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_day_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_day_record_model.dart';
@@ -277,6 +284,24 @@ void main() {
         StrengthGoal.fromJson(_encodeDecode(strengthGoal.toJson())),
         strengthGoal,
       );
+
+      const cardioGoal = CardioGoal(
+        id: 1,
+        name: 'Sub-25 5K',
+        mode: CardioBaseMode.units,
+        targetQuantity: 5,
+        targetDurationSecs: 1500,
+        exerciseId: 2,
+        status: ProgressStatus.inProgress,
+        startDate: 20261201,
+        completedAt: null,
+        createdAt: now,
+        updatedAt: now,
+      );
+      expect(
+        CardioGoal.fromJson(_encodeDecode(cardioGoal.toJson())),
+        cardioGoal,
+      );
     });
 
     test('equipment and exercise domain models round-trip', () {
@@ -301,9 +326,7 @@ void main() {
         description: 'Flat barbell bench press',
         picture: picture,
         video: video,
-        muscleGroup: MuscleGroup.push,
-        muscles: targetMuscles,
-        weightProgress: ExerciseWeightProgress.positive,
+        type: ExerciseType.strength,
         isFavorite: true,
         difficulty: Difficulty.intermediate,
         createdBy: CreatedBy.user,
@@ -311,11 +334,54 @@ void main() {
         updatedAt: now,
       );
       final exerciseJson = exercise.toJson();
+      expect(
+        exerciseJson[ExerciseColumns.type.value],
+        ExerciseType.strength.value,
+      );
       expect(exerciseJson[ExerciseColumns.isFavorite.value], isTrue);
-      expect(exerciseJson[ExerciseColumns.muscles.value], isA<Map>());
       expect(exerciseJson[ExerciseColumns.picture.value], isA<Map>());
       expect(exerciseJson[ExerciseColumns.video.value], isA<Map>());
       expect(Exercise.fromJson(_encodeDecode(exerciseJson)), exercise);
+
+      const strengthExercise = StrengthExercise(
+        id: 1,
+        exerciseId: 1,
+        muscleGroup: MuscleGroup.push,
+        muscles: targetMuscles,
+        weightProgress: ExerciseWeightProgress.positive,
+        createdAt: now,
+        updatedAt: now,
+      );
+      final strengthExerciseJson = strengthExercise.toJson();
+      expect(
+        strengthExerciseJson[StrengthExerciseColumns.muscles.value],
+        isA<Map>(),
+      );
+      expect(
+        StrengthExercise.fromJson(_encodeDecode(strengthExerciseJson)),
+        strengthExercise,
+      );
+      expect(
+        StrengthExercise.fromJson({
+          ...strengthExerciseJson,
+          StrengthExerciseColumns.muscles.value: targetMuscles.toJson(),
+        }),
+        strengthExercise,
+      );
+
+      const cardioExercise = CardioExercise(
+        id: 1,
+        exerciseId: 2,
+        defaultMode: CardioBaseMode.units,
+        unitType: CardioUnitType.distance,
+        unit: 'km',
+        createdAt: now,
+        updatedAt: now,
+      );
+      expect(
+        CardioExercise.fromJson(_encodeDecode(cardioExercise.toJson())),
+        cardioExercise,
+      );
 
       const join = ExerciseEquipment(
         exerciseId: 1,
@@ -427,6 +493,44 @@ void main() {
         option,
       );
 
+      const cardioSet = WorkoutCardioSet(
+        id: 1,
+        position: 1,
+        workoutId: 2,
+        workoutVersion: 1,
+        setType: CardioSetType.interval,
+        restSecs: 60,
+        rounds: 4,
+        createdBy: CreatedBy.user,
+        createdAt: now,
+        updatedAt: now,
+      );
+      expect(
+        WorkoutCardioSet.fromJson(_encodeDecode(cardioSet.toJson())),
+        cardioSet,
+      );
+
+      const cardioSetExercise = WorkoutCardioSetExercise(
+        id: 1,
+        position: 1,
+        workoutId: 2,
+        workoutVersion: 1,
+        workoutCardioSetId: 1,
+        exerciseId: 2,
+        restSecs: 30,
+        mode: CardioBaseMode.time,
+        quantity: 120,
+        createdBy: CreatedBy.user,
+        createdAt: now,
+        updatedAt: now,
+      );
+      expect(
+        WorkoutCardioSetExercise.fromJson(
+          _encodeDecode(cardioSetExercise.toJson()),
+        ),
+        cardioSetExercise,
+      );
+
       const workoutRecord = WorkoutRecord(
         id: 1,
         workoutId: 1,
@@ -484,6 +588,46 @@ void main() {
       expect(
         WorkoutSetExerciseRecord.fromJson(_encodeDecode(wser.toJson())),
         wser,
+      );
+
+      const cardioSetRecord = WorkoutCardioSetRecord(
+        id: 1,
+        workoutCardioSetId: 1,
+        workoutRecordId: 2,
+        roundNumber: 1,
+        startedAt: now,
+        totalRestSecs: 60,
+        completedAt: now + 300,
+        createdAt: now,
+        updatedAt: now + 300,
+      );
+      expect(
+        WorkoutCardioSetRecord.fromJson(
+          _encodeDecode(cardioSetRecord.toJson()),
+        ),
+        cardioSetRecord,
+      );
+
+      const cardioSetExerciseRecord = WorkoutCardioSetExerciseRecord(
+        id: 1,
+        workoutCardioSetExerciseId: 1,
+        workoutRecordId: 2,
+        workoutCardioSetRecordId: 1,
+        exerciseId: 2,
+        position: 1,
+        mode: CardioBaseMode.time,
+        quantity: 2,
+        durationSecs: 120,
+        restSecs: 30,
+        rpe: 8,
+        createdAt: now,
+        updatedAt: now,
+      );
+      expect(
+        WorkoutCardioSetExerciseRecord.fromJson(
+          _encodeDecode(cardioSetExerciseRecord.toJson()),
+        ),
+        cardioSetExerciseRecord,
       );
     });
 

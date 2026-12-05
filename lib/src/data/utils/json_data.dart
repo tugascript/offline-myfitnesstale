@@ -107,9 +107,8 @@ final class TargetMuscles extends Equatable implements JsonData {
     'secondary': secondary.map((m) => m.value).toList(),
   };
 
-  factory TargetMuscles.fromJson(String json) => TargetMuscles.fromMap(
-    Map<String, Object?>.from(jsonDecode(json) as Map),
-  );
+  factory TargetMuscles.fromJson(String json) =>
+      TargetMuscles.fromMap(Map<String, Object?>.from(jsonDecode(json) as Map));
 
   factory TargetMuscles.fromMap(Map<String, Object?> map) => TargetMuscles(
     primary:

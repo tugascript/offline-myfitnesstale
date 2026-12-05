@@ -119,6 +119,9 @@ final class CardioGoal extends Equatable implements Model {
     };
   }
 
+  @override
+  Map<String, dynamic> toJson() => toMap();
+
   factory CardioGoal.fromMap(Map<String, Object?> map) {
     return CardioGoal(
       id: map[CardioGoalColumns.id.value] as int?,
@@ -139,6 +142,9 @@ final class CardioGoal extends Equatable implements Model {
       updatedAt: map[CardioGoalColumns.updatedAt.value] as int,
     );
   }
+
+  factory CardioGoal.fromJson(Map<String, dynamic> json) =>
+      CardioGoal.fromMap(json);
 
   factory CardioGoal.create({
     String? name,

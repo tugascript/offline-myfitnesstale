@@ -120,9 +120,7 @@ final class Exercise extends Equatable implements Model {
       ExerciseColumns.description.value: description,
       ExerciseColumns.picture.value: picture?.toMap(),
       ExerciseColumns.video.value: video?.toMap(),
-      ExerciseColumns.muscleGroup.value: muscleGroup.value,
-      ExerciseColumns.muscles.value: muscles.toMap(),
-      ExerciseColumns.weightProgress.value: weightProgress.value,
+      ExerciseColumns.type.value: type.value,
       ExerciseColumns.isFavorite.value: isFavorite,
       ExerciseColumns.difficulty.value: difficulty?.value,
       ExerciseColumns.createdBy.value: createdBy.value,
@@ -161,7 +159,6 @@ final class Exercise extends Equatable implements Model {
   factory Exercise.fromJson(Map<String, dynamic> json) {
     final rawPicture = json[ExerciseColumns.picture.value];
     final rawVideo = json[ExerciseColumns.video.value];
-    final rawMuscles = json[ExerciseColumns.muscles.value];
     final rawIsFavorite = json[ExerciseColumns.isFavorite.value];
     final rawDifficulty = json[ExerciseColumns.difficulty.value];
     return Exercise(
@@ -178,17 +175,10 @@ final class Exercise extends Equatable implements Model {
           : rawVideo is Map<String, dynamic>
           ? VideoData.fromMap(rawVideo)
           : VideoData.fromJson(rawVideo as String),
-      muscleGroup: MuscleGroup.fromValue(
-        json[ExerciseColumns.muscleGroup.value] as String,
+      type: ExerciseType.fromValue(
+        json[ExerciseColumns.type.value] as String? ??
+            ExerciseType.strength.value,
       ),
-      weightProgress: ExerciseWeightProgress.fromValue(
-        json[ExerciseColumns.weightProgress.value] as String,
-      ),
-      muscles: rawMuscles == null
-          ? const TargetMuscles(primary: {}, secondary: {})
-          : rawMuscles is Map<String, dynamic>
-          ? TargetMuscles.fromMap(rawMuscles)
-          : TargetMuscles.fromJson(rawMuscles as String),
       isFavorite: rawIsFavorite is bool
           ? rawIsFavorite
           : rawIsFavorite as int == 1,

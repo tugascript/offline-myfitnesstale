@@ -139,6 +139,9 @@ final class WorkoutCardioSetExerciseRecord extends Equatable implements Model {
     };
   }
 
+  @override
+  Map<String, dynamic> toJson() => toMap();
+
   factory WorkoutCardioSetExerciseRecord.fromMap(Map<String, Object?> map) {
     return WorkoutCardioSetExerciseRecord(
       id: map[WorkoutCardioSetExerciseRecordColumns.id.value] as int?,
@@ -176,6 +179,9 @@ final class WorkoutCardioSetExerciseRecord extends Equatable implements Model {
           map[WorkoutCardioSetExerciseRecordColumns.updatedAt.value] as int,
     );
   }
+
+  factory WorkoutCardioSetExerciseRecord.fromJson(Map<String, dynamic> json) =>
+      WorkoutCardioSetExerciseRecord.fromMap(json);
 
   factory WorkoutCardioSetExerciseRecord.create({
     required int workoutCardioSetExerciseId,

@@ -23,6 +23,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/backup_config_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/backup_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/backup_passkeys_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/cardio_exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/cardio_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/daily_nutrition_log_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/day_macro_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/equipment_model.dart';
@@ -38,11 +40,16 @@ import 'package:myfitnesstale/src/data/models/sqlite/profile_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/recipe_item_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/recipe_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/reminders_config_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/strength_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/strength_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/system_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/week_macro_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/weight_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/weight_record_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_cardio_set_exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_cardio_set_exercise_record_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_cardio_set_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_cardio_set_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_day_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_day_record_model.dart';
@@ -81,16 +88,23 @@ void main() {
     WeightGoal.table,
     Equipment.table,
     Exercise.table,
+    StrengthExercise.table,
+    CardioExercise.table,
     ExerciseEquipment.table,
     ExerciseRecord.table,
     StrengthGoal.table,
+    CardioGoal.table,
     Workout.table,
     WorkoutSet.table,
     WorkoutSetExercise.table,
     WorkoutSetExerciseOption.table,
+    WorkoutCardioSet.table,
+    WorkoutCardioSetExercise.table,
     WorkoutRecord.table,
     WorkoutSetRecord.table,
     WorkoutSetExerciseRecord.table,
+    WorkoutCardioSetRecord.table,
+    WorkoutCardioSetExerciseRecord.table,
     WorkoutPlan.table,
     WorkoutPlanWeek.table,
     WorkoutPlanDay.table,
@@ -129,7 +143,7 @@ void main() {
     }
   });
 
-  test('exportDataToJson writes expected schema, all 34 tables, and excludes backup/migration tables', () async {
+  test('exportDataToJson writes expected schema, all 41 tables, and excludes backup/migration tables', () async {
     final result = await repository.exportDataToJson();
 
     expect(result.isOk(), isTrue);
@@ -137,7 +151,7 @@ void main() {
     expect(dto.migrationVersion, 1);
     expect(dto.totalRows, 0);
     expect(dto.tableCounts.keys, containsAll(expectedTableKeys));
-    expect(dto.tableCounts.length, 34);
+    expect(dto.tableCounts.length, 41);
 
     final exportedFile = File(dto.filePath!);
     expect(await exportedFile.exists(), isTrue);
@@ -214,15 +228,61 @@ void main() {
       Exercise.table,
       const Exercise(
         name: 'Barbell Row',
+        type: ExerciseType.strength,
+        isFavorite: true,
+        difficulty: Difficulty.intermediate,
+        createdBy: CreatedBy.user,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    await db.insert(
+      StrengthExercise.table,
+      StrengthExercise(
+        exerciseId: exerciseId,
         muscleGroup: MuscleGroup.pull,
-        muscles: TargetMuscles(
+        muscles: const TargetMuscles(
           primary: {Muscle.lats, Muscle.rhomboids},
           secondary: {Muscle.biceps},
         ),
         weightProgress: ExerciseWeightProgress.positive,
-        isFavorite: true,
-        difficulty: Difficulty.intermediate,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    final cardioExerciseBaseId = await db.insert(
+      Exercise.table,
+      const Exercise(
+        name: 'Running',
+        type: ExerciseType.cardio,
+        isFavorite: false,
+        difficulty: Difficulty.beginner,
         createdBy: CreatedBy.user,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    await db.insert(
+      CardioExercise.table,
+      CardioExercise(
+        exerciseId: cardioExerciseBaseId,
+        defaultMode: CardioBaseMode.units,
+        unitType: CardioUnitType.distance,
+        unit: 'km',
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    await db.insert(
+      CardioGoal.table,
+      CardioGoal(
+        name: '5K Goal',
+        mode: CardioBaseMode.units,
+        targetQuantity: 5,
+        targetDurationSecs: 1500,
+        exerciseId: cardioExerciseBaseId,
+        status: ProgressStatus.inProgress,
+        startDate: 20261204,
         createdAt: now,
         updatedAt: now,
       ).toMap(),
@@ -233,6 +293,106 @@ void main() {
         exerciseId: exerciseId,
         equipmentId: equipmentId,
         createdAt: now,
+      ).toMap(),
+    );
+
+    final cardioWorkoutId = await db.insert(
+      Workout.table,
+      const Workout(
+        name: '5K Intervals',
+        phase: WorkoutPhase.endurance,
+        muscleGroups: {},
+        muscles: TargetMuscles(primary: {}, secondary: {}),
+        isFavorite: false,
+        difficulty: Difficulty.beginner,
+        version: 1,
+        totalSets: 1,
+        totalReps: 1,
+        editorType: EditorType.cardio,
+        createdBy: CreatedBy.user,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    final cardioSetId = await db.insert(
+      WorkoutCardioSet.table,
+      WorkoutCardioSet(
+        position: 1,
+        workoutId: cardioWorkoutId,
+        workoutVersion: 1,
+        setType: CardioSetType.interval,
+        restSecs: 60,
+        rounds: 2,
+        createdBy: CreatedBy.user,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    final cardioSetExerciseId = await db.insert(
+      WorkoutCardioSetExercise.table,
+      WorkoutCardioSetExercise(
+        position: 1,
+        workoutId: cardioWorkoutId,
+        workoutVersion: 1,
+        workoutCardioSetId: cardioSetId,
+        exerciseId: cardioExerciseBaseId,
+        restSecs: 30,
+        mode: CardioBaseMode.units,
+        quantity: 2,
+        createdBy: CreatedBy.user,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    final cardioWorkoutRecordId = await db.insert(
+      WorkoutRecord.table,
+      WorkoutRecord(
+        workoutId: cardioWorkoutId,
+        totalSets: 1,
+        totalReps: 1,
+        totalRestSecs: 30,
+        totalVolume: 0,
+        muscleGroups: const {},
+        muscles: const TargetMuscles(primary: {}, secondary: {}),
+        currentSetPosition: 1,
+        currentSetNumber: 1,
+        currentExercisePosition: 1,
+        version: 1,
+        startedAt: now,
+        status: ProgressStatus.completed,
+        completedAt: now + 600,
+        createdAt: now,
+        updatedAt: now + 600,
+      ).toMap(),
+    );
+    final cardioSetRecordId = await db.insert(
+      WorkoutCardioSetRecord.table,
+      WorkoutCardioSetRecord(
+        workoutCardioSetId: cardioSetId,
+        workoutRecordId: cardioWorkoutRecordId,
+        roundNumber: 1,
+        startedAt: now,
+        totalRestSecs: 30,
+        completedAt: now + 600,
+        createdAt: now,
+        updatedAt: now + 600,
+      ).toMap(),
+    );
+    await db.insert(
+      WorkoutCardioSetExerciseRecord.table,
+      WorkoutCardioSetExerciseRecord(
+        workoutCardioSetExerciseId: cardioSetExerciseId,
+        workoutRecordId: cardioWorkoutRecordId,
+        workoutCardioSetRecordId: cardioSetRecordId,
+        exerciseId: cardioExerciseBaseId,
+        position: 1,
+        mode: CardioBaseMode.units,
+        quantity: 2,
+        durationSecs: 570,
+        restSecs: 30,
+        rpe: 7,
+        createdAt: now,
+        updatedAt: now,
       ).toMap(),
     );
 
@@ -298,12 +458,21 @@ void main() {
     expect(result.isOk(), isTrue);
 
     final dto = result.value!;
-    expect(dto.totalRows, 9);
+    expect(dto.totalRows, 19);
     expect(dto.tableCounts[Profile.table], 1);
     expect(dto.tableCounts[System.table], 1);
     expect(dto.tableCounts[Equipment.table], 1);
-    expect(dto.tableCounts[Exercise.table], 1);
+    expect(dto.tableCounts[Exercise.table], 2);
+    expect(dto.tableCounts[StrengthExercise.table], 1);
+    expect(dto.tableCounts[CardioExercise.table], 1);
+    expect(dto.tableCounts[CardioGoal.table], 1);
     expect(dto.tableCounts[ExerciseEquipment.table], 1);
+    expect(dto.tableCounts[Workout.table], 1);
+    expect(dto.tableCounts[WorkoutCardioSet.table], 1);
+    expect(dto.tableCounts[WorkoutCardioSetExercise.table], 1);
+    expect(dto.tableCounts[WorkoutRecord.table], 1);
+    expect(dto.tableCounts[WorkoutCardioSetRecord.table], 1);
+    expect(dto.tableCounts[WorkoutCardioSetExerciseRecord.table], 1);
     expect(dto.tableCounts[Food.table], 1);
     expect(dto.tableCounts[DailyNutritionLog.table], 1);
     expect(dto.tableCounts[MealLog.table], 1);
@@ -327,13 +496,77 @@ void main() {
     expect(System.fromJson(systemJson).notificationsOn, isTrue);
 
     final exportedExercises = tablesData[Exercise.table] as List<dynamic>;
-    final exerciseJson = exportedExercises.single as Map<String, dynamic>;
-    expect(exerciseJson[ExerciseColumns.muscles.value], isA<Map>());
+    final exerciseJson = exportedExercises.first as Map<String, dynamic>;
+    expect(
+      exerciseJson[ExerciseColumns.type.value],
+      ExerciseType.strength.value,
+    );
     expect(exerciseJson[ExerciseColumns.isFavorite.value], isTrue);
-    expect(Exercise.fromJson(exerciseJson).muscles.primary, {
+    expect(Exercise.fromJson(exerciseJson).type, ExerciseType.strength);
+
+    final exportedStrengthExercises =
+        tablesData[StrengthExercise.table] as List<dynamic>;
+    final strengthExerciseJson =
+        exportedStrengthExercises.single as Map<String, dynamic>;
+    expect(
+      strengthExerciseJson[StrengthExerciseColumns.muscles.value],
+      isA<Map>(),
+    );
+    expect(StrengthExercise.fromJson(strengthExerciseJson).muscles.primary, {
       Muscle.lats,
       Muscle.rhomboids,
     });
+
+    final exportedCardioExercises =
+        tablesData[CardioExercise.table] as List<dynamic>;
+    final restoredCardioExercise = CardioExercise.fromJson(
+      exportedCardioExercises.single as Map<String, dynamic>,
+    );
+    expect(restoredCardioExercise.exerciseId, cardioExerciseBaseId);
+    expect(restoredCardioExercise.unit, 'km');
+
+    final exportedCardioGoals = tablesData[CardioGoal.table] as List<dynamic>;
+    final restoredCardioGoal = CardioGoal.fromJson(
+      exportedCardioGoals.single as Map<String, dynamic>,
+    );
+    expect(restoredCardioGoal.name, '5K Goal');
+    expect(restoredCardioGoal.targetQuantity, 5);
+
+    final exportedCardioSets =
+        tablesData[WorkoutCardioSet.table] as List<dynamic>;
+    expect(
+      WorkoutCardioSet.fromJson(
+        exportedCardioSets.single as Map<String, dynamic>,
+      ).rounds,
+      2,
+    );
+
+    final exportedCardioSetExercises =
+        tablesData[WorkoutCardioSetExercise.table] as List<dynamic>;
+    expect(
+      WorkoutCardioSetExercise.fromJson(
+        exportedCardioSetExercises.single as Map<String, dynamic>,
+      ).quantity,
+      2,
+    );
+
+    final exportedCardioSetRecords =
+        tablesData[WorkoutCardioSetRecord.table] as List<dynamic>;
+    expect(
+      WorkoutCardioSetRecord.fromJson(
+        exportedCardioSetRecords.single as Map<String, dynamic>,
+      ).roundNumber,
+      1,
+    );
+
+    final exportedCardioSetExerciseRecords =
+        tablesData[WorkoutCardioSetExerciseRecord.table] as List<dynamic>;
+    expect(
+      WorkoutCardioSetExerciseRecord.fromJson(
+        exportedCardioSetExerciseRecords.single as Map<String, dynamic>,
+      ).rpe,
+      7,
+    );
 
     final exportedJoins = tablesData[ExerciseEquipment.table] as List<dynamic>;
     final restoredJoin = ExerciseEquipment.fromJson(

@@ -23,6 +23,8 @@ import 'package:path/path.dart' as p;
 
 import '../../../utils/errors.dart';
 import '../../../utils/result.dart';
+import '../../models/sqlite/cardio_exercise_model.dart';
+import '../../models/sqlite/cardio_goal_model.dart';
 import '../../models/sqlite/daily_nutrition_log_model.dart';
 import '../../models/sqlite/day_macro_goal_model.dart';
 import '../../models/sqlite/equipment_model.dart';
@@ -39,11 +41,16 @@ import '../../models/sqlite/profile_model.dart';
 import '../../models/sqlite/recipe_item_model.dart';
 import '../../models/sqlite/recipe_model.dart';
 import '../../models/sqlite/reminders_config_model.dart';
+import '../../models/sqlite/strength_exercise_model.dart';
 import '../../models/sqlite/strength_goal_model.dart';
 import '../../models/sqlite/system_model.dart';
 import '../../models/sqlite/week_macro_goal_model.dart';
 import '../../models/sqlite/weight_goal_model.dart';
 import '../../models/sqlite/weight_record_model.dart';
+import '../../models/sqlite/workout_cardio_set_exercise_model.dart';
+import '../../models/sqlite/workout_cardio_set_exercise_record_model.dart';
+import '../../models/sqlite/workout_cardio_set_model.dart';
+import '../../models/sqlite/workout_cardio_set_record_model.dart';
 import '../../models/sqlite/workout_model.dart';
 import '../../models/sqlite/workout_plan_day_model.dart';
 import '../../models/sqlite/workout_plan_day_record_model.dart';
@@ -81,16 +88,23 @@ final class BackupRepository implements Repository {
   final Dao<WeightGoal> _weightGoalDao;
   final Dao<Equipment> _equipmentDao;
   final Dao<Exercise> _exerciseDao;
+  final Dao<StrengthExercise> _strengthExerciseDao;
+  final Dao<CardioExercise> _cardioExerciseDao;
   final JoinDao<ExerciseEquipment, Equipment, Exercise> _exerciseEquipmentDao;
   final Dao<ExerciseRecord> _exerciseRecordDao;
   final Dao<StrengthGoal> _strengthGoalDao;
+  final Dao<CardioGoal> _cardioGoalDao;
   final Dao<Workout> _workoutDao;
   final Dao<WorkoutSet> _workoutSetDao;
   final Dao<WorkoutSetExercise> _workoutSetExerciseDao;
   final Dao<WorkoutSetExerciseOption> _workoutSetExerciseOptionDao;
+  final Dao<WorkoutCardioSet> _workoutCardioSetDao;
+  final Dao<WorkoutCardioSetExercise> _workoutCardioSetExerciseDao;
   final Dao<WorkoutRecord> _workoutRecordDao;
   final Dao<WorkoutSetRecord> _workoutSetRecordDao;
   final Dao<WorkoutSetExerciseRecord> _workoutSetExerciseRecordDao;
+  final Dao<WorkoutCardioSetRecord> _workoutCardioSetRecordDao;
+  final Dao<WorkoutCardioSetExerciseRecord> _workoutCardioSetExerciseRecordDao;
   final Dao<WorkoutPlan> _workoutPlanDao;
   final Dao<WorkoutPlanWeek> _workoutPlanWeekDao;
   final Dao<WorkoutPlanDay> _workoutPlanDayDao;
@@ -122,16 +136,23 @@ final class BackupRepository implements Repository {
     required this._weightGoalDao,
     required this._equipmentDao,
     required this._exerciseDao,
+    required this._strengthExerciseDao,
+    required this._cardioExerciseDao,
     required this._exerciseEquipmentDao,
     required this._exerciseRecordDao,
     required this._strengthGoalDao,
+    required this._cardioGoalDao,
     required this._workoutDao,
     required this._workoutSetDao,
     required this._workoutSetExerciseDao,
     required this._workoutSetExerciseOptionDao,
+    required this._workoutCardioSetDao,
+    required this._workoutCardioSetExerciseDao,
     required this._workoutRecordDao,
     required this._workoutSetRecordDao,
     required this._workoutSetExerciseRecordDao,
+    required this._workoutCardioSetRecordDao,
+    required this._workoutCardioSetExerciseRecordDao,
     required this._workoutPlanDao,
     required this._workoutPlanWeekDao,
     required this._workoutPlanDayDao,
@@ -201,6 +222,16 @@ final class BackupRepository implements Repository {
         tableName: Exercise.table,
         fromMap: Exercise.fromMap,
       ),
+      strengthExerciseDao: Dao<StrengthExercise>(
+        databaseHelper: helper,
+        tableName: StrengthExercise.table,
+        fromMap: StrengthExercise.fromMap,
+      ),
+      cardioExerciseDao: Dao<CardioExercise>(
+        databaseHelper: helper,
+        tableName: CardioExercise.table,
+        fromMap: CardioExercise.fromMap,
+      ),
       exerciseEquipmentDao: JoinDao<ExerciseEquipment, Equipment, Exercise>(
         databaseHelper: helper,
         tableName: ExerciseEquipment.table,
@@ -220,6 +251,11 @@ final class BackupRepository implements Repository {
         databaseHelper: helper,
         tableName: StrengthGoal.table,
         fromMap: StrengthGoal.fromMap,
+      ),
+      cardioGoalDao: Dao<CardioGoal>(
+        databaseHelper: helper,
+        tableName: CardioGoal.table,
+        fromMap: CardioGoal.fromMap,
       ),
       workoutDao: Dao<Workout>(
         databaseHelper: helper,
@@ -241,6 +277,16 @@ final class BackupRepository implements Repository {
         tableName: WorkoutSetExerciseOption.table,
         fromMap: WorkoutSetExerciseOption.fromMap,
       ),
+      workoutCardioSetDao: Dao<WorkoutCardioSet>(
+        databaseHelper: helper,
+        tableName: WorkoutCardioSet.table,
+        fromMap: WorkoutCardioSet.fromMap,
+      ),
+      workoutCardioSetExerciseDao: Dao<WorkoutCardioSetExercise>(
+        databaseHelper: helper,
+        tableName: WorkoutCardioSetExercise.table,
+        fromMap: WorkoutCardioSetExercise.fromMap,
+      ),
       workoutRecordDao: Dao<WorkoutRecord>(
         databaseHelper: helper,
         tableName: WorkoutRecord.table,
@@ -255,6 +301,16 @@ final class BackupRepository implements Repository {
         databaseHelper: helper,
         tableName: WorkoutSetExerciseRecord.table,
         fromMap: WorkoutSetExerciseRecord.fromMap,
+      ),
+      workoutCardioSetRecordDao: Dao<WorkoutCardioSetRecord>(
+        databaseHelper: helper,
+        tableName: WorkoutCardioSetRecord.table,
+        fromMap: WorkoutCardioSetRecord.fromMap,
+      ),
+      workoutCardioSetExerciseRecordDao: Dao<WorkoutCardioSetExerciseRecord>(
+        databaseHelper: helper,
+        tableName: WorkoutCardioSetExerciseRecord.table,
+        fromMap: WorkoutCardioSetExerciseRecord.fromMap,
       ),
       workoutPlanDao: Dao<WorkoutPlan>(
         databaseHelper: helper,
@@ -403,6 +459,14 @@ final class BackupRepository implements Repository {
               orderBy: [ExerciseColumns.id.orderAsc],
               trx: txn,
             );
+            final strengthExercises = await _strengthExerciseDao.selectMany(
+              orderBy: [StrengthExerciseColumns.id.orderAsc],
+              trx: txn,
+            );
+            final cardioExercises = await _cardioExerciseDao.selectMany(
+              orderBy: [CardioExerciseColumns.id.orderAsc],
+              trx: txn,
+            );
             final exerciseEquipment = await _exerciseEquipmentDao.selectMany(
               orderBy: [
                 ExerciseEquipmentColumns.exerciseId.orderAsc,
@@ -416,6 +480,10 @@ final class BackupRepository implements Repository {
             );
             final strengthGoals = await _strengthGoalDao.selectMany(
               orderBy: [StrengthGoalColumns.id.orderAsc],
+              trx: txn,
+            );
+            final cardioGoals = await _cardioGoalDao.selectMany(
+              orderBy: [CardioGoalColumns.id.orderAsc],
               trx: txn,
             );
             final workouts = await _workoutDao.selectMany(
@@ -435,6 +503,15 @@ final class BackupRepository implements Repository {
                   orderBy: [WorkoutSetExerciseOptionColumns.id.orderAsc],
                   trx: txn,
                 );
+            final workoutCardioSets = await _workoutCardioSetDao.selectMany(
+              orderBy: [WorkoutCardioSetColumns.id.orderAsc],
+              trx: txn,
+            );
+            final workoutCardioSetExercises = await _workoutCardioSetExerciseDao
+                .selectMany(
+                  orderBy: [WorkoutCardioSetExerciseColumns.id.orderAsc],
+                  trx: txn,
+                );
             final workoutRecords = await _workoutRecordDao.selectMany(
               orderBy: [WorkoutRecordColumns.id.orderAsc],
               trx: txn,
@@ -446,6 +523,16 @@ final class BackupRepository implements Repository {
             final workoutSetExerciseRecords = await _workoutSetExerciseRecordDao
                 .selectMany(
                   orderBy: [WorkoutSetExerciseRecordColumns.id.orderAsc],
+                  trx: txn,
+                );
+            final workoutCardioSetRecords = await _workoutCardioSetRecordDao
+                .selectMany(
+                  orderBy: [WorkoutCardioSetRecordColumns.id.orderAsc],
+                  trx: txn,
+                );
+            final workoutCardioSetExerciseRecords =
+                await _workoutCardioSetExerciseRecordDao.selectMany(
+                  orderBy: [WorkoutCardioSetExerciseRecordColumns.id.orderAsc],
                   trx: txn,
                 );
             final workoutPlans = await _workoutPlanDao.selectMany(
@@ -534,6 +621,14 @@ final class BackupRepository implements Repository {
                   _ExportTableRows.models(WeightGoal.table, weightGoals),
                   _ExportTableRows.models(Equipment.table, equipment),
                   _ExportTableRows.models(Exercise.table, exercises),
+                  _ExportTableRows.models(
+                    StrengthExercise.table,
+                    strengthExercises,
+                  ),
+                  _ExportTableRows.models(
+                    CardioExercise.table,
+                    cardioExercises,
+                  ),
                   _ExportTableRows.joinModels(
                     ExerciseEquipment.table,
                     exerciseEquipment,
@@ -543,6 +638,7 @@ final class BackupRepository implements Repository {
                     exerciseRecords,
                   ),
                   _ExportTableRows.models(StrengthGoal.table, strengthGoals),
+                  _ExportTableRows.models(CardioGoal.table, cardioGoals),
                   _ExportTableRows.models(Workout.table, workouts),
                   _ExportTableRows.models(WorkoutSet.table, workoutSets),
                   _ExportTableRows.models(
@@ -553,6 +649,14 @@ final class BackupRepository implements Repository {
                     WorkoutSetExerciseOption.table,
                     workoutSetExerciseOptions,
                   ),
+                  _ExportTableRows.models(
+                    WorkoutCardioSet.table,
+                    workoutCardioSets,
+                  ),
+                  _ExportTableRows.models(
+                    WorkoutCardioSetExercise.table,
+                    workoutCardioSetExercises,
+                  ),
                   _ExportTableRows.models(WorkoutRecord.table, workoutRecords),
                   _ExportTableRows.models(
                     WorkoutSetRecord.table,
@@ -561,6 +665,14 @@ final class BackupRepository implements Repository {
                   _ExportTableRows.models(
                     WorkoutSetExerciseRecord.table,
                     workoutSetExerciseRecords,
+                  ),
+                  _ExportTableRows.models(
+                    WorkoutCardioSetRecord.table,
+                    workoutCardioSetRecords,
+                  ),
+                  _ExportTableRows.models(
+                    WorkoutCardioSetExerciseRecord.table,
+                    workoutCardioSetExerciseRecords,
                   ),
                   _ExportTableRows.models(WorkoutPlan.table, workoutPlans),
                   _ExportTableRows.models(
