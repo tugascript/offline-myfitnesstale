@@ -1,0 +1,357 @@
+// Copyright (C) 2026 Afonso Barracha
+//
+// This file is part of My Fitness Tale.
+//
+// My Fitness Tale is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// My Fitness Tale is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
+
+import 'dart:io';
+
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
+import 'package:logging/logging.dart';
+import 'package:timezone/data/latest_all.dart' as tz_data;
+import 'package:timezone/timezone.dart' as tz;
+
+import '../../repositories/profile/dtos/reminders_config_dto.dart';
+import '../../utils/time_of_day_value.dart';
+import '../../utils/weekday_time_of_day_value.dart';
+
+typedef TimezoneNameResolver = Future<String> Function();
+typedef NowProvider = tz.TZDateTime Function(tz.Location location);
+
+/// Abstraction over [FlutterLocalNotificationsPlugin] for testability.
+abstract interface class LocalNotificationsClient {
+  Future<void> initialize(InitializationSettings settings);
+
+  Future<void> zonedSchedule({
+    required int id,
+    required tz.TZDateTime scheduledDate,
+    required NotificationDetails notificationDetails,
+    required AndroidScheduleMode androidScheduleMode,
+    String? title,
+    String? body,
+    String? payload,
+    DateTimeComponents? matchDateTimeComponents,
+  });
+
+  Future<void> cancel({required int id});
+
+  Future<List<PendingNotificationRequest>> pendingNotificationRequests();
+}
+
+final class _PluginLocalNotificationsClient
+    implements LocalNotificationsClient {
+  final FlutterLocalNotificationsPlugin _plugin;
+
+  _PluginLocalNotificationsClient([FlutterLocalNotificationsPlugin? plugin])
+    : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
+
+  @override
+  Future<void> initialize(InitializationSettings settings) async {
+    await _plugin.initialize(settings: settings);
+  }
+
+  @override
+  Future<void> zonedSchedule({
+    required int id,
+    required tz.TZDateTime scheduledDate,
+    required NotificationDetails notificationDetails,
+    required AndroidScheduleMode androidScheduleMode,
+    String? title,
+    String? body,
+    String? payload,
+    DateTimeComponents? matchDateTimeComponents,
+  }) async {
+    await _plugin.zonedSchedule(
+      id: id,
+      scheduledDate: scheduledDate,
+      notificationDetails: notificationDetails,
+      androidScheduleMode: androidScheduleMode,
+      title: title,
+      body: body,
+      payload: payload,
+      matchDateTimeComponents: matchDateTimeComponents,
+    );
+  }
+
+  @override
+  Future<void> cancel({required int id}) async {
+    await _plugin.cancel(id: id);
+  }
+
+  @override
+  Future<List<PendingNotificationRequest>> pendingNotificationRequests() {
+    return _plugin.pendingNotificationRequests();
+  }
+}
+
+final class _NoOpLocalNotificationsClient implements LocalNotificationsClient {
+  const _NoOpLocalNotificationsClient();
+
+  @override
+  Future<void> initialize(InitializationSettings settings) async {}
+
+  @override
+  Future<void> zonedSchedule({
+    required int id,
+    required tz.TZDateTime scheduledDate,
+    required NotificationDetails notificationDetails,
+    required AndroidScheduleMode androidScheduleMode,
+    String? title,
+    String? body,
+    String? payload,
+    DateTimeComponents? matchDateTimeComponents,
+  }) async {}
+
+  @override
+  Future<void> cancel({required int id}) async {}
+
+  @override
+  Future<List<PendingNotificationRequest>> pendingNotificationRequests() async {
+    return const [];
+  }
+}
+
+final class LocalNotificationsService {
+  static const int workoutsReminderId = 1001;
+  static const int macroTrackingReminderId = 1002;
+  static const int weightRecordsReminderId = 1003;
+
+  static const List<int> allReminderIds = [
+    workoutsReminderId,
+    macroTrackingReminderId,
+    weightRecordsReminderId,
+  ];
+
+  static const String remindersChannelId = 'myfitnesstale_reminders';
+  static const String remindersChannelName = 'Reminders';
+  static const String remindersChannelDescription =
+      'Scheduled workout, macro tracking, and weight record reminders';
+
+  static const String workoutsReminderTitle = '🏋️ Workout Reminder';
+  static const String workoutsReminderBody =
+      'Time to train! Stay consistent with your fitness tale. 💪';
+  static const String workoutsReminderPayload = 'workouts';
+
+  static const String macroTrackingReminderTitle = '🥗 Macro Tracking Reminder';
+  static const String macroTrackingReminderBody =
+      "Don't forget to log your meals and macros for today! 📊";
+  static const String macroTrackingReminderPayload = 'macro_tracking';
+
+  static const String weightRecordsReminderTitle =
+      '⚖️ Weight Check-In Reminder';
+  static const String weightRecordsReminderBody =
+      'Time to log your weekly weight record and track your progress! 📈';
+  static const String weightRecordsReminderPayload = 'weight_records';
+
+  static const NotificationDetails _reminderNotificationDetails =
+      NotificationDetails(
+        android: AndroidNotificationDetails(
+          remindersChannelId,
+          remindersChannelName,
+          channelDescription: remindersChannelDescription,
+          importance: Importance.defaultImportance,
+          priority: Priority.defaultPriority,
+        ),
+        iOS: DarwinNotificationDetails(),
+      );
+
+  static const InitializationSettings _initializationSettings =
+      InitializationSettings(
+        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        iOS: DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestBadgePermission: false,
+          requestSoundPermission: false,
+        ),
+      );
+
+  static bool _timeZonesInitialized = false;
+  static final Logger _logger = Logger('LocalNotificationsService');
+
+  final LocalNotificationsClient _client;
+  final TimezoneNameResolver _timezoneNameResolver;
+  final NowProvider _nowProvider;
+
+  bool _isInitialized = false;
+
+  LocalNotificationsService({
+    LocalNotificationsClient? client,
+    TimezoneNameResolver? timezoneNameResolver,
+    NowProvider? nowProvider,
+  }) : _client = client ?? _defaultClient(),
+       _timezoneNameResolver =
+           timezoneNameResolver ?? _defaultTimezoneNameResolver,
+       _nowProvider = nowProvider ?? tz.TZDateTime.now;
+
+  factory LocalNotificationsService.create({
+    LocalNotificationsClient? client,
+    TimezoneNameResolver? timezoneNameResolver,
+    NowProvider? nowProvider,
+  }) {
+    return LocalNotificationsService(
+      client: client,
+      timezoneNameResolver: timezoneNameResolver,
+      nowProvider: nowProvider,
+    );
+  }
+
+  static LocalNotificationsClient _defaultClient() {
+    if (Platform.isAndroid || Platform.isIOS) {
+      return _PluginLocalNotificationsClient();
+    }
+    return const _NoOpLocalNotificationsClient();
+  }
+
+  static Future<String> _defaultTimezoneNameResolver() async {
+    if (!Platform.isAndroid && !Platform.isIOS) {
+      return 'UTC';
+    }
+    final info = await FlutterTimezone.getLocalTimezone();
+    return info.identifier;
+  }
+
+  static void _ensureTimeZonesLoaded() {
+    if (_timeZonesInitialized) return;
+    tz_data.initializeTimeZones();
+    _timeZonesInitialized = true;
+  }
+
+  Future<void> initialize() async {
+    _ensureTimeZonesLoaded();
+    await _configureLocalTimezone();
+    if (_isInitialized) return;
+    await _client.initialize(_initializationSettings);
+    _isInitialized = true;
+  }
+
+  Future<void> _configureLocalTimezone() async {
+    try {
+      final timezoneName = await _timezoneNameResolver();
+      tz.setLocalLocation(tz.getLocation(timezoneName));
+    } catch (error, stackTrace) {
+      _logger.warning(
+        'Failed to resolve local timezone; falling back to UTC',
+        error,
+        stackTrace,
+      );
+      tz.setLocalLocation(tz.UTC);
+    }
+  }
+
+  Future<void> syncReminders(RemindersConfigDto config) async {
+    await initialize();
+    final now = _nowProvider(tz.local);
+
+    if (config.workoutsOn) {
+      await _client.zonedSchedule(
+        id: workoutsReminderId,
+        title: workoutsReminderTitle,
+        body: workoutsReminderBody,
+        scheduledDate: nextDailyInstance(now, config.workoutsReminderTime),
+        notificationDetails: _reminderNotificationDetails,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        matchDateTimeComponents: DateTimeComponents.time,
+        payload: workoutsReminderPayload,
+      );
+    } else {
+      await _client.cancel(id: workoutsReminderId);
+    }
+
+    if (config.macroTrackingOn) {
+      await _client.zonedSchedule(
+        id: macroTrackingReminderId,
+        title: macroTrackingReminderTitle,
+        body: macroTrackingReminderBody,
+        scheduledDate: nextDailyInstance(now, config.macroTrackingReminderTime),
+        notificationDetails: _reminderNotificationDetails,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        matchDateTimeComponents: DateTimeComponents.time,
+        payload: macroTrackingReminderPayload,
+      );
+    } else {
+      await _client.cancel(id: macroTrackingReminderId);
+    }
+
+    if (config.weightRecordsOn) {
+      await _client.zonedSchedule(
+        id: weightRecordsReminderId,
+        title: weightRecordsReminderTitle,
+        body: weightRecordsReminderBody,
+        scheduledDate: nextWeeklyInstance(
+          now,
+          config.weightRecordsReminderTime,
+        ),
+        notificationDetails: _reminderNotificationDetails,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+        payload: weightRecordsReminderPayload,
+      );
+    } else {
+      await _client.cancel(id: weightRecordsReminderId);
+    }
+  }
+
+  Future<List<PendingNotificationRequest>> pendingNotifications() async {
+    await initialize();
+    return _client.pendingNotificationRequests();
+  }
+
+  Future<void> cancelAllReminders() async {
+    await initialize();
+    for (final id in allReminderIds) {
+      await _client.cancel(id: id);
+    }
+  }
+
+  /// Computes the next daily occurrence of [time] strictly after [now].
+  static tz.TZDateTime nextDailyInstance(
+    tz.TZDateTime now,
+    TimeOfDayValue time,
+  ) {
+    var scheduled = tz.TZDateTime(
+      now.location,
+      now.year,
+      now.month,
+      now.day,
+      time.hour,
+      time.minute,
+    );
+    if (!scheduled.isAfter(now)) {
+      scheduled = scheduled.add(const Duration(days: 1));
+    }
+    return scheduled;
+  }
+
+  /// Computes the next weekly occurrence of [schedule] strictly after [now].
+  static tz.TZDateTime nextWeeklyInstance(
+    tz.TZDateTime now,
+    WeekdayTimeOfDayValue schedule,
+  ) {
+    final targetWeekday = schedule.dayOfWeek.value;
+    final daysUntilTarget = (targetWeekday - now.weekday + 7) % 7;
+    var scheduled = tz.TZDateTime(
+      now.location,
+      now.year,
+      now.month,
+      now.day + daysUntilTarget,
+      schedule.hour,
+      schedule.minute,
+    );
+    if (!scheduled.isAfter(now)) {
+      scheduled = scheduled.add(const Duration(days: 7));
+    }
+    return scheduled;
+  }
+}

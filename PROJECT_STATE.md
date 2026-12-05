@@ -23,8 +23,7 @@ for release or irreplaceable user data. Unencrypted local JSON data export,
 local JSON data import from Onboarding, and local SQLite database snapshot
 export are implemented, while SQLite snapshot import/restore and
 encrypted/scheduled/cloud backup/restore remain absent, platform
-identifiers and signing are unfinished, physical-device checks remain, and
-reminder preferences do not schedule notifications.
+identifiers and signing are unfinished, and physical-device checks remain.
 
 Repository facts at this review:
 
@@ -150,9 +149,18 @@ settings guidance. Disabling reminders does not request permission. Reminder
 controls are disabled during the permission request/update, and responses after
 widget disposal are ignored.
 
-Reminder switches represent saved preferences only. Notification scheduling,
-delivery, cancellation, permission recovery, and time-zone behavior do not
-exist.
+Reminder switches, clock times, and weekly weekday selections schedule,
+reschedule, and cancel recurring local OS notifications on Android and iOS via
+`LocalNotificationsService` (`flutter_local_notifications` + `timezone` +
+`flutter_timezone`): daily reminders for workouts (ID `1001`) and macro
+tracking (ID `1002`), and a weekly reminder for weight records (ID `1003`).
+Android uses `AndroidScheduleMode.inexactAllowWhileIdle` with
+`ScheduledNotificationReceiver` and `ScheduledNotificationBootReceiver`
+(`RECEIVE_BOOT_COMPLETED`) so schedules persist across reboots; iOS configures
+`UNUserNotificationCenter` delegate without requesting permissions until the
+user enables a switch. Schedules are reconciled on app startup (including after
+JSON import) and post-commit after onboarding, and SQLite updates roll back if
+OS scheduling fails.
 
 Notification permission requests during onboarding flow through
 `ProfileCubit -> OnboardingRepository -> PermissionsService` in
@@ -160,7 +168,8 @@ Notification permission requests during onboarding flow through
 `permission_handler`; the repository maps platform failures to typed results.
 The form handles granted/denied feedback through the Cubit and ignores responses
 after disposal. Permission requests run separately from the atomic setup
-transaction and do not schedule reminders.
+transaction; after onboarding commits, `OnboardingRepository` syncs the saved
+reminder preferences to `LocalNotificationsService`.
 
 ### Equipment, exercises, and progress
 

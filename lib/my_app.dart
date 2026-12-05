@@ -32,6 +32,7 @@ import 'src/data/repositories/workout_plans/workout_plan_record_repository.dart'
 import 'src/data/repositories/workout_plans/workout_plan_repository.dart';
 import 'src/data/repositories/workouts/workout_record_repository.dart';
 import 'src/data/repositories/workouts/workout_repository.dart';
+import 'src/data/services/notifications/local_notifications_service.dart';
 import 'src/routing/app_router.dart';
 import 'src/ui/core/themes/theme_generator.dart';
 import 'src/ui/exercises/view_models/exercise_cubit.dart';
@@ -58,8 +59,12 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     GoogleFonts.config.allowRuntimeFetching = false;
 
+    final localNotificationsService = LocalNotificationsService.create();
     final backupRepository = BackupRepository.create();
-    final profileRepository = ProfileRepository.create();
+    final profileRepository = ProfileRepository.create(
+      null,
+      localNotificationsService,
+    );
     final exerciseRepository = ExerciseRepository.create();
     final exerciseRecordRepository = ExerciseRecordRepository.create();
     final weightRecordRepository = WeightRecordRepository.create();

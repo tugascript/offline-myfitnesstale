@@ -23,6 +23,7 @@ import '../../../utils/result.dart';
 import '../../models/sqlite/profile_model.dart';
 import '../../models/sqlite/reminders_config_model.dart';
 import '../../models/sqlite/system_model.dart';
+import '../../services/notifications/local_notifications_service.dart';
 import '../../services/sqlite/dao.dart';
 import '../../services/sqlite/database_helper.dart';
 import '../../utils/dates.dart';
@@ -39,6 +40,7 @@ final class ProfileRepository implements Repository {
   final Dao<Profile> _profileDao;
   final Dao<System> _systemDao;
   final Dao<RemindersConfig> _remindersDao;
+  final LocalNotificationsService _notificationsService;
 
   final Logger _logger = Logger("Profile Repository");
 
@@ -46,9 +48,14 @@ final class ProfileRepository implements Repository {
     required this._profileDao,
     required this._systemDao,
     required this._remindersDao,
-  });
+    LocalNotificationsService? notificationsService,
+  }) : _notificationsService =
+           notificationsService ?? LocalNotificationsService.create();
 
-  factory ProfileRepository.create([DatabaseHelper? databaseHelper]) {
+  factory ProfileRepository.create([
+    DatabaseHelper? databaseHelper,
+    LocalNotificationsService? notificationsService,
+  ]) {
     final helper = databaseHelper ?? DatabaseHelper();
     return ProfileRepository(
       profileDao: Dao<Profile>(
@@ -66,6 +73,7 @@ final class ProfileRepository implements Repository {
         tableName: RemindersConfig.table,
         fromMap: RemindersConfig.fromMap,
       ),
+      notificationsService: notificationsService,
     );
   }
 
@@ -322,8 +330,31 @@ final class ProfileRepository implements Repository {
           input,
         );
         await _remindersDao.update(updatedConfig, transaction);
+        final dto = RemindersConfigDto.fromModel(updatedConfig);
+        if (transaction == null) {
+          try {
+            await _notificationsService.syncReminders(dto);
+          } catch (e, stackTrace) {
+            _logger.severe('Failed to schedule reminders', e, stackTrace);
+            try {
+              await _remindersDao.update(existingConfig);
+            } catch (rollbackError, rollbackStackTrace) {
+              _logger.severe(
+                'Failed to roll back reminders config after scheduling failure',
+                rollbackError,
+                rollbackStackTrace,
+              );
+            }
+            return err(
+              const ServiceError(
+                type: OperationErrorTypes.operationFailure,
+                description: 'Failed to schedule reminders',
+              ),
+            );
+          }
+        }
         _logger.info('Updated reminders config with id ${updatedConfig.id}');
-        return ok(RemindersConfigDto.fromModel(updatedConfig));
+        return ok(dto);
       }
 
       final RemindersConfig remindersConfig = RemindersConfig.create(
@@ -336,8 +367,33 @@ final class ProfileRepository implements Repository {
         profileId: profileId,
       );
       final int id = await _remindersDao.insert(remindersConfig, transaction);
+      final dto = RemindersConfigDto.fromModel(
+        remindersConfig.copyWith(id: id),
+      );
+      if (transaction == null) {
+        try {
+          await _notificationsService.syncReminders(dto);
+        } catch (e, stackTrace) {
+          _logger.severe('Failed to schedule reminders', e, stackTrace);
+          try {
+            await _remindersDao.deleteOne(id);
+          } catch (rollbackError, rollbackStackTrace) {
+            _logger.severe(
+              'Failed to roll back inserted reminders config after scheduling failure',
+              rollbackError,
+              rollbackStackTrace,
+            );
+          }
+          return err(
+            const ServiceError(
+              type: OperationErrorTypes.operationFailure,
+              description: 'Failed to schedule reminders',
+            ),
+          );
+        }
+      }
       _logger.info('Created reminders config with id $id');
-      return ok(RemindersConfigDto.fromModel(remindersConfig.copyWith(id: id)));
+      return ok(dto);
     } catch (e) {
       _logger.severe('Failed to upsert reminders config', e);
       return err(
@@ -400,14 +456,54 @@ final class ProfileRepository implements Repository {
         input,
       );
       await _remindersDao.update(updatedConfig);
+      final dto = RemindersConfigDto.fromModel(updatedConfig);
+      try {
+        await _notificationsService.syncReminders(dto);
+      } catch (e, stackTrace) {
+        _logger.severe('Failed to schedule reminders', e, stackTrace);
+        try {
+          await _remindersDao.update(remindersConfig);
+        } catch (rollbackError, rollbackStackTrace) {
+          _logger.severe(
+            'Failed to roll back reminders config after scheduling failure',
+            rollbackError,
+            rollbackStackTrace,
+          );
+        }
+        return err(
+          const ServiceError(
+            type: SingleErrorTypes.operationFailure,
+            description: 'Failed to schedule reminders',
+          ),
+        );
+      }
       _logger.info('Updated reminders config with id ${updatedConfig.id}');
-      return ok(RemindersConfigDto.fromModel(updatedConfig));
+      return ok(dto);
     } catch (e) {
       _logger.severe('Failed to update reminders config', e);
       return err(
         const ServiceError(
           type: SingleErrorTypes.operationFailure,
           description: 'Failed to update reminders config',
+        ),
+      );
+    }
+  }
+
+  Future<Result<void, ServiceError<OperationErrorTypes>>> syncReminders(
+    RemindersConfigDto config,
+  ) async {
+    _logger.info('Syncing scheduled reminders...');
+    try {
+      await _notificationsService.syncReminders(config);
+      _logger.info('Scheduled reminders synced successfully');
+      return ok(null);
+    } catch (e, stackTrace) {
+      _logger.warning('Failed to sync scheduled reminders', e, stackTrace);
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to sync scheduled reminders',
         ),
       );
     }

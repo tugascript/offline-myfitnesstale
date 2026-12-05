@@ -20,6 +20,7 @@ import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 
 import './my_app.dart';
+import './src/data/services/notifications/local_notifications_service.dart';
 import './src/data/services/sqlite/database_helper.dart';
 
 void main() async {
@@ -41,6 +42,15 @@ void main() async {
   } catch (e) {
     Logger('Database').severe('Failed to initialize database: $e');
     rethrow;
+  }
+
+  try {
+    Logger('Notifications').info('Initializing local notifications...');
+    await LocalNotificationsService.create().initialize();
+    Logger('Notifications').info('Local notifications initialized');
+  } catch (e, stackTrace) {
+    Logger('Notifications')
+        .warning('Failed to initialize local notifications', e, stackTrace);
   }
 
   SystemChrome.setPreferredOrientations([

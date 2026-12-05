@@ -19,19 +19,26 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import 'package:myfitnesstale/src/data/repositories/backup/backup_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/onboarding/inputs/onboarding_input.dart';
+import 'package:myfitnesstale/src/data/repositories/onboarding/onboarding_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/dtos/profile_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/dtos/reminders_config_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/dtos/system_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/profile_repository.dart';
+import 'package:myfitnesstale/src/data/services/notifications/local_notifications_service.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/time_of_day_value.dart';
 import 'package:myfitnesstale/src/data/utils/weekday_time_of_day_value.dart';
 import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
 import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
+import 'package:myfitnesstale/src/ui/home/screens/profile/profile_screen.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/backup_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/states/profile_state.dart';
@@ -39,6 +46,43 @@ import 'package:myfitnesstale/src/ui/home/widgets/profile/reminders_settings_con
 import 'package:myfitnesstale/src/ui/home/widgets/profile/settings_config.dart';
 import 'package:myfitnesstale/src/ui/core/widgets/layout/sharp_switch.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
+
+import '../../support/test_database.dart';
+
+final class _WidgetSpyNotificationsClient implements LocalNotificationsClient {
+  bool shouldFailSchedule = false;
+  final Set<int> scheduledIds = {};
+
+  @override
+  Future<void> initialize(InitializationSettings settings) async {}
+
+  @override
+  Future<void> zonedSchedule({
+    required int id,
+    required tz.TZDateTime scheduledDate,
+    required NotificationDetails notificationDetails,
+    required AndroidScheduleMode androidScheduleMode,
+    String? title,
+    String? body,
+    String? payload,
+    DateTimeComponents? matchDateTimeComponents,
+  }) async {
+    if (shouldFailSchedule) {
+      throw StateError('Simulated schedule failure');
+    }
+    scheduledIds.add(id);
+  }
+
+  @override
+  Future<void> cancel({required int id}) async {
+    scheduledIds.remove(id);
+  }
+
+  @override
+  Future<List<PendingNotificationRequest>> pendingNotificationRequests() async {
+    return const [];
+  }
+}
 
 class _ProfileCubit extends ProfileCubit {
   _ProfileCubit({
@@ -484,5 +528,106 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.byType(RemindersSettingsConfig), findsOneWidget);
+  });
+
+  group('ProfileScreen reminder scheduling integration', () {
+    final testDatabase = TestDatabase();
+
+    setUpAll(testDatabase.initialize);
+    tearDown(testDatabase.clearOnboardingTables);
+    tearDownAll(testDatabase.destroy);
+
+    testWidgets(
+      'toggling reminders schedules/cancels OS notifications and shows SnackBar on failure',
+      (tester) async {
+        final spy = _WidgetSpyNotificationsClient();
+        final notificationsService = LocalNotificationsService(
+          client: spy,
+          timezoneNameResolver: () async => 'UTC',
+          nowProvider: (loc) => tz.TZDateTime(loc, 2026, 12, 7, 6, 0),
+        );
+        final profileRepo = ProfileRepository.create(
+          null,
+          notificationsService,
+        );
+        final onboardingRepo = OnboardingRepository.create(
+          profileService: profileRepo,
+        );
+        await tester.runAsync(() async {
+          await onboardingRepo.onboard(
+            OnboardingInput(
+              units: Units.metric,
+              theme: ThemeType.system,
+              name: 'Reminder UI Tester',
+              height: 175,
+              gender: Gender.other,
+              birthday: DateTime(1990),
+              createWorkouts: false,
+              notificationsOn: false,
+            ),
+          );
+        });
+
+        final cubit = ProfileCubit(
+          profileRepository: profileRepo,
+          onboardingService: onboardingRepo,
+        );
+        addTearDown(cubit.close);
+        await tester.runAsync(() => cubit.loadInitialData());
+
+        final router = GoRouter(
+          routes: [
+            GoRoute(path: '/', builder: (_, _) => const ProfileScreen()),
+          ],
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<ProfileCubit>.value(value: cubit),
+              BlocProvider<BackupCubit>(
+                create: (_) =>
+                    BackupCubit(backupRepository: BackupRepository.create()),
+              ),
+            ],
+            child: MaterialApp.router(routerConfig: router),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final workoutsToggle = find.byKey(const ValueKey('reminder-workouts'));
+        await tester.ensureVisible(workoutsToggle);
+        await tester.runAsync(() async {
+          final completed = cubit.stream.firstWhere(
+            (s) => !s.isLoading && (s.remindersConfig?.workoutsOn ?? false),
+          );
+          await tester.tap(workoutsToggle);
+          await completed;
+        });
+        await tester.pumpAndSettle();
+        expect(spy.scheduledIds, {
+          LocalNotificationsService.workoutsReminderId,
+        });
+        expect(tester.widget<SharpSwitch>(workoutsToggle).value, isTrue);
+
+        // Simulate OS scheduling error when enabling macro tracking
+        spy.shouldFailSchedule = true;
+        final macroToggle = find.byKey(
+          const ValueKey('reminder-macro-tracking'),
+        );
+        await tester.ensureVisible(macroToggle);
+        await tester.runAsync(() async {
+          final completed = cubit.stream.firstWhere(
+            (s) => !s.isLoading && s.error != null,
+          );
+          await tester.tap(macroToggle);
+          await completed;
+        });
+        await tester.pumpAndSettle();
+        expect(tester.widget<SharpSwitch>(macroToggle).value, isFalse);
+        expect(find.text('Failed to schedule reminders'), findsOneWidget);
+      },
+    );
   });
 }
