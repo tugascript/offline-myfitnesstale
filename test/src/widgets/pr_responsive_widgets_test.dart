@@ -85,6 +85,7 @@ const _food = FoodDto(
   proteinBase: 10,
   carbsBase: 60,
   fatBase: 8,
+  micros: Micronutrients(potassiumMg: 320, magnesiumMg: 120, vitaminCMg: 15),
   isFavorite: true,
   createdBy: CreatedBy.user,
   portions: [

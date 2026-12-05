@@ -395,6 +395,114 @@ void main() {
         ),
         findsOneWidget,
       );
+      expect(
+        find.byKey(const ValueKey('food-details-micros-section')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'CreateFoodModal expands micronutrients section and submits optional nutrients',
+    (tester) async {
+      final cubit = _FakeFoodCubit();
+      addTearDown(cubit.close);
+
+      await tester.pumpWidget(_buildApp(cubit, const FoodsScreen()));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('foods-add-fab')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey('food-form-name-input')),
+        'Fortified Milk',
+      );
+
+      final microsSection = find.byKey(
+        const ValueKey('food-form-micros-section'),
+      );
+      await tester.ensureVisible(microsSection);
+      await tester.tap(microsSection);
+      await tester.pumpAndSettle();
+
+      final calciumField = find.byKey(
+        const ValueKey('food-form-micro-calcium_mg'),
+      );
+      await tester.ensureVisible(calciumField);
+      await tester.enterText(calciumField, '300');
+
+      final vitDField = find.byKey(
+        const ValueKey('food-form-micro-vitamin_d_iu'),
+      );
+      await tester.ensureVisible(vitDField);
+      await tester.enterText(vitDField, '100');
+
+      final saveBtn = find.byKey(const ValueKey('food-form-save-btn'));
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pumpAndSettle();
+
+      expect(cubit.createdInputs, hasLength(1));
+      expect(cubit.createdInputs.first.micros.value?.calciumMg, 300);
+      expect(cubit.createdInputs.first.micros.value?.vitaminDIu, 100);
+      expect(find.byType(CreateFoodModal), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'FoodDetailsScreen expands micronutrients and EditFoodModal updates them',
+    (tester) async {
+      final food = _buildFood(id: 11, name: 'Rolled Oats');
+      final cubit = _FakeFoodCubit(initialFood: food);
+      addTearDown(cubit.close);
+
+      await tester.pumpWidget(
+        _buildApp(cubit, const FoodDetailsScreen(foodId: 11)),
+      );
+      await tester.pumpAndSettle();
+
+      final detailsMicros = find.byKey(
+        const ValueKey('food-details-micros-section'),
+      );
+      expect(detailsMicros, findsOneWidget);
+      await tester.ensureVisible(detailsMicros);
+      await tester.tap(detailsMicros);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Potassium'), findsOneWidget);
+      expect(find.text('140 mg'), findsOneWidget);
+
+      final mutationButtons = find.byType(MutationButtons);
+      await tester.ensureVisible(mutationButtons);
+      await tester.pumpAndSettle();
+      final editButton = find.descendant(
+        of: mutationButtons,
+        matching: find.text('EDIT'),
+      );
+      await tester.tap(editButton);
+      await tester.pumpAndSettle();
+
+      final formMicros = find.byKey(const ValueKey('food-form-micros-section'));
+      await tester.ensureVisible(formMicros);
+      await tester.tap(formMicros);
+      await tester.pumpAndSettle();
+
+      final ironField = find.byKey(const ValueKey('food-form-micro-iron_mg'));
+      await tester.ensureVisible(ironField);
+      await tester.enterText(ironField, '4');
+
+      final saveBtn = find.byKey(const ValueKey('food-form-save-btn'));
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pumpAndSettle();
+
+      expect(cubit.updatedCalls, hasLength(1));
+      expect(cubit.updatedCalls.first.$2.micros.value?.potassiumMg, 140);
+      expect(cubit.updatedCalls.first.$2.micros.value?.ironMg, 4);
+      expect(find.byType(EditFoodModal), findsNothing);
+      expect(find.text('Iron'), findsOneWidget);
+      expect(find.text('4 mg'), findsOneWidget);
     },
   );
 }
