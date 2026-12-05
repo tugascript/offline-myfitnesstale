@@ -33,6 +33,7 @@ import '../../support/test_database.dart';
 
 final class _SpyNotificationsClient implements LocalNotificationsClient {
   bool shouldThrowOnSchedule = false;
+  bool shouldThrowOnCancel = false;
   int? failOnScheduleId;
   final Map<int, tz.TZDateTime> scheduledDates = {};
   final List<int> cancelledIds = [];
@@ -59,6 +60,9 @@ final class _SpyNotificationsClient implements LocalNotificationsClient {
 
   @override
   Future<void> cancel({required int id}) async {
+    if (shouldThrowOnCancel) {
+      throw StateError('Simulated OS cancel failure for id $id');
+    }
     cancelledIds.add(id);
     scheduledDates.remove(id);
   }
@@ -471,5 +475,34 @@ void main() {
     expect(persisted.value.workoutsOn, isTrue);
     expect(persisted.value.macroTrackingOn, isTrue);
     expect(persisted.value.weightRecordsOn, isTrue);
+  });
+
+  test('onboarding still disables reminders in SQLite even if both OS schedule and cancel throw', () async {
+    final spy = _SpyNotificationsClient()
+      ..shouldThrowOnSchedule = true
+      ..shouldThrowOnCancel = true;
+    final notificationsService = LocalNotificationsService(
+      client: spy,
+      timezoneNameResolver: () async => 'UTC',
+      nowProvider: (loc) => tz.TZDateTime(loc, 2026, 12, 7, 6, 0),
+    );
+    final profileRepo = ProfileRepository.create(null, notificationsService);
+    final onboardingRepo = OnboardingRepository.create(
+      profileService: profileRepo,
+    );
+
+    final result = await onboardingRepo.onboard(
+      buildOnboardingInput(notificationsOn: true),
+    );
+    expect(result.isOk(), isTrue);
+    expect(result.value.remindersConfig.workoutsOn, isFalse);
+    expect(result.value.remindersConfig.macroTrackingOn, isFalse);
+    expect(result.value.remindersConfig.weightRecordsOn, isFalse);
+
+    final persisted = await profileRepo.selectRemindersConfig();
+    expect(persisted.isOk(), isTrue);
+    expect(persisted.value.workoutsOn, isFalse);
+    expect(persisted.value.macroTrackingOn, isFalse);
+    expect(persisted.value.weightRecordsOn, isFalse);
   });
 }
