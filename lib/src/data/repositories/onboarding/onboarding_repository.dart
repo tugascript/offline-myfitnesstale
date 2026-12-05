@@ -147,11 +147,23 @@ final class OnboardingRepository implements Repository {
     OnboardingInput input,
   ) async {
     try {
-      return await _systemDao.startTransaction((transaction) async {
-        final result = await _onboard(transaction, input);
-        if (result.isErr()) throw result.error;
-        return result;
+      final result = await _systemDao.startTransaction((transaction) async {
+        final transactionResult = await _onboard(transaction, input);
+        if (transactionResult.isErr()) throw transactionResult.error;
+        return transactionResult;
       });
+      if (result.isOk()) {
+        final syncResult = await _profileService.syncReminders(
+          result.value.remindersConfig,
+        );
+        if (syncResult.isErr()) {
+          _logger.warning(
+            'Onboarding succeeded, but syncing reminders failed',
+            syncResult.error,
+          );
+        }
+      }
+      return result;
     } on ServiceError<OperationErrorTypes> catch (error) {
       return err(error);
     } catch (error, stackTrace) {

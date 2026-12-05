@@ -190,6 +190,16 @@ class ProfileCubit extends Cubit<ProfileState> {
       return;
     }
 
+    final syncResult = await _profileService.syncReminders(
+      remindersConfigResult.value,
+    );
+    if (syncResult.isErr()) {
+      _logger.warning(
+        'Failed to reconcile scheduled reminders on startup',
+        syncResult.error,
+      );
+    }
+
     _logger.info("Loading initial data completed");
     emit(
       state.copyWith(
@@ -379,7 +389,7 @@ class ProfileCubit extends Cubit<ProfileState> {
               error: Nullable(
                 ErrorState(
                   type: error.type.name,
-                  description: "Failed to update reminders config",
+                  description: error.description,
                 ),
               ),
               isLoading: false,
