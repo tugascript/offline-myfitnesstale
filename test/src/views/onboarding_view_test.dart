@@ -17,11 +17,13 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/backup_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/backup/dtos/json_import_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/macros/macro_tracking_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/onboarding/inputs/onboarding_input.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/dtos/profile_dto.dart';
@@ -41,6 +43,8 @@ import 'package:myfitnesstale/src/ui/home/screens/main_navigation_screen.dart';
 import 'package:myfitnesstale/src/ui/home/screens/profile/onboarding_screen.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/backup_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
+import 'package:myfitnesstale/src/ui/home/widgets/profile/import_data_modal.dart';
+import 'package:myfitnesstale/src/ui/home/widgets/profile/onboarding_form.dart';
 import 'package:myfitnesstale/src/ui/macros/view_models/macro_tracking_cubit.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/view_models/workout_plan_record_cubit.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
@@ -238,17 +242,119 @@ void main() {
       expect(find.text('No active macro goal'), findsOneWidget);
     },
   );
+  testWidgets(
+    'shows Import Data button above OnboardingForm, opens ImportDataModal, and reloads profile on import',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+      final profileCubit = _OnboardingProfileCubit(succeedOnAttempt: 1);
+      final backupCubit = _TestImportBackupCubit();
+      addTearDown(profileCubit.close);
+      addTearDown(backupCubit.close);
+
+      await _pumpOnboardingRouter(
+        tester,
+        profileCubit,
+        backupCubit: backupCubit,
+      );
+
+      final importButton = find.byKey(const ValueKey('onboarding-import-data'));
+      final onboardingForm = find.byType(OnboardingForm);
+      expect(importButton, findsOneWidget);
+      expect(onboardingForm, findsOneWidget);
+      expect(
+        tester.getTopLeft(importButton).dy,
+        lessThan(tester.getTopLeft(onboardingForm).dy),
+      );
+
+      await tester.tap(importButton);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ImportDataModal), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('import-data-from-files')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('import-data-from-drive')),
+        findsOneWidget,
+      );
+      expect(find.text('FROM GOOGLE DRIVE'), findsOneWidget);
+
+      final driveButton = tester.widget<OutlinedButton>(
+        find.descendant(
+          of: find.byKey(const ValueKey('import-data-from-drive')),
+          matching: find.byType(OutlinedButton),
+        ),
+      );
+      expect(driveButton.onPressed, isNull);
+
+      await tester.tap(find.byKey(const ValueKey('import-data-from-files')));
+      await tester.pumpAndSettle();
+
+      expect(backupCubit.importCalls, 1);
+      expect(profileCubit.loadInitialDataCalls, 1);
+      expect(find.byType(HomeScreen), findsOneWidget);
+      expect(find.text('Welcome back Imported Tester!'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'ImportDataModal labels disabled drive button as iCloud on iOS and handles cancel/error snackbars',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+      final profileCubit = _OnboardingProfileCubit(succeedOnAttempt: 1);
+      final backupCubit = _TestImportBackupCubit(cancelResult: true);
+      addTearDown(profileCubit.close);
+      addTearDown(backupCubit.close);
+
+      await _pumpOnboardingRouter(
+        tester,
+        profileCubit,
+        backupCubit: backupCubit,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('onboarding-import-data')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('FROM ICLOUD'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('import-data-from-files')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Data import cancelled'), findsOneWidget);
+      expect(find.byType(OnboardingScreen), findsOneWidget);
+      expect(profileCubit.loadInitialDataCalls, 0);
+
+      backupCubit
+        ..cancelResult = false
+        ..errorDescription = 'Selected file is not valid JSON';
+      await tester.tap(find.byKey(const ValueKey('onboarding-import-data')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('import-data-from-files')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Selected file is not valid JSON'), findsOneWidget);
+      expect(find.byType(OnboardingScreen), findsOneWidget);
+      expect(profileCubit.loadInitialDataCalls, 0);
+    },
+  );
 }
 
 Future<void> _pumpOnboardingRouter(
   WidgetTester tester,
   ProfileCubit profileCubit, {
+  BackupCubit? backupCubit,
   _NoopWorkoutPlanRecordCubit? workoutPlanRecordCubit,
   _NoopMacroTrackingCubit? macroTrackingCubit,
 }) async {
   final resolvedWorkoutCubit =
       workoutPlanRecordCubit ?? _NoopWorkoutPlanRecordCubit();
   final resolvedMacroCubit = macroTrackingCubit ?? _NoopMacroTrackingCubit();
+  final resolvedBackupCubit =
+      backupCubit ?? BackupCubit(backupRepository: BackupRepository.create());
   final router = GoRouter(
     initialLocation: Routes.onboarding.name,
     routes: [
@@ -266,16 +372,16 @@ Future<void> _pumpOnboardingRouter(
     router.dispose();
     await resolvedWorkoutCubit.close();
     await resolvedMacroCubit.close();
+    if (backupCubit == null) {
+      await resolvedBackupCubit.close();
+    }
   });
 
   await tester.pumpWidget(
     MultiBlocProvider(
       providers: [
         BlocProvider<ProfileCubit>.value(value: profileCubit),
-        BlocProvider<BackupCubit>(
-          create: (_) =>
-              BackupCubit(backupRepository: BackupRepository.create()),
-        ),
+        BlocProvider<BackupCubit>.value(value: resolvedBackupCubit),
         BlocProvider<WorkoutPlanRecordCubit>.value(value: resolvedWorkoutCubit),
         BlocProvider<MacroTrackingCubit>.value(value: resolvedMacroCubit),
       ],
@@ -342,11 +448,53 @@ final class _OnboardingProfileCubit extends ProfileCubit {
   final int succeedOnAttempt;
   final List<Completer<void>> pendingGates;
   int attempts = 0;
+  int loadInitialDataCalls = 0;
 
   _OnboardingProfileCubit({
     required this.succeedOnAttempt,
     this.pendingGates = const [],
   }) : super(profileRepository: ProfileRepository.create());
+
+  @override
+  Future<void> loadInitialData() async {
+    loadInitialDataCalls++;
+    emit(
+      state.copyWith(
+        profile: Nullable(
+          ProfileDto(
+            id: 1,
+            name: 'Imported Tester',
+            height: 176,
+            gender: Gender.male,
+            birthdate: DateTime(1995, 1, 1),
+          ),
+        ),
+        system: const Nullable(
+          SystemDto(
+            id: 1,
+            units: Units.metric,
+            theme: ThemeType.system,
+            initialSetup: SetUpStatus.completed,
+            notificationsOn: false,
+          ),
+        ),
+        remindersConfig: Nullable(
+          RemindersConfigDto(
+            id: 1,
+            workoutsOn: false,
+            workoutsReminderTime: TimeOfDayValue.defaultReminder,
+            weightRecordsOn: false,
+            weightRecordsReminderTime: WeekdayTimeOfDayValue.defaultReminder,
+            macroTrackingOn: false,
+            macroTrackingReminderTime: TimeOfDayValue.defaultReminder,
+          ),
+        ),
+        isLoading: false,
+        isInitiated: true,
+        error: const Nullable(null),
+      ),
+    );
+  }
 
   @override
   Future<void> onboardProfile({
@@ -437,6 +585,66 @@ final class _OnboardingProfileCubit extends ProfileCubit {
         isLoading: false,
         isInitiated: true,
         error: const Nullable(null),
+      ),
+    );
+  }
+}
+
+final class _TestImportBackupCubit extends BackupCubit {
+  bool cancelResult;
+  String? errorDescription;
+  int importCalls = 0;
+
+  _TestImportBackupCubit({this.cancelResult = false})
+    : super(backupRepository: BackupRepository.create());
+
+  @override
+  Future<void> importDataFromJson() async {
+    importCalls++;
+    emit(
+      state.copyWith(
+        isImporting: true,
+        importCancelled: false,
+        error: const Nullable(null),
+      ),
+    );
+    if (errorDescription != null) {
+      emit(
+        state.copyWith(
+          isImporting: false,
+          importCancelled: false,
+          error: Nullable(
+            ErrorState(
+              type: 'operationFailure',
+              description: errorDescription!,
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    if (cancelResult) {
+      emit(
+        state.copyWith(
+          isImporting: false,
+          importCancelled: true,
+          lastImport: const Nullable(null),
+        ),
+      );
+      return;
+    }
+    emit(
+      state.copyWith(
+        isImporting: false,
+        importCancelled: false,
+        lastImport: Nullable(
+          JsonImportDto(
+            migrationVersion: 1,
+            importedAt: DateTime.utc(2026, 12, 5),
+            totalRows: 2,
+            tableCounts: const {'profiles': 1, 'systems': 1},
+          ),
+        ),
       ),
     );
   }

@@ -23,8 +23,12 @@ import '../../../../data/utils/enums.dart';
 import '../../../../routing/routes.dart';
 import '../../../core/sizes/data_display_sizes.dart';
 import '../../../core/sizes/screen_size.dart';
+import '../../../core/widgets/layout/app_outlined_button.dart';
+import '../../view_models/backup_cubit.dart';
 import '../../view_models/profile_cubit.dart';
+import '../../view_models/states/backup_state.dart';
 import '../../view_models/states/profile_state.dart';
+import '../../widgets/profile/import_data_modal.dart';
 import '../../widgets/profile/onboarding_form.dart';
 import '../../widgets/profile/onboarding_intro.dart';
 
@@ -32,6 +36,20 @@ class OnboardingScreen extends StatelessWidget {
   static const name = "onboarding";
 
   const OnboardingScreen({super.key});
+
+  Future<void> _onImportPressed(
+    BuildContext context,
+    DataDisplaySizesList sizes,
+  ) async {
+    final source = await showDialog<ImportDataSource>(
+      context: context,
+      builder: (_) => ImportDataModal(sizes: sizes),
+    );
+    if (!context.mounted || source != ImportDataSource.localJsonFile) {
+      return;
+    }
+    await context.read<BackupCubit>().importDataFromJson();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -51,107 +69,160 @@ class OnboardingScreen extends StatelessWidget {
                 subtitle: "Set up your profile to start on your fitness tale",
               ),
               SizedBox(height: sizes.spacing * 4),
-              BlocListener<ProfileCubit, ProfileState>(
-                listenWhen: (previous, current) {
-                  final startedOnboarding =
-                      !previous.isLoading &&
-                      current.isLoading &&
-                      current.profile == null;
-                  final completedOnboarding =
-                      previous.profile == null &&
-                      current.profile != null &&
-                      !current.isLoading;
-                  return startedOnboarding || completedOnboarding;
-                },
-                listener: (context, state) {
-                  final latest = context.read<ProfileCubit>().state;
-                  if (latest.isLoading ||
-                      (latest.profile != null &&
-                          !latest.isLoading &&
-                          latest.isInitiated)) {
-                    GoRouter.maybeOf(context)?.go(Routes.home.name);
-                  }
-                },
-                child: BlocBuilder<ProfileCubit, ProfileState>(
-                  builder: (context, state) {
-                    final draft = state.onboardingDraft;
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (state.error != null) ...[
-                          Card(
-                            key: const ValueKey('onboarding-error'),
-                            color: Theme.of(context).colorScheme.errorContainer,
-                            child: Padding(
-                              padding: EdgeInsets.all(sizes.padding),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Icon(
-                                    Icons.error_outline,
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onErrorContainer,
-                                  ),
-                                  SizedBox(width: sizes.padding),
-                                  Expanded(
-                                    child: Text(
-                                      state.error!.description,
-                                      style: TextStyle(
+              MultiBlocListener(
+                listeners: [
+                  BlocListener<ProfileCubit, ProfileState>(
+                    listenWhen: (previous, current) {
+                      final startedOnboarding =
+                          !previous.isLoading &&
+                          current.isLoading &&
+                          current.profile == null;
+                      final completedOnboarding =
+                          previous.profile == null &&
+                          current.profile != null &&
+                          !current.isLoading;
+                      return startedOnboarding || completedOnboarding;
+                    },
+                    listener: (context, state) {
+                      final latest = context.read<ProfileCubit>().state;
+                      if (latest.isLoading ||
+                          (latest.profile != null &&
+                              !latest.isLoading &&
+                              latest.isInitiated)) {
+                        GoRouter.maybeOf(context)?.go(Routes.home.name);
+                      }
+                    },
+                  ),
+                  BlocListener<BackupCubit, BackupState>(
+                    listenWhen: (previous, current) =>
+                        previous.isImporting && !current.isImporting,
+                    listener: (context, state) {
+                      final error = state.error;
+                      if (error != null) {
+                        ScaffoldMessenger.of(context)
+                          ..hideCurrentSnackBar()
+                          ..showSnackBar(
+                            SnackBar(content: Text(error.description)),
+                          );
+                        return;
+                      }
+
+                      if (state.importCancelled) {
+                        ScaffoldMessenger.of(context)
+                          ..hideCurrentSnackBar()
+                          ..showSnackBar(
+                            const SnackBar(
+                              content: Text('Data import cancelled'),
+                            ),
+                          );
+                        return;
+                      }
+
+                      if (state.lastImport != null) {
+                        context.read<ProfileCubit>().loadInitialData();
+                      }
+                    },
+                  ),
+                ],
+                child: BlocBuilder<BackupCubit, BackupState>(
+                  builder: (context, backupState) {
+                    return BlocBuilder<ProfileCubit, ProfileState>(
+                      builder: (context, state) {
+                        final draft = state.onboardingDraft;
+                        final isBusy = state.isLoading || backupState.isBusy;
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (state.error != null) ...[
+                              Card(
+                                key: const ValueKey('onboarding-error'),
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .errorContainer,
+                                child: Padding(
+                                  padding: EdgeInsets.all(sizes.padding),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Icon(
+                                        Icons.error_outline,
                                         color: Theme.of(context)
                                             .colorScheme
                                             .onErrorContainer,
                                       ),
-                                    ),
+                                      SizedBox(width: sizes.padding),
+                                      Expanded(
+                                        child: Text(
+                                          state.error!.description,
+                                          style: TextStyle(
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .onErrorContainer,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                ],
+                                ),
                               ),
+                              SizedBox(height: sizes.spacing),
+                            ],
+                            AppOutlinedButton(
+                              key: const ValueKey('onboarding-import-data'),
+                              sizes: sizes,
+                              isLoading: isBusy,
+                              label: 'Import data',
+                              icon: Icons.file_upload_outlined,
+                              onPressed: () => _onImportPressed(context, sizes),
                             ),
-                          ),
-                          SizedBox(height: sizes.spacing),
-                        ],
-                        OnboardingForm(
-                          sizes: sizes,
-                          initialUnits: draft?.units ?? Units.metric,
-                          initialThemeMode: draft?.theme ?? ThemeType.system,
-                          initialName: draft?.name ?? "",
-                          initialHeight: draft?.height ?? 176,
-                          // average height for a male in cm
-                          initialGender: draft?.gender ?? Gender.male,
-                          initialBirthday:
-                              draft?.birthday ??
-                              DateTime.now().subtract(
-                                Duration(days: (365.25 * 25).floor()),
-                              ),
-                          submitButtonLabel: "Create & get started",
-                          isLoading: state.isLoading,
-                          onSubmit:
-                              ({
-                                required Units units,
-                                required ThemeType theme,
-                                required String name,
-                                required int height,
-                                required Gender gender,
-                                required DateTime birthday,
-                                required bool preLoadWorkouts,
-                                required bool notificationsOn,
-                              }) {
-                                context.read<ProfileCubit>().onboardProfile(
-                                  units: units,
-                                  theme: theme,
-                                  name: name,
-                                  height: height,
-                                  gender: gender,
-                                  birthday: birthday,
-                                  createWorkouts: preLoadWorkouts,
-                                  notificationsOn: notificationsOn,
-                                );
-                              },
-                          initialPreLoadWorkouts: draft?.createWorkouts ?? true,
-                          initialNotificationsOn:
-                              draft?.notificationsOn ?? false,
-                        ),
-                      ],
+                            SizedBox(height: sizes.spacing * 2),
+                            OnboardingForm(
+                              sizes: sizes,
+                              initialUnits: draft?.units ?? Units.metric,
+                              initialThemeMode:
+                                  draft?.theme ?? ThemeType.system,
+                              initialName: draft?.name ?? "",
+                              initialHeight: draft?.height ?? 176,
+                              // average height for a male in cm
+                              initialGender: draft?.gender ?? Gender.male,
+                              initialBirthday:
+                                  draft?.birthday ??
+                                  DateTime.now().subtract(
+                                    Duration(days: (365.25 * 25).floor()),
+                                  ),
+                              submitButtonLabel: "Create & get started",
+                              isLoading: isBusy,
+                              onSubmit:
+                                  ({
+                                    required Units units,
+                                    required ThemeType theme,
+                                    required String name,
+                                    required int height,
+                                    required Gender gender,
+                                    required DateTime birthday,
+                                    required bool preLoadWorkouts,
+                                    required bool notificationsOn,
+                                  }) {
+                                    context.read<ProfileCubit>().onboardProfile(
+                                      units: units,
+                                      theme: theme,
+                                      name: name,
+                                      height: height,
+                                      gender: gender,
+                                      birthday: birthday,
+                                      createWorkouts: preLoadWorkouts,
+                                      notificationsOn: notificationsOn,
+                                    );
+                                  },
+                              initialPreLoadWorkouts:
+                                  draft?.createWorkouts ?? true,
+                              initialNotificationsOn:
+                                  draft?.notificationsOn ?? false,
+                            ),
+                          ],
+                        );
+                      },
                     );
                   },
                 ),

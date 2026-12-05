@@ -16,13 +16,17 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/migration_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/profile_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/system_model.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/backup_repository.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/services/storage/local_file_storage_service.dart';
+import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/backup_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/states/backup_state.dart';
 import 'package:myfitnesstale/src/utils/errors.dart';
@@ -421,5 +425,157 @@ void main() {
 
     await cubit.exportDatabaseSnapshot();
     await expectation;
+  });
+
+  test(
+    'importDataFromJson emits importing then lastImport on success',
+    () async {
+      const now = 1764840000;
+      final payload = jsonEncode({
+        'latest_migration_data': {
+          'id': 1,
+          'version': 1,
+          'name': 'initial_schema',
+        },
+        'tables_data': {
+          Profile.table: [
+            const Profile(
+              id: 1,
+              name: 'Imported User',
+              height: 176,
+              gender: Gender.male,
+              birthdate: 19950101,
+              createdAt: now,
+              updatedAt: now,
+            ).toJson(),
+          ],
+          System.table: [
+            const System(
+              id: 1,
+              theme: ThemeType.system,
+              units: Units.metric,
+              initialSetup: SetUpStatus.completed,
+              notificationsOn: false,
+              profileId: 1,
+              createdAt: now,
+              updatedAt: now,
+            ).toJson(),
+          ],
+        },
+      });
+
+      final importStorage = LocalFileStorageService.create(
+        directoryProvider: () async => tempDir,
+        fileImportHandler: (dest) async {
+          await dest.writeAsString(payload);
+          return true;
+        },
+      );
+      final cubit = BackupCubit(
+        backupRepository: BackupRepository.create(
+          databaseHelper: DatabaseHelper(),
+          fileStorageService: importStorage,
+        ),
+      );
+      addTearDown(cubit.close);
+
+      final expectation = expectLater(
+        cubit.stream,
+        emitsInOrder([
+          isA<BackupState>()
+              .having((s) => s.isImporting, 'isImporting', isTrue)
+              .having((s) => s.isBusy, 'isBusy', isTrue)
+              .having((s) => s.error, 'error', isNull),
+          isA<BackupState>()
+              .having((s) => s.isImporting, 'isImporting', isFalse)
+              .having((s) => s.lastImport, 'lastImport', isNotNull)
+              .having((s) => s.lastImport?.totalRows, 'totalRows', 3)
+              .having((s) => s.error, 'error', isNull),
+        ]),
+      );
+
+      await cubit.importDataFromJson();
+      await expectation;
+    },
+  );
+
+  test('importDataFromJson emits importCancelled when picker is cancelled and error on invalid JSON', () async {
+    var cancel = true;
+    final dynamicStorage = LocalFileStorageService.create(
+      directoryProvider: () async => tempDir,
+      fileImportHandler: (dest) async {
+        if (cancel) return false;
+        await dest.writeAsString('not-valid-json');
+        return true;
+      },
+    );
+    final cubit = BackupCubit(
+      backupRepository: BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: dynamicStorage,
+      ),
+    );
+    addTearDown(cubit.close);
+
+    await cubit.importDataFromJson();
+    expect(cubit.state.isImporting, isFalse);
+    expect(cubit.state.importCancelled, isTrue);
+    expect(cubit.state.lastImport, isNull);
+    expect(cubit.state.error, isNull);
+
+    cancel = false;
+    await cubit.importDataFromJson();
+    expect(cubit.state.isImporting, isFalse);
+    expect(cubit.state.importCancelled, isFalse);
+    expect(cubit.state.error, isNotNull);
+    expect(cubit.state.error!.description, 'Selected file is not valid JSON');
+  });
+
+  test('importDataFromJson ignores concurrent import and export calls while importing', () async {
+    final importRequested = Completer<void>();
+    final importCompleter = Completer<bool>();
+    var importRequests = 0;
+    var exportRequests = 0;
+    final gatingStorage = LocalFileStorageService.create(
+      directoryProvider: () async => tempDir,
+      fileImportHandler: (_) {
+        importRequests++;
+        if (!importRequested.isCompleted) {
+          importRequested.complete();
+        }
+        return importCompleter.future;
+      },
+      fileExportHandler: (_) async {
+        exportRequests++;
+        return true;
+      },
+    );
+    final cubit = BackupCubit(
+      backupRepository: BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: gatingStorage,
+      ),
+    );
+    addTearDown(cubit.close);
+
+    final firstFuture = cubit.importDataFromJson();
+    expect(cubit.state.isImporting, isTrue);
+    expect(cubit.state.isBusy, isTrue);
+
+    await cubit.importDataFromJson();
+    await cubit.exportDataToJson();
+    await cubit.exportDatabaseSnapshot();
+    await importRequested.future;
+    await cubit.importDataFromJson();
+    expect(importRequests, 1);
+    expect(exportRequests, 0);
+
+    importCompleter.complete(false);
+    await firstFuture;
+
+    expect(cubit.state.isImporting, isFalse);
+    expect(cubit.state.importCancelled, isTrue);
+    expect(importRequests, 1);
+    expect(exportRequests, 0);
   });
 }

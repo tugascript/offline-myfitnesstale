@@ -6,4 +6,5 @@
     <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration.xml" />
     <exclude domain="sharedpref" path="FlutterSecureStorageConfiguration:FlutterSecureStorage.xml" />
     <exclude domain="root" path="app_flutter/exports" />
+    <exclude domain="root" path="app_flutter/imports" />
 </full-backup-content>

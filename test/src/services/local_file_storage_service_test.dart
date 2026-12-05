@@ -307,4 +307,72 @@ void main() {
     );
     expect(await exportsDir.list().isEmpty, isTrue);
   });
+
+  test('Android backup rules exclude app_flutter/imports across legacy, cloud-backup, and device-transfer', () async {
+    final legacyRules = await File(
+      'android/app/src/main/res/xml/backup_rules.xml',
+    ).readAsString();
+    final extractionRules = await File(
+      'android/app/src/main/res/xml/data_extraction_rules.xml',
+    ).readAsString();
+
+    expect(
+      legacyRules,
+      contains('<exclude domain="root" path="app_flutter/imports" />'),
+    );
+    expect(
+      RegExp(r'<exclude domain="root" path="app_flutter/imports" />')
+          .allMatches(extractionRules)
+          .length,
+      2,
+    );
+  });
+
+  test('pickImportJsonFile stages file with backup exclusion and cleans up on cancel or failure', () async {
+    final excludedPaths = <String>[];
+    final pickingStorage = LocalFileStorageService.create(
+      directoryProvider: () async => tempDir,
+      backupExclusionHandler: (entity) async {
+        expect(await entity.exists(), isTrue);
+        excludedPaths.add(entity.path);
+      },
+      fileImportHandler: (destinationFile) async {
+        await destinationFile.writeAsString('{"ok":true}');
+        return true;
+      },
+    );
+
+    final picked = await pickingStorage.pickImportJsonFile();
+    expect(picked, isNotNull);
+    expect(await picked!.readAsString(), '{"ok":true}');
+    final importsDir = await pickingStorage.getImportsDirectory();
+    expect(p.dirname(picked.path), importsDir.path);
+    expect(excludedPaths, containsAll([importsDir.path, picked.path]));
+
+    await pickingStorage.cleanupImportFiles(directory: importsDir);
+    expect(await picked.exists(), isFalse);
+
+    final cancellingStorage = LocalFileStorageService.create(
+      directoryProvider: () async => tempDir,
+      fileImportHandler: (destinationFile) async {
+        await destinationFile.writeAsString('partial');
+        return false;
+      },
+    );
+    expect(await cancellingStorage.pickImportJsonFile(), isNull);
+    expect(await importsDir.list().isEmpty, isTrue);
+
+    final failingStorage = LocalFileStorageService.create(
+      directoryProvider: () async => tempDir,
+      fileImportHandler: (destinationFile) async {
+        await destinationFile.writeAsString('partial');
+        throw StateError('picker failed');
+      },
+    );
+    await expectLater(
+      () => failingStorage.pickImportJsonFile(),
+      throwsStateError,
+    );
+    expect(await importsDir.list().isEmpty, isTrue);
+  });
 }

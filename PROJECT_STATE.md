@@ -19,9 +19,10 @@ implemented offline features are completely free and do not require a backend or
 account.
 
 The app is suitable for continued development and simulator testing, but not
-for release or irreplaceable user data. Unencrypted local JSON data export and
-local SQLite database snapshot export are implemented, while JSON/snapshot
-import/restore and encrypted/scheduled backup/restore remain absent, platform
+for release or irreplaceable user data. Unencrypted local JSON data export,
+local JSON data import from Onboarding, and local SQLite database snapshot
+export are implemented, while SQLite snapshot import/restore and
+encrypted/scheduled/cloud backup/restore remain absent, platform
 identifiers and signing are unfinished, physical-device checks remain, and
 reminder preferences do not schedule notifications.
 
@@ -60,16 +61,26 @@ copy fallback for older SQLite runtimes) to stage a standalone `.db` snapshot
 under `<appDocs>/exports/`, presents it via `presentExportFile` with
 `application/vnd.sqlite3`, and applies the same sandbox cleanup and OS backup
 exclusion rules.
-There is still no JSON or snapshot import/restore workflow, scheduling engine,
+`BackupRepository.importDataFromJson()` picks a JSON export via
+`LocalFileStorageService.pickImportJsonFile()` (Android SAF
+`ACTION_OPEN_DOCUMENT` / iOS `UIDocumentPickerViewController` over
+`myfitnesstale/file_import`), parses and validates the payload in `Isolate.run`,
+restores all 41 user/app tables atomically in FK-safe order with
+`PRAGMA foreign_key_check`, and cleans up staged files under `<appDocs>/imports/`.
+`OnboardingScreen` exposes an `"Import data"` `AppOutlinedButton` above
+`OnboardingForm` that opens `ImportDataModal` (`AppModal` with `"From Files"`
+enabled and platform-specific `"From Google Drive"` / `"From iCloud"` disabled
+as coming soon).
+There is still no SQLite snapshot import/restore workflow, scheduling engine,
 or cloud/provider integration; `BackupSettingsConfig` and `BackupPasskeyModal`
 remain disabled/coming-soon placeholders without persistence.
 
 Android backup rules exclude the secure-storage plugin's encrypted
 preferences, wrapped keys, and configuration files as well as plaintext JSON
-exports under `app_flutter/exports` from legacy backup and Android 12+ cloud
-backup/device transfer. On iOS, `LocalFileStorageService` sets
-`NSURLIsExcludedFromBackupKey` on `exports/` and staged export files via a
-native method channel. Other app data retains its existing OS backup behavior. Cached
+exports/imports under `app_flutter/exports` and `app_flutter/imports` from
+legacy backup and Android 12+ cloud backup/device transfer. On iOS,
+`LocalFileStorageService` sets `NSURLIsExcludedFromBackupKey` on `exports/`,
+`imports/`, and staged export/import files via a native method channel. Other app data retains its existing OS backup behavior. Cached
 keys are device-local conveniences, not a recovery mechanism; after restore they
 must be derived again from the passkey and salt.
 
@@ -981,10 +992,34 @@ PR #36 review follow-up:
   `update_workout_record_options_test.dart`), and `git diff --check` all
   passed. Device integration journeys were not run in this pass.
 
+### Local JSON data import verification (5 December 2026)
+
+- Added native `myfitnesstale/file_import` channels on Android (`MainActivity`
+  `ACTION_OPEN_DOCUMENT` with 50 MiB cap and lifecycle state preservation) and
+  iOS (`AppDelegate` `UIDocumentPickerViewController` for `UTType.json`),
+  Android backup exclusion rules for `app_flutter/imports`,
+  `LocalFileStorageService.getImportsDirectory` / `pickImportJsonFile` /
+  `cleanupImportFiles`, `JsonImportDto`,
+  `BackupRepository.importDataFromJson()`, `BackupState` /
+  `BackupCubit.importDataFromJson()`, `ImportDataModal` (`AppModal`), and
+  `OnboardingScreen` `"Import data"` `AppOutlinedButton` wiring above
+  `OnboardingForm`.
+- `flutter pub get`, `dart format --output=none --set-exit-if-changed lib test integration_test`,
+  `dart analyze` (no issues), `flutter test` (921 passed, 1 existing skip), and
+  `git diff --check` all passed.
+- Device E2E integration tests (`integration_test/json_import_journey_test.dart`)
+  passed on both iOS Simulator (`DFDFA3A2-277F-486A-BB74-E8007BA9CBE6`, iOS 26.5)
+  and Android Emulator (`emulator-5554`, Android 15 / API 35), verifying
+  `OnboardingScreen` button placement, `ImportDataModal` platform-specific
+  disabled Drive button (`FROM ICLOUD` / `FROM GOOGLE DRIVE`), native
+  `myfitnesstale/file_import` channel validation, iOS document picker
+  presentation, real-device JSON export -> wipe -> atomic FK-safe import
+  round-trip, and `ProfileCubit.loadInitialData()` transition to `HomeScreen`.
+
 ## Known gaps and release blockers
 
-- No fitness-data JSON/snapshot import/restore or encrypted/cloud/scheduled
-  backup/restore (unencrypted local JSON and SQLite snapshot exports are
+- No SQLite snapshot import/restore or encrypted/cloud/scheduled backup/restore
+  (unencrypted local JSON export/import and SQLite snapshot export are
   implemented); no cloud sync or account system.
 - Food, recipe, macro-goal, and daily nutrition tracking flows are fully implemented offline. No local AI
   trainer.

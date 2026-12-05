@@ -15,11 +15,11 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
-import 'dart:convert';
-import 'dart:isolate';
+import 'dart:io';
 
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart';
 
 import '../../../utils/errors.dart';
 import '../../../utils/result.dart';
@@ -36,7 +36,6 @@ import '../../models/sqlite/food_portion_model.dart';
 import '../../models/sqlite/meal_log_item_model.dart';
 import '../../models/sqlite/meal_log_model.dart';
 import '../../models/sqlite/migration_model.dart';
-import '../../models/sqlite/model.dart';
 import '../../models/sqlite/profile_model.dart';
 import '../../models/sqlite/recipe_item_model.dart';
 import '../../models/sqlite/recipe_model.dart';
@@ -72,8 +71,10 @@ import '../../services/sqlite/join_dao.dart';
 import '../../services/storage/local_file_storage_service.dart';
 import '../../utils/enums.dart';
 import '../core/repository.dart';
+import 'backup_json_codec.dart';
 import 'dtos/db_snapshot_export_dto.dart';
 import 'dtos/json_export_dto.dart';
+import 'dtos/json_import_dto.dart';
 
 final class BackupRepository implements Repository {
   static const String _sqliteMimeType = 'application/vnd.sqlite3';
@@ -400,36 +401,60 @@ final class BackupRepository implements Repository {
     );
   }
 
+  Future<Result<Migration, ServiceError<OperationErrorTypes>>>
+  _selectLatestAppliedMigration({
+    required String missingDescription,
+    Transaction? trx,
+  }) async {
+    try {
+      final migrations = await _migrationDao.selectMany(
+        where:
+            '${MigrationColumns.status.equal} AND ${MigrationColumns.direction.equal}',
+        whereArgs: [MigrationStatus.applied.value, MigrationDirection.up.value],
+        orderBy: [
+          MigrationColumns.version.orderDesc,
+          MigrationColumns.id.orderDesc,
+        ],
+        limit: 1,
+        trx: trx,
+      );
+      if (migrations.isEmpty) {
+        return err(
+          ServiceError(
+            type: OperationErrorTypes.operationFailure,
+            description: missingDescription,
+          ),
+        );
+      }
+      return ok(migrations.first);
+    } catch (e, st) {
+      _logger.severe('Failed to load latest applied migration', e, st);
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to load applied migration metadata',
+        ),
+      );
+    }
+  }
+
   Future<Result<JsonExportDto?, ServiceError<OperationErrorTypes>>>
   exportDataToJson() async {
     _logger.info('Exporting local database data to JSON...');
     try {
       final snapshotResult = await _migrationDao
           .startTransaction<
-            Result<_ExportSnapshot, ServiceError<OperationErrorTypes>>
+            Result<BackupExportSnapshot, ServiceError<OperationErrorTypes>>
           >((txn) async {
-            final migrations = await _migrationDao.selectMany(
-              where:
-                  '${MigrationColumns.status.equal} AND ${MigrationColumns.direction.equal}',
-              whereArgs: [
-                MigrationStatus.applied.value,
-                MigrationDirection.up.value,
-              ],
-              orderBy: [
-                MigrationColumns.version.orderDesc,
-                MigrationColumns.id.orderDesc,
-              ],
-              limit: 1,
+            final migrationResult = await _selectLatestAppliedMigration(
+              missingDescription:
+                  'No applied migration metadata found for export',
               trx: txn,
             );
-            if (migrations.isEmpty) {
-              return err(
-                const ServiceError(
-                  type: OperationErrorTypes.operationFailure,
-                  description: 'No applied migration metadata found for export',
-                ),
-              );
+            if (migrationResult.isErr()) {
+              return err(migrationResult.error);
             }
+            final latestMigration = migrationResult.value;
 
             final profiles = await _profileDao.selectMany(
               orderBy: [ProfileColumns.id.orderAsc],
@@ -608,113 +633,128 @@ final class BackupRepository implements Repository {
             );
 
             return ok(
-              _ExportSnapshot(
-                latestMigration: migrations.first,
+              BackupExportSnapshot(
+                latestMigration: latestMigration,
                 tables: [
-                  _ExportTableRows.models(Profile.table, profiles),
-                  _ExportTableRows.models(System.table, systems),
-                  _ExportTableRows.models(
+                  BackupExportTableRows.models(Profile.table, profiles),
+                  BackupExportTableRows.models(System.table, systems),
+                  BackupExportTableRows.models(
                     RemindersConfig.table,
                     remindersConfigs,
                   ),
-                  _ExportTableRows.models(WeightRecord.table, weightRecords),
-                  _ExportTableRows.models(WeightGoal.table, weightGoals),
-                  _ExportTableRows.models(Equipment.table, equipment),
-                  _ExportTableRows.models(Exercise.table, exercises),
-                  _ExportTableRows.models(
+                  BackupExportTableRows.models(
+                    WeightRecord.table,
+                    weightRecords,
+                  ),
+                  BackupExportTableRows.models(WeightGoal.table, weightGoals),
+                  BackupExportTableRows.models(Equipment.table, equipment),
+                  BackupExportTableRows.models(Exercise.table, exercises),
+                  BackupExportTableRows.models(
                     StrengthExercise.table,
                     strengthExercises,
                   ),
-                  _ExportTableRows.models(
+                  BackupExportTableRows.models(
                     CardioExercise.table,
                     cardioExercises,
                   ),
-                  _ExportTableRows.joinModels(
+                  BackupExportTableRows.joinModels(
                     ExerciseEquipment.table,
                     exerciseEquipment,
                   ),
-                  _ExportTableRows.models(
+                  BackupExportTableRows.models(
                     ExerciseRecord.table,
                     exerciseRecords,
                   ),
-                  _ExportTableRows.models(StrengthGoal.table, strengthGoals),
-                  _ExportTableRows.models(CardioGoal.table, cardioGoals),
-                  _ExportTableRows.models(Workout.table, workouts),
-                  _ExportTableRows.models(WorkoutSet.table, workoutSets),
-                  _ExportTableRows.models(
+                  BackupExportTableRows.models(
+                    StrengthGoal.table,
+                    strengthGoals,
+                  ),
+                  BackupExportTableRows.models(CardioGoal.table, cardioGoals),
+                  BackupExportTableRows.models(Workout.table, workouts),
+                  BackupExportTableRows.models(WorkoutSet.table, workoutSets),
+                  BackupExportTableRows.models(
                     WorkoutSetExercise.table,
                     workoutSetExercises,
                   ),
-                  _ExportTableRows.models(
+                  BackupExportTableRows.models(
                     WorkoutSetExerciseOption.table,
                     workoutSetExerciseOptions,
                   ),
-                  _ExportTableRows.models(
+                  BackupExportTableRows.models(
                     WorkoutCardioSet.table,
                     workoutCardioSets,
                   ),
-                  _ExportTableRows.models(
+                  BackupExportTableRows.models(
                     WorkoutCardioSetExercise.table,
                     workoutCardioSetExercises,
                   ),
-                  _ExportTableRows.models(WorkoutRecord.table, workoutRecords),
-                  _ExportTableRows.models(
+                  BackupExportTableRows.models(
+                    WorkoutRecord.table,
+                    workoutRecords,
+                  ),
+                  BackupExportTableRows.models(
                     WorkoutSetRecord.table,
                     workoutSetRecords,
                   ),
-                  _ExportTableRows.models(
+                  BackupExportTableRows.models(
                     WorkoutSetExerciseRecord.table,
                     workoutSetExerciseRecords,
                   ),
-                  _ExportTableRows.models(
+                  BackupExportTableRows.models(
                     WorkoutCardioSetRecord.table,
                     workoutCardioSetRecords,
                   ),
-                  _ExportTableRows.models(
+                  BackupExportTableRows.models(
                     WorkoutCardioSetExerciseRecord.table,
                     workoutCardioSetExerciseRecords,
                   ),
-                  _ExportTableRows.models(WorkoutPlan.table, workoutPlans),
-                  _ExportTableRows.models(
+                  BackupExportTableRows.models(WorkoutPlan.table, workoutPlans),
+                  BackupExportTableRows.models(
                     WorkoutPlanWeek.table,
                     workoutPlanWeeks,
                   ),
-                  _ExportTableRows.models(
+                  BackupExportTableRows.models(
                     WorkoutPlanDay.table,
                     workoutPlanDays,
                   ),
-                  _ExportTableRows.models(
+                  BackupExportTableRows.models(
                     WorkoutPlanWorkout.table,
                     workoutPlanWorkouts,
                   ),
-                  _ExportTableRows.models(
+                  BackupExportTableRows.models(
                     WorkoutPlanRecord.table,
                     workoutPlanRecords,
                   ),
-                  _ExportTableRows.models(
+                  BackupExportTableRows.models(
                     WorkoutPlanWeekRecord.table,
                     workoutPlanWeekRecords,
                   ),
-                  _ExportTableRows.models(
+                  BackupExportTableRows.models(
                     WorkoutPlanDayRecord.table,
                     workoutPlanDayRecords,
                   ),
-                  _ExportTableRows.models(
+                  BackupExportTableRows.models(
                     WorkoutPlanWorkoutRecord.table,
                     workoutPlanWorkoutRecords,
                   ),
-                  _ExportTableRows.models(Food.table, foods),
-                  _ExportTableRows.models(FoodPortion.table, foodPortions),
-                  _ExportTableRows.models(Recipe.table, recipes),
-                  _ExportTableRows.models(RecipeItem.table, recipeItems),
-                  _ExportTableRows.models(WeekMacroGoal.table, weekMacroGoals),
-                  _ExportTableRows.models(DayMacroGoal.table, dayMacroGoals),
-                  _ExportTableRows.models(
+                  BackupExportTableRows.models(Food.table, foods),
+                  BackupExportTableRows.models(FoodPortion.table, foodPortions),
+                  BackupExportTableRows.models(Recipe.table, recipes),
+                  BackupExportTableRows.models(RecipeItem.table, recipeItems),
+                  BackupExportTableRows.models(
+                    WeekMacroGoal.table,
+                    weekMacroGoals,
+                  ),
+                  BackupExportTableRows.models(
+                    DayMacroGoal.table,
+                    dayMacroGoals,
+                  ),
+                  BackupExportTableRows.models(
                     DailyNutritionLog.table,
                     dailyNutritionLogs,
                   ),
-                  _ExportTableRows.models(MealLog.table, mealLogs),
-                  _ExportTableRows.models(MealLogItem.table, mealLogItems),
+                  BackupExportTableRows.models(MealLog.table, mealLogs),
+                  BackupExportTableRows.models(MealLogItem.table, mealLogItems),
                 ],
               ),
             );
@@ -728,7 +768,7 @@ final class BackupRepository implements Repository {
       }
 
       final snapshot = snapshotResult.value;
-      final encoded = await _runExportInIsolate(snapshot);
+      final encoded = await BackupJsonCodec.encodeExportInIsolate(snapshot);
       final savedFile = await _fileStorageService.saveExportJson(
         encoded.jsonContent,
       );
@@ -791,29 +831,17 @@ final class BackupRepository implements Repository {
   exportDatabaseSnapshot() async {
     _logger.info('Exporting local SQLite database snapshot...');
     try {
-      final migrations = await _migrationDao.selectMany(
-        where:
-            '${MigrationColumns.status.equal} AND ${MigrationColumns.direction.equal}',
-        whereArgs: [MigrationStatus.applied.value, MigrationDirection.up.value],
-        orderBy: [
-          MigrationColumns.version.orderDesc,
-          MigrationColumns.id.orderDesc,
-        ],
-        limit: 1,
+      final migrationResult = await _selectLatestAppliedMigration(
+        missingDescription: 'No applied migration metadata found for export',
       );
-      if (migrations.isEmpty) {
+      if (migrationResult.isErr()) {
         _logger.warning(
-          'Database snapshot export failed: no applied migration metadata found',
+          'Database snapshot export failed: ${migrationResult.error.description}',
         );
-        return err(
-          const ServiceError(
-            type: OperationErrorTypes.operationFailure,
-            description: 'No applied migration metadata found for export',
-          ),
-        );
+        return err(migrationResult.error);
       }
+      final latestMigration = migrationResult.value;
 
-      final latestMigration = migrations.first;
       final savedFile = await _fileStorageService.saveExportSnapshot(
         _databaseHelper.exportSnapshotTo,
       );
@@ -875,74 +903,99 @@ final class BackupRepository implements Repository {
     }
   }
 
-  static Future<_EncodedExport> _runExportInIsolate(_ExportSnapshot snapshot) {
-    return Isolate.run(() => _encodeExportSnapshot(snapshot));
-  }
+  Future<Result<JsonImportDto?, ServiceError<OperationErrorTypes>>>
+  importDataFromJson() async {
+    _logger.info('Importing local database data from JSON...');
+    Directory? importsDir;
+    try {
+      final migrationResult = await _selectLatestAppliedMigration(
+        missingDescription: 'No applied migration metadata found for import',
+      );
+      if (migrationResult.isErr()) {
+        _logger.warning(
+          'JSON import failed: ${migrationResult.error.description}',
+        );
+        return err(migrationResult.error);
+      }
 
-  static _EncodedExport _encodeExportSnapshot(_ExportSnapshot snapshot) {
-    final tableCounts = <String, int>{};
-    final tablesData = <String, List<Map<String, dynamic>>>{};
-    var totalRows = 0;
+      final currentMigrationVersion = migrationResult.value.version;
+      final stagedFile = await _fileStorageService.pickImportJsonFile();
+      if (stagedFile == null) {
+        _logger.info('Data JSON import cancelled by user');
+        return ok(null);
+      }
 
-    for (final entry in snapshot.tables) {
-      final rowsJson = entry.isJoinTable
-          ? [for (final model in entry.joinModels) model.toJson()]
-          : [for (final model in entry.models) model.toJson()];
-      tablesData[entry.tableName] = rowsJson;
-      tableCounts[entry.tableName] = rowsJson.length;
-      totalRows += rowsJson.length;
+      importsDir = stagedFile.parent;
+      final decoded = await BackupJsonCodec.decodeImportFileInIsolate(
+        stagedFile.path,
+        currentMigrationVersion,
+      );
+
+      await _migrationDao.startTransaction<void>((txn) async {
+        final batch = txn.batch();
+        for (final tableName in BackupJsonCodec.importTableNames.reversed) {
+          batch.delete(tableName);
+        }
+
+        for (final tableRows in decoded.tables) {
+          for (final row in tableRows.rows) {
+            batch.insert(tableRows.tableName, row);
+          }
+        }
+        await batch.commit(noResult: true);
+
+        final fkViolations = await txn.rawQuery('PRAGMA foreign_key_check');
+        if (fkViolations.isNotEmpty) {
+          throw const BackupImportValidationException(
+            'Imported JSON contains invalid foreign key references',
+          );
+        }
+
+        final orphanStrengthGoals = await txn.rawQuery(
+          'SELECT 1 FROM ${StrengthGoal.table} sg '
+          'LEFT JOIN ${Exercise.table} e '
+          'ON e.${ExerciseColumns.id.value} = sg.${StrengthGoalColumns.exerciseId.value} '
+          'WHERE e.${ExerciseColumns.id.value} IS NULL '
+          'LIMIT 1',
+        );
+        if (orphanStrengthGoals.isNotEmpty) {
+          throw const BackupImportValidationException(
+            'Imported JSON contains strength goals referencing unknown exercises',
+          );
+        }
+      });
+
+      _logger.info(
+        'Imported ${decoded.totalRows} rows (migration v${decoded.migrationVersion}) from JSON',
+      );
+      return ok(
+        JsonImportDto(
+          migrationVersion: decoded.migrationVersion,
+          importedAt: DateTime.now().toUtc(),
+          totalRows: decoded.totalRows,
+          tableCounts: Map<String, int>.unmodifiable(decoded.tableCounts),
+        ),
+      );
+    } on BackupImportValidationException catch (e) {
+      _logger.warning('Invalid JSON import payload: ${e.message}');
+      return err(
+        ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: e.message,
+        ),
+      );
+    } catch (e, st) {
+      _logger.severe('Failed to import data from JSON', e, st);
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to import data from JSON',
+        ),
+      );
+    } finally {
+      if (importsDir != null) {
+        await _fileStorageService.cleanupImportFiles(directory: importsDir);
+      }
     }
-
-    final payload = <String, dynamic>{
-      'latest_migration_data': <String, dynamic>{
-        MigrationColumns.id.value: snapshot.latestMigration.id,
-        MigrationColumns.version.value: snapshot.latestMigration.version,
-        MigrationColumns.name.value: snapshot.latestMigration.name,
-      },
-      'tables_data': tablesData,
-    };
-
-    return _EncodedExport(
-      jsonContent: jsonEncode(payload),
-      migrationVersion: snapshot.latestMigration.version,
-      totalRows: totalRows,
-      tableCounts: tableCounts,
-    );
   }
-}
-
-final class _ExportSnapshot {
-  final Migration latestMigration;
-  final List<_ExportTableRows> tables;
-
-  const _ExportSnapshot({required this.latestMigration, required this.tables});
-}
-
-final class _ExportTableRows {
-  final String tableName;
-  final bool isJoinTable;
-  final List<Model> models;
-  final List<JoinModel> joinModels;
-
-  const _ExportTableRows.models(this.tableName, this.models)
-    : isJoinTable = false,
-      joinModels = const [];
-
-  const _ExportTableRows.joinModels(this.tableName, this.joinModels)
-    : isJoinTable = true,
-      models = const [];
-}
-
-final class _EncodedExport {
-  final String jsonContent;
-  final int migrationVersion;
-  final int totalRows;
-  final Map<String, int> tableCounts;
-
-  const _EncodedExport({
-    required this.jsonContent,
-    required this.migrationVersion,
-    required this.totalRows,
-    required this.tableCounts,
-  });
 }

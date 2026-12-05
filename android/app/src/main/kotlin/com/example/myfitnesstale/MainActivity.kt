@@ -13,6 +13,8 @@ import java.io.File
 class MainActivity : FlutterActivity() {
   private var pendingExportResult: MethodChannel.Result? = null
   private var pendingExportFile: File? = null
+  private var pendingImportResult: MethodChannel.Result? = null
+  private var pendingImportFile: File? = null
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -27,6 +29,14 @@ class MainActivity : FlutterActivity() {
       pendingExportResult = preservedExportResult
       preservedExportResult = null
     }
+    val savedImportPath = savedInstanceState?.getString(KEY_PENDING_IMPORT_FILE)
+    if (!savedImportPath.isNullOrEmpty()) {
+      pendingImportFile = File(savedImportPath)
+    }
+    if (savedInstanceState?.getBoolean(KEY_HAS_PRESERVED_IMPORT_RESULT) == true) {
+      pendingImportResult = preservedImportResult
+      preservedImportResult = null
+    }
   }
 
   override fun onSaveInstanceState(outState: Bundle) {
@@ -39,11 +49,21 @@ class MainActivity : FlutterActivity() {
       pendingExportResult = null
       outState.putBoolean(KEY_HAS_PRESERVED_RESULT, true)
     }
+    pendingImportFile?.absolutePath?.let { path ->
+      outState.putString(KEY_PENDING_IMPORT_FILE, path)
+    }
+    if (!isFinishing && !shouldDestroyEngineWithHost() && pendingImportResult != null) {
+      preservedImportResult = pendingImportResult
+      pendingImportResult = null
+      outState.putBoolean(KEY_HAS_PRESERVED_IMPORT_RESULT, true)
+    }
   }
 
   override fun onDestroy() {
     val result = pendingExportResult
     pendingExportResult = null
+    val importResult = pendingImportResult
+    pendingImportResult = null
     if (isFinishing) {
       val finalResult = result ?: preservedExportResult
       preservedExportResult = null
@@ -54,14 +74,29 @@ class MainActivity : FlutterActivity() {
         "Export activity was destroyed before save completed.",
         null,
       )
+      val finalImportResult = importResult ?: preservedImportResult
+      preservedImportResult = null
+      pendingImportFile?.delete()
+      pendingImportFile = null
+      finalImportResult?.error(
+        "IMPORT_INTERRUPTED",
+        "Import activity was destroyed before selection completed.",
+        null,
+      )
     } else if (shouldDestroyEngineWithHost()) {
       preservedExportResult = null
       pendingExportFile = null
+      preservedImportResult = null
+      pendingImportFile = null
     } else {
       if (result != null) {
         preservedExportResult = result
       }
       pendingExportFile = null
+      if (importResult != null) {
+        preservedImportResult = importResult
+      }
+      pendingImportFile = null
     }
     super.onDestroy()
   }
@@ -129,10 +164,83 @@ class MainActivity : FlutterActivity() {
           )
         }
       }
+
+    MethodChannel(flutterEngine.dartExecutor.binaryMessenger, FILE_IMPORT_CHANNEL)
+      .setMethodCallHandler { call, result ->
+        if (call.method != "pickImportFile") {
+          result.notImplemented()
+          return@setMethodCallHandler
+        }
+
+        val destinationPath = call.argument<String>("destinationPath")?.trim()
+        if (destinationPath.isNullOrEmpty()) {
+          result.error(
+            "INVALID_ARGS",
+            "Import destination path is required.",
+            null,
+          )
+          return@setMethodCallHandler
+        }
+
+        val destinationFile = File(destinationPath)
+        val parentDir = destinationFile.parentFile
+        if (parentDir == null || !parentDir.exists() || !parentDir.isDirectory) {
+          result.error(
+            "INVALID_ARGS",
+            "Import destination directory does not exist.",
+            null,
+          )
+          return@setMethodCallHandler
+        }
+
+        if (pendingImportResult != null || preservedImportResult != null) {
+          result.error(
+            "IMPORT_IN_PROGRESS",
+            "An import file picker is already active.",
+            null,
+          )
+          return@setMethodCallHandler
+        }
+
+        pendingImportResult = result
+        pendingImportFile = destinationFile
+
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+          addCategory(Intent.CATEGORY_OPENABLE)
+          type = "*/*"
+          putExtra(
+            Intent.EXTRA_MIME_TYPES,
+            arrayOf(
+              "application/json",
+              "text/json",
+              "application/octet-stream",
+              "text/plain",
+            ),
+          )
+        }
+
+        try {
+          @Suppress("DEPRECATION")
+          startActivityForResult(intent, OPEN_DOCUMENT_REQUEST_CODE)
+        } catch (_: ActivityNotFoundException) {
+          pendingImportResult = null
+          preservedImportResult = null
+          pendingImportFile = null
+          result.error(
+            "NO_DOCUMENT_PROVIDER",
+            "No system file picker is available on this device.",
+            null,
+          )
+        }
+      }
   }
 
   @Suppress("DEPRECATION")
   override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+    if (requestCode == OPEN_DOCUMENT_REQUEST_CODE) {
+      handleImportActivityResult(resultCode, data)
+      return
+    }
     if (requestCode != CREATE_DOCUMENT_REQUEST_CODE) {
       super.onActivityResult(requestCode, resultCode, data)
       return
@@ -200,11 +308,75 @@ class MainActivity : FlutterActivity() {
     }.start()
   }
 
+  private fun handleImportActivityResult(resultCode: Int, data: Intent?) {
+    val result = pendingImportResult ?: preservedImportResult
+    val destinationFile = pendingImportFile
+    pendingImportResult = null
+    preservedImportResult = null
+    pendingImportFile = null
+
+    if (result == null) {
+      destinationFile?.delete()
+      return
+    }
+
+    val sourceUri = data?.data
+    if (resultCode != Activity.RESULT_OK || sourceUri == null) {
+      destinationFile?.delete()
+      result.success(false)
+      return
+    }
+
+    if (destinationFile == null) {
+      result.error("INVALID_ARGS", "Import destination path is missing.", null)
+      return
+    }
+
+    Thread {
+      try {
+        val inputStream = contentResolver.openInputStream(sourceUri)
+          ?: throw IllegalStateException("Could not open selected import file.")
+        inputStream.use { input ->
+          destinationFile.outputStream().use { output ->
+            val buffer = ByteArray(16 * 1024)
+            var totalRead = 0L
+            while (true) {
+              val read = input.read(buffer)
+              if (read == -1) break
+              totalRead += read
+              if (totalRead > MAX_IMPORT_BYTES) {
+                throw IllegalStateException("Import file exceeds maximum supported size.")
+              }
+              output.write(buffer, 0, read)
+            }
+            output.flush()
+          }
+        }
+        runOnUiThread { result.success(true) }
+      } catch (e: Exception) {
+        destinationFile.delete()
+        runOnUiThread {
+          result.error(
+            "PICK_IMPORT_FAILED",
+            e.message ?: "Failed to read selected import file.",
+            null,
+          )
+        }
+      }
+    }.start()
+  }
+
   companion object {
     private const val FILE_EXPORT_CHANNEL = "myfitnesstale/file_export"
+    private const val FILE_IMPORT_CHANNEL = "myfitnesstale/file_import"
     private const val CREATE_DOCUMENT_REQUEST_CODE = 4201
+    private const val OPEN_DOCUMENT_REQUEST_CODE = 4202
+    private const val MAX_IMPORT_BYTES = 50L * 1024L * 1024L
     private const val KEY_PENDING_EXPORT_FILE = "pending_export_file"
     private const val KEY_HAS_PRESERVED_RESULT = "has_preserved_export_result"
+    private const val KEY_PENDING_IMPORT_FILE = "pending_import_file"
+    private const val KEY_HAS_PRESERVED_IMPORT_RESULT = "has_preserved_import_result"
     private var preservedExportResult: MethodChannel.Result? = null
+    private var preservedImportResult: MethodChannel.Result? = null
   }
 }
