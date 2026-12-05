@@ -44,6 +44,7 @@ class EditExerciseModal extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppModal(
       sizes: sizes,
+      title: 'Edit Exercise',
       child: BlocBuilder<ExerciseCubit, ExerciseState>(
         builder: (context, state) {
           final currentExercise = state.selectedExercise?.id == exercise.id

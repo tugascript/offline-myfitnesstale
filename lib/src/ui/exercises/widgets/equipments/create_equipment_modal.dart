@@ -49,6 +49,7 @@ class CreateEquipmentModal extends StatelessWidget {
 
     return AppModal(
       sizes: sizes,
+      title: 'Create Equipment',
       child: BlocBuilder<ExerciseCubit, ExerciseState>(
         builder: (context, state) => EquipmentForm(
           sizes: sizes,

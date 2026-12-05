@@ -42,6 +42,7 @@ class CreateExerciseRecordModal extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppModal(
       sizes: sizes,
+      title: 'Create Exercise Record',
       child: BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
         builder: (context, state) {
           return ExerciseRecordForm(

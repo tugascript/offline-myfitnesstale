@@ -324,7 +324,10 @@ void main() {
         ),
         'Cambered Bar',
       );
-      await tester.tap(find.text('UPDATE EQUIPMENT'));
+      final updateButton = find.text('UPDATE EQUIPMENT');
+      await tester.ensureVisible(updateButton);
+      await tester.pumpAndSettle();
+      await tester.tap(updateButton);
       await tester.pumpAndSettle();
 
       expect(cubit.updatedCalls, hasLength(1));
