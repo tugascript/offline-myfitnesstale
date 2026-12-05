@@ -171,16 +171,7 @@ final class OnboardingRepository implements Repository {
               reminders.weightRecordsOn ||
               reminders.macroTrackingOn;
           if (!reusedExisting && hasEnabledReminder) {
-            final resetResult = await _profileService.updateRemindersConfig(
-              RemindersConfigInput(
-                workoutsOn: false,
-                workoutsReminderTime: reminders.workoutsReminderTime,
-                weightRecordsOn: false,
-                weightRecordsReminderTime: reminders.weightRecordsReminderTime,
-                macroTrackingOn: false,
-                macroTrackingReminderTime: reminders.macroTrackingReminderTime,
-              ),
-            );
+            final resetResult = await _profileService.disableRemindersLocally();
             if (resetResult.isOk()) {
               return ok(
                 OnboardingDto(

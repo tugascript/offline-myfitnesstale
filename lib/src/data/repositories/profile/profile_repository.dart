@@ -524,6 +524,50 @@ final class ProfileRepository implements Repository {
     }
   }
 
+  /// Persists all reminder switches as disabled and best-effort cancels OS
+  /// reminders without rolling SQLite back to enabled if OS cancellation fails.
+  Future<Result<RemindersConfigDto, ServiceError<SingleErrorTypes>>>
+  disableRemindersLocally() async {
+    _logger.info('Disabling reminders locally after scheduling failure...');
+    try {
+      final RemindersConfig? existing = await _remindersDao.selectLatest();
+      if (existing == null) {
+        return err(
+          const ServiceError(
+            type: SingleErrorTypes.notFound,
+            description: 'Reminders config not found',
+          ),
+        );
+      }
+
+      final updatedConfig = existing.copyWith(
+        workoutsOn: false,
+        weightRecordsOn: false,
+        macroTrackingOn: false,
+        updatedAt: DateUtilities.getNowUtcUnix(),
+      );
+      await _remindersDao.update(updatedConfig);
+      try {
+        await _notificationsService.cancelAllReminders();
+      } catch (e, stackTrace) {
+        _logger.warning(
+          'Failed to cancel OS reminders while disabling locally',
+          e,
+          stackTrace,
+        );
+      }
+      return ok(RemindersConfigDto.fromModel(updatedConfig));
+    } catch (e, stackTrace) {
+      _logger.severe('Failed to disable reminders locally', e, stackTrace);
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to disable reminders locally',
+        ),
+      );
+    }
+  }
+
   Future<Result<SystemDto, ServiceError<SingleErrorTypes>>> upgradeSystem({
     ThemeType? theme,
     Units? units,
