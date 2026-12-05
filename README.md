@@ -6,23 +6,26 @@ an on-device SQLite database which acts as the main source of truth.
 > **Project status:** active development. The Flutter mobile app is the only
 > client currently implemented and is suitable for continued development and
 > simulator testing. It is not ready for release or for storing irreplaceable
-> data because backup and restore are not available yet.
+> data because import/restore and encrypted/scheduled backup/restore are not
+> available yet (unencrypted local JSON and SQLite snapshot exports are
+> implemented).
 
 ## What works today
 
 - Guided onboarding with an optional library of starter workouts;
 - Profile, theme, unit, and reminder-preference settings;
-- Equipment and exercise management;
-- Exercise records and progress charts;
-- Reusable basic and advanced workouts;
-- Live workout tracking and workout history;
+- Equipment and strength/cardio exercise management;
+- Strength exercise records and progress charts;
+- Reusable basic, advanced, and cardio workouts;
+- Live strength and cardio workout tracking and workout history;
 - Weight records, charts, and weight goals;
-- Strength goals and anatomical muscle targeting views;
-- Multi-week workout plans, active-plan progress, and plan history;
+- Strength and cardio goals, plus anatomical muscle targeting views;
+- Multi-week workout plans (supporting strength and cardio workouts), active-plan progress, and plan history;
 - Food and recipe libraries;
 - Flat and calorie-cycling macro goals;
 - Daily nutrition tracking with food, recipe, and quick-add entries, water intake,
-  and day/week/month summaries.
+  and day/week/month summaries;
+- Unencrypted local JSON data export and SQLite database snapshot export from Profile.
 
 All offline features are completely free and unlocked. Reminder switches currently save preferences
 only; they do not schedule notifications yet.
@@ -104,10 +107,10 @@ a strict MVVM flow:
 SQLite Model -> DAO -> Repository -> Cubit/ViewModel -> Screen/Widget
 ```
 
-- **Models** (`lib/src/data/models/sqlite`) define SQLite tables with `Columns` enums and map rows
-  through `toMap()`/`fromMap()`. They are immutable `Equatable` data containers; nullable `copyWith`
-  fields use `Nullable` to distinguish keeping a value from clearing it. Seed/onboarding constants
-  live in `lib/src/data/models/constants`.
+- **Models** (`lib/src/data/models/sqlite`) define SQLite tables with `Columns` enums, map rows
+  through `toMap()`/`fromMap()`, and serialize for backup export via `toJson()`/`fromJson()`. They
+  are immutable `Equatable` data containers; nullable `copyWith` fields use `Nullable` to distinguish
+  keeping a value from clearing it. Seed/onboarding constants live in `lib/src/data/models/constants`.
 - **DAOs** (`lib/src/data/services/sqlite`) handle single-table CRUD against SQLite.
 - **Repositories** (`lib/src/data/repositories/<feature>`) own domain rules, multi-table transactions, DTOs, and
   `Result`/`ServiceError` returns. Shared repository contracts, pagination/chunked-query helpers,
@@ -115,8 +118,10 @@ SQLite Model -> DAO -> Repository -> Cubit/ViewModel -> Screen/Widget
 - **Cubits** live under `lib/src/ui/<feature>/view_models` and expose feature state to the UI.
 - **Screens and widgets** under `lib/src/ui/<feature>` render routed screens (`*_screen.dart`) and reusable UI; shared
   pieces live in `lib/src/ui/core`.
-- **Services** include SQLite persistence, backup crypto helpers (`data/services/backup`), and
-  platform key storage (`data/services/secure_storage`). Backup services are foundations only.
+- **Services** include SQLite persistence, sandboxed file/export storage (`data/services/storage`),
+  backup crypto helpers (`data/services/backup`), notification permissions (`data/services/permissions`),
+  and platform key storage (`data/services/secure_storage`). Local JSON and SQLite snapshot exports
+  run through `BackupRepository` and `BackupCubit`; encrypted/scheduled backup services remain foundations.
 - **GoRouter** (`lib/src/routing`) connects the four main areas: Home, Plans, Tracker, and Profile.
 
 ```text
@@ -138,7 +143,8 @@ SQLite Model -> DAO -> Repository -> Cubit/ViewModel -> Screen/Widget
 │       │   │   ├── sqlite/      # Dao, JoinDao, DatabaseHelper
 │       │   │   ├── backup/      # BackupCrypto key/hash helpers
 │       │   │   ├── permissions/ # Platform permission requests
-│       │   │   └── secure_storage/ # Platform key storage wrapper
+│       │   │   ├── secure_storage/ # Platform key storage wrapper
+│       │   │   └── storage/     # Local file & export staging/presentation
 │       │   └── utils/          # Enums, dates, SQL filters, strength helpers
 │       ├── routing/             # GoRouter configuration
 │       ├── ui/
@@ -152,7 +158,7 @@ SQLite Model -> DAO -> Repository -> Cubit/ViewModel -> Screen/Widget
 
 Feature folders under `ui/` and `data/repositories/` are grouped around equipment, exercises, profile/onboarding,
 weight, workouts, workout plans, foods, recipes, and macros. Repository folders also
-include `onboarding/`, `profile/`, and `core/`; profile/onboarding UI lives under `ui/home/`.
+include `backup/`, `onboarding/`, `profile/`, and `core/`; profile, onboarding, and backup UI live under `ui/home/`.
 Feature UI state lives in `view_models/states/`, shared state in `ui/core/view_models/states/`, and
 presentation converters/formatters in `ui/core/utils/`. Workout-plan scheduling helpers live in
 `data/repositories/workout_plans/utils/`. Host tests retain their existing `test/src/cubits/`,
@@ -161,28 +167,37 @@ presentation converters/formatters in `ui/core/utils/`. Workout-plan scheduling 
 ### Local data model
 
 `DatabaseHelper` in `lib/src/data/services/sqlite` creates the SQLite schema and enables
-foreign-key enforcement. The version 1 create schema currently registers 37 tables, including
-three backup foundation tables:
+foreign-key enforcement. The version 1 database registers 45 tables (`migrations` created before
+transactional schema setup, plus 44 domain/backup tables in the create schema), including strength
+and cardio exercise subtype tables (`strength_exercises`, `cardio_exercises`), cardio workout/record
+and goal tables (`workout_cardio_sets`, `workout_cardio_set_exercises`, `workout_cardio_set_records`,
+`workout_cardio_set_exercise_records`, `cardio_goals`), and three backup foundation tables:
 
 - `backup_configs`: provider, schedule, enabled flag, and encryption preference;
 - `backup_passkeys`: bcrypt passkey hashes, base64 PBKDF2 salts, and optional last-used timestamps;
 - `backups`: provider/path, start/finish timestamps, encryption flag, schema version, and optional
   configuration/passkey references. Both references use `ON DELETE SET NULL` to retain history.
 
-`BackupCrypto` derives keys and optionally caches them through `SecureStorageService`. The Profile
-backup controls keep widget-local state and export buttons show coming-soon messages; they are not
-wired to these tables. Export/import, restore, scheduling, and provider integrations remain incomplete.
-Existing development databases created before the backup tables require explicit reset/recreation;
-there is no version upgrade migration or automatic reset.
+`BackupRepository` and `BackupCubit` wire Profile's `DataExport` actions: `"Export data"` reads all
+41 user/app domain tables plus `latest_migration_data` in one transaction and serializes them to
+JSON in an isolate, while `"Database snapshot"` creates a standalone SQLite `.db` copy via
+`VACUUM INTO` (with a WAL checkpoint fallback). Both stage files under `<appDocs>/exports/` (excluded
+from Android and iOS OS backups) and present the native save/share dialog. `BackupCrypto` derives
+keys and optionally caches them through `SecureStorageService`, while `BackupSettingsConfig` and
+`BackupPasskeyModal` remain disabled placeholders; import/restore, encrypted/scheduled backups, and
+provider integrations remain incomplete. Existing pre-release development databases created before
+schema additions require explicit reset/recreation; there is no version upgrade migration or
+automatic reset.
 
 Weights use integer grams and timestamps use integer UTC Unix seconds. Nutrition diary dates are
 local `YYYYMMDD` integers. Workout and plan records retain their originating template versions;
 logged nutrition retains immutable snapshots.
 
-The diagram below intentionally shows domain relationships rather than
-every column; the model files under `lib/src/data/models/sqlite` are the authoritative schema
-definition. The strength-goal exercise link is a domain association without a declared SQLite
-foreign key. Backup provider enum values do not imply implemented provider integrations.
+The diagram below intentionally shows domain relationships across the 44 create-schema tables
+rather than every column (`migrations` is standalone); the model files under
+`lib/src/data/models/sqlite` are the authoritative schema definition. The strength-goal exercise
+link is a domain association without a declared SQLite foreign key. Backup provider enum values do
+not imply implemented provider integrations.
 
 <details>
 <summary>Show the entity-relationship diagram</summary>
@@ -194,21 +209,32 @@ erDiagram
     profiles ||--o| systems: has
     profiles ||--o| reminders_configs: has
     weight_goals |o--o{ weight_records: groups
+    exercises ||--o| strength_exercises: details
+    exercises ||--o| cardio_exercises: details
     exercises ||--o{ exercise_equipment: uses
     equipment ||--o{ exercise_equipment: supports
     exercises ||--o{ exercise_records: records
     exercises ||--o{ strength_goals: targets
+    exercises ||--o{ cardio_goals: targets
     workouts ||--o{ workout_sets: contains
     workout_sets ||--o{ workout_set_exercises: contains
     exercises ||--o{ workout_set_exercises: assigns
     workout_set_exercises ||--o{ workout_set_exercise_options: offers
     exercises ||--o{ workout_set_exercise_options: references
+    workouts ||--o{ workout_cardio_sets: contains
+    workout_cardio_sets ||--o{ workout_cardio_set_exercises: contains
+    exercises ||--o{ workout_cardio_set_exercises: assigns
     workouts ||--o{ workout_records: produces
     workout_records ||--o{ workout_set_records: contains
     workout_sets ||--o{ workout_set_records: instantiates
     workout_set_records ||--o{ workout_set_exercise_records: contains
     workout_set_exercises ||--o{ workout_set_exercise_records: instantiates
     exercises ||--o{ workout_set_exercise_records: logs
+    workout_records ||--o{ workout_cardio_set_records: contains
+    workout_cardio_sets ||--o{ workout_cardio_set_records: instantiates
+    workout_cardio_set_records ||--o{ workout_cardio_set_exercise_records: contains
+    workout_cardio_set_exercises ||--o{ workout_cardio_set_exercise_records: instantiates
+    exercises ||--o{ workout_cardio_set_exercise_records: logs
     workout_plans ||--o{ workout_plan_weeks: contains
     workout_plan_weeks ||--o{ workout_plan_days: contains
     workout_plan_days ||--o{ workout_plan_workouts: schedules

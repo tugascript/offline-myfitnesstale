@@ -1,7 +1,7 @@
 # My Fitness Tale: Current Project State
 
-Entity model and file structure reviewed on 24 November 2026 from branch
-`tugascript/remove-mealplan` at commit `1c7b727`, including the
+Entity model and file structure reviewed on 5 December 2026 from branch
+`tugascript/add-cardio` (rebased onto `origin/master`), including the
 current working tree. Test results below retain their original dates.
 This file records what the code does now. See
 [README.md](README.md) for the product overview and [project.md](project.md)
@@ -10,11 +10,13 @@ for planned work.
 ## At a glance
 
 My Fitness Tale is a local-first Flutter fitness tracker for Android and iOS.
-The implemented app covers onboarding, profiles, equipment, exercises,
-exercise progress, workouts, workout history, weight tracking, weight goals,
-strength goals, multi-week workout plans, foods, recipes, macro goals,
-and daily nutrition tracking. Data is stored in SQLite and all implemented
-offline features are completely free and do not require a backend or account.
+The implemented app covers onboarding, profiles, equipment, strength and cardio
+exercises, exercise progress, strength and cardio workouts, workout history,
+weight tracking, weight goals, strength and cardio goals, multi-week workout
+plans, foods, recipes, macro goals, daily nutrition tracking, and unencrypted
+local JSON and SQLite snapshot exports. Data is stored in SQLite and all
+implemented offline features are completely free and do not require a backend or
+account.
 
 The app is suitable for continued development and simulator testing, but not
 for release or irreplaceable user data. Unencrypted local JSON data export and
@@ -25,12 +27,12 @@ reminder preferences do not schedule notifications.
 
 Repository facts at this review:
 
-- 519 Dart source files under `lib/`;
-- 44 SQLite tables (`migrations` created before transactional schema setup, plus 43 domain/backup tables in the create schema);
+- 578 Dart source files under `lib/`;
+- 45 SQLite tables (`migrations` created before transactional schema setup, plus 44 domain/backup tables in the create schema);
 - database schema version 1;
 - 89 seeded exercises and 25 seeded equipment entries;
 - 16 optional starter workouts and one 16-week starter plan;
-- 86 host test files and eight device journey files (plus the shared integration harness);
+- 92 host test files and 11 device journey files (plus the shared integration harness);
 - no repository CI configuration;
 - no backend implementation in the current working tree.
 
@@ -42,7 +44,7 @@ with their indexes. Backup configuration/history and bcrypt
 passkey hashes with PBKDF2 salts can be persisted; crypto helpers derive AES
 keys and optionally cache them in platform secure storage.
 All SQLite models and `JsonData` helpers implement `toJson()` and `fromJson()`.
-`BackupRepository.exportDataToJson()` reads `latest_migration_data` and all 34
+`BackupRepository.exportDataToJson()` reads `latest_migration_data` and all 41
 user/app data tables (omitting `migrations`, `backup_configs`, `backup_passkeys`,
 and `backups`) atomically inside a SQLite transaction, encodes JSON via
 `Isolate.run`, stages files under `<appDocs>/exports/` via
@@ -581,7 +583,7 @@ instances. Production uses `AppRouter.router`. Used fonts are bundled under
   describe future configuration options; no storage-provider integration or
   scheduling engine exists.
 - `BackupRepository.exportDataToJson()` (`data/repositories/backup/backup_repository.dart`)
-  fetches the latest applied `up` migration and all 34 user/app data tables inside
+  fetches the latest applied `up` migration and all 41 user/app data tables inside
   one SQLite transaction, transforms rows to JSON in `Isolate.run`, and writes
   `<appDocs>/exports/my_fitness_tale_export_*.json` via `LocalFileStorageService`.
 - `BackupRepository.exportDatabaseSnapshot()` (`data/repositories/backup/backup_repository.dart`)
@@ -595,7 +597,8 @@ instances. Production uses `AppRouter.router`. Used fonts are bundled under
   `backup_passkey_modal.dart` remain disabled/coming-soon placeholders without
   persistence or backup-key derivation.
 
-The [README entity diagram](README.md#local-data-model) summarizes all 37 tables.
+The [README entity diagram](README.md#local-data-model) summarizes all 44 domain/backup
+tables in the create schema (`migrations` is created separately before schema setup).
 It shows domain relationships; for example, `strength_goals.exercise_id` is indexed
 but has no declared SQLite foreign-key constraint.
 
@@ -927,6 +930,19 @@ PR #36 review follow-up:
   version and persisted rows, native `myfitnesstale/file_export` channel
   validation with `application/vnd.sqlite3`, iOS backup exclusion and share sheet
   presentation, and sandbox cleanup.
+
+### Cardio rebase & backup JSON serialization verification (5 December 2026)
+
+- Rebased `tugascript/add-cardio` onto `origin/master`, added `toJson()` /
+  `fromJson()` across the updated `Exercise` model and all 7 new cardio /
+  exercise-subtype SQLite models (`StrengthExercise`, `CardioExercise`,
+  `CardioGoal`, `WorkoutCardioSet`, `WorkoutCardioSetExercise`,
+  `WorkoutCardioSetRecord`, `WorkoutCardioSetExerciseRecord`), and wired all 41
+  user/app domain tables into `BackupRepository.exportDataToJson()`.
+- `flutter pub get`, `dart format --output=none --set-exit-if-changed lib test integration_test`,
+  `dart analyze` (no issues), `flutter test` (912 passed, 1 existing skip), and
+  `git diff --check` all passed. Device integration journeys were not re-run in
+  this pass.
 
 ## Known gaps and release blockers
 

@@ -1,7 +1,7 @@
 # My Fitness Tale: Delivery Plan
 
 Entity model and file structure last aligned with the code and
-[README.md](README.md) on 24 November 2026. For the
+[README.md](README.md) on 5 December 2026. For the
 code-grounded implementation snapshot, see [PROJECT_STATE.md](PROJECT_STATE.md).
 
 ## Product objective
@@ -17,24 +17,30 @@ Gamification and social networking are outside the first major release.
 
 ### Phase 1: complete and consolidate the mobile fitness features
 
-The core exercise, workout, plan, weight, food, recipe, and macro-tracking
-flows are implemented offline. The immediate goal is to consolidate shared domain
-helpers and verify the complete mobile feature set before freezing the SQLite schema
-for backup and release.
+The core strength and cardio exercise, workout, goal, plan, weight, food, recipe,
+and macro-tracking flows are implemented offline. The immediate goal is to
+consolidate shared domain helpers and verify the complete mobile feature set
+before freezing the SQLite schema for backup/restore and release.
 
-#### Completed foundation — Offline meal and macro tracking
+#### Completed foundation — Offline meal, macro, and cardio tracking
 
-The app now includes the local SQLite schema and end-to-end flows for foods, recipes,
-weekly macro goals, and daily nutrition:
+The app now includes the local SQLite schema and end-to-end offline flows for:
 
-- weekly goals support flat targets and calorie-cycling day groups;
-- the diary supports timestamped food, recipe, and standalone quick-add snapshots,
-  water tracking, and day/week/month views;
-- nutrition mutations use local transactions and preserve immutable logged snapshots.
+- **Cardio training**: 1:1 `strength_exercises` and `cardio_exercises` subtype
+  tables, cardio exercises (with unit locking once referenced), versioned cardio
+  workouts (`constant` and `interval` sets), live/manual cardio workout execution
+  and history, cardio workouts inside workout plans, and cardio goals on the
+  unified Strength & Cardio Goals screen (standalone cardio exercise records and
+  cardio progress charts remain deferred);
+- **Meals and macros**: foods, recipes, weekly flat and calorie-cycling macro
+  goals, timestamped food/recipe/quick-add diary snapshots, water tracking, and
+  day/week/month summaries backed by local transactions.
 
 Remaining P1 work is verification and consolidation, not initial implementation:
 
-- add device-journey coverage for nutrition tracking;
+- add device-journey coverage for cardio and nutrition tracking;
+- decide whether to add standalone cardio exercise records and progress charts
+  before beta or keep them post-beta;
 - keep narrow-screen and 200% text-scale coverage current as shared widgets evolve;
 - consolidate duplicated date, progress, and nutrition calculations where a tested
   domain helper can replace UI/repository duplication.
@@ -60,36 +66,42 @@ persistence with device coverage.
 With the full mobile feature set and SQLite data model now implemented, establish data
 preservation and release readiness:
 
-#### P2 — Add local backup and restore
+#### P2 — Complete local backup and restore
 
-The version 1 schema already includes the backup foundation: `backup_configs`,
-`backup_passkeys`, and `backups`, bringing the create schema to 37 tables. Backup
-history optionally references configuration and passkey rows with `ON DELETE SET NULL`.
-`data/services/backup/backup_crypto.dart` supplies passkey hashing/verification and key
-derivation; `data/services/secure_storage/secure_storage_service.dart` wraps platform
-key storage. These foundations do not export or restore fitness data.
+The version 1 database registers 45 tables (`migrations` plus 44 domain/backup
+tables in the create schema), including `backup_configs`, `backup_passkeys`, and
+`backups` (with `ON DELETE SET NULL` references to preserve history).
+`data/services/backup/backup_crypto.dart` supplies passkey hashing/verification
+and key derivation, `data/services/secure_storage/secure_storage_service.dart`
+wraps platform key storage, and `data/services/storage/local_file_storage_service.dart`
+handles sandboxed export staging, OS backup exclusion, and native save/share.
 
-Profile backup settings, passkey modal, and data-export widgets live under
-`lib/src/ui/home/widgets/profile/`. Controls currently keep widget-local state and
-export actions show coming-soon messages. Remaining work includes repository/Cubit
-wiring, persisted configuration, a versioned format, file encryption/decryption,
-export/import, and atomic restore. Scheduling and provider integrations remain incomplete;
-provider enum values are not evidence of working cloud connections.
+Unencrypted local **JSON data export** and **SQLite database snapshot export**
+are implemented end to end through `BackupRepository` and `BackupCubit`, wired
+to `"Export data"` and `"Database snapshot"` in Profile's `DataExport` widget:
 
-Complete local backup/restore in P2 after stabilizing the mobile schema, avoiding
-format churn on disposable pre-beta databases. Cloud sync remains optional Phase 3 work.
+- all SQLite models and `JsonData` helpers implement `toJson()` / `fromJson()`;
+- `exportDataToJson()` reads `latest_migration_data` and all 41 user/app domain
+  tables atomically inside one SQLite transaction and encodes JSON in an isolate;
+- `exportDatabaseSnapshot()` produces a standalone `.db` snapshot via
+  `VACUUM INTO` (with a WAL checkpoint copy fallback).
 
-The app stores irreplaceable history; implement the recovery path before release:
+Remaining P2 backup/restore work includes:
 
-- Define a documented, versioned export format covering profile/settings, equipment,
-  exercises, workouts, records, weights, goals, plans, plan-execution history, and
-  meals/macros.
-- Validate the complete import before replacing live data.
-- Make failed imports recoverable and leave the current database unchanged.
+- JSON and database-snapshot **import and atomic restore** with full pre-write
+  validation, rollback on failure, and documented format-compatibility policy;
+- wiring `BackupSettingsConfig` and `BackupPasskeyModal` (currently disabled
+  placeholders) to `backup_configs` / `backup_passkeys` / `backups`;
+- file encryption/decryption, scheduling, and optional provider integrations
+  (provider enum values are not evidence of working cloud connections).
 
-Acceptance criteria:
+Cloud sync remains optional Phase 3 work.
 
-- a round trip preserves representative data and relationships across all feature domains;
+Acceptance criteria for backup and restore before release:
+
+- a round trip preserves representative data and relationships across all feature
+  domains (profile/settings, equipment, strength/cardio exercises and goals,
+  workouts, records, weights, plans, plan history, and meals/macros);
 - malformed and incompatible files do not modify the live database;
 - rollback, foreign-key, and format-version behavior is tested;
 - the compatibility policy is documented.
@@ -136,9 +148,10 @@ The current development schema is version 1 and the app has not been released.
 SQLite table models live under `lib/src/data/models/sqlite`, with seed/onboarding
 constants in `lib/src/data/models/constants`. `DatabaseHelper` in
 `lib/src/data/services/sqlite/` registers the tables and enables foreign keys.
-The backup tables were added without a version bump or upgrade migration; older
-development databases need explicit reset/recreation. Initialization does not
-automatically reset them. Development databases may be cleared after schema changes. The first external beta establishes the
+Backup, exercise-subtype, and cardio tables were added without a version bump or
+upgrade migration; older development databases need explicit reset/recreation.
+Initialization does not automatically reset them. Development databases may be
+cleared after schema changes. The first external beta establishes the
 compatibility baseline; after that, every schema change must include an ordered
 migration, upgrade fixtures, data-preservation checks, and foreign-key
 validation.
@@ -149,14 +162,15 @@ Use `SQLite Model -> DAO -> Repository -> Cubit/ViewModel -> Screen/Widget`.
 Feature repositories live in `lib/src/data/repositories/<feature>/`, with `dtos/`
 and `inputs/`; common contracts and query helpers live in `repositories/core/`.
 Feature Cubits and immutable states live in `lib/src/ui/<feature>/view_models/`
-and `view_models/states/`. Profile/onboarding UI is part of `ui/home/`.
+and `view_models/states/`. Profile, onboarding, and backup UI live in `ui/home/`.
 
 Keep date/enumeration/SQL helpers in `data/utils/`, presentation helpers in
 `ui/core/utils/`, and `Result`, `Nullable`, and service errors in `lib/src/utils/`.
 Reuse shared widgets and the size classes under `ui/core/`. Extend the existing
 workout-plan scheduling helper under `repositories/workout_plans/utils/` where
-appropriate. Backup foundations remain services until their repository and UI
-state flow are implemented.
+appropriate. `BackupRepository` and `BackupCubit` own local JSON and SQLite
+snapshot exports; encrypted/scheduled backup services remain foundations until
+restore and settings persistence are implemented.
 
 ### Onboarding must remain atomic
 
@@ -198,11 +212,10 @@ flutter test integration_test -d CB4D3190-72FB-4D34-A136-1352A1EB507B
 ```
 
 These are historical results, not a claim that the current working tree has
-been reverified. The 16 November backup-foundation record reports 562 host tests
-passed (one existing migration test skipped), analysis passing, an Android debug
-build, and a physical Pixel 7 native storage journey. That journey verifies key
-storage and database reopening, not a complete fitness backup/restore workflow.
-See [PROJECT_STATE.md](PROJECT_STATE.md) for dated coverage details and limitations.
+been reverified across every device journey. Later dated records in
+[PROJECT_STATE.md](PROJECT_STATE.md) cover native database migration recovery,
+local JSON and SQLite snapshot exports (including Android/iOS E2E snapshot
+journeys), YouTube player v11 migration, and cardio training host coverage.
 
 ## Physical-device and release smoke matrix
 
@@ -212,9 +225,9 @@ Before release, verify:
 2. all bottom-navigation, dashboard, and Home quick-action destinations;
 3. profile, theme, units, and reminder preferences after restart;
 4. weight records, chart points, and weight-goal CRUD;
-5. equipment, exercises, filters, favorites, and exercise records;
-6. workout creation/editing, live completion/cancellation/resume, and history;
-7. workout-plan creation/editing, scheduling, progress, restart, and history;
+5. equipment, strength/cardio exercises, filters, favorites, exercise records, and strength/cardio goals;
+6. strength and cardio workout creation/editing, live completion/cancellation/resume, and history;
+7. workout-plan creation/editing (with strength and cardio workouts), scheduling, progress, restart, and history;
 8. foods, recipes, macro goals, diary logging, water, and day/week/month nutrition views;
 9. narrow layouts, large text, screen readers, and interrupted app lifecycles;
 10. backup/export followed by a verified restore on a clean installation.
