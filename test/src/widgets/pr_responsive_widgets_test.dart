@@ -48,9 +48,7 @@ import 'package:myfitnesstale/src/ui/exercises/widgets/progress/exercise_progres
 import 'package:myfitnesstale/src/ui/exercises/widgets/progress/exercise_progress_record_card.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/records/exercise_record_card.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/records/latest_exercise_record_card.dart';
-import 'package:myfitnesstale/src/ui/foods/screens/food_creation_screen.dart';
 import 'package:myfitnesstale/src/ui/foods/screens/food_details_screen.dart';
-import 'package:myfitnesstale/src/ui/foods/screens/food_update_screen.dart';
 import 'package:myfitnesstale/src/ui/foods/screens/foods_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/screens/macro_goals_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/screens/macro_tracker_screen.dart';
@@ -61,6 +59,8 @@ import 'package:myfitnesstale/src/ui/recipes/screens/recipes_screen.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/active/active_plans_carousel.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/quick_actions_widget.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/strength_goal/edit_strength_goal_modal.dart';
+import 'package:myfitnesstale/src/ui/foods/widgets/create_food_modal.dart';
+import 'package:myfitnesstale/src/ui/foods/widgets/edit_food_modal.dart';
 import 'package:myfitnesstale/src/ui/foods/widgets/food_form_widget.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/goals/macro_goal_form_modal.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/log_food_modal.dart';
@@ -350,8 +350,9 @@ typedef _Content = Widget Function(DataDisplaySizesList sizes, ThemeData theme);
 void main() {
   final contents = <String, _Content>{
     'foods screen': (_, _) => const FoodsScreen(),
-    'food creation screen': (_, _) => const FoodCreationScreen(),
-    'food update screen': (_, _) => const FoodUpdateScreen(foodId: 1),
+    'create food dialog': (sizes, theme) => CreateFoodModal(sizes: sizes),
+    'edit food dialog': (sizes, theme) =>
+        EditFoodModal(sizes: sizes, food: _food),
     'food details screen': (_, _) => const FoodDetailsScreen(foodId: 1),
     'recipes screen': (_, _) => const RecipesScreen(),
     'recipe creation screen': (_, _) => const RecipeCreationScreen(),

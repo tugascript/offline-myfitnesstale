@@ -26,6 +26,7 @@ import '../../core/sizes/screen_size.dart';
 import '../../core/widgets/layout/app_scaffold.dart';
 import '../view_models/food_cubit.dart';
 import '../view_models/states/food_state.dart';
+import '../widgets/create_food_modal.dart';
 import '../widgets/food_list_item_widget.dart';
 import '../widgets/food_search_form.dart';
 
@@ -104,6 +105,8 @@ class _FoodsScreenState extends State<FoodsScreen> {
       body: Padding(
         padding: EdgeInsets.all(sizes.viewPadding),
         child: BlocConsumer<FoodCubit, FoodState>(
+          listenWhen: (previous, current) =>
+              previous.error != current.error && current.error != null,
           listener: (context, state) {
             if (state.error != null) {
               ScaffoldMessenger.of(context).showSnackBar(
@@ -209,7 +212,10 @@ class _FoodsScreenState extends State<FoodsScreen> {
       floatingActionButton: FloatingActionButton(
         key: const ValueKey('foods-add-fab'),
         onPressed: () {
-          context.push(Routes.foodCreation.name);
+          showDialog(
+            context: context,
+            builder: (context) => CreateFoodModal(sizes: sizes),
+          );
         },
         child: Icon(Icons.add, size: sizes.buttonIconSize),
       ),
