@@ -395,35 +395,62 @@ void main() {
       },
     );
 
-    test('falls back to UTC when timezone lookup throws', () async {
-      final client = _FakeLocalNotificationsClient();
-      final service = LocalNotificationsService(
-        client: client,
-        timezoneNameResolver: () async => throw StateError('unsupported'),
-        nowProvider: (loc) => tz.TZDateTime(loc, 2026, 12, 7, 6, 0),
-      );
+    test(
+      'throws when timezone lookup fails and at least one reminder is enabled',
+      () async {
+        final client = _FakeLocalNotificationsClient();
+        final service = LocalNotificationsService(
+          client: client,
+          timezoneNameResolver: () async => throw StateError('unsupported'),
+          nowProvider: (loc) => tz.TZDateTime(loc, 2026, 12, 7, 6, 0),
+        );
 
-      await service.syncReminders(
-        const RemindersConfigDto(
-          id: 1,
-          workoutsOn: true,
-          workoutsReminderTime: TimeOfDayValue(hour: 7, minute: 0),
-          macroTrackingOn: false,
-          macroTrackingReminderTime: TimeOfDayValue(hour: 20, minute: 0),
-          weightRecordsOn: false,
-          weightRecordsReminderTime: WeekdayTimeOfDayValue.defaultReminder,
-        ),
-      );
+        await expectLater(
+          service.syncReminders(
+            const RemindersConfigDto(
+              id: 1,
+              workoutsOn: true,
+              workoutsReminderTime: TimeOfDayValue(hour: 7, minute: 0),
+              macroTrackingOn: false,
+              macroTrackingReminderTime: TimeOfDayValue(hour: 20, minute: 0),
+              weightRecordsOn: false,
+              weightRecordsReminderTime: WeekdayTimeOfDayValue.defaultReminder,
+            ),
+          ),
+          throwsA(isA<StateError>()),
+        );
 
-      expect(tz.local, tz.UTC);
-      expect(
-        client
-            .scheduledById[LocalNotificationsService.workoutsReminderId]
-            ?.scheduledDate
-            .location,
-        tz.UTC,
-      );
-    });
+        expect(client.scheduledById, isEmpty);
+      },
+    );
+
+    test(
+      'cancels disabled reminders without failing when timezone lookup fails',
+      () async {
+        final client = _FakeLocalNotificationsClient();
+        final service = LocalNotificationsService(
+          client: client,
+          timezoneNameResolver: () async => throw StateError('unsupported'),
+          nowProvider: (loc) => tz.TZDateTime(loc, 2026, 12, 7, 6, 0),
+        );
+
+        await service.syncReminders(
+          const RemindersConfigDto(
+            id: 1,
+            workoutsOn: false,
+            workoutsReminderTime: TimeOfDayValue(hour: 7, minute: 0),
+            macroTrackingOn: false,
+            macroTrackingReminderTime: TimeOfDayValue(hour: 20, minute: 0),
+            weightRecordsOn: false,
+            weightRecordsReminderTime: WeekdayTimeOfDayValue.defaultReminder,
+          ),
+        );
+
+        expect(tz.local, tz.UTC);
+        expect(client.scheduledById, isEmpty);
+        expect(client.cancelledIds, LocalNotificationsService.allReminderIds);
+      },
+    );
 
     test('cancelAllReminders cancels all reminder IDs', () async {
       final client = _FakeLocalNotificationsClient();

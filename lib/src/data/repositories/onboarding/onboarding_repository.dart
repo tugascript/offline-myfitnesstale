@@ -153,14 +153,39 @@ final class OnboardingRepository implements Repository {
         return transactionResult;
       });
       if (result.isOk()) {
-        final syncResult = await _profileService.syncReminders(
-          result.value.remindersConfig,
-        );
+        final onboarding = result.value;
+        final reminders = onboarding.remindersConfig;
+        final syncResult = await _profileService.syncReminders(reminders);
         if (syncResult.isErr()) {
           _logger.warning(
             'Onboarding succeeded, but syncing reminders failed',
             syncResult.error,
           );
+          final hasEnabledReminder =
+              reminders.workoutsOn ||
+              reminders.weightRecordsOn ||
+              reminders.macroTrackingOn;
+          if (hasEnabledReminder) {
+            final resetResult = await _profileService.updateRemindersConfig(
+              RemindersConfigInput(
+                workoutsOn: false,
+                workoutsReminderTime: reminders.workoutsReminderTime,
+                weightRecordsOn: false,
+                weightRecordsReminderTime: reminders.weightRecordsReminderTime,
+                macroTrackingOn: false,
+                macroTrackingReminderTime: reminders.macroTrackingReminderTime,
+              ),
+            );
+            if (resetResult.isOk()) {
+              return ok(
+                OnboardingDto(
+                  profile: onboarding.profile,
+                  system: onboarding.system,
+                  remindersConfig: resetResult.value,
+                ),
+              );
+            }
+          }
         }
       }
       return result;

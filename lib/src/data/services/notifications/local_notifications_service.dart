@@ -228,19 +228,27 @@ final class LocalNotificationsService {
     _timeZonesInitialized = true;
   }
 
-  Future<void> initialize() async {
+  Future<void> initialize({bool requireLocalTimezone = false}) async {
     _ensureTimeZonesLoaded();
-    await _configureLocalTimezone();
+    await _configureLocalTimezone(throwOnError: requireLocalTimezone);
     if (_isInitialized) return;
     await _client.initialize(_initializationSettings);
     _isInitialized = true;
   }
 
-  Future<void> _configureLocalTimezone() async {
+  Future<void> _configureLocalTimezone({required bool throwOnError}) async {
     try {
       final timezoneName = await _timezoneNameResolver();
       tz.setLocalLocation(tz.getLocation(timezoneName));
     } catch (error, stackTrace) {
+      if (throwOnError) {
+        _logger.severe(
+          'Failed to resolve local timezone while scheduling reminders',
+          error,
+          stackTrace,
+        );
+        rethrow;
+      }
       _logger.warning(
         'Failed to resolve local timezone; falling back to UTC',
         error,
@@ -251,7 +259,9 @@ final class LocalNotificationsService {
   }
 
   Future<void> syncReminders(RemindersConfigDto config) async {
-    await initialize();
+    final hasEnabledReminder =
+        config.workoutsOn || config.macroTrackingOn || config.weightRecordsOn;
+    await initialize(requireLocalTimezone: hasEnabledReminder);
     final now = _nowProvider(tz.local);
 
     await _syncReminder(

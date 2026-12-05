@@ -373,4 +373,68 @@ void main() {
       containsAll(LocalNotificationsService.allReminderIds),
     );
   });
+
+  test(
+    'updateRemindersConfig rolls back SQLite when timezone resolution fails',
+    () async {
+      final spy = _SpyNotificationsClient();
+      final notificationsService = LocalNotificationsService(
+        client: spy,
+        timezoneNameResolver: () async => throw StateError('no timezone'),
+        nowProvider: (loc) => tz.TZDateTime(loc, 2026, 12, 7, 6, 0),
+      );
+      final profileRepo = ProfileRepository.create(null, notificationsService);
+      final onboardingRepo = OnboardingRepository.create(
+        profileService: profileRepo,
+      );
+
+      await onboardingRepo.onboard(
+        buildOnboardingInput(notificationsOn: false),
+      );
+
+      final failedUpdate = await profileRepo.updateRemindersConfig(
+        RemindersConfigInput.withDefaultTimes(
+          workoutsOn: true,
+          weightRecordsOn: false,
+          macroTrackingOn: false,
+        ),
+      );
+      expect(failedUpdate.isErr(), isTrue);
+      expect(failedUpdate.error.description, 'Failed to schedule reminders');
+
+      final persisted = await profileRepo.selectRemindersConfig();
+      expect(persisted.isOk(), isTrue);
+      expect(persisted.value.workoutsOn, isFalse);
+      expect(spy.scheduledDates, isEmpty);
+    },
+  );
+
+  test('onboarding resets reminders to disabled when post-commit OS scheduling fails', () async {
+    final spy = _SpyNotificationsClient()
+      ..failOnScheduleId = LocalNotificationsService.macroTrackingReminderId;
+    final notificationsService = LocalNotificationsService(
+      client: spy,
+      timezoneNameResolver: () async => 'UTC',
+      nowProvider: (loc) => tz.TZDateTime(loc, 2026, 12, 7, 6, 0),
+    );
+    final profileRepo = ProfileRepository.create(null, notificationsService);
+    final onboardingRepo = OnboardingRepository.create(
+      profileService: profileRepo,
+    );
+
+    final result = await onboardingRepo.onboard(
+      buildOnboardingInput(notificationsOn: true),
+    );
+    expect(result.isOk(), isTrue);
+    expect(result.value.remindersConfig.workoutsOn, isFalse);
+    expect(result.value.remindersConfig.macroTrackingOn, isFalse);
+    expect(result.value.remindersConfig.weightRecordsOn, isFalse);
+
+    final persisted = await profileRepo.selectRemindersConfig();
+    expect(persisted.isOk(), isTrue);
+    expect(persisted.value.workoutsOn, isFalse);
+    expect(persisted.value.macroTrackingOn, isFalse);
+    expect(persisted.value.weightRecordsOn, isFalse);
+    expect(spy.scheduledDates, isEmpty);
+  });
 }
