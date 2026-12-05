@@ -913,4 +913,149 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'inline editor closes when saving the latest record makes a different record latest',
+    (tester) async {
+      final repo = ExerciseRecordRepository.create();
+      final today = DateTime.now();
+      final yesterday = DateTime(
+        today.year,
+        today.month,
+        today.day,
+      ).subtract(const Duration(days: 1));
+      final earlierDate = DateTime(
+        yesterday.year,
+        yesterday.month,
+        yesterday.day,
+        12,
+      );
+      final latestDate = DateTime(
+        yesterday.year,
+        yesterday.month,
+        yesterday.day,
+        18,
+      );
+
+      final (runId, earlierRecordId, latestRecordId) = (await tester.runAsync(
+        () async {
+          final db = await testDatabase.db;
+          final id = await insertExerciseWithDetails(
+            db,
+            exercise: Exercise.create(
+              name: 'Date Shift Run',
+              type: ExerciseType.cardio,
+            ),
+            details: const CardioExerciseDetails(
+              defaultMode: CardioBaseMode.units,
+              unitType: CardioUnitType.distance,
+              unit: 'km',
+            ),
+          );
+          final earlier = (await repo.createExerciseRecord(
+            ExerciseRecordInput(
+              exerciseId: id,
+              details: const CardioExerciseRecordDetails(
+                mode: CardioBaseMode.units,
+                quantity: 5,
+                durationSecs: 1500,
+              ),
+              recordDate: earlierDate,
+            ),
+          )).value;
+          final latest = (await repo.createExerciseRecord(
+            ExerciseRecordInput(
+              exerciseId: id,
+              details: const CardioExerciseRecordDetails(
+                mode: CardioBaseMode.units,
+                quantity: 8,
+                durationSecs: 2400,
+              ),
+              recordDate: latestDate,
+            ),
+          )).value;
+          return (id, earlier.id, latest.id);
+        },
+      ))!;
+
+      final exerciseCubit = ExerciseCubit(
+        exerciseRepository: ExerciseRepository.create(),
+      );
+      final recordCubit = ExerciseRecordCubit(exerciseRecordRepository: repo);
+      final profileCubit = _TestProfileCubit();
+      addTearDown(() async {
+        await exerciseCubit.close();
+        await recordCubit.close();
+        await profileCubit.close();
+      });
+
+      final router = GoRouter(
+        initialLocation: Routes.exerciseRecords.name.replaceFirst(
+          ':id',
+          runId.toString(),
+        ),
+        routes: [
+          GoRoute(
+            path: Routes.exerciseRecords.name,
+            builder: (context, state) => ExerciseRecordsListScreen(
+              exerciseId: int.parse(state.pathParameters['id']!),
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.runAsync(() async {
+        await tester.pumpWidget(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<ExerciseCubit>.value(value: exerciseCubit),
+              BlocProvider<ExerciseRecordCubit>.value(value: recordCubit),
+              BlocProvider<ProfileCubit>.value(value: profileCubit),
+            ],
+            child: MaterialApp.router(routerConfig: router),
+          ),
+        );
+      });
+      await _settleDb(
+        tester,
+        exerciseCubit: exerciseCubit,
+        recordCubit: recordCubit,
+      );
+
+      expect(recordCubit.state.latestExerciseRecord?.id, latestRecordId);
+
+      // Open inline editor on the 18:00 (8 km) latest record
+      await tester.tap(
+        find.byKey(const ValueKey('latest-exercise-record-edit')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(UpdateExerciseRecordCard), findsOneWidget);
+
+      // Pick the date via date picker -> sets recordDate to 00:00 (earlier than the 12:00 5 km record)
+      await tester.tap(find.byKey(const ValueKey('cardio-record-date-input')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      await tester.runAsync(() async {
+        await tester.tap(
+          find.byKey(const ValueKey('cardio-record-submit-button')),
+        );
+      });
+      await _settleDb(
+        tester,
+        exerciseCubit: exerciseCubit,
+        recordCubit: recordCubit,
+      );
+
+      // The 12:00 (5 km) record is now latest, and the inline editor must be closed
+      expect(recordCubit.state.latestExerciseRecord?.id, earlierRecordId);
+      expect(find.byType(UpdateExerciseRecordCard), findsNothing);
+      expect(
+        find.byKey(const ValueKey('latest-exercise-record-edit')),
+        findsOneWidget,
+      );
+    },
+  );
 }

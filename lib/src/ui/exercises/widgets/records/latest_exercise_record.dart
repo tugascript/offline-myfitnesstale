@@ -102,7 +102,6 @@ class _LatestExerciseRecordState extends State<LatestExerciseRecord> {
 
         if (_editOpen && record != null) {
           return UpdateExerciseRecordCard(
-            key: ValueKey(record.id),
             theme: widget.theme,
             sizes: widget.sizes,
             units: widget.units,
@@ -110,6 +109,7 @@ class _LatestExerciseRecordState extends State<LatestExerciseRecord> {
             exercise: widget.exercise,
             record: record,
             onClose: () {
+              if (!mounted) return;
               setState(() {
                 _editOpen = false;
               });

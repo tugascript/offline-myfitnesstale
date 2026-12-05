@@ -96,11 +96,11 @@ class UpdateExerciseRecordCard extends StatelessWidget {
       record.id,
       _buildUpdateInput(exerciseId: exerciseId, details: details, date: date),
     );
-    if (!context.mounted) return;
     if (updated) {
       onClose();
       return;
     }
+    if (!context.mounted) return;
 
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       SnackBar(
