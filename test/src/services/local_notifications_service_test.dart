@@ -174,6 +174,21 @@ void main() {
       expect(next.hour, 8);
       expect(next.minute, 30);
     });
+
+    test('skips DST spring-forward gap day so recurring hour and minute are preserved', () {
+      final loc = tz.getLocation('America/New_York');
+      // 2026-03-08 jumps from 01:59 -> 03:00, so 02:30 does not exist on Mar 8.
+      final now = tz.TZDateTime(loc, 2026, 3, 7, 9, 0);
+
+      final next = LocalNotificationsService.nextDailyInstance(
+        now,
+        const TimeOfDayValue(hour: 2, minute: 30),
+      );
+
+      expect(next, tz.TZDateTime(loc, 2026, 3, 9, 2, 30));
+      expect(next.hour, 2);
+      expect(next.minute, 30);
+    });
   });
 
   group('LocalNotificationsService.nextWeeklyInstance', () {
@@ -282,6 +297,25 @@ void main() {
         expect(next.weekday, DateTime.sunday);
       },
     );
+
+    test('skips DST spring-forward gap date for weekly recurrence to preserve hour and minute', () {
+      final loc = tz.getLocation('America/New_York');
+      // 2026-03-08 is Sunday DST spring-forward where 02:30 does not exist.
+      final now = tz.TZDateTime(loc, 2026, 3, 1, 9, 0);
+
+      final next = LocalNotificationsService.nextWeeklyInstance(
+        now,
+        const WeekdayTimeOfDayValue(
+          dayOfWeek: DayOfWeek.sunday,
+          timeOfDay: TimeOfDayValue(hour: 2, minute: 30),
+        ),
+      );
+
+      expect(next, tz.TZDateTime(loc, 2026, 3, 15, 2, 30));
+      expect(next.weekday, DateTime.sunday);
+      expect(next.hour, 2);
+      expect(next.minute, 30);
+    });
   });
 
   group('LocalNotificationsService.syncReminders', () {
