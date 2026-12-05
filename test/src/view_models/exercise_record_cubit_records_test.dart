@@ -225,6 +225,40 @@ void main() {
       expect(cubit.state.activeCardioGoal, isNull);
       expect(cubit.state.cardioGoals.single.status, ProgressStatus.completed);
       expect(cubit.state.cardioGoals.single.completedAt, isNotNull);
+
+      // Creating a record equal to or better than a new cardio goal completes it directly
+      await cubit.createCardioGoal(
+        CardioGoalInput(
+          exerciseId: runId,
+          name: const Nullable('10K Target'),
+          mode: CardioBaseMode.units,
+          targetQuantity: 10,
+          targetDurationSecs: 3000,
+          startDate: DateTime(2026, 11, 3),
+        ),
+      );
+      expect(cubit.state.activeCardioGoal?.name, '10K Target');
+
+      await cubit.createExerciseRecord(
+        ExerciseRecordInput(
+          exerciseId: runId,
+          details: const CardioExerciseRecordDetails(
+            mode: CardioBaseMode.units,
+            quantity: 10,
+            durationSecs: 3000,
+          ),
+          recordDate: DateTime(2026, 11, 3),
+        ),
+      );
+      expect(cubit.state.activeCardioGoal, isNull);
+      expect(
+        cubit.state.cardioGoals.every(
+          (goal) =>
+              goal.status == ProgressStatus.completed &&
+              goal.completedAt != null,
+        ),
+        isTrue,
+      );
     });
 
     test('cancelRecordRequests discards stale responses and tags errors with errorRecordType', () async {

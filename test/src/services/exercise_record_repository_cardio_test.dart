@@ -93,6 +93,7 @@ void main() {
     await db.execute(
       'DROP TRIGGER IF EXISTS test_block_strength_record_insert',
     );
+    await db.execute('DROP TRIGGER IF EXISTS test_block_cardio_goal_update');
     await db.transaction((txn) async {
       await txn.delete(CardioGoal.table);
       await txn.delete(StrengthGoal.table);
@@ -563,6 +564,388 @@ void main() {
       expect(
         (await repo.getCardioGoal(timeWithMinGoal.id)).value.status,
         ProgressStatus.completed,
+      );
+    });
+
+    test('completes cardio goals when posting equal or better records across units and time modes', () async {
+      final db = await testDatabase.db;
+      final runId = await insertCardioExercise(db, name: 'Goal Audit Run');
+      final swimId = await insertCardioExercise(
+        db,
+        name: 'Goal Audit Swim',
+        unit: 'm',
+      );
+      final bikeId = await insertCardioExercise(
+        db,
+        name: 'Goal Audit Bike',
+        defaultMode: CardioBaseMode.time,
+      );
+
+      final unrelatedSwimGoal = (await repo.createCardioGoal(
+        CardioGoalInput(
+          exerciseId: swimId,
+          name: const Nullable('Swim 1500m'),
+          mode: CardioBaseMode.units,
+          targetQuantity: 1500,
+          targetDurationSecs: 0,
+          startDate: DateTime(2026, 11, 1),
+        ),
+      )).value;
+
+      // 1) Units mode with max duration cap: equal (5 km in 1500s) completes on create
+      final equalUnitsCapGoal = (await repo.createCardioGoal(
+        CardioGoalInput(
+          exerciseId: runId,
+          name: const Nullable('5K in 25:00'),
+          mode: CardioBaseMode.units,
+          targetQuantity: 5,
+          targetDurationSecs: 1500,
+          startDate: DateTime(2026, 11, 1, 18, 0),
+        ),
+      )).value;
+
+      // Short distance (4 km) and slower duration (1501s) do not complete
+      await repo.createExerciseRecord(
+        ExerciseRecordInput(
+          exerciseId: runId,
+          details: const CardioExerciseRecordDetails(
+            mode: CardioBaseMode.units,
+            quantity: 4,
+            durationSecs: 1200,
+          ),
+          recordDate: DateTime(2026, 11, 1, 8, 0),
+        ),
+      );
+      await repo.createExerciseRecord(
+        ExerciseRecordInput(
+          exerciseId: runId,
+          details: const CardioExerciseRecordDetails(
+            mode: CardioBaseMode.units,
+            quantity: 5,
+            durationSecs: 1501,
+          ),
+          recordDate: DateTime(2026, 11, 1, 8, 30),
+        ),
+      );
+      expect(
+        (await repo.getCardioGoal(equalUnitsCapGoal.id)).value.status,
+        ProgressStatus.inProgress,
+      );
+
+      // Exact match (equal quantity + equal cap on same calendar day) completes
+      await repo.createExerciseRecord(
+        ExerciseRecordInput(
+          exerciseId: runId,
+          details: const CardioExerciseRecordDetails(
+            mode: CardioBaseMode.units,
+            quantity: 5,
+            durationSecs: 1500,
+          ),
+          recordDate: DateTime(2026, 11, 1, 9, 0),
+        ),
+      );
+      final equalUnitsCapAfter = (await repo.getCardioGoal(
+        equalUnitsCapGoal.id,
+      )).value;
+      expect(equalUnitsCapAfter.status, ProgressStatus.completed);
+      expect(equalUnitsCapAfter.completedAt, isNotNull);
+
+      // Units mode with cap: better (greater quantity + faster time) completes on create
+      final betterUnitsCapGoal = (await repo.createCardioGoal(
+        CardioGoalInput(
+          exerciseId: runId,
+          name: const Nullable('5K Sub-25'),
+          mode: CardioBaseMode.units,
+          targetQuantity: 5,
+          targetDurationSecs: 1500,
+          startDate: DateTime(2026, 11, 2),
+        ),
+      )).value;
+      await repo.createExerciseRecord(
+        ExerciseRecordInput(
+          exerciseId: runId,
+          details: const CardioExerciseRecordDetails(
+            mode: CardioBaseMode.units,
+            quantity: 6,
+            durationSecs: 1400,
+          ),
+          recordDate: DateTime(2026, 11, 2),
+        ),
+      );
+      expect(
+        (await repo.getCardioGoal(betterUnitsCapGoal.id)).value.status,
+        ProgressStatus.completed,
+      );
+
+      // Cross-mode record (time-mode record meeting units+cap target) completes units goal
+      final crossModeUnitsGoal = (await repo.createCardioGoal(
+        CardioGoalInput(
+          exerciseId: runId,
+          name: const Nullable('5K Cross-Mode'),
+          mode: CardioBaseMode.units,
+          targetQuantity: 5,
+          targetDurationSecs: 1500,
+          startDate: DateTime(2026, 11, 3),
+        ),
+      )).value;
+      await repo.createExerciseRecord(
+        ExerciseRecordInput(
+          exerciseId: runId,
+          details: const CardioExerciseRecordDetails(
+            mode: CardioBaseMode.time,
+            quantity: 5,
+            durationSecs: 1450,
+          ),
+          recordDate: DateTime(2026, 11, 3),
+        ),
+      );
+      expect(
+        (await repo.getCardioGoal(crossModeUnitsGoal.id)).value.status,
+        ProgressStatus.completed,
+      );
+
+      // 2) Units mode without duration cap: below fails, better (> target) completes
+      final betterUnitsOnlyGoal = (await repo.createCardioGoal(
+        CardioGoalInput(
+          exerciseId: runId,
+          name: const Nullable('10K Distance'),
+          mode: CardioBaseMode.units,
+          targetQuantity: 10,
+          targetDurationSecs: 0,
+          startDate: DateTime(2026, 11, 4),
+        ),
+      )).value;
+      await repo.createExerciseRecord(
+        ExerciseRecordInput(
+          exerciseId: runId,
+          details: const CardioExerciseRecordDetails(
+            mode: CardioBaseMode.units,
+            quantity: 9,
+            durationSecs: 2700,
+          ),
+          recordDate: DateTime(2026, 11, 4),
+        ),
+      );
+      expect(
+        (await repo.getCardioGoal(betterUnitsOnlyGoal.id)).value.status,
+        ProgressStatus.inProgress,
+      );
+      await repo.createExerciseRecord(
+        ExerciseRecordInput(
+          exerciseId: runId,
+          details: const CardioExerciseRecordDetails(
+            mode: CardioBaseMode.units,
+            quantity: 12,
+            durationSecs: 4000,
+          ),
+          recordDate: DateTime(2026, 11, 4),
+        ),
+      );
+      expect(
+        (await repo.getCardioGoal(betterUnitsOnlyGoal.id)).value.status,
+        ProgressStatus.completed,
+      );
+
+      // 3) Time-only mode (targetQuantity == 0): shorter fails, equal & better complete
+      final equalTimeOnlyGoal = (await repo.createCardioGoal(
+        CardioGoalInput(
+          exerciseId: bikeId,
+          name: const Nullable('30m Ride'),
+          mode: CardioBaseMode.time,
+          targetQuantity: 0,
+          targetDurationSecs: 1800,
+          startDate: DateTime(2026, 11, 5),
+        ),
+      )).value;
+      await repo.createExerciseRecord(
+        ExerciseRecordInput(
+          exerciseId: bikeId,
+          details: const CardioExerciseRecordDetails(
+            mode: CardioBaseMode.time,
+            quantity: 0,
+            durationSecs: 1799,
+          ),
+          recordDate: DateTime(2026, 11, 5),
+        ),
+      );
+      expect(
+        (await repo.getCardioGoal(equalTimeOnlyGoal.id)).value.status,
+        ProgressStatus.inProgress,
+      );
+      await repo.createExerciseRecord(
+        ExerciseRecordInput(
+          exerciseId: bikeId,
+          details: const CardioExerciseRecordDetails(
+            mode: CardioBaseMode.time,
+            quantity: 0,
+            durationSecs: 1800,
+          ),
+          recordDate: DateTime(2026, 11, 5),
+        ),
+      );
+      expect(
+        (await repo.getCardioGoal(equalTimeOnlyGoal.id)).value.status,
+        ProgressStatus.completed,
+      );
+
+      final betterTimeOnlyGoal = (await repo.createCardioGoal(
+        CardioGoalInput(
+          exerciseId: bikeId,
+          name: const Nullable('30m+ Ride'),
+          mode: CardioBaseMode.time,
+          targetQuantity: 0,
+          targetDurationSecs: 1800,
+          startDate: DateTime(2026, 11, 6),
+        ),
+      )).value;
+      await repo.createExerciseRecord(
+        ExerciseRecordInput(
+          exerciseId: bikeId,
+          details: const CardioExerciseRecordDetails(
+            mode: CardioBaseMode.time,
+            quantity: 0,
+            durationSecs: 2100,
+          ),
+          recordDate: DateTime(2026, 11, 6),
+        ),
+      );
+      expect(
+        (await repo.getCardioGoal(betterTimeOnlyGoal.id)).value.status,
+        ProgressStatus.completed,
+      );
+
+      // 4) Time mode with minimum quantity: insufficient time fails, better completes
+      final betterTimeWithMinGoal = (await repo.createCardioGoal(
+        CardioGoalInput(
+          exerciseId: bikeId,
+          name: const Nullable('45m >= 20km'),
+          mode: CardioBaseMode.time,
+          targetQuantity: 20,
+          targetDurationSecs: 2700,
+          startDate: DateTime(2026, 11, 7),
+        ),
+      )).value;
+      await repo.createExerciseRecord(
+        ExerciseRecordInput(
+          exerciseId: bikeId,
+          details: const CardioExerciseRecordDetails(
+            mode: CardioBaseMode.time,
+            quantity: 25,
+            durationSecs: 2699,
+          ),
+          recordDate: DateTime(2026, 11, 7),
+        ),
+      );
+      expect(
+        (await repo.getCardioGoal(betterTimeWithMinGoal.id)).value.status,
+        ProgressStatus.inProgress,
+      );
+      await repo.createExerciseRecord(
+        ExerciseRecordInput(
+          exerciseId: bikeId,
+          details: const CardioExerciseRecordDetails(
+            mode: CardioBaseMode.time,
+            quantity: 24,
+            durationSecs: 2800,
+          ),
+          recordDate: DateTime(2026, 11, 7),
+        ),
+      );
+      expect(
+        (await repo.getCardioGoal(betterTimeWithMinGoal.id)).value.status,
+        ProgressStatus.completed,
+      );
+
+      // Unrelated cardio exercise goal remains untouched
+      expect(
+        (await repo.getCardioGoal(unrelatedSwimGoal.id)).value.status,
+        ProgressStatus.inProgress,
+      );
+    });
+
+    test('rolls back cardio record create and update if cardio goal completion fails', () async {
+      final db = await testDatabase.db;
+      final runId = await insertCardioExercise(db, name: 'Atomic Goal Run');
+
+      final goal = (await repo.createCardioGoal(
+        CardioGoalInput(
+          exerciseId: runId,
+          name: const Nullable('5K in 25:00'),
+          mode: CardioBaseMode.units,
+          targetQuantity: 5,
+          targetDurationSecs: 1500,
+          startDate: DateTime(2026, 11, 10),
+        ),
+      )).value;
+
+      // Seed a non-matching record before installing the failure trigger
+      final seededRecord = (await repo.createExerciseRecord(
+        ExerciseRecordInput(
+          exerciseId: runId,
+          details: const CardioExerciseRecordDetails(
+            mode: CardioBaseMode.units,
+            quantity: 5,
+            durationSecs: 1700,
+          ),
+          recordDate: DateTime(2026, 11, 10),
+        ),
+      )).value;
+
+      await db.execute('''
+        CREATE TRIGGER test_block_cardio_goal_update
+        BEFORE UPDATE ON ${CardioGoal.table}
+        BEGIN
+          SELECT RAISE(ABORT, 'cardio goal update blocked');
+        END;
+      ''');
+
+      // Qualifying create must fail and roll back both base and subtype inserts
+      final failedCreate = await repo.createExerciseRecord(
+        ExerciseRecordInput(
+          exerciseId: runId,
+          details: const CardioExerciseRecordDetails(
+            mode: CardioBaseMode.units,
+            quantity: 5,
+            durationSecs: 1500,
+          ),
+          recordDate: DateTime(2026, 11, 11),
+        ),
+      );
+      expect(failedCreate.isErr(), isTrue);
+      expect(failedCreate.error.type, SingleErrorTypes.operationFailure);
+      expect(await db.query(ExerciseRecord.table), hasLength(1));
+      expect(await db.query(CardioExerciseRecord.table), hasLength(1));
+      expect(
+        (await repo.getCardioGoal(goal.id)).value.status,
+        ProgressStatus.inProgress,
+      );
+
+      // Qualifying update must fail and roll back both base and subtype updates
+      final failedUpdate = await repo.updateExerciseRecord(
+        seededRecord.id,
+        ExerciseRecordInput(
+          exerciseId: runId,
+          details: const CardioExerciseRecordDetails(
+            mode: CardioBaseMode.units,
+            quantity: 6,
+            durationSecs: 1450,
+          ),
+          recordDate: DateTime(2026, 11, 12),
+        ),
+      );
+      expect(failedUpdate.isErr(), isTrue);
+      expect(failedUpdate.error.type, SingleErrorTypes.operationFailure);
+
+      final reloadedRecord = (await repo.getExerciseRecord(seededRecord.id))
+          .value;
+      final reloadedDetails = reloadedRecord
+          .getDetails<CardioExerciseRecordDetails>()!;
+      expect(reloadedDetails.quantity, 5);
+      expect(reloadedDetails.durationSecs, 1700);
+      expect(reloadedRecord.recordDate, seededRecord.recordDate);
+      expect(
+        (await repo.getCardioGoal(goal.id)).value.status,
+        ProgressStatus.inProgress,
       );
     });
   });
