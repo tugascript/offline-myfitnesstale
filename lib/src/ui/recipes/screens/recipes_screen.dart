@@ -26,6 +26,7 @@ import '../../core/widgets/layout/app_scaffold.dart';
 import '../../core/widgets/search_favorite_form.dart';
 import '../view_models/recipe_cubit.dart';
 import '../view_models/states/recipe_state.dart';
+import '../widgets/create_recipe_modal.dart';
 import '../widgets/recipe_list_item_widget.dart';
 
 class RecipesScreen extends StatefulWidget {
@@ -87,8 +88,10 @@ class _RecipesScreenState extends State<RecipesScreen> {
       body: Padding(
         padding: EdgeInsets.all(sizes.viewPadding),
         child: BlocConsumer<RecipeCubit, RecipeState>(
+          listenWhen: (previous, current) =>
+              previous.error != current.error && current.error != null,
           listener: (context, state) {
-            if (!state.isLoading && state.error != null) {
+            if (state.error != null) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(
@@ -182,7 +185,10 @@ class _RecipesScreenState extends State<RecipesScreen> {
       floatingActionButton: FloatingActionButton(
         key: const ValueKey('recipes-add-fab'),
         onPressed: () {
-          context.push(Routes.recipeCreation.name);
+          showDialog(
+            context: context,
+            builder: (context) => CreateRecipeModal(sizes: sizes),
+          );
         },
         child: Icon(Icons.add, size: sizes.buttonIconSize),
       ),

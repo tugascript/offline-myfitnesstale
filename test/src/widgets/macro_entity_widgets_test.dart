@@ -15,12 +15,16 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:myfitnesstale/src/data/repositories/foods/food_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/recipes/inputs/recipe_input.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/data/repositories/foods/inputs/food_input.dart';
+import 'package:myfitnesstale/src/ui/foods/view_models/food_cubit.dart';
 import 'package:myfitnesstale/src/ui/foods/widgets/food_form_widget.dart';
 import 'package:myfitnesstale/src/data/repositories/macros/dtos/macro_tracking_dto.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/goals/active_macro_goal.dart';
@@ -31,6 +35,28 @@ import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
 import 'package:myfitnesstale/src/ui/core/widgets/layout/responsive_fields.dart';
 import 'package:myfitnesstale/src/ui/foods/widgets/food_details_widget.dart';
 import 'package:myfitnesstale/src/ui/recipes/widgets/recipe_details_widget.dart';
+import 'package:myfitnesstale/src/ui/recipes/widgets/recipe_form_widget.dart';
+
+class _FakeFoodCubit extends FoodCubit {
+  _FakeFoodCubit(List<FoodDto> foods)
+    : super(foodRepository: FoodRepository.create()) {
+    emit(
+      state.copyWith(
+        foods: foods,
+        foodPagination: state.foodPagination.copyWith(total: foods.length),
+      ),
+    );
+  }
+
+  @override
+  Future<void> getFoods({
+    String? search,
+    FoodCategory? category,
+    bool? isFavorite,
+    int limit = 20,
+    int offset = 0,
+  }) async {}
+}
 
 void main() {
   final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
@@ -487,5 +513,192 @@ void main() {
     );
     expect(f2TopLeft.dy, greaterThan(f1TopLeft.dy));
     expect(find.byIcon(Icons.close), findsOneWidget);
+  });
+
+  testWidgets(
+    'recipe editor validates empty ingredients inline, selects portion, and removes items with close icon',
+    (tester) async {
+      final foodCubit = _FakeFoodCubit(const [
+        FoodDto(
+          id: 1,
+          name: 'Oats',
+          category: FoodCategory.grainsAndCereals,
+          servingSizeBaseGrams: 50,
+          caloriesBase: 200,
+          proteinBase: 5,
+          carbsBase: 30,
+          fatBase: 4,
+          isFavorite: false,
+          createdBy: CreatedBy.user,
+          portions: [
+            FoodPortionDto(
+              id: 10,
+              foodId: 1,
+              portionName: '1 cup',
+              gramWeight: 80,
+            ),
+          ],
+        ),
+        FoodDto(
+          id: 2,
+          name: 'Banana',
+          category: FoodCategory.fruits,
+          servingSizeBaseGrams: 100,
+          caloriesBase: 89,
+          proteinBase: 1,
+          carbsBase: 23,
+          fatBase: 0,
+          isFavorite: false,
+          createdBy: CreatedBy.user,
+        ),
+      ]);
+      addTearDown(foodCubit.close);
+
+      RecipeInput? submitted;
+      await tester.pumpWidget(
+        BlocProvider<FoodCubit>.value(
+          value: foodCubit,
+          child: MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: RecipeFormWidget(
+                  sizes: sizes,
+                  onSubmit: (input) => submitted = input,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.enterText(
+        find.byKey(const ValueKey('recipe-form-name-input')),
+        'Oatmeal Bowl',
+      );
+      final saveButton = find.byKey(const ValueKey('recipe-form-save-btn'));
+      await tester.ensureVisible(saveButton);
+      await tester.tap(saveButton);
+      await tester.pump();
+
+      expect(
+        find.byKey(const ValueKey('recipe-form-ingredients-error')),
+        findsOneWidget,
+      );
+      expect(submitted, isNull);
+
+      final addButton = find.byKey(const ValueKey('recipe-form-add-item-btn'));
+      await tester.ensureVisible(addButton);
+      await tester.tap(addButton);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('recipe-form-ingredients-error')),
+        findsNothing,
+      );
+      expect(find.byIcon(Icons.close), findsOneWidget);
+      expect(find.text('Amount (g)'), findsOneWidget);
+
+      // Select portion "1 cup" for first ingredient.
+      final portionDropdown = find.byKey(
+        const ValueKey('recipe-form-item-portion-0'),
+      );
+      await tester.ensureVisible(portionDropdown);
+      await tester.tap(portionDropdown);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('1 cup').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Portion Count'), findsOneWidget);
+
+      // Add second ingredient, then remove it via close icon.
+      await tester.ensureVisible(addButton);
+      await tester.tap(addButton);
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.close), findsNWidgets(2));
+
+      final removeSecond = find.byKey(
+        const ValueKey('recipe-form-remove-item-1'),
+      );
+      await tester.ensureVisible(removeSecond);
+      await tester.tap(removeSecond);
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.close), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('recipe-form-item-amount-0')),
+        '2',
+      );
+
+      await tester.ensureVisible(saveButton);
+      await tester.tap(saveButton);
+      await tester.pump();
+
+      expect(submitted, isNotNull);
+      expect(submitted!.name, 'Oatmeal Bowl');
+      expect(submitted!.items, hasLength(1));
+      expect(submitted!.items.first.foodId, 1);
+      expect(submitted!.items.first.portionId, 10);
+      expect(submitted!.items.first.amount, 2);
+    },
+  );
+
+  testWidgets('recipe editor fits at 320px and 200% text', (tester) async {
+    final foodCubit = _FakeFoodCubit(const [
+      FoodDto(
+        id: 1,
+        name: 'Oats',
+        category: FoodCategory.grainsAndCereals,
+        servingSizeBaseGrams: 50,
+        caloriesBase: 200,
+        proteinBase: 5,
+        carbsBase: 30,
+        fatBase: 4,
+        isFavorite: false,
+        createdBy: CreatedBy.user,
+        portions: [
+          FoodPortionDto(
+            id: 10,
+            foodId: 1,
+            portionName: '1 cup',
+            gramWeight: 80,
+          ),
+        ],
+      ),
+    ]);
+    addTearDown(foodCubit.close);
+
+    await pumpNarrow(
+      tester,
+      BlocProvider<FoodCubit>.value(
+        value: foodCubit,
+        child: RecipeFormWidget(
+          sizes: sizes,
+          initialRecipe: const RecipeDto(
+            id: 1,
+            name: 'Porridge',
+            servingsYield: 2,
+            servingCalories: 200,
+            servingProtein: 5,
+            servingCarbs: 30,
+            servingFat: 4,
+            createdBy: CreatedBy.user,
+            items: [
+              RecipeItemDto(
+                id: 1,
+                recipeId: 1,
+                foodId: 1,
+                portionId: 10,
+                amount: 1,
+                totalCalories: 200,
+                totalProtein: 5,
+                totalCarbs: 30,
+                totalFat: 4,
+              ),
+            ],
+          ),
+          onSubmit: (_) {},
+        ),
+      ),
+    );
+    expect(find.byKey(const ValueKey('recipe-form-save-btn')), findsOneWidget);
   });
 }

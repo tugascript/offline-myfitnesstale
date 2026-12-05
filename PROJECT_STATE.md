@@ -350,7 +350,8 @@ layers. Historical plan summaries do not expose child-workout detail.
   `EditFoodModal` dialogs on `FoodsScreen` and `FoodDetailsScreen`), including optional `Micronutrients` fields and
   expandable nutrient details; filters by name, category, and favorite; prevents mutation/deletion of machine-authored
   foods (`CreatedBy.system`).
-- Recipes & items: Aggregates recipe items (pointing to foods and portions), persisting scaled per-item `total_micros`
+- Recipes & items: Aggregates recipe items (pointing to foods and portions) via `CreateRecipeModal`, `EditRecipeModal`,
+  and `RecipeIngredientsInput` on `RecipesScreen` and `RecipeDetailsScreen`, persisting scaled per-item `total_micros`
   (`RecipeItem.totalMicros`) alongside calories/macros/fiber and computing serving totals (`Recipe.servingMicros`,
   calories, protein, carbs, fat) via `Micronutrients` calculation helpers (`scale`, `sum`, `sumAll`, `subtract`,
   `divide`) inside the transaction; prevents mutation/deletion of system-authored recipes.

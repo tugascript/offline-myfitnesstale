@@ -29,6 +29,7 @@ import '../../core/widgets/layout/app_scaffold.dart';
 import '../../core/widgets/mutation_buttons.dart';
 import '../view_models/recipe_cubit.dart';
 import '../view_models/states/recipe_state.dart';
+import '../widgets/edit_recipe_modal.dart';
 import '../widgets/recipe_details_widget.dart';
 
 class RecipeDetailsScreen extends StatefulWidget {
@@ -55,6 +56,8 @@ class _RecipeDetailsScreenState extends State<RecipeDetailsScreen> {
     final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
 
     return BlocConsumer<RecipeCubit, RecipeState>(
+      listenWhen: (previous, current) =>
+          previous.error != current.error && current.error != null,
       listener: (context, state) {
         if (!state.isLoading && state.error != null) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -154,11 +157,10 @@ class _RecipeDetailsScreenState extends State<RecipeDetailsScreen> {
                     isLoading: state.isLoading,
                     sizes: sizes,
                     onEdit: () {
-                      context.push(
-                        Routes.recipeUpdate.name.replaceFirst(
-                          ':id',
-                          recipe.id.toString(),
-                        ),
+                      showDialog(
+                        context: context,
+                        builder: (context) =>
+                            EditRecipeModal(sizes: sizes, recipe: recipe),
                       );
                     },
                     onDelete: () {
