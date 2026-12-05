@@ -332,19 +332,11 @@ final class ProfileRepository implements Repository {
         await _remindersDao.update(updatedConfig, transaction);
         final dto = RemindersConfigDto.fromModel(updatedConfig);
         if (transaction == null) {
-          try {
-            await _notificationsService.syncReminders(dto);
-          } catch (e, stackTrace) {
-            _logger.severe('Failed to schedule reminders', e, stackTrace);
-            try {
-              await _remindersDao.update(existingConfig);
-            } catch (rollbackError, rollbackStackTrace) {
-              _logger.severe(
-                'Failed to roll back reminders config after scheduling failure',
-                rollbackError,
-                rollbackStackTrace,
-              );
-            }
+          final synced = await _syncRemindersOrRollback(
+            dto,
+            previousConfig: existingConfig,
+          );
+          if (!synced) {
             return err(
               const ServiceError(
                 type: OperationErrorTypes.operationFailure,
@@ -371,19 +363,8 @@ final class ProfileRepository implements Repository {
         remindersConfig.copyWith(id: id),
       );
       if (transaction == null) {
-        try {
-          await _notificationsService.syncReminders(dto);
-        } catch (e, stackTrace) {
-          _logger.severe('Failed to schedule reminders', e, stackTrace);
-          try {
-            await _remindersDao.deleteOne(id);
-          } catch (rollbackError, rollbackStackTrace) {
-            _logger.severe(
-              'Failed to roll back inserted reminders config after scheduling failure',
-              rollbackError,
-              rollbackStackTrace,
-            );
-          }
+        final synced = await _syncRemindersOrRollback(dto, insertedId: id);
+        if (!synced) {
           return err(
             const ServiceError(
               type: OperationErrorTypes.operationFailure,
@@ -457,19 +438,11 @@ final class ProfileRepository implements Repository {
       );
       await _remindersDao.update(updatedConfig);
       final dto = RemindersConfigDto.fromModel(updatedConfig);
-      try {
-        await _notificationsService.syncReminders(dto);
-      } catch (e, stackTrace) {
-        _logger.severe('Failed to schedule reminders', e, stackTrace);
-        try {
-          await _remindersDao.update(remindersConfig);
-        } catch (rollbackError, rollbackStackTrace) {
-          _logger.severe(
-            'Failed to roll back reminders config after scheduling failure',
-            rollbackError,
-            rollbackStackTrace,
-          );
-        }
+      final synced = await _syncRemindersOrRollback(
+        dto,
+        previousConfig: remindersConfig,
+      );
+      if (!synced) {
         return err(
           const ServiceError(
             type: SingleErrorTypes.operationFailure,
@@ -487,6 +460,48 @@ final class ProfileRepository implements Repository {
           description: 'Failed to update reminders config',
         ),
       );
+    }
+  }
+
+  Future<bool> _syncRemindersOrRollback(
+    RemindersConfigDto nextConfig, {
+    RemindersConfig? previousConfig,
+    int? insertedId,
+  }) async {
+    try {
+      await _notificationsService.syncReminders(nextConfig);
+      return true;
+    } catch (e, stackTrace) {
+      _logger.severe('Failed to schedule reminders', e, stackTrace);
+      try {
+        if (previousConfig != null) {
+          await _remindersDao.update(previousConfig);
+        } else if (insertedId != null) {
+          await _remindersDao.deleteOne(insertedId);
+        }
+      } catch (rollbackError, rollbackStackTrace) {
+        _logger.severe(
+          'Failed to roll back reminders config after scheduling failure',
+          rollbackError,
+          rollbackStackTrace,
+        );
+      }
+      try {
+        if (previousConfig != null) {
+          await _notificationsService.syncReminders(
+            RemindersConfigDto.fromModel(previousConfig),
+          );
+        } else if (insertedId != null) {
+          await _notificationsService.cancelAllReminders();
+        }
+      } catch (osRollbackError, osRollbackStackTrace) {
+        _logger.warning(
+          'Failed to roll back OS reminders after scheduling failure',
+          osRollbackError,
+          osRollbackStackTrace,
+        );
+      }
+      return false;
     }
   }
 

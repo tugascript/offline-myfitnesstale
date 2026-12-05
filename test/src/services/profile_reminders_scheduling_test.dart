@@ -19,6 +19,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:myfitnesstale/src/data/repositories/onboarding/inputs/onboarding_input.dart';
 import 'package:myfitnesstale/src/data/repositories/onboarding/onboarding_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/profile/inputs/profile_input.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/inputs/reminders_config_input.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/profile_repository.dart';
 import 'package:myfitnesstale/src/data/services/notifications/local_notifications_service.dart';
@@ -32,6 +33,7 @@ import '../../support/test_database.dart';
 
 final class _SpyNotificationsClient implements LocalNotificationsClient {
   bool shouldThrowOnSchedule = false;
+  int? failOnScheduleId;
   final Map<int, tz.TZDateTime> scheduledDates = {};
   final List<int> cancelledIds = [];
 
@@ -49,8 +51,8 @@ final class _SpyNotificationsClient implements LocalNotificationsClient {
     String? payload,
     DateTimeComponents? matchDateTimeComponents,
   }) async {
-    if (shouldThrowOnSchedule) {
-      throw StateError('Simulated OS scheduling failure');
+    if (shouldThrowOnSchedule || failOnScheduleId == id) {
+      throw StateError('Simulated OS scheduling failure for id $id');
     }
     scheduledDates[id] = scheduledDate;
   }
@@ -197,6 +199,109 @@ void main() {
     final persisted = await profileRepo.selectRemindersConfig();
     expect(persisted.isOk(), isTrue);
     expect(persisted.value.workoutsOn, isFalse);
+  });
+
+  test('updateRemindersConfig rolls back partial OS mutations when a later reminder fails', () async {
+    final spy = _SpyNotificationsClient();
+    final notificationsService = LocalNotificationsService(
+      client: spy,
+      timezoneNameResolver: () async => 'UTC',
+      nowProvider: (loc) => tz.TZDateTime(loc, 2026, 12, 7, 6, 0),
+    );
+    final profileRepo = ProfileRepository.create(null, notificationsService);
+    final onboardingRepo = OnboardingRepository.create(
+      profileService: profileRepo,
+    );
+
+    await onboardingRepo.onboard(buildOnboardingInput(notificationsOn: false));
+    expect(spy.scheduledDates, isEmpty);
+
+    // Fail on macro tracking (1002) after workouts (1001) already succeeded.
+    spy.failOnScheduleId = LocalNotificationsService.macroTrackingReminderId;
+    final failedUpdate = await profileRepo.updateRemindersConfig(
+      RemindersConfigInput.withDefaultTimes(
+        workoutsOn: true,
+        weightRecordsOn: false,
+        macroTrackingOn: true,
+      ),
+    );
+    expect(failedUpdate.isErr(), isTrue);
+    expect(failedUpdate.error.description, 'Failed to schedule reminders');
+
+    // Both SQLite and OS must be rolled back to the previous all-off state.
+    final persisted = await profileRepo.selectRemindersConfig();
+    expect(persisted.isOk(), isTrue);
+    expect(persisted.value.workoutsOn, isFalse);
+    expect(persisted.value.macroTrackingOn, isFalse);
+    expect(spy.scheduledDates, isEmpty);
+  });
+
+  test('upsertRemindersConfig without transaction schedules on success and rolls back insert and update on failure', () async {
+    final spy = _SpyNotificationsClient();
+    final notificationsService = LocalNotificationsService(
+      client: spy,
+      timezoneNameResolver: () async => 'UTC',
+      nowProvider: (loc) => tz.TZDateTime(loc, 2026, 12, 7, 6, 0),
+    );
+    final profileRepo = ProfileRepository.create(null, notificationsService);
+    final profileResult = await profileRepo.upsertProfile(
+      ProfileInput(
+        name: 'Upsert Tester',
+        height: 175,
+        gender: Gender.other,
+        birthday: DateTime(1992, 5, 10),
+      ),
+    );
+    expect(profileResult.isOk(), isTrue);
+    final profileId = profileResult.value.id;
+
+    // 1. Insert rollback when partial OS scheduling fails
+    spy.failOnScheduleId = LocalNotificationsService.macroTrackingReminderId;
+    final failedInsert = await profileRepo.upsertRemindersConfig(
+      RemindersConfigInput.withDefaultTimes(
+        workoutsOn: true,
+        weightRecordsOn: false,
+        macroTrackingOn: true,
+      ),
+      profileId,
+    );
+    expect(failedInsert.isErr(), isTrue);
+    expect((await profileRepo.selectRemindersConfig()).isErr(), isTrue);
+    expect(spy.scheduledDates, isEmpty);
+
+    // 2. Clean insert succeeds and schedules workouts only
+    spy.failOnScheduleId = null;
+    final inserted = await profileRepo.upsertRemindersConfig(
+      RemindersConfigInput.withDefaultTimes(
+        workoutsOn: true,
+        weightRecordsOn: false,
+        macroTrackingOn: false,
+      ),
+      profileId,
+    );
+    expect(inserted.isOk(), isTrue);
+    expect(spy.scheduledDates.keys, [
+      LocalNotificationsService.workoutsReminderId,
+    ]);
+
+    // 3. Update via upsert rolls back SQLite and restores prior OS schedule
+    spy.failOnScheduleId = LocalNotificationsService.macroTrackingReminderId;
+    final failedUpsertUpdate = await profileRepo.upsertRemindersConfig(
+      RemindersConfigInput.withDefaultTimes(
+        workoutsOn: false,
+        weightRecordsOn: false,
+        macroTrackingOn: true,
+      ),
+      profileId,
+    );
+    expect(failedUpsertUpdate.isErr(), isTrue);
+    final persisted = await profileRepo.selectRemindersConfig();
+    expect(persisted.isOk(), isTrue);
+    expect(persisted.value.workoutsOn, isTrue);
+    expect(persisted.value.macroTrackingOn, isFalse);
+    expect(spy.scheduledDates.keys, [
+      LocalNotificationsService.workoutsReminderId,
+    ]);
   });
 
   test('onboarding does not schedule notifications if transaction rolls back, and schedules after commit', () async {
