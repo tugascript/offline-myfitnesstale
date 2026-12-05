@@ -24,19 +24,19 @@ import './quick_action_category.dart';
 class QuickActionCategoryCard extends StatelessWidget {
   final QuickActionCategory category;
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final VoidCallback onTap;
 
   const QuickActionCategoryCard({
     super.key,
     required this.category,
     required this.sizes,
-    required this.theme,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     final color = theme.colorScheme.brightness == Brightness.light
         ? kPrimaryOrangeSwatch.shade900
         : theme.colorScheme.primary;

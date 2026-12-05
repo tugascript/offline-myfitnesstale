@@ -34,7 +34,6 @@ import './workout_plan_editor_data.dart';
 import './workout_plan_week_editor.dart';
 
 class WorkoutPlanWeeksEditor extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final int workoutPlanId;
   final int currentVersion;
@@ -42,7 +41,6 @@ class WorkoutPlanWeeksEditor extends StatefulWidget {
 
   const WorkoutPlanWeeksEditor({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.workoutPlanId,
     required this.currentVersion,
@@ -240,7 +238,6 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             DynamicListInput<WorkoutPlanWeekEditorData>(
-              theme: widget.theme,
               filled: true,
               items: _weeks,
               fontSize: widget.sizes.fontSize,
@@ -287,7 +284,6 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
               },
               itemBuilder: (context, index, week) {
                 return WorkoutPlanWeekEditor(
-                  theme: widget.theme,
                   sizes: widget.sizes,
                   isLoading: state.isLoading || _isSaving,
                   index: index,
@@ -318,7 +314,6 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
             ),
             SizedBox(height: widget.sizes.spacing / 2),
             SaveButtons(
-              theme: widget.theme,
               sizes: widget.sizes,
               isLoading: state.isLoading || _isSaving,
               onCancel: () {

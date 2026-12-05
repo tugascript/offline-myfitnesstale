@@ -29,24 +29,17 @@ import '../../view_models/workout_plan_cubit.dart';
 import './workout_plan_base_form.dart';
 
 class CreateWorkoutPlanModal extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
 
-  const CreateWorkoutPlanModal({
-    super.key,
-    required this.theme,
-    required this.sizes,
-  });
+  const CreateWorkoutPlanModal({super.key, required this.sizes});
 
   @override
   Widget build(BuildContext context) {
     return AppModal(
-      theme: theme,
       sizes: sizes,
       child: BlocBuilder<WorkoutPlanCubit, WorkoutPlanState>(
         builder: (context, state) {
           return WorkoutPlanBaseForm(
-            theme: theme,
             sizes: sizes,
             isLoading: state.isLoading,
             submitLabel: "CREATE WORKOUT PLAN",

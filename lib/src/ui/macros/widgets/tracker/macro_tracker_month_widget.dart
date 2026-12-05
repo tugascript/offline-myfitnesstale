@@ -30,12 +30,10 @@ class MacroTrackerMonthWidget extends StatelessWidget {
   static final _dayFormat = DateFormat('EEE, MMM d');
 
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final DateTime selectedDate;
   final ValueChanged<DateTime> onSelectDate;
 
   const MacroTrackerMonthWidget({
-    required this.theme,
     super.key,
     required this.sizes,
     required this.selectedDate,
@@ -44,6 +42,8 @@ class MacroTrackerMonthWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     return BlocBuilder<MacroTrackingCubit, MacroTrackingState>(
       buildWhen: (previous, current) =>
           !listEquals(previous.rangeLogs, current.rangeLogs) ||

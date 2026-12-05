@@ -25,7 +25,6 @@ import './current_macro_goal.dart';
 import './empty_active_macro_goal.dart';
 
 class ActiveMacroGoal extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final MacroGoalDto? activeGoal;
   final bool isLoading;
@@ -37,7 +36,6 @@ class ActiveMacroGoal extends StatelessWidget {
 
   const ActiveMacroGoal({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.activeGoal,
     this.isLoading = false,
@@ -72,15 +70,10 @@ class ActiveMacroGoal extends StatelessWidget {
 
     final isWaitingForActiveGoal = isLoading || !hasLoaded;
     if (activeGoal == null && !isWaitingForActiveGoal) {
-      return EmptyActiveMacroGoal(
-        theme: theme,
-        sizes: sizes,
-        onCreateGoal: onCreateGoal,
-      );
+      return EmptyActiveMacroGoal(sizes: sizes, onCreateGoal: onCreateGoal);
     }
 
     return CurrentMacroGoal(
-      theme: theme,
       sizes: sizes,
       goal: activeGoal,
       isLoading: isLoading || activeGoal == null,

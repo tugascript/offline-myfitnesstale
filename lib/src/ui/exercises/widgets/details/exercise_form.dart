@@ -33,7 +33,6 @@ import '../../view_models/states/exercise_state.dart';
 import '../exercise_type_toggle.dart';
 
 class ExerciseForm extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final bool isLoading;
   final String submitLabel;
@@ -69,7 +68,6 @@ class ExerciseForm extends StatefulWidget {
 
   const ExerciseForm({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.isLoading,
     required this.submitLabel,
@@ -200,6 +198,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
   }
 
   Widget _buildTypeHeader() {
+    final theme = Theme.of(context);
     if (widget.allowTypeSelection) {
       return ExerciseTypeToggle(
         key: const ValueKey('exercise-form-type-toggle'),
@@ -219,10 +218,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
       child: Chip(
         key: const ValueKey('exercise-form-locked-type'),
         shape: const BeveledRectangleBorder(),
-        side: BorderSide(
-          color: widget.theme.colorScheme.outlineVariant,
-          width: 0.5,
-        ),
+        side: BorderSide(color: theme.colorScheme.outlineVariant, width: 0.5),
         visualDensity: VisualDensity.compact,
         avatar: Icon(
           _data.type == ExerciseType.cardio
@@ -241,7 +237,6 @@ class _ExerciseFormState extends State<ExerciseForm> {
   List<Widget> _buildStrengthFields() {
     return [
       AppDropdown<MuscleGroup>(
-        theme: widget.theme,
         isLoading: widget.isLoading,
         value: _data.muscleGroup,
         filled: true,
@@ -276,7 +271,6 @@ class _ExerciseFormState extends State<ExerciseForm> {
       ),
       SizedBox(height: widget.sizes.spacing),
       AppDropdown<ExerciseWeightProgress>(
-        theme: widget.theme,
         isLoading: widget.isLoading,
         value: _data.weightProgress,
         filled: true,
@@ -314,13 +308,11 @@ class _ExerciseFormState extends State<ExerciseForm> {
       SizedBox(height: widget.sizes.spacing),
       DynamicListInput<Muscle>(
         filled: true,
-        theme: widget.theme,
         handlesPadding: widget.sizes.thirdPadding,
         items: _data.primaryMuscles.toList(),
         addEnabled: _hasAvailableGroupMuscles,
         itemBuilder: (context, index, item) {
           return AppDropdown<Muscle>(
-            theme: widget.theme,
             isLoading: widget.isLoading,
             filled: true,
             value: item,
@@ -372,14 +364,12 @@ class _ExerciseFormState extends State<ExerciseForm> {
       ),
       SizedBox(height: widget.sizes.spacing),
       DynamicListInput<Muscle>(
-        theme: widget.theme,
         handlesPadding: widget.sizes.thirdPadding,
         items: _data.secondaryMuscles.toList(),
         filled: true,
         addEnabled: _hasAvailableGroupMuscles,
         itemBuilder: (context, index, item) {
           return AppDropdown<Muscle>(
-            theme: widget.theme,
             isLoading: widget.isLoading,
             value: item,
             filled: true,
@@ -425,10 +415,10 @@ class _ExerciseFormState extends State<ExerciseForm> {
   }
 
   List<Widget> _buildCardioFields() {
+    final theme = Theme.of(context);
     return [
       AppDropdown<CardioBaseMode>(
         key: const ValueKey('exercise-form-cardio-mode'),
-        theme: widget.theme,
         isLoading: widget.isLoading,
         value: _data.cardioBaseMode,
         filled: true,
@@ -457,7 +447,6 @@ class _ExerciseFormState extends State<ExerciseForm> {
       SizedBox(height: widget.sizes.spacing),
       AppDropdown<CardioUnitType>(
         key: const ValueKey('exercise-form-cardio-unit-type'),
-        theme: widget.theme,
         isLoading: widget.isLoading,
         enabled: widget.allowCardioUnitEditing,
         value: _data.cardioUnitType,
@@ -488,7 +477,6 @@ class _ExerciseFormState extends State<ExerciseForm> {
       AppTextFormField(
         key: const ValueKey('exercise-form-cardio-unit'),
         filled: true,
-        theme: widget.theme,
         maxLines: 1,
         isLoading: widget.isLoading,
         enabled: widget.allowCardioUnitEditing,
@@ -531,7 +519,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
             'Unit type and unit cannot be changed while this exercise is used in workouts, workout history, or cardio goals.',
             style: TextStyle(
               fontSize: widget.sizes.smallFontSize,
-              color: widget.theme.colorScheme.secondary,
+              color: theme.colorScheme.secondary,
             ),
           ),
         ),
@@ -541,6 +529,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Form(
       key: _formKey,
       child: Column(
@@ -556,7 +545,6 @@ class _ExerciseFormState extends State<ExerciseForm> {
               Expanded(
                 child: AppTextFormField(
                   filled: true,
-                  theme: widget.theme,
                   maxLines: 1,
                   isLoading: widget.isLoading,
                   controller: _nameController,
@@ -587,7 +575,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
               IconButton(
                 icon: Icon(
                   _data.isFavorite ? Icons.favorite : Icons.favorite_border,
-                  color: widget.theme.colorScheme.secondary,
+                  color: theme.colorScheme.secondary,
                 ),
                 onPressed: () {
                   setState(() {
@@ -603,7 +591,6 @@ class _ExerciseFormState extends State<ExerciseForm> {
           SizedBox(height: widget.sizes.spacing),
           AppTextFormField(
             filled: true,
-            theme: widget.theme,
             isLoading: widget.isLoading,
             controller: _descriptionController,
             labelText: "Description",
@@ -627,7 +614,6 @@ class _ExerciseFormState extends State<ExerciseForm> {
           SizedBox(height: widget.sizes.spacing),
           AppTextFormField(
             filled: true,
-            theme: widget.theme,
             isLoading: widget.isLoading,
             controller: _videoUrlController,
             labelText: "YouTube Video URL",
@@ -676,7 +662,6 @@ class _ExerciseFormState extends State<ExerciseForm> {
           ),
           SizedBox(height: widget.sizes.spacing),
           AppDropdown<Difficulty>(
-            theme: widget.theme,
             isLoading: widget.isLoading,
             value: _data.difficulty,
             filled: true,
@@ -728,13 +713,11 @@ class _ExerciseFormState extends State<ExerciseForm> {
               }
 
               return DynamicListInput<int>(
-                theme: widget.theme,
                 handlesPadding: widget.sizes.thirdPadding,
                 items: _data.equipmentIds.toList(),
                 filled: true,
                 itemBuilder: (context, index, item) {
                   return AppDropdown<int>(
-                    theme: widget.theme,
                     isLoading: widget.isLoading,
                     value: item,
                     filled: true,
@@ -791,7 +774,6 @@ class _ExerciseFormState extends State<ExerciseForm> {
           ),
           SizedBox(height: widget.sizes.spacing),
           AppElevatedButton(
-            theme: widget.theme,
             onPressed: () {
               if (!_formKey.currentState!.validate()) {
                 return;

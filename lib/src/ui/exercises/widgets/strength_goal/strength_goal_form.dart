@@ -27,7 +27,6 @@ import '../../../core/widgets/layout/app_elevated_button.dart';
 import '../../../core/widgets/layout/app_text_form_field.dart';
 
 class StrengthGoalForm extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final String? initialName;
   final String initialWeight;
@@ -50,7 +49,6 @@ class StrengthGoalForm extends StatefulWidget {
 
   const StrengthGoalForm({
     super.key,
-    required this.theme,
     required this.sizes,
     this.initialName,
     this.initialWeight = '',
@@ -186,7 +184,6 @@ class _StrengthGoalFormState extends State<StrengthGoalForm> {
           if (widget.showExerciseSelection) ...[
             AppDropdown<int>(
               key: const ValueKey('strength-goal-exercise-dropdown'),
-              theme: widget.theme,
               filled: true,
               isLoading: widget.isLoading,
               value: _selectedExerciseId,
@@ -212,7 +209,6 @@ class _StrengthGoalFormState extends State<StrengthGoalForm> {
           AppTextFormField(
             key: const ValueKey('strength-goal-weight-input'),
             filled: true,
-            theme: widget.theme,
             fontSize: widget.sizes.subtitleFontSize,
             padding: widget.sizes.padding,
             isLoading: widget.isLoading,
@@ -230,7 +226,6 @@ class _StrengthGoalFormState extends State<StrengthGoalForm> {
           AppTextFormField(
             key: const ValueKey('strength-goal-reps-input'),
             filled: true,
-            theme: widget.theme,
             fontSize: widget.sizes.subtitleFontSize,
             padding: widget.sizes.padding,
             isLoading: widget.isLoading,
@@ -251,7 +246,6 @@ class _StrengthGoalFormState extends State<StrengthGoalForm> {
             key: const ValueKey('strength-goal-max-strength-input'),
             filled: true,
             readOnly: true,
-            theme: widget.theme,
             fontSize: widget.sizes.subtitleFontSize,
             padding: widget.sizes.padding,
             isLoading: widget.isLoading,
@@ -263,7 +257,6 @@ class _StrengthGoalFormState extends State<StrengthGoalForm> {
           AppTextFormField(
             key: const ValueKey('strength-goal-name-input'),
             filled: true,
-            theme: widget.theme,
             fontSize: widget.sizes.subtitleFontSize,
             padding: widget.sizes.padding,
             isLoading: widget.isLoading,
@@ -276,7 +269,6 @@ class _StrengthGoalFormState extends State<StrengthGoalForm> {
             isLoading: widget.isLoading,
             onPressed: _handleSubmit,
             sizes: widget.sizes,
-            theme: widget.theme,
             label: widget.submitLabel,
             icon: widget.submitIcon ?? Icons.add,
           ),

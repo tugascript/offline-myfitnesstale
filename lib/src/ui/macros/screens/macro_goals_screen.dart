@@ -51,7 +51,6 @@ class _MacroGoalsScreenState extends State<MacroGoalsScreen> {
   }
 
   Future<void> _openGoalModal(
-    ThemeData theme,
     DataDisplaySizesList sizes, {
     MacroGoalDto? existingGoal,
   }) async {
@@ -60,11 +59,8 @@ class _MacroGoalsScreenState extends State<MacroGoalsScreen> {
     try {
       await showDialog<void>(
         context: context,
-        builder: (_) => MacroGoalFormModal(
-          theme: theme,
-          sizes: sizes,
-          existingGoal: existingGoal,
-        ),
+        builder: (_) =>
+            MacroGoalFormModal(sizes: sizes, existingGoal: existingGoal),
       );
     } finally {
       _isGoalModalOpen = false;
@@ -73,7 +69,6 @@ class _MacroGoalsScreenState extends State<MacroGoalsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final breakpoints = BreakPoint.fromContext(context);
     final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
 
@@ -103,15 +98,14 @@ class _MacroGoalsScreenState extends State<MacroGoalsScreen> {
             return Column(
               children: [
                 ActiveMacroGoal(
-                  theme: theme,
                   sizes: sizes,
                   activeGoal: state.activeGoal,
                   isLoading: state.isLoadingActiveGoal,
                   hasLoaded: state.hasLoadedActiveGoal,
                   hasError: state.activeGoalError != null,
-                  onCreateGoal: () => _openGoalModal(theme, sizes),
+                  onCreateGoal: () => _openGoalModal(sizes),
                   onEditGoal: (goal) =>
-                      _openGoalModal(theme, sizes, existingGoal: goal),
+                      _openGoalModal(sizes, existingGoal: goal),
                   onRetry: () =>
                       context.read<MacroTrackingCubit>().getActiveMacroGoal(),
                 ),
@@ -133,7 +127,7 @@ class _MacroGoalsScreenState extends State<MacroGoalsScreen> {
       ),
       floatingActionButton: FloatingActionButton(
         key: const ValueKey('macro-goal-add-fab'),
-        onPressed: () => _openGoalModal(theme, sizes),
+        onPressed: () => _openGoalModal(sizes),
         child: Icon(Icons.add, size: sizes.buttonIconSize),
       ),
     );

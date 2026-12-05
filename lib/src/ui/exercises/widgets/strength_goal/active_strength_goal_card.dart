@@ -68,19 +68,14 @@ final _skeletonStrengthGoal = StrengthGoalDto(
 );
 
 class ActiveStrengthGoalCard extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final Units? units;
 
-  const ActiveStrengthGoalCard({
-    super.key,
-    required this.theme,
-    required this.sizes,
-    this.units,
-  });
+  const ActiveStrengthGoalCard({super.key, required this.sizes, this.units});
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final effectiveUnits =
         units ??
         context.watch<ProfileCubit>().state.system?.units ??
@@ -121,7 +116,6 @@ class ActiveStrengthGoalCard extends StatelessWidget {
 
         if (!isGoalLoading && state.hasLoadedActiveGoal && goal == null) {
           return EmptyActiveStrengthGoalCard(
-            theme: theme,
             sizes: sizes,
             isLoading: state.isMutating,
           );
@@ -164,7 +158,6 @@ class ActiveStrengthGoalCard extends StatelessWidget {
                               showDialog(
                                 context: context,
                                 builder: (ctx) => EditStrengthGoalModal(
-                                  theme: theme,
                                   sizes: sizes,
                                   existingGoal: goal,
                                 ),
@@ -312,7 +305,6 @@ class ActiveStrengthGoalCard extends StatelessWidget {
                                         context: context,
                                         builder: (ctx) =>
                                             CreateExerciseRecordModal(
-                                              theme: theme,
                                               sizes: sizes,
                                               units: effectiveUnits,
                                               exerciseId:
@@ -320,7 +312,6 @@ class ActiveStrengthGoalCard extends StatelessWidget {
                                             ),
                                       );
                                     },
-                              theme: theme,
                             ),
                           ),
                         ),
@@ -331,7 +322,6 @@ class ActiveStrengthGoalCard extends StatelessWidget {
                               'active-strength-goal-records-btn',
                             ),
                             isLoading: state.isLoading,
-                            theme: theme,
                             sizes: sizes,
                             label: 'Records',
                             icon: Icons.history,

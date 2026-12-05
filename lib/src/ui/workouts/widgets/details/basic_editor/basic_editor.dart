@@ -164,7 +164,6 @@ class _BasicEditorState extends State<BasicEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final screenSize = BreakPoint.fromContext(context).screenSize;
     final sizes = DataDisplaySizes.getDataDisplaySizes(screenSize);
 
@@ -216,7 +215,6 @@ class _BasicEditorState extends State<BasicEditor> {
           children: [
             DynamicListInput<SetEditorData>(
               handlesPadding: sizes.padding / 2,
-              theme: theme,
               filled: true,
               items: _displayedSets,
               fontSize: sizes.fontSize,
@@ -392,7 +390,6 @@ class _BasicEditorState extends State<BasicEditor> {
             ),
             SizedBox(height: sizes.spacing / 2),
             SaveButtons(
-              theme: theme,
               sizes: sizes,
               isLoading: _isCompleting || state.isLoading,
               onCancel: _isCompleting

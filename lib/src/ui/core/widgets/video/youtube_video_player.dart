@@ -26,7 +26,6 @@ import '../../sizes/data_display_sizes.dart';
 class YoutubeVideoPlayer extends StatefulWidget {
   final String videoUrl;
   final DataDisplaySizesList sizes;
-  final ThemeData? theme;
   final double aspectRatio;
   final bool autoPlay;
 
@@ -34,7 +33,6 @@ class YoutubeVideoPlayer extends StatefulWidget {
     super.key,
     required this.videoUrl,
     required this.sizes,
-    this.theme,
     this.aspectRatio = 16 / 9,
     this.autoPlay = false,
   });
@@ -146,8 +144,8 @@ class _YoutubeVideoPlayerState extends State<YoutubeVideoPlayer> {
 
   @override
   Widget build(BuildContext context) {
-    final resolvedTheme = widget.theme ?? Theme.of(context);
-    final isDarkTheme = resolvedTheme.brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final isDarkTheme = theme.brightness == Brightness.dark;
 
     if (_videoId == null || _controller == null || _hasLoadError) {
       final isInvalid = _videoId == null;
@@ -191,18 +189,19 @@ class _YoutubeVideoPlayerState extends State<YoutubeVideoPlayer> {
       );
     }
 
-    final existingExtensions = resolvedTheme.extensions.values.where(
+    final existingExtensions = theme.extensions.values.where(
       (ext) => ext is! YoutubePlayerTheme,
     );
 
     return Theme(
-      data: resolvedTheme.copyWith(
+      data: theme.copyWith(
         extensions: [
           ...existingExtensions,
           YoutubePlayerTheme(
-            progressBarActiveColor: resolvedTheme.colorScheme.primary,
-            progressBarBufferedColor: resolvedTheme.colorScheme.secondary
-                .withValues(alpha: 0.4),
+            progressBarActiveColor: theme.colorScheme.primary,
+            progressBarBufferedColor: theme.colorScheme.secondary.withValues(
+              alpha: 0.4,
+            ),
           ),
         ],
       ),

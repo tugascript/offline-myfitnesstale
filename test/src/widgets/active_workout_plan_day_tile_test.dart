@@ -83,7 +83,6 @@ void main() {
         builder: (context) => Scaffold(
           body: ActiveWorkoutPlanDayTile(
             sizes: sizes,
-            theme: Theme.of(context),
             isDarkTheme: false,
             day: day,
             status: status,
@@ -291,7 +290,6 @@ void main() {
           builder: (context) => Scaffold(
             body: ActiveWorkoutPlanDayTile(
               sizes: sizes,
-              theme: Theme.of(context),
               isDarkTheme: false,
               day: restDay,
               status: DayProgressStatus.past,

@@ -27,7 +27,6 @@ import '../workout_set_exercise_difficulty_input.dart';
 import './workout_rest_duration_input.dart';
 
 class WorkoutSetExerciseRecordForm extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final Units units;
 
@@ -50,7 +49,6 @@ class WorkoutSetExerciseRecordForm extends StatefulWidget {
 
   const WorkoutSetExerciseRecordForm({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.units,
     required this.isLoading,
@@ -160,7 +158,6 @@ class _WorkoutSetExerciseRecordFormState
               Expanded(
                 child: AppTextFormField(
                   key: const ValueKey('manual-weight-input'),
-                  theme: widget.theme,
                   controller: _weightController,
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
@@ -193,7 +190,6 @@ class _WorkoutSetExerciseRecordFormState
               Expanded(
                 child: AppTextFormField(
                   key: const ValueKey('manual-reps-input'),
-                  theme: widget.theme,
                   controller: _repsController,
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
@@ -219,7 +215,6 @@ class _WorkoutSetExerciseRecordFormState
           WorkoutSetExerciseDifficultyInput(
             initialDifficultyType: widget.initialDifficultyType,
             initialDifficultyValue: widget.initialDifficulty,
-            theme: widget.theme,
             sizes: widget.sizes,
             onChanged: (type, value) {
               _difficultyType = type;
@@ -230,7 +225,6 @@ class _WorkoutSetExerciseRecordFormState
           if (widget.showIterationRest) ...[
             SizedBox(height: widget.sizes.inputSpacing),
             WorkoutRestDurationInput(
-              theme: widget.theme,
               sizes: widget.sizes,
               initialTotalSecs: widget.initialRestSecs,
               onChanged: widget.onRestSecsChanged ?? (_) {},

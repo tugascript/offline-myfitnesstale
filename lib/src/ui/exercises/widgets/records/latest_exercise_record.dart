@@ -29,7 +29,6 @@ import './empty_exercise_record.dart';
 import './latest_exercise_record_card.dart';
 
 class LatestExerciseRecord extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final Units units;
   final ExerciseDto exercise;
@@ -37,7 +36,6 @@ class LatestExerciseRecord extends StatefulWidget {
   const LatestExerciseRecord({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.units,
     required this.exercise,
   });
@@ -80,7 +78,6 @@ class _LatestExerciseRecordState extends State<LatestExerciseRecord> {
 
         if (!isLoading && state.latestError != null && record == null) {
           return ExerciseProgressErrorCard(
-            theme: widget.theme,
             sizes: widget.sizes,
             message: state.latestError!.description,
             onRetry: () {
@@ -94,7 +91,6 @@ class _LatestExerciseRecordState extends State<LatestExerciseRecord> {
         if (!isLoading && record == null) {
           return EmptyExerciseRecord(
             sizes: widget.sizes,
-            theme: widget.theme,
             exerciseName: widget.exercise.name,
             units: widget.units,
             exerciseId: widget.exercise.id,
@@ -103,7 +99,6 @@ class _LatestExerciseRecordState extends State<LatestExerciseRecord> {
 
         if (_editOpen && record != null) {
           return UpdateExerciseRecordCard(
-            theme: widget.theme,
             sizes: widget.sizes,
             units: widget.units,
             isLoading: state.isLoading,
@@ -119,7 +114,6 @@ class _LatestExerciseRecordState extends State<LatestExerciseRecord> {
 
         return LatestExerciseRecordCard(
           sizes: widget.sizes,
-          theme: widget.theme,
           units: widget.units,
           isLoading: isLoading,
           isMutating: state.isLoading,

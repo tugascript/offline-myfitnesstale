@@ -59,9 +59,9 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final screenSize = BreakPoint.fromContext(context).screenSize;
     final sizes = DataDisplaySizes.getDataDisplaySizes(screenSize);
-    final theme = Theme.of(context);
     final isDarkTheme = theme.colorScheme.brightness == Brightness.dark;
 
     return BlocConsumer<WorkoutPlanCubit, WorkoutPlanState>(
@@ -88,7 +88,6 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
                 _WorkoutPlanEditHeader(
                   sizes: sizes,
                   plan: plan,
-                  theme: theme,
                   onCancel: () {
                     setState(() {
                       _isEditingHeader = false;
@@ -163,7 +162,6 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
                       ),
                       SizedBox(height: sizes.spacing),
                       WorkoutPlanWeeksEditor(
-                        theme: theme,
                         sizes: sizes,
                         workoutPlanId: plan.id,
                         currentVersion: plan.currentVersion,
@@ -200,7 +198,6 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
 class _WorkoutPlanEditHeader extends StatelessWidget {
   final WorkoutPlanDto plan;
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final VoidCallback onCancel;
   final void Function({
     required String name,
@@ -217,7 +214,6 @@ class _WorkoutPlanEditHeader extends StatelessWidget {
   const _WorkoutPlanEditHeader({
     required this.plan,
     required this.sizes,
-    required this.theme,
     required this.onCancel,
     required this.onSubmit,
     required this.onEdit,
@@ -227,6 +223,7 @@ class _WorkoutPlanEditHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     if (!isEditing) {
       return WorkoutPlanHeader(
         actionButtonIcon: Icon(
@@ -241,7 +238,6 @@ class _WorkoutPlanEditHeader extends StatelessWidget {
 
     return WorkoutPlanHeaderEditCard(
       sizes: sizes,
-      theme: theme,
       plan: plan,
       onCancel: onCancel,
       onSubmit: onSubmit,

@@ -29,7 +29,6 @@ import '../../../../core/widgets/total_string.dart';
 
 class WorkoutRecordHead extends StatelessWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final Units units;
 
   final bool isLoading;
@@ -39,7 +38,6 @@ class WorkoutRecordHead extends StatelessWidget {
   const WorkoutRecordHead({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.units,
     required this.isLoading,
     required this.workoutRecord,
@@ -195,11 +193,7 @@ class WorkoutRecordHead extends StatelessWidget {
             ),
             if (workoutRecord != null) ...[
               SizedBox(height: sizes.spacing),
-              MusclesCarousel(
-                sizes: sizes,
-                theme: theme,
-                muscles: workoutRecord!.muscles,
-              ),
+              MusclesCarousel(sizes: sizes, muscles: workoutRecord!.muscles),
             ],
           ],
         ],

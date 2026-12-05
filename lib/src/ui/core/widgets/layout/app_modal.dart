@@ -20,19 +20,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../sizes/data_display_sizes.dart';
 
 class AppModal extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final Widget child;
 
-  const AppModal({
-    super.key,
-    required this.theme,
-    required this.sizes,
-    required this.child,
-  });
+  const AppModal({super.key, required this.sizes, required this.child});
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Dialog(
       backgroundColor: theme.scaffoldBackgroundColor,
       shape: BeveledRectangleBorder(

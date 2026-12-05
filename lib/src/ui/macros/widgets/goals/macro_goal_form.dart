@@ -32,7 +32,6 @@ import '../../utils/macro_goal_form_defaults.dart';
 import './macro_goal_day_group_card.dart';
 
 class MacroGoalForm extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final MacroGoalDto? existingGoal;
   final MacroGoalFormDefaults? defaults;
@@ -43,7 +42,6 @@ class MacroGoalForm extends StatefulWidget {
 
   const MacroGoalForm({
     super.key,
-    required this.theme,
     required this.sizes,
     this.existingGoal,
     this.defaults,
@@ -600,7 +598,6 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AppTextFormField(
-          theme: widget.theme,
           fontSize: widget.sizes.fontSize,
           padding: widget.sizes.padding,
           isLoading: widget.isLoading,
@@ -638,7 +635,6 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
           sizes: widget.sizes,
           children: [
             AppTextFormField(
-              theme: widget.theme,
               fontSize: widget.sizes.fontSize,
               padding: widget.sizes.padding,
               isLoading: widget.isLoading,
@@ -654,7 +650,6 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
               },
             ),
             AppTextFormField(
-              theme: widget.theme,
               fontSize: widget.sizes.fontSize,
               padding: widget.sizes.padding,
               isLoading: widget.isLoading,
@@ -676,7 +671,6 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
           sizes: widget.sizes,
           children: [
             AppTextFormField(
-              theme: widget.theme,
               fontSize: widget.sizes.fontSize,
               padding: widget.sizes.padding,
               isLoading: widget.isLoading,
@@ -692,7 +686,6 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
               },
             ),
             AppTextFormField(
-              theme: widget.theme,
               fontSize: widget.sizes.fontSize,
               padding: widget.sizes.padding,
               isLoading: widget.isLoading,
@@ -718,7 +711,7 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
       children: [
         Container(
           padding: EdgeInsets.all(widget.sizes.padding),
-          color: widget.theme.colorScheme.surfaceContainerHighest,
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -745,7 +738,7 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
             key: const ValueKey('macro-goal-days-error'),
             style: TextStyle(
               fontSize: widget.sizes.smallFontSize,
-              color: widget.theme.colorScheme.error,
+              color: Theme.of(context).colorScheme.error,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -756,7 +749,6 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
             index: i,
             group: _data.dayGroups[i],
             canRemove: _data.dayGroups.length > 2,
-            theme: widget.theme,
             sizes: widget.sizes,
             dayLabels: _dayLabels,
             onRemove: () => _removeDayGroup(i),
@@ -796,7 +788,6 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           AppTextFormField(
-            theme: widget.theme,
             fontSize: widget.sizes.fontSize,
             padding: widget.sizes.padding,
             isLoading: widget.isLoading,
@@ -831,15 +822,14 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
                           ? FontWeight.bold
                           : FontWeight.normal,
                       color: _data.goalType == MacroGoalType.flat
-                          ? widget.theme.colorScheme.primary
-                          : widget.theme.colorScheme.onSurfaceVariant,
+                          ? Theme.of(context).colorScheme.primary
+                          : Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ),
               ),
               IconsSwitch(
                 key: const ValueKey('macro-goal-type-switch'),
-                theme: widget.theme,
                 offIcon: Icons.calendar_view_week,
                 onIcon: Icons.sync,
                 switchOn: _data.goalType == MacroGoalType.calorieCycling,
@@ -868,8 +858,8 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
                           ? FontWeight.bold
                           : FontWeight.normal,
                       color: _data.goalType == MacroGoalType.calorieCycling
-                          ? widget.theme.colorScheme.primary
-                          : widget.theme.colorScheme.onSurfaceVariant,
+                          ? Theme.of(context).colorScheme.primary
+                          : Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ),
@@ -886,7 +876,6 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
             width: double.infinity,
             child: AppElevatedButton(
               key: const ValueKey('macro-goal-submit-button'),
-              theme: widget.theme,
               isLoading: widget.isLoading,
               sizes: widget.sizes,
               onPressed: _submit,

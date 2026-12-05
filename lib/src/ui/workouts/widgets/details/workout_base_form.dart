@@ -25,7 +25,6 @@ import '../../../core/widgets/layout/app_elevated_button.dart';
 import '../../../core/widgets/layout/app_text_form_field.dart';
 
 class WorkoutBaseForm extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final bool isLoading;
   final bool isEditing;
@@ -48,7 +47,6 @@ class WorkoutBaseForm extends StatefulWidget {
 
   const WorkoutBaseForm({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.isLoading,
     this.isEditing = false,
@@ -130,7 +128,6 @@ class _WorkoutBaseFormState extends State<WorkoutBaseForm> {
               Expanded(
                 child: AppTextFormField(
                   filled: true,
-                  theme: widget.theme,
                   maxLines: 1,
                   isLoading: widget.isLoading,
                   controller: _nameController,
@@ -161,7 +158,7 @@ class _WorkoutBaseFormState extends State<WorkoutBaseForm> {
               IconButton(
                 icon: Icon(
                   _data.isFavorite ? Icons.favorite : Icons.favorite_border,
-                  color: widget.theme.colorScheme.secondary,
+                  color: Theme.of(context).colorScheme.secondary,
                 ),
                 onPressed: () {
                   setState(() {
@@ -177,7 +174,6 @@ class _WorkoutBaseFormState extends State<WorkoutBaseForm> {
           SizedBox(height: widget.sizes.spacing),
           AppTextFormField(
             filled: true,
-            theme: widget.theme,
             isLoading: widget.isLoading,
             controller: _descriptionController,
             labelText: "Description",
@@ -200,7 +196,6 @@ class _WorkoutBaseFormState extends State<WorkoutBaseForm> {
           ),
           SizedBox(height: widget.sizes.spacing),
           AppDropdown<Difficulty>(
-            theme: widget.theme,
             isLoading: widget.isLoading,
             value: _data.difficulty,
             filled: true,
@@ -229,7 +224,6 @@ class _WorkoutBaseFormState extends State<WorkoutBaseForm> {
           SizedBox(height: widget.sizes.spacing),
           AppDropdown<EditorType>(
             key: const ValueKey('workout-form-editor-type'),
-            theme: widget.theme,
             isLoading: widget.isLoading,
             enabled: !isEditorTypeLocked,
             value: _data.editorType,
@@ -262,7 +256,7 @@ class _WorkoutBaseFormState extends State<WorkoutBaseForm> {
                 lockedEditorMessage,
                 style: TextStyle(
                   fontSize: widget.sizes.smallFontSize,
-                  color: widget.theme.colorScheme.secondary,
+                  color: Theme.of(context).colorScheme.secondary,
                 ),
               ),
             ),
@@ -271,7 +265,6 @@ class _WorkoutBaseFormState extends State<WorkoutBaseForm> {
           SizedBox(
             width: double.infinity,
             child: AppElevatedButton(
-              theme: widget.theme,
               isLoading: widget.isLoading,
               sizes: widget.sizes,
               onPressed: _submit,

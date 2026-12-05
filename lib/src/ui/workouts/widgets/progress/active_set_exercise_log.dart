@@ -26,7 +26,6 @@ import '../../../core/widgets/layout/app_text_form_field.dart';
 import '../workout_set_exercise_difficulty_input.dart';
 
 class ActiveSetExerciseLog extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final Units units;
   final bool isLoading;
@@ -49,7 +48,6 @@ class ActiveSetExerciseLog extends StatefulWidget {
 
   const ActiveSetExerciseLog({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.units,
     required this.initialDifficultyType,
@@ -328,7 +326,6 @@ class _ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
               children: [
                 Expanded(
                   child: AppTextFormField(
-                    theme: widget.theme,
                     controller: _weightController,
                     readOnly: true,
                     onTap: _openWeightWheel,
@@ -347,7 +344,6 @@ class _ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
                 SizedBox(width: widget.sizes.inputSpacing),
                 Expanded(
                   child: AppTextFormField(
-                    theme: widget.theme,
                     controller: _repsController,
                     readOnly: true,
                     onTap: _openRepsWheel,
@@ -370,7 +366,6 @@ class _ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
               key: ValueKey((widget.workoutSetExerciseId, widget.setNumber)),
               initialDifficultyType: widget.initialDifficultyType,
               initialDifficultyValue: widget.initialDifficultyValue,
-              theme: widget.theme,
               sizes: widget.sizes,
               onChanged: (type, value) {
                 _difficultyType = type;
@@ -381,7 +376,6 @@ class _ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
             SizedBox(
               width: double.infinity,
               child: AppOutlinedButton(
-                theme: widget.theme,
                 isLoading: widget.isLoading,
                 sizes: widget.sizes,
                 isDense: true,
@@ -406,11 +400,10 @@ class _ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
               SizedBox(
                 width: double.infinity,
                 child: AppOutlinedButton(
-                  theme: widget.theme,
                   sizes: widget.sizes,
                   isLoading: widget.isLoading,
                   icon: Icons.skip_next,
-                  color: widget.theme.colorScheme.secondary,
+                  color: Theme.of(context).colorScheme.secondary,
                   isDense: true,
                   label: "Skip to next group",
                   onPressed: widget.onSkip,

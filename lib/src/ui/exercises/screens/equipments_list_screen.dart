@@ -92,7 +92,6 @@ class _EquipmentsListScreenState extends State<EquipmentsListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final breakPoints = BreakPoint.fromContext(context);
     final sizes = DataDisplaySizes.getDataDisplaySizes(breakPoints.screenSize);
 
@@ -117,7 +116,6 @@ class _EquipmentsListScreenState extends State<EquipmentsListScreen> {
               mainAxisAlignment: MainAxisAlignment.start,
               children: [
                 EquipmentsSearchForm(
-                  theme: theme,
                   sizes: sizes,
                   isLoading: state.isLoading,
                   initialName: state.equipmentPagination.name,
@@ -164,8 +162,7 @@ class _EquipmentsListScreenState extends State<EquipmentsListScreen> {
           onPressed: () {
             showDialog(
               context: context,
-              builder: (context) =>
-                  CreateEquipmentModal(theme: theme, sizes: sizes),
+              builder: (context) => CreateEquipmentModal(sizes: sizes),
             );
           },
           shape: BeveledRectangleBorder(),

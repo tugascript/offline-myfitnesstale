@@ -29,30 +29,25 @@ class ExerciseHeaderCard extends StatelessWidget {
   final DataDisplaySizesList sizes;
   final ExerciseDto exerciseDto;
   final VoidCallback onFavoriteToggle;
-  final ThemeData? theme;
 
   const ExerciseHeaderCard({
     super.key,
     required this.sizes,
     required this.exerciseDto,
     required this.onFavoriteToggle,
-    this.theme,
   });
 
   @override
   Widget build(BuildContext context) {
-    final resolvedTheme = theme ?? Theme.of(context);
     final detailsSection = switch (exerciseDto.details) {
       StrengthExerciseDetails(:final muscleGroup, :final muscles) =>
         MusclesCarousel(
           sizes: sizes,
-          theme: resolvedTheme,
           muscleGroup: muscleGroup,
           muscles: muscles,
           equipments: exerciseDto.equipments ?? const [],
         ),
       final CardioExerciseDetails cardioDetails => CardioExerciseDetailsSection(
-        theme: resolvedTheme,
         sizes: sizes,
         details: cardioDetails,
         equipments: exerciseDto.equipments ?? const [],

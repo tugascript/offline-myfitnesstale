@@ -27,7 +27,6 @@ const int _repsMax = 99;
 
 class RepsInput extends StatefulWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final int initialMinReps;
   final int? initialMaxReps;
   final TextEditingController? minRepsController;
@@ -46,7 +45,6 @@ class RepsInput extends StatefulWidget {
     this.maxRepsController,
     this.maxRepsOnChanged,
     required this.sizes,
-    required this.theme,
     required this.toMaxReps,
     this.onToMaxRepsChanged,
   });
@@ -105,7 +103,6 @@ class _RepsInputState extends State<RepsInput> {
               showModalBottomSheet<void>(
                 context: context,
                 builder: (sheetContext) => _RepsWheelSheetContent(
-                  theme: widget.theme,
                   sizes: widget.sizes,
                   initialMin: min,
                   initialMax: widget.toMaxReps ? null : displayMax,
@@ -116,7 +113,6 @@ class _RepsInputState extends State<RepsInput> {
                 ),
               );
             },
-      theme: widget.theme,
       labelText: 'Reps',
       hintText: 'Min - Max',
       fontSize: widget.sizes.fontSize,
@@ -129,7 +125,6 @@ class _RepsInputState extends State<RepsInput> {
 }
 
 class _RepsWheelSheetContent extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final int initialMin;
   final int? initialMax;
@@ -139,7 +134,6 @@ class _RepsWheelSheetContent extends StatefulWidget {
   final ValueChanged<bool?>? onToMaxRepsChanged;
 
   const _RepsWheelSheetContent({
-    required this.theme,
     required this.sizes,
     required this.initialMin,
     this.initialMax,

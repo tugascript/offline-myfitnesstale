@@ -27,7 +27,6 @@ import '../relative_date_label.dart';
 
 class ExerciseProgressHead extends StatelessWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final Units units;
 
   final bool isLoading;
@@ -36,7 +35,6 @@ class ExerciseProgressHead extends StatelessWidget {
   const ExerciseProgressHead({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.units,
     required this.isLoading,
     required this.exerciseRecord,

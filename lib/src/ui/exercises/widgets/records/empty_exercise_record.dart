@@ -25,7 +25,6 @@ import './editors/create_exercise_record_modal.dart';
 
 class EmptyExerciseRecord extends StatelessWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final String exerciseName;
   final Units units;
   final int exerciseId;
@@ -33,7 +32,6 @@ class EmptyExerciseRecord extends StatelessWidget {
   const EmptyExerciseRecord({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.exerciseName,
     required this.units,
     required this.exerciseId,
@@ -56,7 +54,6 @@ class EmptyExerciseRecord extends StatelessWidget {
             showDialog(
               context: context,
               builder: (context) => CreateExerciseRecordModal(
-                theme: theme,
                 sizes: sizes,
                 units: units,
                 exerciseId: exerciseId,

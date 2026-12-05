@@ -210,7 +210,6 @@ class _CardioEditorState extends State<CardioEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final screenSize = BreakPoint.fromContext(context).screenSize;
     final sizes = DataDisplaySizes.getDataDisplaySizes(screenSize);
 
@@ -249,7 +248,6 @@ class _CardioEditorState extends State<CardioEditor> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             DynamicListInput<CardioSetEditorData>(
-              theme: theme,
               filled: true,
               items: _displayedSets,
               fontSize: sizes.fontSize,
@@ -299,7 +297,6 @@ class _CardioEditorState extends State<CardioEditor> {
             ),
             SizedBox(height: sizes.spacing / 2),
             SaveButtons(
-              theme: theme,
               sizes: sizes,
               isLoading: _isCompleting || state.isLoading,
               onCancel: _isCompleting

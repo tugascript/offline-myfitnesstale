@@ -22,14 +22,12 @@ import '../../../core/sizes/data_display_sizes.dart';
 import './workout_plan_workout_card.dart';
 
 class WorkoutPlanDayCard extends StatelessWidget {
-  final ThemeData theme;
   final bool isDarkTheme;
   final DataDisplaySizesList sizes;
   final WorkoutPlanDayDto day;
 
   const WorkoutPlanDayCard({
     super.key,
-    required this.theme,
     required this.isDarkTheme,
     required this.sizes,
     required this.day,

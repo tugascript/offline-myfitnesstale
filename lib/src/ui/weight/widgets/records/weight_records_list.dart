@@ -29,7 +29,6 @@ import '../../view_models/weight_record_cubit.dart';
 import './editor/edit_weight_record_modal.dart';
 
 class WeightRecordsList extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final Units units;
 
@@ -38,7 +37,6 @@ class WeightRecordsList extends StatelessWidget {
 
   const WeightRecordsList({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.units,
     required this.records,
@@ -54,7 +52,6 @@ class WeightRecordsList extends StatelessWidget {
         itemBuilder: (context, index) {
           if (isLoading && records.isEmpty) {
             return _WeightRecordCard(
-              theme: theme,
               record: WeightRecordDto.empty(),
               units: units,
               sizes: sizes,
@@ -62,12 +59,7 @@ class WeightRecordsList extends StatelessWidget {
           }
 
           final record = records[index];
-          return _WeightRecordCard(
-            theme: theme,
-            record: record,
-            units: units,
-            sizes: sizes,
-          );
+          return _WeightRecordCard(record: record, units: units, sizes: sizes);
         },
       ),
     );
@@ -75,14 +67,12 @@ class WeightRecordsList extends StatelessWidget {
 }
 
 class _WeightRecordCard extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
 
   final Units units;
   final WeightRecordDto record;
 
   const _WeightRecordCard({
-    required this.theme,
     required this.record,
     required this.units,
     required this.sizes,
@@ -90,6 +80,7 @@ class _WeightRecordCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final isDarkTheme = theme.colorScheme.brightness == Brightness.dark;
     final greyColor = isDarkTheme ? Colors.grey.shade400 : Colors.grey.shade600;
     final redColor = isDarkTheme ? Colors.red.shade400 : Colors.red.shade600;
@@ -148,7 +139,6 @@ class _WeightRecordCard extends StatelessWidget {
                     showDialog(
                       context: context,
                       builder: (context) => EditWeightRecordModal(
-                        theme: theme,
                         sizes: sizes,
                         units: units,
                         record: record,

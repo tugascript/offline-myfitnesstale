@@ -27,7 +27,6 @@ import 'macro_tracker_scope_selection.dart';
 
 class MacroTrackerContent extends StatefulWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final TrackerScope scope;
   final DateTime selectedDate;
   final DateTime firstDate;
@@ -44,7 +43,6 @@ class MacroTrackerContent extends StatefulWidget {
   const MacroTrackerContent({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.scope,
     required this.selectedDate,
     required this.firstDate,
@@ -190,7 +188,6 @@ class _MacroTrackerContentState extends State<MacroTrackerContent> {
               children: [
                 MacroTrackerScopeSelection(
                   sizes: sizes,
-                  theme: widget.theme,
                   scope: widget.scope,
                   onScopeChanged: _onScopeSelected,
                   onGoToToday: () => _handlePeriodAction(widget.onGoToToday),
@@ -225,7 +222,7 @@ class _MacroTrackerContentState extends State<MacroTrackerContent> {
           ),
           SizedBox(height: sizes.spacing),
           ColoredBox(
-            color: widget.theme.colorScheme.surface,
+            color: Theme.of(context).colorScheme.surface,
             child: SizedBox(
               height: sizes.quarterSpacing,
               width: double.infinity,
@@ -238,14 +235,12 @@ class _MacroTrackerContentState extends State<MacroTrackerContent> {
                       horizontal: sizes.viewPadding,
                     ),
                     child: MacroTrackerDayWidget(
-                      theme: widget.theme,
                       sizes: sizes,
                       selectedDate: widget.selectedDate,
                     ),
                   )
                 : MacroTackerScopeWidget(
                     sizes: sizes,
-                    theme: widget.theme,
                     selectedDate: widget.selectedDate,
                     onSelectDate: _handleSelectDay,
                     pageController: _pageController,

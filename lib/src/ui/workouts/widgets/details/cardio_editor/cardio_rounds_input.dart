@@ -28,7 +28,6 @@ const int _roundsMax = 50;
 
 class CardioRoundsInput extends StatefulWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final int initialRounds;
   final bool enabled;
   final ValueChanged<int>? onChanged;
@@ -36,7 +35,6 @@ class CardioRoundsInput extends StatefulWidget {
   const CardioRoundsInput({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.initialRounds,
     this.enabled = true,
     this.onChanged,
@@ -101,7 +99,6 @@ class _CardioRoundsInputState extends State<CardioRoundsInput> {
       onTap: !widget.enabled || widget.onChanged == null
           ? null
           : _openWheelSheet,
-      theme: widget.theme,
       labelText: 'Rounds',
       hintText: '1',
       fontSize: widget.sizes.fontSize,

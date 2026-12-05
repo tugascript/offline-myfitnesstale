@@ -33,14 +33,12 @@ class WeightRecordsChart extends StatelessWidget {
 
   final Units units;
   final List<WeightRecordDto> records;
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
 
   const WeightRecordsChart({
     super.key,
     required this.units,
     required this.records,
-    required this.theme,
     required this.sizes,
   });
 
@@ -70,6 +68,7 @@ class WeightRecordsChart extends StatelessWidget {
       );
     }
 
+    final theme = Theme.of(context);
     final isMetric = units == Units.metric;
     final spots = chartRecords.map((r) {
       final double x = r.recordDate.millisecondsSinceEpoch.toDouble();
@@ -264,7 +263,6 @@ class WeightRecordsChart extends StatelessWidget {
                 final record = chartRecords[spotIndex];
                 WeightRecordPointDetailsModal.show(
                   context: context,
-                  theme: theme,
                   sizes: sizes,
                   units: units,
                   record: record,

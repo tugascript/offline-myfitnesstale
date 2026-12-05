@@ -23,7 +23,6 @@ import '../../../core/sizes/data_display_sizes.dart';
 import './workout_base_form.dart';
 
 class WorkoutHeaderEditCard extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final WorkoutDto workout;
   final bool isLoading;
@@ -39,7 +38,6 @@ class WorkoutHeaderEditCard extends StatelessWidget {
 
   const WorkoutHeaderEditCard({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.workout,
     required this.isLoading,
@@ -49,6 +47,7 @@ class WorkoutHeaderEditCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final textColor = theme.brightness == Brightness.dark
         ? Colors.grey[200]
         : Colors.grey[800];
@@ -80,7 +79,6 @@ class WorkoutHeaderEditCard extends StatelessWidget {
             ),
             SizedBox(height: sizes.spacing / 2),
             WorkoutBaseForm(
-              theme: theme,
               sizes: sizes,
               isLoading: isLoading,
               isEditing: true,

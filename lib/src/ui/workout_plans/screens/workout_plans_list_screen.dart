@@ -92,7 +92,6 @@ class _WorkoutPlanListScreenState extends State<WorkoutPlanListScreen> {
   Widget build(BuildContext context) {
     final breakPoints = BreakPoint.fromContext(context);
     final sizes = DataDisplaySizes.getDataDisplaySizes(breakPoints.screenSize);
-    final theme = Theme.of(context);
 
     return AppScaffold(
       title: 'Workout Plans',
@@ -114,7 +113,6 @@ class _WorkoutPlanListScreenState extends State<WorkoutPlanListScreen> {
               mainAxisAlignment: MainAxisAlignment.start,
               children: [
                 BaseCommonSearchForm(
-                  theme: theme,
                   nameLabel: "Plans",
                   padding: sizes.padding,
                   fontSize: sizes.fontSize,
@@ -165,8 +163,7 @@ class _WorkoutPlanListScreenState extends State<WorkoutPlanListScreen> {
         onPressed: () {
           showDialog(
             context: context,
-            builder: (context) =>
-                CreateWorkoutPlanModal(theme: theme, sizes: sizes),
+            builder: (context) => CreateWorkoutPlanModal(sizes: sizes),
           );
         },
         shape: BeveledRectangleBorder(),

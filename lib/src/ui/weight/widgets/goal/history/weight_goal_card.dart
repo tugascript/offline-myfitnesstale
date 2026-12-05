@@ -29,7 +29,6 @@ import '../goal_phase_badge.dart';
 import '../goal_status_badge.dart';
 
 class WeightGoalCard extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
 
   final Units units;
@@ -37,7 +36,6 @@ class WeightGoalCard extends StatelessWidget {
 
   const WeightGoalCard({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.units,
     required this.weightGoal,
@@ -45,6 +43,8 @@ class WeightGoalCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     return Card(
       clipBehavior: Clip.antiAlias,
       margin: EdgeInsets.symmetric(vertical: sizes.margins / 2),

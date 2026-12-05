@@ -79,7 +79,6 @@ class _SetExerciseSearchModalState extends State<SetExerciseSearchModal> {
             return Column(
               children: [
                 ModalSearchForm(
-                  theme: theme,
                   sizes: widget.sizes,
                   isLoading: state.isLoading,
                   initialName: '',

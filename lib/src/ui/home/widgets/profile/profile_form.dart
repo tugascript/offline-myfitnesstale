@@ -85,7 +85,6 @@ class _ProfileFormState extends State<ProfileForm> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Form(
       key: _formKey,
       child: Column(
@@ -143,7 +142,6 @@ class _ProfileFormState extends State<ProfileForm> {
             },
           ),
           HeightInput(
-            theme: theme,
             sizes: widget.sizes,
             isLoading: widget.isLoading,
             initialHeight: _data.height,

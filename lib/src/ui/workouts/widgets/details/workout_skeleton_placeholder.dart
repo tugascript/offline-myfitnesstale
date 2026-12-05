@@ -20,14 +20,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/sizes/data_display_sizes.dart';
 
 class WorkoutSkeletonPlaceholder extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final String sectionTitle;
   final Widget? header;
 
   const WorkoutSkeletonPlaceholder({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.sectionTitle,
     this.header,
@@ -35,6 +33,7 @@ class WorkoutSkeletonPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final isDarkTheme = theme.brightness == Brightness.dark;
 
     return Padding(

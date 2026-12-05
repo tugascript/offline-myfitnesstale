@@ -21,7 +21,6 @@ import '../../sizes/data_display_sizes.dart';
 import '../../themes/colors.dart';
 
 class AppOutlinedButton extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final bool isLoading;
   final VoidCallback? onPressed;
@@ -33,7 +32,6 @@ class AppOutlinedButton extends StatelessWidget {
 
   const AppOutlinedButton({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.isLoading,
     required this.onPressed,
@@ -46,6 +44,7 @@ class AppOutlinedButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final baseColor = (color ?? theme.colorScheme.primary);
     final btnColor = isLoading
         ? ThemedColors.themedGrey.fromBrightness(theme.brightness)

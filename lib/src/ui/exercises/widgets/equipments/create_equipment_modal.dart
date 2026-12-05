@@ -30,7 +30,6 @@ import '../../view_models/states/exercise_state.dart';
 import 'equipment_form.dart';
 
 class CreateEquipmentModal extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final LocalFileStorageService? storageService;
   final EquipmentImagePicker? pickImageBytes;
@@ -38,7 +37,6 @@ class CreateEquipmentModal extends StatelessWidget {
 
   const CreateEquipmentModal({
     super.key,
-    required this.theme,
     required this.sizes,
     this.storageService,
     this.pickImageBytes,
@@ -50,11 +48,9 @@ class CreateEquipmentModal extends StatelessWidget {
     final resolvedStorage = storageService ?? LocalFileStorageService.create();
 
     return AppModal(
-      theme: theme,
       sizes: sizes,
       child: BlocBuilder<ExerciseCubit, ExerciseState>(
         builder: (context, state) => EquipmentForm(
-          theme: theme,
           sizes: sizes,
           initialName: '',
           isLoading: state.isLoading,

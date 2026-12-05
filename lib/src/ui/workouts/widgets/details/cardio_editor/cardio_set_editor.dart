@@ -191,7 +191,6 @@ class _CardioSetEditorState extends State<CardioSetEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final sizes = widget.sizes;
     final setData = widget.setData;
     final isInterval = setData.setType == CardioSetType.interval;
@@ -204,7 +203,6 @@ class _CardioSetEditorState extends State<CardioSetEditor> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             AppDropdown<CardioSetType>(
-              theme: theme,
               isLoading: widget.isLoading,
               value: setData.setType,
               emptyLabel: 'Set Type',
@@ -247,7 +245,6 @@ class _CardioSetEditorState extends State<CardioSetEditor> {
                   Expanded(
                     child: CardioRoundsInput(
                       sizes: sizes,
-                      theme: theme,
                       initialRounds: setData.rounds,
                       enabled: !widget.isLoading,
                       onChanged: (rounds) {
@@ -260,7 +257,6 @@ class _CardioSetEditorState extends State<CardioSetEditor> {
                   SizedBox(width: sizes.spacing / 2),
                   Expanded(
                     child: CardioDurationInput(
-                      theme: theme,
                       sizes: sizes,
                       seconds: setData.restSecs,
                       labelText: 'Rest',
@@ -280,7 +276,6 @@ class _CardioSetEditorState extends State<CardioSetEditor> {
               )
             else
               CardioDurationInput(
-                theme: theme,
                 sizes: sizes,
                 seconds: setData.restSecs,
                 labelText: 'Rest',
@@ -309,7 +304,6 @@ class _CardioSetEditorState extends State<CardioSetEditor> {
                 DynamicListInput<CardioSetExerciseEditorData>(
                   handlesPadding: sizes.padding / 3,
                   addButtonHeight: sizes.fontSize * 3,
-                  theme: theme,
                   filled: true,
                   items: setData.exercises,
                   fontSize: sizes.fontSize,

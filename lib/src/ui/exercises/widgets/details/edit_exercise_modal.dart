@@ -31,13 +31,11 @@ import '../../view_models/states/exercise_state.dart';
 import './exercise_form.dart';
 
 class EditExerciseModal extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final ExerciseDto exercise;
 
   const EditExerciseModal({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.exercise,
   });
@@ -45,7 +43,6 @@ class EditExerciseModal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppModal(
-      theme: theme,
       sizes: sizes,
       child: BlocBuilder<ExerciseCubit, ExerciseState>(
         builder: (context, state) {
@@ -58,7 +55,6 @@ class EditExerciseModal extends StatelessWidget {
               .getDetails<CardioExerciseDetails>();
 
           return ExerciseForm(
-            theme: theme,
             sizes: sizes,
             isLoading: state.isLoading,
             submitLabel: "UPDATE EXERCISE",

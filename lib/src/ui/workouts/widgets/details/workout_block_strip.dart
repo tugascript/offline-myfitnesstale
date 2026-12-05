@@ -26,7 +26,6 @@ class WorkoutBlockStrip extends StatelessWidget {
   final int? selectedBlockIndex;
   final ValueChanged<int> onSelectBlock;
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
 
   const WorkoutBlockStrip({
     super.key,
@@ -34,7 +33,6 @@ class WorkoutBlockStrip extends StatelessWidget {
     required this.selectedBlockIndex,
     required this.onSelectBlock,
     required this.sizes,
-    required this.theme,
   });
 
   String _formatRounds(WorkoutSetDto set) {
@@ -46,6 +44,7 @@ class WorkoutBlockStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     if (sets.isEmpty) return const SizedBox.shrink();
 
     final colors = theme.colorScheme;

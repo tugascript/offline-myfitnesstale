@@ -27,14 +27,12 @@ import '../../core/widgets/muscle_group_badge.dart';
 import './cardio_exercise_badge.dart';
 
 class ExerciseCard extends StatelessWidget {
-  final ThemeData theme;
   final ExerciseDto exercise;
   final VoidCallback onTap;
   final DataDisplaySizesList sizes;
 
   const ExerciseCard({
     super.key,
-    required this.theme,
     required this.exercise,
     required this.onTap,
     required this.sizes,
@@ -46,12 +44,10 @@ class ExerciseCard extends StatelessWidget {
       StrengthExerciseDetails(:final muscleGroup) => MuscleGroupBadge(
         muscleGroup: muscleGroup,
         fontSize: sizes.fontSize,
-        theme: theme,
       ),
       final CardioExerciseDetails cardioDetails => CardioExerciseBadge(
         details: cardioDetails,
         fontSize: sizes.fontSize,
-        theme: theme,
       ),
     };
 

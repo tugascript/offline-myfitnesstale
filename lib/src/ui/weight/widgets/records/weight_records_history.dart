@@ -46,14 +46,12 @@ bool isWeightHistoryRangeDaySelectable(
 }
 
 class WeightRecordsHistory extends StatefulWidget {
-  final ThemeData theme;
   final BreakPoint breakPoint;
   final DataDisplaySizesList sizes;
   final Units units;
 
   const WeightRecordsHistory({
     super.key,
-    required this.theme,
     required this.breakPoint,
     required this.sizes,
     required this.units,
@@ -117,10 +115,10 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
       initialEntryMode: DatePickerEntryMode.calendarOnly,
       selectableDayPredicate: isWeightHistoryRangeDaySelectable,
       builder: (context, child) {
-        final bodyLarge = widget.theme.textTheme.bodyLarge;
+        final bodyLarge = Theme.of(context).textTheme.bodyLarge;
         return Theme(
-          data: widget.theme.copyWith(
-            textTheme: widget.theme.textTheme.copyWith(
+          data: Theme.of(context).copyWith(
+            textTheme: Theme.of(context).textTheme.copyWith(
               displayLarge: bodyLarge,
               displayMedium: bodyLarge,
               displaySmall: bodyLarge,
@@ -130,7 +128,7 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
               titleLarge: bodyLarge,
               titleMedium: bodyLarge,
             ),
-            datePickerTheme: widget.theme.datePickerTheme.copyWith(
+            datePickerTheme: Theme.of(context).datePickerTheme.copyWith(
               rangePickerHeaderHeadlineStyle: bodyLarge,
               headerHeadlineStyle: bodyLarge,
             ),
@@ -176,7 +174,6 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
               overflow: TextOverflow.ellipsis,
             ),
             IconsSwitch(
-              theme: widget.theme,
               offIcon: Icons.show_chart,
               onIcon: Icons.list,
               switchOn: _showList,
@@ -194,7 +191,6 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
         ),
         SizedBox(height: widget.sizes.spacing),
         AppTextFormField(
-          theme: widget.theme,
           fontSize: widget.sizes.subtitleFontSize,
           padding: widget.sizes.padding * 2,
           isLoading: false,
@@ -206,7 +202,7 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
           ),
           suffixIcon: Icon(
             Icons.date_range,
-            color: widget.theme.colorScheme.primary,
+            color: Theme.of(context).colorScheme.primary,
             size: widget.sizes.subtitleFontSize * 2,
           ),
           onTap: _selectDateRange,
@@ -253,7 +249,6 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
               width: double.infinity,
               child: _showList
                   ? WeightRecordsList(
-                      theme: widget.theme,
                       sizes: widget.sizes,
                       units: widget.units,
                       records: state.weightRecords,
@@ -272,8 +267,7 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
                               ? Skeleton.leaf(
                                   child: SizedBox.expand(
                                     child: ColoredBox(
-                                      color: widget
-                                          .theme
+                                      color: Theme.of(context)
                                           .colorScheme
                                           .surfaceContainerHighest,
                                     ),
@@ -283,7 +277,6 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
                                   records: state.weightRecords.reversed
                                       .toList(),
                                   units: widget.units,
-                                  theme: widget.theme,
                                   sizes: widget.sizes,
                                 ),
                         ),

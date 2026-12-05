@@ -90,12 +90,13 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildStartupErrorCard({
-    required ThemeData theme,
+    required BuildContext context,
     required DataDisplaySizesList sizes,
     required String message,
     required VoidCallback onRetry,
     Key? cardKey,
   }) {
+    final theme = Theme.of(context);
     return Card(
       key: cardKey,
       child: Padding(
@@ -124,7 +125,6 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             SizedBox(height: sizes.spacing),
             AppElevatedButton(
-              theme: theme,
               isLoading: false,
               sizes: sizes,
               onPressed: onRetry,
@@ -139,7 +139,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final breakPoint = BreakPoint.fromContext(context);
     final sizes = DataDisplaySizes.getDataDisplaySizes(breakPoint.screenSize);
 
@@ -168,8 +167,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       return Padding(
                         padding: EdgeInsets.all(sizes.viewPadding),
                         child: _buildStartupErrorCard(
+                          context: context,
                           cardKey: const ValueKey('home-startup-error-card'),
-                          theme: theme,
                           sizes: sizes,
                           message: profileState.error!.description,
                           onRetry: () =>
@@ -220,10 +219,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
                             if (hasActiveLoadError) ...[
                               _buildStartupErrorCard(
+                                context: context,
                                 cardKey: const ValueKey(
                                   'home-active-load-error-card',
                                 ),
-                                theme: theme,
                                 sizes: sizes,
                                 message:
                                     workoutPlanState.error?.description ??
@@ -245,11 +244,11 @@ class _HomeScreenState extends State<HomeScreen> {
                             ],
 
                             // Active workout plan and macro goal
-                            ActivePlansCarousel(theme: theme, sizes: sizes),
+                            ActivePlansCarousel(sizes: sizes),
                             SizedBox(height: sizes.betweenSpacing),
 
                             // Quick Actions
-                            QuickActionsWidget(theme: theme, sizes: sizes),
+                            QuickActionsWidget(sizes: sizes),
                           ],
                         ),
                       ),

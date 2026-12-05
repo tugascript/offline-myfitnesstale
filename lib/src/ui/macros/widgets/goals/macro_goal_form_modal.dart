@@ -28,14 +28,12 @@ import '../../view_models/macro_tracking_cubit.dart';
 import './macro_goal_form.dart';
 
 class MacroGoalFormModal extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final MacroGoalDto? existingGoal;
   final MacroGoalFormDefaults? defaults;
 
   const MacroGoalFormModal({
     super.key,
-    required this.theme,
     required this.sizes,
     this.existingGoal,
     this.defaults,
@@ -128,10 +126,10 @@ class _MacroGoalFormModalState extends State<MacroGoalFormModal> {
     return PopScope(
       canPop: !_isSubmitting,
       child: Dialog(
-        backgroundColor: widget.theme.scaffoldBackgroundColor,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         shape: BeveledRectangleBorder(
           side: BorderSide(
-            color: widget.theme.colorScheme.outlineVariant,
+            color: Theme.of(context).colorScheme.outlineVariant,
             width: 0.5,
           ),
         ),
@@ -183,7 +181,7 @@ class _MacroGoalFormModalState extends State<MacroGoalFormModal> {
                       key: const ValueKey('macro-goal-recommended-note'),
                       style: TextStyle(
                         fontSize: widget.sizes.smallFontSize,
-                        color: widget.theme.colorScheme.onSurfaceVariant,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ],
@@ -194,7 +192,7 @@ class _MacroGoalFormModalState extends State<MacroGoalFormModal> {
                       key: const ValueKey('macro-goal-submit-error'),
                       style: TextStyle(
                         fontSize: widget.sizes.smallFontSize,
-                        color: widget.theme.colorScheme.error,
+                        color: Theme.of(context).colorScheme.error,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -217,7 +215,6 @@ class _MacroGoalFormModalState extends State<MacroGoalFormModal> {
                         ),
                         AppElevatedButton(
                           key: const ValueKey('macro-goal-reload-button'),
-                          theme: widget.theme,
                           isLoading: _isSubmitting,
                           sizes: widget.sizes,
                           onPressed: _handleReload,
@@ -228,7 +225,6 @@ class _MacroGoalFormModalState extends State<MacroGoalFormModal> {
                     )
                   else
                     MacroGoalForm(
-                      theme: widget.theme,
                       sizes: widget.sizes,
                       existingGoal: widget.existingGoal,
                       defaults: widget.defaults,

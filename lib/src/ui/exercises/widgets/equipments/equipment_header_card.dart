@@ -31,7 +31,6 @@ class EquipmentHeaderCard extends StatelessWidget {
   final EquipmentDto equipment;
   final int relatedExercisesCount;
   final VoidCallback onFavoriteToggle;
-  final ThemeData? theme;
   final LocalFileStorageService? storageService;
 
   const EquipmentHeaderCard({
@@ -40,13 +39,12 @@ class EquipmentHeaderCard extends StatelessWidget {
     required this.equipment,
     required this.relatedExercisesCount,
     required this.onFavoriteToggle,
-    this.theme,
     this.storageService,
   });
 
   @override
   Widget build(BuildContext context) {
-    final resolvedTheme = theme ?? Theme.of(context);
+    final theme = Theme.of(context);
 
     return BaseDetailsHeader(
       padding: sizes.padding,
@@ -72,7 +70,7 @@ class EquipmentHeaderCard extends StatelessWidget {
                   style: TextStyle(
                     fontSize: sizes.fontSize,
                     fontWeight: FontWeight.w600,
-                    color: resolvedTheme.colorScheme.onSurfaceVariant,
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
                 Icon(Icons.sports_gymnastics, size: sizes.iconFontSize),
@@ -95,7 +93,6 @@ class EquipmentHeaderCard extends StatelessWidget {
               child: AppPicture(
                 picture: equipment.picture!,
                 sizes: sizes,
-                theme: resolvedTheme,
                 storageService: storageService,
               ),
             ),

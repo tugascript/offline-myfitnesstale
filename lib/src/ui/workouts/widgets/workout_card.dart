@@ -105,7 +105,6 @@ class WorkoutCard extends StatelessWidget {
               return MuscleGroupBadge(
                 muscleGroup: mg,
                 fontSize: sizes.fontSize * 0.8,
-                theme: theme,
               );
             }).toList(),
           ),

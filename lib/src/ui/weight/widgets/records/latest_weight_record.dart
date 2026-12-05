@@ -30,14 +30,12 @@ import './latest_weight_record_card.dart';
 
 class LatestWeightRecord extends StatefulWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
 
   final Units units;
 
   const LatestWeightRecord({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.units,
   });
 
@@ -80,12 +78,11 @@ class _LatestWeightRecordState extends State<LatestWeightRecord> {
         }
 
         if (!state.isLoadingLatest && state.latestWeightRecord == null) {
-          return EmptyWeightRecord(sizes: widget.sizes, theme: widget.theme);
+          return EmptyWeightRecord(sizes: widget.sizes);
         }
 
         return LatestWeightRecordCard(
           sizes: widget.sizes,
-          theme: widget.theme,
           units: widget.units,
           isLoading: state.isLoadingLatest,
           weightRecord: state.latestWeightRecord,
@@ -94,7 +91,6 @@ class _LatestWeightRecordState extends State<LatestWeightRecord> {
               showDialog(
                 context: context,
                 builder: (context) => EditWeightRecordModal(
-                  theme: widget.theme,
                   sizes: widget.sizes,
                   units: widget.units,
                   record: state.latestWeightRecord!,

@@ -49,7 +49,6 @@ void main() {
           padding: EdgeInsets.all(sizes.padding),
           child: Builder(
             builder: (context) => EquipmentsSearchForm(
-              theme: Theme.of(context),
               sizes: sizes,
               isLoading: false,
               initialName: initialName,
@@ -249,7 +248,6 @@ void main() {
               padding: EdgeInsets.all(xsSizes.viewPadding),
               child: Builder(
                 builder: (context) => EquipmentsSearchForm(
-                  theme: Theme.of(context),
                   sizes: xsSizes,
                   isLoading: false,
                   initialName: '',

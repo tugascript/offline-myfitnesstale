@@ -29,7 +29,6 @@ const double _kDenseButtonHeight = 24.0;
 const double _kDenseHeightCompensation = 0.7;
 
 class AppDropdown<T> extends StatelessWidget {
-  final ThemeData theme;
   final bool filled;
   final T? value;
   final String emptyLabel;
@@ -52,7 +51,6 @@ class AppDropdown<T> extends StatelessWidget {
 
   const AppDropdown({
     super.key,
-    required this.theme,
     this.filled = false,
     required this.value,
     required this.emptyLabel,
@@ -75,6 +73,7 @@ class AppDropdown<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final greyColor = ThemedColors.themedGrey.fromBrightness(theme.brightness);
     final isEnabled = enabled && !isLoading;
     // Explicit height 1.0 avoids inheriting `titleMedium.height`.

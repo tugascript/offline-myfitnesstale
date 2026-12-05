@@ -26,7 +26,6 @@ const int _setsMax = 50;
 
 class SetsInput extends StatefulWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final int initialMinSets;
   final int? initialMaxSets;
   final TextEditingController? minSetsController;
@@ -41,7 +40,6 @@ class SetsInput extends StatefulWidget {
     this.maxSetsController,
     this.maxSetsOnChanged,
     required this.sizes,
-    required this.theme,
     required this.initialMinSets,
     this.initialMaxSets,
   });
@@ -101,7 +99,6 @@ class _SetsInputState extends State<SetsInput> {
               showModalBottomSheet<void>(
                 context: context,
                 builder: (sheetContext) => _SetsWheelSheetContent(
-                  theme: widget.theme,
                   sizes: widget.sizes,
                   initialMin: min,
                   initialMax: displayMax,
@@ -110,7 +107,6 @@ class _SetsInputState extends State<SetsInput> {
                 ),
               );
             },
-      theme: widget.theme,
       labelText: 'Sets',
       hintText: 'Min - Max',
       fontSize: widget.sizes.fontSize,
@@ -123,7 +119,6 @@ class _SetsInputState extends State<SetsInput> {
 }
 
 class _SetsWheelSheetContent extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final int initialMin;
   final int initialMax;
@@ -131,7 +126,6 @@ class _SetsWheelSheetContent extends StatefulWidget {
   final ValueChanged<String> onMaxChanged;
 
   const _SetsWheelSheetContent({
-    required this.theme,
     required this.sizes,
     required this.initialMin,
     required this.initialMax,

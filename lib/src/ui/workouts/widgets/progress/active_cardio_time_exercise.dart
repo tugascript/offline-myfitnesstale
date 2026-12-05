@@ -30,7 +30,6 @@ const double _kProgressRingBase = 100;
 
 class ActiveCardioTimeExercise extends StatefulWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final int workoutCardioSetExerciseId;
   final int roundNumber;
   final int targetSecs;
@@ -44,7 +43,6 @@ class ActiveCardioTimeExercise extends StatefulWidget {
   const ActiveCardioTimeExercise({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.workoutCardioSetExerciseId,
     required this.roundNumber,
     required this.targetSecs,
@@ -178,11 +176,12 @@ class _ActiveCardioTimeExerciseState extends State<ActiveCardioTimeExercise>
   }
 
   Color get _progressColor {
-    final isDarkTheme = widget.theme.colorScheme.brightness == Brightness.dark;
+    final isDarkTheme =
+        Theme.of(context).colorScheme.brightness == Brightness.dark;
     if (widget.targetSecs > 0 && _elapsedSeconds >= widget.targetSecs) {
       return isDarkTheme ? Colors.green.shade400 : Colors.green.shade600;
     }
-    return widget.theme.colorScheme.primary;
+    return Theme.of(context).colorScheme.primary;
   }
 
   @override
@@ -211,7 +210,9 @@ class _ActiveCardioTimeExerciseState extends State<ActiveCardioTimeExercise>
                           dimension: _kProgressRingBase,
                           child: CircularProgressIndicator(
                             value: _progress,
-                            backgroundColor: widget.theme.colorScheme.onSurface
+                            backgroundColor: Theme.of(context)
+                                .colorScheme
+                                .onSurface
                                 .withValues(alpha: 0.1),
                             strokeWidth:
                                 ((widget.sizes.spacing / 2) *
@@ -251,8 +252,9 @@ class _ActiveCardioTimeExerciseState extends State<ActiveCardioTimeExercise>
                               'Target ${Converters.formatDuration(widget.targetSecs)}',
                               style: TextStyle(
                                 fontSize: widget.sizes.smallFontSize,
-                                color:
-                                    widget.theme.colorScheme.onSurfaceVariant,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
                               ),
                             ),
                           ],
@@ -269,7 +271,6 @@ class _ActiveCardioTimeExerciseState extends State<ActiveCardioTimeExercise>
                   widget.roundNumber,
                 )),
                 initialRpe: _rpe,
-                theme: widget.theme,
                 sizes: widget.sizes,
                 isLoading: widget.isLoading || _isSubmitting,
                 onChanged: (value) {
@@ -280,11 +281,10 @@ class _ActiveCardioTimeExerciseState extends State<ActiveCardioTimeExercise>
               SizedBox(
                 width: double.infinity,
                 child: AppOutlinedButton(
-                  theme: widget.theme,
                   sizes: widget.sizes,
                   isLoading: widget.isLoading || _isSubmitting,
                   isDense: true,
-                  color: widget.theme.colorScheme.secondary,
+                  color: Theme.of(context).colorScheme.secondary,
                   icon: _isPaused ? Icons.play_arrow : Icons.pause,
                   label: _isPaused ? 'Resume' : 'Pause',
                   onPressed: _togglePause,
@@ -294,7 +294,6 @@ class _ActiveCardioTimeExerciseState extends State<ActiveCardioTimeExercise>
               SizedBox(
                 width: double.infinity,
                 child: AppOutlinedButton(
-                  theme: widget.theme,
                   sizes: widget.sizes,
                   isLoading: widget.isLoading || _isSubmitting,
                   isDense: true,

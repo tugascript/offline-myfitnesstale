@@ -42,7 +42,6 @@ typedef EquipmentPictureEditor = Future<Uint8List?> Function(
 enum _PictureSourceMode { none, url, upload }
 
 class EquipmentForm extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final String initialName;
   final EquipmentRarity initialRarity;
@@ -63,7 +62,6 @@ class EquipmentForm extends StatefulWidget {
 
   const EquipmentForm({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.initialName,
     this.initialRarity = EquipmentRarity.common,
@@ -137,7 +135,6 @@ class _EquipmentFormState extends State<EquipmentForm> {
   Future<Uint8List?> _defaultEditPicture(Uint8List rawBytes) {
     return showPictureEditorDialog(
       context: context,
-      theme: widget.theme,
       sizes: widget.sizes,
       imageBytes: rawBytes,
     );
@@ -311,8 +308,9 @@ class _EquipmentFormState extends State<EquipmentForm> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final isBusy = _isBusy;
-    final isDarkTheme = widget.theme.brightness == Brightness.dark;
+    final isDarkTheme = theme.brightness == Brightness.dark;
     final urlText = _urlController.text.trim();
     final hasValidPreviewUrl = PictureUtils.isValidNetworkUrl(urlText);
 
@@ -324,7 +322,6 @@ class _EquipmentFormState extends State<EquipmentForm> {
         children: [
           AppTextFormField(
             filled: true,
-            theme: widget.theme,
             maxLines: 1,
             isLoading: isBusy,
             controller: _nameController,
@@ -353,7 +350,6 @@ class _EquipmentFormState extends State<EquipmentForm> {
           ),
           SizedBox(height: widget.sizes.spacing),
           AppDropdown<EquipmentRarity>(
-            theme: widget.theme,
             isLoading: isBusy,
             value: _rarity,
             filled: true,
@@ -440,7 +436,6 @@ class _EquipmentFormState extends State<EquipmentForm> {
             SizedBox(height: widget.sizes.spacing),
             AppTextFormField(
               filled: true,
-              theme: widget.theme,
               maxLines: 1,
               isLoading: isBusy,
               controller: _urlController,
@@ -467,7 +462,6 @@ class _EquipmentFormState extends State<EquipmentForm> {
                       uri: urlText,
                     ),
                     sizes: widget.sizes,
-                    theme: widget.theme,
                   ),
                 ),
               ),
@@ -510,7 +504,6 @@ class _EquipmentFormState extends State<EquipmentForm> {
                   child: AppPicture.memory(
                     memoryBytes: _uploadedBytes!,
                     sizes: widget.sizes,
-                    theme: widget.theme,
                   ),
                 ),
               ),
@@ -542,7 +535,6 @@ class _EquipmentFormState extends State<EquipmentForm> {
                   child: AppPicture(
                     picture: _existingLocalPicture!,
                     sizes: widget.sizes,
-                    theme: widget.theme,
                     storageService: _storageService,
                   ),
                 ),
@@ -573,8 +565,8 @@ class _EquipmentFormState extends State<EquipmentForm> {
                 decoration: BoxDecoration(
                   border: Border.all(
                     color: _uploadError != null
-                        ? widget.theme.colorScheme.error
-                        : widget.theme.colorScheme.outlineVariant,
+                        ? theme.colorScheme.error
+                        : theme.colorScheme.outlineVariant,
                   ),
                 ),
                 child: Text(
@@ -592,7 +584,7 @@ class _EquipmentFormState extends State<EquipmentForm> {
               Text(
                 _uploadError!,
                 style: TextStyle(
-                  color: widget.theme.colorScheme.error,
+                  color: theme.colorScheme.error,
                   fontSize: widget.sizes.smallFontSize,
                 ),
               ),
@@ -603,7 +595,6 @@ class _EquipmentFormState extends State<EquipmentForm> {
             isLoading: isBusy,
             onPressed: _handleSubmit,
             sizes: widget.sizes,
-            theme: widget.theme,
             label: widget.submitLabel,
             icon: widget.submitIcon ?? Icons.add,
           ),

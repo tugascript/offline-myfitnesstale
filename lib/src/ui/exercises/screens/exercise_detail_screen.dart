@@ -150,7 +150,6 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final breakpoints = BreakPoint.fromContext(context);
     final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
 
@@ -255,7 +254,6 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                 children: [
                   // Exercise Header
                   ExerciseHeaderCard(
-                    theme: theme,
                     sizes: sizes,
                     exerciseDto: exercise,
                     onFavoriteToggle: () =>
@@ -267,11 +265,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                   // Video Player
                   if (exercise.video != null &&
                       exercise.video!.uri.isNotEmpty) ...[
-                    AppVideoPlayer(
-                      video: exercise.video!,
-                      sizes: sizes,
-                      theme: theme,
-                    ),
+                    AppVideoPlayer(video: exercise.video!, sizes: sizes),
                     SizedBox(height: sizes.spacing * 1.25),
                   ],
 
@@ -282,7 +276,6 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                       children: [
                         Expanded(
                           child: AppElevatedButton(
-                            theme: theme,
                             isLoading: exerciseState.isLoading,
                             sizes: sizes,
                             onPressed: () {
@@ -301,7 +294,6 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                         Expanded(
                           child: AppElevatedButton(
                             key: const ValueKey('exercise-create-goal-button'),
-                            theme: theme,
                             isLoading: exerciseState.isLoading,
                             isSecondary: true,
                             sizes: sizes,
@@ -309,7 +301,6 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                               final created = await showDialog<bool>(
                                 context: context,
                                 builder: (context) => CreateStrengthGoalModal(
-                                  theme: theme,
                                   sizes: sizes,
                                   exerciseId: exercise.id,
                                 ),
@@ -333,13 +324,11 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                         Expanded(
                           child: AppOutlinedButton(
                             isLoading: exerciseState.isLoading,
-                            theme: theme,
                             sizes: sizes,
                             onPressed: () {
                               showDialog(
                                 context: context,
                                 builder: (context) => EditExerciseModal(
-                                  theme: theme,
                                   sizes: sizes,
                                   exercise: exercise,
                                 ),
@@ -353,7 +342,6 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                         Expanded(
                           child: AppOutlinedButton(
                             isLoading: exerciseState.isLoading,
-                            theme: theme,
                             sizes: sizes,
                             onPressed: _deleteExercise,
                             label: 'DELETE',

@@ -26,7 +26,6 @@ import './layout/app_text_form_field.dart';
 import './search_form_button.dart';
 
 class BaseCommonSearchForm extends StatefulWidget {
-  final ThemeData theme;
   final String nameLabel;
   final double fontSize;
   final double padding;
@@ -62,7 +61,6 @@ class BaseCommonSearchForm extends StatefulWidget {
 
   const BaseCommonSearchForm({
     super.key,
-    required this.theme,
     required this.nameLabel,
     required this.padding,
     required this.fontSize,
@@ -150,7 +148,6 @@ class _BaseCommonSearchFormState extends State<BaseCommonSearchForm> {
       child: Column(
         children: [
           AppTextFormField(
-            theme: widget.theme,
             isLoading: widget.isLoading,
             controller: _nameController,
             hintText: 'Search ${widget.nameLabel}...',
@@ -212,7 +209,6 @@ class _BaseCommonSearchFormState extends State<BaseCommonSearchForm> {
               SizedBox(width: widget.spacing),
               Expanded(
                 child: AppDropdown<Difficulty>(
-                  theme: widget.theme,
                   isLoading: widget.isLoading,
                   value: _data.difficulty,
                   emptyLabel: 'All Difficulties',
@@ -240,7 +236,6 @@ class _BaseCommonSearchFormState extends State<BaseCommonSearchForm> {
                 SizedBox(width: widget.spacing),
                 Expanded(
                   child: AppDropdown<MuscleGroup>(
-                    theme: widget.theme,
                     isLoading: widget.isLoading,
                     value: _data.muscleGroup,
                     emptyLabel: 'All Muscle Groups',
@@ -267,7 +262,6 @@ class _BaseCommonSearchFormState extends State<BaseCommonSearchForm> {
               if (widget.equipmentSelection == null) ...[
                 SizedBox(width: widget.spacing),
                 SearchFormButton(
-                  theme: widget.theme,
                   loadingSize: loadingSize,
                   isLoading: widget.isLoading,
                   onPressed: _submit,
@@ -281,7 +275,6 @@ class _BaseCommonSearchFormState extends State<BaseCommonSearchForm> {
               children: [
                 Expanded(
                   child: AppDropdown<int>(
-                    theme: widget.theme,
                     isLoading: widget.isLoading,
                     value: _data.equipmentId,
                     emptyLabel: 'All Equipment',
@@ -303,7 +296,6 @@ class _BaseCommonSearchFormState extends State<BaseCommonSearchForm> {
                 ),
                 SizedBox(width: widget.spacing),
                 SearchFormButton(
-                  theme: widget.theme,
                   loadingSize: loadingSize,
                   isLoading: widget.isLoading,
                   onPressed: _submit,

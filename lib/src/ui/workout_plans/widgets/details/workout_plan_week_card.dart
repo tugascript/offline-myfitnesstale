@@ -27,7 +27,6 @@ import '../workout_plan_weeks_strip.dart';
 import './workout_plan_workout_card.dart';
 
 class WorkoutPlanWeekCard extends StatefulWidget {
-  final ThemeData theme;
   final bool isDarkTheme;
   final DataDisplaySizesList sizes;
   final WorkoutPlanWeekDto week;
@@ -35,7 +34,6 @@ class WorkoutPlanWeekCard extends StatefulWidget {
 
   const WorkoutPlanWeekCard({
     super.key,
-    required this.theme,
     required this.isDarkTheme,
     required this.sizes,
     required this.week,
@@ -98,7 +96,6 @@ class _WorkoutPlanWeekCardState extends State<WorkoutPlanWeekCard> {
         dense: true,
         leading: DetailNumber(
           number: widget.weekNumber,
-          theme: widget.theme,
           fontSize: widget.sizes.subtitleFontSize,
         ),
         initiallyExpanded: widget.weekNumber == 1,
@@ -176,7 +173,6 @@ class _WorkoutPlanWeekCardState extends State<WorkoutPlanWeekCard> {
                       });
                     },
                     sizes: widget.sizes,
-                    theme: widget.theme,
                     isDarkTheme: widget.isDarkTheme,
                     getWeekWorkoutCount: (_) => widget.week.totalWorkouts,
                   ),
@@ -191,7 +187,6 @@ class _WorkoutPlanWeekCardState extends State<WorkoutPlanWeekCard> {
                     });
                   },
                   sizes: widget.sizes,
-                  theme: widget.theme,
                   isDarkTheme: widget.isDarkTheme,
                 ),
                 SizedBox(height: widget.sizes.spacing),

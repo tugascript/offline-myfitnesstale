@@ -32,7 +32,6 @@ import '../../view_models/workout_plan_record_cubit.dart';
 import './single_workout_plan_record_list.dart';
 
 class WorkoutPlanRecordHistory extends StatefulWidget {
-  final ThemeData theme;
   final BreakPoint breakPoint;
   final DataDisplaySizesList sizes;
   final Units units;
@@ -41,7 +40,6 @@ class WorkoutPlanRecordHistory extends StatefulWidget {
 
   const WorkoutPlanRecordHistory({
     super.key,
-    required this.theme,
     required this.breakPoint,
     required this.sizes,
     required this.units,
@@ -143,10 +141,10 @@ class _WorkoutPlanRecordHistoryState extends State<WorkoutPlanRecordHistory> {
       initialDateRange: _dateRange,
       initialEntryMode: DatePickerEntryMode.calendarOnly,
       builder: (context, child) {
-        final bodyLarge = widget.theme.textTheme.bodyLarge;
+        final bodyLarge = Theme.of(context).textTheme.bodyLarge;
         return Theme(
-          data: widget.theme.copyWith(
-            textTheme: widget.theme.textTheme.copyWith(
+          data: Theme.of(context).copyWith(
+            textTheme: Theme.of(context).textTheme.copyWith(
               displayLarge: bodyLarge,
               displayMedium: bodyLarge,
               displaySmall: bodyLarge,
@@ -156,7 +154,7 @@ class _WorkoutPlanRecordHistoryState extends State<WorkoutPlanRecordHistory> {
               titleLarge: bodyLarge,
               titleMedium: bodyLarge,
             ),
-            datePickerTheme: widget.theme.datePickerTheme.copyWith(
+            datePickerTheme: Theme.of(context).datePickerTheme.copyWith(
               rangePickerHeaderHeadlineStyle: bodyLarge,
               headerHeadlineStyle: bodyLarge,
             ),
@@ -198,7 +196,6 @@ class _WorkoutPlanRecordHistoryState extends State<WorkoutPlanRecordHistory> {
         ),
         SizedBox(height: widget.sizes.spacing),
         AppTextFormField(
-          theme: widget.theme,
           fontSize: widget.sizes.subtitleFontSize,
           padding: widget.sizes.padding * 2,
           isLoading: false,
@@ -210,7 +207,7 @@ class _WorkoutPlanRecordHistoryState extends State<WorkoutPlanRecordHistory> {
           ),
           suffixIcon: Icon(
             Icons.date_range,
-            color: widget.theme.colorScheme.primary,
+            color: Theme.of(context).colorScheme.primary,
             size: widget.sizes.subtitleFontSize * 2,
           ),
           onTap: _selectDateRange,

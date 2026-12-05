@@ -49,7 +49,6 @@ void main() {
             width: 400,
             height: 500,
             child: AppPictureEditor(
-              theme: theme,
               sizes: sizes,
               imageBytes: _sampleJpgBytes(800, 600),
               preparePicture: (bytes) async => bytes,
@@ -88,7 +87,6 @@ void main() {
             width: 400,
             height: 500,
             child: AppPictureEditor(
-              theme: theme,
               sizes: sizes,
               imageBytes: sample,
               preparePicture: (bytes) async => bytes,

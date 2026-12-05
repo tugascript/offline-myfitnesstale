@@ -215,11 +215,8 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: Builder(
-              builder: (context) => MusclesDiagram(
-                muscles: muscles,
-                sizes: sizes,
-                theme: Theme.of(context),
-              ),
+              builder: (context) =>
+                  MusclesDiagram(muscles: muscles, sizes: sizes),
             ),
           ),
         ),

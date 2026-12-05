@@ -25,14 +25,9 @@ import '../../../core/widgets/layout/app_modal.dart';
 import '../../../core/widgets/layout/app_text_form_field.dart';
 
 class BackupPasskeyModal extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
 
-  const BackupPasskeyModal({
-    super.key,
-    required this.theme,
-    required this.sizes,
-  });
+  const BackupPasskeyModal({super.key, required this.sizes});
 
   @override
   State<BackupPasskeyModal> createState() => _BackupPasskeyModalState();
@@ -64,11 +59,10 @@ class _BackupPasskeyModalState extends State<BackupPasskeyModal> {
   @override
   Widget build(BuildContext context) {
     final descriptionColor = ThemedColors.themedGrey.fromBrightness(
-      widget.theme.brightness,
+      Theme.of(context).brightness,
     );
 
     return AppModal(
-      theme: widget.theme,
       sizes: widget.sizes,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: widget.sizes.modalMaxWidth),
@@ -104,7 +98,6 @@ class _BackupPasskeyModalState extends State<BackupPasskeyModal> {
               SizedBox(height: widget.sizes.inputSpacing),
               AppTextFormField(
                 key: const ValueKey('backup-passkey-input'),
-                theme: widget.theme,
                 controller: _passkeyController,
                 labelText: "Passkey",
                 hintText: "Enter passkey",
@@ -145,7 +138,6 @@ class _BackupPasskeyModalState extends State<BackupPasskeyModal> {
               SizedBox(height: widget.sizes.inputSpacing),
               AppTextFormField(
                 key: const ValueKey('backup-passkey-confirm-input'),
-                theme: widget.theme,
                 controller: _confirmPasskeyController,
                 labelText: "Confirm Passkey",
                 hintText: "Re-enter passkey",
@@ -185,7 +177,6 @@ class _BackupPasskeyModalState extends State<BackupPasskeyModal> {
               ),
               SizedBox(height: widget.sizes.inputSpacing),
               SaveButtons(
-                theme: widget.theme,
                 sizes: widget.sizes,
                 isLoading: false,
                 onCancel: () => Navigator.of(context).pop(),

@@ -21,7 +21,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../themes/colors.dart';
 
 class AppTextFormField extends StatelessWidget {
-  final ThemeData theme;
   final TextEditingController? controller;
   final String? labelText;
   final String? initialValue;
@@ -49,7 +48,6 @@ class AppTextFormField extends StatelessWidget {
 
   const AppTextFormField({
     super.key,
-    required this.theme,
     this.controller,
     this.labelText,
     this.initialValue,
@@ -78,6 +76,7 @@ class AppTextFormField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final greyColor = ThemedColors.themedGrey.fromBrightness(theme.brightness);
     return TextFormField(
       initialValue: initialValue,

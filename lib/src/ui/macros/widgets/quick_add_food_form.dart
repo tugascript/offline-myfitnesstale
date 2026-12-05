@@ -24,13 +24,11 @@ import '../../core/widgets/layout/app_text_form_field.dart';
 import '../../core/widgets/layout/responsive_fields.dart';
 
 class QuickAddFoodForm extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final Future<bool> Function(QuickFoodLogInput) onSubmit;
 
   const QuickAddFoodForm({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.onSubmit,
   });
@@ -114,7 +112,6 @@ class _QuickAddFoodFormState extends State<QuickAddFoodForm> {
     bool readOnly = false,
   }) => AppTextFormField(
     key: ValueKey('quick-add-$name-input'),
-    theme: widget.theme,
     fontSize: widget.sizes.fontSize,
     padding: widget.sizes.padding,
     isLoading: _saving,
@@ -143,7 +140,6 @@ class _QuickAddFoodFormState extends State<QuickAddFoodForm> {
         SizedBox(height: widget.sizes.spacing),
         AppTextFormField(
           key: const ValueKey('quick-add-name-input'),
-          theme: widget.theme,
           fontSize: widget.sizes.fontSize,
           padding: widget.sizes.padding,
           isLoading: _saving,
@@ -190,7 +186,7 @@ class _QuickAddFoodFormState extends State<QuickAddFoodForm> {
             _error!,
             style: TextStyle(
               fontSize: widget.sizes.fontSize,
-              color: widget.theme.colorScheme.error,
+              color: Theme.of(context).colorScheme.error,
             ),
           ),
         ],

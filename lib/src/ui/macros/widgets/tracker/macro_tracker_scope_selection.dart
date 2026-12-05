@@ -22,7 +22,6 @@ import '../../utils/tacker_scope.dart';
 
 class MacroTrackerScopeSelection extends StatelessWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final TrackerScope scope;
   final ValueChanged<TrackerScope> onScopeChanged;
   final VoidCallback onGoToToday;
@@ -31,7 +30,6 @@ class MacroTrackerScopeSelection extends StatelessWidget {
   const MacroTrackerScopeSelection({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.scope,
     required this.onScopeChanged,
     required this.onGoToToday,
@@ -59,6 +57,8 @@ class MacroTrackerScopeSelection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     final colors = theme.colorScheme;
     const scopes = TrackerScope.values;
 

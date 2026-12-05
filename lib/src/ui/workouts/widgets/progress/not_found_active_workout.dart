@@ -21,19 +21,18 @@ import '../../../core/sizes/data_display_sizes.dart';
 import '../../../core/sizes/screen_size.dart';
 
 class NotFoundActiveWorkout extends StatelessWidget {
-  final ThemeData theme;
   final BreakPoint breakPoint;
   final DataDisplaySizesList sizes;
 
   const NotFoundActiveWorkout({
     super.key,
-    required this.theme,
     required this.breakPoint,
     required this.sizes,
   });
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final isDarkTheme = theme.brightness == Brightness.dark;
     final lightColor = isDarkTheme ? Colors.grey[600] : Colors.grey[400];
     final color = isDarkTheme ? Colors.grey[400] : Colors.grey[600];

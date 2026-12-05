@@ -67,7 +67,6 @@ class _ExerciseRecordsListScreenState extends State<ExerciseRecordsListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final breakpoints = BreakPoint.fromContext(context);
     final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
     return BlocBuilder<ExerciseCubit, ExerciseState>(
@@ -102,13 +101,11 @@ class _ExerciseRecordsListScreenState extends State<ExerciseRecordsListScreen> {
                   children: [
                     LatestExerciseRecord(
                       sizes: sizes,
-                      theme: theme,
                       units: profileState.system?.units ?? Units.metric,
                       exercise: selectedExercise,
                     ),
                     SizedBox(height: sizes.spacing * 2),
                     ExerciseRecordsHistory(
-                      theme: theme,
                       breakPoint: breakpoints,
                       sizes: sizes,
                       units: profileState.system?.units ?? Units.metric,
@@ -123,7 +120,6 @@ class _ExerciseRecordsListScreenState extends State<ExerciseRecordsListScreen> {
                   showDialog(
                     context: context,
                     builder: (context) => CreateExerciseRecordModal(
-                      theme: theme,
                       sizes: sizes,
                       units: profileState.system?.units ?? Units.metric,
                       exerciseId: widget.exerciseId,

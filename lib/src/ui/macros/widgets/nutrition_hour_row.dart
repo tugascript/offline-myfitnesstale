@@ -25,7 +25,6 @@ class NutritionHourRow extends StatelessWidget {
   final int hour;
   final List<MealLogDto> meals;
   final bool isCurrentHour;
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final VoidCallback onAdd;
   final ValueChanged<MealLogItemDto> onDelete;
@@ -35,7 +34,6 @@ class NutritionHourRow extends StatelessWidget {
     required this.hour,
     required this.meals,
     required this.isCurrentHour,
-    required this.theme,
     required this.sizes,
     required this.onAdd,
     required this.onDelete,
@@ -43,6 +41,7 @@ class NutritionHourRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final label = '${hour.toString().padLeft(2, '0')}:00';
     final color = isCurrentHour
         ? theme.colorScheme.primary
@@ -116,7 +115,6 @@ class NutritionHourRow extends StatelessWidget {
                 item: item,
                 logTime: meal.logTime,
                 sizes: sizes,
-                theme: theme,
                 onDelete: () => onDelete(item),
               ),
         ],

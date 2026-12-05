@@ -33,7 +33,6 @@ class FoodCreationScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final breakpoints = BreakPoint.fromContext(context);
     final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
 
@@ -63,7 +62,6 @@ class FoodCreationScreen extends StatelessWidget {
               },
               builder: (context, state) {
                 return FoodFormWidget(
-                  theme: theme,
                   sizes: sizes,
                   isLoading: state.isLoading,
                   onSubmit: (input) async {

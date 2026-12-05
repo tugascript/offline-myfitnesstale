@@ -29,14 +29,12 @@ import '../../view_models/states/exercise_record_state.dart';
 import './strength_goal_history_list.dart';
 
 class StrengthGoalHistory extends StatefulWidget {
-  final ThemeData theme;
   final BreakPoint breakPoint;
   final DataDisplaySizesList sizes;
   final Units units;
 
   const StrengthGoalHistory({
     super.key,
-    required this.theme,
     required this.breakPoint,
     required this.sizes,
     required this.units,
@@ -147,7 +145,6 @@ class _StrengthGoalHistoryState extends State<StrengthGoalHistory> {
             return SizedBox(
               height: widget.breakPoint.height / 2,
               child: StrengthGoalHistoryList(
-                theme: widget.theme,
                 sizes: widget.sizes,
                 units: widget.units,
                 scrollController: _scrollController,

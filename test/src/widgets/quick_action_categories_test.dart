@@ -75,7 +75,6 @@ void main() {
                 Padding(
                   padding: const EdgeInsets.all(10),
                   child: QuickActionsWidget(
-                    theme: Theme.of(context),
                     sizes: DataDisplaySizes.getDataDisplaySizes(
                       BreakPoint.fromContext(context).screenSize,
                     ),

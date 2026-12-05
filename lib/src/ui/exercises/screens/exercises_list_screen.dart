@@ -146,7 +146,6 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final breakPoints = BreakPoint.fromContext(context);
     final sizes = DataDisplaySizes.getDataDisplaySizes(breakPoints.screenSize);
 
@@ -188,7 +187,6 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
                 if (isCardio)
                   CardioExerciseSearchForm(
                     key: const ValueKey('cardio-exercise-search-form'),
-                    theme: theme,
                     sizes: sizes,
                     isLoading: state.isLoading,
                     initialName: _draft.name,
@@ -235,7 +233,6 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
                 else
                   BaseCommonSearchForm(
                     key: const ValueKey('strength-exercise-search-form'),
-                    theme: theme,
                     nameLabel: "Exercise",
                     padding: sizes.padding,
                     fontSize: sizes.fontSize,
@@ -282,7 +279,6 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
                 SizedBox(height: sizes.inputSpacing),
                 Expanded(
                   child: ExercisesList(
-                    theme: theme,
                     sizes: sizes,
                     isLoading: state.isLoading,
                     isReloading: isReloading,
@@ -309,11 +305,8 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
                 state.exercisePagination.type;
             showDialog(
               context: context,
-              builder: (context) => CreateExerciseModal(
-                theme: theme,
-                sizes: sizes,
-                initialType: initialType,
-              ),
+              builder: (context) =>
+                  CreateExerciseModal(sizes: sizes, initialType: initialType),
             );
           },
           shape: BeveledRectangleBorder(),

@@ -30,7 +30,6 @@ import '../../../../../core/widgets/detail_number.dart';
 
 class WorkoutCardioRecordSetGroup extends StatelessWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final bool isDarkTheme;
   final bool initiallyExpanded;
 
@@ -40,7 +39,6 @@ class WorkoutCardioRecordSetGroup extends StatelessWidget {
   const WorkoutCardioRecordSetGroup({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.isDarkTheme,
     required this.initiallyExpanded,
     required this.workoutCardioSet,
@@ -115,7 +113,6 @@ class WorkoutCardioRecordSetGroup extends StatelessWidget {
           for (final setRecord in cardioSetRecords)
             _WorkoutCardioRecordRound(
               sizes: sizes,
-              theme: theme,
               isDarkTheme: isDarkTheme,
               mutedColor: mutedColor,
               setRecord: setRecord,
@@ -128,14 +125,12 @@ class WorkoutCardioRecordSetGroup extends StatelessWidget {
 
 class _WorkoutCardioRecordRound extends StatelessWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final bool isDarkTheme;
   final Color mutedColor;
   final WorkoutCardioSetRecordDto setRecord;
 
   const _WorkoutCardioRecordRound({
     required this.sizes,
-    required this.theme,
     required this.isDarkTheme,
     required this.mutedColor,
     required this.setRecord,
@@ -154,7 +149,6 @@ class _WorkoutCardioRecordRound extends StatelessWidget {
         visualDensity: VisualDensity.compact,
         leading: DetailNumber(
           number: setRecord.roundNumber,
-          theme: theme,
           fontSize: sizes.subtitleFontSize,
         ),
         subtitle: Column(
@@ -163,7 +157,6 @@ class _WorkoutCardioRecordRound extends StatelessWidget {
             for (var i = 0; i < exercises.length; i++) ...[
               _WorkoutCardioRecordExerciseRow(
                 sizes: sizes,
-                theme: theme,
                 isDarkTheme: isDarkTheme,
                 mutedColor: mutedColor,
                 exerciseRecord: exercises[i],
@@ -202,14 +195,12 @@ class _WorkoutCardioRecordRound extends StatelessWidget {
 
 class _WorkoutCardioRecordExerciseRow extends StatelessWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final bool isDarkTheme;
   final Color mutedColor;
   final WorkoutCardioSetExerciseRecordDto exerciseRecord;
 
   const _WorkoutCardioRecordExerciseRow({
     required this.sizes,
-    required this.theme,
     required this.isDarkTheme,
     required this.mutedColor,
     required this.exerciseRecord,
@@ -231,6 +222,7 @@ class _WorkoutCardioRecordExerciseRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final rpeColor = isDarkTheme ? Colors.red.shade400 : Colors.red.shade600;
     final amountText = _formatLoggedAmount();
 

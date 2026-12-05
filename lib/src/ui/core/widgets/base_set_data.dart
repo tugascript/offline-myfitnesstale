@@ -24,7 +24,6 @@ import './set_type_badge.dart';
 
 class BaseSetData extends StatelessWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
 
   final Color workoutsColor;
   final Color restTimeColor;
@@ -33,7 +32,6 @@ class BaseSetData extends StatelessWidget {
   const BaseSetData({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.workoutsColor,
     required this.restTimeColor,
     required this.workoutSet,

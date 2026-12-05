@@ -32,7 +32,6 @@ class RestInput extends StatefulWidget {
   final TextEditingController? maxRestController;
   final ValueChanged<String>? maxRestOnChanged;
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
 
   const RestInput({
     super.key,
@@ -43,7 +42,6 @@ class RestInput extends StatefulWidget {
     this.maxRestController,
     this.maxRestOnChanged,
     required this.sizes,
-    required this.theme,
   });
 
   @override
@@ -75,7 +73,6 @@ class _RestInputState extends State<RestInput> {
     showModalBottomSheet<void>(
       context: context,
       builder: (sheetContext) => _RestWheelSheetContent(
-        theme: widget.theme,
         sizes: widget.sizes,
         initialRest: rest,
         initialMaxRest: maxRest >= rest ? maxRest : rest,
@@ -115,7 +112,6 @@ class _RestInputState extends State<RestInput> {
       onTap: widget.restOnChanged == null || widget.maxRestOnChanged == null
           ? null
           : _openWheelSheet,
-      theme: widget.theme,
       labelText: 'Rest',
       hintText: '0 - 0',
       fontSize: widget.sizes.fontSize,
@@ -128,7 +124,6 @@ class _RestInputState extends State<RestInput> {
 }
 
 class _RestWheelSheetContent extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final int initialRest;
   final int initialMaxRest;
@@ -136,7 +131,6 @@ class _RestWheelSheetContent extends StatefulWidget {
   final ValueChanged<String> onMaxRestChanged;
 
   const _RestWheelSheetContent({
-    required this.theme,
     required this.sizes,
     required this.initialRest,
     required this.initialMaxRest,

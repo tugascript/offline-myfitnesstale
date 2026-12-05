@@ -18,14 +18,12 @@
 import 'package:material_ui/material_ui.dart';
 
 class SearchFormButton extends StatelessWidget {
-  final ThemeData theme;
   final double loadingSize;
   final bool isLoading;
   final VoidCallback onPressed;
 
   const SearchFormButton({
     super.key,
-    required this.theme,
     required this.loadingSize,
     required this.isLoading,
     required this.onPressed,
@@ -33,6 +31,7 @@ class SearchFormButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return IconButton(
       icon: isLoading
           ? SizedBox(

@@ -521,7 +521,6 @@ void main() {
                 child: Builder(
                   builder: (context) => WorkoutBaseForm(
                     key: const ValueKey('edit-cardio'),
-                    theme: Theme.of(context),
                     sizes: sizes,
                     isLoading: false,
                     isEditing: true,
@@ -558,7 +557,6 @@ void main() {
                 child: Builder(
                   builder: (context) => WorkoutBaseForm(
                     key: const ValueKey('edit-advanced'),
-                    theme: Theme.of(context),
                     sizes: sizes,
                     isLoading: false,
                     isEditing: true,
@@ -597,7 +595,6 @@ void main() {
                 child: Builder(
                   builder: (context) => WorkoutBaseForm(
                     key: const ValueKey('edit-basic'),
-                    theme: Theme.of(context),
                     sizes: sizes,
                     isLoading: false,
                     isEditing: true,
@@ -1184,7 +1181,6 @@ void main() {
                     builder: (context) => Column(
                       children: [
                         CardioDurationInput(
-                          theme: Theme.of(context),
                           sizes: sizes,
                           seconds: durationValue,
                           labelText: 'Duration',
@@ -1194,7 +1190,6 @@ void main() {
                           onChanged: (v) => durationValue = v,
                         ),
                         CardioDurationInput(
-                          theme: Theme.of(context),
                           sizes: sizes,
                           seconds: restValue,
                           labelText: 'Rest',
@@ -1204,7 +1199,6 @@ void main() {
                           onChanged: (v) => restValue = v,
                         ),
                         CardioRoundsInput(
-                          theme: Theme.of(context),
                           sizes: sizes,
                           initialRounds: roundsValue,
                           onChanged: (v) => roundsValue = v,
@@ -1713,7 +1707,6 @@ void main() {
             home: Scaffold(
               body: Builder(
                 builder: (context) => CardioDurationInput(
-                  theme: Theme.of(context),
                   sizes: sizes,
                   seconds: restSeconds,
                   labelText: 'Rest',
@@ -1753,7 +1746,6 @@ void main() {
             home: Scaffold(
               body: Builder(
                 builder: (context) => CardioRoundsInput(
-                  theme: Theme.of(context),
                   sizes: sizes,
                   initialRounds: rounds,
                   onChanged: (v) => rounds = v,

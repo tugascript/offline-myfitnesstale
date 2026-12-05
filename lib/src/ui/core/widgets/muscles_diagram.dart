@@ -31,7 +31,6 @@ class MusclesDiagram extends StatelessWidget {
 
   final TargetMuscles muscles;
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final Color primaryColor;
   final Color secondaryColor;
   final bool pixelated;
@@ -40,7 +39,6 @@ class MusclesDiagram extends StatelessWidget {
     super.key,
     required this.muscles,
     required this.sizes,
-    required this.theme,
     this.primaryColor = defaultPrimaryColor,
     this.secondaryColor = defaultSecondaryColor,
     this.pixelated = false,
@@ -79,17 +77,11 @@ class MusclesDiagram extends StatelessWidget {
           spacing: sizes.spacing,
           runSpacing: sizes.spacing / 4,
           children: [
-            _LegendItem(
-              color: primaryColor,
-              label: 'Primary',
-              sizes: sizes,
-              theme: theme,
-            ),
+            _LegendItem(color: primaryColor, label: 'Primary', sizes: sizes),
             _LegendItem(
               color: secondaryColor,
               label: 'Secondary',
               sizes: sizes,
-              theme: theme,
             ),
           ],
         ),
@@ -102,17 +94,16 @@ class _LegendItem extends StatelessWidget {
   final Color color;
   final String label;
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
 
   const _LegendItem({
     required this.color,
     required this.label,
     required this.sizes,
-    required this.theme,
   });
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final indicatorSize = sizes.smallFontSize;
     return Row(
       mainAxisSize: MainAxisSize.min,

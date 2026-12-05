@@ -24,13 +24,11 @@ import '../../../core/widgets/layout/app_text_button.dart';
 
 class EmptyExerciseProgressRecord extends StatelessWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final bool isLoading;
 
   const EmptyExerciseProgressRecord({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.isLoading,
   });
 

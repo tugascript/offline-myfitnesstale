@@ -68,7 +68,6 @@ class _CreateWorkoutRecordScreenState extends State<CreateWorkoutRecordScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final breakpoints = BreakPoint.fromContext(context);
     final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
 
@@ -81,7 +80,6 @@ class _CreateWorkoutRecordScreenState extends State<CreateWorkoutRecordScreen> {
             body: Skeletonizer(
               enabled: true,
               child: WorkoutSkeletonPlaceholder(
-                theme: theme,
                 sizes: sizes,
                 sectionTitle: 'Create Workout Record',
               ),
@@ -141,7 +139,6 @@ class _CreateWorkoutRecordScreenState extends State<CreateWorkoutRecordScreen> {
                     if (workout.isCardio) {
                       return CreateCardioWorkoutRecordEditor(
                         key: editorKey,
-                        theme: theme,
                         sizes: sizes,
                         units: units,
                         workoutId: widget.workoutId,
@@ -155,7 +152,6 @@ class _CreateWorkoutRecordScreenState extends State<CreateWorkoutRecordScreen> {
                     }
                     return CreateWorkoutRecordEditor(
                       key: editorKey,
-                      theme: theme,
                       sizes: sizes,
                       units: units,
                       workoutId: widget.workoutId,

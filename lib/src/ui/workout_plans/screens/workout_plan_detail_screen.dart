@@ -263,7 +263,6 @@ class _WorkoutPlanDetailScreenState extends State<WorkoutPlanDetailScreen> {
                   SizedBox(height: sizes.spacing),
                   if (plan.weeks != null && plan.weeks!.isNotEmpty)
                     WorkoutPlanScheduleCard(
-                      theme: theme,
                       isDarkTheme: isDarkTheme,
                       sizes: sizes,
                       weeks: plan.weeks!,
@@ -277,7 +276,6 @@ class _WorkoutPlanDetailScreenState extends State<WorkoutPlanDetailScreen> {
                       return ActionButtons(
                         isLoading: state.isLoading || recordState.isLoading,
                         showMutationBtns: plan.createdBy == CreatedBy.user,
-                        theme: theme,
                         sizes: sizes,
                         onStart: () =>
                             context.push('/workout-plans/${plan.id}/active'),

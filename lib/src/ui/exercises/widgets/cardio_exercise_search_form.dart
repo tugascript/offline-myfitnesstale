@@ -27,7 +27,6 @@ import '../../core/widgets/layout/app_text_form_field.dart';
 import '../../core/widgets/search_form_button.dart';
 
 class CardioExerciseSearchForm extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final bool isLoading;
   final String? initialName;
@@ -60,7 +59,6 @@ class CardioExerciseSearchForm extends StatefulWidget {
 
   const CardioExerciseSearchForm({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.isLoading,
     this.initialName,
@@ -156,7 +154,6 @@ class _CardioExerciseSearchFormState extends State<CardioExerciseSearchForm> {
       child: Column(
         children: [
           AppTextFormField(
-            theme: widget.theme,
             isLoading: widget.isLoading,
             controller: _nameController,
             hintText: 'Search Cardio Exercise',
@@ -219,7 +216,6 @@ class _CardioExerciseSearchFormState extends State<CardioExerciseSearchForm> {
               SizedBox(width: spacing),
               Expanded(
                 child: AppDropdown<Difficulty>(
-                  theme: widget.theme,
                   isLoading: widget.isLoading,
                   value: _data.difficulty,
                   emptyLabel: 'All Difficulties',
@@ -249,7 +245,6 @@ class _CardioExerciseSearchFormState extends State<CardioExerciseSearchForm> {
               Expanded(
                 child: AppDropdown<CardioBaseMode>(
                   key: const ValueKey('cardio-search-mode-dropdown'),
-                  theme: widget.theme,
                   isLoading: widget.isLoading,
                   value: _data.cardioBaseMode,
                   emptyLabel: 'All Modes',
@@ -274,7 +269,6 @@ class _CardioExerciseSearchFormState extends State<CardioExerciseSearchForm> {
               Expanded(
                 child: AppDropdown<CardioUnitType>(
                   key: const ValueKey('cardio-search-unit-type-dropdown'),
-                  theme: widget.theme,
                   isLoading: widget.isLoading,
                   value: _data.cardioUnitType,
                   emptyLabel: 'All Unit Types',
@@ -303,7 +297,6 @@ class _CardioExerciseSearchFormState extends State<CardioExerciseSearchForm> {
               if (widget.equipmentSelection != null) ...[
                 Expanded(
                   child: AppDropdown<int>(
-                    theme: widget.theme,
                     isLoading: widget.isLoading,
                     value: _data.equipmentId,
                     emptyLabel: 'All Equipment',
@@ -327,7 +320,6 @@ class _CardioExerciseSearchFormState extends State<CardioExerciseSearchForm> {
               ] else
                 const Spacer(),
               SearchFormButton(
-                theme: widget.theme,
                 loadingSize: loadingSize,
                 isLoading: widget.isLoading,
                 onPressed: _submit,

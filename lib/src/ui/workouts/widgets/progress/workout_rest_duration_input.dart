@@ -31,14 +31,12 @@ String formatRestDurationMmSs(int totalSecs) {
 
 /// Read-only field that opens an mm:ss wheel picker; reports total seconds on confirm.
 class WorkoutRestDurationInput extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final int initialTotalSecs;
   final ValueChanged<int> onChanged;
 
   const WorkoutRestDurationInput({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.initialTotalSecs,
     required this.onChanged,
@@ -195,7 +193,6 @@ class _WorkoutRestDurationInputState extends State<WorkoutRestDurationInput> {
   @override
   Widget build(BuildContext context) {
     return AppTextFormField(
-      theme: widget.theme,
       controller: _controller,
       readOnly: true,
       onTap: _openWheel,

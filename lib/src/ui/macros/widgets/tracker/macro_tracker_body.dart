@@ -28,7 +28,6 @@ class MacroTrackerBody extends StatelessWidget {
   final MacroTrackingState state;
   final TrackerBodyStates bodyStates;
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final TrackerScope scope;
   final DateTime selectedDate;
   final DateTime firstDate;
@@ -45,7 +44,6 @@ class MacroTrackerBody extends StatelessWidget {
     super.key,
     required this.state,
     required this.sizes,
-    required this.theme,
     required this.scope,
     required this.selectedDate,
     required this.firstDate,
@@ -63,7 +61,6 @@ class MacroTrackerBody extends StatelessWidget {
     TrackerBodyStates.activeGoal ||
     TrackerBodyStates.waitingForGoal => MacroTrackerContent(
       sizes: sizes,
-      theme: theme,
       scope: scope,
       selectedDate: selectedDate,
       firstDate: firstDate,
@@ -95,7 +92,6 @@ class MacroTrackerBody extends StatelessWidget {
       padding: EdgeInsets.all(sizes.viewPadding),
       child: MacroTrackerPlaceholder(
         sizes: sizes,
-        theme: theme,
         errorDescription: (state.activeGoalError ?? state.error)!.description,
         onRetry: onRetry,
       ),
@@ -104,7 +100,6 @@ class MacroTrackerBody extends StatelessWidget {
       padding: EdgeInsets.all(sizes.viewPadding),
       child: MacroTrackerPlaceholder(
         sizes: sizes,
-        theme: theme,
         isLoading: state.isLoadingActiveGoal,
         onCreateGoal: onCreateGoal,
       ),

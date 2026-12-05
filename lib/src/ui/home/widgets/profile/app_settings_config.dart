@@ -29,7 +29,6 @@ class AppSettingsConfig extends StatelessWidget {
   final SystemDto system;
   final bool isLoading;
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final bool isDarkTheme;
 
   const AppSettingsConfig({
@@ -37,12 +36,13 @@ class AppSettingsConfig extends StatelessWidget {
     required this.system,
     required this.isLoading,
     required this.sizes,
-    required this.theme,
     required this.isDarkTheme,
   });
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     final cubit = context.read<ProfileCubit>();
     final titleColor = ThemedColors.themedGrey.fromBrightness(theme.brightness);
 

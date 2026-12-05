@@ -407,8 +407,7 @@ void main() {
                 builder: (context) => ElevatedButton(
                   onPressed: () => showDialog<void>(
                     context: context,
-                    builder: (_) =>
-                        CreateEquipmentModal(theme: theme, sizes: sizes),
+                    builder: (_) => CreateEquipmentModal(sizes: sizes),
                   ),
                   child: const Text('Open'),
                 ),
@@ -498,7 +497,6 @@ void main() {
                   onPressed: () => showDialog<void>(
                     context: context,
                     builder: (_) => CreateEquipmentModal(
-                      theme: theme,
                       sizes: sizes,
                       storageService: storage,
                       pickImageBytes: (_) async => jpgBytes,

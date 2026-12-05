@@ -235,7 +235,6 @@ void main() {
               child: Builder(
                 builder: (context) => WorkoutRecordHead(
                   sizes: sizes,
-                  theme: Theme.of(context),
                   units: Units.metric,
                   isLoading: false,
                   workoutRecord: sameDayRecord,
@@ -332,12 +331,8 @@ void main() {
           ),
           home: Scaffold(
             body: Builder(
-              builder: (context) => ExerciseCard(
-                theme: Theme.of(context),
-                exercise: exercise,
-                onTap: () {},
-                sizes: sizes,
-              ),
+              builder: (context) =>
+                  ExerciseCard(exercise: exercise, onTap: () {}, sizes: sizes),
             ),
           ),
         ),
@@ -380,12 +375,8 @@ void main() {
           ),
           home: Scaffold(
             body: Builder(
-              builder: (context) => ExerciseCard(
-                theme: Theme.of(context),
-                exercise: exercise,
-                onTap: () {},
-                sizes: sizes,
-              ),
+              builder: (context) =>
+                  ExerciseCard(exercise: exercise, onTap: () {}, sizes: sizes),
             ),
           ),
         ),

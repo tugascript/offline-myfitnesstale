@@ -29,7 +29,6 @@ const int _maxMinutes = 59;
 const int _maxSeconds = 59;
 
 class CardioDurationInput extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final int seconds;
   final String labelText;
@@ -44,7 +43,6 @@ class CardioDurationInput extends StatefulWidget {
 
   const CardioDurationInput({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.seconds,
     required this.labelText,
@@ -130,7 +128,6 @@ class _CardioDurationInputState extends State<CardioDurationInput> {
       onTap: !widget.enabled || widget.onChanged == null
           ? null
           : _openWheelSheet,
-      theme: widget.theme,
       labelText: widget.labelText,
       hintText: widget.allowHours ? '1m' : '0s',
       fontSize: effectiveFontSize,

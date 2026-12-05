@@ -55,7 +55,6 @@ final _skeletonHistoryGoal = CardioGoalDto(
 );
 
 class CardioGoalHistoryList extends StatelessWidget {
-  final ThemeData theme;
   final bool shrinkWrap;
   final DataDisplaySizesList sizes;
   final Units? units;
@@ -64,7 +63,6 @@ class CardioGoalHistoryList extends StatelessWidget {
   const CardioGoalHistoryList({
     super.key,
     this.shrinkWrap = false,
-    required this.theme,
     required this.sizes,
     this.units,
     this.scrollController,
@@ -117,7 +115,6 @@ class CardioGoalHistoryList extends StatelessWidget {
             itemBuilder: (context, index) {
               if (isInitialLoading) {
                 return CardioGoalHistoryCard(
-                  theme: theme,
                   sizes: sizes,
                   units: effectiveUnits,
                   goal: _skeletonHistoryGoal,
@@ -164,7 +161,6 @@ class CardioGoalHistoryList extends StatelessWidget {
                 return Skeletonizer(
                   enabled: true,
                   child: CardioGoalHistoryCard(
-                    theme: theme,
                     sizes: sizes,
                     units: effectiveUnits,
                     goal: _skeletonHistoryGoal,
@@ -174,7 +170,6 @@ class CardioGoalHistoryList extends StatelessWidget {
               }
 
               return CardioGoalHistoryCard(
-                theme: theme,
                 sizes: sizes,
                 units: effectiveUnits,
                 goal: history[index],

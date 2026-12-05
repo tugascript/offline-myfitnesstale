@@ -28,7 +28,6 @@ import '../../../core/widgets/set_type_badge.dart';
 import '../../../exercises/screens/exercise_detail_screen.dart';
 
 class WorkoutSetCard extends StatelessWidget {
-  final ThemeData theme;
   final bool isDarkTheme;
   final DataDisplaySizesList sizes;
   final WorkoutSetDto set;
@@ -37,7 +36,6 @@ class WorkoutSetCard extends StatelessWidget {
 
   const WorkoutSetCard({
     super.key,
-    required this.theme,
     required this.isDarkTheme,
     required this.sizes,
     required this.set,
@@ -82,7 +80,7 @@ class WorkoutSetCard extends StatelessWidget {
     return '$rounds×$reps';
   }
 
-  BeveledRectangleBorder _cardShape() {
+  BeveledRectangleBorder _cardShape(ThemeData theme) {
     return BeveledRectangleBorder(
       side: isSelected
           ? BorderSide(color: theme.primaryColor, width: 1.5)
@@ -107,6 +105,7 @@ class WorkoutSetCard extends StatelessWidget {
     BuildContext context,
     WorkoutSetExerciseDto exercise,
   ) {
+    final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final mutedColor = colors.onSurfaceVariant;
     final roundsAndReps = _formatRoundsAndReps(exercise);
@@ -116,7 +115,7 @@ class WorkoutSetCard extends StatelessWidget {
 
     return Card(
       margin: EdgeInsets.zero,
-      shape: _cardShape(),
+      shape: _cardShape(theme),
       child: InkWell(
         onTap: () {
           context.push(
@@ -131,11 +130,7 @@ class WorkoutSetCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              DetailNumber(
-                number: setNumber,
-                theme: theme,
-                fontSize: sizes.subtitleFontSize,
-              ),
+              DetailNumber(number: setNumber, fontSize: sizes.subtitleFontSize),
               SizedBox(width: sizes.spacing),
               Expanded(
                 child: Column(
@@ -196,7 +191,6 @@ class WorkoutSetCard extends StatelessWidget {
                       _SetExerciseSubtitle(
                         setExercise: exercise,
                         sizes: sizes,
-                        theme: theme,
                         isDarkTheme: isDarkTheme,
                       ),
                     ],
@@ -217,6 +211,7 @@ class WorkoutSetCard extends StatelessWidget {
   }
 
   Widget _buildStackedCard(BuildContext context) {
+    final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final mutedColor = colors.onSurfaceVariant;
     final rounds = _formatRounds();
@@ -231,7 +226,7 @@ class WorkoutSetCard extends StatelessWidget {
 
     return Card(
       margin: EdgeInsets.zero,
-      shape: _cardShape(),
+      shape: _cardShape(theme),
       child: Padding(
         padding: EdgeInsets.all(sizes.padding),
         child: Column(
@@ -243,7 +238,6 @@ class WorkoutSetCard extends StatelessWidget {
               children: [
                 DetailNumber(
                   number: setNumber,
-                  theme: theme,
                   fontSize: sizes.subtitleFontSize,
                 ),
                 SizedBox(width: sizes.spacing),
@@ -343,7 +337,6 @@ class WorkoutSetCard extends StatelessWidget {
                         color: colors.outlineVariant.withValues(alpha: 0.35),
                       ),
                     _StackedExerciseRow(
-                      theme: theme,
                       isDarkTheme: isDarkTheme,
                       sizes: sizes,
                       label: label,
@@ -361,7 +354,6 @@ class WorkoutSetCard extends StatelessWidget {
 }
 
 class _StackedExerciseRow extends StatelessWidget {
-  final ThemeData theme;
   final bool isDarkTheme;
   final DataDisplaySizesList sizes;
   final String? label;
@@ -369,7 +361,6 @@ class _StackedExerciseRow extends StatelessWidget {
   final String repsText;
 
   const _StackedExerciseRow({
-    required this.theme,
     required this.isDarkTheme,
     required this.sizes,
     required this.label,
@@ -379,6 +370,7 @@ class _StackedExerciseRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final mutedColor = colors.onSurfaceVariant;
     final hasDifficulty = setExercise.difficulty != null;
@@ -455,7 +447,6 @@ class _StackedExerciseRow extends StatelessWidget {
                     _SetExerciseSubtitle(
                       setExercise: setExercise,
                       sizes: sizes,
-                      theme: theme,
                       isDarkTheme: isDarkTheme,
                     ),
                   ],
@@ -478,13 +469,11 @@ class _StackedExerciseRow extends StatelessWidget {
 class _SetExerciseSubtitle extends StatelessWidget {
   final WorkoutSetExerciseDto setExercise;
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final bool isDarkTheme;
 
   const _SetExerciseSubtitle({
     required this.setExercise,
     required this.sizes,
-    required this.theme,
     required this.isDarkTheme,
   });
 
@@ -499,7 +488,7 @@ class _SetExerciseSubtitle extends StatelessWidget {
       children: [
         if (hasDifficulty) _buildDifficulty(),
         if (hasDifficulty && hasOptions) SizedBox(height: sizes.quarterSpacing),
-        if (hasOptions) _buildOptions(),
+        if (hasOptions) _buildOptions(context),
       ],
     );
   }
@@ -525,8 +514,8 @@ class _SetExerciseSubtitle extends StatelessWidget {
     );
   }
 
-  Widget _buildOptions() {
-    final color = theme.colorScheme.onSurfaceVariant;
+  Widget _buildOptions(BuildContext context) {
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
     final optionNames = setExercise.options!
         .map((option) => option.exercise?.name ?? 'Unknown')
         .join(', ');

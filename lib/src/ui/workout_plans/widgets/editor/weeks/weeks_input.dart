@@ -25,7 +25,6 @@ const _addWeeks = 11;
 
 class WeeksInput extends StatefulWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final int currentWeek;
   final int? initialEndWeek;
   final TextEditingController? startWeekController;
@@ -40,7 +39,6 @@ class WeeksInput extends StatefulWidget {
     this.endWeekController,
     this.endWeekOnChanged,
     required this.sizes,
-    required this.theme,
     required this.currentWeek,
     this.initialEndWeek,
   });
@@ -114,7 +112,6 @@ class _WeeksInputState extends State<WeeksInput> {
               showModalBottomSheet<void>(
                 context: context,
                 builder: (sheetContext) => _WeeksWheelSheetContent(
-                  theme: widget.theme,
                   sizes: widget.sizes,
                   initialMin: min,
                   initialMax: displayMax,
@@ -123,7 +120,6 @@ class _WeeksInputState extends State<WeeksInput> {
                 ),
               );
             },
-      theme: widget.theme,
       labelText: 'Weeks',
       hintText: 'Start - End',
       fontSize: widget.sizes.fontSize,
@@ -136,7 +132,6 @@ class _WeeksInputState extends State<WeeksInput> {
 }
 
 class _WeeksWheelSheetContent extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final int initialMin;
   final int initialMax;
@@ -144,7 +139,6 @@ class _WeeksWheelSheetContent extends StatefulWidget {
   final ValueChanged<String> onMaxChanged;
 
   const _WeeksWheelSheetContent({
-    required this.theme,
     required this.sizes,
     required this.initialMin,
     required this.initialMax,

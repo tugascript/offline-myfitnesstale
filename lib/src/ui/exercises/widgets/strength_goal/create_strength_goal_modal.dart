@@ -32,13 +32,11 @@ import '../../view_models/states/exercise_record_state.dart';
 import 'strength_goal_form.dart';
 
 class CreateStrengthGoalModal extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final int? exerciseId;
 
   const CreateStrengthGoalModal({
     super.key,
-    required this.theme,
     required this.sizes,
     this.exerciseId,
   });
@@ -94,13 +92,14 @@ class _CreateStrengthGoalModalState extends State<CreateStrengthGoalModal> {
       return;
     }
 
+    final theme = Theme.of(context);
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       SnackBar(
         content: Text(
           cubit.state.error?.description ?? 'Failed to save strength goal',
           style: TextStyle(fontSize: widget.sizes.fontSize),
         ),
-        backgroundColor: widget.theme.colorScheme.error,
+        backgroundColor: theme.colorScheme.error,
       ),
     );
   }
@@ -120,11 +119,9 @@ class _CreateStrengthGoalModalState extends State<CreateStrengthGoalModal> {
         : const <ExerciseDto>[];
 
     return AppModal(
-      theme: widget.theme,
       sizes: widget.sizes,
       child: BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
         builder: (context, state) => StrengthGoalForm(
-          theme: widget.theme,
           sizes: widget.sizes,
           initialExerciseId: widget.exerciseId,
           exercises: exercises,

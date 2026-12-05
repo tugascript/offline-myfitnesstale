@@ -33,7 +33,6 @@ import './exercise_progress_records_list.dart';
 class ExerciseProgressHistory extends StatefulWidget {
   static const int pageSize = 20;
 
-  final ThemeData theme;
   final BreakPoint breakPoint;
   final DataDisplaySizesList sizes;
   final Units units;
@@ -43,7 +42,6 @@ class ExerciseProgressHistory extends StatefulWidget {
 
   const ExerciseProgressHistory({
     super.key,
-    required this.theme,
     required this.breakPoint,
     required this.sizes,
     required this.units,
@@ -111,10 +109,11 @@ class _ExerciseProgressHistoryState extends State<ExerciseProgressHistory> {
       initialDateRange: widget.dateRange,
       initialEntryMode: DatePickerEntryMode.calendarOnly,
       builder: (context, child) {
-        final bodyLarge = widget.theme.textTheme.bodyLarge;
+        final theme = Theme.of(context);
+        final bodyLarge = theme.textTheme.bodyLarge;
         return Theme(
-          data: widget.theme.copyWith(
-            textTheme: widget.theme.textTheme.copyWith(
+          data: theme.copyWith(
+            textTheme: theme.textTheme.copyWith(
               displayLarge: bodyLarge,
               displayMedium: bodyLarge,
               displaySmall: bodyLarge,
@@ -124,7 +123,7 @@ class _ExerciseProgressHistoryState extends State<ExerciseProgressHistory> {
               titleLarge: bodyLarge,
               titleMedium: bodyLarge,
             ),
-            datePickerTheme: widget.theme.datePickerTheme.copyWith(
+            datePickerTheme: theme.datePickerTheme.copyWith(
               rangePickerHeaderHeadlineStyle: bodyLarge,
               headerHeadlineStyle: bodyLarge,
             ),
@@ -157,6 +156,7 @@ class _ExerciseProgressHistoryState extends State<ExerciseProgressHistory> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final dateRangeText =
         "${Formatters.formatDate(widget.units, widget.dateRange.start)} - ${Formatters.formatDate(widget.units, widget.dateRange.end)}";
 
@@ -172,7 +172,6 @@ class _ExerciseProgressHistoryState extends State<ExerciseProgressHistory> {
         ),
         SizedBox(height: widget.sizes.spacing),
         AppTextFormField(
-          theme: widget.theme,
           fontSize: widget.sizes.subtitleFontSize,
           padding: widget.sizes.padding * 2,
           isLoading: false,
@@ -184,7 +183,7 @@ class _ExerciseProgressHistoryState extends State<ExerciseProgressHistory> {
           ),
           suffixIcon: Icon(
             Icons.date_range,
-            color: widget.theme.colorScheme.primary,
+            color: theme.colorScheme.primary,
             size: widget.sizes.subtitleFontSize * 2,
           ),
           onTap: _selectDateRange,
@@ -223,7 +222,6 @@ class _ExerciseProgressHistoryState extends State<ExerciseProgressHistory> {
                 state.recordsError != null &&
                 (isScoped || records.isEmpty)) {
               return ExerciseProgressErrorCard(
-                theme: widget.theme,
                 sizes: widget.sizes,
                 message: state.recordsError!.description,
                 onRetry: _retryLoad,

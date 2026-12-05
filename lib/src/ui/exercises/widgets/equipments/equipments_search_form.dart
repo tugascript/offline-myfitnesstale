@@ -27,7 +27,6 @@ import '../../../core/widgets/layout/app_text_form_field.dart';
 import '../../../core/widgets/search_form_button.dart';
 
 class EquipmentsSearchForm extends StatefulWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
 
   final bool isLoading;
@@ -45,7 +44,6 @@ class EquipmentsSearchForm extends StatefulWidget {
 
   const EquipmentsSearchForm({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.initialName,
     this.initialRarity,
@@ -150,7 +148,6 @@ class _EquipmentsSearchFormState extends State<EquipmentsSearchForm> {
                     },
                   )
                 : null,
-            theme: widget.theme,
             isLoading: widget.isLoading,
           ),
           SizedBox(height: widget.sizes.inputSpacing),
@@ -176,7 +173,6 @@ class _EquipmentsSearchFormState extends State<EquipmentsSearchForm> {
               SizedBox(width: widget.sizes.inputSpacing),
               Expanded(
                 child: AppDropdown<EquipmentRarity>(
-                  theme: widget.theme,
                   isLoading: widget.isLoading,
                   value: _data.rarity,
                   emptyLabel: 'All Rarities',
@@ -199,7 +195,6 @@ class _EquipmentsSearchFormState extends State<EquipmentsSearchForm> {
               ),
               SizedBox(width: widget.sizes.inputSpacing),
               SearchFormButton(
-                theme: widget.theme,
                 loadingSize: loadingSize,
                 isLoading: widget.isLoading,
                 onPressed: _submit,

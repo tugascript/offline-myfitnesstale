@@ -24,7 +24,6 @@ import '../../../core/utils/formatters.dart';
 
 class ActiveProgressBar extends StatefulWidget {
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
 
   final double progress;
   final int totalSets;
@@ -34,7 +33,6 @@ class ActiveProgressBar extends StatefulWidget {
   const ActiveProgressBar({
     super.key,
     required this.sizes,
-    required this.theme,
     required this.progress,
     required this.totalSets,
     required this.currentSet,
@@ -70,7 +68,8 @@ class _ActiveProgressBarState extends State<ActiveProgressBar> {
   @override
   Widget build(BuildContext context) {
     final halfSpacing = widget.sizes.spacing / 2;
-    final greyColor = widget.theme.colorScheme.brightness == Brightness.dark
+    final greyColor =
+        Theme.of(context).colorScheme.brightness == Brightness.dark
         ? Colors.grey.shade400
         : Colors.grey.shade600;
     return Card(
@@ -88,7 +87,7 @@ class _ActiveProgressBarState extends State<ActiveProgressBar> {
                     style: TextStyle(
                       fontSize: widget.sizes.subtitleFontSize,
                       fontWeight: FontWeight.bold,
-                      color: widget.theme.colorScheme.onSurface,
+                      color: Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                 ),
@@ -98,7 +97,7 @@ class _ActiveProgressBarState extends State<ActiveProgressBar> {
                   style: TextStyle(
                     fontSize: widget.sizes.subtitleFontSize,
                     fontWeight: FontWeight.w600,
-                    color: widget.theme.colorScheme.primary,
+                    color: Theme.of(context).colorScheme.primary,
                   ),
                 ),
               ],
@@ -106,7 +105,9 @@ class _ActiveProgressBarState extends State<ActiveProgressBar> {
             SizedBox(height: halfSpacing),
             LinearProgressIndicator(
               value: widget.progress,
-              backgroundColor: widget.theme.colorScheme.surfaceContainerHighest,
+              backgroundColor: Theme.of(context)
+                  .colorScheme
+                  .surfaceContainerHighest,
               minHeight: widget.sizes.fontSize / 2,
             ),
             SizedBox(height: halfSpacing),
@@ -124,14 +125,16 @@ class _ActiveProgressBarState extends State<ActiveProgressBar> {
                       Icon(
                         Icons.repeat,
                         size: widget.sizes.fontSize * 1.2,
-                        color: widget.theme.colorScheme.onSurfaceVariant,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                       Flexible(
                         child: Text(
                           ' ${widget.unitLabel} ${widget.currentSet} of ${widget.totalSets}',
                           style: TextStyle(
                             fontSize: widget.sizes.fontSize,
-                            color: widget.theme.colorScheme.onSurfaceVariant,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
                           ),
                         ),
                       ),

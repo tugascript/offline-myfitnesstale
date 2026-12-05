@@ -50,7 +50,6 @@ void main() {
         home: Scaffold(
           body: Builder(
             builder: (context) => WorkoutSetExerciseRecordForm(
-              theme: Theme.of(context),
               sizes: sizes,
               units: Units.metric,
               isLoading: false,

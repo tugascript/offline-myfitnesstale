@@ -93,7 +93,6 @@ class _ProfileEditFormState extends State<ProfileEditForm> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final sizes = widget.sizes;
 
     return Form(
@@ -117,7 +116,6 @@ class _ProfileEditFormState extends State<ProfileEditForm> {
           ),
           SizedBox(height: sizes.spacing),
           HeightInput(
-            theme: theme,
             sizes: sizes,
             isLoading: widget.isLoading,
             initialHeight: widget.profile.height,
@@ -188,7 +186,6 @@ class _ProfileEditFormState extends State<ProfileEditForm> {
             builder: (context, constraints) {
               final cancel = AppOutlinedButton(
                 onPressed: widget.onCancel,
-                theme: theme,
                 sizes: sizes,
                 isLoading: widget.isLoading,
                 label: "Cancel",
@@ -196,7 +193,6 @@ class _ProfileEditFormState extends State<ProfileEditForm> {
               );
               final save = AppElevatedButton(
                 onPressed: _save,
-                theme: Theme.of(context),
                 isLoading: widget.isLoading,
                 sizes: sizes,
                 label: "Save",

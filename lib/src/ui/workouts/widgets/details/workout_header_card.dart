@@ -144,7 +144,6 @@ class WorkoutHeaderCard extends StatelessWidget {
           SizedBox(height: sizes.spacing),
           MusclesCarousel(
             sizes: sizes,
-            theme: theme,
             muscleGroups: workoutDto.muscleGroups,
             muscles: workoutDto.muscles,
           ),

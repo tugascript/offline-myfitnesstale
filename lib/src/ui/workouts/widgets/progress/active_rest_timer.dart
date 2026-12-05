@@ -26,7 +26,6 @@ import '../../../core/sizes/screen_size.dart';
 class ActiveRestTimer extends StatefulWidget {
   final BreakPoint breakPoint;
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
 
   final int recommendedSecs;
   final int? maxSecs;
@@ -38,7 +37,6 @@ class ActiveRestTimer extends StatefulWidget {
     super.key,
     required this.breakPoint,
     required this.sizes,
-    required this.theme,
     required this.recommendedSecs,
     this.maxSecs,
     this.isLoading = false,
@@ -116,7 +114,8 @@ class _ActiveRestTimerState extends State<ActiveRestTimer>
   }
 
   Color get _progressColor {
-    final isDarkTheme = widget.theme.colorScheme.brightness == Brightness.dark;
+    final isDarkTheme =
+        Theme.of(context).colorScheme.brightness == Brightness.dark;
     final greenColor = isDarkTheme
         ? Colors.green.shade400
         : Colors.green.shade600;
@@ -165,7 +164,7 @@ class _ActiveRestTimerState extends State<ActiveRestTimer>
                       dimension: _kProgressRingBase,
                       child: CircularProgressIndicator(
                         value: _progress,
-                        backgroundColor: widget.theme.colorScheme.onSurface
+                        backgroundColor: Theme.of(context).colorScheme.onSurface
                             .withValues(alpha: 0.1),
                         strokeWidth:
                             ((widget.sizes.spacing / 2) *

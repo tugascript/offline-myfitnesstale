@@ -23,13 +23,11 @@ import '../../../core/widgets/layout/empty_card.dart';
 import './macro_goal_form_modal.dart';
 
 class EmptyActiveMacroGoal extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final VoidCallback? onCreateGoal;
 
   const EmptyActiveMacroGoal({
     super.key,
-    required this.theme,
     required this.sizes,
     this.onCreateGoal,
   });
@@ -55,7 +53,7 @@ class EmptyActiveMacroGoal extends StatelessWidget {
             }
             showDialog<void>(
               context: context,
-              builder: (_) => MacroGoalFormModal(theme: theme, sizes: sizes),
+              builder: (_) => MacroGoalFormModal(sizes: sizes),
             );
           },
         ),

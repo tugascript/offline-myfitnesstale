@@ -127,7 +127,6 @@ void main() {
               selectedWeek: 1,
               onSelectWeek: (_) {},
               sizes: sizes,
-              theme: ThemeData.light(),
               isDarkTheme: false,
             ),
           ),
@@ -151,7 +150,6 @@ void main() {
               selectedWeek: 1,
               onSelectWeek: (w) => selectedWeek = w,
               sizes: sizes,
-              theme: ThemeData.light(),
               isDarkTheme: false,
             ),
           ),
@@ -174,7 +172,6 @@ void main() {
               selectedWeek: 2,
               onSelectWeek: (_) {},
               sizes: sizes,
-              theme: ThemeData.light(),
               isDarkTheme: false,
               isWeekCompleted: (weekNum) => weekNum == 1,
             ),
@@ -198,7 +195,6 @@ void main() {
               selectedGroupIndex: 0,
               onSelectGroup: (_) {},
               sizes: sizes,
-              theme: ThemeData.light(),
               isDarkTheme: false,
             ),
           ),
@@ -222,7 +218,6 @@ void main() {
               selectedGroupIndex: 0,
               onSelectGroup: (idx) => selectedGroup = idx,
               sizes: sizes,
-              theme: ThemeData.light(),
               isDarkTheme: false,
             ),
           ),
@@ -263,7 +258,6 @@ void main() {
             body: SingleChildScrollView(
               child: ActiveWorkoutPlanScheduleCard(
                 sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs),
-                theme: ThemeData.light(),
                 isDarkTheme: false,
                 weeks: [weekBlock1, weekBlock2],
                 currentWeekNum: 2,
@@ -303,7 +297,6 @@ void main() {
             body: SingleChildScrollView(
               child: ActiveWorkoutPlanScheduleCard(
                 sizes: sizes,
-                theme: ThemeData.light(),
                 isDarkTheme: false,
                 weeks: [weekBlock1],
                 currentWeekNum: 2,
@@ -352,7 +345,6 @@ void main() {
               body: SingleChildScrollView(
                 child: ActiveWorkoutPlanScheduleCard(
                   sizes: sizes,
-                  theme: ThemeData.light(),
                   isDarkTheme: false,
                   weeks: [weekBlock1, weekBlock2],
                   currentWeekNum: 2,
@@ -402,7 +394,6 @@ void main() {
           home: Scaffold(
             body: ActiveWorkoutPlanScheduleCard(
               sizes: sizes,
-              theme: ThemeData.light(),
               isDarkTheme: false,
               weeks: [weekBlock1, weekBlock2],
               currentWeekNum: 2,
@@ -435,7 +426,6 @@ void main() {
           home: Scaffold(
             body: ActiveWorkoutPlanScheduleCard(
               sizes: sizes,
-              theme: ThemeData.light(),
               isDarkTheme: false,
               weeks: [weekBlock1, weekBlock2],
               currentWeekNum: 1,
@@ -461,7 +451,6 @@ void main() {
           home: Scaffold(
             body: ActiveWorkoutPlanScheduleCard(
               sizes: sizes,
-              theme: ThemeData.light(),
               isDarkTheme: false,
               weeks: [weekBlock1, weekBlock2],
               currentWeekNum: 1,
@@ -501,7 +490,6 @@ void main() {
             home: Scaffold(
               body: ActiveWorkoutPlanScheduleCard(
                 sizes: sizes,
-                theme: ThemeData.light(),
                 isDarkTheme: false,
                 weeks: [weekBlock1, weekBlock2],
                 currentWeekNum: 1,
@@ -602,7 +590,6 @@ void main() {
               body: SingleChildScrollView(
                 child: ActiveWorkoutPlanScheduleCard(
                   sizes: sizes,
-                  theme: ThemeData.light(),
                   isDarkTheme: false,
                   weeks: [weekBlock1, weekBlock2],
                   currentWeekNum: 1,
@@ -689,7 +676,6 @@ void main() {
               body: SingleChildScrollView(
                 child: ActiveWorkoutPlanScheduleCard(
                   sizes: sizes,
-                  theme: ThemeData.light(),
                   isDarkTheme: false,
                   weeks: [weekBlock1],
                   currentWeekNum: 1,
@@ -752,7 +738,6 @@ void main() {
               body: SingleChildScrollView(
                 child: ActiveWorkoutPlanScheduleCard(
                   sizes: sizes,
-                  theme: ThemeData.light(),
                   isDarkTheme: false,
                   weeks: [weekBlock1, weekBlock2],
                   currentWeekNum: 1,
@@ -817,7 +802,6 @@ void main() {
               body: SingleChildScrollView(
                 child: ActiveWorkoutPlanScheduleCard(
                   sizes: sizes,
-                  theme: ThemeData.light(),
                   isDarkTheme: false,
                   weeks: [weekBlock1, weekBlock2],
                   currentWeekNum: 1,
@@ -859,7 +843,6 @@ void main() {
             home: Scaffold(
               body: WorkoutPlanScheduleCard(
                 sizes: sizes,
-                theme: ThemeData.light(),
                 isDarkTheme: false,
                 weeks: [weekBlock1, weekBlock2],
               ),

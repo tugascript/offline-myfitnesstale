@@ -23,13 +23,11 @@ import '../../../core/widgets/layout/empty_card.dart';
 import './create_cardio_goal_modal.dart';
 
 class EmptyActiveCardioGoalCard extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final bool isLoading;
 
   const EmptyActiveCardioGoalCard({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.isLoading,
   });
@@ -51,8 +49,7 @@ class EmptyActiveCardioGoalCard extends StatelessWidget {
             onPressed: () {
               showDialog(
                 context: context,
-                builder: (ctx) =>
-                    CreateCardioGoalModal(theme: theme, sizes: sizes),
+                builder: (ctx) => CreateCardioGoalModal(sizes: sizes),
               );
             },
             label: 'Set exercise cardio goal',

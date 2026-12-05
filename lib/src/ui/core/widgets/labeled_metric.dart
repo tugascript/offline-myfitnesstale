@@ -18,7 +18,6 @@
 import 'package:material_ui/material_ui.dart';
 
 class LabeledMetric extends StatelessWidget {
-  final ThemeData theme;
   final Widget leading;
   final String label;
   final String value;
@@ -26,7 +25,6 @@ class LabeledMetric extends StatelessWidget {
 
   const LabeledMetric({
     super.key,
-    required this.theme,
     required this.leading,
     required this.label,
     required this.value,
@@ -35,6 +33,7 @@ class LabeledMetric extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final isDarkTheme = theme.brightness == Brightness.dark;
     final labelColor = isDarkTheme ? Colors.grey[400] : Colors.grey[600];
 

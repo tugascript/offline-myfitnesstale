@@ -33,7 +33,6 @@ class RecipeCreationScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final breakpoints = BreakPoint.fromContext(context);
     final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
 
@@ -56,7 +55,6 @@ class RecipeCreationScreen extends StatelessWidget {
           body: Padding(
             padding: EdgeInsets.all(sizes.viewPadding),
             child: RecipeFormWidget(
-              theme: theme,
               sizes: sizes,
               isLoading: state.isLoading,
               onSubmit: (input) async {

@@ -127,7 +127,6 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
       body: Skeletonizer(
         enabled: true,
         child: WorkoutSkeletonPlaceholder(
-          theme: theme,
           sizes: sizes,
           sectionTitle: 'Sets',
           header: header,
@@ -138,9 +137,9 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final screenSize = BreakPoint.fromContext(context).screenSize;
     final sizes = DataDisplaySizes.getDataDisplaySizes(screenSize);
-    final theme = Theme.of(context);
     final route = ModalRoute.of(context);
 
     return BlocConsumer<WorkoutCubit, WorkoutState>(
@@ -245,7 +244,6 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
               children: [
                 if (_isEditingHeader)
                   WorkoutHeaderEditCard(
-                    theme: theme,
                     sizes: sizes,
                     workout: workout,
                     isLoading: state.isLoading,

@@ -23,17 +23,16 @@ import '../../../data/utils/exercise_details.dart';
 class CardioExerciseBadge extends StatelessWidget {
   final CardioExerciseDetails details;
   final double fontSize;
-  final ThemeData theme;
 
   const CardioExerciseBadge({
     super.key,
     required this.details,
     required this.fontSize,
-    required this.theme,
   });
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final modeLabel = EnumDisplayNames.getCardioBaseModeDisplayName(
       details.defaultMode,
     );

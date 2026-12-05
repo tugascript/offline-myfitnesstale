@@ -23,17 +23,16 @@ import '../../../core/sizes/screen_size.dart';
 class ActiveCompletedWorkout extends StatelessWidget {
   final BreakPoint breakPoint;
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
 
   const ActiveCompletedWorkout({
     super.key,
     required this.breakPoint,
     required this.sizes,
-    required this.theme,
   });
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(

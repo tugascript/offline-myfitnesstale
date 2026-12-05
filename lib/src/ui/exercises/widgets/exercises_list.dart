@@ -59,7 +59,6 @@ const _skeletonCardioExercise = ExerciseDto(
 void _noopTap() {}
 
 class ExercisesList extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final bool isLoading;
   final bool isReloading;
@@ -72,7 +71,6 @@ class ExercisesList extends StatelessWidget {
 
   const ExercisesList({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.isLoading,
     this.isReloading = false,
@@ -104,7 +102,6 @@ class ExercisesList extends StatelessWidget {
       itemBuilder: (context, index) {
         if (showSkeletonList) {
           return ExerciseCard(
-            theme: theme,
             exercise: skeletonExercise,
             sizes: sizes,
             onTap: _noopTap,
@@ -115,7 +112,6 @@ class ExercisesList extends StatelessWidget {
           return Skeletonizer(
             enabled: true,
             child: ExerciseCard(
-              theme: theme,
               exercise: skeletonExercise,
               sizes: sizes,
               onTap: _noopTap,
@@ -125,7 +121,6 @@ class ExercisesList extends StatelessWidget {
 
         final exercise = exercises[index];
         return ExerciseCard(
-          theme: theme,
           exercise: exercise,
           sizes: sizes,
           onTap: () => context.push(

@@ -35,7 +35,6 @@ class WeightRecordsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final breakpoints = BreakPoint.fromContext(context);
     final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
     return ResponsiveScaffold(
@@ -48,12 +47,10 @@ class WeightRecordsScreen extends StatelessWidget {
               children: [
                 LatestWeightRecord(
                   sizes: sizes,
-                  theme: theme,
                   units: state.system?.units ?? Units.metric,
                 ),
                 SizedBox(height: sizes.spacing * 2),
                 WeightRecordsHistory(
-                  theme: theme,
                   sizes: sizes,
                   breakPoint: breakpoints,
                   units: state.system?.units ?? Units.metric,
@@ -68,8 +65,7 @@ class WeightRecordsScreen extends StatelessWidget {
         onPressed: () {
           showDialog(
             context: context,
-            builder: (context) =>
-                CreateWeightRecordModal(theme: theme, sizes: sizes),
+            builder: (context) => CreateWeightRecordModal(sizes: sizes),
           );
         },
         child: Icon(Icons.add, size: sizes.buttonIconSize),

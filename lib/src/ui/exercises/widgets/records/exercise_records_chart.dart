@@ -34,7 +34,6 @@ class ExerciseRecordsChart extends StatelessWidget {
 
   final Units units;
   final List<ExerciseRecordDto> records;
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final ExerciseDto exercise;
   final bool isLoading;
@@ -43,7 +42,6 @@ class ExerciseRecordsChart extends StatelessWidget {
     super.key,
     required this.units,
     required this.records,
-    required this.theme,
     required this.sizes,
     required this.exercise,
     required this.isLoading,
@@ -51,6 +49,7 @@ class ExerciseRecordsChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     if (records.isEmpty) {
       return Center(
         child: Text(
@@ -272,7 +271,6 @@ class ExerciseRecordsChart extends StatelessWidget {
                 final record = chartRecords[spotIndex];
                 ExerciseRecordPointDetailsModal.show(
                   context: context,
-                  theme: theme,
                   sizes: sizes,
                   units: units,
                   record: record,

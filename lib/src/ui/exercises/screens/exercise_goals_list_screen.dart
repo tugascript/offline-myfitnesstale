@@ -161,27 +161,17 @@ class _ExerciseGoalsListScreenState extends State<ExerciseGoalsListScreen> {
                     ),
                     SizedBox(height: sizes.spacing),
                     if (_selectedType == ExerciseType.strength) ...[
-                      ActiveStrengthGoalCard(
-                        sizes: sizes,
-                        theme: theme,
-                        units: units,
-                      ),
+                      ActiveStrengthGoalCard(sizes: sizes, units: units),
                       SizedBox(height: sizes.spacing),
                       StrengthGoalHistory(
-                        theme: theme,
                         breakPoint: breakpoints,
                         sizes: sizes,
                         units: units,
                       ),
                     ] else ...[
-                      ActiveCardioGoalCard(
-                        sizes: sizes,
-                        theme: theme,
-                        units: units,
-                      ),
+                      ActiveCardioGoalCard(sizes: sizes, units: units),
                       SizedBox(height: sizes.spacing),
                       CardioGoalHistory(
-                        theme: theme,
                         breakPoint: breakpoints,
                         sizes: sizes,
                         units: units,
@@ -205,8 +195,8 @@ class _ExerciseGoalsListScreenState extends State<ExerciseGoalsListScreen> {
           showDialog(
             context: context,
             builder: (context) => _selectedType == ExerciseType.strength
-                ? CreateStrengthGoalModal(theme: theme, sizes: sizes)
-                : CreateCardioGoalModal(theme: theme, sizes: sizes),
+                ? CreateStrengthGoalModal(sizes: sizes)
+                : CreateCardioGoalModal(sizes: sizes),
           );
         },
         child: Icon(Icons.add, size: sizes.buttonIconSize),

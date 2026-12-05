@@ -132,7 +132,6 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final breakPoints = BreakPoint.fromContext(context);
     final sizes = DataDisplaySizes.getDataDisplaySizes(breakPoints.screenSize);
     final route = ModalRoute.of(context);
@@ -175,7 +174,6 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
                 SizedBox(height: sizes.inputSpacing),
                 BaseCommonSearchForm(
                   key: ValueKey('workout-search-form-${activeType.value}'),
-                  theme: theme,
                   isLoading: state.isLoading,
                   nameLabel: "Workouts",
                   padding: sizes.padding,

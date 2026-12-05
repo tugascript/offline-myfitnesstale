@@ -32,7 +32,6 @@ import '../../exercise_record_reps.dart';
 import './edit_exercise_record_modal.dart';
 
 class ExerciseRecordPointDetailsModal extends StatelessWidget {
-  final ThemeData theme;
   final DataDisplaySizesList sizes;
   final Units units;
   final ExerciseDto exercise;
@@ -41,7 +40,6 @@ class ExerciseRecordPointDetailsModal extends StatelessWidget {
 
   const ExerciseRecordPointDetailsModal({
     super.key,
-    required this.theme,
     required this.sizes,
     required this.units,
     required this.exercise,
@@ -51,7 +49,6 @@ class ExerciseRecordPointDetailsModal extends StatelessWidget {
 
   static Future<void> show({
     required BuildContext context,
-    required ThemeData theme,
     required DataDisplaySizesList sizes,
     required Units units,
     required ExerciseRecordDto record,
@@ -61,7 +58,6 @@ class ExerciseRecordPointDetailsModal extends StatelessWidget {
     return showDialog(
       context: context,
       builder: (context) => ExerciseRecordPointDetailsModal(
-        theme: theme,
         sizes: sizes,
         isLoading: isLoading,
         units: units,
@@ -73,8 +69,8 @@ class ExerciseRecordPointDetailsModal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return AppModal(
-      theme: theme,
       sizes: sizes,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -112,7 +108,6 @@ class ExerciseRecordPointDetailsModal extends StatelessWidget {
           SizedBox(height: sizes.spacing),
           MutationButtons(
             padding: 0,
-            theme: theme,
             sizes: sizes,
             isLoading: isLoading,
             onEdit: () {
@@ -120,7 +115,6 @@ class ExerciseRecordPointDetailsModal extends StatelessWidget {
               showDialog(
                 context: context,
                 builder: (context) => EditExerciseRecordModal(
-                  theme: theme,
                   sizes: sizes,
                   isLoading: isLoading,
                   units: units,

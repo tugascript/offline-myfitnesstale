@@ -45,8 +45,8 @@ class ActiveWorkoutPlanContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // If we are loading and don't have a plan yet, use dummy data for the skeleton.
     final theme = Theme.of(context);
+    // If we are loading and don't have a plan yet, use dummy data for the skeleton.
     final isDarkTheme = theme.brightness == Brightness.dark;
     final displayState = (isLoading && state.workoutPlan == null)
         ? ActiveWorkoutPlanDummyData.dummyState
@@ -159,7 +159,6 @@ class ActiveWorkoutPlanContent extends StatelessWidget {
             SliverToBoxAdapter(
               child: ActiveWorkoutPlanScheduleCard(
                 sizes: sizes,
-                theme: theme,
                 isDarkTheme: isDarkTheme,
                 weeks: plan.weeks!,
                 currentWeekNum: currentWeekNum,

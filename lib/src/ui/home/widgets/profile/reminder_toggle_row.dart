@@ -26,7 +26,6 @@ class ReminderToggleRow extends StatefulWidget {
   final String label;
   final String timeLabel;
   final DataDisplaySizesList sizes;
-  final ThemeData theme;
   final Color titleColor;
   final bool isLoading;
   final ValueChanged<bool> onChanged;
@@ -42,7 +41,6 @@ class ReminderToggleRow extends StatefulWidget {
     required this.label,
     required this.timeLabel,
     required this.sizes,
-    required this.theme,
     required this.titleColor,
     required this.isLoading,
     required this.onChanged,
@@ -116,7 +114,6 @@ class _ReminderToggleRowState extends State<ReminderToggleRow> {
         Expanded(
           child: AppTextFormField(
             key: widget.timeKey,
-            theme: widget.theme,
             controller: _timeController,
             fontSize: widget.sizes.fontSize,
             padding: widget.sizes.halfSpacing,
