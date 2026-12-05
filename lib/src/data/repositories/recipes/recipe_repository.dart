@@ -474,12 +474,21 @@ final class RecipeRepository implements Repository {
     int totalProtein = 0;
     int totalCarbs = 0;
     int totalFat = 0;
-    final Map<String, double> microsAcc = {};
+    Micronutrients? totalMicros;
     final List<RecipeItem> calculatedItems = [];
     final Map<int, String> foodNames = {};
     final Map<int, String> portionNames = {};
 
     for (final itemInput in items) {
+      if (itemInput.amount <= 0) {
+        return err(
+          const ServiceError(
+            type: SingleErrorTypes.invalidInput,
+            description: 'Recipe item amount must be greater than zero',
+          ),
+        );
+      }
+
       final food = foodById[itemInput.foodId];
       if (food == null) {
         return err(
@@ -518,20 +527,17 @@ final class RecipeRepository implements Repository {
       final int? itemFiber = food.fiberBase != null
           ? (food.fiberBase! * scale).round()
           : null;
+      final Micronutrients? itemMicros = food.micros?.scale(scale);
 
       totalCals += itemCals;
       totalProtein += itemProtein;
       totalCarbs += itemCarbs;
       totalFat += itemFat;
 
-      if (food.micros != null) {
-        final m = food.micros!.toMap();
-        for (final entry in m.entries) {
-          if (entry.value is num) {
-            microsAcc[entry.key] =
-                (microsAcc[entry.key] ?? 0.0) + ((entry.value as num) * scale);
-          }
-        }
+      if (itemMicros != null) {
+        totalMicros = totalMicros == null
+            ? itemMicros
+            : totalMicros.sum(itemMicros);
       }
 
       calculatedItems.add(
@@ -545,18 +551,12 @@ final class RecipeRepository implements Repository {
           totalCarbs: itemCarbs,
           totalFat: itemFat,
           totalFiber: itemFiber,
+          totalMicros: itemMicros,
         ),
       );
     }
 
-    Micronutrients? servingMicros;
-    if (microsAcc.isNotEmpty) {
-      final Map<String, dynamic> servingMicrosMap = {};
-      for (final entry in microsAcc.entries) {
-        servingMicrosMap[entry.key] = (entry.value / actualYield).round();
-      }
-      servingMicros = Micronutrients.fromMap(servingMicrosMap);
-    }
+    final Micronutrients? servingMicros = totalMicros?.divide(actualYield);
 
     return ok((
       calculatedItems: calculatedItems,
