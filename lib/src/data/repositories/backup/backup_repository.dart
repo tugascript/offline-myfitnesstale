@@ -963,6 +963,23 @@ final class BackupRepository implements Repository {
             'Imported JSON contains strength goals referencing unknown exercises',
           );
         }
+
+        final incompleteExercises = await txn.rawQuery(
+          'SELECT 1 FROM ${Exercise.table} e '
+          'LEFT JOIN ${StrengthExercise.table} se '
+          'ON se.${StrengthExerciseColumns.exerciseId.value} = e.${ExerciseColumns.id.value} '
+          'LEFT JOIN ${CardioExercise.table} ce '
+          'ON ce.${CardioExerciseColumns.exerciseId.value} = e.${ExerciseColumns.id.value} '
+          'WHERE (e.${ExerciseColumns.type.value} = ? AND se.${StrengthExerciseColumns.id.value} IS NULL) '
+          'OR (e.${ExerciseColumns.type.value} = ? AND ce.${CardioExerciseColumns.id.value} IS NULL) '
+          'LIMIT 1',
+          [ExerciseType.strength.value, ExerciseType.cardio.value],
+        );
+        if (incompleteExercises.isNotEmpty) {
+          throw const BackupImportValidationException(
+            'Imported JSON contains exercises missing subtype details',
+          );
+        }
       });
 
       _logger.info(

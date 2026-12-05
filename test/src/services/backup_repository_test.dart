@@ -1395,6 +1395,25 @@ void main() {
         ).toJson(),
       ],
     }, StrengthGoal.table);
+
+    await expectRejected({
+      Profile.table: [validProfile],
+      System.table: [validSystem],
+      MealLog.table: [
+        const MealLog(
+          id: 1,
+          dailyLogId: 1,
+          mealType: MealType.lunch,
+          logTime: 9000000000000,
+          totalCalories: 500,
+          totalProtein: 300,
+          totalCarbs: 500,
+          totalFat: 150,
+          createdAt: now,
+          updatedAt: now,
+        ).toJson(),
+      ],
+    }, MealLog.table);
   });
 
   test('importDataFromJson rolls back atomically on orphan strength goal exercise reference', () async {
@@ -1476,6 +1495,95 @@ void main() {
       result.error.description,
       'Imported JSON contains strength goals referencing unknown exercises',
     );
+
+    final profiles = await db.query(Profile.table);
+    expect(profiles, hasLength(1));
+    expect(profiles.single[ProfileColumns.name.value], 'Preserved User');
+  });
+
+  test('importDataFromJson rolls back atomically when exercise is missing subtype details', () async {
+    final db = await database.db;
+    const now = 1764840000;
+    await db.insert(
+      Profile.table,
+      const Profile(
+        name: 'Preserved User',
+        height: 175,
+        gender: Gender.other,
+        birthdate: 19910304,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+
+    Future<void> expectIncompleteRejected(ExerciseType type) async {
+      final payload = jsonEncode({
+        'latest_migration_data': {
+          'id': 1,
+          'version': 1,
+          'name': 'initial_schema',
+        },
+        'tables_data': {
+          Profile.table: [
+            const Profile(
+              id: 1,
+              name: 'Imported User',
+              height: 175,
+              gender: Gender.male,
+              birthdate: 19900101,
+              createdAt: now,
+              updatedAt: now,
+            ).toJson(),
+          ],
+          System.table: [
+            const System(
+              id: 1,
+              theme: ThemeType.system,
+              units: Units.metric,
+              initialSetup: SetUpStatus.completed,
+              notificationsOn: false,
+              profileId: 1,
+              createdAt: now,
+              updatedAt: now,
+            ).toJson(),
+          ],
+          Exercise.table: [
+            Exercise(
+              id: 1,
+              name: 'Orphan ${type.value}',
+              type: type,
+              isFavorite: false,
+              difficulty: Difficulty.beginner,
+              createdBy: CreatedBy.user,
+              createdAt: now,
+              updatedAt: now,
+            ).toJson(),
+          ],
+        },
+      });
+
+      final importRepo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: LocalFileStorageService.create(
+          directoryProvider: () async => tempDir,
+          fileImportHandler: (dest) async {
+            await dest.writeAsString(payload);
+            return true;
+          },
+        ),
+      );
+
+      final result = await importRepo.importDataFromJson();
+      expect(result.isErr(), isTrue);
+      expect(result.error.type, OperationErrorTypes.operationFailure);
+      expect(
+        result.error.description,
+        'Imported JSON contains exercises missing subtype details',
+      );
+    }
+
+    await expectIncompleteRejected(ExerciseType.strength);
+    await expectIncompleteRejected(ExerciseType.cardio);
 
     final profiles = await db.query(Profile.table);
     expect(profiles, hasLength(1));

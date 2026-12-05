@@ -151,6 +151,7 @@ sealed class BackupJsonCodec {
     'dropped_at',
     'start_date',
     'record_date',
+    'log_time',
   };
 
   static final List<String> importTableNames = List<String>.unmodifiable(
