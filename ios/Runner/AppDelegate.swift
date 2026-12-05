@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import UniformTypeIdentifiers
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -7,6 +8,11 @@ import UIKit
     "myfitnesstale/storage_backup_exclusion"
   private static let fileExportChannel =
     "myfitnesstale/file_export"
+  private static let fileImportChannel =
+    "myfitnesstale/file_import"
+  private static let maxImportBytes: Int64 = 50 * 1024 * 1024
+
+  private var activeImportDelegate: ImportDocumentPickerDelegate?
 
   override func application(
     _ application: UIApplication,
@@ -160,6 +166,121 @@ import UIKit
         }
       }
     }
+
+    let importChannel = FlutterMethodChannel(
+      name: Self.fileImportChannel,
+      binaryMessenger: messenger
+    )
+    importChannel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "pickImportFile" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+
+      guard
+        let args = call.arguments as? [String: Any],
+        let destinationPath = args["destinationPath"] as? String,
+        !destinationPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+      else {
+        result(
+          FlutterError(
+            code: "INVALID_ARGS",
+            message: "A non-empty import destination path is required.",
+            details: nil
+          )
+        )
+        return
+      }
+
+      let destinationURL = URL(fileURLWithPath: destinationPath)
+      let parentURL = destinationURL.deletingLastPathComponent()
+      var isDirectory: ObjCBool = false
+      guard
+        FileManager.default.fileExists(atPath: parentURL.path, isDirectory: &isDirectory),
+        isDirectory.boolValue
+      else {
+        result(
+          FlutterError(
+            code: "INVALID_ARGS",
+            message: "Import destination directory does not exist.",
+            details: nil
+          )
+        )
+        return
+      }
+
+      DispatchQueue.main.async {
+        guard let self = self else {
+          result(
+            FlutterError(
+              code: "IMPORT_INTERRUPTED",
+              message: "App delegate is unavailable.",
+              details: nil
+            )
+          )
+          return
+        }
+
+        if self.activeImportDelegate != nil {
+          result(
+            FlutterError(
+              code: "IMPORT_IN_PROGRESS",
+              message: "An import file picker is already active.",
+              details: nil
+            )
+          )
+          return
+        }
+
+        guard
+          let presenter = Self.topViewController(),
+          presenter.viewIfLoaded?.window != nil,
+          !presenter.isBeingDismissed,
+          presenter.presentedViewController == nil
+        else {
+          result(
+            FlutterError(
+              code: "NO_PRESENTER",
+              message: "No active view controller available to present file picker.",
+              details: nil
+            )
+          )
+          return
+        }
+
+        let picker = UIDocumentPickerViewController(
+          forOpeningContentTypes: [UTType.json],
+          asCopy: true
+        )
+        picker.allowsMultipleSelection = false
+
+        let completer = ExportResultCompleter(result: result)
+        let delegate = ImportDocumentPickerDelegate(
+          destinationURL: destinationURL,
+          maxImportBytes: Self.maxImportBytes,
+          completer: completer,
+          onFinish: { [weak self] in
+            self?.activeImportDelegate = nil
+          }
+        )
+        self.activeImportDelegate = delegate
+        picker.delegate = delegate
+        picker.presentationController?.delegate = delegate
+
+        presenter.present(picker, animated: true) { [weak self] in
+          if picker.presentingViewController == nil && !completer.isCompleted {
+            self?.activeImportDelegate = nil
+            completer.complete(
+              FlutterError(
+                code: "PRESENTATION_FAILED",
+                message: "Import file picker failed to present.",
+                details: nil
+              )
+            )
+          }
+        }
+      }
+    }
   }
 
   private static func topViewController() -> UIViewController? {
@@ -213,5 +334,86 @@ private final class ExportResultCompleter {
 
   deinit {
     complete(false)
+  }
+}
+
+private final class ImportDocumentPickerDelegate: NSObject,
+  UIDocumentPickerDelegate,
+  UIAdaptivePresentationControllerDelegate
+{
+  private let destinationURL: URL
+  private let maxImportBytes: Int64
+  private let completer: ExportResultCompleter
+  private let onFinish: () -> Void
+
+  init(
+    destinationURL: URL,
+    maxImportBytes: Int64,
+    completer: ExportResultCompleter,
+    onFinish: @escaping () -> Void
+  ) {
+    self.destinationURL = destinationURL
+    self.maxImportBytes = maxImportBytes
+    self.completer = completer
+    self.onFinish = onFinish
+  }
+
+  private func finish(_ value: Any?) {
+    onFinish()
+    completer.complete(value)
+  }
+
+  func documentPicker(
+    _ controller: UIDocumentPickerViewController,
+    didPickDocumentsAt urls: [URL]
+  ) {
+    guard let sourceURL = urls.first else {
+      finish(false)
+      return
+    }
+
+    let accessed = sourceURL.startAccessingSecurityScopedResource()
+    defer {
+      if accessed {
+        sourceURL.stopAccessingSecurityScopedResource()
+      }
+    }
+
+    do {
+      let attributes = try FileManager.default.attributesOfItem(atPath: sourceURL.path)
+      if let fileSize = attributes[.size] as? NSNumber, fileSize.int64Value > maxImportBytes {
+        finish(
+          FlutterError(
+            code: "PICK_IMPORT_FAILED",
+            message: "Import file exceeds maximum supported size.",
+            details: nil
+          )
+        )
+        return
+      }
+
+      if FileManager.default.fileExists(atPath: destinationURL.path) {
+        try FileManager.default.removeItem(at: destinationURL)
+      }
+      try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
+      finish(true)
+    } catch {
+      try? FileManager.default.removeItem(at: destinationURL)
+      finish(
+        FlutterError(
+          code: "PICK_IMPORT_FAILED",
+          message: error.localizedDescription,
+          details: nil
+        )
+      )
+    }
+  }
+
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    finish(false)
+  }
+
+  func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+    finish(false)
   }
 }
