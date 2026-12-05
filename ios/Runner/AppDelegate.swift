@@ -359,7 +359,13 @@ private final class ImportDocumentPickerDelegate: NSObject,
   }
 
   private func finish(_ value: Any?) {
-    onFinish()
+    if Thread.isMainThread {
+      onFinish()
+    } else {
+      DispatchQueue.main.async { [onFinish] in
+        onFinish()
+      }
+    }
     completer.complete(value)
   }
 
@@ -372,40 +378,44 @@ private final class ImportDocumentPickerDelegate: NSObject,
       return
     }
 
-    let accessed = sourceURL.startAccessingSecurityScopedResource()
-    defer {
-      if accessed {
-        sourceURL.stopAccessingSecurityScopedResource()
+    let destinationURL = self.destinationURL
+    let maxImportBytes = self.maxImportBytes
+    DispatchQueue.global(qos: .userInitiated).async { [self] in
+      let accessed = sourceURL.startAccessingSecurityScopedResource()
+      defer {
+        if accessed {
+          sourceURL.stopAccessingSecurityScopedResource()
+        }
       }
-    }
 
-    do {
-      let attributes = try FileManager.default.attributesOfItem(atPath: sourceURL.path)
-      if let fileSize = attributes[.size] as? NSNumber, fileSize.int64Value > maxImportBytes {
+      do {
+        let attributes = try FileManager.default.attributesOfItem(atPath: sourceURL.path)
+        if let fileSize = attributes[.size] as? NSNumber, fileSize.int64Value > maxImportBytes {
+          finish(
+            FlutterError(
+              code: "PICK_IMPORT_FAILED",
+              message: "Import file exceeds maximum supported size.",
+              details: nil
+            )
+          )
+          return
+        }
+
+        if FileManager.default.fileExists(atPath: destinationURL.path) {
+          try FileManager.default.removeItem(at: destinationURL)
+        }
+        try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
+        finish(true)
+      } catch {
+        try? FileManager.default.removeItem(at: destinationURL)
         finish(
           FlutterError(
             code: "PICK_IMPORT_FAILED",
-            message: "Import file exceeds maximum supported size.",
+            message: error.localizedDescription,
             details: nil
           )
         )
-        return
       }
-
-      if FileManager.default.fileExists(atPath: destinationURL.path) {
-        try FileManager.default.removeItem(at: destinationURL)
-      }
-      try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
-      finish(true)
-    } catch {
-      try? FileManager.default.removeItem(at: destinationURL)
-      finish(
-        FlutterError(
-          code: "PICK_IMPORT_FAILED",
-          message: error.localizedDescription,
-          details: nil
-        )
-      )
     }
   }
 

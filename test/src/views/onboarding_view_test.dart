@@ -327,6 +327,18 @@ void main() {
       expect(find.text('Data import cancelled'), findsOneWidget);
       expect(find.byType(OnboardingScreen), findsOneWidget);
       expect(profileCubit.loadInitialDataCalls, 0);
+
+      backupCubit
+        ..cancelResult = false
+        ..errorDescription = 'Selected file is not valid JSON';
+      await tester.tap(find.byKey(const ValueKey('onboarding-import-data')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('import-data-from-files')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Selected file is not valid JSON'), findsOneWidget);
+      expect(find.byType(OnboardingScreen), findsOneWidget);
+      expect(profileCubit.loadInitialDataCalls, 0);
     },
   );
 }
@@ -579,7 +591,8 @@ final class _OnboardingProfileCubit extends ProfileCubit {
 }
 
 final class _TestImportBackupCubit extends BackupCubit {
-  final bool cancelResult;
+  bool cancelResult;
+  String? errorDescription;
   int importCalls = 0;
 
   _TestImportBackupCubit({this.cancelResult = false})
@@ -595,6 +608,21 @@ final class _TestImportBackupCubit extends BackupCubit {
         error: const Nullable(null),
       ),
     );
+    if (errorDescription != null) {
+      emit(
+        state.copyWith(
+          isImporting: false,
+          importCancelled: false,
+          error: Nullable(
+            ErrorState(
+              type: 'operationFailure',
+              description: errorDescription!,
+            ),
+          ),
+        ),
+      );
+      return;
+    }
     if (cancelResult) {
       emit(
         state.copyWith(

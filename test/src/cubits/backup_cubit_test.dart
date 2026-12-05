@@ -489,7 +489,7 @@ void main() {
           isA<BackupState>()
               .having((s) => s.isImporting, 'isImporting', isFalse)
               .having((s) => s.lastImport, 'lastImport', isNotNull)
-              .having((s) => s.lastImport?.totalRows, 'totalRows', 2)
+              .having((s) => s.lastImport?.totalRows, 'totalRows', 3)
               .having((s) => s.error, 'error', isNull),
         ]),
       );
@@ -529,5 +529,53 @@ void main() {
     expect(cubit.state.importCancelled, isFalse);
     expect(cubit.state.error, isNotNull);
     expect(cubit.state.error!.description, 'Selected file is not valid JSON');
+  });
+
+  test('importDataFromJson ignores concurrent import and export calls while importing', () async {
+    final importRequested = Completer<void>();
+    final importCompleter = Completer<bool>();
+    var importRequests = 0;
+    var exportRequests = 0;
+    final gatingStorage = LocalFileStorageService.create(
+      directoryProvider: () async => tempDir,
+      fileImportHandler: (_) {
+        importRequests++;
+        if (!importRequested.isCompleted) {
+          importRequested.complete();
+        }
+        return importCompleter.future;
+      },
+      fileExportHandler: (_) async {
+        exportRequests++;
+        return true;
+      },
+    );
+    final cubit = BackupCubit(
+      backupRepository: BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: gatingStorage,
+      ),
+    );
+    addTearDown(cubit.close);
+
+    final firstFuture = cubit.importDataFromJson();
+    expect(cubit.state.isImporting, isTrue);
+    expect(cubit.state.isBusy, isTrue);
+
+    await cubit.importDataFromJson();
+    await cubit.exportDataToJson();
+    await cubit.exportDatabaseSnapshot();
+    await importRequested.future;
+    await cubit.importDataFromJson();
+    expect(importRequests, 1);
+    expect(exportRequests, 0);
+
+    importCompleter.complete(false);
+    await firstFuture;
+
+    expect(cubit.state.isImporting, isFalse);
+    expect(cubit.state.importCancelled, isTrue);
+    expect(importRequests, 1);
+    expect(exportRequests, 0);
   });
 }

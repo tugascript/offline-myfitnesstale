@@ -1104,4 +1104,156 @@ void main() {
       expect(profiles.single[ProfileColumns.name.value], 'Preserved User');
     },
   );
+
+  test(
+    'importDataFromJson rejects non-UTF-8 binary file as invalid JSON',
+    () async {
+      final importRepo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: LocalFileStorageService.create(
+          directoryProvider: () async => tempDir,
+          fileImportHandler: (dest) async {
+            await dest.writeAsBytes(const <int>[0xFF, 0xFE, 0x00, 0x80]);
+            return true;
+          },
+        ),
+      );
+
+      final result = await importRepo.importDataFromJson();
+      expect(result.isErr(), isTrue);
+      expect(result.error.type, OperationErrorTypes.operationFailure);
+      expect(result.error.description, 'Selected file is not valid JSON');
+    },
+  );
+
+  test('importDataFromJson rejects payloads missing profiles, missing systems, or incomplete onboarding', () async {
+    const now = 1764840000;
+    const validMigration = <String, dynamic>{
+      'id': 1,
+      'version': 1,
+      'name': 'initial_schema',
+    };
+    final validProfile = const Profile(
+      id: 1,
+      name: 'Valid User',
+      height: 175,
+      gender: Gender.other,
+      birthdate: 19940101,
+      createdAt: now,
+      updatedAt: now,
+    ).toJson();
+    final validSystem = const System(
+      id: 1,
+      theme: ThemeType.system,
+      units: Units.metric,
+      initialSetup: SetUpStatus.completed,
+      notificationsOn: false,
+      profileId: 1,
+      createdAt: now,
+      updatedAt: now,
+    ).toJson();
+    final incompleteSystem = const System(
+      id: 1,
+      theme: ThemeType.system,
+      units: Units.metric,
+      initialSetup: SetUpStatus.notStarted,
+      notificationsOn: false,
+      profileId: 1,
+      createdAt: now,
+      updatedAt: now,
+    ).toJson();
+
+    Future<void> expectRejected(
+      Map<String, dynamic> tablesData,
+      String expectedMessage,
+    ) async {
+      final payload = jsonEncode({
+        'latest_migration_data': validMigration,
+        'tables_data': tablesData,
+      });
+      final importRepo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: LocalFileStorageService.create(
+          directoryProvider: () async => tempDir,
+          fileImportHandler: (dest) async {
+            await dest.writeAsString(payload);
+            return true;
+          },
+        ),
+      );
+      final result = await importRepo.importDataFromJson();
+      expect(result.isErr(), isTrue);
+      expect(result.error.type, OperationErrorTypes.operationFailure);
+      expect(result.error.description, expectedMessage);
+    }
+
+    await expectRejected({
+      System.table: [validSystem],
+    }, 'Invalid JSON export format: profile and system data are required');
+    await expectRejected({
+      Profile.table: [validProfile],
+    }, 'Invalid JSON export format: profile and system data are required');
+    await expectRejected({
+      Profile.table: [validProfile],
+      System.table: [incompleteSystem],
+    }, 'Invalid JSON export format: incomplete onboarding state');
+  });
+
+  test('importDataFromJson synthesizes default RemindersConfig when omitted and counts it in DTO', () async {
+    const now = 1764840000;
+    final payload = jsonEncode({
+      'latest_migration_data': {
+        'id': 1,
+        'version': 1,
+        'name': 'initial_schema',
+      },
+      'tables_data': {
+        Profile.table: [
+          const Profile(
+            id: 1,
+            name: 'No Reminders User',
+            height: 175,
+            gender: Gender.other,
+            birthdate: 19940101,
+            createdAt: now,
+            updatedAt: now,
+          ).toJson(),
+        ],
+        System.table: [
+          const System(
+            id: 1,
+            theme: ThemeType.system,
+            units: Units.metric,
+            initialSetup: SetUpStatus.completed,
+            notificationsOn: false,
+            profileId: 1,
+            createdAt: now,
+            updatedAt: now,
+          ).toJson(),
+        ],
+      },
+    });
+
+    final importRepo = BackupRepository.create(
+      databaseHelper: DatabaseHelper(),
+      fileStorageService: LocalFileStorageService.create(
+        directoryProvider: () async => tempDir,
+        fileImportHandler: (dest) async {
+          await dest.writeAsString(payload);
+          return true;
+        },
+      ),
+    );
+
+    final result = await importRepo.importDataFromJson();
+    expect(result.isOk(), isTrue);
+    final dto = result.value!;
+    expect(dto.tableCounts[RemindersConfig.table], 1);
+    expect(dto.totalRows, 3);
+
+    final db = await database.db;
+    final reminders = await db.query(RemindersConfig.table);
+    expect(reminders, hasLength(1));
+    expect(reminders.single[RemindersConfigColumns.profileId.value], 1);
+  });
 }
