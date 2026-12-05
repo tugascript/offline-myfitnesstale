@@ -1493,7 +1493,7 @@ void main() {
     expect(result.error.type, OperationErrorTypes.operationFailure);
     expect(
       result.error.description,
-      'Imported JSON contains strength goals referencing unknown exercises',
+      'Imported JSON contains incompatible exercise references',
     );
 
     final profiles = await db.query(Profile.table);
@@ -1584,6 +1584,195 @@ void main() {
 
     await expectIncompleteRejected(ExerciseType.strength);
     await expectIncompleteRejected(ExerciseType.cardio);
+
+    final profiles = await db.query(Profile.table);
+    expect(profiles, hasLength(1));
+    expect(profiles.single[ProfileColumns.name.value], 'Preserved User');
+  });
+
+  test('importDataFromJson rolls back atomically on incompatible exercise type references', () async {
+    final db = await database.db;
+    const now = 1764840000;
+    await db.insert(
+      Profile.table,
+      const Profile(
+        name: 'Preserved User',
+        height: 175,
+        gender: Gender.other,
+        birthdate: 19910304,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+
+    final baseTables = <String, dynamic>{
+      Profile.table: [
+        const Profile(
+          id: 1,
+          name: 'Imported User',
+          height: 175,
+          gender: Gender.male,
+          birthdate: 19900101,
+          createdAt: now,
+          updatedAt: now,
+        ).toJson(),
+      ],
+      System.table: [
+        const System(
+          id: 1,
+          theme: ThemeType.system,
+          units: Units.metric,
+          initialSetup: SetUpStatus.completed,
+          notificationsOn: false,
+          profileId: 1,
+          createdAt: now,
+          updatedAt: now,
+        ).toJson(),
+      ],
+      Exercise.table: [
+        const Exercise(
+          id: 1,
+          name: 'Bench Press',
+          type: ExerciseType.strength,
+          isFavorite: false,
+          difficulty: Difficulty.beginner,
+          createdBy: CreatedBy.user,
+          createdAt: now,
+          updatedAt: now,
+        ).toJson(),
+        const Exercise(
+          id: 2,
+          name: 'Running',
+          type: ExerciseType.cardio,
+          isFavorite: false,
+          difficulty: Difficulty.beginner,
+          createdBy: CreatedBy.user,
+          createdAt: now,
+          updatedAt: now,
+        ).toJson(),
+      ],
+      StrengthExercise.table: [
+        const StrengthExercise(
+          id: 1,
+          exerciseId: 1,
+          muscleGroup: MuscleGroup.push,
+          muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+          weightProgress: ExerciseWeightProgress.positive,
+          createdAt: now,
+          updatedAt: now,
+        ).toJson(),
+      ],
+      CardioExercise.table: [
+        const CardioExercise(
+          id: 1,
+          exerciseId: 2,
+          defaultMode: CardioBaseMode.units,
+          unitType: CardioUnitType.distance,
+          unit: 'km',
+          createdAt: now,
+          updatedAt: now,
+        ).toJson(),
+      ],
+    };
+
+    Future<void> expectIncompatible(Map<String, dynamic> extraTables) async {
+      final payload = jsonEncode({
+        'latest_migration_data': {
+          'id': 1,
+          'version': 1,
+          'name': 'initial_schema',
+        },
+        'tables_data': {...baseTables, ...extraTables},
+      });
+      final importRepo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: LocalFileStorageService.create(
+          directoryProvider: () async => tempDir,
+          fileImportHandler: (dest) async {
+            await dest.writeAsString(payload);
+            return true;
+          },
+        ),
+      );
+      final result = await importRepo.importDataFromJson();
+      expect(result.isErr(), isTrue);
+      expect(result.error.type, OperationErrorTypes.operationFailure);
+      expect(
+        result.error.description,
+        'Imported JSON contains incompatible exercise references',
+      );
+    }
+
+    // CardioGoal referencing a strength exercise.
+    await expectIncompatible({
+      CardioGoal.table: [
+        const CardioGoal(
+          id: 1,
+          name: 'Mismatched Cardio Goal',
+          mode: CardioBaseMode.units,
+          targetQuantity: 5,
+          targetDurationSecs: 1500,
+          exerciseId: 1,
+          status: ProgressStatus.inProgress,
+          startDate: now,
+          createdAt: now,
+          updatedAt: now,
+        ).toJson(),
+      ],
+    });
+
+    // Strength WorkoutSetExercise referencing a cardio exercise.
+    await expectIncompatible({
+      Workout.table: [
+        const Workout(
+          id: 1,
+          name: 'Push Day',
+          phase: WorkoutPhase.hypertrophy,
+          muscleGroups: {MuscleGroup.push},
+          muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+          isFavorite: false,
+          difficulty: Difficulty.beginner,
+          version: 1,
+          totalSets: 1,
+          totalReps: 10,
+          editorType: EditorType.basic,
+          createdBy: CreatedBy.user,
+          createdAt: now,
+          updatedAt: now,
+        ).toJson(),
+      ],
+      WorkoutSet.table: [
+        const WorkoutSet(
+          id: 1,
+          position: 1,
+          workoutId: 1,
+          workoutVersion: 1,
+          setType: WorkoutSetType.standard,
+          minSets: 3,
+          recommendedRestSecs: 90,
+          totalExercises: 1,
+          totalReps: 30,
+          createdBy: CreatedBy.user,
+          createdAt: now,
+          updatedAt: now,
+        ).toJson(),
+      ],
+      WorkoutSetExercise.table: [
+        const WorkoutSetExercise(
+          id: 1,
+          position: 1,
+          workoutId: 1,
+          workoutVersion: 1,
+          workoutSetId: 1,
+          exerciseId: 2,
+          minReps: 10,
+          toMaxReps: false,
+          createdBy: CreatedBy.user,
+          createdAt: now,
+          updatedAt: now,
+        ).toJson(),
+      ],
+    });
 
     final profiles = await db.query(Profile.table);
     expect(profiles, hasLength(1));

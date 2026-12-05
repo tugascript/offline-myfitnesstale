@@ -951,17 +951,69 @@ final class BackupRepository implements Repository {
           );
         }
 
-        final orphanStrengthGoals = await txn.rawQuery(
-          'SELECT 1 FROM ${StrengthGoal.table} sg '
-          'LEFT JOIN ${Exercise.table} e '
-          'ON e.${ExerciseColumns.id.value} = sg.${StrengthGoalColumns.exerciseId.value} '
-          'WHERE e.${ExerciseColumns.id.value} IS NULL '
-          'LIMIT 1',
-        );
-        if (orphanStrengthGoals.isNotEmpty) {
-          throw const BackupImportValidationException(
-            'Imported JSON contains strength goals referencing unknown exercises',
+        final exerciseTypeChecks = <(String, String, ExerciseType)>[
+          (
+            StrengthExercise.table,
+            StrengthExerciseColumns.exerciseId.value,
+            ExerciseType.strength,
+          ),
+          (
+            StrengthGoal.table,
+            StrengthGoalColumns.exerciseId.value,
+            ExerciseType.strength,
+          ),
+          (
+            WorkoutSetExercise.table,
+            WorkoutSetExerciseColumns.exerciseId.value,
+            ExerciseType.strength,
+          ),
+          (
+            WorkoutSetExerciseOption.table,
+            WorkoutSetExerciseOptionColumns.exerciseId.value,
+            ExerciseType.strength,
+          ),
+          (
+            WorkoutSetExerciseRecord.table,
+            WorkoutSetExerciseRecordColumns.exerciseId.value,
+            ExerciseType.strength,
+          ),
+          (
+            CardioExercise.table,
+            CardioExerciseColumns.exerciseId.value,
+            ExerciseType.cardio,
+          ),
+          (
+            CardioGoal.table,
+            CardioGoalColumns.exerciseId.value,
+            ExerciseType.cardio,
+          ),
+          (
+            WorkoutCardioSetExercise.table,
+            WorkoutCardioSetExerciseColumns.exerciseId.value,
+            ExerciseType.cardio,
+          ),
+          (
+            WorkoutCardioSetExerciseRecord.table,
+            WorkoutCardioSetExerciseRecordColumns.exerciseId.value,
+            ExerciseType.cardio,
+          ),
+        ];
+        for (final (tableName, exerciseIdColumn, expectedType)
+            in exerciseTypeChecks) {
+          final mismatches = await txn.rawQuery(
+            'SELECT 1 FROM $tableName t '
+            'LEFT JOIN ${Exercise.table} e '
+            'ON e.${ExerciseColumns.id.value} = t.$exerciseIdColumn '
+            'WHERE e.${ExerciseColumns.id.value} IS NULL '
+            'OR e.${ExerciseColumns.type.value} != ? '
+            'LIMIT 1',
+            [expectedType.value],
           );
+          if (mismatches.isNotEmpty) {
+            throw const BackupImportValidationException(
+              'Imported JSON contains incompatible exercise references',
+            );
+          }
         }
 
         final incompleteExercises = await txn.rawQuery(
