@@ -21,14 +21,17 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../../data/utils/enums.dart';
+import '../../../../../data/utils/exercise_details.dart';
+import '../../../../../data/utils/exercise_record_details.dart';
 import '../../../../core/sizes/data_display_sizes.dart';
 import '../../../../core/widgets/confirmation_dialog.dart';
 import '../../../../core/widgets/layout/app_modal.dart';
 import '../../../../core/widgets/mutation_buttons.dart';
 import '../../../view_models/exercise_record_cubit.dart';
+import '../../cardio_metrics_label.dart';
+import '../../exercise_record_reps.dart';
 import '../../max_strength_label.dart';
 import '../../relative_date_label.dart';
-import '../../exercise_record_reps.dart';
 import './edit_exercise_record_modal.dart';
 
 class ExerciseRecordPointDetailsModal extends StatelessWidget {
@@ -73,6 +76,8 @@ class ExerciseRecordPointDetailsModal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cardioUnit = exercise.getDetails<CardioExerciseDetails>()?.unit;
+
     return AppModal(
       theme: theme,
       sizes: sizes,
@@ -90,18 +95,34 @@ class ExerciseRecordPointDetailsModal extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
           ),
           SizedBox(height: sizes.spacing),
-          MaxStrengthLabel(
-            units: units,
-            maxStrength: record.maxStrength,
-            fontSize: sizes.subtitleFontSize,
-          ),
-          SizedBox(height: sizes.spacing),
-          ExerciseRecordReps(
-            units: units,
-            fontSize: sizes.fontSize,
-            reps: record.reps,
-            weight: record.weight,
-          ),
+          switch (record.details) {
+            final StrengthExerciseRecordDetails strengthDetails => Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                MaxStrengthLabel(
+                  units: units,
+                  maxStrength: strengthDetails.maxStrength,
+                  fontSize: sizes.subtitleFontSize,
+                ),
+                SizedBox(height: sizes.spacing),
+                ExerciseRecordReps(
+                  units: units,
+                  fontSize: sizes.fontSize,
+                  reps: strengthDetails.reps,
+                  weight: strengthDetails.weight,
+                ),
+              ],
+            ),
+            final CardioExerciseRecordDetails cardioDetails =>
+              CardioMetricsLabel(
+                mode: cardioDetails.mode,
+                quantity: cardioDetails.quantity,
+                durationSecs: cardioDetails.durationSecs,
+                unit: cardioUnit,
+                sizes: sizes,
+              ),
+          },
           SizedBox(height: sizes.spacing),
           RelativeDateLabel(
             units: units,

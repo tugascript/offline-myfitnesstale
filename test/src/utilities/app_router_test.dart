@@ -69,10 +69,14 @@ class _ExerciseRecordCubit extends ExerciseRecordCubit {
     int offset = 0,
     (DateTime start, DateTime end)? dateRange,
     int? exerciseId,
+    ExerciseType? type,
   }) async {}
 
   @override
-  Future<void> getLatestExerciseRecord([int? exerciseId]) async {}
+  Future<void> getLatestExerciseRecord({
+    int? exerciseId,
+    ExerciseType? type,
+  }) async {}
 
   @override
   Future<void> getActiveStrengthGoal({int? exerciseId}) async {}
@@ -257,8 +261,29 @@ void main() {
   ) async {
     await pumpRoute(tester, Routes.exerciseProgress.name);
 
-    expect(find.byType(ExerciseProgressScreen), findsOneWidget);
+    var view = tester.widget<ExerciseProgressScreen>(
+      find.byType(ExerciseProgressScreen),
+    );
+    expect(view.initialType, ExerciseType.strength);
     expect(find.byType(NotFoundScreen), findsNothing);
+
+    await pumpRoute(tester, '${Routes.exerciseProgress.name}?type=cardio');
+    view = tester.widget<ExerciseProgressScreen>(
+      find.byType(ExerciseProgressScreen),
+    );
+    expect(view.initialType, ExerciseType.cardio);
+
+    await pumpRoute(tester, '${Routes.exerciseProgress.name}?type=strength');
+    view = tester.widget<ExerciseProgressScreen>(
+      find.byType(ExerciseProgressScreen),
+    );
+    expect(view.initialType, ExerciseType.strength);
+
+    await pumpRoute(tester, '${Routes.exerciseProgress.name}?type=unknown');
+    view = tester.widget<ExerciseProgressScreen>(
+      find.byType(ExerciseProgressScreen),
+    );
+    expect(view.initialType, ExerciseType.strength);
   });
 
   testWidgets('global and single plan history routing resolve', (tester) async {

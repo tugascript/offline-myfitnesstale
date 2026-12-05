@@ -30,6 +30,7 @@ class LatestExerciseProgressRecord extends StatefulWidget {
   final ThemeData theme;
   final DataDisplaySizesList sizes;
   final Units units;
+  final ExerciseType exerciseType;
   final Future<void> Function(int exerciseId) onOpenExerciseRecords;
 
   const LatestExerciseProgressRecord({
@@ -37,6 +38,7 @@ class LatestExerciseProgressRecord extends StatefulWidget {
     required this.sizes,
     required this.theme,
     required this.units,
+    this.exerciseType = ExerciseType.strength,
     required this.onOpenExerciseRecords,
   });
 
@@ -53,12 +55,28 @@ class _LatestExerciseProgressRecordState
   @override
   void initState() {
     super.initState();
-    context.read<ExerciseRecordCubit>().getLatestExerciseRecord();
+    context.read<ExerciseRecordCubit>().getLatestExerciseRecord(
+      type: widget.exerciseType,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant LatestExerciseProgressRecord oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.exerciseType != widget.exerciseType) {
+      _refetchTriggered = true;
+      _waitingForPostFrame = false;
+      context.read<ExerciseRecordCubit>().getLatestExerciseRecord(
+        type: widget.exerciseType,
+      );
+    }
   }
 
   void _retryLoad() {
     _refetchTriggered = false;
-    context.read<ExerciseRecordCubit>().getLatestExerciseRecord();
+    context.read<ExerciseRecordCubit>().getLatestExerciseRecord(
+      type: widget.exerciseType,
+    );
   }
 
   @override
@@ -66,7 +84,9 @@ class _LatestExerciseProgressRecordState
     return BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
       builder: (context, state) {
         final isLoading = state.isLatestLoading;
-        final isScoped = state.latestExerciseId != null;
+        final isScoped =
+            state.latestExerciseId != null ||
+            state.latestExerciseType != widget.exerciseType;
         final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
         if (!isScoped) {
           _refetchTriggered = false;
@@ -77,7 +97,9 @@ class _LatestExerciseProgressRecordState
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) return;
             _waitingForPostFrame = false;
-            context.read<ExerciseRecordCubit>().getLatestExerciseRecord();
+            context.read<ExerciseRecordCubit>().getLatestExerciseRecord(
+              type: widget.exerciseType,
+            );
           });
         }
 
@@ -105,6 +127,7 @@ class _LatestExerciseProgressRecordState
             sizes: widget.sizes,
             theme: widget.theme,
             isLoading: effectiveLoading,
+            exerciseType: widget.exerciseType,
           );
         }
 

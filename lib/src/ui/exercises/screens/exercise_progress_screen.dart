@@ -28,11 +28,17 @@ import '../../home/view_models/profile_cubit.dart';
 import '../../home/view_models/states/profile_state.dart';
 import '../view_models/exercise_record_cubit.dart';
 import '../view_models/states/exercise_record_state.dart';
+import '../widgets/exercise_type_toggle.dart';
 import '../widgets/progress/exercise_progress_history.dart';
 import '../widgets/progress/latest_exercise_progress_record.dart';
 
 class ExerciseProgressScreen extends StatefulWidget {
-  const ExerciseProgressScreen({super.key});
+  final ExerciseType initialType;
+
+  const ExerciseProgressScreen({
+    super.key,
+    this.initialType = ExerciseType.strength,
+  });
 
   @override
   State<ExerciseProgressScreen> createState() => _ExerciseProgressScreenState();
@@ -40,10 +46,12 @@ class ExerciseProgressScreen extends StatefulWidget {
 
 class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
   late DateTimeRange _dateRange;
+  late ExerciseType _selectedType;
 
   @override
   void initState() {
     super.initState();
+    _selectedType = widget.initialType;
 
     final cubit = context.read<ExerciseRecordCubit>();
     final dateRange = cubit.state.recordPagination.dateRange;
@@ -52,6 +60,41 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
       start: dateRange?.$1 ?? now.subtract(const Duration(days: 90)),
       end: dateRange?.$2 ?? now,
     );
+  }
+
+  @override
+  void didUpdateWidget(covariant ExerciseProgressScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialType != widget.initialType) {
+      _switchType(widget.initialType, triggerRebuild: false);
+    }
+  }
+
+  void _switchType(ExerciseType nextType, {required bool triggerRebuild}) {
+    if (nextType == _selectedType) return;
+    if (triggerRebuild) {
+      setState(() {
+        _selectedType = nextType;
+      });
+    } else {
+      _selectedType = nextType;
+    }
+    context.read<ExerciseRecordCubit>().cancelRecordRequests();
+  }
+
+  void _onTypeChanged(ExerciseType nextType) =>
+      _switchType(nextType, triggerRebuild: true);
+
+  bool _isErrorForSelectedType(ExerciseRecordState state) {
+    final error = state.error;
+    if (error == null) return false;
+    if (state.errorRecordType != null) {
+      return state.errorRecordType == _selectedType;
+    }
+    if (state.errorGoalType != null) {
+      return false;
+    }
+    return error == state.latestError || error == state.recordsError;
   }
 
   Future<void> _openExerciseRecords(int exerciseId) async {
@@ -64,8 +107,9 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
 
     final cubit = context.read<ExerciseRecordCubit>();
     await Future.wait([
-      cubit.getLatestExerciseRecord(),
+      cubit.getLatestExerciseRecord(type: _selectedType),
       cubit.getExerciseRecords(
+        type: _selectedType,
         dateRange: (_dateRange.start, _dateRange.end),
         limit: ExerciseProgressHistory.pageSize,
         offset: 0,
@@ -89,7 +133,9 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
             padding: EdgeInsets.all(sizes.viewPadding),
             child: BlocConsumer<ExerciseRecordCubit, ExerciseRecordState>(
               listenWhen: (previous, current) =>
-                  current.error != null && current.error != previous.error,
+                  current.error != null &&
+                  current.error != previous.error &&
+                  _isErrorForSelectedType(current),
               listener: (context, state) {
                 if (state.error != null) {
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -105,10 +151,18 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
                   mainAxisSize: MainAxisSize.max,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    ExerciseTypeToggle(
+                      key: const ValueKey('exercise-progress-type-toggle'),
+                      selectedType: _selectedType,
+                      onChanged: _onTypeChanged,
+                      sizes: sizes,
+                    ),
+                    SizedBox(height: sizes.spacing),
                     LatestExerciseProgressRecord(
                       sizes: sizes,
                       theme: theme,
                       units: units,
+                      exerciseType: _selectedType,
                       onOpenExerciseRecords: _openExerciseRecords,
                     ),
                     SizedBox(height: sizes.spacing),
@@ -117,6 +171,7 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
                       breakPoint: breakpoints,
                       sizes: sizes,
                       units: units,
+                      exerciseType: _selectedType,
                       dateRange: _dateRange,
                       onDateRangeChanged: (range) {
                         setState(() => _dateRange = range);

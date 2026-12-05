@@ -22,6 +22,7 @@ import '../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/exercise_details.dart';
+import '../../../../data/utils/exercise_record_details.dart';
 import '../../../../data/utils/json_data.dart';
 import '../../../core/sizes/data_display_sizes.dart';
 import '../../../core/widgets/layout/app_text_button.dart';
@@ -29,12 +30,14 @@ import '../../../core/widgets/not_found_list.dart';
 import '../../view_models/states/exercise_record_state.dart';
 import './exercise_progress_record_card.dart';
 
-final _skeletonExerciseRecord = ExerciseRecordDto(
+final _skeletonStrengthRecord = ExerciseRecordDto(
   id: 0,
   exerciseId: 0,
-  weight: 100000,
-  reps: 8,
-  maxStrength: 126667,
+  details: const StrengthExerciseRecordDetails(
+    weight: 100000,
+    reps: 8,
+    maxStrength: 126667,
+  ),
   recordDate: DateTime(2026, 1, 1),
   exercise: const ExerciseDto(
     id: 0,
@@ -49,11 +52,34 @@ final _skeletonExerciseRecord = ExerciseRecordDto(
   ),
 );
 
+final _skeletonCardioRecord = ExerciseRecordDto(
+  id: 0,
+  exerciseId: 0,
+  details: const CardioExerciseRecordDetails(
+    mode: CardioBaseMode.units,
+    quantity: 5,
+    durationSecs: 1500,
+  ),
+  recordDate: DateTime(2026, 1, 1),
+  exercise: const ExerciseDto(
+    id: 0,
+    name: 'Loading Cardio Exercise...',
+    description: '',
+    details: CardioExerciseDetails(
+      defaultMode: CardioBaseMode.units,
+      unitType: CardioUnitType.distance,
+      unit: 'km',
+    ),
+    createdBy: CreatedBy.system,
+  ),
+);
+
 void _noopTap(int _) {}
 
 class ExerciseProgressRecordsList extends StatelessWidget {
   final DataDisplaySizesList sizes;
   final Units units;
+  final ExerciseType exerciseType;
   final bool isLoading;
   final List<ExerciseRecordDto> exerciseRecords;
   final ExerciseRecordPagination pagination;
@@ -66,6 +92,7 @@ class ExerciseProgressRecordsList extends StatelessWidget {
     super.key,
     required this.sizes,
     required this.units,
+    this.exerciseType = ExerciseType.strength,
     required this.isLoading,
     required this.exerciseRecords,
     required this.pagination,
@@ -85,6 +112,9 @@ class ExerciseProgressRecordsList extends StatelessWidget {
       );
     }
 
+    final skeletonRecord = exerciseType == ExerciseType.cardio
+        ? _skeletonCardioRecord
+        : _skeletonStrengthRecord;
     final isInitialLoading = isLoading && exerciseRecords.isEmpty;
     final hasMore = exerciseRecords.length < pagination.total;
     final showLoadingMore =
@@ -108,7 +138,7 @@ class ExerciseProgressRecordsList extends StatelessWidget {
             return ExerciseProgressRecordCard(
               sizes: sizes,
               units: units,
-              record: _skeletonExerciseRecord,
+              record: skeletonRecord,
               onTapExercise: _noopTap,
             );
           }
@@ -146,7 +176,7 @@ class ExerciseProgressRecordsList extends StatelessWidget {
               child: ExerciseProgressRecordCard(
                 sizes: sizes,
                 units: units,
-                record: _skeletonExerciseRecord,
+                record: skeletonRecord,
                 onTapExercise: _noopTap,
               ),
             );

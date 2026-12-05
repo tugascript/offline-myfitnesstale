@@ -41,12 +41,15 @@ import 'package:myfitnesstale/src/data/repositories/recipes/dtos/recipe_dto.dart
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/cardio_goal_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/strength_goal_dto.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
+import 'package:myfitnesstale/src/data/utils/exercise_record_details.dart';
 import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
 import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercise_goals_list_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/progress/exercise_progress_head.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/progress/exercise_progress_record_card.dart';
+import 'package:myfitnesstale/src/ui/exercises/widgets/records/editors/cardio_exercise_record_form.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/records/exercise_record_card.dart';
+import 'package:myfitnesstale/src/ui/exercises/widgets/records/exercise_records_chart.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/records/latest_exercise_record_card.dart';
 import 'package:myfitnesstale/src/ui/foods/screens/food_creation_screen.dart';
 import 'package:myfitnesstale/src/ui/foods/screens/food_details_screen.dart';
@@ -178,11 +181,24 @@ final _cardioGoal = CardioGoalDto(
 final _exerciseRecord = ExerciseRecordDto(
   id: 1,
   exerciseId: 1,
-  weight: 100000,
-  reps: 12,
-  maxStrength: 120000,
+  details: const StrengthExerciseRecordDetails(
+    weight: 100000,
+    reps: 12,
+    maxStrength: 120000,
+  ),
   recordDate: _date,
   exercise: _exercise,
+);
+final _cardioExerciseRecord = ExerciseRecordDto(
+  id: 2,
+  exerciseId: 2,
+  details: const CardioExerciseRecordDetails(
+    mode: CardioBaseMode.units,
+    quantity: 5000,
+    durationSecs: 1200,
+  ),
+  recordDate: _date,
+  exercise: _cardioExercise,
 );
 
 class _Foods extends FoodCubit {
@@ -447,6 +463,78 @@ void main() {
             ],
           ),
         ),
+    'cardioExerciseRecords': (sizes, theme) => SingleChildScrollView(
+      child: Column(
+        children: [
+          ExerciseProgressHead(
+            sizes: sizes,
+            theme: theme,
+            units: Units.metric,
+            isLoading: false,
+            exerciseRecord: _cardioExerciseRecord,
+          ),
+          ExerciseProgressRecordCard(
+            sizes: sizes,
+            units: Units.metric,
+            record: _cardioExerciseRecord,
+            onTapExercise: (_) {},
+          ),
+          LatestExerciseRecordCard(
+            sizes: sizes,
+            theme: theme,
+            units: Units.metric,
+            isLoading: false,
+            exercise: _cardioExercise,
+            exerciseRecord: _cardioExerciseRecord,
+            onEdit: () {},
+          ),
+          ExerciseRecordCard(
+            theme: theme,
+            sizes: sizes,
+            units: Units.metric,
+            exercise: _cardioExercise,
+            record: _cardioExerciseRecord,
+          ),
+          SizedBox(
+            height: 260,
+            child: ExerciseRecordsChart(
+              theme: theme,
+              sizes: sizes,
+              units: Units.metric,
+              isLoading: false,
+              exercise: _cardioExercise,
+              records: [
+                _cardioExerciseRecord,
+                _cardioExerciseRecord.copyWith(
+                  id: 3,
+                  recordDate: DateTime(2026, 2, 10),
+                ),
+              ],
+            ),
+          ),
+          CardioExerciseRecordForm(
+            theme: theme,
+            sizes: sizes,
+            units: Units.metric,
+            exerciseId: _cardioExercise.id,
+            unit: 'meters',
+            isLoading: false,
+            submitLabel: 'SAVE RECORD',
+            initialDate: _date,
+            initialMode: CardioBaseMode.units,
+            initialQuantity: 5000,
+            initialDurationSecs: 1200,
+            onSubmit: ({
+              required int exerciseId,
+              required CardioBaseMode mode,
+              required int quantity,
+              required int durationSecs,
+              required DateTime date,
+            }) {},
+          ),
+        ],
+      ),
+    ),
   };
   for (final entry in contents.entries) {
     for (final width in [320.0, 600.0, 1200.0]) {

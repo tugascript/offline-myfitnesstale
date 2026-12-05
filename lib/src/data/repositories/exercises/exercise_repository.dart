@@ -26,6 +26,7 @@ import '../../models/sqlite/cardio_goal_model.dart';
 import '../../models/sqlite/equipment_model.dart';
 import '../../models/sqlite/exercise_equipment_model.dart';
 import '../../models/sqlite/exercise_model.dart';
+import '../../models/sqlite/exercise_record_model.dart';
 import '../../models/sqlite/strength_exercise_model.dart';
 import '../../models/sqlite/workout_cardio_set_exercise_model.dart';
 import '../../models/sqlite/workout_cardio_set_exercise_record_model.dart';
@@ -56,6 +57,7 @@ final class ExerciseRepository implements Repository {
   final Dao<WorkoutCardioSetExercise> _workoutCardioSetExerciseDao;
   final Dao<WorkoutCardioSetExerciseRecord> _workoutCardioSetExerciseRecordDao;
   final Dao<CardioGoal> _cardioGoalDao;
+  final Dao<ExerciseRecord> _exerciseRecordDao;
 
   final Logger _logger = Logger('ExerciseRepository');
 
@@ -68,6 +70,7 @@ final class ExerciseRepository implements Repository {
     required this._workoutCardioSetExerciseDao,
     required this._workoutCardioSetExerciseRecordDao,
     required this._cardioGoalDao,
+    required this._exerciseRecordDao,
   });
 
   factory ExerciseRepository.create([DatabaseHelper? databaseHelper]) {
@@ -118,6 +121,11 @@ final class ExerciseRepository implements Repository {
         tableName: CardioGoal.table,
         fromMap: CardioGoal.fromMap,
       ),
+      exerciseRecordDao: Dao(
+        databaseHelper: helper,
+        tableName: ExerciseRecord.table,
+        fromMap: ExerciseRecord.fromMap,
+      ),
     );
   }
 
@@ -148,7 +156,17 @@ final class ExerciseRepository implements Repository {
         whereArgs: [exerciseId],
         trx: trx,
       );
-      return ok(goalCount > 0);
+      if (goalCount > 0) {
+        return ok(true);
+      }
+
+      final int standaloneRecordCount = await _exerciseRecordDao.count(
+        where:
+            '${ExerciseRecordColumns.exerciseId.equal} AND ${ExerciseRecordColumns.type.equal}',
+        whereArgs: [exerciseId, ExerciseType.cardio.value],
+        trx: trx,
+      );
+      return ok(standaloneRecordCount > 0);
     } catch (e) {
       _logger.severe(
         "Failed to check cardio references for exercise id: $exerciseId",

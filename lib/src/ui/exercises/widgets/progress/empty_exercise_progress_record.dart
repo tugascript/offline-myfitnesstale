@@ -18,6 +18,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../data/utils/enums.dart';
 import '../../../../routing/routes.dart';
 import '../../../core/sizes/data_display_sizes.dart';
 import '../../../core/widgets/layout/app_text_button.dart';
@@ -26,16 +27,19 @@ class EmptyExerciseProgressRecord extends StatelessWidget {
   final DataDisplaySizesList sizes;
   final ThemeData theme;
   final bool isLoading;
+  final ExerciseType exerciseType;
 
   const EmptyExerciseProgressRecord({
     super.key,
     required this.sizes,
     required this.theme,
     required this.isLoading,
+    this.exerciseType = ExerciseType.strength,
   });
 
   @override
   Widget build(BuildContext context) {
+    final isCardio = exerciseType == ExerciseType.cardio;
     return Card(
       margin: EdgeInsets.zero,
       child: SizedBox(
@@ -49,7 +53,7 @@ class EmptyExerciseProgressRecord extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                "💪",
+                isCardio ? "🏃" : "💪",
                 style: TextStyle(
                   fontSize: sizes.titleFontSize * 2,
                   fontWeight: FontWeight.bold,
@@ -57,7 +61,7 @@ class EmptyExerciseProgressRecord extends StatelessWidget {
               ),
               SizedBox(height: sizes.spacing),
               Text(
-                "No exercise records",
+                isCardio ? "No cardio records" : "No exercise records",
                 style: TextStyle(
                   fontSize: sizes.titleFontSize,
                   fontWeight: FontWeight.bold,
@@ -72,7 +76,9 @@ class EmptyExerciseProgressRecord extends StatelessWidget {
                   isDense: true,
                   onPressed: () => context.push(Routes.exercises.name),
                   label: 'Browse Exercises',
-                  icon: Icons.sports_gymnastics,
+                  icon: isCardio
+                      ? Icons.directions_run
+                      : Icons.sports_gymnastics,
                 ),
               ),
             ],

@@ -22,12 +22,15 @@ import '../../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../../data/repositories/exercises/inputs/exercise_record_input.dart';
 import '../../../../../data/utils/enums.dart';
+import '../../../../../data/utils/exercise_details.dart';
+import '../../../../../data/utils/exercise_record_details.dart';
 import '../../../../../data/utils/json_data.dart';
 import '../../../../../utils/nullable.dart';
 import '../../../../core/sizes/data_display_sizes.dart';
 import '../../../../core/widgets/layout/app_modal.dart';
 import '../../../view_models/exercise_record_cubit.dart';
 import '../../../view_models/states/exercise_record_state.dart';
+import './cardio_exercise_record_form.dart';
 import './exercise_record_form.dart';
 
 class EditExerciseRecordModal extends StatelessWidget {
@@ -49,64 +52,127 @@ class EditExerciseRecordModal extends StatelessWidget {
     required this.record,
   });
 
+  ExerciseRecordInput _buildUpdateInput({
+    required int exerciseId,
+    required ExerciseRecordDetails details,
+    required DateTime date,
+  }) {
+    final existingPicture = record.picture;
+    final existingVideo = record.video;
+    return ExerciseRecordInput(
+      exerciseId: exerciseId,
+      details: details,
+      recordDate: date,
+      picture: Nullable(
+        existingPicture != null
+            ? PictureData(
+                uri: existingPicture.uri,
+                storage: existingPicture.storage,
+              )
+            : null,
+      ),
+      video: Nullable(
+        existingVideo != null
+            ? VideoData(
+                uri: existingVideo.uri,
+                platform: existingVideo.platform,
+              )
+            : null,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final cardioUnit =
+        exercise.getDetails<CardioExerciseDetails>()?.unit ?? 'units';
+
     return AppModal(
       theme: theme,
       sizes: sizes,
       child: BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
-        builder: (context, state) => ExerciseRecordForm(
-          theme: theme,
-          sizes: sizes,
-          isLoading: isLoading || state.isLoading,
-          submitLabel: "UPDATE ${exercise.name} RECORD",
-          submitIcon: Icons.save,
-          units: units,
-          exerciseId: exercise.id,
-          initialDate: record.recordDate,
-          initialWeight: record.weight,
-          initialReps: record.reps,
-          onSubmit:
-              ({
-                required int exerciseId,
-                required int weight,
-                required int reps,
-                required DateTime date,
-              }) async {
-                final existingPicture = record.picture;
-                final existingVideo = record.video;
-                final updated = await context
-                    .read<ExerciseRecordCubit>()
-                    .updateExerciseRecord(
-                      record.id,
-                      ExerciseRecordInput(
-                        exerciseId: exerciseId,
-                        weight: weight,
-                        reps: reps,
-                        recordDate: date,
-                        picture: Nullable(
-                          existingPicture != null
-                              ? PictureData(
-                                  uri: existingPicture.uri,
-                                  storage: existingPicture.storage,
-                                )
-                              : null,
-                        ),
-                        video: Nullable(
-                          existingVideo != null
-                              ? VideoData(
-                                  uri: existingVideo.uri,
-                                  platform: existingVideo.platform,
-                                )
-                              : null,
-                        ),
-                      ),
-                    );
-                if (updated && context.mounted) {
-                  Navigator.pop(context);
-                }
-              },
-        ),
+        builder: (context, state) {
+          return switch (record.details) {
+            final StrengthExerciseRecordDetails strengthDetails =>
+              ExerciseRecordForm(
+                theme: theme,
+                sizes: sizes,
+                isLoading: isLoading || state.isLoading,
+                submitLabel: "UPDATE ${exercise.name} RECORD",
+                submitIcon: Icons.save,
+                units: units,
+                exerciseId: exercise.id,
+                initialDate: record.recordDate,
+                initialWeight: strengthDetails.weight,
+                initialReps: strengthDetails.reps,
+                onSubmit:
+                    ({
+                      required int exerciseId,
+                      required int weight,
+                      required int reps,
+                      required DateTime date,
+                    }) async {
+                      final updated = await context
+                          .read<ExerciseRecordCubit>()
+                          .updateExerciseRecord(
+                            record.id,
+                            _buildUpdateInput(
+                              exerciseId: exerciseId,
+                              details: StrengthExerciseRecordDetails.create(
+                                weight: weight,
+                                reps: reps,
+                              ),
+                              date: date,
+                            ),
+                          );
+                      if (updated && context.mounted) {
+                        Navigator.pop(context);
+                      }
+                    },
+              ),
+            final CardioExerciseRecordDetails cardioDetails =>
+              CardioExerciseRecordForm(
+                theme: theme,
+                sizes: sizes,
+                units: units,
+                exerciseId: exercise.id,
+                unit: cardioUnit,
+                isLoading: isLoading || state.isLoading,
+                submitLabel: "UPDATE ${exercise.name} RECORD",
+                submitIcon: Icons.save,
+                initialDate: record.recordDate,
+                initialMode: cardioDetails.mode,
+                initialQuantity: cardioDetails.quantity,
+                initialDurationSecs: cardioDetails.durationSecs,
+                onSubmit:
+                    ({
+                      required int exerciseId,
+                      required CardioBaseMode mode,
+                      required int quantity,
+                      required int durationSecs,
+                      required DateTime date,
+                    }) async {
+                      final updated = await context
+                          .read<ExerciseRecordCubit>()
+                          .updateExerciseRecord(
+                            record.id,
+                            _buildUpdateInput(
+                              exerciseId: exerciseId,
+                              details: CardioExerciseRecordDetails(
+                                mode: mode,
+                                quantity: quantity,
+                                durationSecs: durationSecs,
+                              ),
+                              date: date,
+                            ),
+                          );
+                      if (updated && context.mounted) {
+                        Navigator.pop(context);
+                      }
+                    },
+              ),
+          };
+        },
       ),
     );
   }

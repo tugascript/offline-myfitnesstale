@@ -98,7 +98,13 @@ sealed class AppRouter {
     ),
     GoRoute(
       path: Routes.exerciseProgress.name,
-      builder: (context, state) => const ExerciseProgressScreen(),
+      builder: (context, state) {
+        final initialType = switch (state.uri.queryParameters['type']) {
+          'cardio' => ExerciseType.cardio,
+          _ => ExerciseType.strength,
+        };
+        return ExerciseProgressScreen(initialType: initialType);
+      },
     ),
     GoRoute(
       path: Routes.exerciseDetail.name,

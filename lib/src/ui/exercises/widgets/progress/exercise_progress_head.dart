@@ -20,7 +20,10 @@ import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../data/utils/enums.dart';
+import '../../../../data/utils/exercise_details.dart';
+import '../../../../data/utils/exercise_record_details.dart';
 import '../../../core/sizes/data_display_sizes.dart';
+import '../cardio_metrics_label.dart';
 import '../exercise_record_reps.dart';
 import '../max_strength_label.dart';
 import '../relative_date_label.dart';
@@ -45,6 +48,11 @@ class ExerciseProgressHead extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isSkeleton = isLoading || exerciseRecord == null;
+    final details = exerciseRecord?.details;
+    final isCardio = details is CardioExerciseRecordDetails;
+    final cardioUnit = exerciseRecord?.exercise
+        ?.getDetails<CardioExerciseDetails>()
+        ?.unit;
 
     return Skeletonizer(
       enabled: isSkeleton,
@@ -66,7 +74,9 @@ class ExerciseProgressHead extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        Icons.sports_gymnastics,
+                        isCardio
+                            ? Icons.directions_run
+                            : Icons.sports_gymnastics,
                         size: sizes.subtitleFontSize * 1.2,
                       ),
                       Flexible(
@@ -93,37 +103,51 @@ class ExerciseProgressHead extends StatelessWidget {
             ),
             SizedBox(height: sizes.spacing),
           ],
-          LayoutBuilder(
-            builder: (context, constraints) => FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minWidth: constraints.maxWidth.isFinite
-                      ? constraints.maxWidth
-                      : 0,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  spacing: sizes.halfSpacing,
-                  children: [
-                    ExerciseRecordReps(
-                      units: units,
-                      fontSize: sizes.subtitleFontSize,
-                      reps: exerciseRecord?.reps ?? 0,
-                      weight: exerciseRecord?.weight ?? 0,
+          if (details case final CardioExerciseRecordDetails cardioDetails)
+            CardioMetricsLabel(
+              mode: cardioDetails.mode,
+              quantity: cardioDetails.quantity,
+              durationSecs: cardioDetails.durationSecs,
+              unit: cardioUnit,
+              sizes: sizes,
+            )
+          else
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final strengthDetails = details is StrengthExerciseRecordDetails
+                    ? details
+                    : null;
+                return FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minWidth: constraints.maxWidth.isFinite
+                          ? constraints.maxWidth
+                          : 0,
                     ),
-                    MaxStrengthLabel(
-                      units: units,
-                      maxStrength: exerciseRecord?.maxStrength ?? 0,
-                      fontSize: sizes.fontSize,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      spacing: sizes.halfSpacing,
+                      children: [
+                        ExerciseRecordReps(
+                          units: units,
+                          fontSize: sizes.subtitleFontSize,
+                          reps: strengthDetails?.reps ?? 0,
+                          weight: strengthDetails?.weight ?? 0,
+                        ),
+                        MaxStrengthLabel(
+                          units: units,
+                          maxStrength: strengthDetails?.maxStrength ?? 0,
+                          fontSize: sizes.fontSize,
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              ),
+                  ),
+                );
+              },
             ),
-          ),
         ],
       ),
     );

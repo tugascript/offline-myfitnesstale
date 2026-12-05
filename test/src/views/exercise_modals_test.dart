@@ -2018,7 +2018,7 @@ void main() {
   );
 
   testWidgets(
-    'ExerciseDetailScreen renders cardio details, hides strength-only actions, and EditExerciseModal locks type and updates cardio fields',
+    'ExerciseDetailScreen renders cardio details, exposes progress and goal actions, and EditExerciseModal locks type and updates cardio fields',
     (tester) async {
       tester.view.physicalSize = const Size(320, 740);
       tester.view.devicePixelRatio = 1.0;
@@ -2076,10 +2076,10 @@ void main() {
       expect(find.text('Unit Type: Distance'), findsOneWidget);
       expect(find.text('Unit: km'), findsOneWidget);
       expect(find.text('Running Shoes'), findsOneWidget);
-      expect(find.text('LOG PROGRESS'), findsNothing);
+      expect(find.text('LOG PROGRESS'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('exercise-create-goal-button')),
-        findsNothing,
+        findsOneWidget,
       );
       expect(find.text('EDIT'), findsOneWidget);
       expect(find.text('DELETE'), findsOneWidget);

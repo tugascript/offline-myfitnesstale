@@ -126,7 +126,7 @@ class _ExerciseRecordsListScreenState extends State<ExerciseRecordsListScreen> {
                       theme: theme,
                       sizes: sizes,
                       units: profileState.system?.units ?? Units.metric,
-                      exerciseId: widget.exerciseId,
+                      exercise: selectedExercise,
                     ),
                   );
                 },

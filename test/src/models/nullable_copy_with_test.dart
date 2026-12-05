@@ -21,13 +21,16 @@ import 'package:myfitnesstale/src/utils/nullable.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/cardio_exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/cardio_exercise_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/cardio_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/equipment_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_details_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/exercise_record_details_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/food_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/strength_exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/strength_exercise_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/strength_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/weight_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/weight_record_model.dart';
@@ -71,6 +74,9 @@ import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_ex
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_exercise_record_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_record_dto.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
+import 'package:myfitnesstale/src/data/utils/exercise_record_details.dart';
+import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
+import 'package:myfitnesstale/src/ui/exercises/view_models/states/exercise_record_state.dart';
 
 void main() {
   group('nullable copyWith fields', () {
@@ -465,8 +471,7 @@ void main() {
 
       final record = ExerciseRecord.create(
         exerciseId: 2,
-        weight: 80000,
-        reps: 5,
+        type: ExerciseType.strength,
         recordDate: 1700000000,
         picture: pic,
         video: vid,
@@ -474,17 +479,104 @@ void main() {
       expect(record.copyWith().picture, pic);
       expect(record.copyWith(picture: const Nullable(null)).picture, isNull);
       expect(record.copyWith(video: const Nullable(null)).video, isNull);
+      expect(
+        record.copyWith(type: ExerciseType.cardio).type,
+        ExerciseType.cardio,
+      );
+
+      final strengthRecordDetails = StrengthExerciseRecordDetails.create(
+        weight: 80000,
+        reps: 5,
+      );
+      final strengthRecordRow = StrengthExerciseRecord.fromDetails(
+        exerciseRecordId: 3,
+        details: strengthRecordDetails,
+      ).copyWith(id: const Nullable(20));
+      expect(
+        strengthRecordRow,
+        isA<ExerciseRecordDetailsModel<StrengthExerciseRecordDetails>>(),
+      );
+      expect(
+        StrengthExerciseRecord.fromMap(strengthRecordRow.toMap()),
+        strengthRecordRow,
+      );
+      expect(strengthRecordRow.toDetails(), strengthRecordDetails);
+      expect(strengthRecordRow.copyWith(id: const Nullable(null)).id, isNull);
+
+      const cardioRecordDetails = CardioExerciseRecordDetails(
+        mode: CardioBaseMode.units,
+        quantity: 5,
+        durationSecs: 1500,
+      );
+      final cardioRecordRow = CardioExerciseRecord.fromDetails(
+        exerciseRecordId: 4,
+        details: cardioRecordDetails,
+      ).copyWith(id: const Nullable(21));
+      expect(
+        cardioRecordRow,
+        isA<ExerciseRecordDetailsModel<CardioExerciseRecordDetails>>(),
+      );
+      expect(
+        CardioExerciseRecord.fromMap(cardioRecordRow.toMap()),
+        cardioRecordRow,
+      );
+      expect(cardioRecordRow.toDetails(), cardioRecordDetails);
+      expect(cardioRecordRow.copyWith(id: const Nullable(null)).id, isNull);
 
       final recordDto = ExerciseRecordDto.fromModel(
         record,
+        details: strengthRecordDetails,
         exercise: exerciseDto,
       );
+      expect(recordDto.type, ExerciseType.strength);
+      expect(
+        recordDto.getDetails<StrengthExerciseRecordDetails>(),
+        strengthRecordDetails,
+      );
+      expect(recordDto.getDetails<CardioExerciseRecordDetails>(), isNull);
       expect(recordDto.copyWith().exercise, exerciseDto);
       expect(
         recordDto.copyWith(exercise: const Nullable(null)).exercise,
         isNull,
       );
       expect(recordDto.copyWith(picture: const Nullable(null)).picture, isNull);
+      expect(
+        recordDto.copyWith(details: cardioRecordDetails).type,
+        ExerciseType.cardio,
+      );
+
+      const pagination = ExerciseRecordPagination(
+        exerciseId: 2,
+        exerciseType: ExerciseType.cardio,
+        limit: 20,
+        offset: 0,
+        total: 1,
+      );
+      expect(pagination.copyWith().exerciseType, ExerciseType.cardio);
+      expect(
+        pagination.copyWith(exerciseType: const Nullable(null)).exerciseType,
+        isNull,
+      );
+
+      final recordState = ExerciseRecordState.initial().copyWith(
+        latestExerciseType: const Nullable(ExerciseType.cardio),
+        error: const Nullable(
+          ErrorState(type: 'operationFailure', description: 'Failed'),
+        ),
+        errorRecordType: const Nullable(ExerciseType.cardio),
+      );
+      expect(recordState.latestExerciseType, ExerciseType.cardio);
+      expect(recordState.errorRecordType, ExerciseType.cardio);
+      expect(
+        recordState
+            .copyWith(latestExerciseType: const Nullable(null))
+            .latestExerciseType,
+        isNull,
+      );
+      expect(
+        recordState.copyWith(error: const Nullable(null)).errorRecordType,
+        isNull,
+      );
     });
 
     test('Workout and WorkoutRecord related models and DTOs support Nullable copyWith', () {

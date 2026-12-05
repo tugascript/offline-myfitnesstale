@@ -16,23 +16,25 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:equatable/equatable.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../../../utils/nullable.dart';
 import '../../../models/sqlite/exercise_record_model.dart';
 import '../../../utils/dates.dart';
+import '../../../utils/enums.dart';
+import '../../../utils/exercise_record_details.dart';
 import '../../core/dtos/dto.dart';
 import '../../core/dtos/picture_dto.dart';
 import '../../core/dtos/video_dto.dart';
 import './exercise_dto.dart';
 
+@immutable
 final class ExerciseRecordDto extends Equatable
     implements ModelDto<ExerciseRecord> {
   @override
   final int id;
   final int exerciseId;
-  final int weight;
-  final int reps;
-  final int maxStrength;
+  final ExerciseRecordDetails details;
   final DateTime recordDate;
   final PictureDto? picture;
   final VideoDto? video;
@@ -43,25 +45,29 @@ final class ExerciseRecordDto extends Equatable
   const ExerciseRecordDto({
     required this.id,
     required this.exerciseId,
-    required this.weight,
-    required this.reps,
-    required this.maxStrength,
+    required this.details,
     required this.recordDate,
     this.picture,
     this.video,
     this.exercise,
   });
 
+  ExerciseType get type => details.type;
+
+  T? getDetails<T extends ExerciseRecordDetails>() {
+    final ExerciseRecordDetails current = details;
+    return current is T ? current : null;
+  }
+
   factory ExerciseRecordDto.fromModel(
     ExerciseRecord model, {
+    required ExerciseRecordDetails details,
     ExerciseDto? exercise,
   }) {
     return ExerciseRecordDto(
       id: model.id!,
       exerciseId: model.exerciseId,
-      weight: model.weight,
-      reps: model.reps,
-      maxStrength: model.maxStrength,
+      details: details,
       recordDate: DateUtilities.getDateFromUnix(model.recordDate),
       picture: model.picture != null
           ? PictureDto.fromModel(model.picture!)
@@ -71,13 +77,22 @@ final class ExerciseRecordDto extends Equatable
     );
   }
 
-  factory ExerciseRecordDto.empty() {
+  factory ExerciseRecordDto.empty({ExerciseType type = ExerciseType.strength}) {
     return ExerciseRecordDto(
       id: 0,
       exerciseId: 0,
-      weight: 0,
-      reps: 0,
-      maxStrength: 0,
+      details: switch (type) {
+        ExerciseType.strength => const StrengthExerciseRecordDetails(
+          weight: 0,
+          reps: 0,
+          maxStrength: 0,
+        ),
+        ExerciseType.cardio => const CardioExerciseRecordDetails(
+          mode: CardioBaseMode.units,
+          quantity: 0,
+          durationSecs: 0,
+        ),
+      },
       recordDate: DateTime.now(),
     );
   }
@@ -86,9 +101,7 @@ final class ExerciseRecordDto extends Equatable
   ExerciseRecordDto copyWith({
     int? id,
     int? exerciseId,
-    int? weight,
-    int? reps,
-    int? maxStrength,
+    ExerciseRecordDetails? details,
     Nullable<PictureDto>? picture,
     Nullable<VideoDto>? video,
     Nullable<ExerciseDto>? exercise,
@@ -97,9 +110,7 @@ final class ExerciseRecordDto extends Equatable
     return ExerciseRecordDto(
       id: id ?? this.id,
       exerciseId: exerciseId ?? this.exerciseId,
-      weight: weight ?? this.weight,
-      reps: reps ?? this.reps,
-      maxStrength: maxStrength ?? this.maxStrength,
+      details: details ?? this.details,
       picture: picture != null ? picture.value : this.picture,
       video: video != null ? video.value : this.video,
       exercise: exercise != null ? exercise.value : this.exercise,
@@ -111,9 +122,7 @@ final class ExerciseRecordDto extends Equatable
   List<Object?> get props => [
     id,
     exerciseId,
-    weight,
-    reps,
-    maxStrength,
+    details,
     picture,
     video,
     exercise,

@@ -141,7 +141,7 @@ transaction and do not schedule reminders.
   exercise type is selectable on creation and locked when editing, and cardio
   `unitType` and `unit` are rejected on update and disabled in
   `EditExerciseModal` once the exercise is referenced by any cardio workout set,
-  workout record, or cardio goal).
+  workout record, cardio goal, or standalone cardio exercise record).
 - Separates Strength and Cardio exercise search on `ExercisesListScreen` via an
   `ExerciseTypeToggle`: Strength searches filter by muscle group
   (`strength_exercises.muscle_group`), while Cardio searches filter by default
@@ -158,9 +158,11 @@ transaction and do not schedule reminders.
   muscle groups, primary and secondary muscles, and equipment. The carousel
   supports responsive sizing, large text, touch indicators, and an optional
   pixelated rendering mode. Cardio exercise details render a dedicated cardio
-  metadata and equipment summary (`CardioExerciseDetailsSection`) and omit
-  strength-only progress/goal actions (cardio detail action buttons are deferred
-  alongside standalone cardio records).
+  metadata and equipment summary (`CardioExerciseDetailsSection`). Both
+  strength and cardio exercise detail screens expose `Log Progress` (routing to
+  `/exercises/:id/records`) and `Create Goal` (`CreateStrengthGoalModal` for
+  strength and `CreateCardioGoalModal` -> `/exercise-goals?type=cardio` for
+  cardio).
 - Manages both Strength and Cardio exercise goals on the unified
   `ExerciseGoalsListScreen` (`/exercise-goals`, titled `Strength & Cardio Goals`
   with an `ExerciseTypeToggle` and optional `?type=strength|cardio` query
@@ -168,13 +170,24 @@ transaction and do not schedule reminders.
   create/edit (`CreateStrengthGoalModal`/`EditStrengthGoalModal` and
   `CreateCardioGoalModal`/`EditCardioGoalModal` using shared
   `CardioDurationInput`), manual cardio goal completion, and deletion.
-- Creates, edits, deletes, and filters strength exercise records via
-  modal/inline editors (`CreateExerciseRecordModal`, `EditExerciseRecordModal`,
-  `UpdateExerciseRecordCard`) using shared `ExerciseRecordInput` PUT semantics.
-  Standalone cardio exercise records and cardio progress tracking remain
-  deferred.
-- Shows estimated-max progress and kg/lb summaries.
-- Provides aggregate Exercise Progress ordered by exercise name.
+- Creates, edits, deletes, and filters both strength and cardio standalone
+  exercise records (persisted via `exercise_records.type` plus 1:1 subtype
+  tables `strength_exercise_records` and `cardio_exercise_records` with
+  `ON DELETE CASCADE` from `exercise_records`) via modal/inline editors
+  (`CreateExerciseRecordModal`, `EditExerciseRecordModal`,
+  `UpdateExerciseRecordCard`, `ExerciseRecordForm`, and
+  `CardioExerciseRecordForm`) using shared polymorphic `ExerciseRecordInput`
+  PUT semantics (`StrengthExerciseRecordDetails` / `CardioExerciseRecordDetails`).
+  Creating or updating a standalone strength or cardio exercise record
+  atomically completes matching in-progress strength or cardio goals inside the
+  same SQLite transaction (workout-session logging under `workouts/` remains
+  decoupled from goal auto-completion).
+- Shows estimated-max progress and kg/lb summaries for strength records, and
+  cardio metrics (`CardioMetricsLabel`) plus a Quantity/Duration chart metric
+  toggle on `ExerciseRecordsChart` for cardio records.
+- Provides aggregate Exercise Progress (`/exercises/progress`, supporting
+  optional `?type=strength|cardio` and defaulting to Strength) with an
+  `ExerciseTypeToggle` to browse Strength and Cardio records separately.
 
 Aggregate progress intentionally reads at most the most recent 1,000 exercise
 records.

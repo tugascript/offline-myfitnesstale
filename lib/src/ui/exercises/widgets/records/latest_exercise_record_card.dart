@@ -22,14 +22,17 @@ import 'package:skeletonizer/skeletonizer.dart';
 import '../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../data/utils/enums.dart';
+import '../../../../data/utils/exercise_details.dart';
+import '../../../../data/utils/exercise_record_details.dart';
 import '../../../core/sizes/data_display_sizes.dart';
 import '../../../core/widgets/confirmation_dialog.dart';
 import '../../../core/widgets/layout/delete_icon_button.dart';
 import '../../../core/widgets/layout/edit_icon_button.dart';
 import '../../view_models/exercise_record_cubit.dart';
+import '../cardio_metrics_label.dart';
+import '../exercise_record_reps.dart';
 import '../max_strength_label.dart';
 import '../relative_date_label.dart';
-import '../exercise_record_reps.dart';
 
 class LatestExerciseRecordCard extends StatelessWidget {
   final DataDisplaySizesList sizes;
@@ -56,6 +59,12 @@ class LatestExerciseRecordCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final details = exerciseRecord?.details;
+    final cardioUnit = exercise.getDetails<CardioExerciseDetails>()?.unit;
+    final isCardioDisplay =
+        details is CardioExerciseRecordDetails ||
+        (details == null && exercise.type == ExerciseType.cardio);
+
     return Card(
       margin: EdgeInsets.zero,
       child: SizedBox(
@@ -124,46 +133,87 @@ class LatestExerciseRecordCard extends StatelessWidget {
                   ],
                 ),
                 SizedBox(height: sizes.spacing),
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.max,
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
-                      children: [
-                        Flexible(
-                          child: ExerciseRecordReps(
-                            units: units,
-                            fontSize: sizes.subtitleFontSize,
-                            reps: exerciseRecord?.reps ?? 0,
-                            weight: exerciseRecord?.weight ?? 0,
-                          ),
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: sizes.spacing),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Row(
+                if (isCardioDisplay)
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      CardioMetricsLabel(
+                        mode: details is CardioExerciseRecordDetails
+                            ? details.mode
+                            : (exercise
+                                      .getDetails<CardioExerciseDetails>()
+                                      ?.defaultMode ??
+                                  CardioBaseMode.units),
+                        quantity: details is CardioExerciseRecordDetails
+                            ? details.quantity
+                            : 0,
+                        durationSecs: details is CardioExerciseRecordDetails
+                            ? details.durationSecs
+                            : 0,
+                        unit: cardioUnit,
+                        sizes: sizes,
+                      ),
+                      SizedBox(height: sizes.spacing),
+                      RelativeDateLabel(
+                        units: units,
+                        date: exerciseRecord?.recordDate ?? DateTime.now(),
+                        fontSize: sizes.subtitleFontSize,
+                      ),
+                    ],
+                  )
+                else
+                  Builder(
+                    builder: (context) {
+                      final strengthDetails =
+                          details is StrengthExerciseRecordDetails
+                          ? details
+                          : null;
+                      return Column(
                         mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          RelativeDateLabel(
-                            units: units,
-                            date: exerciseRecord?.recordDate ?? DateTime.now(),
-                            fontSize: sizes.subtitleFontSize,
+                          Row(
+                            mainAxisSize: MainAxisSize.max,
+                            mainAxisAlignment: MainAxisAlignment.spaceAround,
+                            children: [
+                              Flexible(
+                                child: ExerciseRecordReps(
+                                  units: units,
+                                  fontSize: sizes.subtitleFontSize,
+                                  reps: strengthDetails?.reps ?? 0,
+                                  weight: strengthDetails?.weight ?? 0,
+                                ),
+                              ),
+                            ],
                           ),
-                          SizedBox(width: sizes.spacing),
-                          MaxStrengthLabel(
-                            units: units,
-                            maxStrength: exerciseRecord?.maxStrength ?? 0,
-                            fontSize: sizes.subtitleFontSize,
+                          SizedBox(height: sizes.spacing),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                RelativeDateLabel(
+                                  units: units,
+                                  date:
+                                      exerciseRecord?.recordDate ??
+                                      DateTime.now(),
+                                  fontSize: sizes.subtitleFontSize,
+                                ),
+                                SizedBox(width: sizes.spacing),
+                                MaxStrengthLabel(
+                                  units: units,
+                                  maxStrength:
+                                      strengthDetails?.maxStrength ?? 0,
+                                  fontSize: sizes.subtitleFontSize,
+                                ),
+                              ],
+                            ),
                           ),
                         ],
-                      ),
-                    ),
-                  ],
-                ),
+                      );
+                    },
+                  ),
               ],
             ),
           ),

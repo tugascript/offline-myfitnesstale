@@ -35,6 +35,7 @@ import '../../core/widgets/layout/responsive_scaffold.dart';
 import '../../core/widgets/video/app_video_player.dart';
 import '../view_models/exercise_cubit.dart';
 import '../view_models/states/exercise_state.dart';
+import '../widgets/cardio_goal/create_cardio_goal_modal.dart';
 import '../widgets/details/edit_exercise_modal.dart';
 import '../widgets/details/exercise_header_card.dart';
 import '../widgets/details/exercise_skeleton_placeholder.dart';
@@ -275,9 +276,8 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                     SizedBox(height: sizes.spacing * 1.25),
                   ],
 
-                  // Action Buttons (Strength-only progress & goal tracking)
-                  if (!isSkeletonLoading &&
-                      exercise.type == ExerciseType.strength) ...[
+                  // Action Buttons (Strength & Cardio progress & goal tracking)
+                  if (!isSkeletonLoading) ...[
                     Row(
                       children: [
                         Expanded(
@@ -306,16 +306,28 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                             isSecondary: true,
                             sizes: sizes,
                             onPressed: () async {
+                              final isCardio =
+                                  exercise.type == ExerciseType.cardio;
                               final created = await showDialog<bool>(
                                 context: context,
-                                builder: (context) => CreateStrengthGoalModal(
-                                  theme: theme,
-                                  sizes: sizes,
-                                  exerciseId: exercise.id,
-                                ),
+                                builder: (context) => isCardio
+                                    ? CreateCardioGoalModal(
+                                        theme: theme,
+                                        sizes: sizes,
+                                        exerciseId: exercise.id,
+                                      )
+                                    : CreateStrengthGoalModal(
+                                        theme: theme,
+                                        sizes: sizes,
+                                        exerciseId: exercise.id,
+                                      ),
                               );
                               if (created == true && context.mounted) {
-                                context.push(Routes.exerciseGoals.name);
+                                context.push(
+                                  isCardio
+                                      ? '${Routes.exerciseGoals.name}?type=cardio'
+                                      : Routes.exerciseGoals.name,
+                                );
                               }
                             },
                             label: 'Create Goal',

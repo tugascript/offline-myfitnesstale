@@ -34,6 +34,7 @@ import 'package:myfitnesstale/src/data/repositories/exercises/inputs/exercise_re
 import 'package:myfitnesstale/src/data/utils/dates.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
+import 'package:myfitnesstale/src/data/utils/exercise_record_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
 import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
@@ -71,7 +72,10 @@ class _ControlledExerciseRecordCubit extends ExerciseRecordCubit {
   int listCalls = 0;
 
   @override
-  Future<void> getLatestExerciseRecord([int? exerciseId]) async {
+  Future<void> getLatestExerciseRecord({
+    int? exerciseId,
+    ExerciseType? type,
+  }) async {
     latestCalls++;
     emit(state.copyWith(isLoadingLatest: true));
     await pendingLatest?.future;
@@ -85,6 +89,7 @@ class _ControlledExerciseRecordCubit extends ExerciseRecordCubit {
         state.copyWith(
           isLoadingLatest: false,
           error: const Nullable(err),
+          errorRecordType: Nullable(type),
           latestError: const Nullable(err),
         ),
       );
@@ -94,6 +99,7 @@ class _ControlledExerciseRecordCubit extends ExerciseRecordCubit {
       state.copyWith(
         isLoadingLatest: false,
         latestExerciseId: Nullable(exerciseId),
+        latestExerciseType: Nullable(type),
         error: const Nullable(null),
         latestError: const Nullable(null),
       ),
@@ -106,6 +112,7 @@ class _ControlledExerciseRecordCubit extends ExerciseRecordCubit {
     int offset = 0,
     (DateTime start, DateTime end)? dateRange,
     int? exerciseId,
+    ExerciseType? type,
   }) async {
     listCalls++;
     emit(
@@ -125,6 +132,7 @@ class _ControlledExerciseRecordCubit extends ExerciseRecordCubit {
         state.copyWith(
           isLoadingRecords: false,
           error: const Nullable(err),
+          errorRecordType: Nullable(type),
           recordsError: const Nullable(err),
         ),
       );
@@ -135,6 +143,7 @@ class _ControlledExerciseRecordCubit extends ExerciseRecordCubit {
         isLoadingRecords: false,
         recordPagination: state.recordPagination.copyWith(
           exerciseId: Nullable(exerciseId),
+          exerciseType: Nullable(type),
           dateRange: Nullable(dateRange),
         ),
         error: const Nullable(null),
@@ -173,9 +182,11 @@ void main() {
   final recordA = ExerciseRecordDto(
     id: 10,
     exerciseId: 1,
-    weight: 100000,
-    reps: 5,
-    maxStrength: 116667,
+    details: const StrengthExerciseRecordDetails(
+      weight: 100000,
+      reps: 5,
+      maxStrength: 116667,
+    ),
     recordDate: DateTime(2026, 3, 1),
     exercise: exerciseA,
   );
@@ -345,23 +356,23 @@ void main() {
     final olderUnix = DateUtilities.getDateUnix(DateTime.utc(2025, 1, 10));
     final newerUnix = DateUtilities.getDateUnix(DateTime.utc(2026, 3, 10));
 
-    await db.insert(
-      ExerciseRecord.table,
-      ExerciseRecord.create(
+    await insertExerciseRecordWithDetails(
+      db,
+      record: ExerciseRecord.create(
         exerciseId: exerciseId,
-        weight: 80000,
-        reps: 5,
+        type: ExerciseType.strength,
         recordDate: olderUnix,
-      ).toMap(),
+      ),
+      details: StrengthExerciseRecordDetails.create(weight: 80000, reps: 5),
     );
-    final newerId = await db.insert(
-      ExerciseRecord.table,
-      ExerciseRecord.create(
+    final newerId = await insertExerciseRecordWithDetails(
+      db,
+      record: ExerciseRecord.create(
         exerciseId: exerciseId,
-        weight: 100000,
-        reps: 5,
+        type: ExerciseType.strength,
         recordDate: newerUnix,
-      ).toMap(),
+      ),
+      details: StrengthExerciseRecordDetails.create(weight: 100000, reps: 5),
     );
 
     final cubit = ExerciseRecordCubit(
@@ -369,7 +380,7 @@ void main() {
     );
     addTearDown(cubit.close);
 
-    await cubit.getLatestExerciseRecord(exerciseId);
+    await cubit.getLatestExerciseRecord(exerciseId: exerciseId);
     expect(cubit.state.latestExerciseRecord?.id, newerId);
 
     // Filter records to only 2026 so the 2025 record is not in state.exerciseRecords
@@ -395,7 +406,12 @@ void main() {
     // even though the 2025 record is not in the filtered in-memory page.
     await cubit.deleteExerciseRecord(newerId);
     expect(cubit.state.latestExerciseRecord, isNotNull);
-    expect(cubit.state.latestExerciseRecord!.weight, 80000);
+    expect(
+      cubit.state.latestExerciseRecord!
+          .getDetails<StrengthExerciseRecordDetails>()
+          ?.weight,
+      80000,
+    );
   });
 
   testWidgets(
@@ -466,14 +482,14 @@ void main() {
     );
 
     // Newer global record for squat
-    await db.insert(
-      ExerciseRecord.table,
-      ExerciseRecord.create(
+    await insertExerciseRecordWithDetails(
+      db,
+      record: ExerciseRecord.create(
         exerciseId: squatId,
-        weight: 140000,
-        reps: 5,
+        type: ExerciseType.strength,
         recordDate: DateUtilities.getDateUnix(DateTime.utc(2026, 6, 1)),
-      ).toMap(),
+      ),
+      details: StrengthExerciseRecordDetails.create(weight: 140000, reps: 5),
     );
 
     final cubit = ExerciseRecordCubit(
@@ -494,8 +510,7 @@ void main() {
     await cubit.createExerciseRecord(
       ExerciseRecordInput(
         exerciseId: benchId,
-        weight: 90000,
-        reps: 5,
+        details: StrengthExerciseRecordDetails.create(weight: 90000, reps: 5),
         recordDate: DateTime.utc(2026, 5, 1),
       ),
     );
@@ -507,13 +522,12 @@ void main() {
     // 1) recordPagination.exerciseId must remain squatId (not overwritten with benchId)
     // 2) exerciseRecords must still contain squat, not bench
     // 3) latestExerciseRecord / latestExerciseId must remain squat, not overwritten with bench
-    await cubit.getLatestExerciseRecord(squatId);
+    await cubit.getLatestExerciseRecord(exerciseId: squatId);
     await cubit.getExerciseRecords(exerciseId: squatId, offset: 0);
     await cubit.createExerciseRecord(
       ExerciseRecordInput(
         exerciseId: benchId,
-        weight: 95000,
-        reps: 5,
+        details: StrengthExerciseRecordDetails.create(weight: 95000, reps: 5),
         recordDate: DateTime.utc(2026, 5, 2),
       ),
     );
@@ -531,22 +545,21 @@ void main() {
     await cubit.createExerciseRecord(
       ExerciseRecordInput(
         exerciseId: benchId,
-        weight: 110000,
-        reps: 3,
+        details: StrengthExerciseRecordDetails.create(weight: 110000, reps: 3),
         recordDate: DateTime.utc(2026, 7, 1),
       ),
     );
-    final oldBenchId = await db.insert(
-      ExerciseRecord.table,
-      ExerciseRecord.create(
+    final oldBenchId = await insertExerciseRecordWithDetails(
+      db,
+      record: ExerciseRecord.create(
         exerciseId: benchId,
-        weight: 70000,
-        reps: 8,
+        type: ExerciseType.strength,
         recordDate: DateUtilities.getDateUnix(DateTime.utc(2025, 2, 1)),
-      ).toMap(),
+      ),
+      details: StrengthExerciseRecordDetails.create(weight: 70000, reps: 8),
     );
 
-    await cubit.getLatestExerciseRecord(benchId);
+    await cubit.getLatestExerciseRecord(exerciseId: benchId);
     await cubit.getExerciseRecords(
       exerciseId: benchId,
       dateRange: (DateTime.utc(2025, 1, 1), DateTime.utc(2025, 12, 31)),
@@ -556,14 +569,18 @@ void main() {
       oldBenchId,
       ExerciseRecordInput(
         exerciseId: benchId,
-        weight: 75000,
-        reps: 8,
+        details: StrengthExerciseRecordDetails.create(weight: 75000, reps: 8),
         recordDate: DateTime.utc(2025, 2, 1),
       ),
     );
 
     // Latest should still be the 2026-07-01 record (110000), not the 2025 filtered page record.
-    expect(cubit.state.latestExerciseRecord?.weight, 110000);
+    expect(
+      cubit.state.latestExerciseRecord
+          ?.getDetails<StrengthExerciseRecordDetails>()
+          ?.weight,
+      110000,
+    );
   });
 
   test(
@@ -598,14 +615,14 @@ void main() {
           name: '2 Plates',
         ).toMap(),
       );
-      final recordId = await db.insert(
-        ExerciseRecord.table,
-        ExerciseRecord.create(
+      final recordId = await insertExerciseRecordWithDetails(
+        db,
+        record: ExerciseRecord.create(
           exerciseId: benchId,
-          weight: 90000,
-          reps: 5,
+          type: ExerciseType.strength,
           recordDate: DateUtilities.getDateUnix(DateTime.utc(2026, 5, 1)),
-        ).toMap(),
+        ),
+        details: StrengthExerciseRecordDetails.create(weight: 90000, reps: 5),
       );
 
       final cubit = ExerciseRecordCubit(
@@ -620,8 +637,10 @@ void main() {
         recordId,
         ExerciseRecordInput(
           exerciseId: benchId,
-          weight: 100000,
-          reps: 5,
+          details: StrengthExerciseRecordDetails.create(
+            weight: 100000,
+            reps: 5,
+          ),
           recordDate: DateTime.utc(2026, 5, 1),
         ),
       );
@@ -745,8 +764,7 @@ void main() {
     final heavierAssist = await repo.createExerciseRecord(
       ExerciseRecordInput(
         exerciseId: assistedId,
-        weight: 40000,
-        reps: 8,
+        details: StrengthExerciseRecordDetails.create(weight: 40000, reps: 8),
         recordDate: DateTime.utc(2026, 5, 1),
       ),
     );
@@ -763,8 +781,7 @@ void main() {
     final predatingAssist = await repo.createExerciseRecord(
       ExerciseRecordInput(
         exerciseId: assistedId,
-        weight: 10000,
-        reps: 8,
+        details: StrengthExerciseRecordDetails.create(weight: 10000, reps: 8),
         recordDate: DateTime.utc(2026, 3, 1),
       ),
     );
@@ -781,8 +798,7 @@ void main() {
     final lighterAssist = await repo.createExerciseRecord(
       ExerciseRecordInput(
         exerciseId: assistedId,
-        weight: 10000,
-        reps: 8,
+        details: StrengthExerciseRecordDetails.create(weight: 10000, reps: 8),
         recordDate: DateTime.utc(2026, 5, 2),
       ),
     );
@@ -810,8 +826,7 @@ void main() {
     final sameDayRecord = await repo.createExerciseRecord(
       ExerciseRecordInput(
         exerciseId: assistedId,
-        weight: 10000,
-        reps: 8,
+        details: StrengthExerciseRecordDetails.create(weight: 10000, reps: 8),
         recordDate: DateTime(2026, 6, 10),
       ),
     );

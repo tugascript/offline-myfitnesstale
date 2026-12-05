@@ -24,6 +24,7 @@ import '../../models/sqlite/backup_config_model.dart';
 import '../../models/sqlite/backup_model.dart';
 import '../../models/sqlite/backup_passkeys_model.dart';
 import '../../models/sqlite/cardio_exercise_model.dart';
+import '../../models/sqlite/cardio_exercise_record_model.dart';
 import '../../models/sqlite/cardio_goal_model.dart';
 import '../../models/sqlite/daily_nutrition_log_model.dart';
 import '../../models/sqlite/day_macro_goal_model.dart';
@@ -41,6 +42,7 @@ import '../../models/sqlite/recipe_item_model.dart';
 import '../../models/sqlite/recipe_model.dart';
 import '../../models/sqlite/reminders_config_model.dart';
 import '../../models/sqlite/strength_exercise_model.dart';
+import '../../models/sqlite/strength_exercise_record_model.dart';
 import '../../models/sqlite/strength_goal_model.dart';
 import '../../models/sqlite/system_model.dart';
 import '../../models/sqlite/week_macro_goal_model.dart';
@@ -309,6 +311,8 @@ final class DatabaseHelper {
       CardioExercise.tableCreate,
       ExerciseEquipment.tableCreate,
       ExerciseRecord.tableCreate,
+      StrengthExerciseRecord.tableCreate,
+      CardioExerciseRecord.tableCreate,
       Workout.tableCreate,
       WorkoutSet.tableCreate,
       WorkoutCardioSet.tableCreate,

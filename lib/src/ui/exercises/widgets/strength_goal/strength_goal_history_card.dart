@@ -19,8 +19,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../data/repositories/exercises/dtos/strength_goal_dto.dart';
 import '../../../../data/utils/enums.dart';
+import '../../../../data/utils/exercise_details.dart';
+import '../../../../data/utils/json_data.dart';
 import '../../../../routing/routes.dart';
 import '../../../core/sizes/data_display_sizes.dart';
 import '../../../core/widgets/confirmation_dialog.dart';
@@ -182,7 +185,23 @@ class StrengthGoalHistoryCard extends StatelessWidget {
                           theme: theme,
                           sizes: sizes,
                           units: units,
-                          exerciseId: goal.exerciseId,
+                          exercise:
+                              goal.exercise ??
+                              ExerciseDto(
+                                id: goal.exerciseId,
+                                name: '',
+                                description: '',
+                                details: const StrengthExerciseDetails(
+                                  muscleGroup: MuscleGroup.push,
+                                  muscles: TargetMuscles(
+                                    primary: {},
+                                    secondary: {},
+                                  ),
+                                  weightProgress:
+                                      ExerciseWeightProgress.positive,
+                                ),
+                                createdBy: CreatedBy.system,
+                              ),
                         ),
                       );
                     },

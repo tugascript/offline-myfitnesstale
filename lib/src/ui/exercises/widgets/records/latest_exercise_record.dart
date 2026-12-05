@@ -53,7 +53,7 @@ class _LatestExerciseRecordState extends State<LatestExerciseRecord> {
   void initState() {
     super.initState();
     context.read<ExerciseRecordCubit>().getLatestExerciseRecord(
-      widget.exercise.id,
+      exerciseId: widget.exercise.id,
     );
   }
 
@@ -63,7 +63,7 @@ class _LatestExerciseRecordState extends State<LatestExerciseRecord> {
     if (oldWidget.exercise.id != widget.exercise.id) {
       _editOpen = false;
       context.read<ExerciseRecordCubit>().getLatestExerciseRecord(
-        widget.exercise.id,
+        exerciseId: widget.exercise.id,
       );
     }
   }
@@ -85,7 +85,7 @@ class _LatestExerciseRecordState extends State<LatestExerciseRecord> {
             message: state.latestError!.description,
             onRetry: () {
               context.read<ExerciseRecordCubit>().getLatestExerciseRecord(
-                widget.exercise.id,
+                exerciseId: widget.exercise.id,
               );
             },
           );
@@ -95,9 +95,8 @@ class _LatestExerciseRecordState extends State<LatestExerciseRecord> {
           return EmptyExerciseRecord(
             sizes: widget.sizes,
             theme: widget.theme,
-            exerciseName: widget.exercise.name,
+            exercise: widget.exercise,
             units: widget.units,
-            exerciseId: widget.exercise.id,
           );
         }
 

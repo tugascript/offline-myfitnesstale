@@ -17,6 +17,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../core/sizes/data_display_sizes.dart';
 import '../../../core/widgets/layout/app_text_button.dart';
@@ -26,25 +27,23 @@ import './editors/create_exercise_record_modal.dart';
 class EmptyExerciseRecord extends StatelessWidget {
   final DataDisplaySizesList sizes;
   final ThemeData theme;
-  final String exerciseName;
+  final ExerciseDto exercise;
   final Units units;
-  final int exerciseId;
 
   const EmptyExerciseRecord({
     super.key,
     required this.sizes,
     required this.theme,
-    required this.exerciseName,
+    required this.exercise,
     required this.units,
-    required this.exerciseId,
   });
 
   @override
   Widget build(BuildContext context) {
     return EmptyCard(
       sizes: sizes,
-      emoji: '💪',
-      emptyText: 'No $exerciseName records',
+      emoji: exercise.type == ExerciseType.cardio ? '🏃' : '💪',
+      emptyText: 'No ${exercise.name} records',
       actions: [
         AppTextButton(
           isLoading: false,
@@ -59,7 +58,7 @@ class EmptyExerciseRecord extends StatelessWidget {
                 theme: theme,
                 sizes: sizes,
                 units: units,
-                exerciseId: exerciseId,
+                exercise: exercise,
               ),
             );
           },

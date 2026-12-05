@@ -33,6 +33,7 @@ import 'package:myfitnesstale/src/data/repositories/profile/profile_repository.d
 import 'package:myfitnesstale/src/data/utils/dates.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
+import 'package:myfitnesstale/src/data/utils/exercise_record_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/routing/routes.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercise_progress_screen.dart';
@@ -65,6 +66,8 @@ class _ExerciseRecordCubit extends ExerciseRecordCubit {
   int latestCalls = 0;
   int listCalls = 0;
   final List<(DateTime, DateTime)?> requestedDateRanges = [];
+  final List<ExerciseType?> requestedLatestTypes = [];
+  final List<ExerciseType?> requestedListTypes = [];
 
   void publish(ExerciseRecordState nextState) => emit(nextState);
 
@@ -85,17 +88,29 @@ class _ExerciseRecordCubit extends ExerciseRecordCubit {
   }
 
   @override
-  Future<void> getLatestExerciseRecord([int? exerciseId]) async {
+  Future<void> getLatestExerciseRecord({
+    int? exerciseId,
+    ExerciseType? type,
+  }) async {
     latestCalls++;
-    emit(state.copyWith(isLoadingLatest: true));
+    requestedLatestTypes.add(type);
+    emit(
+      state.copyWith(
+        isLoadingLatest: true,
+        latestExerciseId: Nullable(exerciseId),
+        latestExerciseType: Nullable(type),
+      ),
+    );
     await pendingLatest?.future;
     if (isClosed) return;
 
-    final matching = exerciseId == null
-        ? aggregateRecords.firstOrNull
-        : aggregateRecords
-              .where((record) => record.exerciseId == exerciseId)
-              .firstOrNull;
+    final matching = aggregateRecords
+        .where(
+          (record) =>
+              (exerciseId == null || record.exerciseId == exerciseId) &&
+              (type == null || record.type == type),
+        )
+        .firstOrNull;
     emit(
       state.copyWith(
         latestExerciseRecord: Nullable(matching),
@@ -110,27 +125,37 @@ class _ExerciseRecordCubit extends ExerciseRecordCubit {
     int offset = 0,
     (DateTime start, DateTime end)? dateRange,
     int? exerciseId,
+    ExerciseType? type,
   }) async {
     listCalls++;
     requestedDateRanges.add(dateRange);
+    requestedListTypes.add(type);
     emit(state.copyWith(isLoadingRecords: true));
     await pendingRecords?.future;
     if (isClosed) return;
 
-    final filtered = exerciseId == null
-        ? aggregateRecords
-        : aggregateRecords
-              .where((record) => record.exerciseId == exerciseId)
-              .toList();
+    final filtered = aggregateRecords
+        .where(
+          (record) =>
+              (exerciseId == null || record.exerciseId == exerciseId) &&
+              (type == null || record.type == type),
+        )
+        .toList();
     emit(
       state.copyWith(
         exerciseRecords: filtered,
         recordPagination: state.recordPagination.copyWith(
           exerciseId: Nullable(exerciseId),
+          exerciseType: Nullable(type),
           dateRange: Nullable(dateRange),
           limit: limit,
           offset: offset,
-          total: exerciseId == null ? totalCount : filtered.length,
+          total: exerciseId == null && type == null
+              ? totalCount
+              : (type == ExerciseType.strength &&
+                        filtered.length == aggregateRecords.length
+                    ? totalCount
+                    : filtered.length),
         ),
         isLoadingRecords: false,
       ),
@@ -185,32 +210,49 @@ void main() {
     ),
     createdBy: CreatedBy.user,
   );
+  const cardioRun = ExerciseDto(
+    id: 3,
+    name: 'Morning Run',
+    description: '',
+    details: CardioExerciseDetails(
+      defaultMode: CardioBaseMode.units,
+      unitType: CardioUnitType.distance,
+      unit: 'km',
+    ),
+    createdBy: CreatedBy.user,
+  );
 
   final records = <ExerciseRecordDto>[
     ExerciseRecordDto(
       id: 1,
       exerciseId: alpha.id,
-      weight: 100000,
-      reps: 3,
-      maxStrength: 110000,
+      details: const StrengthExerciseRecordDetails(
+        weight: 100000,
+        reps: 3,
+        maxStrength: 110000,
+      ),
       recordDate: DateTime.utc(2026, 8, 13),
       exercise: alpha,
     ),
     ExerciseRecordDto(
       id: 2,
       exerciseId: alpha.id,
-      weight: 90000,
-      reps: 12,
-      maxStrength: 120000,
+      details: const StrengthExerciseRecordDetails(
+        weight: 90000,
+        reps: 12,
+        maxStrength: 120000,
+      ),
       recordDate: DateTime.utc(2026, 8, 12),
       exercise: alpha,
     ),
     ExerciseRecordDto(
       id: 3,
       exerciseId: zulu.id,
-      weight: 50000,
-      reps: 8,
-      maxStrength: 60000,
+      details: const StrengthExerciseRecordDetails(
+        weight: 50000,
+        reps: 8,
+        maxStrength: 60000,
+      ),
       recordDate: DateTime.utc(2026, 8, 11),
       exercise: zulu,
     ),
@@ -479,29 +521,80 @@ void main() {
       ),
     );
 
-    await db.insert(
-      ExerciseRecord.table,
-      ExerciseRecord.create(
+    await insertExerciseRecordWithDetails(
+      db,
+      record: ExerciseRecord.create(
         exerciseId: benchId,
-        weight: 80000,
-        reps: 5,
+        type: ExerciseType.strength,
         recordDate: DateUtilities.getDateUnix(DateTime.utc(2026, 8, 10)),
-      ).toMap(),
+      ),
+      details: StrengthExerciseRecordDetails.create(weight: 80000, reps: 5),
     );
-    await db.insert(
-      ExerciseRecord.table,
-      ExerciseRecord.create(
+    await insertExerciseRecordWithDetails(
+      db,
+      record: ExerciseRecord.create(
         exerciseId: squatId,
-        weight: 120000,
-        reps: 5,
+        type: ExerciseType.strength,
         recordDate: DateUtilities.getDateUnix(DateTime.utc(2026, 8, 15)),
-      ).toMap(),
+      ),
+      details: StrengthExerciseRecordDetails.create(weight: 120000, reps: 5),
     );
 
     final result = await repo.getLatestRecord();
     expect(result.isOk(), isTrue);
     expect(result.value.exerciseId, squatId);
     expect(result.value.exercise?.name, 'Back Squat');
-    expect(result.value.weight, 120000);
+    expect(
+      result.value.getDetails<StrengthExerciseRecordDetails>()?.weight,
+      120000,
+    );
   });
+
+  testWidgets(
+    'defaults to Strength and switches to Cardio records via ExerciseTypeToggle',
+    (tester) async {
+      final cardioRecord = ExerciseRecordDto(
+        id: 10,
+        exerciseId: cardioRun.id,
+        details: const CardioExerciseRecordDetails(
+          mode: CardioBaseMode.units,
+          quantity: 5,
+          durationSecs: 1500,
+        ),
+        recordDate: DateTime.utc(2026, 8, 14),
+        exercise: cardioRun,
+      );
+
+      await tester.pumpWidget(
+        buildHarness(customRecords: [...records, cardioRecord]),
+      );
+      await tester.pumpAndSettle();
+
+      expect(exerciseRecordCubit.requestedLatestTypes, [ExerciseType.strength]);
+      expect(exerciseRecordCubit.requestedListTypes, [ExerciseType.strength]);
+      expect(find.textContaining('Alpha Press'), findsWidgets);
+      expect(find.textContaining('Morning Run'), findsNothing);
+
+      final toggle = find.byKey(
+        const ValueKey('exercise-progress-type-toggle'),
+      );
+      expect(toggle, findsOneWidget);
+      await tester.tap(
+        find.descendant(of: toggle, matching: find.text('Cardio')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(exerciseRecordCubit.requestedLatestTypes, [
+        ExerciseType.strength,
+        ExerciseType.cardio,
+      ]);
+      expect(exerciseRecordCubit.requestedListTypes, [
+        ExerciseType.strength,
+        ExerciseType.cardio,
+      ]);
+      expect(find.textContaining('Morning Run'), findsWidgets);
+      expect(find.textContaining('5 km'), findsWidgets);
+      expect(find.textContaining('Alpha Press'), findsNothing);
+    },
+  );
 }

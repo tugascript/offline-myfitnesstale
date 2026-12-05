@@ -58,7 +58,7 @@ class ExerciseRecordsList extends StatelessWidget {
               sizes: sizes,
               units: units,
               exercise: exercise,
-              record: ExerciseRecordDto.empty(),
+              record: ExerciseRecordDto.empty(type: exercise.type),
             );
           }
 

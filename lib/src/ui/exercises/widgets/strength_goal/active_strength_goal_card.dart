@@ -310,14 +310,31 @@ class ActiveStrengthGoalCard extends StatelessWidget {
                                   : () {
                                       showDialog(
                                         context: context,
-                                        builder: (ctx) =>
-                                            CreateExerciseRecordModal(
-                                              theme: theme,
-                                              sizes: sizes,
-                                              units: effectiveUnits,
-                                              exerciseId:
-                                                  displayGoal.exerciseId,
-                                            ),
+                                        builder: (ctx) => CreateExerciseRecordModal(
+                                          theme: theme,
+                                          sizes: sizes,
+                                          units: effectiveUnits,
+                                          exercise:
+                                              displayGoal.exercise ??
+                                              ExerciseDto(
+                                                id: displayGoal.exerciseId,
+                                                name: '',
+                                                description: '',
+                                                details:
+                                                    const StrengthExerciseDetails(
+                                                      muscleGroup:
+                                                          MuscleGroup.push,
+                                                      muscles: TargetMuscles(
+                                                        primary: {},
+                                                        secondary: {},
+                                                      ),
+                                                      weightProgress:
+                                                          ExerciseWeightProgress
+                                                              .positive,
+                                                    ),
+                                                createdBy: CreatedBy.system,
+                                              ),
+                                        ),
                                       );
                                     },
                               theme: theme,

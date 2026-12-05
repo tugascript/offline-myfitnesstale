@@ -19,10 +19,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../data/utils/enums.dart';
+import '../../../../data/utils/exercise_details.dart';
+import '../../../../data/utils/exercise_record_details.dart';
 import '../../../core/sizes/data_display_sizes.dart';
+import '../cardio_metrics_label.dart';
+import '../exercise_record_reps.dart';
 import '../max_strength_label.dart';
 import '../relative_date_label.dart';
-import '../exercise_record_reps.dart';
 
 class ExerciseProgressRecordCard extends StatelessWidget {
   final DataDisplaySizesList sizes;
@@ -40,6 +43,11 @@ class ExerciseProgressRecordCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isCardio = record.type == ExerciseType.cardio;
+    final cardioUnit = record.exercise
+        ?.getDetails<CardioExerciseDetails>()
+        ?.unit;
+
     return Card(
       key: ValueKey('exercise-progress-record-${record.id}'),
       clipBehavior: Clip.antiAlias,
@@ -60,7 +68,9 @@ class ExerciseProgressRecordCard extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
-                            Icons.sports_gymnastics,
+                            isCardio
+                                ? Icons.directions_run
+                                : Icons.sports_gymnastics,
                             size: sizes.iconSubtitleFontSize,
                           ),
                           Flexible(
@@ -85,42 +95,68 @@ class ExerciseProgressRecordCard extends StatelessWidget {
                 ),
                 SizedBox(height: sizes.spacing),
               ],
-              LayoutBuilder(
-                builder: (context, constraints) => FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minWidth: constraints.maxWidth.isFinite
-                          ? constraints.maxWidth
-                          : 0,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      spacing: sizes.halfSpacing,
-                      children: [
-                        RelativeDateLabel(
-                          units: units,
-                          date: record.recordDate,
-                          fontSize: sizes.fontSize,
+              switch (record.details) {
+                final StrengthExerciseRecordDetails strengthDetails =>
+                  LayoutBuilder(
+                    builder: (context, constraints) => FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minWidth: constraints.maxWidth.isFinite
+                              ? constraints.maxWidth
+                              : 0,
                         ),
-                        ExerciseRecordReps(
-                          units: units,
-                          fontSize: sizes.fontSize,
-                          reps: record.reps,
-                          weight: record.weight,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          spacing: sizes.halfSpacing,
+                          children: [
+                            RelativeDateLabel(
+                              units: units,
+                              date: record.recordDate,
+                              fontSize: sizes.fontSize,
+                            ),
+                            ExerciseRecordReps(
+                              units: units,
+                              fontSize: sizes.fontSize,
+                              reps: strengthDetails.reps,
+                              weight: strengthDetails.weight,
+                            ),
+                            MaxStrengthLabel(
+                              units: units,
+                              maxStrength: strengthDetails.maxStrength,
+                              fontSize: sizes.subtitleFontSize,
+                            ),
+                          ],
                         ),
-                        MaxStrengthLabel(
-                          units: units,
-                          maxStrength: record.maxStrength,
-                          fontSize: sizes.subtitleFontSize,
-                        ),
-                      ],
+                      ),
                     ),
                   ),
+                final CardioExerciseRecordDetails cardioDetails => SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: sizes.halfSpacing,
+                    runSpacing: sizes.halfSpacing,
+                    children: [
+                      RelativeDateLabel(
+                        units: units,
+                        date: record.recordDate,
+                        fontSize: sizes.fontSize,
+                      ),
+                      CardioMetricsLabel(
+                        mode: cardioDetails.mode,
+                        quantity: cardioDetails.quantity,
+                        durationSecs: cardioDetails.durationSecs,
+                        unit: cardioUnit,
+                        sizes: sizes,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
+              },
             ],
           ),
         ),

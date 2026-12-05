@@ -42,25 +42,45 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
   }) : _exerciseRecordService = exerciseRecordRepository,
        super(ExerciseRecordState.initial());
 
+  void cancelRecordRequests() {
+    final clearError =
+        state.error != null &&
+        (state.errorRecordType != null ||
+            state.error == state.recordsError ||
+            state.error == state.latestError);
+    emit(
+      state.copyWith(
+        recordsRequestId: state.recordsRequestId + 1,
+        latestRequestId: state.latestRequestId + 1,
+        isLoadingRecords: false,
+        isLoadingLatest: false,
+        error: clearError ? const Nullable(null) : null,
+      ),
+    );
+  }
+
   Future<void> getExerciseRecords({
     int limit = kDefaultLimit,
     int offset = kDefaultOffset,
     (DateTime start, DateTime end)? dateRange,
     int? exerciseId,
+    ExerciseType? type,
   }) async {
     _logger.info("Getting exercise records");
     final requestId = state.recordsRequestId + 1;
     final previousRecordsError = state.recordsError;
+    final clearErrorOnStart =
+        (previousRecordsError != null && state.error == previousRecordsError) ||
+        (state.error != null &&
+            state.errorRecordType != null &&
+            state.errorRecordType != type);
     emit(
       state.copyWith(
         recordsRequestId: requestId,
         isLoadingRecords: true,
         exerciseRecords: offset == 0 ? const [] : state.exerciseRecords,
         recordsError: const Nullable(null),
-        error:
-            previousRecordsError != null && state.error == previousRecordsError
-            ? const Nullable(null)
-            : null,
+        error: clearErrorOnStart ? const Nullable(null) : null,
       ),
     );
 
@@ -68,6 +88,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
       limit: limit,
       offset: offset,
       exerciseId: exerciseId,
+      type: type,
       dateRange: dateRange,
     );
     if (isClosed || requestId != state.recordsRequestId) return;
@@ -86,6 +107,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
           emit(
             state.copyWith(
               error: Nullable(errorState),
+              errorRecordType: Nullable(type),
               recordsError: Nullable(errorState),
               isLoadingRecords: false,
             ),
@@ -103,6 +125,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
             : exerciseRecords,
         recordPagination: state.recordPagination.copyWith(
           exerciseId: Nullable(exerciseId),
+          exerciseType: Nullable(type),
           dateRange: Nullable(dateRange),
           limit: paginatedData.limit,
           offset: paginatedData.offset,
@@ -118,7 +141,10 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     );
   }
 
-  Future<void> getLatestExerciseRecord([int? exerciseId]) async {
+  Future<void> getLatestExerciseRecord({
+    int? exerciseId,
+    ExerciseType? type,
+  }) async {
     _logger.info(
       exerciseId != null
           ? "Getting latest exercise record for exercise $exerciseId"
@@ -126,18 +152,24 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     );
     final requestId = state.latestRequestId + 1;
     final previousLatestError = state.latestError;
+    final clearErrorOnStart =
+        (previousLatestError != null && state.error == previousLatestError) ||
+        (state.error != null &&
+            state.errorRecordType != null &&
+            state.errorRecordType != type);
     emit(
       state.copyWith(
         latestRequestId: requestId,
         isLoadingLatest: true,
         latestError: const Nullable(null),
-        error: previousLatestError != null && state.error == previousLatestError
-            ? const Nullable(null)
-            : null,
+        error: clearErrorOnStart ? const Nullable(null) : null,
       ),
     );
 
-    final result = await _exerciseRecordService.getLatestRecord(exerciseId);
+    final result = await _exerciseRecordService.getLatestRecord(
+      exerciseId: exerciseId,
+      type: type,
+    );
     if (isClosed || requestId != state.latestRequestId) return;
 
     if (result.isErr()) {
@@ -149,6 +181,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
             state.copyWith(
               latestExerciseRecord: const Nullable(null),
               latestExerciseId: Nullable(exerciseId),
+              latestExerciseType: Nullable(type),
               isLoadingLatest: false,
               error:
                   previousLatestError != null &&
@@ -169,7 +202,9 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
             state.copyWith(
               latestExerciseRecord: const Nullable(null),
               latestExerciseId: Nullable(exerciseId),
+              latestExerciseType: Nullable(type),
               error: Nullable(errorState),
+              errorRecordType: Nullable(type),
               latestError: Nullable(errorState),
               isLoadingLatest: false,
             ),
@@ -182,6 +217,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
       state.copyWith(
         latestExerciseRecord: Nullable(result.value),
         latestExerciseId: Nullable(exerciseId),
+        latestExerciseType: Nullable(type),
         isLoadingLatest: false,
         error: previousLatestError != null && state.error == previousLatestError
             ? const Nullable(null)
@@ -214,6 +250,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
                   description: "Failed to create exercise record",
                 ),
               ),
+              errorRecordType: Nullable(input.type),
               isLoading: false,
             ),
           );
@@ -237,10 +274,13 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
   }) async {
     final currentPagination = state.recordPagination;
     final initialLatestExerciseId = state.latestExerciseId;
+    final initialLatestExerciseType = state.latestExerciseType;
     final shouldRefreshRecords =
         state.recordsRequestId == initialRecordsRequestId &&
         (currentPagination.exerciseId == null ||
-            currentPagination.exerciseId == record.exerciseId);
+            currentPagination.exerciseId == record.exerciseId) &&
+        (currentPagination.exerciseType == null ||
+            currentPagination.exerciseType == record.type);
 
     List<ExerciseRecordDto>? refreshedRecords;
     ExerciseRecordPagination? refreshedPagination;
@@ -248,6 +288,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     if (shouldRefreshRecords) {
       final recordsResult = await _exerciseRecordService.getExerciseRecords(
         exerciseId: currentPagination.exerciseId,
+        type: currentPagination.exerciseType,
         limit: currentPagination.limit,
         dateRange: currentPagination.dateRange,
       );
@@ -272,11 +313,14 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     final shouldRefreshLatest =
         state.latestRequestId == initialLatestRequestId &&
         (initialLatestExerciseId == null ||
-            initialLatestExerciseId == record.exerciseId);
+            initialLatestExerciseId == record.exerciseId) &&
+        (initialLatestExerciseType == null ||
+            initialLatestExerciseType == record.type);
     Nullable<ExerciseRecordDto>? refreshedLatest;
     if (shouldRefreshLatest) {
       final latestResult = await _exerciseRecordService.getLatestRecord(
-        initialLatestExerciseId,
+        exerciseId: initialLatestExerciseId,
+        type: initialLatestExerciseType,
       );
       if (isClosed) return;
       if (state.latestRequestId == initialLatestRequestId) {
@@ -308,7 +352,12 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
         error: const Nullable(null),
       ),
     );
-    await _refreshStrengthGoals();
+    switch (record.type) {
+      case ExerciseType.strength:
+        await _refreshStrengthGoals();
+      case ExerciseType.cardio:
+        await _refreshCardioGoals();
+    }
   }
 
   Future<bool> updateExerciseRecord(int id, ExerciseRecordInput input) async {
@@ -334,6 +383,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
                   description: error.description,
                 ),
               ),
+              errorRecordType: Nullable(input.type),
               isLoading: false,
             ),
           );
@@ -372,6 +422,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
                   description: error.description,
                 ),
               ),
+              errorRecordType: Nullable(state.recordPagination.exerciseType),
               isLoading: false,
             ),
           );
@@ -385,6 +436,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
                   description: "Failed to delete exercise record",
                 ),
               ),
+              errorRecordType: Nullable(state.recordPagination.exerciseType),
               isLoading: false,
             ),
           );
@@ -396,7 +448,8 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     ErrorState? nextLatestError;
     if (latestRecord?.id == id) {
       final latestResult = await _exerciseRecordService.getLatestRecord(
-        state.recordPagination.exerciseId ?? latestRecord!.exerciseId,
+        exerciseId: state.latestExerciseId ?? state.recordPagination.exerciseId,
+        type: state.latestExerciseType,
       );
       if (isClosed) return;
       if (state.latestRequestId == initialLatestRequestId) {
@@ -445,6 +498,9 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
         latestError: latestUnchanged ? Nullable(nextLatestError) : null,
         isLoading: false,
         error: latestUnchanged ? Nullable(nextLatestError) : null,
+        errorRecordType: latestUnchanged && nextLatestError != null
+            ? Nullable(state.latestExerciseType)
+            : null,
       ),
     );
   }

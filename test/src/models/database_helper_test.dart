@@ -21,10 +21,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/backup_config_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/backup_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/backup_passkeys_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/cardio_exercise_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/cardio_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/exercise_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/migration_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/strength_exercise_record_model.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/dao.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
@@ -335,6 +338,156 @@ void main() {
       expect(await cardioGoalDao.selectOne(cascadedGoalId), isNull);
     },
   );
+
+  test('exercise_records, strength_exercise_records, and cardio_exercise_records tables, indexes, CRUD, and cascades work', () async {
+    await databaseHelper.useIntegrationTestDatabaseForTesting();
+    final db = await databaseHelper.db;
+
+    final tables = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table'",
+    );
+    expect(
+      tables.map((row) => row['name']),
+      containsAll([
+        ExerciseRecord.table,
+        StrengthExerciseRecord.table,
+        CardioExerciseRecord.table,
+      ]),
+    );
+
+    final recordIndexes = await db.rawQuery(
+      'PRAGMA index_list(${ExerciseRecord.table})',
+    );
+    for (final (name, column) in [
+      (
+        'idx_exercise_records_exercise_id',
+        ExerciseRecordColumns.exerciseId.value,
+      ),
+      ('idx_exercise_records_type', ExerciseRecordColumns.type.value),
+    ]) {
+      expect(recordIndexes.map((row) => row['name']), contains(name));
+      final info = await db.rawQuery('PRAGMA index_info($name)');
+      expect(info.single['name'], column);
+    }
+
+    final strengthIndexes = await db.rawQuery(
+      'PRAGMA index_list(${StrengthExerciseRecord.table})',
+    );
+    expect(
+      strengthIndexes.singleWhere(
+        (row) =>
+            row['name'] == 'uidx_strength_exercise_records_exercise_record_id',
+      )['unique'],
+      1,
+    );
+
+    final cardioIndexes = await db.rawQuery(
+      'PRAGMA index_list(${CardioExerciseRecord.table})',
+    );
+    expect(
+      cardioIndexes.singleWhere(
+        (row) =>
+            row['name'] == 'uidx_cardio_exercise_records_exercise_record_id',
+      )['unique'],
+      1,
+    );
+    expect(
+      cardioIndexes.map((row) => row['name']),
+      contains('idx_cardio_exercise_records_mode'),
+    );
+
+    final exerciseDao = Dao<Exercise>(
+      databaseHelper: databaseHelper,
+      tableName: Exercise.table,
+      fromMap: Exercise.fromMap,
+    );
+    final recordDao = Dao<ExerciseRecord>(
+      databaseHelper: databaseHelper,
+      tableName: ExerciseRecord.table,
+      fromMap: ExerciseRecord.fromMap,
+    );
+    final strengthRecordDao = Dao<StrengthExerciseRecord>(
+      databaseHelper: databaseHelper,
+      tableName: StrengthExerciseRecord.table,
+      fromMap: StrengthExerciseRecord.fromMap,
+    );
+    final cardioRecordDao = Dao<CardioExerciseRecord>(
+      databaseHelper: databaseHelper,
+      tableName: CardioExerciseRecord.table,
+      fromMap: CardioExerciseRecord.fromMap,
+    );
+
+    final strengthExerciseId = await exerciseDao.insert(
+      Exercise.create(name: 'Squat', type: ExerciseType.strength),
+    );
+    final cardioExerciseId = await exerciseDao.insert(
+      Exercise.create(name: 'Cycling', type: ExerciseType.cardio),
+    );
+
+    final strengthBaseId = await recordDao.insert(
+      ExerciseRecord.create(
+        exerciseId: strengthExerciseId,
+        type: ExerciseType.strength,
+        recordDate: 1700000000,
+      ),
+    );
+    final strengthSubtype = StrengthExerciseRecord.create(
+      exerciseRecordId: strengthBaseId,
+      weight: 100000,
+      reps: 5,
+    );
+    await _expectCrud(
+      strengthRecordDao,
+      strengthSubtype,
+      (id) => strengthSubtype.copyWith(id: Nullable(id)),
+      (id) =>
+          strengthSubtype.copyWith(id: Nullable(id), weight: 110000, reps: 6),
+    );
+
+    final cascadedStrengthSubtypeId = await strengthRecordDao.insert(
+      strengthSubtype,
+    );
+    expect(
+      await strengthRecordDao.selectOne(cascadedStrengthSubtypeId),
+      isNotNull,
+    );
+    expect(await recordDao.deleteOne(strengthBaseId), isTrue);
+    expect(
+      await strengthRecordDao.selectOne(cascadedStrengthSubtypeId),
+      isNull,
+    );
+
+    final cardioBaseId = await recordDao.insert(
+      ExerciseRecord.create(
+        exerciseId: cardioExerciseId,
+        type: ExerciseType.cardio,
+        recordDate: 1700000000,
+      ),
+    );
+    final cardioSubtype = CardioExerciseRecord.create(
+      exerciseRecordId: cardioBaseId,
+      mode: CardioBaseMode.units,
+      quantity: 10,
+      durationSecs: 1800,
+    );
+    await _expectCrud(
+      cardioRecordDao,
+      cardioSubtype,
+      (id) => cardioSubtype.copyWith(id: Nullable(id)),
+      (id) => cardioSubtype.copyWith(
+        id: Nullable(id),
+        mode: CardioBaseMode.time,
+        quantity: 12,
+        durationSecs: 2400,
+      ),
+    );
+
+    final cascadedCardioSubtypeId = await cardioRecordDao.insert(cardioSubtype);
+    expect(await cardioRecordDao.selectOne(cascadedCardioSubtypeId), isNotNull);
+    expect(await exerciseDao.deleteOne(cardioExerciseId), isTrue);
+    expect(await recordDao.selectOne(cardioBaseId), isNull);
+    expect(await cardioRecordDao.selectOne(cascadedCardioSubtypeId), isNull);
+  });
 }
 
 Future<void> _expectCrud<T extends Model>(

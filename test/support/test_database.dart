@@ -23,12 +23,15 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/cardio_exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/cardio_exercise_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/equipment_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_equipment_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/exercise_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/profile_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/reminders_config_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/strength_exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/strength_exercise_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/system_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_cardio_set_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_cardio_set_exercise_record_model.dart';
@@ -48,6 +51,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_option
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_record_model.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
+import 'package:myfitnesstale/src/data/utils/exercise_record_details.dart';
 
 /// Inserts an [Exercise] row together with its matching subtype row in
 /// `strength_exercises` or `cardio_exercises` and returns the created id.
@@ -79,6 +83,39 @@ Future<int> insertExerciseWithDetails(
       );
   }
   return exerciseId;
+}
+
+/// Inserts an [ExerciseRecord] row together with its matching subtype row in
+/// `strength_exercise_records` or `cardio_exercise_records` and returns the
+/// created id.
+Future<int> insertExerciseRecordWithDetails(
+  DatabaseExecutor db, {
+  required ExerciseRecord record,
+  required ExerciseRecordDetails details,
+}) async {
+  final int recordId = await db.insert(
+    ExerciseRecord.table,
+    record.copyWith(type: details.type).toMap(),
+  );
+  switch (details) {
+    case final StrengthExerciseRecordDetails strengthDetails:
+      await db.insert(
+        StrengthExerciseRecord.table,
+        StrengthExerciseRecord.fromDetails(
+          exerciseRecordId: recordId,
+          details: strengthDetails,
+        ).toMap(),
+      );
+    case final CardioExerciseRecordDetails cardioDetails:
+      await db.insert(
+        CardioExerciseRecord.table,
+        CardioExerciseRecord.fromDetails(
+          exerciseRecordId: recordId,
+          details: cardioDetails,
+        ).toMap(),
+      );
+  }
+  return recordId;
 }
 
 class TestDatabase {

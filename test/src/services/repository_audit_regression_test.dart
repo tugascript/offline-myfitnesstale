@@ -74,6 +74,7 @@ import 'package:myfitnesstale/src/data/services/sqlite/dao.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
+import 'package:myfitnesstale/src/data/utils/exercise_record_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_record_cubit.dart';
 import 'package:myfitnesstale/src/utils/errors.dart';
@@ -1599,8 +1600,10 @@ void main() {
       await repo.createExerciseRecord(
         ExerciseRecordInput(
           exerciseId: benchId,
-          weight: 100000,
-          reps: 4,
+          details: StrengthExerciseRecordDetails.create(
+            weight: 100000,
+            reps: 4,
+          ),
           recordDate: DateTime(2026, 11, 2),
         ),
       );
@@ -1613,8 +1616,7 @@ void main() {
       await repo.createExerciseRecord(
         ExerciseRecordInput(
           exerciseId: benchId,
-          weight: 95000,
-          reps: 8,
+          details: StrengthExerciseRecordDetails.create(weight: 95000, reps: 8),
           recordDate: DateTime(2026, 11, 3),
         ),
       );
@@ -1627,8 +1629,10 @@ void main() {
       await repo.createExerciseRecord(
         ExerciseRecordInput(
           exerciseId: benchId,
-          weight: 100000,
-          reps: 6,
+          details: StrengthExerciseRecordDetails.create(
+            weight: 100000,
+            reps: 6,
+          ),
           recordDate: DateTime(2026, 11, 4),
         ),
       );
@@ -1644,8 +1648,10 @@ void main() {
       await repo.createExerciseRecord(
         ExerciseRecordInput(
           exerciseId: squatId,
-          weight: 140000,
-          reps: 5,
+          details: StrengthExerciseRecordDetails.create(
+            weight: 140000,
+            reps: 5,
+          ),
           recordDate: DateTime(2026, 11, 5),
         ),
       );
@@ -1666,8 +1672,10 @@ void main() {
       await repo.createExerciseRecord(
         ExerciseRecordInput(
           exerciseId: benchId,
-          weight: 110000,
-          reps: 5,
+          details: StrengthExerciseRecordDetails.create(
+            weight: 110000,
+            reps: 5,
+          ),
           recordDate: DateTime(2026, 11, 7),
         ),
       );
@@ -1700,8 +1708,10 @@ void main() {
       await cubit.createExerciseRecord(
         ExerciseRecordInput(
           exerciseId: exerciseId,
-          weight: 180000,
-          reps: 4,
+          details: StrengthExerciseRecordDetails.create(
+            weight: 180000,
+            reps: 4,
+          ),
           recordDate: DateTime(2026, 11, 10),
         ),
       );
@@ -1775,8 +1785,10 @@ void main() {
       await cubit.createExerciseRecord(
         ExerciseRecordInput(
           exerciseId: benchId,
-          weight: 100000,
-          reps: 5,
+          details: StrengthExerciseRecordDetails.create(
+            weight: 100000,
+            reps: 5,
+          ),
           recordDate: DateTime(2026, 11, 5),
         ),
       );

@@ -18,26 +18,30 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../../data/repositories/exercises/inputs/exercise_record_input.dart';
 import '../../../../../data/utils/enums.dart';
+import '../../../../../data/utils/exercise_details.dart';
+import '../../../../../data/utils/exercise_record_details.dart';
 import '../../../../core/sizes/data_display_sizes.dart';
 import '../../../../core/widgets/layout/app_modal.dart';
 import '../../../view_models/exercise_record_cubit.dart';
 import '../../../view_models/states/exercise_record_state.dart';
+import './cardio_exercise_record_form.dart';
 import './exercise_record_form.dart';
 
 class CreateExerciseRecordModal extends StatelessWidget {
   final ThemeData theme;
   final DataDisplaySizesList sizes;
   final Units units;
-  final int exerciseId;
+  final ExerciseDto exercise;
 
   const CreateExerciseRecordModal({
     super.key,
     required this.theme,
     required this.sizes,
     required this.units,
-    required this.exerciseId,
+    required this.exercise,
   });
 
   @override
@@ -47,38 +51,81 @@ class CreateExerciseRecordModal extends StatelessWidget {
       sizes: sizes,
       child: BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
         builder: (context, state) {
-          return ExerciseRecordForm(
-            theme: theme,
-            sizes: sizes,
-            units: units,
-            exerciseId: exerciseId,
-            isLoading: state.isLoading,
-            submitLabel: "CREATE EXERCISE RECORD",
-            initialDate: DateTime.now(),
-            initialWeight: 0,
-            initialReps: 1,
-            onSubmit:
-                ({
-                  required int exerciseId,
-                  required int weight,
-                  required int reps,
-                  required DateTime date,
-                }) async {
-                  final created = await context
-                      .read<ExerciseRecordCubit>()
-                      .createExerciseRecord(
-                        ExerciseRecordInput(
-                          exerciseId: exerciseId,
-                          weight: weight,
-                          reps: reps,
-                          recordDate: date,
-                        ),
-                      );
-                  if (created && context.mounted) {
-                    Navigator.pop(context);
-                  }
-                },
-          );
+          return switch (exercise.details) {
+            StrengthExerciseDetails() => ExerciseRecordForm(
+              theme: theme,
+              sizes: sizes,
+              units: units,
+              exerciseId: exercise.id,
+              isLoading: state.isLoading,
+              submitLabel: "CREATE EXERCISE RECORD",
+              initialDate: DateTime.now(),
+              initialWeight: 0,
+              initialReps: 1,
+              onSubmit:
+                  ({
+                    required int exerciseId,
+                    required int weight,
+                    required int reps,
+                    required DateTime date,
+                  }) async {
+                    final created = await context
+                        .read<ExerciseRecordCubit>()
+                        .createExerciseRecord(
+                          ExerciseRecordInput(
+                            exerciseId: exerciseId,
+                            details: StrengthExerciseRecordDetails.create(
+                              weight: weight,
+                              reps: reps,
+                            ),
+                            recordDate: date,
+                          ),
+                        );
+                    if (created && context.mounted) {
+                      Navigator.pop(context);
+                    }
+                  },
+            ),
+            final CardioExerciseDetails cardioDetails =>
+              CardioExerciseRecordForm(
+                theme: theme,
+                sizes: sizes,
+                units: units,
+                exerciseId: exercise.id,
+                unit: cardioDetails.unit,
+                isLoading: state.isLoading,
+                submitLabel: "CREATE EXERCISE RECORD",
+                initialDate: DateTime.now(),
+                initialMode: cardioDetails.defaultMode,
+                initialQuantity: 0,
+                initialDurationSecs: 0,
+                onSubmit:
+                    ({
+                      required int exerciseId,
+                      required CardioBaseMode mode,
+                      required int quantity,
+                      required int durationSecs,
+                      required DateTime date,
+                    }) async {
+                      final created = await context
+                          .read<ExerciseRecordCubit>()
+                          .createExerciseRecord(
+                            ExerciseRecordInput(
+                              exerciseId: exerciseId,
+                              details: CardioExerciseRecordDetails(
+                                mode: mode,
+                                quantity: quantity,
+                                durationSecs: durationSecs,
+                              ),
+                              recordDate: date,
+                            ),
+                          );
+                      if (created && context.mounted) {
+                        Navigator.pop(context);
+                      }
+                    },
+              ),
+          };
         },
       ),
     );

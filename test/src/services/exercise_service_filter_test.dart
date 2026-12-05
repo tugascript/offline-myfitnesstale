@@ -37,6 +37,7 @@ import 'package:myfitnesstale/src/data/repositories/workouts/workout_record_repo
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
+import 'package:myfitnesstale/src/data/utils/exercise_record_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_cubit.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_record_cubit.dart';
@@ -401,8 +402,7 @@ void main() {
     await recordCubit.createExerciseRecord(
       ExerciseRecordInput(
         exerciseId: updatedExercise.id,
-        weight: 80000,
-        reps: 5,
+        details: StrengthExerciseRecordDetails.create(weight: 80000, reps: 5),
         recordDate: DateTime(2026, 10, 10),
         picture: const Nullable(
           PictureData(uri: 'file:///lift.jpg', storage: PictureStorage.files),
@@ -416,14 +416,15 @@ void main() {
       createdRecord.id,
       ExerciseRecordInput(
         exerciseId: updatedExercise.id,
-        weight: 85000,
-        reps: 6,
+        details: StrengthExerciseRecordDetails.create(weight: 85000, reps: 6),
         recordDate: DateTime(2026, 10, 11),
       ),
     );
     final updatedRecord = recordCubit.state.selectedExerciseRecord!;
-    expect(updatedRecord.weight, 85000);
-    expect(updatedRecord.reps, 6);
+    final updatedDetails = updatedRecord
+        .getDetails<StrengthExerciseRecordDetails>();
+    expect(updatedDetails?.weight, 85000);
+    expect(updatedDetails?.reps, 6);
     expect(updatedRecord.picture, isNull);
     expect(
       (await ExerciseRecordRepository.create().getExerciseRecord(
@@ -1434,4 +1435,78 @@ void main() {
       );
     },
   );
+
+  test('locks cardio exercise unitType and unit when a standalone cardio exercise record exists', () async {
+    final created = await service.createExercise(
+      const ExerciseInput(
+        name: 'Standalone Locked Run',
+        details: CardioExerciseDetails(
+          defaultMode: CardioBaseMode.units,
+          unitType: CardioUnitType.distance,
+          unit: 'km',
+        ),
+      ),
+    );
+    expect(created.isOk(), isTrue);
+    final exerciseId = created.value.id;
+    expect(created.value.isCardioUnitLocked, isFalse);
+
+    final recordRepo = ExerciseRecordRepository.create();
+    final recordResult = await recordRepo.createExerciseRecord(
+      ExerciseRecordInput(
+        exerciseId: exerciseId,
+        details: const CardioExerciseRecordDetails(
+          mode: CardioBaseMode.units,
+          quantity: 5,
+          durationSecs: 1500,
+        ),
+        recordDate: DateTime(2026, 11, 1),
+      ),
+    );
+    expect(recordResult.isOk(), isTrue);
+
+    final fetched = await service.getExercise(exerciseId);
+    expect(fetched.isOk(), isTrue);
+    expect(fetched.value.isCardioUnitLocked, isTrue);
+
+    final unitChange = await service.updateExercise(
+      exerciseId,
+      const ExerciseInput(
+        name: 'Standalone Locked Run',
+        details: CardioExerciseDetails(
+          defaultMode: CardioBaseMode.units,
+          unitType: CardioUnitType.distance,
+          unit: 'mi',
+        ),
+      ),
+    );
+    expect(unitChange.isErr(), isTrue);
+    expect(unitChange.error.type, SingleErrorTypes.invalidInput);
+
+    final modeOnlyChange = await service.updateExercise(
+      exerciseId,
+      const ExerciseInput(
+        name: 'Standalone Locked Run',
+        details: CardioExerciseDetails(
+          defaultMode: CardioBaseMode.time,
+          unitType: CardioUnitType.distance,
+          unit: 'km',
+        ),
+      ),
+    );
+    expect(modeOnlyChange.isOk(), isTrue);
+    expect(
+      modeOnlyChange.value.getDetails<CardioExerciseDetails>()?.defaultMode,
+      CardioBaseMode.time,
+    );
+
+    final deleteRecord = await recordRepo.deleteExerciseRecord(
+      recordResult.value.id,
+    );
+    expect(deleteRecord.isOk(), isTrue);
+
+    final unlocked = await service.getExercise(exerciseId);
+    expect(unlocked.isOk(), isTrue);
+    expect(unlocked.value.isCardioUnitLocked, isFalse);
+  });
 }
