@@ -950,6 +950,19 @@ final class BackupRepository implements Repository {
             'Imported JSON contains invalid foreign key references',
           );
         }
+
+        final orphanStrengthGoals = await txn.rawQuery(
+          'SELECT 1 FROM ${StrengthGoal.table} sg '
+          'LEFT JOIN ${Exercise.table} e '
+          'ON e.${ExerciseColumns.id.value} = sg.${StrengthGoalColumns.exerciseId.value} '
+          'WHERE e.${ExerciseColumns.id.value} IS NULL '
+          'LIMIT 1',
+        );
+        if (orphanStrengthGoals.isNotEmpty) {
+          throw const BackupImportValidationException(
+            'Imported JSON contains strength goals referencing unknown exercises',
+          );
+        }
       });
 
       _logger.info(
