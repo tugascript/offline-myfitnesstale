@@ -150,11 +150,13 @@ class _ActiveProgressBarState extends State<ActiveProgressBar> {
                         size: widget.sizes.fontSize * 1.2,
                         color: greyColor,
                       ),
-                      Text(
-                        ' ${Formatters.formatTimer(_elapsedSeconds)}',
-                        style: TextStyle(
-                          fontSize: widget.sizes.fontSize,
-                          color: greyColor,
+                      Flexible(
+                        child: Text(
+                          ' ${Formatters.formatTimer(_elapsedSeconds)}',
+                          style: TextStyle(
+                            fontSize: widget.sizes.fontSize,
+                            color: greyColor,
+                          ),
                         ),
                       ),
                     ],

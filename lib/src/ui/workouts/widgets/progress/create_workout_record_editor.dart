@@ -21,6 +21,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/workouts/dtos/workout_set_dto.dart';
+import '../../../../data/repositories/workouts/dtos/workout_set_exercise_dto.dart';
 import '../../../../data/repositories/workouts/inputs/workout_record_batch_input.dart';
 import '../../../../data/repositories/workouts/inputs/workout_set_exercise_record_batch_input.dart';
 import '../../../../data/repositories/workouts/inputs/workout_set_record_batch_input.dart';
@@ -31,10 +32,13 @@ import '../../../core/utils/converters.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/detail_number.dart';
 import '../../../core/widgets/layout/app_outlined_button.dart';
+import '../../../core/widgets/layout/app_text_button.dart';
 import '../../../core/widgets/layout/app_text_form_field.dart';
 import '../../../workout_plans/view_models/workout_plan_record_cubit.dart';
 import '../../view_models/states/workout_record_state.dart';
 import '../../view_models/workout_record_cubit.dart';
+import './workout_set_exercise_option_choice.dart';
+import './workout_set_exercise_option_modal.dart';
 import './workout_set_exercise_record_form.dart';
 
 class CreateWorkoutRecordEditor extends StatefulWidget {
@@ -72,6 +76,9 @@ class _CreateWorkoutRecordEditorState extends State<CreateWorkoutRecordEditor> {
   final Map<int, Map<int, Map<int, WorkoutSetExerciseRecordBatchInput>>>
   _setExercises = {};
 
+  /// WorkoutSetExerciseId -> selected exerciseId for all sets in its group.
+  final Map<int, int> _selectedExerciseIds = {};
+
   final _formKey = GlobalKey<FormState>();
   final _startTimeController = TextEditingController();
   final _endTimeController = TextEditingController();
@@ -95,6 +102,9 @@ class _CreateWorkoutRecordEditorState extends State<CreateWorkoutRecordEditor> {
     for (final set in widget.sets) {
       _setExercises[set.id] = {};
       _iterationRestSecs[set.id] = {};
+      for (final exercise in set.exercises ?? const <WorkoutSetExerciseDto>[]) {
+        _selectedExerciseIds[exercise.id] = exercise.exerciseId;
+      }
       final int iterations = set.maxSets ?? set.minSets;
       for (int i = 1; i <= iterations; i++) {
         _setExercises[set.id]![i] = {};
@@ -266,6 +276,67 @@ class _CreateWorkoutRecordEditorState extends State<CreateWorkoutRecordEditor> {
     _updateChanges();
   }
 
+  void _selectExerciseOption({
+    required WorkoutSetDto set,
+    required WorkoutSetExerciseDto exercise,
+    required int newExerciseId,
+  }) {
+    if (!WorkoutSetExerciseOptionChoice.isAllowedExerciseId(
+      exercise,
+      newExerciseId,
+    )) {
+      return;
+    }
+    if ((_selectedExerciseIds[exercise.id] ?? exercise.exerciseId) ==
+        newExerciseId) {
+      return;
+    }
+
+    setState(() {
+      _selectedExerciseIds[exercise.id] = newExerciseId;
+      final iterationsMap = _setExercises[set.id];
+      if (iterationsMap != null) {
+        for (final exercisesMap in iterationsMap.values) {
+          final existing = exercisesMap[exercise.id];
+          if (existing != null) {
+            exercisesMap[exercise.id] = WorkoutSetExerciseRecordBatchInput(
+              workoutSetExerciseId: existing.workoutSetExerciseId,
+              exerciseId: newExerciseId,
+              position: existing.position,
+              weight: existing.weight,
+              reps: existing.reps,
+              difficulty: existing.difficulty,
+            );
+          }
+        }
+      }
+    });
+    _updateChanges();
+  }
+
+  Future<void> _openExerciseOptionPicker({
+    required WorkoutSetDto set,
+    required WorkoutSetExerciseDto exercise,
+  }) async {
+    final choices = WorkoutSetExerciseOptionChoice.fromSetExercise(exercise);
+    if (choices.length <= 1) return;
+
+    final currentSelectedId =
+        _selectedExerciseIds[exercise.id] ?? exercise.exerciseId;
+    final pickedId = await WorkoutSetExerciseOptionModal.show(
+      context: context,
+      sizes: widget.sizes,
+      choices: choices,
+      selectedExerciseId: currentSelectedId,
+    );
+    if (!mounted || pickedId == null) return;
+    _selectExerciseOption(
+      set: set,
+      exercise: exercise,
+      newExerciseId: pickedId,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (widget.sets.isEmpty) {
@@ -422,11 +493,13 @@ class _CreateWorkoutRecordEditorState extends State<CreateWorkoutRecordEditor> {
                   Row(
                     children: [
                       Icon(Icons.repeat, size: widget.sizes.fontSize * 1.2),
-                      Text(
-                        ' Sets ${prevTotalSets + 1} - ${prevTotalSets + totalSets}',
-                        style: TextStyle(
-                          fontSize: widget.sizes.subtitleFontSize,
-                          fontWeight: FontWeight.bold,
+                      Flexible(
+                        child: Text(
+                          ' Sets ${prevTotalSets + 1} - ${prevTotalSets + totalSets}',
+                          style: TextStyle(
+                            fontSize: widget.sizes.subtitleFontSize,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                     ],
@@ -522,6 +595,16 @@ class _CreateWorkoutRecordEditorState extends State<CreateWorkoutRecordEditor> {
                                   final loggedEx =
                                       _setExercises[set
                                           .id]?[iterationNumber]?[exercise.id];
+                                  final selectedChoice =
+                                      WorkoutSetExerciseOptionChoice.resolveSelected(
+                                        exercise,
+                                        _selectedExerciseIds[exercise.id],
+                                      );
+                                  final canChangeExercise =
+                                      iterationNumber == 1 &&
+                                      WorkoutSetExerciseOptionChoice.hasAlternatives(
+                                        exercise,
+                                      );
 
                                   return Column(
                                     crossAxisAlignment:
@@ -554,17 +637,39 @@ class _CreateWorkoutRecordEditorState extends State<CreateWorkoutRecordEditor> {
                                           ),
                                           Flexible(
                                             child: Text(
-                                              ' ${exercise.exercise?.name ?? 'Unknown Exercise'}',
+                                              ' ${selectedChoice.name}',
                                               style: TextStyle(
                                                 fontSize: widget.sizes.fontSize,
                                                 fontWeight: FontWeight.w600,
                                               ),
                                               softWrap: true,
                                               overflow: TextOverflow.ellipsis,
+                                              maxLines: 2,
                                             ),
                                           ),
                                         ],
                                       ),
+                                      if (canChangeExercise) ...[
+                                        SizedBox(
+                                          height: widget.sizes.quarterSpacing,
+                                        ),
+                                        Align(
+                                          alignment: Alignment.centerLeft,
+                                          child: AppTextButton(
+                                            sizes: widget.sizes,
+                                            isLoading: isLoading,
+                                            isDense: true,
+                                            isSecondary: true,
+                                            icon: Icons.swap_horiz,
+                                            label: 'Change exercise',
+                                            onPressed: () =>
+                                                _openExerciseOptionPicker(
+                                                  set: set,
+                                                  exercise: exercise,
+                                                ),
+                                          ),
+                                        ),
+                                      ],
                                       SizedBox(
                                         height: widget.sizes.inputSpacing,
                                       ),
@@ -615,6 +720,8 @@ class _CreateWorkoutRecordEditorState extends State<CreateWorkoutRecordEditor> {
                                                   workoutSetExerciseId:
                                                       exercise.id,
                                                   exerciseId:
+                                                      _selectedExerciseIds[exercise
+                                                          .id] ??
                                                       exercise.exerciseId,
                                                   position: exercise.position,
                                                   weight:

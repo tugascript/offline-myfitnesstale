@@ -17,6 +17,7 @@
 
 import 'package:equatable/equatable.dart';
 
+import '../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../data/repositories/workouts/dtos/workout_cardio_set_dto.dart';
 import '../../../../data/repositories/workouts/dtos/workout_cardio_set_exercise_dto.dart';
 import '../../../../data/repositories/workouts/dtos/workout_cardio_set_exercise_record_dto.dart';
@@ -47,6 +48,9 @@ class ActiveWorkoutState extends Equatable {
   final int? day;
   final int? workoutPosition;
 
+  /// Maps `workoutSetExercise.id` -> selected `exerciseId` for this session.
+  final Map<int, int> selectedExerciseIds;
+
   const ActiveWorkoutState({
     this.workout,
     this.workoutRecord,
@@ -65,6 +69,7 @@ class ActiveWorkoutState extends Equatable {
     this.week,
     this.day,
     this.workoutPosition,
+    this.selectedExerciseIds = const {},
   });
 
   bool get isCardio => workout?.isCardio ?? false;
@@ -87,6 +92,45 @@ class ActiveWorkoutState extends Equatable {
     return set.exercises![currentExercisePosition];
   }
 
+  int? get currentSelectedExerciseId {
+    final exercise = currentExercise;
+    if (exercise == null) return null;
+    final selectedId = selectedExerciseIds[exercise.id];
+    if (selectedId == null || selectedId == exercise.exerciseId) {
+      return exercise.exerciseId;
+    }
+    final hasMatchingOption =
+        exercise.options?.any((opt) => opt.exerciseId == selectedId) ?? false;
+    return hasMatchingOption ? selectedId : exercise.exerciseId;
+  }
+
+  ExerciseDto? get currentSelectedExercise {
+    final exercise = currentExercise;
+    if (exercise == null) return null;
+    final selectedId = currentSelectedExerciseId;
+    if (selectedId == null || selectedId == exercise.exerciseId) {
+      return exercise.exercise;
+    }
+    for (final option in exercise.options ?? const []) {
+      if (option.exerciseId == selectedId) {
+        return option.exercise ?? exercise.exercise;
+      }
+    }
+    return exercise.exercise;
+  }
+
+  bool get canChangeCurrentExercise {
+    if (isCardio || isResting || isCompleted || isPendingCompletion) {
+      return false;
+    }
+    if (currentSetNumber != 1) return false;
+    final exercise = currentExercise;
+    if (exercise == null) return false;
+    final options = exercise.options;
+    if (options == null || options.isEmpty) return false;
+    return options.any((opt) => opt.exerciseId != exercise.exerciseId);
+  }
+
   WorkoutCardioSetDto? get currentCardioSet {
     if (workout == null || workout!.cardioSets == null) return null;
     if (currentSetPosition < 0 ||
@@ -107,12 +151,18 @@ class ActiveWorkoutState extends Equatable {
   }
 
   /// The current entry when resuming, or the most recently logged occurrence
-  /// of the same exercise in this set group.
+  /// of the selected exercise in this set group.
   WorkoutSetExerciseRecordDto? get latestMatchingExerciseRecord {
     final set = currentSet;
     final exercise = currentExercise;
+    final selectedExerciseId = currentSelectedExerciseId;
     final records = workoutRecord?.setRecords;
-    if (set == null || exercise == null || records == null) return null;
+    if (set == null ||
+        exercise == null ||
+        selectedExerciseId == null ||
+        records == null) {
+      return null;
+    }
 
     WorkoutSetExerciseRecordDto? latestMatch;
     var latestSetNumber = -1;
@@ -130,7 +180,10 @@ class ActiveWorkoutState extends Equatable {
       // exercise, even if this set group contains the same exercise twice.
       if (setRecord.setNumber == currentSetNumber) {
         for (final record in exerciseRecords) {
-          if (record.workoutSetExerciseId == exercise.id) return record;
+          if (record.workoutSetExerciseId == exercise.id &&
+              record.exerciseId == selectedExerciseId) {
+            return record;
+          }
         }
       }
 
@@ -140,7 +193,7 @@ class ActiveWorkoutState extends Equatable {
 
       for (var i = exerciseRecords.length - 1; i >= 0; i--) {
         final record = exerciseRecords[i];
-        if (record.exerciseId == exercise.exerciseId) {
+        if (record.exerciseId == selectedExerciseId) {
           latestMatch = record;
           latestSetNumber = setRecord.setNumber;
           break;
@@ -272,6 +325,7 @@ class ActiveWorkoutState extends Equatable {
     int? week,
     int? day,
     int? workoutPosition,
+    Map<int, int>? selectedExerciseIds,
   }) {
     return ActiveWorkoutState(
       workout: workout != null ? workout.value : this.workout,
@@ -296,6 +350,7 @@ class ActiveWorkoutState extends Equatable {
       week: week ?? this.week,
       day: day ?? this.day,
       workoutPosition: workoutPosition ?? this.workoutPosition,
+      selectedExerciseIds: selectedExerciseIds ?? this.selectedExerciseIds,
     );
   }
 
@@ -318,5 +373,6 @@ class ActiveWorkoutState extends Equatable {
     week,
     day,
     workoutPosition,
+    selectedExerciseIds,
   ];
 }

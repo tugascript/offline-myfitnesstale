@@ -103,5 +103,7 @@ final class WorkoutSetExerciseDto extends Equatable
     maxReps,
     toMaxReps,
     difficulty,
+    exercise,
+    options,
   ];
 }

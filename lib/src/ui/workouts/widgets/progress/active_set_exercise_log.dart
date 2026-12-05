@@ -33,6 +33,7 @@ class ActiveSetExerciseLog extends StatefulWidget {
   final WorkoutSetExerciseDifficultyType initialDifficultyType;
   final int initialDifficultyValue;
   final int workoutSetExerciseId;
+  final int exerciseId;
   final int setNumber;
   final double initialWeight;
   final int initialReps;
@@ -53,6 +54,7 @@ class ActiveSetExerciseLog extends StatefulWidget {
     required this.initialDifficultyType,
     required this.initialDifficultyValue,
     required this.workoutSetExerciseId,
+    required this.exerciseId,
     this.setNumber = 1,
     this.initialWeight = 0,
     this.initialReps = 0,
@@ -102,6 +104,7 @@ class _ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
   void didUpdateWidget(covariant ActiveSetExerciseLog oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.workoutSetExerciseId != widget.workoutSetExerciseId ||
+        oldWidget.exerciseId != widget.exerciseId ||
         oldWidget.setNumber != widget.setNumber ||
         oldWidget.initialWeight != widget.initialWeight ||
         oldWidget.initialReps != widget.initialReps) {
@@ -363,7 +366,11 @@ class _ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
             ),
             SizedBox(height: widget.sizes.inputSpacing),
             WorkoutSetExerciseDifficultyInput(
-              key: ValueKey((widget.workoutSetExerciseId, widget.setNumber)),
+              key: ValueKey((
+                widget.workoutSetExerciseId,
+                widget.exerciseId,
+                widget.setNumber,
+              )),
               initialDifficultyType: widget.initialDifficultyType,
               initialDifficultyValue: widget.initialDifficultyValue,
               sizes: widget.sizes,

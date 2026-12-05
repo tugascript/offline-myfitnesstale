@@ -25,6 +25,7 @@ import '../../../data/repositories/workout_plans/workout_plan_record_repository.
 import '../../../data/repositories/workouts/dtos/workout_cardio_set_record_dto.dart';
 import '../../../data/repositories/workouts/dtos/workout_dto.dart';
 import '../../../data/repositories/workouts/dtos/workout_record_dto.dart';
+import '../../../data/repositories/workouts/dtos/workout_set_exercise_dto.dart';
 import '../../../data/repositories/workouts/dtos/workout_set_record_dto.dart';
 import '../../../data/repositories/workouts/inputs/workout_cardio_exercise_log_input.dart';
 import '../../../data/repositories/workouts/inputs/workout_record_input.dart';
@@ -71,6 +72,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
         week: week,
         day: day,
         workoutPosition: workoutPosition,
+        selectedExerciseIds: const {},
       ),
     );
 
@@ -213,6 +215,10 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
       workoutRecord: workoutRecord,
       fallbackStartedAt: startedAt,
     );
+    final resolvedSelectedExerciseIds = _resolveSelectedExerciseIds(
+      workout: workoutResult.value,
+      workoutRecord: workoutRecord,
+    );
     emit(
       state.copyWith(
         workout: Nullable(workoutResult.value),
@@ -227,8 +233,56 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
         isPendingCompletion: resumeCursor.isPendingCompletion,
         isLoading: false,
         error: const Nullable(null),
+        selectedExerciseIds: Map.unmodifiable(resolvedSelectedExerciseIds),
       ),
     );
+  }
+
+  Map<int, int> _resolveSelectedExerciseIds({
+    required WorkoutDto workout,
+    required WorkoutRecordDto workoutRecord,
+  }) {
+    if (workout.isCardio) return const {};
+    final sets = workout.sets;
+    final setRecords = workoutRecord.setRecords;
+    if (sets == null ||
+        sets.isEmpty ||
+        setRecords == null ||
+        setRecords.isEmpty) {
+      return const {};
+    }
+
+    final Map<int, WorkoutSetExerciseDto> setExercisesById = {};
+    for (final set in sets) {
+      for (final exercise in set.exercises ?? const <WorkoutSetExerciseDto>[]) {
+        setExercisesById[exercise.id] = exercise;
+      }
+    }
+
+    final sortedSetRecords = List<WorkoutSetRecordDto>.from(setRecords)
+      ..sort((a, b) => a.setNumber.compareTo(b.setNumber));
+
+    final Map<int, int> selected = {};
+    final Set<int> resolvedSetExerciseIds = {};
+    for (final setRecord in sortedSetRecords) {
+      for (final exRecord in setRecord.setExerciseRecords ?? const []) {
+        if (!resolvedSetExerciseIds.add(exRecord.workoutSetExerciseId)) {
+          continue;
+        }
+        final setExercise = setExercisesById[exRecord.workoutSetExerciseId];
+        if (setExercise == null) continue;
+        if (exRecord.exerciseId == setExercise.exerciseId) continue;
+        final isAllowedOption =
+            setExercise.options?.any(
+              (opt) => opt.exerciseId == exRecord.exerciseId,
+            ) ??
+            false;
+        if (isAllowedOption) {
+          selected[exRecord.workoutSetExerciseId] = exRecord.exerciseId;
+        }
+      }
+    }
+    return selected;
   }
 
   ({
@@ -424,6 +478,28 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
     emit(state.copyWith(currentSetPosition: position));
   }
 
+  void selectExerciseOption(int exerciseId) {
+    if (state.isLoading || !state.canChangeCurrentExercise) return;
+    final currentExercise = state.currentExercise;
+    if (currentExercise == null) return;
+
+    final isAllowed =
+        exerciseId == currentExercise.exerciseId ||
+        (currentExercise.options?.any((opt) => opt.exerciseId == exerciseId) ??
+            false);
+    if (!isAllowed) return;
+    if (state.currentSelectedExerciseId == exerciseId) return;
+
+    final updated = Map<int, int>.from(state.selectedExerciseIds);
+    if (exerciseId == currentExercise.exerciseId) {
+      updated.remove(currentExercise.id);
+    } else {
+      updated[currentExercise.id] = exerciseId;
+    }
+
+    emit(state.copyWith(selectedExerciseIds: Map.unmodifiable(updated)));
+  }
+
   Future<void> logExerciseSet({
     required int position,
     required int reps,
@@ -472,6 +548,8 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
     }
 
     final setRecord = setRecordResult.value;
+    final selectedExerciseId =
+        state.currentSelectedExerciseId ?? currentExercise.exerciseId;
 
     final exerciseRecordResult = await _workoutRecordService
         .upsertWorkoutSetExerciseRecord(
@@ -479,7 +557,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
             workoutSetExerciseId: currentExercise.id,
             workoutRecordId: state.workoutRecord!.id,
             workoutSetRecordId: setRecord.id,
-            exerciseId: currentExercise.exerciseId,
+            exerciseId: selectedExerciseId,
             position: position,
             reps: reps,
             weight: weight,
