@@ -401,19 +401,41 @@ final class BackupRepository implements Repository {
     );
   }
 
-  Future<Migration?> _selectLatestAppliedMigration({Transaction? trx}) async {
-    final migrations = await _migrationDao.selectMany(
-      where:
-          '${MigrationColumns.status.equal} AND ${MigrationColumns.direction.equal}',
-      whereArgs: [MigrationStatus.applied.value, MigrationDirection.up.value],
-      orderBy: [
-        MigrationColumns.version.orderDesc,
-        MigrationColumns.id.orderDesc,
-      ],
-      limit: 1,
-      trx: trx,
-    );
-    return migrations.isEmpty ? null : migrations.first;
+  Future<Result<Migration, ServiceError<OperationErrorTypes>>>
+  _selectLatestAppliedMigration({
+    required String missingDescription,
+    Transaction? trx,
+  }) async {
+    try {
+      final migrations = await _migrationDao.selectMany(
+        where:
+            '${MigrationColumns.status.equal} AND ${MigrationColumns.direction.equal}',
+        whereArgs: [MigrationStatus.applied.value, MigrationDirection.up.value],
+        orderBy: [
+          MigrationColumns.version.orderDesc,
+          MigrationColumns.id.orderDesc,
+        ],
+        limit: 1,
+        trx: trx,
+      );
+      if (migrations.isEmpty) {
+        return err(
+          ServiceError(
+            type: OperationErrorTypes.operationFailure,
+            description: missingDescription,
+          ),
+        );
+      }
+      return ok(migrations.first);
+    } catch (e, st) {
+      _logger.severe('Failed to load latest applied migration', e, st);
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to load applied migration metadata',
+        ),
+      );
+    }
   }
 
   Future<Result<JsonExportDto?, ServiceError<OperationErrorTypes>>>
@@ -424,17 +446,15 @@ final class BackupRepository implements Repository {
           .startTransaction<
             Result<BackupExportSnapshot, ServiceError<OperationErrorTypes>>
           >((txn) async {
-            final latestMigration = await _selectLatestAppliedMigration(
+            final migrationResult = await _selectLatestAppliedMigration(
+              missingDescription:
+                  'No applied migration metadata found for export',
               trx: txn,
             );
-            if (latestMigration == null) {
-              return err(
-                const ServiceError(
-                  type: OperationErrorTypes.operationFailure,
-                  description: 'No applied migration metadata found for export',
-                ),
-              );
+            if (migrationResult.isErr()) {
+              return err(migrationResult.error);
             }
+            final latestMigration = migrationResult.value;
 
             final profiles = await _profileDao.selectMany(
               orderBy: [ProfileColumns.id.orderAsc],
@@ -811,18 +831,16 @@ final class BackupRepository implements Repository {
   exportDatabaseSnapshot() async {
     _logger.info('Exporting local SQLite database snapshot...');
     try {
-      final latestMigration = await _selectLatestAppliedMigration();
-      if (latestMigration == null) {
+      final migrationResult = await _selectLatestAppliedMigration(
+        missingDescription: 'No applied migration metadata found for export',
+      );
+      if (migrationResult.isErr()) {
         _logger.warning(
-          'Database snapshot export failed: no applied migration metadata found',
+          'Database snapshot export failed: ${migrationResult.error.description}',
         );
-        return err(
-          const ServiceError(
-            type: OperationErrorTypes.operationFailure,
-            description: 'No applied migration metadata found for export',
-          ),
-        );
+        return err(migrationResult.error);
       }
+      final latestMigration = migrationResult.value;
 
       final savedFile = await _fileStorageService.saveExportSnapshot(
         _databaseHelper.exportSnapshotTo,
@@ -890,20 +908,17 @@ final class BackupRepository implements Repository {
     _logger.info('Importing local database data from JSON...');
     Directory? importsDir;
     try {
-      final latestMigration = await _selectLatestAppliedMigration();
-      if (latestMigration == null) {
+      final migrationResult = await _selectLatestAppliedMigration(
+        missingDescription: 'No applied migration metadata found for import',
+      );
+      if (migrationResult.isErr()) {
         _logger.warning(
-          'JSON import failed: no applied migration metadata found',
+          'JSON import failed: ${migrationResult.error.description}',
         );
-        return err(
-          const ServiceError(
-            type: OperationErrorTypes.operationFailure,
-            description: 'No applied migration metadata found for import',
-          ),
-        );
+        return err(migrationResult.error);
       }
 
-      final currentMigrationVersion = latestMigration.version;
+      final currentMigrationVersion = migrationResult.value.version;
       final stagedFile = await _fileStorageService.pickImportJsonFile();
       if (stagedFile == null) {
         _logger.info('Data JSON import cancelled by user');
