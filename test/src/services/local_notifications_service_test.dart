@@ -49,6 +49,9 @@ final class _ScheduledCall {
 
 final class _FakeLocalNotificationsClient implements LocalNotificationsClient {
   int initializeCalls = 0;
+  int scheduleCalls = 0;
+  int? failScheduleOnId;
+  int? failCancelOnId;
   InitializationSettings? lastInitSettings;
   final Map<int, _ScheduledCall> scheduledById = {};
   final List<int> cancelledIds = [];
@@ -70,6 +73,10 @@ final class _FakeLocalNotificationsClient implements LocalNotificationsClient {
     String? payload,
     DateTimeComponents? matchDateTimeComponents,
   }) async {
+    if (failScheduleOnId == id) {
+      throw StateError('Simulated schedule failure for $id');
+    }
+    scheduleCalls++;
     scheduledById[id] = _ScheduledCall(
       id: id,
       scheduledDate: scheduledDate,
@@ -84,6 +91,9 @@ final class _FakeLocalNotificationsClient implements LocalNotificationsClient {
 
   @override
   Future<void> cancel({required int id}) async {
+    if (failCancelOnId == id) {
+      throw StateError('Simulated cancel failure for $id');
+    }
     cancelledIds.add(id);
     scheduledById.remove(id);
   }
@@ -319,83 +329,80 @@ void main() {
   });
 
   group('LocalNotificationsService.syncReminders', () {
-    test(
-      'schedules all three reminders with emoji copy and repeat rules',
-      () async {
-        final client = _FakeLocalNotificationsClient();
-        final service = LocalNotificationsService(
-          client: client,
-          timezoneNameResolver: () async => 'Europe/Lisbon',
-          nowProvider: (loc) =>
-              tz.TZDateTime(loc, 2026, 12, 7, 6, 0), // Mon 06:00
-        );
+    test('schedules all three reminders with emoji copy and repeat rules', () async {
+      final client = _FakeLocalNotificationsClient();
+      final service = LocalNotificationsService(
+        client: client,
+        timezoneNameResolver: () async => 'Europe/Lisbon',
+        nowProvider: (loc) =>
+            tz.TZDateTime(loc, 2026, 12, 7, 6, 0), // Mon 06:00
+      );
 
-        await service.syncReminders(
-          const RemindersConfigDto(
-            id: 1,
-            workoutsOn: true,
-            workoutsReminderTime: TimeOfDayValue(hour: 8, minute: 30),
-            macroTrackingOn: true,
-            macroTrackingReminderTime: TimeOfDayValue(hour: 20, minute: 15),
-            weightRecordsOn: true,
-            weightRecordsReminderTime: WeekdayTimeOfDayValue(
-              dayOfWeek: DayOfWeek.wednesday,
-              timeOfDay: TimeOfDayValue(hour: 9, minute: 0),
-            ),
+      await service.syncReminders(
+        const RemindersConfigDto(
+          id: 1,
+          workoutsOn: true,
+          workoutsReminderTime: TimeOfDayValue(hour: 8, minute: 30),
+          macroTrackingOn: true,
+          macroTrackingReminderTime: TimeOfDayValue(hour: 20, minute: 15),
+          weightRecordsOn: true,
+          weightRecordsReminderTime: WeekdayTimeOfDayValue(
+            dayOfWeek: DayOfWeek.wednesday,
+            timeOfDay: TimeOfDayValue(hour: 9, minute: 0),
           ),
-        );
+        ),
+      );
 
-        expect(client.initializeCalls, 1);
-        expect(client.lastInitSettings?.iOS?.requestAlertPermission, isFalse);
-        expect(client.lastInitSettings?.iOS?.requestBadgePermission, isFalse);
-        expect(client.lastInitSettings?.iOS?.requestSoundPermission, isFalse);
-        expect(client.cancelledIds, isEmpty);
-        expect(client.scheduledById.keys, containsAll([1001, 1002, 1003]));
+      expect(client.initializeCalls, 1);
+      expect(client.lastInitSettings?.iOS?.requestAlertPermission, isFalse);
+      expect(client.lastInitSettings?.iOS?.requestBadgePermission, isFalse);
+      expect(client.lastInitSettings?.iOS?.requestSoundPermission, isFalse);
+      expect(client.cancelledIds, isEmpty);
+      expect(client.scheduledById.keys, containsAll([1001, 1002, 1003]));
 
-        final workouts =
-            client.scheduledById[LocalNotificationsService.workoutsReminderId]!;
-        expect(workouts.title, LocalNotificationsService.workoutsReminderTitle);
-        expect(workouts.body, LocalNotificationsService.workoutsReminderBody);
-        expect(
-          workouts.payload,
-          LocalNotificationsService.workoutsReminderPayload,
-        );
-        expect(workouts.matchDateTimeComponents, DateTimeComponents.time);
-        expect(
-          workouts.androidScheduleMode,
-          AndroidScheduleMode.inexactAllowWhileIdle,
-        );
-        expect(workouts.scheduledDate.hour, 8);
-        expect(workouts.scheduledDate.minute, 30);
+      final workouts =
+          client.scheduledById[LocalNotificationsService.workoutsReminderId]!;
+      expect(workouts.title, LocalNotificationsService.workoutsReminderTitle);
+      expect(workouts.body, LocalNotificationsService.workoutsReminderBody);
+      expect(
+        workouts.payload,
+        '${LocalNotificationsService.workoutsReminderPayload}|Europe/Lisbon|08:30',
+      );
+      expect(workouts.matchDateTimeComponents, DateTimeComponents.time);
+      expect(
+        workouts.androidScheduleMode,
+        AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+      expect(workouts.scheduledDate.hour, 8);
+      expect(workouts.scheduledDate.minute, 30);
 
-        final macros = client
-            .scheduledById[LocalNotificationsService.macroTrackingReminderId]!;
-        expect(
-          macros.title,
-          LocalNotificationsService.macroTrackingReminderTitle,
-        );
-        expect(macros.matchDateTimeComponents, DateTimeComponents.time);
-        expect(macros.scheduledDate.hour, 20);
-        expect(macros.scheduledDate.minute, 15);
+      final macros = client
+          .scheduledById[LocalNotificationsService.macroTrackingReminderId]!;
+      expect(
+        macros.title,
+        LocalNotificationsService.macroTrackingReminderTitle,
+      );
+      expect(macros.matchDateTimeComponents, DateTimeComponents.time);
+      expect(macros.scheduledDate.hour, 20);
+      expect(macros.scheduledDate.minute, 15);
 
-        final weight = client
-            .scheduledById[LocalNotificationsService.weightRecordsReminderId]!;
-        expect(
-          weight.title,
-          LocalNotificationsService.weightRecordsReminderTitle,
-        );
-        expect(
-          weight.matchDateTimeComponents,
-          DateTimeComponents.dayOfWeekAndTime,
-        );
-        expect(weight.scheduledDate.weekday, DateTime.wednesday);
-        expect(weight.scheduledDate.hour, 9);
-        expect(weight.scheduledDate.minute, 0);
+      final weight = client
+          .scheduledById[LocalNotificationsService.weightRecordsReminderId]!;
+      expect(
+        weight.title,
+        LocalNotificationsService.weightRecordsReminderTitle,
+      );
+      expect(
+        weight.matchDateTimeComponents,
+        DateTimeComponents.dayOfWeekAndTime,
+      );
+      expect(weight.scheduledDate.weekday, DateTime.wednesday);
+      expect(weight.scheduledDate.hour, 9);
+      expect(weight.scheduledDate.minute, 0);
 
-        final pending = await service.pendingNotifications();
-        expect(pending.map((p) => p.id), containsAll([1001, 1002, 1003]));
-      },
-    );
+      final pending = await service.pendingNotifications();
+      expect(pending.map((p) => p.id), containsAll([1001, 1002, 1003]));
+    });
 
     test(
       'schedules enabled reminders and cancels disabled reminders',
@@ -496,6 +503,103 @@ void main() {
       await service.cancelAllReminders();
 
       expect(client.cancelledIds, LocalNotificationsService.allReminderIds);
+    });
+
+    test('syncReminders continues reconciling later reminders when an earlier one throws', () async {
+      final client = _FakeLocalNotificationsClient()
+        ..failScheduleOnId = LocalNotificationsService.workoutsReminderId;
+      final service = LocalNotificationsService(
+        client: client,
+        timezoneNameResolver: () async => 'UTC',
+        nowProvider: (loc) => tz.TZDateTime(loc, 2026, 12, 7, 6, 0),
+      );
+
+      await expectLater(
+        service.syncReminders(
+          const RemindersConfigDto(
+            id: 1,
+            workoutsOn: true,
+            workoutsReminderTime: TimeOfDayValue(hour: 8, minute: 0),
+            macroTrackingOn: false,
+            macroTrackingReminderTime: TimeOfDayValue(hour: 20, minute: 0),
+            weightRecordsOn: true,
+            weightRecordsReminderTime: WeekdayTimeOfDayValue.defaultReminder,
+          ),
+        ),
+        throwsA(isA<StateError>()),
+      );
+
+      expect(client.cancelledIds, [
+        LocalNotificationsService.macroTrackingReminderId,
+      ]);
+      expect(client.scheduledById.keys, [
+        LocalNotificationsService.weightRecordsReminderId,
+      ]);
+    });
+
+    test('cancelAllReminders attempts remaining IDs even when an earlier cancel throws', () async {
+      final client = _FakeLocalNotificationsClient()
+        ..failCancelOnId = LocalNotificationsService.workoutsReminderId;
+      final service = LocalNotificationsService(
+        client: client,
+        timezoneNameResolver: () async => 'UTC',
+      );
+
+      await expectLater(
+        service.cancelAllReminders(),
+        throwsA(isA<StateError>()),
+      );
+
+      expect(client.cancelledIds, [
+        LocalNotificationsService.macroTrackingReminderId,
+        LocalNotificationsService.weightRecordsReminderId,
+      ]);
+    });
+
+    test('syncReminders with preserveUnchanged skips unchanged pending reminders and reschedules changed or timezone-shifted ones', () async {
+      var currentTimezone = 'Europe/Lisbon';
+      final client = _FakeLocalNotificationsClient();
+      final service = LocalNotificationsService(
+        client: client,
+        timezoneNameResolver: () async => currentTimezone,
+        nowProvider: (loc) => tz.TZDateTime(loc, 2026, 12, 7, 8, 5),
+      );
+
+      const initialConfig = RemindersConfigDto(
+        id: 1,
+        workoutsOn: true,
+        workoutsReminderTime: TimeOfDayValue(hour: 8, minute: 0),
+        macroTrackingOn: true,
+        macroTrackingReminderTime: TimeOfDayValue(hour: 20, minute: 0),
+        weightRecordsOn: false,
+        weightRecordsReminderTime: WeekdayTimeOfDayValue.defaultReminder,
+      );
+
+      await service.syncReminders(initialConfig);
+      expect(client.scheduleCalls, 2);
+
+      // Startup reconciliation with identical config & timezone skips rescheduling.
+      await service.syncReminders(initialConfig, preserveUnchanged: true);
+      expect(client.scheduleCalls, 2);
+
+      // Changing macro time reschedules only macro tracking, preserving workouts.
+      await service.syncReminders(
+        initialConfig.copyWith(
+          macroTrackingReminderTime: const TimeOfDayValue(hour: 21, minute: 0),
+        ),
+        preserveUnchanged: true,
+      );
+      expect(client.scheduleCalls, 3);
+
+      // Changing timezone reschedules both enabled reminders.
+      currentTimezone = 'America/New_York';
+      await service.syncReminders(
+        initialConfig.copyWith(
+          macroTrackingReminderTime: const TimeOfDayValue(hour: 21, minute: 0),
+        ),
+        preserveUnchanged: true,
+      );
+      expect(client.scheduleCalls, 5);
     });
   });
 }

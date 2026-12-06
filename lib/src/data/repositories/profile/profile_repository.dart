@@ -504,11 +504,15 @@ final class ProfileRepository implements Repository {
   }
 
   Future<Result<void, ServiceError<OperationErrorTypes>>> syncReminders(
-    RemindersConfigDto config,
-  ) async {
+    RemindersConfigDto config, {
+    bool preserveUnchanged = false,
+  }) async {
     _logger.info('Syncing scheduled reminders...');
     try {
-      await _notificationsService.syncReminders(config);
+      await _notificationsService.syncReminders(
+        config,
+        preserveUnchanged: preserveUnchanged,
+      );
       _logger.info('Scheduled reminders synced successfully');
       return ok(null);
     } catch (e, stackTrace) {
