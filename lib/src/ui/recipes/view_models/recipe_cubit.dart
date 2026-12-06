@@ -63,6 +63,7 @@ class RecipeCubit extends Cubit<RecipeState> with FavoriteRequestSerializer {
       (afterWrite ?? state).copyWith(
         recipesRequestId: requestId,
         pendingRecipesQuery: Nullable(query),
+        error: const Nullable(null),
       ),
     );
 
@@ -118,7 +119,7 @@ class RecipeCubit extends Cubit<RecipeState> with FavoriteRequestSerializer {
 
   Future<void> getRecipe(int id) async {
     _logger.info('Getting recipe $id');
-    emit(state.copyWith(isLoading: true));
+    emit(state.copyWith(isLoading: true, error: const Nullable(null)));
 
     final result = await _recipeService.getRecipe(id);
     if (result.isErr()) {
@@ -149,7 +150,7 @@ class RecipeCubit extends Cubit<RecipeState> with FavoriteRequestSerializer {
     CreatedBy createdBy = CreatedBy.user,
   ]) async {
     _logger.info('Creating recipe ${input.name}');
-    emit(state.copyWith(isLoading: true));
+    emit(state.copyWith(isLoading: true, error: const Nullable(null)));
 
     final result = await _recipeService.createRecipe(input, createdBy);
 
@@ -181,7 +182,7 @@ class RecipeCubit extends Cubit<RecipeState> with FavoriteRequestSerializer {
 
   Future<bool> updateRecipe(int id, RecipeInput input) async {
     _logger.info('Updating recipe $id');
-    emit(state.copyWith(isLoading: true));
+    emit(state.copyWith(isLoading: true, error: const Nullable(null)));
 
     final result = await _recipeService.updateRecipe(id, input);
 
@@ -215,6 +216,9 @@ class RecipeCubit extends Cubit<RecipeState> with FavoriteRequestSerializer {
     return serializeFavorite(() async {
       if (isClosed) return false;
       _logger.info('Toggling favorite for recipe $id');
+      if (state.error != null) {
+        emit(state.copyWith(error: const Nullable(null)));
+      }
       final result = await _recipeService.toggleFavorite(id);
       if (result.isErr()) {
         if (isClosed) return false;
@@ -246,7 +250,7 @@ class RecipeCubit extends Cubit<RecipeState> with FavoriteRequestSerializer {
 
   Future<bool> deleteRecipe(int id) async {
     _logger.info('Deleting recipe $id');
-    emit(state.copyWith(isLoading: true));
+    emit(state.copyWith(isLoading: true, error: const Nullable(null)));
 
     final result = await _recipeService.deleteRecipe(id);
     if (result.isErr()) {

@@ -474,7 +474,7 @@ final class RecipeRepository implements Repository {
     int totalProtein = 0;
     int totalCarbs = 0;
     int totalFat = 0;
-    Micronutrients? totalMicros;
+    final Map<String, double> microsAcc = {};
     final List<RecipeItem> calculatedItems = [];
     final Map<int, String> foodNames = {};
     final Map<int, String> portionNames = {};
@@ -534,10 +534,13 @@ final class RecipeRepository implements Repository {
       totalCarbs += itemCarbs;
       totalFat += itemFat;
 
-      if (itemMicros != null) {
-        totalMicros = totalMicros == null
-            ? itemMicros
-            : totalMicros.sum(itemMicros);
+      if (food.micros != null && food.micros!.isNotEmpty) {
+        for (final entry in food.micros!.toMap().entries) {
+          if (entry.value is num) {
+            microsAcc[entry.key] =
+                (microsAcc[entry.key] ?? 0.0) + ((entry.value as num) * scale);
+          }
+        }
       }
 
       calculatedItems.add(
@@ -556,7 +559,14 @@ final class RecipeRepository implements Repository {
       );
     }
 
-    final Micronutrients? servingMicros = totalMicros?.divide(actualYield);
+    Micronutrients? servingMicros;
+    if (microsAcc.isNotEmpty) {
+      final Map<String, Object?> servingMicrosMap = {};
+      for (final entry in microsAcc.entries) {
+        servingMicrosMap[entry.key] = (entry.value / actualYield).round();
+      }
+      servingMicros = Micronutrients.fromMap(servingMicrosMap).nonEmptyOrNull;
+    }
 
     return ok((
       calculatedItems: calculatedItems,

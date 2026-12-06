@@ -549,10 +549,11 @@ void main() {
       expect(invalidRecipe.isErr(), isTrue);
       expect(invalidRecipe.error.type, SingleErrorTypes.invalidInput);
 
-      // 2 cups spinach = 60g (scale 0.6 -> K: 335, Fe: 2, VitC: 17)
+      // 2 cups spinach = 60g (scale 0.6 -> raw: K: 334.8, Fe: 1.8, VitC: 16.8;
+      //   itemMicros rounded: K: 335, Fe: 2, VitC: 17)
       // 200g milk = 200g (scale 2.0 -> K: 300, Ca: 240, VitD: 80)
-      // Total recipe micros: K: 635, Fe: 2, VitC: 17, Ca: 240, VitD: 80
-      // Servings yield 2 -> per serving: K: 318, Fe: 1, VitC: 9, Ca: 120, VitD: 40
+      // Total recipe micros (fractional sum): K: 634.8, Fe: 1.8, VitC: 16.8, Ca: 240, VitD: 80
+      // Servings yield 2 -> per serving: K: 317, Fe: 1, VitC: 8, Ca: 120, VitD: 40
       final recipeResult = await recipeService.createRecipe(
         RecipeInput(
           name: 'Green Smoothie',
@@ -580,9 +581,9 @@ void main() {
       expect(
         recipe.servingMicros,
         const Micronutrients(
-          potassiumMg: 318,
+          potassiumMg: 317,
           ironMg: 1,
-          vitaminCMg: 9,
+          vitaminCMg: 8,
           calciumMg: 120,
           vitaminDIu: 40,
         ),
@@ -624,9 +625,9 @@ void main() {
       expect(
         recipeLog.items.single.loggedMicros,
         const Micronutrients(
-          potassiumMg: 636,
+          potassiumMg: 634,
           ironMg: 2,
-          vitaminCMg: 18,
+          vitaminCMg: 16,
           calciumMg: 240,
           vitaminDIu: 80,
         ),
@@ -637,9 +638,9 @@ void main() {
       expect(
         dailyLog.totalMicros,
         const Micronutrients(
-          potassiumMg: 803,
+          potassiumMg: 801,
           ironMg: 3,
-          vitaminCMg: 26,
+          vitaminCMg: 24,
           calciumMg: 240,
           vitaminDIu: 80,
         ),
@@ -675,6 +676,38 @@ void main() {
       )).value;
       expect(clearedRecipe.servingMicros, isNull);
       expect(clearedRecipe.items.single.totalMicros, isNull);
+    });
+
+    test('preserves fractional micronutrient precision across split recipe ingredients before rounding', () async {
+      final traceIronFood = (await foodService.createFood(
+        const FoodInput(
+          name: 'Trace Iron Oat Flour',
+          category: FoodCategory.grainsAndCereals,
+          servingSizeBaseGrams: 100,
+          caloriesBase: 380,
+          proteinBase: 13,
+          carbsBase: 66,
+          fatBase: 7,
+          micros: Nullable(Micronutrients(ironMg: 1)),
+          portions: [],
+        ),
+      )).value;
+
+      final recipeResult = await recipeService.createRecipe(
+        RecipeInput(
+          name: 'Split Iron Recipe',
+          servingsYield: 1,
+          items: [
+            RecipeItemInput(foodId: traceIronFood.id, amount: 25),
+            RecipeItemInput(foodId: traceIronFood.id, amount: 25),
+            RecipeItemInput(foodId: traceIronFood.id, amount: 25),
+            RecipeItemInput(foodId: traceIronFood.id, amount: 25),
+          ],
+        ),
+      );
+
+      expect(recipeResult.isOk(), isTrue);
+      expect(recipeResult.value.servingMicros, const Micronutrients(ironMg: 1));
     });
   });
 }
