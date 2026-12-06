@@ -258,42 +258,109 @@ final class LocalNotificationsService {
     }
   }
 
-  Future<void> syncReminders(RemindersConfigDto config) async {
+  Future<void> syncReminders(
+    RemindersConfigDto config, {
+    bool preserveUnchanged = false,
+  }) async {
     final hasEnabledReminder =
         config.workoutsOn || config.macroTrackingOn || config.weightRecordsOn;
     await initialize(requireLocalTimezone: hasEnabledReminder);
     final now = _nowProvider(tz.local);
+    final timezoneName = tz.local.name;
 
-    await _syncReminder(
-      id: workoutsReminderId,
-      enabled: config.workoutsOn,
-      title: workoutsReminderTitle,
-      body: workoutsReminderBody,
-      scheduledDate: nextDailyInstance(now, config.workoutsReminderTime),
-      matchDateTimeComponents: DateTimeComponents.time,
-      payload: workoutsReminderPayload,
+    Map<int, PendingNotificationRequest>? pendingById;
+    if (preserveUnchanged && hasEnabledReminder) {
+      try {
+        final pending = await _client.pendingNotificationRequests();
+        pendingById = {for (final request in pending) request.id: request};
+      } catch (error, stackTrace) {
+        _logger.warning(
+          'Failed to inspect pending notifications; rescheduling all enabled reminders',
+          error,
+          stackTrace,
+        );
+      }
+    }
+
+    final workoutsPayload = _dailyPayload(
+      workoutsReminderPayload,
+      timezoneName,
+      config.workoutsReminderTime,
+    );
+    final macroPayload = _dailyPayload(
+      macroTrackingReminderPayload,
+      timezoneName,
+      config.macroTrackingReminderTime,
+    );
+    final weightPayload = _weeklyPayload(
+      weightRecordsReminderPayload,
+      timezoneName,
+      config.weightRecordsReminderTime,
     );
 
-    await _syncReminder(
-      id: macroTrackingReminderId,
-      enabled: config.macroTrackingOn,
-      title: macroTrackingReminderTitle,
-      body: macroTrackingReminderBody,
-      scheduledDate: nextDailyInstance(now, config.macroTrackingReminderTime),
-      matchDateTimeComponents: DateTimeComponents.time,
-      payload: macroTrackingReminderPayload,
-    );
+    final operations = <Future<void> Function()>[
+      () => _syncReminder(
+        id: workoutsReminderId,
+        enabled: config.workoutsOn,
+        title: workoutsReminderTitle,
+        body: workoutsReminderBody,
+        scheduledDate: nextDailyInstance(now, config.workoutsReminderTime),
+        matchDateTimeComponents: DateTimeComponents.time,
+        payload: workoutsPayload,
+        preserveIfMatching: pendingById?[workoutsReminderId],
+      ),
+      () => _syncReminder(
+        id: macroTrackingReminderId,
+        enabled: config.macroTrackingOn,
+        title: macroTrackingReminderTitle,
+        body: macroTrackingReminderBody,
+        scheduledDate: nextDailyInstance(now, config.macroTrackingReminderTime),
+        matchDateTimeComponents: DateTimeComponents.time,
+        payload: macroPayload,
+        preserveIfMatching: pendingById?[macroTrackingReminderId],
+      ),
+      () => _syncReminder(
+        id: weightRecordsReminderId,
+        enabled: config.weightRecordsOn,
+        title: weightRecordsReminderTitle,
+        body: weightRecordsReminderBody,
+        scheduledDate: nextWeeklyInstance(
+          now,
+          config.weightRecordsReminderTime,
+        ),
+        matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+        payload: weightPayload,
+        preserveIfMatching: pendingById?[weightRecordsReminderId],
+      ),
+    ];
 
-    await _syncReminder(
-      id: weightRecordsReminderId,
-      enabled: config.weightRecordsOn,
-      title: weightRecordsReminderTitle,
-      body: weightRecordsReminderBody,
-      scheduledDate: nextWeeklyInstance(now, config.weightRecordsReminderTime),
-      matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
-      payload: weightRecordsReminderPayload,
-    );
+    Object? firstError;
+    StackTrace? firstStackTrace;
+    for (final operation in operations) {
+      try {
+        await operation();
+      } catch (error, stackTrace) {
+        firstError ??= error;
+        firstStackTrace ??= stackTrace;
+      }
+    }
+    if (firstError != null) {
+      Error.throwWithStackTrace(firstError, firstStackTrace!);
+    }
   }
+
+  static String _dailyPayload(
+    String basePayload,
+    String timezoneName,
+    TimeOfDayValue time,
+  ) => '$basePayload|$timezoneName|$time';
+
+  static String _weeklyPayload(
+    String basePayload,
+    String timezoneName,
+    WeekdayTimeOfDayValue schedule,
+  ) =>
+      '$basePayload|$timezoneName|${schedule.dayOfWeek.name}|${schedule.timeOfDay}';
 
   Future<void> _syncReminder({
     required int id,
@@ -303,8 +370,15 @@ final class LocalNotificationsService {
     required tz.TZDateTime scheduledDate,
     required DateTimeComponents matchDateTimeComponents,
     required String payload,
+    PendingNotificationRequest? preserveIfMatching,
   }) async {
     if (enabled) {
+      if (preserveIfMatching != null &&
+          preserveIfMatching.payload == payload &&
+          preserveIfMatching.title == title &&
+          preserveIfMatching.body == body) {
+        return;
+      }
       await _client.zonedSchedule(
         id: id,
         title: title,
@@ -327,8 +401,18 @@ final class LocalNotificationsService {
 
   Future<void> cancelAllReminders() async {
     await initialize();
+    Object? firstError;
+    StackTrace? firstStackTrace;
     for (final id in allReminderIds) {
-      await _client.cancel(id: id);
+      try {
+        await _client.cancel(id: id);
+      } catch (error, stackTrace) {
+        firstError ??= error;
+        firstStackTrace ??= stackTrace;
+      }
+    }
+    if (firstError != null) {
+      Error.throwWithStackTrace(firstError, firstStackTrace!);
     }
   }
 
