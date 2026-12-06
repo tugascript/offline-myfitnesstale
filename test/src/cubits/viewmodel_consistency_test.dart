@@ -39,6 +39,9 @@ import 'package:myfitnesstale/src/data/repositories/macros/inputs/week_macro_goa
 import 'package:myfitnesstale/src/data/repositories/macros/macro_tracking_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/onboarding/onboarding_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/profile_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/recipes/inputs/recipe_input.dart';
+import 'package:myfitnesstale/src/data/repositories/recipes/inputs/recipe_item_input.dart';
+import 'package:myfitnesstale/src/data/repositories/recipes/recipe_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/weight/inputs/weight_goal_input.dart';
 import 'package:myfitnesstale/src/data/repositories/weight/inputs/weight_record_input.dart';
 import 'package:myfitnesstale/src/data/repositories/weight/weight_record_repository.dart';
@@ -65,6 +68,7 @@ import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/states/profile_state.dart';
 import 'package:myfitnesstale/src/ui/macros/view_models/macro_tracking_cubit.dart';
 import 'package:myfitnesstale/src/ui/macros/view_models/states/macro_tracking_state.dart';
+import 'package:myfitnesstale/src/ui/recipes/view_models/recipe_cubit.dart';
 import 'package:myfitnesstale/src/ui/weight/view_models/states/weight_record_state.dart';
 import 'package:myfitnesstale/src/ui/weight/view_models/weight_record_cubit.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/view_models/states/workout_plan_state.dart';
@@ -1375,6 +1379,107 @@ void main() {
       expect(seenStates.any((s) => s.isLoadingActiveGoal), isTrue);
       expect(cubit.state.isLoadingActiveGoal, isFalse);
       expect(cubit.state.activeGoal, isNull);
+    });
+
+    test('FoodCubit clears previous error before consecutive failing mutations and reloads', () async {
+      final helper = DatabaseHelper();
+      final failingFoodRepo = FoodRepository(
+        foodDao: Dao<Food>(
+          databaseHelper: helper,
+          tableName: 'missing_foods_table',
+          fromMap: Food.fromMap,
+        ),
+        portionDao: Dao<FoodPortion>(
+          databaseHelper: helper,
+          tableName: FoodPortion.table,
+          fromMap: FoodPortion.fromMap,
+        ),
+      );
+      final failingCubit = FoodCubit(foodRepository: failingFoodRepo);
+      addTearDown(failingCubit.close);
+
+      final createErrors = <ErrorState?>[];
+      final createSub = failingCubit.stream.listen(
+        (state) => createErrors.add(state.error),
+      );
+      addTearDown(createSub.cancel);
+
+      expect(await failingCubit.createFood(foodInput('Broken Food')), isFalse);
+      expect(await failingCubit.createFood(foodInput('Broken Food')), isFalse);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(createErrors.whereType<ErrorState>(), hasLength(2));
+      expect(
+        createErrors,
+        containsAllInOrder([
+          isNull,
+          isA<ErrorState>(),
+          isNull,
+          isA<ErrorState>(),
+        ]),
+      );
+
+      final realCubit = FoodCubit(foodRepository: FoodRepository.create());
+      addTearDown(realCubit.close);
+
+      final updateErrors = <ErrorState?>[];
+      final updateSub = realCubit.stream.listen(
+        (state) => updateErrors.add(state.error),
+      );
+      addTearDown(updateSub.cancel);
+
+      expect(
+        await realCubit.updateFood(999999, foodInput('Missing Food')),
+        isFalse,
+      );
+      expect(
+        await realCubit.updateFood(999999, foodInput('Missing Food')),
+        isFalse,
+      );
+      expect(await realCubit.toggleFavorite(999999), isFalse);
+      expect(await realCubit.toggleFavorite(999999), isFalse);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(
+        updateErrors.where((e) => e == null),
+        hasLength(greaterThanOrEqualTo(4)),
+      );
+      expect(updateErrors.whereType<ErrorState>(), hasLength(4));
+      for (var i = 1; i < updateErrors.length; i++) {
+        if (updateErrors[i] != null) {
+          expect(updateErrors[i - 1], isNull);
+        }
+      }
+    });
+
+    test('RecipeCubit clears previous error before consecutive failing mutations and reloads', () async {
+      final cubit = RecipeCubit(recipeRepository: RecipeRepository.create());
+      addTearDown(cubit.close);
+
+      final seenErrors = <ErrorState?>[];
+      final sub = cubit.stream.listen((state) => seenErrors.add(state.error));
+      addTearDown(sub.cancel);
+
+      const failingInput = RecipeInput(
+        name: 'Broken Recipe',
+        servingsYield: 1,
+        items: [RecipeItemInput(foodId: 999999, amount: 100)],
+      );
+
+      expect(await cubit.createRecipe(failingInput), isFalse);
+      expect(await cubit.createRecipe(failingInput), isFalse);
+      expect(await cubit.updateRecipe(999999, failingInput), isFalse);
+      expect(await cubit.updateRecipe(999999, failingInput), isFalse);
+      expect(await cubit.toggleFavorite(999999), isFalse);
+      expect(await cubit.toggleFavorite(999999), isFalse);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(seenErrors.whereType<ErrorState>(), hasLength(6));
+      for (var i = 1; i < seenErrors.length; i++) {
+        if (seenErrors[i] != null) {
+          expect(seenErrors[i - 1], isNull);
+        }
+      }
     });
   });
 }

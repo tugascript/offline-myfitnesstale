@@ -62,6 +62,7 @@ class FoodCubit extends Cubit<FoodState> with FavoriteRequestSerializer {
       (afterWrite ?? state).copyWith(
         foodsRequestId: requestId,
         pendingFoodsQuery: Nullable(query),
+        error: const Nullable(null),
       ),
     );
 
@@ -115,7 +116,7 @@ class FoodCubit extends Cubit<FoodState> with FavoriteRequestSerializer {
 
   Future<void> getFood(int id) async {
     _logger.info('Getting food $id');
-    emit(state.copyWith(isLoading: true));
+    emit(state.copyWith(isLoading: true, error: const Nullable(null)));
 
     final result = await _foodService.getFood(id);
     if (result.isErr()) {
@@ -146,7 +147,7 @@ class FoodCubit extends Cubit<FoodState> with FavoriteRequestSerializer {
     CreatedBy createdBy = CreatedBy.user,
   ]) async {
     _logger.info('Creating food ${input.name}');
-    emit(state.copyWith(isLoading: true));
+    emit(state.copyWith(isLoading: true, error: const Nullable(null)));
 
     final result = await _foodService.createFood(input, createdBy);
 
@@ -178,7 +179,7 @@ class FoodCubit extends Cubit<FoodState> with FavoriteRequestSerializer {
 
   Future<bool> updateFood(int id, FoodInput input) async {
     _logger.info('Updating food $id');
-    emit(state.copyWith(isLoading: true));
+    emit(state.copyWith(isLoading: true, error: const Nullable(null)));
 
     final result = await _foodService.updateFood(id, input);
 
@@ -212,6 +213,9 @@ class FoodCubit extends Cubit<FoodState> with FavoriteRequestSerializer {
     return serializeFavorite(() async {
       if (isClosed) return false;
       _logger.info('Toggling favorite for food $id');
+      if (state.error != null) {
+        emit(state.copyWith(error: const Nullable(null)));
+      }
       final result = await _foodService.toggleFavorite(id);
       if (result.isErr()) {
         if (isClosed) return false;
@@ -241,7 +245,7 @@ class FoodCubit extends Cubit<FoodState> with FavoriteRequestSerializer {
 
   Future<bool> deleteFood(int id) async {
     _logger.info('Deleting food $id');
-    emit(state.copyWith(isLoading: true));
+    emit(state.copyWith(isLoading: true, error: const Nullable(null)));
 
     final result = await _foodService.deleteFood(id);
     if (result.isErr()) {

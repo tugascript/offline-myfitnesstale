@@ -91,6 +91,7 @@ class _FakeRecipeCubit extends RecipeCubit {
     CreatedBy createdBy = CreatedBy.user,
   ]) async {
     createdInputs.add(input);
+    emit(state.copyWith(isLoading: true, error: const Nullable(null)));
     if (shouldFail) {
       emit(
         state.copyWith(
@@ -148,6 +149,7 @@ class _FakeRecipeCubit extends RecipeCubit {
   @override
   Future<bool> updateRecipe(int id, RecipeInput input) async {
     updatedCalls.add((id, input));
+    emit(state.copyWith(isLoading: true, error: const Nullable(null)));
     if (shouldFail) {
       emit(
         state.copyWith(
@@ -513,6 +515,108 @@ void main() {
         ),
         findsOneWidget,
       );
+    },
+  );
+
+  testWidgets(
+    'Retrying failed recipe creation with same error displays snackbar again',
+    (tester) async {
+      final foodCubit = _FakeFoodCubit([_buildFood()]);
+      final recipeCubit = _FakeRecipeCubit(shouldFail: true);
+      addTearDown(foodCubit.close);
+      addTearDown(recipeCubit.close);
+
+      await tester.pumpWidget(
+        _buildApp(recipeCubit, foodCubit, const RecipesScreen()),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('recipes-add-fab')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey('recipe-form-name-input')),
+        'Failing Recipe',
+      );
+      final addIngredientBtn = find.byKey(
+        const ValueKey('recipe-form-add-item-btn'),
+      );
+      await tester.ensureVisible(addIngredientBtn);
+      await tester.tap(addIngredientBtn);
+      await tester.pumpAndSettle();
+
+      final saveBtn = find.byKey(const ValueKey('recipe-form-save-btn'));
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Failed to create recipe'), findsOneWidget);
+
+      ScaffoldMessenger.of(tester.element(find.byType(RecipesScreen)))
+          .removeCurrentSnackBar();
+      await tester.pumpAndSettle();
+      expect(find.text('Failed to create recipe'), findsNothing);
+
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pumpAndSettle();
+
+      expect(recipeCubit.createdInputs, hasLength(2));
+      expect(find.byType(CreateRecipeModal), findsOneWidget);
+      expect(find.text('Failed to create recipe'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Retrying failed recipe update with same error displays snackbar again',
+    (tester) async {
+      final foodCubit = _FakeFoodCubit([_buildFood()]);
+      final recipe = _buildRecipe(id: 12, name: 'Protein Shake');
+      final recipeCubit = _FakeRecipeCubit(
+        shouldFail: true,
+        initialRecipe: recipe,
+      );
+      addTearDown(foodCubit.close);
+      addTearDown(recipeCubit.close);
+
+      await tester.pumpWidget(
+        _buildApp(
+          recipeCubit,
+          foodCubit,
+          const RecipeDetailsScreen(recipeId: 12),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final mutationButtons = find.byType(MutationButtons);
+      await tester.ensureVisible(mutationButtons);
+      await tester.pumpAndSettle();
+      final editButton = find.descendant(
+        of: mutationButtons,
+        matching: find.text('EDIT'),
+      );
+      await tester.tap(editButton);
+      await tester.pumpAndSettle();
+
+      final saveBtn = find.byKey(const ValueKey('recipe-form-save-btn'));
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Failed to update recipe'), findsOneWidget);
+
+      ScaffoldMessenger.of(tester.element(find.byType(RecipeDetailsScreen)))
+          .removeCurrentSnackBar();
+      await tester.pumpAndSettle();
+      expect(find.text('Failed to update recipe'), findsNothing);
+
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pumpAndSettle();
+
+      expect(recipeCubit.updatedCalls, hasLength(2));
+      expect(find.byType(EditRecipeModal), findsOneWidget);
+      expect(find.text('Failed to update recipe'), findsOneWidget);
     },
   );
 }

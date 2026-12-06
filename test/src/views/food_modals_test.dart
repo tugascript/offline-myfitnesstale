@@ -69,6 +69,7 @@ class _FakeFoodCubit extends FoodCubit {
     CreatedBy createdBy = CreatedBy.user,
   ]) async {
     createdInputs.add(input);
+    emit(state.copyWith(isLoading: true, error: const Nullable(null)));
     if (shouldFail) {
       emit(
         state.copyWith(
@@ -125,6 +126,7 @@ class _FakeFoodCubit extends FoodCubit {
   @override
   Future<bool> updateFood(int id, FoodInput input) async {
     updatedCalls.add((id, input));
+    emit(state.copyWith(isLoading: true, error: const Nullable(null)));
     if (shouldFail) {
       emit(
         state.copyWith(
@@ -503,6 +505,87 @@ void main() {
       expect(find.byType(EditFoodModal), findsNothing);
       expect(find.text('Iron'), findsOneWidget);
       expect(find.text('4 mg'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Retrying failed food creation with same error displays snackbar again',
+    (tester) async {
+      final cubit = _FakeFoodCubit(shouldFail: true);
+      addTearDown(cubit.close);
+
+      await tester.pumpWidget(_buildApp(cubit, const FoodsScreen()));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('foods-add-fab')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey('food-form-name-input')),
+        'Duplicate Food',
+      );
+
+      final saveBtn = find.byKey(const ValueKey('food-form-save-btn'));
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Failed to create food'), findsOneWidget);
+
+      ScaffoldMessenger.of(tester.element(find.byType(FoodsScreen)))
+          .removeCurrentSnackBar();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Failed to create food'), findsNothing);
+
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pumpAndSettle();
+
+      expect(cubit.createdInputs, hasLength(2));
+      expect(find.byType(CreateFoodModal), findsOneWidget);
+      expect(find.textContaining('Failed to create food'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Retrying failed food update with same error displays snackbar again',
+    (tester) async {
+      final food = _buildFood(id: 12, name: 'Almond Butter');
+      final cubit = _FakeFoodCubit(shouldFail: true, initialFood: food);
+      addTearDown(cubit.close);
+
+      await tester.pumpWidget(
+        _buildApp(cubit, const FoodDetailsScreen(foodId: 12)),
+      );
+      await tester.pumpAndSettle();
+
+      final editButton = find.descendant(
+        of: find.byType(MutationButtons),
+        matching: find.text('EDIT'),
+      );
+      await tester.ensureVisible(editButton);
+      await tester.tap(editButton);
+      await tester.pumpAndSettle();
+
+      final saveBtn = find.byKey(const ValueKey('food-form-save-btn'));
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Failed to update food'), findsOneWidget);
+
+      ScaffoldMessenger.of(tester.element(find.byType(FoodDetailsScreen)))
+          .removeCurrentSnackBar();
+      await tester.pumpAndSettle();
+      expect(find.text('Failed to update food'), findsNothing);
+
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pumpAndSettle();
+
+      expect(cubit.updatedCalls, hasLength(2));
+      expect(find.byType(EditFoodModal), findsOneWidget);
+      expect(find.text('Failed to update food'), findsOneWidget);
     },
   );
 }
