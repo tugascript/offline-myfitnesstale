@@ -122,6 +122,40 @@ class _LogFoodModalState extends State<LogFoodModal>
     return null;
   }
 
+  Future<bool> _runSubmission(Future<bool> Function() action) async {
+    if (_isSubmitting) return false;
+
+    setState(() {
+      _isSubmitting = true;
+      _error = null;
+    });
+
+    try {
+      return await action();
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
+  }
+
+  Future<void> _submitFoodOrRecipe({
+    required Future<bool> Function(MacroTrackingCubit cubit) action,
+    required String fallbackError,
+  }) async {
+    final cubit = context.read<MacroTrackingCubit>();
+    final success = await _runSubmission(() => action(cubit));
+    if (!mounted) return;
+    if (success) {
+      Navigator.of(context).pop();
+      return;
+    }
+
+    setState(() {
+      _error = cubit.state.error?.description ?? fallbackError;
+    });
+  }
+
   Future<void> _logFood() async {
     if (_isSubmitting) return;
     if (_selectedFoodId == null) {
@@ -133,39 +167,16 @@ class _LogFoodModalState extends State<LogFoodModal>
     }
 
     final amt = int.parse(_amountController.text.trim());
-    final cubit = context.read<MacroTrackingCubit>();
-
-    setState(() {
-      _isSubmitting = true;
-      _error = null;
-    });
-
-    final bool success;
-    try {
-      success = await cubit.logFoodItem(
+    await _submitFoodOrRecipe(
+      action: (cubit) => cubit.logFoodItem(
         mealType: widget.initialMealType,
         foodId: _selectedFoodId!,
         amount: amt,
         portionId: _selectedPortionId,
         logTime: _logDateTime,
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _isSubmitting = false);
-      }
-    }
-
-    if (!mounted) return;
-    if (success) {
-      Navigator.of(context).pop();
-      return;
-    }
-
-    setState(() {
-      _error =
-          cubit.state.error?.description ??
-          'Could not log food. Please try again.';
-    });
+      ),
+      fallbackError: 'Could not log food. Please try again.',
+    );
   }
 
   Future<void> _logRecipe() async {
@@ -179,45 +190,25 @@ class _LogFoodModalState extends State<LogFoodModal>
     }
 
     final servings = int.parse(_servingsController.text.trim());
-    final cubit = context.read<MacroTrackingCubit>();
-
-    setState(() {
-      _isSubmitting = true;
-      _error = null;
-    });
-
-    final bool success;
-    try {
-      success = await cubit.logRecipe(
+    await _submitFoodOrRecipe(
+      action: (cubit) => cubit.logRecipe(
         mealType: widget.initialMealType,
         recipeId: _selectedRecipeId!,
         servings: servings,
         logTime: _logDateTime,
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _isSubmitting = false);
-      }
-    }
-
-    if (!mounted) return;
-    if (success) {
-      Navigator.of(context).pop();
-      return;
-    }
-
-    setState(() {
-      _error =
-          cubit.state.error?.description ??
-          'Could not log recipe. Please try again.';
-    });
+      ),
+      fallbackError: 'Could not log recipe. Please try again.',
+    );
   }
 
   Future<bool> _logQuickFood(QuickFoodLogInput input) async {
-    final success = await context.read<MacroTrackingCubit>().logQuickFood(
-      input,
-      logTime: _logDateTime,
-      mealType: widget.initialMealType,
+    final cubit = context.read<MacroTrackingCubit>();
+    final success = await _runSubmission(
+      () => cubit.logQuickFood(
+        input,
+        logTime: _logDateTime,
+        mealType: widget.initialMealType,
+      ),
     );
     if (success && mounted) Navigator.of(context).pop();
     return success;
@@ -300,46 +291,49 @@ class _LogFoodModalState extends State<LogFoodModal>
                 onPressed: _pickTime,
               ),
               SizedBox(height: widget.sizes.spacing),
-              TabBar(
-                controller: _tabController,
-                isScrollable: false,
-                tabAlignment: TabAlignment.fill,
-                padding: EdgeInsets.zero,
-                labelColor: theme.colorScheme.primary,
-                unselectedLabelColor: theme.colorScheme.onSurfaceVariant,
-                labelPadding: EdgeInsets.symmetric(
-                  horizontal: widget.sizes.quarterSpacing,
-                ),
-                labelStyle: TextStyle(
-                  fontSize: widget.sizes.fontSize,
-                  fontWeight: FontWeight.bold,
-                  height: 1,
-                ),
-                unselectedLabelStyle: TextStyle(
-                  fontSize: widget.sizes.fontSize,
-                  fontWeight: FontWeight.w500,
-                  height: 1,
-                ),
-                indicatorSize: TabBarIndicatorSize.tab,
-                indicator: UnderlineTabIndicator(
-                  borderSide: BorderSide(
-                    color: theme.colorScheme.primary,
-                    width: widget.sizes.quarterSpacing,
+              IgnorePointer(
+                ignoring: _isSubmitting,
+                child: TabBar(
+                  controller: _tabController,
+                  isScrollable: false,
+                  tabAlignment: TabAlignment.fill,
+                  padding: EdgeInsets.zero,
+                  labelColor: theme.colorScheme.primary,
+                  unselectedLabelColor: theme.colorScheme.onSurfaceVariant,
+                  labelPadding: EdgeInsets.symmetric(
+                    horizontal: widget.sizes.quarterSpacing,
                   ),
-                  borderRadius: BorderRadius.zero,
-                  insets: EdgeInsets.zero,
-                ),
-                tabs: [
-                  for (final label in ['Food', 'Recipe', 'Quick Add'])
-                    Tab(
-                      height:
-                          MediaQuery.textScalerOf(context)
-                                  .scale(widget.sizes.fontSize) *
-                              3 +
-                          widget.sizes.spacing,
-                      child: Text(label, textAlign: TextAlign.center),
+                  labelStyle: TextStyle(
+                    fontSize: widget.sizes.fontSize,
+                    fontWeight: FontWeight.bold,
+                    height: 1,
+                  ),
+                  unselectedLabelStyle: TextStyle(
+                    fontSize: widget.sizes.fontSize,
+                    fontWeight: FontWeight.w500,
+                    height: 1,
+                  ),
+                  indicatorSize: TabBarIndicatorSize.tab,
+                  indicator: UnderlineTabIndicator(
+                    borderSide: BorderSide(
+                      color: theme.colorScheme.primary,
+                      width: widget.sizes.quarterSpacing,
                     ),
-                ],
+                    borderRadius: BorderRadius.zero,
+                    insets: EdgeInsets.zero,
+                  ),
+                  tabs: [
+                    for (final label in ['Food', 'Recipe', 'Quick Add'])
+                      Tab(
+                        height:
+                            MediaQuery.textScalerOf(context)
+                                    .scale(widget.sizes.fontSize) *
+                                3 +
+                            widget.sizes.spacing,
+                        child: Text(label, textAlign: TextAlign.center),
+                      ),
+                  ],
+                ),
               ),
               SizedBox(height: widget.sizes.spacing),
               AnimatedBuilder(
@@ -377,9 +371,14 @@ class _LogFoodModalState extends State<LogFoodModal>
                               padding: widget.sizes.padding,
                               isLoading: _isSubmitting,
                               onChanged: (val) {
+                                final previousPortionId = _selectedPortionId;
                                 setState(() {
                                   _selectedFoodId = val;
                                   _selectedPortionId = null;
+                                  if (previousPortionId != null &&
+                                      _amountController.text.trim() == '1') {
+                                    _amountController.text = '100';
+                                  }
                                   _error = null;
                                 });
                               },
@@ -409,8 +408,20 @@ class _LogFoodModalState extends State<LogFoodModal>
                                 padding: widget.sizes.padding,
                                 isLoading: _isSubmitting,
                                 onChanged: (val) {
+                                  final previousPortionId = _selectedPortionId;
                                   setState(() {
                                     _selectedPortionId = val;
+                                    final trimmed = _amountController.text
+                                        .trim();
+                                    if (previousPortionId == null &&
+                                        val != null &&
+                                        trimmed == '100') {
+                                      _amountController.text = '1';
+                                    } else if (previousPortionId != null &&
+                                        val == null &&
+                                        trimmed == '1') {
+                                      _amountController.text = '100';
+                                    }
                                     _error = null;
                                   });
                                 },
@@ -425,10 +436,7 @@ class _LogFoodModalState extends State<LogFoodModal>
                               isLoading: _isSubmitting,
                               key: const ValueKey('log-food-amount-input'),
                               controller: _amountController,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                    decimal: true,
-                                  ),
+                              keyboardType: TextInputType.number,
                               labelText: validPortionId == null
                                   ? 'Amount (grams)'
                                   : 'Portion Count',
@@ -498,10 +506,7 @@ class _LogFoodModalState extends State<LogFoodModal>
                               isLoading: _isSubmitting,
                               key: const ValueKey('log-recipe-servings-input'),
                               controller: _servingsController,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                    decimal: true,
-                                  ),
+                              keyboardType: TextInputType.number,
                               labelText: 'Number of Servings',
                               validator: _validatePositiveWholeNumber,
                             ),

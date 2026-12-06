@@ -89,10 +89,10 @@ class _QuickAddFoodFormState extends State<QuickAddFoodForm> {
     if (_saving || !_formKey.currentState!.validate()) return;
     final input = QuickFoodLogInput(
       name: _name.text.trim(),
-      calories: int.parse(_calories.text),
-      protein: int.parse(_protein.text),
-      carbs: int.parse(_carbs.text),
-      fat: int.parse(_fat.text),
+      calories: int.parse(_calories.text.trim()),
+      protein: int.parse(_protein.text.trim()),
+      carbs: int.parse(_carbs.text.trim()),
+      fat: int.parse(_fat.text.trim()),
     );
     setState(() {
       _saving = true;
@@ -122,7 +122,7 @@ class _QuickAddFoodFormState extends State<QuickAddFoodForm> {
     keyboardType: TextInputType.number,
     labelText: label,
     validator: (value) {
-      final number = int.tryParse(value ?? '');
+      final number = int.tryParse((value ?? '').trim());
       return number == null || number < 0
           ? 'Enter a non-negative whole number'
           : null;

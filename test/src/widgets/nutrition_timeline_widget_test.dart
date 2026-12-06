@@ -27,6 +27,7 @@ import 'package:myfitnesstale/src/ui/core/widgets/layout/app_dropdown.dart';
 import 'package:myfitnesstale/src/ui/core/widgets/layout/app_elevated_button.dart';
 import 'package:myfitnesstale/src/ui/core/widgets/layout/app_modal.dart';
 import 'package:myfitnesstale/src/ui/core/widgets/layout/app_outlined_button.dart';
+import 'package:myfitnesstale/src/ui/core/widgets/layout/app_text_form_field.dart';
 import 'package:myfitnesstale/src/ui/foods/view_models/food_cubit.dart';
 import 'package:myfitnesstale/src/ui/macros/view_models/macro_tracking_cubit.dart';
 import 'package:myfitnesstale/src/ui/recipes/view_models/recipe_cubit.dart';
@@ -101,6 +102,7 @@ class _Macros extends MacroTrackingCubit {
   QuickFoodLogInput? quickInput;
   bool quickSuccess = false;
   int quickSaves = 0;
+  Completer<bool>? quickCompleter;
 
   @override
   Future<bool> logQuickFood(
@@ -111,6 +113,9 @@ class _Macros extends MacroTrackingCubit {
     quickInput = input;
     loggedTime = logTime;
     quickSaves++;
+    if (quickCompleter != null) {
+      return quickCompleter!.future;
+    }
     return quickSuccess;
   }
 
@@ -486,12 +491,33 @@ void main() {
         findsOneWidget,
       );
 
-      // Selecting portion switches label to Portion Count and validates positive whole number.
+      // Selecting portion switches label to Portion Count, toggles default 100 -> 1, and uses integer keyboard.
+      final amountFieldBefore = tester.widget<AppTextFormField>(
+        find.byKey(const ValueKey('log-food-amount-input')),
+      );
+      expect(amountFieldBefore.keyboardType, TextInputType.number);
+      expect(amountFieldBefore.controller?.text, '100');
+
       await tester.tap(find.byKey(const ValueKey('log-food-portion-dropdown')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cup (80g)').last);
       await tester.pumpAndSettle();
       expect(find.text('Portion Count'), findsOneWidget);
+      expect(amountFieldBefore.controller?.text, '1');
+
+      // Switching back to Grams restores untouched default 1 -> 100.
+      await tester.tap(find.byKey(const ValueKey('log-food-portion-dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Grams').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Amount (grams)'), findsOneWidget);
+      expect(amountFieldBefore.controller?.text, '100');
+
+      await tester.tap(find.byKey(const ValueKey('log-food-portion-dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cup (80g)').last);
+      await tester.pumpAndSettle();
+      expect(amountFieldBefore.controller?.text, '1');
 
       await tester.enterText(
         find.byKey(const ValueKey('log-food-amount-input')),
@@ -524,6 +550,14 @@ void main() {
       expect(
         tester.widget(find.byKey(const ValueKey('log-recipe-select-dropdown'))),
         isA<AppDropdown<int>>(),
+      );
+      expect(
+        tester
+            .widget<AppTextFormField>(
+              find.byKey(const ValueKey('log-recipe-servings-input')),
+            )
+            .keyboardType,
+        TextInputType.number,
       );
       expect(
         tester.widget(find.byKey(const ValueKey('log-recipe-confirm-btn'))),
@@ -608,6 +642,111 @@ void main() {
       );
       await tester.pump();
       expect(macros.foodCalls, 1);
+
+      completer.complete(true);
+      await tester.pumpAndSettle();
+      expect(find.byType(LogFoodModal), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'LogFoodModal locks pop, time button, and tabs during Quick Add submission and trims whitespace',
+    (tester) async {
+      final completer = Completer<bool>();
+      final macros = _Macros()..quickCompleter = completer;
+      addTearDown(() async {
+        if (!completer.isCompleted) completer.complete(true);
+        await macros.close();
+      });
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<FoodCubit>(create: (_) => _Foods()),
+            BlocProvider<RecipeCubit>(create: (_) => _Recipes()),
+            BlocProvider<MacroTrackingCubit>.value(value: macros),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => LogFoodModal(
+                      sizes: sizes,
+                      selectedDate: DateTime(2025, 1, 10),
+                      initialTime: const TimeOfDay(hour: 8, minute: 0),
+                    ),
+                  ),
+                  child: const Text('Open Log'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open Log'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Quick Add'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey('quick-add-name-input')),
+        '  Quick Shake  ',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('quick-add-protein-input')),
+        ' 25 ',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('quick-add-carbs-input')),
+        ' 10 ',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('quick-add-fat-input')),
+        ' 5 ',
+      );
+      await tester.pump();
+
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('quick-add-confirm-btn')),
+      );
+      await tester.tap(find.byKey(const ValueKey('quick-add-confirm-btn')));
+      await tester.pump();
+
+      expect(macros.quickSaves, 1);
+      expect(macros.quickInput?.name, 'Quick Shake');
+      expect(macros.quickInput?.protein, 25);
+      expect(macros.quickInput?.carbs, 10);
+      expect(macros.quickInput?.fat, 5);
+      expect(macros.quickInput?.calories, 185);
+
+      final popScope = tester.widget<PopScope<dynamic>>(
+        find.descendant(
+          of: find.byType(LogFoodModal),
+          matching: find.byWidgetPredicate((widget) => widget is PopScope),
+        ),
+      );
+      expect(popScope.canPop, isFalse);
+      await Navigator.of(tester.element(find.byType(LogFoodModal))).maybePop();
+      await tester.pump();
+      expect(find.byType(LogFoodModal), findsOneWidget);
+
+      final timeBtn = tester.widget<AppOutlinedButton>(
+        find.byKey(const ValueKey('log-food-time-btn')),
+      );
+      expect(timeBtn.isLoading, isTrue);
+
+      // Tapping Food tab while Quick Add is saving must not switch away.
+      await tester.tap(find.text('Food'), warnIfMissed: false);
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('quick-add-name-input')),
+        findsOneWidget,
+      );
 
       completer.complete(true);
       await tester.pumpAndSettle();
