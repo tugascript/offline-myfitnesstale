@@ -23,9 +23,11 @@ import '../../../../data/repositories/macros/dtos/macro_tracking_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../core/sizes/data_display_sizes.dart';
 import '../../../core/widgets/confirmation_dialog.dart';
+import '../../../core/widgets/goal_phase_badge.dart';
 import '../../view_models/macro_tracking_cubit.dart';
 import './macro_goal_chip.dart';
 import './macro_goal_form_modal.dart';
+import './macro_goal_type_badge.dart';
 
 const _skeletonMacroGoal = MacroGoalDto(
   id: 0,
@@ -79,7 +81,7 @@ class CurrentMacroGoal extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.only(top: sizes.spacing),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
             'Weekly Schedule (${displayGoal.totalTargetCalories} kcal / week)',
@@ -88,14 +90,20 @@ class CurrentMacroGoal extends StatelessWidget {
               fontWeight: FontWeight.w600,
             ),
           ),
-          SizedBox(height: sizes.spacing / 2),
+          SizedBox(height: sizes.halfSpacing),
           for (final dayGroup in displayGoal.days)
             Padding(
-              padding: EdgeInsets.only(bottom: sizes.spacing / 2),
+              padding: EdgeInsets.only(bottom: sizes.halfSpacing),
               child: Container(
                 width: double.infinity,
-                padding: EdgeInsets.all(sizes.padding * 0.75),
-                color: theme.colorScheme.surfaceContainerHighest,
+                padding: EdgeInsets.all(sizes.padding),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest,
+                  border: Border.all(
+                    color: theme.colorScheme.outlineVariant,
+                    width: 0.5,
+                  ),
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -106,7 +114,7 @@ class CurrentMacroGoal extends StatelessWidget {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    SizedBox(height: sizes.spacing / 4),
+                    SizedBox(height: sizes.quarterSpacing),
                     Text(
                       '${dayGroup.targetCalories} kcal • P: ${dayGroup.targetProtein}g C: ${dayGroup.targetCarbs}g F: ${dayGroup.targetFat}g'
                       '${dayGroup.targetWaterIntakeMl != null ? ' • Water: ${dayGroup.targetWaterIntakeMl}ml' : ''}',
@@ -124,42 +132,44 @@ class CurrentMacroGoal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-
     final isSkeleton = isLoading || goal == null;
     final activeGoal = goal;
     final displayGoal = activeGoal ?? _skeletonMacroGoal;
 
     return Card(
-      elevation: 2,
       margin: EdgeInsets.zero,
       child: SizedBox(
         width: double.infinity,
         child: Padding(
-          padding: EdgeInsets.all(sizes.padding * 1.5),
+          padding: EdgeInsets.symmetric(
+            horizontal: sizes.padding,
+            vertical: sizes.padding * 2,
+          ),
           child: Skeletonizer(
             enabled: isSkeleton,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: sizes.spacing,
-                  runSpacing: sizes.spacing,
+                Row(
                   children: [
-                    Text(
-                      'Active Macro Target',
-                      style: TextStyle(
-                        fontSize: sizes.subtitleFontSize,
-                        fontWeight: FontWeight.bold,
-                        color: theme.primaryColor,
+                    Expanded(
+                      child: Text(
+                        'Current Macro Goal',
+                        style: TextStyle(
+                          fontSize: sizes.titleFontSize,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
+                    SizedBox(width: sizes.halfSpacing),
                     IconButton(
                       key: const ValueKey('macro-goal-edit-btn'),
+                      visualDensity: VisualDensity.compact,
                       icon: Icon(
                         Icons.edit_outlined,
-                        size: sizes.buttonIconSize,
+                        size: sizes.titleFontSize * 1.2,
+                        color: theme.colorScheme.brightness == Brightness.dark
+                            ? Colors.grey[400]
+                            : Colors.grey[600],
                       ),
                       onPressed: isSkeleton || activeGoal == null
                           ? null
@@ -179,30 +189,54 @@ class CurrentMacroGoal extends StatelessWidget {
                     ),
                   ],
                 ),
-                SizedBox(height: sizes.spacing / 2),
+                SizedBox(height: sizes.spacing),
                 Text(
-                  '${displayGoal.name} • ${displayGoal.goalType == MacroGoalType.calorieCycling ? 'Calorie Cycling' : 'Flat Week'}',
+                  displayGoal.name,
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: sizes.fontSize,
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
-                SizedBox(height: sizes.spacing / 4),
+                SizedBox(height: sizes.quarterSpacing),
                 Text(
                   displayGoal.goalType == MacroGoalType.calorieCycling
                       ? 'Daily Average: ${displayGoal.targetCalories} kcal / day'
                       : '${displayGoal.targetCalories} kcal / day',
+                  textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: sizes.titleFontSize,
-                    fontWeight: FontWeight.bold,
+                    fontSize: sizes.subtitleFontSize,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 SizedBox(height: sizes.spacing),
+                Row(
+                  children: [
+                    Expanded(
+                      child: GoalPhaseBadge(
+                        phase: displayGoal.phase,
+                        spacing: sizes.halfSpacing,
+                        fontSize: sizes.fontSize,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    SizedBox(width: sizes.spacing),
+                    Expanded(
+                      child: MacroGoalTypeBadge(
+                        goalType: displayGoal.goalType,
+                        spacing: sizes.halfSpacing,
+                        fontSize: sizes.fontSize,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(height: sizes.spacing),
                 Wrap(
-                  alignment: WrapAlignment.start,
+                  alignment: WrapAlignment.center,
                   crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: sizes.spacing / 2,
-                  runSpacing: sizes.spacing / 2,
+                  spacing: sizes.spacing,
+                  runSpacing: sizes.spacing,
                   children: [
                     MacroGoalChip(
                       label: 'Protein',
@@ -210,83 +244,78 @@ class CurrentMacroGoal extends StatelessWidget {
                       color: Colors.blue,
                       sizes: sizes,
                     ),
-                    SizedBox(width: sizes.spacing),
                     MacroGoalChip(
                       label: 'Carbs',
                       value: '${displayGoal.targetCarbs}g',
                       color: Colors.amber,
                       sizes: sizes,
                     ),
-                    SizedBox(width: sizes.spacing),
                     MacroGoalChip(
                       label: 'Fat',
                       value: '${displayGoal.targetFat}g',
                       color: Colors.red,
                       sizes: sizes,
                     ),
-                    if (displayGoal.targetWaterIntakeMl != null) ...[
-                      SizedBox(width: sizes.spacing),
+                    if (displayGoal.targetWaterIntakeMl != null)
                       MacroGoalChip(
                         label: 'Water',
                         value: '${displayGoal.targetWaterIntakeMl}ml',
                         color: Colors.cyan,
                         sizes: sizes,
                       ),
-                    ],
                   ],
                 ),
                 _buildCyclingSchedule(context, displayGoal),
                 SizedBox(height: sizes.spacing),
-                Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: sizes.spacing,
-                  runSpacing: sizes.spacing,
+                Row(
                   children: [
-                    TextButton.icon(
-                      key: const ValueKey('macro-goal-deactivate-btn'),
-                      icon: Icon(
-                        Icons.stop_circle_outlined,
-                        color: Colors.orange,
-                        size: sizes.buttonIconSize,
-                      ),
-                      label: Text(
-                        'Deactivate',
-                        style: TextStyle(
-                          color: Colors.orange,
-                          fontSize: sizes.fontSize,
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          key: const ValueKey('macro-goal-deactivate-btn'),
+                          icon: Icon(
+                            Icons.stop_circle_outlined,
+                            color: Colors.orange,
+                            size: sizes.buttonIconSize,
+                          ),
+                          label: Text(
+                            'Deactivate',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.orange,
+                              fontSize: sizes.fontSize,
+                            ),
+                          ),
+                          onPressed: isSkeleton || activeGoal == null
+                              ? null
+                              : () {
+                                  context
+                                      .read<MacroTrackingCubit>()
+                                      .completeMacroGoal(activeGoal.id);
+                                },
                         ),
                       ),
-                      onPressed: isSkeleton || activeGoal == null
-                          ? null
-                          : () {
-                              context
-                                  .read<MacroTrackingCubit>()
-                                  .completeMacroGoal(activeGoal.id);
-                            },
                     ),
                     SizedBox(width: sizes.spacing),
-                    TextButton.icon(
+                    IconButton(
                       key: const ValueKey('macro-goal-delete-btn'),
+                      visualDensity: VisualDensity.compact,
                       icon: Icon(
-                        Icons.delete_outline,
-                        color: Colors.red,
-                        size: sizes.buttonIconSize,
-                      ),
-                      label: Text(
-                        'Delete',
-                        style: TextStyle(
-                          color: Colors.red,
-                          fontSize: sizes.fontSize,
-                        ),
+                        Icons.delete,
+                        size: sizes.titleFontSize,
+                        color: theme.colorScheme.brightness == Brightness.dark
+                            ? Colors.red[400]
+                            : Colors.red[600],
                       ),
                       onPressed: isSkeleton || activeGoal == null
                           ? null
                           : () {
-                              showDialog(
+                              showDialog<void>(
                                 context: context,
                                 builder: (_) => ConfirmationDialog(
                                   title: 'Delete Macro Goal',
-                                  content: 'Are you sure you want to delete this macro goal?',
+                                  content: 'Are you sure you want to delete this macro goal? This action cannot be undone.',
                                   onConfirm: () {
                                     context
                                         .read<MacroTrackingCubit>()

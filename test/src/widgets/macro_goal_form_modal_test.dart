@@ -784,4 +784,122 @@ void main() {
       expect(macros.refreshCalls, 2);
     },
   );
+
+  testWidgets(
+    'phase dropdown defaults to Maintain, respects defaults.phase, and submits chosen phase for flat and cycling goals',
+    (tester) async {
+      // 1. Default new goal -> Maintain, then select Cut and submit flat goal.
+      final flatMacros = await open(tester);
+      final phaseDropdown = find.byKey(
+        const ValueKey('macro-goal-phase-dropdown'),
+      );
+      expect(phaseDropdown, findsOneWidget);
+      expect(find.text('Maintain'), findsOneWidget);
+
+      await tester.tap(phaseDropdown);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cut').last);
+      await tester.pumpAndSettle();
+
+      final submit = find.byKey(const ValueKey('macro-goal-submit-button'));
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+
+      expect(flatMacros.submitted?.phase, WeightGoalPhase.cut);
+      expect(flatMacros.submitted?.days.single.phase, WeightGoalPhase.cut);
+
+      // 2. Custom defaults.phase prefills Cut, then switch to Bulk + Calorie Cycling.
+      final cyclingMacros = await open(
+        tester,
+        defaults: const MacroGoalFormDefaults(phase: WeightGoalPhase.cut),
+      );
+      expect(find.text('Cut'), findsOneWidget);
+
+      await tester.tap(phaseDropdown);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bulk').last);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('macro-goal-type-cycling')));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+
+      expect(cyclingMacros.submitted?.phase, WeightGoalPhase.bulk);
+      expect(cyclingMacros.submitted?.days, hasLength(2));
+      for (final day in cyclingMacros.submitted!.days) {
+        expect(day.phase, WeightGoalPhase.bulk);
+      }
+    },
+  );
+
+  testWidgets(
+    'editing existing goal prefills existing phase and updates week and day phases',
+    (tester) async {
+      final macros = await open(
+        tester,
+        goal: const MacroGoalDto(
+          id: 33,
+          name: 'Cycling Cut',
+          targetCalories: 2000,
+          targetProtein: 160,
+          targetCarbs: 193,
+          targetFat: 63,
+          goalType: MacroGoalType.calorieCycling,
+          days: [
+            DayMacroGoalDto(
+              id: 1,
+              weekMacroGoalId: 33,
+              days: [
+                DayOfWeek.monday,
+                DayOfWeek.tuesday,
+                DayOfWeek.wednesday,
+                DayOfWeek.thursday,
+                DayOfWeek.friday,
+              ],
+              name: 'Weekdays',
+              targetCalories: 1800,
+              targetProtein: 160,
+              targetCarbs: 150,
+              targetFat: 60,
+              phase: WeightGoalPhase.cut,
+            ),
+            DayMacroGoalDto(
+              id: 2,
+              weekMacroGoalId: 33,
+              days: [DayOfWeek.saturday, DayOfWeek.sunday],
+              name: 'Weekend',
+              targetCalories: 2500,
+              targetProtein: 160,
+              targetCarbs: 300,
+              targetFat: 70,
+              phase: WeightGoalPhase.cut,
+            ),
+          ],
+          isActive: true,
+          phase: WeightGoalPhase.cut,
+        ),
+      );
+
+      expect(find.text('Cut'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('macro-goal-phase-dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bulk').last);
+      await tester.pumpAndSettle();
+
+      final submit = find.byKey(const ValueKey('macro-goal-submit-button'));
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+
+      expect(macros.updatedId, 33);
+      expect(macros.submitted?.phase, WeightGoalPhase.bulk);
+      for (final day in macros.submitted!.days) {
+        expect(day.phase, WeightGoalPhase.bulk);
+      }
+    },
+  );
 }

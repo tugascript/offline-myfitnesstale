@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import '../../../data/utils/enums.dart';
+
 final class MacroGoalFormDefaults {
   final String? name;
   final int? targetCalories;
@@ -22,6 +24,7 @@ final class MacroGoalFormDefaults {
   final int? targetCarbs;
   final int? targetFat;
   final int? targetWaterIntakeMl;
+  final WeightGoalPhase? phase;
   final String? recommendedNote;
 
   const MacroGoalFormDefaults({
@@ -31,6 +34,7 @@ final class MacroGoalFormDefaults {
     this.targetCarbs,
     this.targetFat,
     this.targetWaterIntakeMl,
+    this.phase,
     this.recommendedNote,
   });
 

@@ -17,8 +17,8 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../data/utils/display_names.dart';
-import '../../../../data/utils/enums.dart';
+import '../../../data/utils/enums.dart';
+import '../utils/weight_goal_phase_presentation.dart';
 
 class GoalPhaseBadge extends StatelessWidget {
   const GoalPhaseBadge({
@@ -36,54 +36,39 @@ class GoalPhaseBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = _phaseColor();
+    final presentation = WeightGoalPhasePresentation.fromPhase(
+      phase,
+      Theme.of(context).brightness,
+    );
     return Container(
       alignment: Alignment.center,
       padding: EdgeInsets.symmetric(horizontal: spacing, vertical: spacing / 2),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.2),
-        border: Border.all(color: color, width: 1),
+        color: presentation.color.withValues(alpha: 0.2),
+        border: Border.all(color: presentation.color, width: 1),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(_phaseIcon(), size: fontSize * 1.2, color: color),
-          Text(
-            " ${EnumDisplayNames.getWeightGoalPhaseDisplayName(phase)}",
-            style: TextStyle(
-              fontSize: fontSize,
-              fontWeight: fontWeight,
-              color: color,
+          Icon(
+            presentation.icon,
+            size: fontSize * 1.2,
+            color: presentation.color,
+          ),
+          SizedBox(width: spacing / 2),
+          Flexible(
+            child: Text(
+              presentation.label,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: fontSize,
+                fontWeight: fontWeight,
+                color: presentation.color,
+              ),
             ),
           ),
         ],
       ),
     );
-  }
-
-  Color _phaseColor() {
-    switch (phase) {
-      case WeightGoalPhase.cut:
-        return Colors.green;
-      case WeightGoalPhase.maintain:
-        return Colors.orange;
-      case WeightGoalPhase.bulk:
-        return Colors.red;
-      case null:
-        return Colors.grey;
-    }
-  }
-
-  IconData _phaseIcon() {
-    switch (phase) {
-      case WeightGoalPhase.cut:
-        return Icons.trending_down;
-      case WeightGoalPhase.maintain:
-        return Icons.trending_flat;
-      case WeightGoalPhase.bulk:
-        return Icons.trending_up;
-      case null:
-        return Icons.help;
-    }
   }
 }

@@ -54,11 +54,14 @@ import 'package:myfitnesstale/src/ui/foods/screens/foods_screen.dart';
 import 'package:myfitnesstale/src/ui/home/screens/home_screen.dart';
 import 'package:myfitnesstale/src/ui/home/screens/main_navigation_screen.dart';
 import 'package:myfitnesstale/src/ui/home/screens/profile/profile_screen.dart';
+import 'package:myfitnesstale/src/ui/core/widgets/goal_phase_badge.dart';
+import 'package:myfitnesstale/src/ui/core/widgets/not_found_list.dart';
 import 'package:myfitnesstale/src/ui/macros/screens/macro_goals_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/screens/macro_tracker_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/utils/tacker_scope.dart';
 import 'package:myfitnesstale/src/ui/macros/utils/tracker_body_states.dart';
 import 'package:myfitnesstale/src/ui/macros/view_models/states/macro_tracking_state.dart';
+import 'package:myfitnesstale/src/ui/macros/widgets/goals/macro_goal_card.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/goals/macro_goal_form_modal.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/tracker/macro_tracker_date_navigator.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/tracker/macro_tracker_day_widget.dart';
@@ -348,11 +351,30 @@ class _TestMacroTrackingCubit extends MacroTrackingCubit {
     return true;
   }
 
+  final List<int> getMacroGoalsOffsets = [];
+  final List<int> deletedGoalIds = [];
+  bool autoEmitGoalHistoryLoaded = true;
+
   @override
   Future<void> getMacroGoals({int limit = 20, int offset = 0}) async {
-    if (!isClosed) {
+    getMacroGoalsOffsets.add(offset);
+    if (!isClosed && autoEmitGoalHistoryLoaded) {
       emit(state.copyWith(hasLoadedGoalHistory: true));
     }
+  }
+
+  @override
+  Future<bool> deleteMacroGoal(int id) async {
+    deletedGoalIds.add(id);
+    if (!isClosed) {
+      emit(
+        state.copyWith(
+          activeGoal: state.activeGoal?.id == id ? const Nullable(null) : null,
+          goalHistory: state.goalHistory.where((g) => g.id != id).toList(),
+        ),
+      );
+    }
+    return true;
   }
 
   @override
@@ -3215,8 +3237,194 @@ void main() {
       await tester.pumpWidget(buildAppHarness(child: const MacroGoalsScreen()));
       await tester.pump();
 
-      expect(find.textContaining('Macro Goals'), findsOneWidget);
+      expect(find.text('Macro Goals History'), findsOneWidget);
+      expect(find.byType(NotFoundList), findsOneWidget);
+      expect(find.text('Empty history'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'MacroGoalsScreen displays GoalPhaseBadge on active cycling goal and history at 320px and 200% text',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 640);
+        addTearDown(tester.view.reset);
+
+        const activeCycling = MacroGoalDto(
+          id: 100,
+          name: 'Refeed Cut',
+          targetCalories: 2000,
+          targetProtein: 160,
+          targetCarbs: 193,
+          targetFat: 63,
+          targetWaterIntakeMl: 2500,
+          totalTargetCalories: 14000,
+          goalType: MacroGoalType.calorieCycling,
+          days: [
+            DayMacroGoalDto(
+              id: 1,
+              weekMacroGoalId: 100,
+              days: [
+                DayOfWeek.monday,
+                DayOfWeek.tuesday,
+                DayOfWeek.wednesday,
+                DayOfWeek.thursday,
+                DayOfWeek.friday,
+              ],
+              name: 'Weekdays',
+              targetCalories: 1800,
+              targetProtein: 160,
+              targetCarbs: 150,
+              targetFat: 60,
+              phase: WeightGoalPhase.cut,
+            ),
+            DayMacroGoalDto(
+              id: 2,
+              weekMacroGoalId: 100,
+              days: [DayOfWeek.saturday, DayOfWeek.sunday],
+              name: 'Weekend',
+              targetCalories: 2500,
+              targetProtein: 160,
+              targetCarbs: 300,
+              targetFat: 70,
+              phase: WeightGoalPhase.cut,
+            ),
+          ],
+          isActive: true,
+          phase: WeightGoalPhase.cut,
+        );
+
+        final macroCubit = _TestMacroTrackingCubit(
+          hasLoadedActiveGoal: true,
+          activeGoal: activeCycling,
+        );
+        addTearDown(macroCubit.close);
+        macroCubit.emit(
+          macroCubit.state.copyWith(
+            hasLoadedGoalHistory: true,
+            goalHistory: const [
+              activeCycling,
+              MacroGoalDto(
+                id: 99,
+                name: 'Winter Bulk',
+                targetCalories: 2800,
+                targetProtein: 190,
+                targetCarbs: 340,
+                targetFat: 75,
+                goalType: MacroGoalType.flat,
+                isActive: false,
+                phase: WeightGoalPhase.bulk,
+              ),
+              MacroGoalDto(
+                id: 98,
+                name: 'Spring Maintain',
+                targetCalories: 2300,
+                targetProtein: 165,
+                targetCarbs: 250,
+                targetFat: 70,
+                goalType: MacroGoalType.flat,
+                isActive: false,
+                phase: WeightGoalPhase.maintain,
+              ),
+            ],
+          ),
+        );
+
+        await tester.pumpWidget(
+          buildAppHarness(
+            textScaler: const TextScaler.linear(2.0),
+            macroCubit: macroCubit,
+            child: const MacroGoalsScreen(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Current Macro Goal'), findsOneWidget);
+        expect(find.text('Macro Goals History'), findsOneWidget);
+        expect(find.byType(MacroGoalCard), findsNWidgets(2));
+        expect(find.byType(GoalPhaseBadge), findsNWidgets(3));
+        expect(find.text('Cut'), findsOneWidget);
+        expect(find.text('Bulk'), findsOneWidget);
+        expect(find.text('Maintain'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'MacroGoalsScreen supports history retry and load-more pagination retry',
+      (tester) async {
+        final macroCubit = _TestMacroTrackingCubit(
+          hasLoadedActiveGoal: true,
+          activeGoal: _sampleActiveMacroGoal,
+        )..autoEmitGoalHistoryLoaded = false;
+        addTearDown(macroCubit.close);
+
+        // Initial empty error state renders EmptyCard with Retry button.
+        macroCubit.emit(
+          macroCubit.state.copyWith(
+            hasLoadedGoalHistory: true,
+            isLoadingGoalHistory: false,
+            goalHistory: const [],
+            goalHistoryError: const Nullable(
+              ErrorState(type: 'storage', description: 'History query failed'),
+            ),
+          ),
+        );
+
+        await tester.pumpWidget(
+          buildAppHarness(
+            macroCubit: macroCubit,
+            child: const MacroGoalsScreen(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Could not load macro goals history'), findsOneWidget);
+        final retryBtn = find.byKey(const ValueKey('macro-goal-history-retry'));
+        expect(retryBtn, findsOneWidget);
+        macroCubit.getMacroGoalsOffsets.clear();
+        await tester.ensureVisible(retryBtn);
+        await tester.tap(retryBtn);
+        await tester.pump();
+        expect(macroCubit.getMacroGoalsOffsets, [0]);
+
+        // Populated list with load-more error shows footer retry button.
+        macroCubit.emit(
+          macroCubit.state.copyWith(
+            goalHistory: const [
+              MacroGoalDto(
+                id: 11,
+                name: 'Past Goal',
+                targetCalories: 2400,
+                targetProtein: 170,
+                targetCarbs: 260,
+                targetFat: 70,
+                isActive: false,
+                phase: WeightGoalPhase.bulk,
+              ),
+            ],
+            goalPagination: macroCubit.state.goalPagination.copyWith(
+              total: 5,
+              limit: 20,
+              offset: 0,
+            ),
+            goalHistoryError: const Nullable(
+              ErrorState(type: 'storage', description: 'Load more failed'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final loadMoreRetry = find.byKey(
+          const ValueKey('macro-goal-history-load-more-retry'),
+        );
+        expect(loadMoreRetry, findsOneWidget);
+        macroCubit.getMacroGoalsOffsets.clear();
+        await tester.ensureVisible(loadMoreRetry);
+        await tester.tap(loadMoreRetry);
+        await tester.pump();
+        expect(macroCubit.getMacroGoalsOffsets, [1]);
+      },
+    );
   });
 }
