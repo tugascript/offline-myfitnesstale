@@ -462,6 +462,10 @@ void main() {
         );
 
         expect(client.scheduledById, isEmpty);
+        expect(client.cancelledIds, [
+          LocalNotificationsService.macroTrackingReminderId,
+          LocalNotificationsService.weightRecordsReminderId,
+        ]);
       },
     );
 
@@ -578,8 +582,8 @@ void main() {
       await service.syncReminders(initialConfig);
       expect(client.scheduleCalls, 2);
 
-      // Startup reconciliation with identical config & timezone skips rescheduling.
-      await service.syncReminders(initialConfig, preserveUnchanged: true);
+      // Re-syncing with identical config & timezone preserves pending reminders by default.
+      await service.syncReminders(initialConfig);
       expect(client.scheduleCalls, 2);
 
       // Changing macro time reschedules only macro tracking, preserving workouts.
@@ -587,7 +591,6 @@ void main() {
         initialConfig.copyWith(
           macroTrackingReminderTime: const TimeOfDayValue(hour: 21, minute: 0),
         ),
-        preserveUnchanged: true,
       );
       expect(client.scheduleCalls, 3);
 
@@ -597,7 +600,6 @@ void main() {
         initialConfig.copyWith(
           macroTrackingReminderTime: const TimeOfDayValue(hour: 21, minute: 0),
         ),
-        preserveUnchanged: true,
       );
       expect(client.scheduleCalls, 5);
     });

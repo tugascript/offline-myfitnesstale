@@ -505,7 +505,7 @@ final class ProfileRepository implements Repository {
 
   Future<Result<void, ServiceError<OperationErrorTypes>>> syncReminders(
     RemindersConfigDto config, {
-    bool preserveUnchanged = false,
+    bool preserveUnchanged = true,
   }) async {
     _logger.info('Syncing scheduled reminders...');
     try {
