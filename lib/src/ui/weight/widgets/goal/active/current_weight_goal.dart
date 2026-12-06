@@ -27,8 +27,8 @@ import '../../../../core/widgets/confirmation_dialog.dart';
 import '../../../../home/view_models/profile_cubit.dart';
 import '../../../../home/view_models/states/profile_state.dart';
 import '../../../view_models/weight_record_cubit.dart';
+import '../../../../core/widgets/goal_phase_badge.dart';
 import '../goal_date.dart';
-import '../goal_phase_badge.dart';
 import '../goal_status_badge.dart';
 
 class CurrentWeightGoal extends StatelessWidget {

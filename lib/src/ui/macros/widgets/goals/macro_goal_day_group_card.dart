@@ -152,8 +152,8 @@ class MacroGoalDayGroupCard extends StatelessWidget {
             Wrap(
               alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: sizes.spacing / 2,
-              runSpacing: sizes.spacing / 2,
+              spacing: sizes.halfSpacing,
+              runSpacing: sizes.halfSpacing,
               children: [
                 Text(
                   'Day Group ${index + 1}',
@@ -174,10 +174,10 @@ class MacroGoalDayGroupCard extends StatelessWidget {
                   ),
               ],
             ),
-            SizedBox(height: sizes.spacing / 2),
+            SizedBox(height: sizes.halfSpacing),
             Wrap(
-              spacing: sizes.spacing / 3,
-              runSpacing: sizes.spacing / 3,
+              spacing: sizes.halfSpacing,
+              runSpacing: sizes.quarterSpacing,
               children: [
                 for (final day in DayOfWeek.values)
                   FilterChip(
@@ -194,6 +194,7 @@ class MacroGoalDayGroupCard extends StatelessWidget {
             ),
             SizedBox(height: sizes.spacing),
             AppTextFormField(
+              filled: true,
               fontSize: sizes.fontSize,
               padding: sizes.padding,
               isLoading: false,
@@ -204,7 +205,7 @@ class MacroGoalDayGroupCard extends StatelessWidget {
               labelText: 'Daily Calories (kcal) *',
               validator: validateMacro,
             ),
-            SizedBox(height: sizes.spacing / 2),
+            SizedBox(height: sizes.halfSpacing),
             CheckboxListTile(
               key: ValueKey(
                 'macro-goal-group-$index-calculate-calories-checkbox',
@@ -218,11 +219,12 @@ class MacroGoalDayGroupCard extends StatelessWidget {
               ),
               onChanged: (value) => onToggleCalculateCalories(value ?? false),
             ),
-            SizedBox(height: sizes.spacing / 2),
+            SizedBox(height: sizes.halfSpacing),
             ResponsiveFields(
               sizes: sizes,
               children: [
                 AppTextFormField(
+                  filled: true,
                   fontSize: sizes.fontSize,
                   padding: sizes.padding,
                   isLoading: false,
@@ -233,6 +235,7 @@ class MacroGoalDayGroupCard extends StatelessWidget {
                   validator: validateMacro,
                 ),
                 AppTextFormField(
+                  filled: true,
                   fontSize: sizes.fontSize,
                   padding: sizes.padding,
                   isLoading: false,
@@ -244,11 +247,12 @@ class MacroGoalDayGroupCard extends StatelessWidget {
                 ),
               ],
             ),
-            SizedBox(height: sizes.spacing / 2),
+            SizedBox(height: sizes.halfSpacing),
             ResponsiveFields(
               sizes: sizes,
               children: [
                 AppTextFormField(
+                  filled: true,
                   fontSize: sizes.fontSize,
                   padding: sizes.padding,
                   isLoading: false,
@@ -259,6 +263,7 @@ class MacroGoalDayGroupCard extends StatelessWidget {
                   validator: validateMacro,
                 ),
                 AppTextFormField(
+                  filled: true,
                   fontSize: sizes.fontSize,
                   padding: sizes.padding,
                   isLoading: false,
