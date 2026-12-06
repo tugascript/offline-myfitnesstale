@@ -3609,5 +3609,45 @@ void main() {
         expect(find.byType(SnackBar), findsNothing);
       },
     );
+
+    testWidgets(
+      'MacroTrackerScreen loading-day widget receives onAddHour and disables timeline add actions while goals load',
+      (tester) async {
+        final goalCompleter = Completer<void>();
+        final macroCubit = _TestMacroTrackingCubit(
+          activeGoalCompleter: goalCompleter,
+          returnActiveGoalOnLoad: false,
+        );
+        addTearDown(() async {
+          if (!goalCompleter.isCompleted) {
+            goalCompleter.complete();
+          }
+          await macroCubit.close();
+        });
+
+        await tester.pumpWidget(
+          buildAppHarness(
+            macroCubit: macroCubit,
+            child: const MacroTrackerScreen(),
+          ),
+        );
+        await tester.pump();
+
+        final loadingDay = tester.widget<MacroTrackerDayWidget>(
+          find.byType(MacroTrackerDayWidget),
+        );
+        expect(loadingDay.isLoading, isTrue);
+        expect(loadingDay.onAddHour, isNotNull);
+
+        final hourZeroButton = tester.widget<IconButton>(
+          find.byKey(const ValueKey('nutrition-add-0')),
+        );
+        expect(hourZeroButton.onPressed, isNull);
+        expect(find.byType(LogFoodModal), findsNothing);
+
+        goalCompleter.complete();
+        await tester.pumpAndSettle();
+      },
+    );
   });
 }
