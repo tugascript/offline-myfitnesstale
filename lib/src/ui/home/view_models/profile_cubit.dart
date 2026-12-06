@@ -192,7 +192,6 @@ class ProfileCubit extends Cubit<ProfileState> {
 
     final syncResult = await _profileService.syncReminders(
       remindersConfigResult.value,
-      preserveUnchanged: true,
     );
     if (syncResult.isErr()) {
       _logger.warning(

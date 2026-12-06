@@ -260,11 +260,21 @@ final class LocalNotificationsService {
 
   Future<void> syncReminders(
     RemindersConfigDto config, {
-    bool preserveUnchanged = false,
+    bool preserveUnchanged = true,
   }) async {
     final hasEnabledReminder =
         config.workoutsOn || config.macroTrackingOn || config.weightRecordsOn;
-    await initialize(requireLocalTimezone: hasEnabledReminder);
+    await initialize();
+
+    if (hasEnabledReminder) {
+      try {
+        await _configureLocalTimezone(throwOnError: true);
+      } catch (timezoneError, timezoneStackTrace) {
+        await _cancelDisabledReminders(config);
+        Error.throwWithStackTrace(timezoneError, timezoneStackTrace);
+      }
+    }
+
     final now = _nowProvider(tz.local);
     final timezoneName = tz.local.name;
 
@@ -397,6 +407,25 @@ final class LocalNotificationsService {
   Future<List<PendingNotificationRequest>> pendingNotifications() async {
     await initialize();
     return _client.pendingNotificationRequests();
+  }
+
+  Future<void> _cancelDisabledReminders(RemindersConfigDto config) async {
+    final disabledIds = <int>[
+      if (!config.workoutsOn) workoutsReminderId,
+      if (!config.macroTrackingOn) macroTrackingReminderId,
+      if (!config.weightRecordsOn) weightRecordsReminderId,
+    ];
+    for (final id in disabledIds) {
+      try {
+        await _client.cancel(id: id);
+      } catch (error, stackTrace) {
+        _logger.warning(
+          'Failed to cancel disabled reminder $id after timezone failure',
+          error,
+          stackTrace,
+        );
+      }
+    }
   }
 
   Future<void> cancelAllReminders() async {
