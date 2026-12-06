@@ -37,28 +37,29 @@ class MacroGoalChip extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: EdgeInsets.symmetric(
-        vertical: sizes.padding / 2,
-        horizontal: sizes.padding / 2,
+        vertical: sizes.halfPadding,
+        horizontal: sizes.padding,
       ),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(8),
+        color: color.withValues(alpha: 0.12),
+        border: Border.all(color: color.withValues(alpha: 0.5), width: 1),
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Text(
             label,
             style: TextStyle(
-              fontSize: sizes.fontSize * 0.8,
+              fontSize: sizes.smallFontSize,
               color: color,
               fontWeight: FontWeight.w600,
             ),
           ),
-          SizedBox(height: sizes.spacing / 2),
+          SizedBox(height: sizes.quarterSpacing),
           Text(
             value,
             style: TextStyle(
-              fontSize: sizes.subtitleFontSize * 0.9,
+              fontSize: sizes.fontSize,
               fontWeight: FontWeight.bold,
             ),
           ),

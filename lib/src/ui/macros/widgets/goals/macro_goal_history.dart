@@ -15,17 +15,16 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../../data/repositories/macros/dtos/macro_tracking_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/confirmation_dialog.dart';
 import '../../../core/widgets/layout/app_text_button.dart';
 import '../../../core/widgets/layout/empty_card.dart';
-import '../../view_models/macro_tracking_cubit.dart';
+import '../../../core/widgets/not_found_list.dart';
+import './macro_goal_card.dart';
 
 const List<MacroGoalDto> _skeletonHistoryGoals = [
   MacroGoalDto(
@@ -37,7 +36,7 @@ const List<MacroGoalDto> _skeletonHistoryGoals = [
     targetFat: 70,
     targetWaterIntakeMl: 2500,
     isActive: false,
-    phase: WeightGoalPhase.maintain,
+    phase: WeightGoalPhase.bulk,
   ),
   MacroGoalDto(
     id: -2,
@@ -50,6 +49,17 @@ const List<MacroGoalDto> _skeletonHistoryGoals = [
     isActive: false,
     phase: WeightGoalPhase.maintain,
   ),
+  MacroGoalDto(
+    id: -3,
+    name: 'Initial Macro Goal',
+    targetCalories: 1800,
+    targetProtein: 150,
+    targetCarbs: 170,
+    targetFat: 55,
+    targetWaterIntakeMl: 2500,
+    isActive: false,
+    phase: WeightGoalPhase.cut,
+  ),
 ];
 
 class MacroGoalHistory extends StatelessWidget {
@@ -59,7 +69,9 @@ class MacroGoalHistory extends StatelessWidget {
   final bool isLoading;
   final bool hasLoaded;
   final bool hasError;
+  final String? errorDescription;
   final VoidCallback? onRetry;
+  final VoidCallback? onLoadMoreRetry;
 
   const MacroGoalHistory({
     super.key,
@@ -69,7 +81,9 @@ class MacroGoalHistory extends StatelessWidget {
     this.isLoading = false,
     this.hasLoaded = true,
     this.hasError = false,
+    this.errorDescription,
     this.onRetry,
+    this.onLoadMoreRetry,
   });
 
   @override
@@ -78,31 +92,16 @@ class MacroGoalHistory extends StatelessWidget {
     final showSkeleton =
         isLoading || (!hasLoaded && !hasError && history.isEmpty);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'Goal History',
-          style: TextStyle(
-            fontSize: sizes.subtitleFontSize,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        SizedBox(height: sizes.spacing),
-        if (showSkeleton && history.isEmpty)
-          Skeletonizer(
-            enabled: true,
-            child: _buildHistoryList(
-              context,
-              _skeletonHistoryGoals,
-              isSkeleton: true,
-            ),
-          )
-        else if (!isLoading && hasError && history.isEmpty)
+    if (!showSkeleton && hasError && history.isEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildHeader(),
+          SizedBox(height: sizes.spacing),
           EmptyCard(
             sizes: sizes,
             emoji: '⚠️',
-            emptyText: 'Could not load macro goal history',
+            emptyText: 'Could not load macro goals history',
             actions: [
               if (onRetry != null)
                 AppTextButton(
@@ -115,82 +114,98 @@ class MacroGoalHistory extends StatelessWidget {
                   onPressed: onRetry,
                 ),
             ],
-          )
-        else if (history.isEmpty)
-          Center(
-            child: Text(
-              'No past macro goals.',
-              style: TextStyle(fontSize: sizes.fontSize, color: Colors.grey),
-            ),
-          )
-        else
-          Skeletonizer(
-            enabled: isLoading,
-            child: _buildHistoryList(context, history, isSkeleton: isLoading),
           ),
+        ],
+      );
+    }
+
+    if (!showSkeleton && history.isEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildHeader(),
+          SizedBox(height: sizes.spacing),
+          NotFoundList(
+            sizes: sizes,
+            message: 'Empty history',
+            icon: Icons.history,
+          ),
+        ],
+      );
+    }
+
+    final showInitialSkeleton = showSkeleton && history.isEmpty;
+    final showLoadMoreError =
+        !isLoading && history.isNotEmpty && hasError && onLoadMoreRetry != null;
+    final items = showInitialSkeleton ? _skeletonHistoryGoals : history;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(left: sizes.halfSpacing),
+          child: _buildHeader(),
+        ),
+        SizedBox(height: sizes.spacing),
+        Skeletonizer(
+          enabled: showInitialSkeleton,
+          child: ListView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: items.length + (showLoadMoreError ? 1 : 0),
+            itemBuilder: (context, index) {
+              if (index == items.length) {
+                return Padding(
+                  padding: EdgeInsets.all(sizes.padding),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        errorDescription ??
+                            'Could not load more macro goals history',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: sizes.fontSize),
+                      ),
+                      SizedBox(height: sizes.halfSpacing),
+                      AppTextButton(
+                        key: const ValueKey(
+                          'macro-goal-history-load-more-retry',
+                        ),
+                        isLoading: false,
+                        sizes: sizes,
+                        isDense: true,
+                        label: 'Retry',
+                        icon: Icons.refresh,
+                        onPressed: onLoadMoreRetry,
+                      ),
+                    ],
+                  ),
+                );
+              }
+
+              return MacroGoalCard(
+                sizes: sizes,
+                macroGoal: items[index],
+                isSkeleton: showInitialSkeleton,
+              );
+            },
+          ),
+        ),
       ],
     );
   }
 
-  Widget _buildHistoryList(
-    BuildContext context,
-    List<MacroGoalDto> items, {
-    required bool isSkeleton,
-  }) {
-    return ListView.separated(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: items.length,
-      separatorBuilder: (_, _) => SizedBox(height: sizes.spacing / 2),
-      itemBuilder: (context, index) {
-        final g = items[index];
-
-        return Card(
-          margin: EdgeInsets.zero,
-          child: ListTile(
-            title: Text(
-              '${g.goalType == MacroGoalType.calorieCycling ? 'Daily Average: ' : ''}'
-              '${g.targetCalories} kcal • P: ${g.targetProtein}g C: ${g.targetCarbs}g F: ${g.targetFat}g',
-              style: TextStyle(
-                fontSize: sizes.fontSize,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            subtitle: Text(
-              '${g.goalType == MacroGoalType.calorieCycling ? 'Calorie Cycling • ' : ''}'
-              'Water: ${g.targetWaterIntakeMl ?? 0}ml • ${g.name}',
-              style: TextStyle(
-                fontSize: sizes.fontSize * 0.9,
-                color: Colors.grey[600],
-              ),
-            ),
-            trailing: IconButton(
-              icon: Icon(
-                Icons.delete_outline,
-                color: Colors.grey,
-                size: sizes.buttonIconSize,
-              ),
-              onPressed: isSkeleton
-                  ? null
-                  : () {
-                      showDialog(
-                        context: context,
-                        builder: (_) => ConfirmationDialog(
-                          title: 'Delete Past Goal',
-                          content:
-                              'Are you sure you want to delete this past goal?',
-                          onConfirm: () {
-                            context.read<MacroTrackingCubit>().deleteMacroGoal(
-                              g.id,
-                            );
-                          },
-                        ),
-                      );
-                    },
-            ),
-          ),
-        );
-      },
+  Widget _buildHeader() {
+    return SizedBox(
+      width: double.infinity,
+      child: Text(
+        'Macro Goals History',
+        style: TextStyle(
+          fontSize: sizes.titleFontSize,
+          fontWeight: FontWeight.bold,
+        ),
+        textAlign: TextAlign.start,
+      ),
     );
   }
 }

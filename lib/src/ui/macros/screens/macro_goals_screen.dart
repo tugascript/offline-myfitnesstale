@@ -22,7 +22,7 @@ import '../../../data/repositories/macros/dtos/macro_tracking_dto.dart';
 import '../../core/sizes/data_display_sizes.dart';
 import '../../core/sizes/screen_size.dart';
 import '../../core/view_models/states/common_state.dart';
-import '../../core/widgets/layout/responsive_scaffold.dart';
+import '../../core/widgets/layout/app_scaffold.dart';
 import '../view_models/macro_tracking_cubit.dart';
 import '../view_models/states/macro_tracking_state.dart';
 import '../widgets/goals/active_macro_goal.dart';
@@ -39,6 +39,7 @@ class MacroGoalsScreen extends StatefulWidget {
 }
 
 class _MacroGoalsScreenState extends State<MacroGoalsScreen> {
+  final ScrollController _scrollController = ScrollController();
   bool _isGoalModalOpen = false;
   ErrorState? _lastShownError;
 
@@ -48,6 +49,35 @@ class _MacroGoalsScreenState extends State<MacroGoalsScreen> {
     final cubit = context.read<MacroTrackingCubit>();
     cubit.getActiveMacroGoal();
     cubit.getMacroGoals();
+    _scrollController.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (_isBottom) {
+      final cubit = context.read<MacroTrackingCubit>();
+      final state = cubit.state;
+      if (!state.isLoadingGoalHistory &&
+          state.goalHistoryError == null &&
+          state.goalPagination.total > state.goalHistory.length) {
+        cubit.getMacroGoals(
+          offset: state.goalHistory.length,
+          limit: state.goalPagination.limit,
+        );
+      }
+    }
+  }
+
+  bool get _isBottom {
+    if (!_scrollController.hasClients) return false;
+    final maxScroll = _scrollController.position.maxScrollExtent;
+    final currentScroll = _scrollController.offset;
+    return currentScroll >= (maxScroll * 0.9);
   }
 
   Future<void> _openGoalModal(
@@ -69,60 +99,75 @@ class _MacroGoalsScreenState extends State<MacroGoalsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final breakpoints = BreakPoint.fromContext(context);
     final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
 
-    return ResponsiveScaffold(
+    return AppScaffold(
       title: 'Macro Goals',
-      body: Padding(
-        padding: EdgeInsets.all(sizes.viewPadding),
-        child: BlocConsumer<MacroTrackingCubit, MacroTrackingState>(
-          listener: (context, state) {
-            if (state.error == null || state.isLoading) {
-              _lastShownError = null;
-            } else if (state.error != _lastShownError) {
-              _lastShownError = state.error;
-              if (!_isGoalModalOpen) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      state.error!.description,
-                      style: TextStyle(fontSize: sizes.fontSize),
-                    ),
+      body: BlocListener<MacroTrackingCubit, MacroTrackingState>(
+        listener: (context, state) {
+          if (state.error == null || state.isLoading) {
+            _lastShownError = null;
+          } else if (state.error != _lastShownError) {
+            _lastShownError = state.error;
+            if (!_isGoalModalOpen) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    state.error!.description,
+                    style: TextStyle(fontSize: sizes.fontSize),
                   ),
-                );
-              }
+                  backgroundColor: theme.colorScheme.error,
+                ),
+              );
             }
-          },
-          builder: (context, state) {
-            return Column(
-              children: [
-                ActiveMacroGoal(
-                  sizes: sizes,
-                  activeGoal: state.activeGoal,
-                  isLoading: state.isLoadingActiveGoal,
-                  hasLoaded: state.hasLoadedActiveGoal,
-                  hasError: state.activeGoalError != null,
-                  onCreateGoal: () => _openGoalModal(sizes),
-                  onEditGoal: (goal) =>
-                      _openGoalModal(sizes, existingGoal: goal),
-                  onRetry: () =>
-                      context.read<MacroTrackingCubit>().getActiveMacroGoal(),
-                ),
-                SizedBox(height: sizes.spacing * 2),
-                MacroGoalHistory(
-                  sizes: sizes,
-                  goals: state.goalHistory,
-                  activeGoalId: state.activeGoal?.id,
-                  isLoading: state.isLoadingGoalHistory,
-                  hasLoaded: state.hasLoadedGoalHistory,
-                  hasError: state.goalHistoryError != null,
-                  onRetry: () =>
-                      context.read<MacroTrackingCubit>().getMacroGoals(),
-                ),
-              ],
-            );
-          },
+          }
+        },
+        child: SingleChildScrollView(
+          controller: _scrollController,
+          child: Padding(
+            padding: EdgeInsets.all(sizes.viewPadding),
+            child: BlocBuilder<MacroTrackingCubit, MacroTrackingState>(
+              builder: (context, state) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ActiveMacroGoal(
+                      sizes: sizes,
+                      activeGoal: state.activeGoal,
+                      isLoading: state.isLoadingActiveGoal,
+                      hasLoaded: state.hasLoadedActiveGoal,
+                      hasError: state.activeGoalError != null,
+                      onCreateGoal: () => _openGoalModal(sizes),
+                      onEditGoal: (goal) =>
+                          _openGoalModal(sizes, existingGoal: goal),
+                      onRetry: () => context
+                          .read<MacroTrackingCubit>()
+                          .getActiveMacroGoal(),
+                    ),
+                    SizedBox(height: sizes.spacing * 2),
+                    MacroGoalHistory(
+                      sizes: sizes,
+                      goals: state.goalHistory,
+                      activeGoalId: state.activeGoal?.id,
+                      isLoading: state.isLoadingGoalHistory,
+                      hasLoaded: state.hasLoadedGoalHistory,
+                      hasError: state.goalHistoryError != null,
+                      errorDescription: state.goalHistoryError?.description,
+                      onRetry: () =>
+                          context.read<MacroTrackingCubit>().getMacroGoals(),
+                      onLoadMoreRetry: () =>
+                          context.read<MacroTrackingCubit>().getMacroGoals(
+                            offset: state.goalHistory.length,
+                            limit: state.goalPagination.limit,
+                          ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
         ),
       ),
       floatingActionButton: FloatingActionButton(

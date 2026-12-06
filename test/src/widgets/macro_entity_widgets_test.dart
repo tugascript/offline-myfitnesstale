@@ -27,7 +27,12 @@ import 'package:myfitnesstale/src/data/repositories/foods/inputs/food_input.dart
 import 'package:myfitnesstale/src/ui/foods/view_models/food_cubit.dart';
 import 'package:myfitnesstale/src/ui/foods/widgets/food_form_widget.dart';
 import 'package:myfitnesstale/src/data/repositories/macros/dtos/macro_tracking_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/macros/macro_tracking_repository.dart';
+import 'package:myfitnesstale/src/ui/core/widgets/goal_phase_badge.dart';
+import 'package:myfitnesstale/src/ui/macros/view_models/macro_tracking_cubit.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/goals/active_macro_goal.dart';
+import 'package:myfitnesstale/src/ui/macros/widgets/goals/macro_goal_card.dart';
+import 'package:myfitnesstale/src/ui/macros/widgets/goals/macro_goal_type_badge.dart';
 import 'package:myfitnesstale/src/data/repositories/foods/dtos/food_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/recipes/dtos/recipe_dto.dart';
 import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
@@ -36,6 +41,19 @@ import 'package:myfitnesstale/src/ui/core/widgets/layout/responsive_fields.dart'
 import 'package:myfitnesstale/src/ui/foods/widgets/food_details_widget.dart';
 import 'package:myfitnesstale/src/ui/recipes/widgets/recipe_details_widget.dart';
 import 'package:myfitnesstale/src/ui/recipes/widgets/recipe_form_widget.dart';
+
+class _FakeMacroTrackingCubit extends MacroTrackingCubit {
+  _FakeMacroTrackingCubit()
+    : super(macroTrackingRepository: MacroTrackingRepository.create());
+
+  final List<int> deletedGoalIds = [];
+
+  @override
+  Future<bool> deleteMacroGoal(int id) async {
+    deletedGoalIds.add(id);
+    return true;
+  }
+}
 
 class _FakeFoodCubit extends FoodCubit {
   _FakeFoodCubit(List<FoodDto> foods)
@@ -315,7 +333,12 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Active Macro Target'), findsOneWidget);
+    expect(find.text('Current Macro Goal'), findsOneWidget);
+    expect(find.byType(GoalPhaseBadge), findsOneWidget);
+    expect(find.byType(MacroGoalTypeBadge), findsOneWidget);
+    expect(find.text('Maintain'), findsOneWidget);
+    expect(find.text('Flat Week'), findsOneWidget);
+    expect(find.text('2000 kcal / day'), findsOneWidget);
   });
 
   testWidgets('active calorie cycling goal fits at 320px and 200% text', (
@@ -368,10 +391,83 @@ void main() {
         ),
       ),
     );
-    expect(find.textContaining('Calorie Cycling'), findsOneWidget);
+    expect(find.text('Current Macro Goal'), findsOneWidget);
+    expect(find.byType(GoalPhaseBadge), findsOneWidget);
+    expect(find.text('Cut'), findsOneWidget);
+    expect(find.text('Calorie Cycling'), findsOneWidget);
+    expect(find.text('Daily Average: 2000 kcal / day'), findsOneWidget);
     expect(find.text('Mon, Tue, Wed, Thu, Fri'), findsOneWidget);
     expect(find.text('Sat, Sun'), findsOneWidget);
   });
+
+  testWidgets(
+    'macro goal card renders phase, type badge, and deletes at 320px and 200% text',
+    (tester) async {
+      final cubit = _FakeMacroTrackingCubit();
+      addTearDown(cubit.close);
+
+      await pumpNarrow(
+        tester,
+        BlocProvider<MacroTrackingCubit>.value(
+          value: cubit,
+          child: Column(
+            children: [
+              MacroGoalCard(
+                sizes: sizes,
+                macroGoal: const MacroGoalDto(
+                  id: 10,
+                  name: 'Winter Bulk',
+                  targetCalories: 2800,
+                  targetProtein: 190,
+                  targetCarbs: 340,
+                  targetFat: 75,
+                  targetWaterIntakeMl: 3000,
+                  goalType: MacroGoalType.flat,
+                  isActive: false,
+                  phase: WeightGoalPhase.bulk,
+                ),
+              ),
+              MacroGoalCard(
+                sizes: sizes,
+                macroGoal: const MacroGoalDto(
+                  id: 11,
+                  name: 'Summer Cut Cycling',
+                  targetCalories: 1900,
+                  targetProtein: 170,
+                  targetCarbs: 160,
+                  targetFat: 60,
+                  goalType: MacroGoalType.calorieCycling,
+                  isActive: false,
+                  phase: WeightGoalPhase.cut,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      expect(find.byType(GoalPhaseBadge), findsNWidgets(2));
+      expect(find.byType(MacroGoalTypeBadge), findsNWidgets(2));
+      expect(find.text('Bulk'), findsOneWidget);
+      expect(find.text('Cut'), findsOneWidget);
+      expect(find.text('Flat Week'), findsOneWidget);
+      expect(find.text('Calorie Cycling'), findsOneWidget);
+      expect(find.text('2800 kcal'), findsOneWidget);
+      expect(find.text('1900 kcal avg'), findsOneWidget);
+      expect(find.text('Winter Bulk'), findsOneWidget);
+      expect(find.text('Summer Cut Cycling'), findsOneWidget);
+
+      final deleteBtn = find.byIcon(Icons.delete).first;
+      await tester.ensureVisible(deleteBtn);
+      await tester.tap(deleteBtn);
+      await tester.pumpAndSettle();
+      expect(find.text('DELETE MACRO GOAL'), findsOneWidget);
+
+      await tester.tap(find.text('CONFIRM'));
+      await tester.pumpAndSettle();
+      expect(cubit.deletedGoalIds, [10]);
+    },
+  );
 
   testWidgets('food editor adds, edits, and removes portions with close icon', (
     tester,

@@ -20,6 +20,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../data/utils/enums.dart';
 import '../../../../core/sizes/data_display_sizes.dart';
 import '../../../../core/utils/converters.dart';
+import '../../../../core/utils/weight_goal_phase_presentation.dart';
 import '../../../../core/widgets/layout/app_dropdown.dart';
 import '../../../../core/widgets/layout/app_elevated_button.dart';
 import '../../../../core/widgets/layout/app_text_form_field.dart';
@@ -104,7 +105,7 @@ class _WeightGoalFormState extends State<WeightGoalForm> {
             showEmptyValue: false,
             items: WeightGoalPhase.values,
             prefixIcon: Icon(
-              _getIconForPhase(_data.phase),
+              WeightGoalPhasePresentation.fromPhase(_data.phase).icon,
               size: widget.sizes.subtitleFontSize * 1.2,
             ),
             labelBuilder: (p) => Converters.capitalizeString(p.name),
@@ -341,17 +342,6 @@ class _WeightGoalFormState extends State<WeightGoalForm> {
         ],
       ),
     );
-  }
-
-  IconData _getIconForPhase(WeightGoalPhase phase) {
-    switch (phase) {
-      case WeightGoalPhase.cut:
-        return Icons.trending_down;
-      case WeightGoalPhase.bulk:
-        return Icons.trending_up;
-      case WeightGoalPhase.maintain:
-        return Icons.trending_flat;
-    }
   }
 }
 
