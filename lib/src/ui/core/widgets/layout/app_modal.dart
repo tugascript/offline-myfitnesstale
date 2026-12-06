@@ -37,7 +37,7 @@ class AppModal extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Dialog(
-      backgroundColor: theme.scaffoldBackgroundColor,
+      backgroundColor: theme.cardColor,
       shape: BeveledRectangleBorder(
         side: BorderSide(color: theme.colorScheme.outlineVariant, width: 0.5),
       ),

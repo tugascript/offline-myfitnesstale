@@ -39,6 +39,7 @@ class MacroProgressBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final progress = target > 0 ? (current / target).clamp(0.0, 1.0) : 0.0;
 
     return Column(
@@ -47,7 +48,7 @@ class MacroProgressBar extends StatelessWidget {
         Text(
           label,
           style: TextStyle(
-            fontSize: sizes.fontSize * 0.8,
+            fontSize: sizes.smallFontSize,
             fontWeight: FontWeight.w600,
             color: color,
           ),
@@ -55,11 +56,11 @@ class MacroProgressBar extends StatelessWidget {
         Text(
           '$current/$target$unit',
           style: TextStyle(
-            fontSize: sizes.fontSize * 0.75,
-            color: Colors.grey[600],
+            fontSize: sizes.smallFontSize,
+            color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
-        SizedBox(height: sizes.spacing / 2),
+        SizedBox(height: sizes.halfSpacing),
         LinearProgressIndicator(
           value: progress,
           color: color,

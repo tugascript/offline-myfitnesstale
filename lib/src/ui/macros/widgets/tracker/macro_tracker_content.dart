@@ -39,6 +39,7 @@ class MacroTrackerContent extends StatefulWidget {
   final ValueChanged<DateTime> onDatePicked;
   final VoidCallback onGoToToday;
   final ValueChanged<DateTime> onSelectDay;
+  final ValueChanged<int>? onAddHour;
 
   const MacroTrackerContent({
     super.key,
@@ -55,6 +56,7 @@ class MacroTrackerContent extends StatefulWidget {
     required this.onDatePicked,
     required this.onGoToToday,
     required this.onSelectDay,
+    this.onAddHour,
   });
 
   @override
@@ -247,6 +249,7 @@ class _MacroTrackerContentState extends State<MacroTrackerContent> {
                     onScopeChanged: _onPageChanged,
                     onUserScrollStart: _onUserScrollStart,
                     onScrollSettled: _onScopeScrollSettled,
+                    onAddHour: widget.onAddHour,
                   ),
           ),
         ],

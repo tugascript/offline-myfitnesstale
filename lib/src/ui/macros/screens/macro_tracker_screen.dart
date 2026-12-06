@@ -61,6 +61,7 @@ class _MacroTrackerScreenState extends State<MacroTrackerScreen> {
   ErrorState? _lastShownError;
   int _handledGoalPromptTrigger = 0;
   bool _isGoalModalOpen = false;
+  bool _isLogModalOpen = false;
   bool _isGoalPromptScheduled = false;
 
   DateTime _currentNow() => widget.now?.call() ?? DateTime.now();
@@ -131,6 +132,26 @@ class _MacroTrackerScreenState extends State<MacroTrackerScreen> {
       );
     } finally {
       _isGoalModalOpen = false;
+    }
+  }
+
+  Future<void> _openLogFoodModal(
+    DataDisplaySizesList sizes, {
+    TimeOfDay? initialTime,
+  }) async {
+    if (!mounted || _isLogModalOpen) return;
+    _isLogModalOpen = true;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (_) => LogFoodModal(
+          sizes: sizes,
+          selectedDate: _selectedDate,
+          initialTime: initialTime,
+        ),
+      );
+    } finally {
+      _isLogModalOpen = false;
     }
   }
 
@@ -287,13 +308,14 @@ class _MacroTrackerScreenState extends State<MacroTrackerScreen> {
       _lastShownError = null;
     } else if (state.error != _lastShownError && state.hasLoadedActiveGoal) {
       _lastShownError = state.error;
-      if (widget.isVisible && !_isGoalModalOpen) {
+      if (widget.isVisible && !_isGoalModalOpen && !_isLogModalOpen) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
               state.error!.description,
               style: TextStyle(fontSize: sizes.fontSize),
             ),
+            backgroundColor: Theme.of(context).colorScheme.error,
           ),
         );
       }
@@ -388,22 +410,18 @@ class _MacroTrackerScreenState extends State<MacroTrackerScreen> {
               loadRange: _scope != TrackerScope.day,
             ),
             onCreateGoal: _openCreateMacroGoalModal,
+            onAddHour: (hour) => _openLogFoodModal(
+              sizes,
+              initialTime: TimeOfDay(hour: hour, minute: 0),
+            ),
           ),
           floatingActionButton: hasActiveGoal
               ? FloatingActionButton(
                   key: const ValueKey('macro-tracker-log-food-fab'),
                   tooltip: 'Log Food',
-                  shape: BeveledRectangleBorder(),
+                  shape: const BeveledRectangleBorder(),
                   child: Icon(Icons.add, size: sizes.buttonIconSize),
-                  onPressed: () {
-                    showDialog(
-                      context: context,
-                      builder: (_) => LogFoodModal(
-                        sizes: sizes,
-                        selectedDate: _selectedDate,
-                      ),
-                    );
-                  },
+                  onPressed: () => _openLogFoodModal(sizes),
                 )
               : null,
         );

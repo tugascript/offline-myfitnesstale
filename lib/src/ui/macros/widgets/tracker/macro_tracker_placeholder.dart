@@ -20,6 +20,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/sizes/data_display_sizes.dart';
 import '../../../core/widgets/layout/app_elevated_button.dart';
 import '../../../core/widgets/layout/app_text_button.dart';
+import '../../../core/widgets/layout/empty_card.dart';
 
 class MacroTrackerPlaceholder extends StatelessWidget {
   final DataDisplaySizesList sizes;
@@ -40,6 +41,7 @@ class MacroTrackerPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasError = errorDescription != null;
+    final theme = Theme.of(context);
     return LayoutBuilder(
       builder: (context, constraints) => SingleChildScrollView(
         child: ConstrainedBox(
@@ -51,27 +53,20 @@ class MacroTrackerPlaceholder extends StatelessWidget {
                 : 0.0,
           ),
           child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Icon(
-                  hasError ? Icons.error_outline : Icons.snooze,
-                  size: sizes.doubleBtnIconSize,
-                ),
-                SizedBox(height: sizes.spacing),
-                Text(
-                  hasError
-                      ? 'Could not load macro goal'
-                      : 'No Active Macro Goal',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: sizes.subtitleFontSize),
-                ),
-                SizedBox(height: sizes.spacing),
+            child: EmptyCard(
+              sizes: sizes,
+              emoji: hasError ? '⚠️' : '🥗',
+              emptyText: hasError
+                  ? 'Could not load macro goal'
+                  : 'No Active Macro Goal',
+              actions: [
                 Text(
                   errorDescription ?? 'Set a daily macro goal (2000 kcal recommended) to start tracking your nutrition.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: sizes.fontSize),
+                  style: TextStyle(
+                    fontSize: sizes.fontSize,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
                 if (hasError && onRetry != null) ...[
                   SizedBox(height: sizes.spacing),

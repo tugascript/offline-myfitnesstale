@@ -126,7 +126,7 @@ class _MacroGoalFormModalState extends State<MacroGoalFormModal> {
     return PopScope(
       canPop: !_isSubmitting,
       child: Dialog(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        backgroundColor: Theme.of(context).cardColor,
         shape: BeveledRectangleBorder(
           side: BorderSide(
             color: Theme.of(context).colorScheme.outlineVariant,

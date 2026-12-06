@@ -30,11 +30,13 @@ import 'macro_progress_bar.dart';
 class MacroTrackerDayWidget extends StatelessWidget {
   final DataDisplaySizesList sizes;
   final DateTime selectedDate;
+  final ValueChanged<int>? onAddHour;
 
   const MacroTrackerDayWidget({
     super.key,
     required this.sizes,
     required this.selectedDate,
+    this.onAddHour,
   });
 
   @override
@@ -79,7 +81,7 @@ class MacroTrackerDayWidget extends StatelessWidget {
             Card(
               margin: EdgeInsets.zero,
               child: Padding(
-                padding: EdgeInsets.all(sizes.padding / 1.5),
+                padding: EdgeInsets.all(sizes.padding),
                 child: Column(
                   children: [
                     Text(
@@ -143,7 +145,7 @@ class MacroTrackerDayWidget extends StatelessWidget {
                         ];
                         return Wrap(
                           spacing: sizes.spacing,
-                          runSpacing: sizes.spacing / 2,
+                          runSpacing: sizes.halfSpacing,
                           children: [
                             for (final metric in metrics)
                               SizedBox(width: width, child: metric),
@@ -160,7 +162,7 @@ class MacroTrackerDayWidget extends StatelessWidget {
             Card(
               margin: EdgeInsets.zero,
               child: Padding(
-                padding: EdgeInsets.all(sizes.padding / 1.5),
+                padding: EdgeInsets.all(sizes.padding),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -228,19 +230,25 @@ class MacroTrackerDayWidget extends StatelessWidget {
                 ),
               ),
             ),
-            SizedBox(height: sizes.spacing * 1.5),
+            SizedBox(height: sizes.betweenSpacing),
             NutritionTimelineWidget(
               meals: dailyLog?.meals ?? const [],
               selectedDate: selectedDate,
               sizes: sizes,
-              onAdd: (hour) => showDialog(
-                context: context,
-                builder: (_) => LogFoodModal(
-                  sizes: sizes,
-                  selectedDate: selectedDate,
-                  initialTime: TimeOfDay(hour: hour, minute: 0),
-                ),
-              ),
+              onAdd: (hour) {
+                if (onAddHour != null) {
+                  onAddHour!(hour);
+                  return;
+                }
+                showDialog<void>(
+                  context: context,
+                  builder: (_) => LogFoodModal(
+                    sizes: sizes,
+                    selectedDate: selectedDate,
+                    initialTime: TimeOfDay(hour: hour, minute: 0),
+                  ),
+                );
+              },
               onDelete: (item) => showDialog(
                 context: context,
                 builder: (_) => ConfirmationDialog(

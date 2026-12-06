@@ -20,6 +20,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/macros/dtos/macro_tracking_dto.dart';
 import '../../core/sizes/data_display_sizes.dart';
+import '../../core/themes/colors.dart';
+import '../../core/widgets/layout/app_icon_button.dart';
 
 class NutritionLogEntry extends StatelessWidget {
   final MealLogItemDto item;
@@ -44,8 +46,8 @@ class NutritionLogEntry extends StatelessWidget {
         ? '${item.amount} × ${item.portionName}'
         : '${item.amount}g';
     return Container(
-      margin: EdgeInsets.only(top: sizes.spacing / 2),
-      padding: EdgeInsets.all(sizes.padding / 2),
+      margin: EdgeInsets.only(top: sizes.halfSpacing),
+      padding: EdgeInsets.all(sizes.halfPadding),
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerLow,
         border: Border.all(color: theme.colorScheme.outlineVariant),
@@ -85,9 +87,13 @@ class NutritionLogEntry extends StatelessWidget {
               ],
             ),
           ),
-          IconButton(
+          AppIconButton(
+            sizes: sizes,
+            isLoading: false,
+            small: true,
+            color: ThemedColors.themedRed.fromBrightness(theme.brightness),
+            icon: Icons.delete_outline,
             tooltip: 'Delete ${item.loggedFoodName}',
-            icon: Icon(Icons.delete_outline, size: sizes.compactIconSize),
             onPressed: onDelete,
           ),
         ],
