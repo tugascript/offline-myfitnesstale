@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
+
 import 'package:logging/logging.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -41,6 +43,7 @@ final class ProfileRepository implements Repository {
   final Dao<System> _systemDao;
   final Dao<RemindersConfig> _remindersDao;
   final LocalNotificationsService _notificationsService;
+  Future<void>? _remindersOpQueue;
 
   final Logger _logger = Logger("Profile Repository");
 
@@ -317,6 +320,20 @@ final class ProfileRepository implements Repository {
     int profileId, [
     Transaction? transaction,
   ]) async {
+    if (transaction != null) {
+      return _upsertRemindersConfig(input, profileId, transaction);
+    }
+    return _runSerializedReminderOp(
+      () => _upsertRemindersConfig(input, profileId),
+    );
+  }
+
+  Future<Result<RemindersConfigDto, ServiceError<OperationErrorTypes>>>
+  _upsertRemindersConfig(
+    RemindersConfigInput input,
+    int profileId, [
+    Transaction? transaction,
+  ]) async {
     _logger.info('Upserting reminders config...');
     try {
       final RemindersConfig? existingConfig = await _remindersDao.selectLatest(
@@ -412,7 +429,12 @@ final class ProfileRepository implements Repository {
   }
 
   Future<Result<RemindersConfigDto, ServiceError<SingleErrorTypes>>>
-  updateRemindersConfig(RemindersConfigInput input) async {
+  updateRemindersConfig(RemindersConfigInput input) {
+    return _runSerializedReminderOp(() => _updateRemindersConfig(input));
+  }
+
+  Future<Result<RemindersConfigDto, ServiceError<SingleErrorTypes>>>
+  _updateRemindersConfig(RemindersConfigInput input) async {
     _logger.info('Updating reminders config...');
     try {
       final RemindersConfig? remindersConfig = await _remindersDao
@@ -503,71 +525,95 @@ final class ProfileRepository implements Repository {
     }
   }
 
+  Future<Result<T, ServiceError<E>>> _runSerializedReminderOp<
+    T,
+    E extends ErrorTypes
+  >(Future<Result<T, ServiceError<E>>> Function() action) async {
+    final previous = _remindersOpQueue;
+    final completer = Completer<void>();
+    _remindersOpQueue = completer.future;
+    if (previous != null) {
+      await previous;
+    }
+    try {
+      return await action();
+    } finally {
+      if (identical(_remindersOpQueue, completer.future)) {
+        _remindersOpQueue = null;
+      }
+      completer.complete();
+    }
+  }
+
   Future<Result<void, ServiceError<OperationErrorTypes>>> syncReminders(
     RemindersConfigDto config, {
     bool preserveUnchanged = true,
-  }) async {
-    _logger.info('Syncing scheduled reminders...');
-    try {
-      await _notificationsService.syncReminders(
-        config,
-        preserveUnchanged: preserveUnchanged,
-      );
-      _logger.info('Scheduled reminders synced successfully');
-      return ok(null);
-    } catch (e, stackTrace) {
-      _logger.warning('Failed to sync scheduled reminders', e, stackTrace);
-      return err(
-        const ServiceError(
-          type: OperationErrorTypes.operationFailure,
-          description: 'Failed to sync scheduled reminders',
-        ),
-      );
-    }
+  }) {
+    return _runSerializedReminderOp(() async {
+      _logger.info('Syncing scheduled reminders...');
+      try {
+        await _notificationsService.syncReminders(
+          config,
+          preserveUnchanged: preserveUnchanged,
+        );
+        _logger.info('Scheduled reminders synced successfully');
+        return ok(null);
+      } catch (e, stackTrace) {
+        _logger.warning('Failed to sync scheduled reminders', e, stackTrace);
+        return err(
+          const ServiceError(
+            type: OperationErrorTypes.operationFailure,
+            description: 'Failed to sync scheduled reminders',
+          ),
+        );
+      }
+    });
   }
 
   /// Persists all reminder switches as disabled and best-effort cancels OS
   /// reminders without rolling SQLite back to enabled if OS cancellation fails.
   Future<Result<RemindersConfigDto, ServiceError<SingleErrorTypes>>>
-  disableRemindersLocally() async {
-    _logger.info('Disabling reminders locally after scheduling failure...');
-    try {
-      final RemindersConfig? existing = await _remindersDao.selectLatest();
-      if (existing == null) {
+  disableRemindersLocally() {
+    return _runSerializedReminderOp(() async {
+      _logger.info('Disabling reminders locally after scheduling failure...');
+      try {
+        final RemindersConfig? existing = await _remindersDao.selectLatest();
+        if (existing == null) {
+          return err(
+            const ServiceError(
+              type: SingleErrorTypes.notFound,
+              description: 'Reminders config not found',
+            ),
+          );
+        }
+
+        final updatedConfig = existing.copyWith(
+          workoutsOn: false,
+          weightRecordsOn: false,
+          macroTrackingOn: false,
+          updatedAt: DateUtilities.getNowUtcUnix(),
+        );
+        await _remindersDao.update(updatedConfig);
+        try {
+          await _notificationsService.cancelAllReminders();
+        } catch (e, stackTrace) {
+          _logger.warning(
+            'Failed to cancel OS reminders while disabling locally',
+            e,
+            stackTrace,
+          );
+        }
+        return ok(RemindersConfigDto.fromModel(updatedConfig));
+      } catch (e, stackTrace) {
+        _logger.severe('Failed to disable reminders locally', e, stackTrace);
         return err(
           const ServiceError(
-            type: SingleErrorTypes.notFound,
-            description: 'Reminders config not found',
+            type: SingleErrorTypes.operationFailure,
+            description: 'Failed to disable reminders locally',
           ),
         );
       }
-
-      final updatedConfig = existing.copyWith(
-        workoutsOn: false,
-        weightRecordsOn: false,
-        macroTrackingOn: false,
-        updatedAt: DateUtilities.getNowUtcUnix(),
-      );
-      await _remindersDao.update(updatedConfig);
-      try {
-        await _notificationsService.cancelAllReminders();
-      } catch (e, stackTrace) {
-        _logger.warning(
-          'Failed to cancel OS reminders while disabling locally',
-          e,
-          stackTrace,
-        );
-      }
-      return ok(RemindersConfigDto.fromModel(updatedConfig));
-    } catch (e, stackTrace) {
-      _logger.severe('Failed to disable reminders locally', e, stackTrace);
-      return err(
-        const ServiceError(
-          type: SingleErrorTypes.operationFailure,
-          description: 'Failed to disable reminders locally',
-        ),
-      );
-    }
+    });
   }
 
   Future<Result<SystemDto, ServiceError<SingleErrorTypes>>> upgradeSystem({

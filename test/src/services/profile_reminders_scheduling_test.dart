@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
+
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:myfitnesstale/src/data/repositories/onboarding/inputs/onboarding_input.dart';
@@ -35,6 +37,7 @@ final class _SpyNotificationsClient implements LocalNotificationsClient {
   bool shouldThrowOnSchedule = false;
   bool shouldThrowOnCancel = false;
   int? failOnScheduleId;
+  Future<void> Function(int id)? onBeforeSchedule;
   final Map<int, tz.TZDateTime> scheduledDates = {};
   final List<int> cancelledIds = [];
 
@@ -52,6 +55,7 @@ final class _SpyNotificationsClient implements LocalNotificationsClient {
     String? payload,
     DateTimeComponents? matchDateTimeComponents,
   }) async {
+    await onBeforeSchedule?.call(id);
     if (shouldThrowOnSchedule || failOnScheduleId == id) {
       throw StateError('Simulated OS scheduling failure for id $id');
     }
@@ -504,5 +508,65 @@ void main() {
     expect(persisted.value.workoutsOn, isFalse);
     expect(persisted.value.macroTrackingOn, isFalse);
     expect(persisted.value.weightRecordsOn, isFalse);
+  });
+
+  test('serializes overlapping reminder updates so an older failure rollback cannot overwrite a newer success', () async {
+    final firstScheduleGate = Completer<void>();
+    final firstScheduleStarted = Completer<void>();
+    final spy = _SpyNotificationsClient();
+    spy.onBeforeSchedule = (id) async {
+      if (id == LocalNotificationsService.workoutsReminderId &&
+          !firstScheduleStarted.isCompleted) {
+        firstScheduleStarted.complete();
+        await firstScheduleGate.future;
+        throw StateError('First update failed');
+      }
+    };
+
+    final notificationsService = LocalNotificationsService(
+      client: spy,
+      timezoneNameResolver: () async => 'UTC',
+      nowProvider: (loc) => tz.TZDateTime(loc, 2026, 12, 7, 6, 0),
+    );
+    final profileRepo = ProfileRepository.create(null, notificationsService);
+    final onboardingRepo = OnboardingRepository.create(
+      profileService: profileRepo,
+    );
+
+    await onboardingRepo.onboard(buildOnboardingInput(notificationsOn: false));
+
+    final firstUpdate = profileRepo.updateRemindersConfig(
+      RemindersConfigInput.withDefaultTimes(
+        workoutsOn: true,
+        weightRecordsOn: false,
+        macroTrackingOn: false,
+      ),
+    );
+    await firstScheduleStarted.future;
+
+    // Launch a second update while the first is still mid-scheduling.
+    final secondUpdate = profileRepo.updateRemindersConfig(
+      RemindersConfigInput.withDefaultTimes(
+        workoutsOn: false,
+        weightRecordsOn: false,
+        macroTrackingOn: true,
+      ),
+    );
+
+    firstScheduleGate.complete();
+    final firstResult = await firstUpdate;
+    final secondResult = await secondUpdate;
+
+    expect(firstResult.isErr(), isTrue);
+    expect(secondResult.isOk(), isTrue);
+    expect(secondResult.value.macroTrackingOn, isTrue);
+
+    final persisted = await profileRepo.selectRemindersConfig();
+    expect(persisted.isOk(), isTrue);
+    expect(persisted.value.workoutsOn, isFalse);
+    expect(persisted.value.macroTrackingOn, isTrue);
+    expect(spy.scheduledDates.keys, [
+      LocalNotificationsService.macroTrackingReminderId,
+    ]);
   });
 }
