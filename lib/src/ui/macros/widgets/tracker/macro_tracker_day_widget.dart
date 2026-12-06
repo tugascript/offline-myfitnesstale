@@ -30,12 +30,14 @@ import 'macro_progress_bar.dart';
 class MacroTrackerDayWidget extends StatelessWidget {
   final DataDisplaySizesList sizes;
   final DateTime selectedDate;
+  final bool isLoading;
   final ValueChanged<int>? onAddHour;
 
   const MacroTrackerDayWidget({
     super.key,
     required this.sizes,
     required this.selectedDate,
+    this.isLoading = false,
     this.onAddHour,
   });
 
@@ -235,20 +237,22 @@ class MacroTrackerDayWidget extends StatelessWidget {
               meals: dailyLog?.meals ?? const [],
               selectedDate: selectedDate,
               sizes: sizes,
-              onAdd: (hour) {
-                if (onAddHour != null) {
-                  onAddHour!(hour);
-                  return;
-                }
-                showDialog<void>(
-                  context: context,
-                  builder: (_) => LogFoodModal(
-                    sizes: sizes,
-                    selectedDate: selectedDate,
-                    initialTime: TimeOfDay(hour: hour, minute: 0),
-                  ),
-                );
-              },
+              onAdd: isLoading
+                  ? null
+                  : (hour) {
+                      if (onAddHour != null) {
+                        onAddHour!(hour);
+                        return;
+                      }
+                      showDialog<void>(
+                        context: context,
+                        builder: (_) => LogFoodModal(
+                          sizes: sizes,
+                          selectedDate: selectedDate,
+                          initialTime: TimeOfDay(hour: hour, minute: 0),
+                        ),
+                      );
+                    },
               onDelete: (item) => showDialog(
                 context: context,
                 builder: (_) => ConfirmationDialog(

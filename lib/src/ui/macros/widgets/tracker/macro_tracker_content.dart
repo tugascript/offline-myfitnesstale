@@ -239,6 +239,8 @@ class _MacroTrackerContentState extends State<MacroTrackerContent> {
                     child: MacroTrackerDayWidget(
                       sizes: sizes,
                       selectedDate: widget.selectedDate,
+                      isLoading: true,
+                      onAddHour: widget.onAddHour,
                     ),
                   )
                 : MacroTackerScopeWidget(

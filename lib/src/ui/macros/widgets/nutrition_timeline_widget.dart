@@ -25,7 +25,7 @@ class NutritionTimelineWidget extends StatelessWidget {
   final List<MealLogDto> meals;
   final DateTime selectedDate;
   final DataDisplaySizesList sizes;
-  final ValueChanged<int> onAdd;
+  final ValueChanged<int>? onAdd;
   final ValueChanged<MealLogItemDto> onDelete;
 
   const NutritionTimelineWidget({
@@ -33,7 +33,7 @@ class NutritionTimelineWidget extends StatelessWidget {
     required this.meals,
     required this.selectedDate,
     required this.sizes,
-    required this.onAdd,
+    this.onAdd,
     required this.onDelete,
   });
 
@@ -72,7 +72,7 @@ class NutritionTimelineWidget extends StatelessWidget {
             meals: hours[hour],
             isCurrentHour: isToday && now.hour == hour,
             sizes: sizes,
-            onAdd: () => onAdd(hour),
+            onAdd: onAdd == null ? null : () => onAdd!(hour),
             onDelete: onDelete,
           ),
       ],
