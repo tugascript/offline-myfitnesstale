@@ -35,7 +35,7 @@ class MacroGoalTypeBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = _typeColor();
+    final color = _typeColor(Theme.of(context).brightness);
     return Container(
       alignment: Alignment.center,
       padding: EdgeInsets.symmetric(horizontal: spacing, vertical: spacing / 2),
@@ -73,12 +73,13 @@ class MacroGoalTypeBadge extends StatelessWidget {
     }
   }
 
-  Color _typeColor() {
+  Color _typeColor(Brightness brightness) {
+    final isDark = brightness == Brightness.dark;
     switch (goalType) {
       case MacroGoalType.flat:
-        return Colors.blue;
+        return isDark ? Colors.blue.shade300 : Colors.blue.shade800;
       case MacroGoalType.calorieCycling:
-        return Colors.purple;
+        return isDark ? Colors.purple.shade300 : Colors.purple.shade700;
     }
   }
 
