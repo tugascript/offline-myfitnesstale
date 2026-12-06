@@ -20,6 +20,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../data/repositories/macros/inputs/quick_food_log_input.dart';
 import '../../core/sizes/data_display_sizes.dart';
 import '../../core/utils/converters.dart';
+import '../../core/widgets/layout/app_elevated_button.dart';
 import '../../core/widgets/layout/app_text_form_field.dart';
 import '../../core/widgets/layout/responsive_fields.dart';
 
@@ -112,6 +113,7 @@ class _QuickAddFoodFormState extends State<QuickAddFoodForm> {
     bool readOnly = false,
   }) => AppTextFormField(
     key: ValueKey('quick-add-$name-input'),
+    filled: true,
     fontSize: widget.sizes.fontSize,
     padding: widget.sizes.padding,
     isLoading: _saving,
@@ -128,78 +130,86 @@ class _QuickAddFoodFormState extends State<QuickAddFoodForm> {
   );
 
   @override
-  Widget build(BuildContext context) => Form(
-    key: _formKey,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'Log totals for this entry. No food is added to your library.',
-          style: TextStyle(fontSize: widget.sizes.smallFontSize),
-        ),
-        SizedBox(height: widget.sizes.spacing),
-        AppTextFormField(
-          key: const ValueKey('quick-add-name-input'),
-          fontSize: widget.sizes.fontSize,
-          padding: widget.sizes.padding,
-          isLoading: _saving,
-          controller: _name,
-          labelText: 'Name *',
-          validator: (value) =>
-              value == null || value.trim().isEmpty ? 'Required' : null,
-        ),
-        SizedBox(height: widget.sizes.spacing),
-        ResponsiveFields(
-          sizes: widget.sizes,
-          children: [
-            _number('protein', 'Protein (g) *', _protein),
-            _number('carbs', 'Carbs (g) *', _carbs),
-            _number('fat', 'Fat (g) *', _fat),
-          ],
-        ),
-        SizedBox(height: widget.sizes.spacing),
-        _number(
-          'calories',
-          'Calories (kcal) *',
-          _calories,
-          readOnly: _calculateCalories,
-        ),
-        CheckboxListTile(
-          key: const ValueKey('quick-add-calculate-calories'),
-          contentPadding: EdgeInsets.zero,
-          controlAffinity: ListTileControlAffinity.leading,
-          title: Text(
-            'Calculate calories from macros',
-            style: TextStyle(fontSize: widget.sizes.fontSize),
-          ),
-          value: _calculateCalories,
-          onChanged: _saving
-              ? null
-              : (value) => setState(() {
-                  _calculateCalories = value ?? false;
-                  _updateCalories();
-                }),
-        ),
-        if (_error != null) ...[
-          SizedBox(height: widget.sizes.spacing),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Form(
+      key: _formKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           Text(
-            _error!,
+            'Log totals for this entry. No food is added to your library.',
             style: TextStyle(
-              fontSize: widget.sizes.fontSize,
-              color: Theme.of(context).colorScheme.error,
+              fontSize: widget.sizes.smallFontSize,
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
-        ],
-        SizedBox(height: widget.sizes.spacing),
-        ElevatedButton(
-          key: const ValueKey('quick-add-confirm-btn'),
-          onPressed: _saving ? null : _submit,
-          child: Text(
-            _saving ? 'Saving…' : 'Log Entry',
-            style: TextStyle(fontSize: widget.sizes.fontSize),
+          SizedBox(height: widget.sizes.spacing),
+          AppTextFormField(
+            key: const ValueKey('quick-add-name-input'),
+            filled: true,
+            fontSize: widget.sizes.fontSize,
+            padding: widget.sizes.padding,
+            isLoading: _saving,
+            controller: _name,
+            labelText: 'Name *',
+            validator: (value) =>
+                value == null || value.trim().isEmpty ? 'Required' : null,
           ),
-        ),
-      ],
-    ),
-  );
+          SizedBox(height: widget.sizes.spacing),
+          ResponsiveFields(
+            sizes: widget.sizes,
+            children: [
+              _number('protein', 'Protein (g) *', _protein),
+              _number('carbs', 'Carbs (g) *', _carbs),
+              _number('fat', 'Fat (g) *', _fat),
+            ],
+          ),
+          SizedBox(height: widget.sizes.spacing),
+          _number(
+            'calories',
+            'Calories (kcal) *',
+            _calories,
+            readOnly: _calculateCalories,
+          ),
+          CheckboxListTile(
+            key: const ValueKey('quick-add-calculate-calories'),
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: Text(
+              'Calculate calories from macros',
+              style: TextStyle(fontSize: widget.sizes.fontSize),
+            ),
+            value: _calculateCalories,
+            onChanged: _saving
+                ? null
+                : (value) => setState(() {
+                    _calculateCalories = value ?? false;
+                    _updateCalories();
+                  }),
+          ),
+          if (_error != null) ...[
+            SizedBox(height: widget.sizes.halfSpacing),
+            Text(
+              _error!,
+              style: TextStyle(
+                fontSize: widget.sizes.smallFontSize,
+                color: theme.colorScheme.error,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+          SizedBox(height: widget.sizes.inputSpacing),
+          AppElevatedButton(
+            key: const ValueKey('quick-add-confirm-btn'),
+            isLoading: _saving,
+            sizes: widget.sizes,
+            onPressed: _submit,
+            label: _saving ? 'Saving…' : 'Log Entry',
+            icon: Icons.add,
+          ),
+        ],
+      ),
+    );
+  }
 }

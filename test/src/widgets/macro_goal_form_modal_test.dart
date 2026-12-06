@@ -169,6 +169,11 @@ void main() {
     'calculation defaults on, updates live, and saves calculated calories',
     (tester) async {
       final macros = await open(tester);
+      final dialog = tester.widget<Dialog>(find.byType(Dialog));
+      expect(
+        dialog.backgroundColor,
+        Theme.of(tester.element(find.byType(Dialog))).cardColor,
+      );
       expect(tester.widget<CheckboxListTile>(checkbox).value, isTrue);
       expect(
         tester

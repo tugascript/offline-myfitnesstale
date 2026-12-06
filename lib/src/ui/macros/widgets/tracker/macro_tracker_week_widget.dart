@@ -102,10 +102,10 @@ class MacroTrackerWeekWidget extends StatelessWidget {
                         ? '${log.totalCalories}${targetCal != null ? ' / $targetCal' : ''} kcal • P: ${log.totalProtein}g C: ${log.totalCarbs}g F: ${log.totalFat}g'
                         : 'No foods logged${targetCal != null ? ' • Target: $targetCal kcal' : ''}',
                     style: TextStyle(
-                      fontSize: sizes.fontSize * 0.85,
+                      fontSize: sizes.smallFontSize,
                       color: isOutOfRange
                           ? theme.disabledColor
-                          : Colors.grey[600],
+                          : theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
                   trailing: isOutOfRange

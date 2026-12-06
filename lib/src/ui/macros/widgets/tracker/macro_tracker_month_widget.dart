@@ -102,7 +102,7 @@ class MacroTrackerMonthWidget extends StatelessWidget {
                             fontSize: sizes.smallFontSize,
                             color: isOutOfRange
                                 ? theme.disabledColor
-                                : Colors.grey[600],
+                                : theme.colorScheme.onSurfaceVariant,
                           ),
                         )
                       : null,
@@ -115,7 +115,7 @@ class MacroTrackerMonthWidget extends StatelessWidget {
                           ? theme.disabledColor
                           : log != null
                           ? theme.primaryColor
-                          : Colors.grey,
+                          : theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
                   onTap: isOutOfRange

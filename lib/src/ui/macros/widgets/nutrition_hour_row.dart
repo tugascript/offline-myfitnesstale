@@ -62,13 +62,13 @@ class NutritionHourRow extends StatelessWidget {
               Expanded(
                 child: Wrap(
                   spacing: sizes.spacing,
-                  runSpacing: sizes.spacing / 2,
+                  runSpacing: sizes.halfSpacing,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Container(
                       padding: EdgeInsets.symmetric(
-                        horizontal: sizes.padding / 2,
-                        vertical: sizes.spacing / 2,
+                        horizontal: sizes.halfPadding,
+                        vertical: sizes.halfSpacing,
                       ),
                       decoration: BoxDecoration(
                         color: isCurrentHour
@@ -95,12 +95,12 @@ class NutritionHourRow extends StatelessWidget {
                   ],
                 ),
               ),
-              SizedBox(width: sizes.spacing / 2),
+              SizedBox(width: sizes.halfSpacing),
               IconButton.outlined(
                 key: ValueKey('nutrition-add-$hour'),
                 tooltip: 'Log food at $label',
                 style: IconButton.styleFrom(
-                  shape: const RoundedRectangleBorder(),
+                  shape: const BeveledRectangleBorder(),
                   side: BorderSide(color: color),
                 ),
                 icon: Icon(Icons.add, size: sizes.buttonIconSize),

@@ -23,6 +23,10 @@ import '../../../data/repositories/foods/dtos/food_dto.dart';
 import '../../../data/repositories/macros/inputs/quick_food_log_input.dart';
 import '../../../data/utils/enums.dart';
 import '../../core/sizes/data_display_sizes.dart';
+import '../../core/widgets/layout/app_dropdown.dart';
+import '../../core/widgets/layout/app_elevated_button.dart';
+import '../../core/widgets/layout/app_modal.dart';
+import '../../core/widgets/layout/app_outlined_button.dart';
 import '../../core/widgets/layout/app_text_form_field.dart';
 import '../../foods/view_models/food_cubit.dart';
 import '../../recipes/view_models/recipe_cubit.dart';
@@ -49,6 +53,8 @@ class LogFoodModal extends StatefulWidget {
 
 class _LogFoodModalState extends State<LogFoodModal>
     with SingleTickerProviderStateMixin {
+  final _foodFormKey = GlobalKey<FormState>();
+  final _recipeFormKey = GlobalKey<FormState>();
   late TabController _tabController;
   late DateTime _logDateTime;
 
@@ -63,10 +69,14 @@ class _LogFoodModalState extends State<LogFoodModal>
     text: '1',
   );
 
+  bool _isSubmitting = false;
+  String? _error;
+
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
+    _tabController.addListener(_onTabChanged);
 
     // Hour actions prefill their time; the global action uses the current time.
     final now = DateTime.now();
@@ -89,69 +99,118 @@ class _LogFoodModalState extends State<LogFoodModal>
     }
   }
 
+  void _onTabChanged() {
+    if (_tabController.indexIsChanging && _error != null && mounted) {
+      setState(() => _error = null);
+    }
+  }
+
   @override
   void dispose() {
+    _tabController.removeListener(_onTabChanged);
     _tabController.dispose();
     _amountController.dispose();
     _servingsController.dispose();
     super.dispose();
   }
 
-  void _logFood() async {
-    if (_selectedFoodId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Please select a food',
-            style: TextStyle(fontSize: widget.sizes.fontSize),
-          ),
-        ),
-      );
-      return;
+  String? _validatePositiveWholeNumber(String? value) {
+    final number = int.tryParse((value ?? '').trim());
+    if (number == null || number <= 0) {
+      return 'Enter a positive whole number';
     }
-
-    final amt = int.tryParse(_amountController.text.trim()) ?? 100;
-
-    final cubit = context.read<MacroTrackingCubit>();
-    final success = await cubit.logFoodItem(
-      mealType: widget.initialMealType,
-      foodId: _selectedFoodId!,
-      amount: amt,
-      portionId: _selectedPortionId,
-      logTime: _logDateTime,
-    );
-
-    if (success && mounted) {
-      Navigator.of(context).pop();
-    }
+    return null;
   }
 
-  void _logRecipe() async {
-    if (_selectedRecipeId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Please select a recipe',
-            style: TextStyle(fontSize: widget.sizes.fontSize),
-          ),
-        ),
-      );
+  Future<void> _logFood() async {
+    if (_isSubmitting) return;
+    if (_selectedFoodId == null) {
+      setState(() => _error = 'Please select a food');
+      return;
+    }
+    if (!(_foodFormKey.currentState?.validate() ?? false)) {
       return;
     }
 
-    final servings = int.tryParse(_servingsController.text.trim()) ?? 1;
-
+    final amt = int.parse(_amountController.text.trim());
     final cubit = context.read<MacroTrackingCubit>();
-    final success = await cubit.logRecipe(
-      mealType: widget.initialMealType,
-      recipeId: _selectedRecipeId!,
-      servings: servings,
-      logTime: _logDateTime,
-    );
 
-    if (success && mounted) {
-      Navigator.of(context).pop();
+    setState(() {
+      _isSubmitting = true;
+      _error = null;
+    });
+
+    final bool success;
+    try {
+      success = await cubit.logFoodItem(
+        mealType: widget.initialMealType,
+        foodId: _selectedFoodId!,
+        amount: amt,
+        portionId: _selectedPortionId,
+        logTime: _logDateTime,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
     }
+
+    if (!mounted) return;
+    if (success) {
+      Navigator.of(context).pop();
+      return;
+    }
+
+    setState(() {
+      _error =
+          cubit.state.error?.description ??
+          'Could not log food. Please try again.';
+    });
+  }
+
+  Future<void> _logRecipe() async {
+    if (_isSubmitting) return;
+    if (_selectedRecipeId == null) {
+      setState(() => _error = 'Please select a recipe');
+      return;
+    }
+    if (!(_recipeFormKey.currentState?.validate() ?? false)) {
+      return;
+    }
+
+    final servings = int.parse(_servingsController.text.trim());
+    final cubit = context.read<MacroTrackingCubit>();
+
+    setState(() {
+      _isSubmitting = true;
+      _error = null;
+    });
+
+    final bool success;
+    try {
+      success = await cubit.logRecipe(
+        mealType: widget.initialMealType,
+        recipeId: _selectedRecipeId!,
+        servings: servings,
+        logTime: _logDateTime,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
+
+    if (!mounted) return;
+    if (success) {
+      Navigator.of(context).pop();
+      return;
+    }
+
+    setState(() {
+      _error =
+          cubit.state.error?.description ??
+          'Could not log recipe. Please try again.';
+    });
   }
 
   Future<bool> _logQuickFood(QuickFoodLogInput input) async {
@@ -164,329 +223,316 @@ class _LogFoodModalState extends State<LogFoodModal>
     return success;
   }
 
+  Future<void> _pickTime() async {
+    if (_isSubmitting) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_logDateTime),
+    );
+    if (time != null && mounted) {
+      setState(() {
+        _logDateTime = DateTime(
+          _logDateTime.year,
+          _logDateTime.month,
+          _logDateTime.day,
+          time.hour,
+          time.minute,
+        );
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final foods = context.watch<FoodCubit>().state.foods;
     final recipes = context.watch<RecipeCubit>().state.recipes;
 
+    final validFoodId =
+        _selectedFoodId != null && foods.any((f) => f.id == _selectedFoodId)
+        ? _selectedFoodId
+        : null;
+
     FoodDto? currentFood;
-    if (_selectedFoodId != null) {
-      final matches = foods.where((f) => f.id == _selectedFoodId);
-      if (matches.isNotEmpty) currentFood = matches.first;
+    if (validFoodId != null) {
+      currentFood = foods.firstWhere((f) => f.id == validFoodId);
     }
 
-    return Dialog(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: widget.sizes.modalMaxWidth),
-        child: Padding(
-          padding: EdgeInsets.all(widget.sizes.padding * 1.5),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: widget.sizes.spacing / 2,
-                  runSpacing: widget.sizes.spacing / 2,
+    final validPortionId =
+        currentFood != null &&
+            _selectedPortionId != null &&
+            currentFood.portions.any((p) => p.id == _selectedPortionId)
+        ? _selectedPortionId
+        : null;
+
+    final validRecipeId =
+        _selectedRecipeId != null &&
+            recipes.any((r) => r.id == _selectedRecipeId)
+        ? _selectedRecipeId
+        : null;
+
+    return PopScope(
+      canPop: !_isSubmitting,
+      child: AppModal(
+        sizes: widget.sizes,
+        title: 'Log Nutrition',
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: widget.sizes.modalMaxWidth),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                DateFormat('EEE, MMM d, yyyy').format(_logDateTime),
+                style: TextStyle(
+                  fontSize: widget.sizes.fontSize,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              SizedBox(height: widget.sizes.halfSpacing),
+              AppOutlinedButton(
+                key: const ValueKey('log-food-time-btn'),
+                sizes: widget.sizes,
+                isLoading: _isSubmitting,
+                isDense: true,
+                icon: Icons.access_time,
+                label: DateFormat('HH:mm').format(_logDateTime),
+                onPressed: _pickTime,
+              ),
+              SizedBox(height: widget.sizes.spacing),
+              TabBar(
+                controller: _tabController,
+                isScrollable: false,
+                tabAlignment: TabAlignment.fill,
+                padding: EdgeInsets.zero,
+                labelColor: theme.colorScheme.primary,
+                unselectedLabelColor: theme.colorScheme.onSurfaceVariant,
+                labelPadding: EdgeInsets.symmetric(
+                  horizontal: widget.sizes.quarterSpacing,
+                ),
+                labelStyle: TextStyle(
+                  fontSize: widget.sizes.fontSize,
+                  fontWeight: FontWeight.bold,
+                  height: 1,
+                ),
+                unselectedLabelStyle: TextStyle(
+                  fontSize: widget.sizes.fontSize,
+                  fontWeight: FontWeight.w500,
+                  height: 1,
+                ),
+                indicatorSize: TabBarIndicatorSize.tab,
+                indicator: UnderlineTabIndicator(
+                  borderSide: BorderSide(
+                    color: theme.colorScheme.primary,
+                    width: widget.sizes.quarterSpacing,
+                  ),
+                  borderRadius: BorderRadius.zero,
+                  insets: EdgeInsets.zero,
+                ),
+                tabs: [
+                  for (final label in ['Food', 'Recipe', 'Quick Add'])
+                    Tab(
+                      height:
+                          MediaQuery.textScalerOf(context)
+                                  .scale(widget.sizes.fontSize) *
+                              3 +
+                          widget.sizes.spacing,
+                      child: Text(label, textAlign: TextAlign.center),
+                    ),
+                ],
+              ),
+              SizedBox(height: widget.sizes.spacing),
+              AnimatedBuilder(
+                animation: _tabController,
+                builder: (context, _) => Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      'Log Nutrition',
-                      style: TextStyle(
-                        fontSize: widget.sizes.titleFontSize,
-                        fontWeight: FontWeight.bold,
+                    Visibility(
+                      visible: _tabController.index == 2,
+                      maintainState: true,
+                      child: QuickAddFoodForm(
+                        sizes: widget.sizes,
+                        onSubmit: _logQuickFood,
                       ),
                     ),
-                    IconButton(
-                      icon: Icon(
-                        Icons.close,
-                        size: widget.sizes.buttonIconSize,
-                      ),
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                  ],
-                ),
-                SizedBox(height: widget.sizes.spacing),
-                Text(
-                  DateFormat('EEE, MMM d, yyyy').format(_logDateTime),
-                  style: TextStyle(fontSize: widget.sizes.fontSize),
-                ),
-                SizedBox(height: widget.sizes.spacing / 2),
-                OutlinedButton.icon(
-                  key: const ValueKey('log-food-time-btn'),
-                  icon: Icon(
-                    Icons.access_time,
-                    size: widget.sizes.buttonIconSize,
-                  ),
-                  label: Text(
-                    DateFormat('HH:mm').format(_logDateTime),
-                    style: TextStyle(fontSize: widget.sizes.fontSize),
-                  ),
-                  onPressed: () async {
-                    final time = await showTimePicker(
-                      context: context,
-                      initialTime: TimeOfDay.fromDateTime(_logDateTime),
-                    );
-                    if (time != null && mounted) {
-                      setState(() {
-                        _logDateTime = DateTime(
-                          _logDateTime.year,
-                          _logDateTime.month,
-                          _logDateTime.day,
-                          time.hour,
-                          time.minute,
-                        );
-                      });
-                    }
-                  },
-                ),
-                SizedBox(height: widget.sizes.spacing),
-                TabBar(
-                  controller: _tabController,
-                  isScrollable: false,
-                  tabAlignment: TabAlignment.fill,
-                  padding: EdgeInsets.zero,
-                  labelPadding: EdgeInsets.symmetric(
-                    horizontal: widget.sizes.spacing / 4,
-                  ),
-                  labelStyle: TextStyle(
-                    fontSize: widget.sizes.fontSize,
-                    height: 1,
-                  ),
-                  indicatorSize: TabBarIndicatorSize.tab,
-                  indicator: UnderlineTabIndicator(
-                    borderSide: BorderSide(
-                      color: Theme.of(context).colorScheme.primary,
-                      width: widget.sizes.spacing / 4,
-                    ),
-                    borderRadius: BorderRadius.zero,
-                    insets: EdgeInsets.zero,
-                  ),
-                  tabs: [
-                    for (final label in ['Food', 'Recipe', 'Quick Add'])
-                      Tab(
-                        height:
-                            MediaQuery.textScalerOf(context)
-                                    .scale(widget.sizes.fontSize) *
-                                3 +
-                            widget.sizes.spacing,
-                        child: Text(label, textAlign: TextAlign.center),
-                      ),
-                  ],
-                ),
-                SizedBox(height: widget.sizes.spacing),
-                AnimatedBuilder(
-                  animation: _tabController,
-                  builder: (context, _) => Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Visibility(
-                        visible: _tabController.index == 2,
-                        maintainState: true,
-                        child: QuickAddFoodForm(
-                          sizes: widget.sizes,
-                          onSubmit: _logQuickFood,
+                    if (_tabController.index == 0)
+                      Form(
+                        key: _foodFormKey,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            AppDropdown<int>(
+                              key: const ValueKey('log-food-select-dropdown'),
+                              filled: true,
+                              value: validFoodId,
+                              emptyLabel: 'Select Food',
+                              labelText: 'Select Food',
+                              showEmptyValue: false,
+                              items: foods.map((f) => f.id).toList(),
+                              labelBuilder: (id) =>
+                                  foods.firstWhere((f) => f.id == id).name,
+                              fontSize: widget.sizes.fontSize,
+                              padding: widget.sizes.padding,
+                              isLoading: _isSubmitting,
+                              onChanged: (val) {
+                                setState(() {
+                                  _selectedFoodId = val;
+                                  _selectedPortionId = null;
+                                  _error = null;
+                                });
+                              },
+                              onSaved: (_) {},
+                            ),
+                            SizedBox(height: widget.sizes.spacing),
+                            if (currentFood != null &&
+                                currentFood.portions.isNotEmpty) ...[
+                              AppDropdown<int>(
+                                key: const ValueKey(
+                                  'log-food-portion-dropdown',
+                                ),
+                                filled: true,
+                                value: validPortionId,
+                                emptyLabel: 'Grams',
+                                labelText: 'Portion',
+                                showEmptyValue: true,
+                                items: currentFood.portions
+                                    .map((p) => p.id)
+                                    .toList(),
+                                labelBuilder: (id) {
+                                  final portion = currentFood!.portions
+                                      .firstWhere((p) => p.id == id);
+                                  return '${portion.portionName} (${portion.gramWeight}g)';
+                                },
+                                fontSize: widget.sizes.fontSize,
+                                padding: widget.sizes.padding,
+                                isLoading: _isSubmitting,
+                                onChanged: (val) {
+                                  setState(() {
+                                    _selectedPortionId = val;
+                                    _error = null;
+                                  });
+                                },
+                                onSaved: (_) {},
+                              ),
+                              SizedBox(height: widget.sizes.spacing),
+                            ],
+                            AppTextFormField(
+                              filled: true,
+                              fontSize: widget.sizes.fontSize,
+                              padding: widget.sizes.padding,
+                              isLoading: _isSubmitting,
+                              key: const ValueKey('log-food-amount-input'),
+                              controller: _amountController,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              labelText: validPortionId == null
+                                  ? 'Amount (grams)'
+                                  : 'Portion Count',
+                              validator: _validatePositiveWholeNumber,
+                            ),
+                            if (_error != null) ...[
+                              SizedBox(height: widget.sizes.halfSpacing),
+                              Text(
+                                _error!,
+                                key: const ValueKey('log-food-error'),
+                                style: TextStyle(
+                                  fontSize: widget.sizes.smallFontSize,
+                                  color: theme.colorScheme.error,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                            SizedBox(height: widget.sizes.inputSpacing),
+                            AppElevatedButton(
+                              key: const ValueKey('log-food-confirm-btn'),
+                              isLoading: _isSubmitting,
+                              sizes: widget.sizes,
+                              onPressed: _logFood,
+                              label: 'Log Food',
+                              icon: Icons.add,
+                            ),
+                          ],
+                        ),
+                      )
+                    else if (_tabController.index == 1)
+                      Form(
+                        key: _recipeFormKey,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            AppDropdown<int>(
+                              key: const ValueKey('log-recipe-select-dropdown'),
+                              filled: true,
+                              value: validRecipeId,
+                              emptyLabel: 'Select Recipe',
+                              labelText: 'Select Recipe',
+                              showEmptyValue: false,
+                              items: recipes.map((r) => r.id).toList(),
+                              labelBuilder: (id) {
+                                final recipe = recipes.firstWhere(
+                                  (r) => r.id == id,
+                                );
+                                return '${recipe.name} (${recipe.servingCalories} kcal/serv)';
+                              },
+                              fontSize: widget.sizes.fontSize,
+                              padding: widget.sizes.padding,
+                              isLoading: _isSubmitting,
+                              onChanged: (val) {
+                                setState(() {
+                                  _selectedRecipeId = val;
+                                  _error = null;
+                                });
+                              },
+                              onSaved: (_) {},
+                            ),
+                            SizedBox(height: widget.sizes.spacing),
+                            AppTextFormField(
+                              filled: true,
+                              fontSize: widget.sizes.fontSize,
+                              padding: widget.sizes.padding,
+                              isLoading: _isSubmitting,
+                              key: const ValueKey('log-recipe-servings-input'),
+                              controller: _servingsController,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                              labelText: 'Number of Servings',
+                              validator: _validatePositiveWholeNumber,
+                            ),
+                            if (_error != null) ...[
+                              SizedBox(height: widget.sizes.halfSpacing),
+                              Text(
+                                _error!,
+                                key: const ValueKey('log-recipe-error'),
+                                style: TextStyle(
+                                  fontSize: widget.sizes.smallFontSize,
+                                  color: theme.colorScheme.error,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                            SizedBox(height: widget.sizes.inputSpacing),
+                            AppElevatedButton(
+                              key: const ValueKey('log-recipe-confirm-btn'),
+                              isLoading: _isSubmitting,
+                              sizes: widget.sizes,
+                              onPressed: _logRecipe,
+                              label: 'Log Recipe',
+                              icon: Icons.add,
+                            ),
+                          ],
                         ),
                       ),
-                      if (_tabController.index != 2)
-                        _tabController.index == 0
-                            ? // Food Tab
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  DropdownButtonFormField<int>(
-                                    isExpanded: true,
-                                    itemHeight: null,
-                                    iconSize: widget.sizes.buttonIconSize,
-                                    style: TextStyle(
-                                      fontSize: widget.sizes.fontSize,
-                                      color: Theme.of(context)
-                                          .textTheme
-                                          .bodyMedium
-                                          ?.color,
-                                    ),
-                                    key: const ValueKey(
-                                      'log-food-select-dropdown',
-                                    ),
-                                    initialValue: _selectedFoodId,
-                                    decoration: const InputDecoration(
-                                      labelText: 'Select Food',
-                                      border: OutlineInputBorder(),
-                                    ),
-                                    items: foods.map((f) {
-                                      return DropdownMenuItem<int>(
-                                        value: f.id,
-                                        child: Text(
-                                          f.name,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: widget.sizes.fontSize,
-                                          ),
-                                        ),
-                                      );
-                                    }).toList(),
-                                    onChanged: (val) {
-                                      setState(() {
-                                        _selectedFoodId = val;
-                                        _selectedPortionId = null;
-                                      });
-                                    },
-                                  ),
-                                  SizedBox(height: widget.sizes.spacing),
-                                  if (currentFood != null &&
-                                      currentFood.portions.isNotEmpty) ...[
-                                    DropdownButtonFormField<int?>(
-                                      isExpanded: true,
-                                      itemHeight: null,
-                                      iconSize: widget.sizes.buttonIconSize,
-                                      style: TextStyle(
-                                        fontSize: widget.sizes.fontSize,
-                                        color: Theme.of(context)
-                                            .textTheme
-                                            .bodyMedium
-                                            ?.color,
-                                      ),
-                                      initialValue: _selectedPortionId,
-                                      decoration: const InputDecoration(
-                                        labelText: 'Portion',
-                                        border: OutlineInputBorder(),
-                                      ),
-                                      items: [
-                                        DropdownMenuItem<int?>(
-                                          value: null,
-                                          child: Text(
-                                            'Grams',
-                                            style: TextStyle(
-                                              fontSize: widget.sizes.fontSize,
-                                            ),
-                                          ),
-                                        ),
-                                        ...currentFood.portions.map((p) {
-                                          return DropdownMenuItem<int?>(
-                                            value: p.id,
-                                            child: Text(
-                                              '${p.portionName} (${p.gramWeight}g)',
-                                              style: TextStyle(
-                                                fontSize: widget.sizes.fontSize,
-                                              ),
-                                            ),
-                                          );
-                                        }),
-                                      ],
-                                      onChanged: (val) {
-                                        setState(() {
-                                          _selectedPortionId = val;
-                                        });
-                                      },
-                                    ),
-                                    SizedBox(height: widget.sizes.spacing),
-                                  ],
-                                  AppTextFormField(
-                                    fontSize: widget.sizes.fontSize,
-                                    padding: widget.sizes.padding,
-                                    isLoading: false,
-                                    key: const ValueKey(
-                                      'log-food-amount-input',
-                                    ),
-                                    controller: _amountController,
-                                    keyboardType:
-                                        const TextInputType.numberWithOptions(
-                                          decimal: true,
-                                        ),
-                                    labelText: _selectedPortionId == null
-                                        ? 'Amount (grams)'
-                                        : 'Portion Count',
-                                  ),
-                                  SizedBox(height: widget.sizes.spacing),
-                                  ElevatedButton(
-                                    key: const ValueKey('log-food-confirm-btn'),
-                                    onPressed: _logFood,
-                                    child: Text(
-                                      'Log Food',
-                                      style: TextStyle(
-                                        fontSize: widget.sizes.fontSize,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              )
-                            : // Recipe Tab
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  DropdownButtonFormField<int>(
-                                    isExpanded: true,
-                                    itemHeight: null,
-                                    iconSize: widget.sizes.buttonIconSize,
-                                    style: TextStyle(
-                                      fontSize: widget.sizes.fontSize,
-                                      color: Theme.of(context)
-                                          .textTheme
-                                          .bodyMedium
-                                          ?.color,
-                                    ),
-                                    key: const ValueKey(
-                                      'log-recipe-select-dropdown',
-                                    ),
-                                    initialValue: _selectedRecipeId,
-                                    decoration: const InputDecoration(
-                                      labelText: 'Select Recipe',
-                                      border: OutlineInputBorder(),
-                                    ),
-                                    items: recipes.map((r) {
-                                      return DropdownMenuItem<int>(
-                                        value: r.id,
-                                        child: Text(
-                                          '${r.name} (${r.servingCalories} kcal/serv)',
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: widget.sizes.fontSize,
-                                          ),
-                                        ),
-                                      );
-                                    }).toList(),
-                                    onChanged: (val) {
-                                      setState(() {
-                                        _selectedRecipeId = val;
-                                      });
-                                    },
-                                  ),
-                                  SizedBox(height: widget.sizes.spacing),
-                                  AppTextFormField(
-                                    fontSize: widget.sizes.fontSize,
-                                    padding: widget.sizes.padding,
-                                    isLoading: false,
-                                    key: const ValueKey(
-                                      'log-recipe-servings-input',
-                                    ),
-                                    controller: _servingsController,
-                                    keyboardType:
-                                        const TextInputType.numberWithOptions(
-                                          decimal: true,
-                                        ),
-                                    labelText: 'Number of Servings',
-                                  ),
-                                  SizedBox(height: widget.sizes.spacing),
-                                  ElevatedButton(
-                                    key: const ValueKey(
-                                      'log-recipe-confirm-btn',
-                                    ),
-                                    onPressed: _logRecipe,
-                                    child: Text(
-                                      'Log Recipe',
-                                      style: TextStyle(
-                                        fontSize: widget.sizes.fontSize,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                    ],
-                  ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

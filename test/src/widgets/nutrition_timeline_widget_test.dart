@@ -15,12 +15,18 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
+
 import 'package:myfitnesstale/src/data/repositories/macros/inputs/quick_food_log_input.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:myfitnesstale/src/ui/core/widgets/layout/app_dropdown.dart';
+import 'package:myfitnesstale/src/ui/core/widgets/layout/app_elevated_button.dart';
+import 'package:myfitnesstale/src/ui/core/widgets/layout/app_modal.dart';
+import 'package:myfitnesstale/src/ui/core/widgets/layout/app_outlined_button.dart';
 import 'package:myfitnesstale/src/ui/foods/view_models/food_cubit.dart';
 import 'package:myfitnesstale/src/ui/macros/view_models/macro_tracking_cubit.dart';
 import 'package:myfitnesstale/src/ui/recipes/view_models/recipe_cubit.dart';
@@ -53,6 +59,14 @@ class _Foods extends FoodCubit {
             fatBase: 2,
             isFavorite: false,
             createdBy: CreatedBy.user,
+            portions: [
+              FoodPortionDto(
+                id: 10,
+                foodId: 1,
+                portionName: 'Cup',
+                gramWeight: 80,
+              ),
+            ],
           ),
         ],
       ),
@@ -102,7 +116,15 @@ class _Macros extends MacroTrackingCubit {
 
   DateTime? loggedTime;
   int? loggedFoodId;
+  int? loggedPortionId;
+  int? loggedAmount;
   int? loggedRecipeId;
+  int? loggedServings;
+  int foodCalls = 0;
+  int recipeCalls = 0;
+  bool foodSuccess = false;
+  bool recipeSuccess = false;
+  Completer<bool>? foodCompleter;
 
   @override
   Future<bool> logFoodItem({
@@ -112,9 +134,15 @@ class _Macros extends MacroTrackingCubit {
     int? portionId,
     required int amount,
   }) async {
+    foodCalls++;
     loggedTime = logTime;
     loggedFoodId = foodId;
-    return false;
+    loggedPortionId = portionId;
+    loggedAmount = amount;
+    if (foodCompleter != null) {
+      return foodCompleter!.future;
+    }
+    return foodSuccess;
   }
 
   @override
@@ -124,9 +152,11 @@ class _Macros extends MacroTrackingCubit {
     required int recipeId,
     int servings = 1,
   }) async {
+    recipeCalls++;
     loggedTime = logTime;
     loggedRecipeId = recipeId;
-    return false;
+    loggedServings = servings;
+    return recipeSuccess;
   }
 }
 
@@ -385,4 +415,204 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'LogFoodModal uses AppModal, core buttons/dropdowns, inline validation, and portion selection',
+    (tester) async {
+      final macros = _Macros();
+      addTearDown(macros.close);
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<FoodCubit>(create: (_) => _Foods()),
+            BlocProvider<RecipeCubit>(create: (_) => _Recipes()),
+            BlocProvider<MacroTrackingCubit>.value(value: macros),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: LogFoodModal(
+                sizes: sizes,
+                selectedDate: DateTime(2025, 1, 10),
+                initialTime: const TimeOfDay(hour: 12, minute: 30),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byType(AppModal), findsOneWidget);
+      expect(find.text('Log Nutrition'), findsOneWidget);
+      final dialog = tester.widget<Dialog>(find.byType(Dialog));
+      final dialogTheme = Theme.of(tester.element(find.byType(Dialog)));
+      expect(dialog.backgroundColor, dialogTheme.cardColor);
+      final timeButton = tester.widget<AppOutlinedButton>(
+        find.byKey(const ValueKey('log-food-time-btn')),
+      );
+      expect(timeButton.filled, isFalse);
+      expect(
+        tester.widget(find.byKey(const ValueKey('log-food-select-dropdown'))),
+        isA<AppDropdown<int>>(),
+      );
+      expect(
+        tester.widget(find.byKey(const ValueKey('log-food-confirm-btn'))),
+        isA<AppElevatedButton>(),
+      );
+      expect(
+        tester.widget(
+          find.byKey(
+            const ValueKey('quick-add-confirm-btn'),
+            skipOffstage: false,
+          ),
+        ),
+        isA<AppElevatedButton>(),
+      );
+
+      // Missing food selection renders inline error without calling cubit.
+      await tester.tap(find.byKey(const ValueKey('log-food-confirm-btn')));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('log-food-error')), findsOneWidget);
+      expect(find.text('Please select a food'), findsOneWidget);
+      expect(macros.foodCalls, 0);
+
+      // Selecting food clears error and reveals portion dropdown.
+      await tester.tap(find.byKey(const ValueKey('log-food-select-dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Oats').last);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('log-food-error')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('log-food-portion-dropdown')),
+        findsOneWidget,
+      );
+
+      // Selecting portion switches label to Portion Count and validates positive whole number.
+      await tester.tap(find.byKey(const ValueKey('log-food-portion-dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cup (80g)').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Portion Count'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('log-food-amount-input')),
+        '0',
+      );
+      await tester.tap(find.byKey(const ValueKey('log-food-confirm-btn')));
+      await tester.pump();
+      expect(find.text('Enter a positive whole number'), findsOneWidget);
+      expect(macros.foodCalls, 0);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('log-food-amount-input')),
+        '2',
+      );
+      await tester.tap(find.byKey(const ValueKey('log-food-confirm-btn')));
+      await tester.pumpAndSettle();
+      expect(macros.foodCalls, 1);
+      expect(macros.loggedFoodId, 1);
+      expect(macros.loggedPortionId, 10);
+      expect(macros.loggedAmount, 2);
+      expect(
+        find.text('Could not log food. Please try again.'),
+        findsOneWidget,
+      );
+
+      // Switching to Recipe tab clears previous error and validates recipe & servings.
+      await tester.tap(find.text('Recipe'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('log-recipe-error')), findsNothing);
+      expect(
+        tester.widget(find.byKey(const ValueKey('log-recipe-select-dropdown'))),
+        isA<AppDropdown<int>>(),
+      );
+      expect(
+        tester.widget(find.byKey(const ValueKey('log-recipe-confirm-btn'))),
+        isA<AppElevatedButton>(),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('log-recipe-confirm-btn')));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('log-recipe-error')), findsOneWidget);
+      expect(find.text('Please select a recipe'), findsOneWidget);
+      expect(macros.recipeCalls, 0);
+
+      await tester.tap(
+        find.byKey(const ValueKey('log-recipe-select-dropdown')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Porridge (100 kcal/serv)').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('log-recipe-servings-input')),
+        '0',
+      );
+      await tester.tap(find.byKey(const ValueKey('log-recipe-confirm-btn')));
+      await tester.pump();
+      expect(find.text('Enter a positive whole number'), findsOneWidget);
+      expect(macros.recipeCalls, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'LogFoodModal prevents double-submit while saving and closes dialog on success',
+    (tester) async {
+      final completer = Completer<bool>();
+      final macros = _Macros()..foodCompleter = completer;
+      addTearDown(() async {
+        if (!completer.isCompleted) completer.complete(true);
+        await macros.close();
+      });
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<FoodCubit>(create: (_) => _Foods()),
+            BlocProvider<RecipeCubit>(create: (_) => _Recipes()),
+            BlocProvider<MacroTrackingCubit>.value(value: macros),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => LogFoodModal(
+                      sizes: sizes,
+                      selectedDate: DateTime(2025, 1, 10),
+                      initialTime: const TimeOfDay(hour: 8, minute: 0),
+                    ),
+                  ),
+                  child: const Text('Open Log'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open Log'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('log-food-select-dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Oats').last);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('log-food-confirm-btn')));
+      await tester.pump();
+      // Second tap while request is in flight must be ignored.
+      await tester.tap(
+        find.byKey(const ValueKey('log-food-confirm-btn')),
+        warnIfMissed: false,
+      );
+      await tester.pump();
+      expect(macros.foodCalls, 1);
+
+      completer.complete(true);
+      await tester.pumpAndSettle();
+      expect(find.byType(LogFoodModal), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

@@ -32,6 +32,7 @@ class MacroTackerScopeWidget extends StatelessWidget {
   final ValueChanged<TrackerScope> onScopeChanged;
   final VoidCallback? onUserScrollStart;
   final VoidCallback onScrollSettled;
+  final ValueChanged<int>? onAddHour;
 
   const MacroTackerScopeWidget({
     super.key,
@@ -42,6 +43,7 @@ class MacroTackerScopeWidget extends StatelessWidget {
     required this.onScopeChanged,
     this.onUserScrollStart,
     required this.onScrollSettled,
+    this.onAddHour,
   });
 
   @override
@@ -77,6 +79,7 @@ class MacroTackerScopeWidget extends StatelessWidget {
             child: MacroTrackerDayWidget(
               sizes: sizes,
               selectedDate: selectedDate,
+              onAddHour: onAddHour,
             ),
           ),
           _KeepAliveScopePage(

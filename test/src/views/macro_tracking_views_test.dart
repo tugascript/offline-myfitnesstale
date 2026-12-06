@@ -55,6 +55,7 @@ import 'package:myfitnesstale/src/ui/home/screens/home_screen.dart';
 import 'package:myfitnesstale/src/ui/home/screens/main_navigation_screen.dart';
 import 'package:myfitnesstale/src/ui/home/screens/profile/profile_screen.dart';
 import 'package:myfitnesstale/src/ui/core/widgets/goal_phase_badge.dart';
+import 'package:myfitnesstale/src/ui/core/widgets/layout/empty_card.dart';
 import 'package:myfitnesstale/src/ui/core/widgets/not_found_list.dart';
 import 'package:myfitnesstale/src/ui/macros/screens/macro_goals_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/screens/macro_tracker_screen.dart';
@@ -63,6 +64,7 @@ import 'package:myfitnesstale/src/ui/macros/utils/tracker_body_states.dart';
 import 'package:myfitnesstale/src/ui/macros/view_models/states/macro_tracking_state.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/goals/macro_goal_card.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/goals/macro_goal_form_modal.dart';
+import 'package:myfitnesstale/src/ui/macros/widgets/log_food_modal.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/tracker/macro_tracker_date_navigator.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/tracker/macro_tracker_day_widget.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/tracker/macro_tracker_month_widget.dart';
@@ -75,6 +77,7 @@ import 'package:myfitnesstale/src/ui/workout_plans/screens/workout_plan_detail_s
 import 'package:myfitnesstale/src/ui/home/widgets/active/active_macro_goal_widget.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/active/active_plans_carousel.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/quick_actions_widget.dart';
+import 'package:myfitnesstale/src/data/repositories/foods/dtos/food_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/foods/food_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/recipes/recipe_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/macros/dtos/macro_tracking_dto.dart';
@@ -114,7 +117,12 @@ class _TestProfileCubit extends ProfileCubit {
 }
 
 class _TestFoodCubit extends FoodCubit {
-  _TestFoodCubit() : super(foodRepository: FoodRepository.create());
+  _TestFoodCubit({List<FoodDto> foods = const []})
+    : super(foodRepository: FoodRepository.create()) {
+    if (foods.isNotEmpty) {
+      emit(state.copyWith(foods: foods));
+    }
+  }
 
   @override
   Future<void> getFoods({
@@ -427,6 +435,30 @@ class _TestMacroTrackingCubit extends MacroTrackingCubit {
 
   int waterUpdateCalls = 0;
   int? lastWaterIntakeMl;
+  String? logFoodError;
+
+  @override
+  Future<bool> logFoodItem({
+    DateTime? logTime,
+    required MealType mealType,
+    required int foodId,
+    int? portionId,
+    required int amount,
+  }) async {
+    if (logFoodError != null && !isClosed) {
+      emit(state.copyWith(isLoading: true));
+      emit(
+        state.copyWith(
+          isLoading: false,
+          error: Nullable(
+            ErrorState(type: 'operationFailure', description: logFoodError!),
+          ),
+        ),
+      );
+      return false;
+    }
+    return true;
+  }
 
   @override
   Future<bool> updateWaterIntake(int waterIntakeMl, {DateTime? date}) async {
@@ -568,6 +600,7 @@ void main() {
     required Widget child,
     TextScaler? textScaler,
     MacroTrackingCubit? macroCubit,
+    FoodCubit? foodCubit,
     MacroGoalDto? activeMacroGoal,
   }) {
     final router = GoRouter(
@@ -626,7 +659,10 @@ void main() {
             workoutPlanRecordRepository: WorkoutPlanRecordRepository.create(),
           ),
         ),
-        BlocProvider<FoodCubit>(create: (_) => _TestFoodCubit()),
+        if (foodCubit != null)
+          BlocProvider<FoodCubit>.value(value: foodCubit)
+        else
+          BlocProvider<FoodCubit>(create: (_) => _TestFoodCubit()),
         BlocProvider<RecipeCubit>(create: (_) => _TestRecipeCubit()),
         if (macroCubit != null)
           BlocProvider<MacroTrackingCubit>.value(value: macroCubit)
@@ -3424,6 +3460,153 @@ void main() {
         await tester.tap(loadMoreRetry);
         await tester.pump();
         expect(macroCubit.getMacroGoalsOffsets, [1]);
+      },
+    );
+
+    testWidgets(
+      'MacroTrackerPlaceholder renders EmptyCard for empty and error states',
+      (tester) async {
+        final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
+        var retried = false;
+        var created = false;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: MacroTrackerPlaceholder(
+                sizes: sizes,
+                errorDescription: 'Database unavailable',
+                onRetry: () => retried = true,
+              ),
+            ),
+          ),
+        );
+        expect(find.byType(EmptyCard), findsOneWidget);
+        expect(find.text('⚠️'), findsOneWidget);
+        expect(find.text('Could not load macro goal'), findsOneWidget);
+        expect(find.text('Database unavailable'), findsOneWidget);
+        await tester.tap(
+          find.byKey(const ValueKey('macro-tracker-retry-goal')),
+        );
+        await tester.pump();
+        expect(retried, isTrue);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: MacroTrackerPlaceholder(
+                sizes: sizes,
+                onCreateGoal: () => created = true,
+              ),
+            ),
+          ),
+        );
+        expect(find.byType(EmptyCard), findsOneWidget);
+        expect(find.text('🥗'), findsOneWidget);
+        expect(find.text('No Active Macro Goal'), findsOneWidget);
+        await tester.tap(
+          find.byKey(const ValueKey('macro-tracker-set-goal-btn')),
+        );
+        await tester.pump();
+        expect(created, isTrue);
+      },
+    );
+
+    testWidgets(
+      'MacroTrackerScreen opens LogFoodModal via FAB and timeline hour and suppresses duplicate SnackBar on submit failure',
+      (tester) async {
+        final macroCubit = _TestMacroTrackingCubit(
+          hasLoadedActiveGoal: true,
+          activeGoal: _sampleActiveMacroGoal,
+        )..logFoodError = 'Could not persist logged food';
+        final foodCubit = _TestFoodCubit(
+          foods: const [
+            FoodDto(
+              id: 1,
+              name: 'Greek Yogurt',
+              category: FoodCategory.grainsAndCereals,
+              servingSizeBaseGrams: 100,
+              caloriesBase: 60,
+              proteinBase: 10,
+              carbsBase: 4,
+              fatBase: 0,
+              isFavorite: false,
+              createdBy: CreatedBy.user,
+            ),
+          ],
+        );
+        addTearDown(macroCubit.close);
+        addTearDown(foodCubit.close);
+
+        await tester.pumpWidget(
+          buildAppHarness(
+            macroCubit: macroCubit,
+            foodCubit: foodCubit,
+            child: const MacroTrackerScreen(),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Open LogFoodModal from FAB and submit a failing food log -> inline error, no SnackBar.
+        await tester.tap(
+          find.byKey(const ValueKey('macro-tracker-log-food-fab')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(LogFoodModal), findsOneWidget);
+
+        await tester.tap(
+          find.byKey(const ValueKey('log-food-select-dropdown')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Greek Yogurt').last);
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const ValueKey('log-food-confirm-btn')));
+        await tester.pumpAndSettle();
+        expect(find.byType(LogFoodModal), findsOneWidget);
+        expect(find.text('Could not persist logged food'), findsOneWidget);
+        expect(find.byType(SnackBar), findsNothing);
+
+        // Close modal via close button.
+        await tester.tap(find.byIcon(Icons.close));
+        await tester.pumpAndSettle();
+        expect(find.byType(LogFoodModal), findsNothing);
+
+        // Open LogFoodModal via timeline hour-8 '+' action -> pre-fills 08:00 and suppresses SnackBar.
+        final hourAddBtn = find.byKey(const ValueKey('nutrition-add-8'));
+        final dayScrollable = find.descendant(
+          of: find.byType(MacroTrackerDayWidget),
+          matching: find.byType(Scrollable),
+        );
+        await tester.scrollUntilVisible(
+          hourAddBtn,
+          200,
+          scrollable: dayScrollable,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(hourAddBtn);
+        await tester.pumpAndSettle();
+        expect(find.byType(LogFoodModal), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('log-food-time-btn')),
+            matching: find.text('08:00'),
+          ),
+          findsOneWidget,
+        );
+
+        await tester.tap(
+          find.byKey(const ValueKey('log-food-select-dropdown')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Greek Yogurt').last);
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const ValueKey('log-food-confirm-btn')));
+        await tester.pumpAndSettle();
+        expect(find.byType(LogFoodModal), findsOneWidget);
+        expect(find.text('Could not persist logged food'), findsOneWidget);
+        expect(find.byType(SnackBar), findsNothing);
       },
     );
   });

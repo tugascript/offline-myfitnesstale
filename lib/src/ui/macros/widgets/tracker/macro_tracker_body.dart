@@ -39,6 +39,7 @@ class MacroTrackerBody extends StatelessWidget {
   final VoidCallback onGoToToday;
   final VoidCallback onRetry;
   final VoidCallback onCreateGoal;
+  final ValueChanged<int>? onAddHour;
 
   MacroTrackerBody({
     super.key,
@@ -54,6 +55,7 @@ class MacroTrackerBody extends StatelessWidget {
     required this.onGoToToday,
     required this.onRetry,
     required this.onCreateGoal,
+    this.onAddHour,
   }) : bodyStates = TrackerBodyStates.fromState(state);
 
   @override
@@ -87,6 +89,7 @@ class MacroTrackerBody extends StatelessWidget {
         isCustom: !DateUtils.isSameDay(date, lastDate),
         resetToDay: true,
       ),
+      onAddHour: onAddHour,
     ),
     TrackerBodyStates.initialGoalError => Padding(
       padding: EdgeInsets.all(sizes.viewPadding),

@@ -151,4 +151,25 @@ void main() {
     );
     expect(find.byIcon(Icons.close), findsOneWidget);
   });
+
+  testWidgets('uses theme cardColor as Dialog backgroundColor', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.light().copyWith(
+          cardColor: Colors.white,
+          scaffoldBackgroundColor: Colors.grey[100],
+        ),
+        home: Scaffold(
+          body: AppModal(
+            sizes: sizes,
+            title: 'Create Food',
+            child: const Text('Body'),
+          ),
+        ),
+      ),
+    );
+
+    final dialog = tester.widget<Dialog>(find.byType(Dialog));
+    expect(dialog.backgroundColor, Colors.white);
+  });
 }
