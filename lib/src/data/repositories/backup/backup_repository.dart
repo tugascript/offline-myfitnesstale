@@ -1178,6 +1178,7 @@ final class BackupRepository implements Repository {
   Future<void> _restoreDecodedImport(BackupDecodedImport decoded) async {
     await _migrationDao.startTransaction<void>((txn) async {
       final batch = txn.batch();
+      batch.delete(BackupPasskeys.table);
       for (final tableName in BackupJsonCodec.importTableNames.reversed) {
         batch.delete(tableName);
       }
