@@ -86,6 +86,9 @@ class _TestBackupCubit extends BackupCubit {
   final ErrorState? errorResult;
   final bool cancelResult;
   int exportCalls = 0;
+  int encryptedExportCalls = 0;
+  int compressedExportCalls = 0;
+  String? lastEncryptedPassword;
   int snapshotExportCalls = 0;
 
   _TestBackupCubit({this.gate, this.errorResult, this.cancelResult = false})
@@ -154,6 +157,19 @@ class _TestBackupCubit extends BackupCubit {
         error: const Nullable(null),
       ),
     );
+  }
+
+  @override
+  Future<void> exportCompressedBackup() async {
+    compressedExportCalls++;
+    await exportDataToJson();
+  }
+
+  @override
+  Future<void> exportEncryptedBackup(String password) async {
+    encryptedExportCalls++;
+    lastEncryptedPassword = password;
+    await exportDataToJson();
   }
 
   @override
@@ -419,6 +435,8 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('data-export-json')));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('export-data-plain-json')));
+      await tester.pumpAndSettle();
       expect(backupCubit.exportCalls, 1);
       expect(
         find.text('Data exported to my_fitness_tale_export_test.json'),
@@ -533,7 +551,7 @@ void main() {
       expect(find.text('Passkeys do not match'), findsOneWidget);
       expect(find.byType(BackupPasskeyModal), findsOneWidget);
 
-      final oversizedPasskey = '€' * 25;
+      final oversizedPasskey = '€' * 86;
       await tester.enterText(
         find.byKey(const ValueKey('backup-passkey-input')),
         oversizedPasskey,
@@ -544,7 +562,7 @@ void main() {
       );
       await tester.tap(find.text('SAVE'));
       await tester.pumpAndSettle();
-      expect(find.text('Passkey must be at most 72 bytes'), findsOneWidget);
+      expect(find.text('Passkey must be at most 256 bytes'), findsOneWidget);
       expect(find.byType(BackupPasskeyModal), findsOneWidget);
 
       await tester.enterText(
@@ -607,6 +625,9 @@ void main() {
         find.byKey(const ValueKey('data-export-json')),
       );
       await tester.tap(find.byKey(const ValueKey('data-export-json')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('export-data-plain-json')));
+      await tester.pump();
       await tester.pump();
 
       expect(backupCubit.state.isExporting, isTrue);
@@ -687,9 +708,55 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('data-export-json')));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('export-data-plain-json')));
+      await tester.pumpAndSettle();
 
       expect(find.text('Data export cancelled'), findsOneWidget);
       expect(find.textContaining('Data exported to'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'ExportDataModal supports encrypted (.emftbackup) and compressed (.umftbackup) export flows',
+    (tester) async {
+      final cubit = _TestProfileCubit();
+      final backupCubit = _TestBackupCubit();
+      addTearDown(cubit.close);
+      addTearDown(backupCubit.close);
+
+      await tester.pumpWidget(buildSubject(cubit, backupCubit: backupCubit));
+      await tester.pumpAndSettle();
+
+      // Compressed (.umftbackup)
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('data-export-json')),
+      );
+      await tester.tap(find.byKey(const ValueKey('data-export-json')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('export-data-compressed')));
+      await tester.pumpAndSettle();
+      expect(backupCubit.compressedExportCalls, 1);
+
+      // Encrypted (.emftbackup) -> prompts BackupPasskeyModal
+      await tester.tap(find.byKey(const ValueKey('data-export-json')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('export-data-encrypted')));
+      await tester.pumpAndSettle();
+      expect(find.byType(BackupPasskeyModal), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('backup-passkey-input')),
+        'strong-backup-pass',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('backup-passkey-confirm-input')),
+        'strong-backup-pass',
+      );
+      await tester.tap(find.text('SAVE'));
+      await tester.pumpAndSettle();
+
+      expect(backupCubit.encryptedExportCalls, 1);
+      expect(backupCubit.lastEncryptedPassword, 'strong-backup-pass');
     },
   );
 

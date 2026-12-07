@@ -47,7 +47,7 @@ class ImportDataModal extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Choose a JSON export file to restore your fitness data.',
+            'Choose a backup file (.emftbackup, .umftbackup, or .json) to restore your fitness data.',
             style: TextStyle(fontSize: sizes.fontSize, color: mutedColor),
           ),
           SizedBox(height: sizes.betweenSpacing),

@@ -29,6 +29,7 @@ import '../../view_models/profile_cubit.dart';
 import '../../view_models/states/backup_state.dart';
 import '../../view_models/states/profile_state.dart';
 import '../../widgets/profile/import_data_modal.dart';
+import '../../widgets/profile/import_password_modal.dart';
 import '../../widgets/profile/onboarding_form.dart';
 import '../../widgets/profile/onboarding_intro.dart';
 
@@ -48,7 +49,30 @@ class OnboardingScreen extends StatelessWidget {
     if (!context.mounted || source != ImportDataSource.localJsonFile) {
       return;
     }
-    await context.read<BackupCubit>().importDataFromJson();
+    await context.read<BackupCubit>().importBackupFromFile();
+  }
+
+  Future<void> _promptImportPassword(
+    BuildContext context,
+    DataDisplaySizesList sizes,
+    String fileName,
+    String? errorMessage,
+  ) async {
+    final password = await showDialog<String>(
+      context: context,
+      builder: (_) => ImportPasswordModal(
+        sizes: sizes,
+        fileName: fileName,
+        errorMessage: errorMessage,
+      ),
+    );
+    if (!context.mounted) return;
+    final cubit = context.read<BackupCubit>();
+    if (password == null || password.isEmpty) {
+      await cubit.cancelPendingImport();
+      return;
+    }
+    await cubit.submitImportPassword(password);
   }
 
   @override
@@ -95,8 +119,20 @@ class OnboardingScreen extends StatelessWidget {
                   ),
                   BlocListener<BackupCubit, BackupState>(
                     listenWhen: (previous, current) =>
-                        previous.isImporting && !current.isImporting,
+                        (previous.isImporting && !current.isImporting) ||
+                        (!previous.importCancelled && current.importCancelled),
                     listener: (context, state) {
+                      final pending = state.pendingEncryptedImport;
+                      if (pending != null) {
+                        _promptImportPassword(
+                          context,
+                          sizes,
+                          pending.originalFileName,
+                          state.error?.description,
+                        );
+                        return;
+                      }
+
                       final error = state.error;
                       if (error != null) {
                         ScaffoldMessenger.of(context)
