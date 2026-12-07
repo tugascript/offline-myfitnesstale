@@ -352,6 +352,26 @@ void main() {
         throwsA(isA<BackupImportValidationException>()),
       );
 
+      // Raw GZIP bytes with .json extension -> rejected.
+      final rawGzip = Uint8List.fromList(
+        GZipCodec(level: 6).encode(utf8.encode('{"plain":"json"}')),
+      );
+      final wrongExt4 = p.join(tempDir.path, 'mismatch4.json');
+      await File(wrongExt4).writeAsBytes(rawGzip, flush: true);
+      await expectLater(
+        () => BackupBinaryCodec.inspectFileFormat(
+          filePath: wrongExt4,
+          originalFileName: 'mismatch4.json',
+        ),
+        throwsA(
+          isA<BackupImportValidationException>().having(
+            (e) => e.message,
+            'message',
+            contains('.json extension'),
+          ),
+        ),
+      );
+
       // .umftbackup with valid MFTB+v1+0x02 header but non-GZIP payload -> rejected.
       final fakeGzip = Uint8List.fromList([
         ...BackupBinaryCodec.magicBytes,
@@ -513,6 +533,36 @@ void main() {
             (e) => e.message,
             'message',
             contains('maximum supported uncompressed size'),
+          ),
+        ),
+      );
+
+      // Export must also reject compressed outputs exceeding maxFileBytes.
+      await expectLater(
+        () => BackupBinaryCodec.encodeEncryptedExportInIsolate(
+          _buildSampleSnapshot(),
+          'my-password',
+          cryptoParamsOverride: fastTestParams,
+          maxFileBytes: 80,
+        ),
+        throwsA(
+          isA<BackupImportValidationException>().having(
+            (e) => e.message,
+            'message',
+            contains('maximum supported file size'),
+          ),
+        ),
+      );
+      await expectLater(
+        () => BackupBinaryCodec.encodeUnencryptedExportInIsolate(
+          _buildSampleSnapshot(),
+          maxFileBytes: 32,
+        ),
+        throwsA(
+          isA<BackupImportValidationException>().having(
+            (e) => e.message,
+            'message',
+            contains('maximum supported file size'),
           ),
         ),
       );
