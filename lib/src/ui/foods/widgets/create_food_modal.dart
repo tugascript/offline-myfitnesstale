@@ -36,14 +36,25 @@ class CreateFoodModal extends StatefulWidget {
 
 class _CreateFoodModalState extends State<CreateFoodModal> {
   bool _isSubmitting = false;
+  String? _submitError;
 
   Future<void> _submit(FoodInput input) async {
     if (_isSubmitting) return;
-    setState(() => _isSubmitting = true);
+    setState(() {
+      _isSubmitting = true;
+      _submitError = null;
+    });
+    final cubit = context.read<FoodCubit>();
     try {
-      final success = await context.read<FoodCubit>().createFood(input);
-      if (success && mounted) {
+      final success = await cubit.createFood(input);
+      if (!mounted) return;
+      if (success) {
         Navigator.of(context).pop();
+      } else {
+        setState(() {
+          _submitError =
+              cubit.state.error?.description ?? 'Failed to create food';
+        });
       }
     } finally {
       if (mounted) {
@@ -59,12 +70,30 @@ class _CreateFoodModalState extends State<CreateFoodModal> {
       child: AppModal(
         sizes: widget.sizes,
         title: 'Create Food',
-        child: BlocBuilder<FoodCubit, FoodState>(
-          builder: (context, state) => FoodFormWidget(
-            sizes: widget.sizes,
-            isLoading: _isSubmitting || state.isLoading,
-            onSubmit: _submit,
-          ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_submitError != null) ...[
+              Text(
+                _submitError!,
+                key: const ValueKey('create-food-submit-error'),
+                style: TextStyle(
+                  fontSize: widget.sizes.smallFontSize,
+                  color: Theme.of(context).colorScheme.error,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              SizedBox(height: widget.sizes.spacing),
+            ],
+            BlocBuilder<FoodCubit, FoodState>(
+              builder: (context, state) => FoodFormWidget(
+                sizes: widget.sizes,
+                isLoading: _isSubmitting || state.isLoading,
+                onSubmit: _submit,
+              ),
+            ),
+          ],
         ),
       ),
     );

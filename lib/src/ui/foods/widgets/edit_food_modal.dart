@@ -38,14 +38,25 @@ class EditFoodModal extends StatefulWidget {
 
 class _EditFoodModalState extends State<EditFoodModal> {
   bool _isSubmitting = false;
+  String? _submitError;
 
   Future<void> _submit(int foodId, FoodInput input) async {
     if (_isSubmitting) return;
-    setState(() => _isSubmitting = true);
+    setState(() {
+      _isSubmitting = true;
+      _submitError = null;
+    });
+    final cubit = context.read<FoodCubit>();
     try {
-      final success = await context.read<FoodCubit>().updateFood(foodId, input);
-      if (success && mounted) {
+      final success = await cubit.updateFood(foodId, input);
+      if (!mounted) return;
+      if (success) {
         Navigator.of(context).pop();
+      } else {
+        setState(() {
+          _submitError =
+              cubit.state.error?.description ?? 'Failed to update food';
+        });
       }
     } finally {
       if (mounted) {
@@ -61,19 +72,37 @@ class _EditFoodModalState extends State<EditFoodModal> {
       child: AppModal(
         sizes: widget.sizes,
         title: 'Edit Food',
-        child: BlocBuilder<FoodCubit, FoodState>(
-          builder: (context, state) {
-            final currentFood = state.selectedFood?.id == widget.food.id
-                ? state.selectedFood!
-                : widget.food;
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_submitError != null) ...[
+              Text(
+                _submitError!,
+                key: const ValueKey('edit-food-submit-error'),
+                style: TextStyle(
+                  fontSize: widget.sizes.smallFontSize,
+                  color: Theme.of(context).colorScheme.error,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              SizedBox(height: widget.sizes.spacing),
+            ],
+            BlocBuilder<FoodCubit, FoodState>(
+              builder: (context, state) {
+                final currentFood = state.selectedFood?.id == widget.food.id
+                    ? state.selectedFood!
+                    : widget.food;
 
-            return FoodFormWidget(
-              sizes: widget.sizes,
-              initialFood: currentFood,
-              isLoading: _isSubmitting || state.isLoading,
-              onSubmit: (input) => _submit(currentFood.id, input),
-            );
-          },
+                return FoodFormWidget(
+                  sizes: widget.sizes,
+                  initialFood: currentFood,
+                  isLoading: _isSubmitting || state.isLoading,
+                  onSubmit: (input) => _submit(currentFood.id, input),
+                );
+              },
+            ),
+          ],
         ),
       ),
     );

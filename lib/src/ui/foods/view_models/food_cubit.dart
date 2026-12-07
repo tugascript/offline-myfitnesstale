@@ -20,6 +20,7 @@ import 'dart:math';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
 
+import '../../../data/repositories/foods/dtos/food_dto.dart';
 import '../../../data/repositories/foods/food_repository.dart';
 import '../../../data/repositories/foods/inputs/food_input.dart';
 import '../../../data/utils/enums.dart';
@@ -140,6 +141,47 @@ class FoodCubit extends Cubit<FoodState> with FavoriteRequestSerializer {
         error: const Nullable(null),
       ),
     );
+  }
+
+  Future<List<FoodDto>> getFoodsByIds(List<int> ids) async {
+    if (ids.isEmpty) return const [];
+    _logger.info('Getting foods by ids: $ids');
+    final result = await _foodService.getFoodsByIds(ids);
+    if (result.isErr()) {
+      final error = result.error;
+      _logger.warning('Failed to get foods by ids', error);
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            error: Nullable(
+              ErrorState(type: error.type.name, description: error.description),
+            ),
+          ),
+        );
+      }
+      return const [];
+    }
+    return result.value;
+  }
+
+  Future<List<FoodDto>> getUnfilteredFoods({int limit = 100}) async {
+    _logger.info('Getting unfiltered selector foods');
+    final result = await _foodService.getFoods(limit: limit, offset: 0);
+    if (result.isErr()) {
+      final error = result.error;
+      _logger.warning('Failed to get unfiltered foods', error);
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            error: Nullable(
+              ErrorState(type: error.type.name, description: error.description),
+            ),
+          ),
+        );
+      }
+      return const [];
+    }
+    return result.value.data;
   }
 
   Future<bool> createFood(

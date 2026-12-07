@@ -163,6 +163,7 @@ class CurrentMacroGoal extends StatelessWidget {
                     SizedBox(width: sizes.halfSpacing),
                     IconButton(
                       key: const ValueKey('macro-goal-edit-btn'),
+                      tooltip: 'Edit Macro Goal',
                       visualDensity: VisualDensity.compact,
                       icon: Icon(
                         Icons.edit_outlined,
@@ -300,6 +301,7 @@ class CurrentMacroGoal extends StatelessWidget {
                     SizedBox(width: sizes.spacing),
                     IconButton(
                       key: const ValueKey('macro-goal-delete-btn'),
+                      tooltip: 'Delete Macro Goal',
                       visualDensity: VisualDensity.compact,
                       icon: Icon(
                         Icons.delete,

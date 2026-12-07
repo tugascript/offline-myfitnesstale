@@ -15,9 +15,12 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../data/repositories/foods/dtos/food_dto.dart';
 import '../../../data/repositories/recipes/dtos/recipe_dto.dart';
 import '../../../data/repositories/recipes/inputs/recipe_input.dart';
 import '../../../data/repositories/recipes/inputs/recipe_item_input.dart';
@@ -56,6 +59,9 @@ class _RecipeFormWidgetState extends State<RecipeFormWidget> {
   late List<RecipeItemInput> _items;
   late bool _hasIngredientRows;
   String? _ingredientsError;
+  List<FoodDto> _selectorFoods = const [];
+  List<FoodDto> _referencedFoods = const [];
+  bool _isLoadingFoods = false;
 
   @override
   void initState() {
@@ -77,11 +83,106 @@ class _RecipeFormWidgetState extends State<RecipeFormWidget> {
     ];
     _hasIngredientRows = _items.isNotEmpty;
 
-    // Ensure foods are loaded for ingredient selection.
-    final foodState = context.read<FoodCubit>().state;
-    if (foodState.foods.isEmpty) {
-      context.read<FoodCubit>().getFoods(limit: 100);
+    _loadInitialFoods();
+  }
+
+  void _loadInitialFoods() {
+    final foodCubit = context.read<FoodCubit>();
+    final foodState = foodCubit.state;
+    final pagination = foodState.foodPagination;
+
+    final hasBrowseFilter =
+        pagination.name.trim().isNotEmpty ||
+        pagination.category != null ||
+        pagination.isFavorite ||
+        (pagination.total > foodState.foods.length &&
+            foodState.foods.length < 100);
+
+    if (foodState.foods.isEmpty && !hasBrowseFilter) {
+      foodCubit.getFoods(limit: 100);
     }
+
+    final foodById = {for (final f in foodState.foods) f.id: f};
+    final missingOrUnhydratedIds = <int>{};
+    for (final item in widget.initialRecipe?.items ?? const <RecipeItemDto>[]) {
+      final cached = foodById[item.foodId];
+      final missingFood = cached == null;
+      final missingPortion =
+          item.portionId != null &&
+          cached != null &&
+          !cached.portions.any((p) => p.id == item.portionId);
+      if (missingFood || missingPortion) {
+        missingOrUnhydratedIds.add(item.foodId);
+      }
+    }
+
+    if (!hasBrowseFilter && missingOrUnhydratedIds.isEmpty) {
+      return;
+    }
+
+    _isLoadingFoods = true;
+    unawaited(
+      _fetchAdditionalFoods(
+        foodCubit: foodCubit,
+        loadUnfiltered: hasBrowseFilter,
+        referencedIds: missingOrUnhydratedIds.toList(),
+      ),
+    );
+  }
+
+  Future<void> _fetchAdditionalFoods({
+    required FoodCubit foodCubit,
+    required bool loadUnfiltered,
+    required List<int> referencedIds,
+  }) async {
+    try {
+      final selectorFuture = loadUnfiltered
+          ? foodCubit.getUnfilteredFoods(limit: 100)
+          : Future.value(const <FoodDto>[]);
+      final referencedFuture = referencedIds.isNotEmpty
+          ? foodCubit.getFoodsByIds(referencedIds)
+          : Future.value(const <FoodDto>[]);
+
+      final results = await Future.wait([selectorFuture, referencedFuture]);
+      if (!mounted) return;
+      setState(() {
+        _selectorFoods = results[0];
+        _referencedFoods = results[1];
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoadingFoods = false;
+        });
+      }
+    }
+  }
+
+  List<FoodDto> _mergeFoods(List<FoodDto> cubitFoods) {
+    final base = _selectorFoods.isNotEmpty ? _selectorFoods : cubitFoods;
+    if (_referencedFoods.isEmpty) {
+      return base;
+    }
+    final referencedById = {for (final f in _referencedFoods) f.id: f};
+    final seenIds = <int>{};
+    final merged = <FoodDto>[];
+    for (final food in base) {
+      seenIds.add(food.id);
+      final hydrated = referencedById[food.id];
+      if (hydrated != null &&
+          food.portions.isEmpty &&
+          hydrated.portions.isNotEmpty) {
+        merged.add(hydrated);
+      } else {
+        merged.add(food);
+      }
+    }
+    for (final food in _referencedFoods) {
+      if (!seenIds.contains(food.id)) {
+        merged.add(food);
+      }
+    }
+    return merged;
   }
 
   @override
@@ -124,7 +225,9 @@ class _RecipeFormWidgetState extends State<RecipeFormWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final foods = context.watch<FoodCubit>().state.foods;
+    final cubitFoods = context.watch<FoodCubit>().state.foods;
+    final foods = _mergeFoods(cubitFoods);
+    final effectiveLoading = widget.isLoading || _isLoadingFoods;
     final fontSize = widget.sizes.subtitleFontSize;
 
     return Form(
@@ -178,7 +281,7 @@ class _RecipeFormWidgetState extends State<RecipeFormWidget> {
             sizes: widget.sizes,
             foods: foods,
             initialItems: widget.initialRecipe?.items ?? const [],
-            isLoading: widget.isLoading,
+            isLoading: effectiveLoading,
             errorText: _ingredientsError,
             onChanged: (items, hasRows) {
               _items = items;
@@ -193,7 +296,7 @@ class _RecipeFormWidgetState extends State<RecipeFormWidget> {
           SizedBox(height: widget.sizes.spacing),
           AppElevatedButton(
             key: const ValueKey('recipe-form-save-btn'),
-            isLoading: widget.isLoading,
+            isLoading: effectiveLoading,
             sizes: widget.sizes,
             onPressed: _submit,
             label: widget.initialRecipe != null
