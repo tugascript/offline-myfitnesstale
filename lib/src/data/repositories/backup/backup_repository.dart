@@ -447,36 +447,58 @@ final class BackupRepository implements Repository {
     }
   }
 
-  Future<void> _restoreDecodedImport(BackupDecodedImport decoded) async {
-    await _migrationDao.startTransaction<void>((txn) async {
-      final batch = txn.batch();
-      batch.delete(BackupPasskeys.table);
-      for (final tableName in BackupJsonCodec.importTableNames.reversed) {
-        batch.delete(tableName);
-      }
-
-      for (final tableRows in decoded.tables) {
-        for (final row in tableRows.rows) {
-          batch.insert(tableRows.tableName, row);
+  Future<Result<void, ServiceError<OperationErrorTypes>>> _restoreDecodedImport(
+    BackupDecodedImport decoded, {
+    String failureDescription = 'Failed to import backup data',
+  }) async {
+    try {
+      await _migrationDao.startTransaction<void>((txn) async {
+        final batch = txn.batch();
+        batch.delete(BackupPasskeys.table);
+        for (final tableName in BackupJsonCodec.importTableNames.reversed) {
+          batch.delete(tableName);
         }
-      }
-      await batch.commit(noResult: true);
 
-      final fkViolations = await txn.rawQuery('PRAGMA foreign_key_check');
-      if (fkViolations.isNotEmpty) {
-        throw const BackupImportValidationException(
-          'Imported JSON contains invalid foreign key references',
-        );
-      }
+        for (final tableRows in decoded.tables) {
+          for (final row in tableRows.rows) {
+            batch.insert(tableRows.tableName, row);
+          }
+        }
+        await batch.commit(noResult: true);
 
-      final integrityResult = await _snapshotStore
-          .validateImportedExerciseIntegrity(txn, decoded.tableCounts);
-      if (integrityResult.isErr()) {
-        throw BackupImportValidationException(
-          integrityResult.error.description,
-        );
-      }
-    });
+        final fkViolations = await txn.rawQuery('PRAGMA foreign_key_check');
+        if (fkViolations.isNotEmpty) {
+          throw const BackupImportValidationException(
+            'Imported JSON contains invalid foreign key references',
+          );
+        }
+
+        final integrityResult = await _snapshotStore
+            .validateImportedExerciseIntegrity(txn, decoded.tableCounts);
+        if (integrityResult.isErr()) {
+          throw BackupImportValidationException(
+            integrityResult.error.description,
+          );
+        }
+      });
+      return ok(null);
+    } on BackupImportValidationException catch (e) {
+      _logger.warning('Invalid backup import payload: ${e.message}');
+      return err(
+        ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: e.message,
+        ),
+      );
+    } catch (e, st) {
+      _logger.severe(failureDescription, e, st);
+      return err(
+        ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: failureDescription,
+        ),
+      );
+    }
   }
 
   /// Picks and stages a backup file (`.emftbackup`, `.umftbackup`, or `.json`)
@@ -618,7 +640,15 @@ final class BackupRepository implements Repository {
           );
       }
 
-      await _restoreDecodedImport(decoded);
+      final restoreResult = await _restoreDecodedImport(decoded);
+      if (restoreResult.isErr()) {
+        return err(
+          ServiceError(
+            type: BackupImportErrorTypes.operationFailure,
+            description: restoreResult.error.description,
+          ),
+        );
+      }
 
       _logger.info(
         'Imported ${decoded.totalRows} rows (migration v${decoded.migrationVersion}) from ${staged.format.name}',
@@ -697,7 +727,13 @@ final class BackupRepository implements Repository {
         currentMigrationVersion,
       );
 
-      await _restoreDecodedImport(decoded);
+      final restoreResult = await _restoreDecodedImport(
+        decoded,
+        failureDescription: 'Failed to import data from JSON',
+      );
+      if (restoreResult.isErr()) {
+        return err(restoreResult.error);
+      }
 
       _logger.info(
         'Imported ${decoded.totalRows} rows (migration v${decoded.migrationVersion}) from JSON',
