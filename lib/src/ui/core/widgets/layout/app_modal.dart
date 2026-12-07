@@ -75,16 +75,22 @@ class AppModal extends StatelessWidget {
                     ),
                   ),
                   SizedBox(width: sizes.halfSpacing),
-                  InkWell(
-                    key: closeButtonKey,
-                    onTap: canClose
-                        ? () {
-                            if (context.mounted) {
-                              Navigator.of(context).maybePop();
+                  Semantics(
+                    button: true,
+                    enabled: canClose,
+                    label: 'Close',
+                    child: InkWell(
+                      key: closeButtonKey,
+                      canRequestFocus: canClose,
+                      onTap: canClose
+                          ? () {
+                              if (context.mounted) {
+                                Navigator.of(context).maybePop();
+                              }
                             }
-                          }
-                        : null,
-                    child: Icon(Icons.close, size: sizes.titleIconSize),
+                          : null,
+                      child: Icon(Icons.close, size: sizes.titleIconSize),
+                    ),
                   ),
                 ],
               ),
