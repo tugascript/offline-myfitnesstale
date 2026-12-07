@@ -204,10 +204,20 @@ void main() {
         updatedAt: now,
       ).toMap(),
     );
-    await db.insert(
+    final passkeyId = await db.insert(
       BackupPasskeys.table,
       BackupPasskeys.create(
         passkey: r'$argon2id$v=19$m=65536,t=3,p=1$snapshot$hash',
+      ).toMap(),
+    );
+    await db.insert(
+      Backup.table,
+      Backup.create(
+        provider: BackupProvider.localFile,
+        path: '/tmp/old.emftbackup',
+        encrypted: true,
+        schemaVersion: 1,
+        backupPasskeyId: passkeyId,
       ).toMap(),
     );
     await db.insert(
@@ -712,10 +722,20 @@ void main() {
         updatedAt: now,
       ).toMap(),
     );
-    await db.insert(
+    final passkeyId = await db.insert(
       BackupPasskeys.table,
       BackupPasskeys.create(
         passkey: r'$argon2id$v=19$m=65536,t=3,p=1$snapshot$hash',
+      ).toMap(),
+    );
+    await db.insert(
+      Backup.table,
+      Backup.create(
+        provider: BackupProvider.localFile,
+        path: '/tmp/old.emftbackup',
+        encrypted: true,
+        schemaVersion: 1,
+        backupPasskeyId: passkeyId,
       ).toMap(),
     );
 
@@ -748,8 +768,13 @@ void main() {
     expect(systems, hasLength(1));
     expect(systems.single[SystemColumns.profileId.value], profileId);
 
-    // Exported snapshot must scrub backup_passkeys without touching live DB.
+    // Exported snapshot must scrub backup_passkeys with FK ON DELETE SET NULL
+    // so backups.backup_passkey_id does not dangle, without touching live DB.
     expect(await snapshotDb.query(BackupPasskeys.table), isEmpty);
+    expect(await snapshotDb.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+    final snapshotBackups = await snapshotDb.query(Backup.table);
+    expect(snapshotBackups, hasLength(1));
+    expect(snapshotBackups.single[BackupColumns.backupPasskeyId.value], isNull);
     expect(await db.query(BackupPasskeys.table), hasLength(1));
   });
 

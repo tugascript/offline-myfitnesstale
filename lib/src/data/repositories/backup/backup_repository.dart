@@ -990,7 +990,10 @@ final class BackupRepository implements Repository {
         destinationPath,
       ) async {
         await _databaseHelper.exportSnapshotTo(destinationPath);
-        final snapshotDb = await openDatabase(destinationPath);
+        final snapshotDb = await openDatabase(
+          destinationPath,
+          onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+        );
         try {
           await snapshotDb.delete(BackupPasskeys.table);
           await snapshotDb.execute('VACUUM');

@@ -112,6 +112,7 @@ class _ImportPasswordModalState extends State<ImportPasswordModal> {
                 prefixIcon: Icon(Icons.key, size: widget.sizes.iconFontSize),
                 suffixIcon: IconButton(
                   key: const ValueKey('import-password-visibility'),
+                  tooltip: _obscurePassword ? 'Show password' : 'Hide password',
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(),
                   icon: Icon(

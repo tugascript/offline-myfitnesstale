@@ -165,13 +165,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Password must be at most 256 bytes'), findsOneWidget);
 
-      // Visibility toggle switches icon.
+      // Visibility toggle switches icon and accessible tooltip.
       expect(find.byIcon(Icons.visibility), findsOneWidget);
+      expect(find.byTooltip('Show password'), findsOneWidget);
       await tester.tap(
         find.byKey(const ValueKey('import-password-visibility')),
       );
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.visibility_off), findsOneWidget);
+      expect(find.byTooltip('Hide password'), findsOneWidget);
 
       // Valid password pops with value.
       await tester.enterText(
