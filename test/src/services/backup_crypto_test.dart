@@ -105,6 +105,11 @@ void main() {
       expect(BackupCryptoParams.v1.authTagBytes, 16);
       expect(BackupCryptoParams.forVersion(1), same(BackupCryptoParams.v1));
       expect(BackupCryptoParams.forVersion(2), isNull);
+      expect(BackupCrypto.create().paramsOverride, isNull);
+      expect(
+        BackupCrypto.create(params: fastTestParams).paramsOverride,
+        same(fastTestParams),
+      );
     });
 
     test('hashPasskey and verifyPasskey round-trip with production v1 Argon2id params', () async {
@@ -251,7 +256,7 @@ void main() {
           cryptoParamsOverride: fastTestParams,
         ),
         throwsA(
-          isA<BackupImportValidationException>().having(
+          isA<BackupDecryptionException>().having(
             (e) => e.message,
             'message',
             contains('Incorrect backup password'),
@@ -282,7 +287,7 @@ void main() {
           expectedMigrationVersion: 1,
           cryptoParamsOverride: fastTestParams,
         ),
-        throwsA(isA<BackupImportValidationException>()),
+        throwsA(isA<BackupDecryptionException>()),
       );
 
       // Flip a bit in the ciphertext/tag.
@@ -299,7 +304,7 @@ void main() {
           expectedMigrationVersion: 1,
           cryptoParamsOverride: fastTestParams,
         ),
-        throwsA(isA<BackupImportValidationException>()),
+        throwsA(isA<BackupDecryptionException>()),
       );
     });
 

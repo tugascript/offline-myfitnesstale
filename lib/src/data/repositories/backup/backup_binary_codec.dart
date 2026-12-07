@@ -98,7 +98,9 @@ sealed class BackupBinaryCodec {
   static const int encryptedHeaderLength = 46; // 4 + 1 + 1 + 16 + 24
   static const int minGzipStreamLength = 18;
   static const int minEncryptedFileLength =
-      encryptedHeaderLength + BackupCrypto.authTagLengthBytes + 1;
+      encryptedHeaderLength +
+      16 +
+      1; // 46B header + 16B Poly1305 tag + >=1B body
   static const int minUnencryptedFileLength =
       commonHeaderLength + minGzipStreamLength;
 
@@ -247,6 +249,42 @@ sealed class BackupBinaryCodec {
     }
   }
 
+  static ({BackupEncodedExport encodedJson, Uint8List compressed})
+  _encodeCompressedSnapshot(BackupExportSnapshot snapshot) {
+    final encodedJson = BackupJsonCodec.encodeExportSnapshot(snapshot);
+    final utf8Bytes = Uint8List.fromList(utf8.encode(encodedJson.jsonContent));
+    final compressed = Uint8List.fromList(
+      GZipCodec(level: gzipCompressionLevel).encode(utf8Bytes),
+    );
+    return (encodedJson: encodedJson, compressed: compressed);
+  }
+
+  static BackupDecodedImport _decompressAndDecodeJson({
+    required Uint8List compressed,
+    required int expectedMigrationVersion,
+    required int maxDecompressedBytes,
+    required String invalidGzipMessage,
+    required String invalidUtf8Message,
+  }) {
+    if (!hasGzipMagic(compressed)) {
+      throw BackupImportValidationException(invalidGzipMessage);
+    }
+    final decompressed = decompressGzipWithLimitSync(
+      compressed,
+      maxOutputBytes: maxDecompressedBytes,
+    );
+    final String jsonContent;
+    try {
+      jsonContent = utf8.decode(decompressed);
+    } on FormatException {
+      throw BackupImportValidationException(invalidUtf8Message);
+    }
+    return BackupJsonCodec.decodeImportJson(
+      jsonContent,
+      expectedMigrationVersion,
+    );
+  }
+
   /// Serializes [snapshot], GZIP-compresses (level 6), derives a fresh key
   /// from [password] + random 16-byte salt (Argon2id), and encrypts with
   /// XChaCha20-Poly1305 AEAD (random 24-byte nonce, 46-byte header as AAD)
@@ -258,13 +296,7 @@ sealed class BackupBinaryCodec {
     int maxFileBytes = maxCompressedFileBytes,
   }) {
     return Isolate.run(() async {
-      final encodedJson = BackupJsonCodec.encodeExportSnapshot(snapshot);
-      final utf8Bytes = Uint8List.fromList(
-        utf8.encode(encodedJson.jsonContent),
-      );
-      final compressed = Uint8List.fromList(
-        GZipCodec(level: gzipCompressionLevel).encode(utf8Bytes),
-      );
+      final (:encodedJson, :compressed) = _encodeCompressedSnapshot(snapshot);
       final params = cryptoParamsOverride ?? BackupCryptoParams.v1;
       final maxPayloadBytes =
           maxFileBytes - encryptedHeaderLength - params.authTagBytes;
@@ -319,13 +351,7 @@ sealed class BackupBinaryCodec {
     int maxFileBytes = maxCompressedFileBytes,
   }) {
     return Isolate.run(() {
-      final encodedJson = BackupJsonCodec.encodeExportSnapshot(snapshot);
-      final utf8Bytes = Uint8List.fromList(
-        utf8.encode(encodedJson.jsonContent),
-      );
-      final compressed = Uint8List.fromList(
-        GZipCodec(level: gzipCompressionLevel).encode(utf8Bytes),
-      );
+      final (:encodedJson, :compressed) = _encodeCompressedSnapshot(snapshot);
       if (compressed.length > maxFileBytes - commonHeaderLength) {
         throw const BackupImportValidationException(
           'Compressed backup exceeds maximum supported file size',
@@ -353,7 +379,8 @@ sealed class BackupBinaryCodec {
 
   /// Reads, validates, authenticates, decrypts, GZIP-decompresses (with output
   /// size limit), and validates JSON for an `.emftbackup` file inside a worker
-  /// isolate.
+  /// isolate. Throws [BackupDecryptionException] when authentication or
+  /// decryption fails (e.g. wrong password or tampered header/ciphertext).
   static Future<BackupDecodedImport> decodeEncryptedImportFileInIsolate({
     required String filePath,
     required String originalFileName,
@@ -365,9 +392,10 @@ sealed class BackupBinaryCodec {
   }) {
     return Isolate.run(() async {
       final bytes = _readFileWithLimitSync(filePath, maxFileBytes);
-      validateFormatAndHeader(
+      final format = validateFormatAndHeader(
         extensionWithDot: p.extension(originalFileName),
-        prefixBytes: bytes.sublist(
+        prefixBytes: Uint8List.sublistView(
+          bytes,
           0,
           bytes.length < encryptedHeaderLength
               ? bytes.length
@@ -375,6 +403,11 @@ sealed class BackupBinaryCodec {
         ),
         totalLength: bytes.length,
       );
+      if (format != BackupFileFormat.encryptedBackup) {
+        throw const BackupImportValidationException(
+          'Expected an encrypted .emftbackup file',
+        );
+      }
 
       final version = bytes[4];
       final params =
@@ -395,42 +428,24 @@ sealed class BackupBinaryCodec {
       final cipherText = Uint8List.sublistView(bytes, encryptedHeaderLength);
 
       final sodium = await SodiumSumoInit.init();
-      final Uint8List compressed;
-      try {
-        compressed = BackupCrypto.decryptAeadSync(
-          sodium: sodium,
-          cipherText: cipherText,
-          password: password,
-          salt: salt,
-          nonce: nonce,
-          additionalData: header,
-          params: params,
-        );
-      } on BackupDecryptionException catch (e) {
-        throw BackupImportValidationException(e.message);
-      }
-
-      if (!hasGzipMagic(compressed)) {
-        throw const BackupImportValidationException(
-          'Decrypted backup payload is not a valid GZIP archive',
-        );
-      }
-
-      final decompressed = decompressGzipWithLimitSync(
-        compressed,
-        maxOutputBytes: maxDecompressedBytes,
+      final compressed = BackupCrypto.decryptAeadSync(
+        sodium: sodium,
+        cipherText: cipherText,
+        password: password,
+        salt: salt,
+        nonce: nonce,
+        additionalData: header,
+        params: params,
       );
-      final String jsonContent;
-      try {
-        jsonContent = utf8.decode(decompressed);
-      } on FormatException {
-        throw const BackupImportValidationException(
-          'Decrypted backup does not contain valid UTF-8 JSON',
-        );
-      }
-      return BackupJsonCodec.decodeImportJson(
-        jsonContent,
-        expectedMigrationVersion,
+
+      return _decompressAndDecodeJson(
+        compressed: compressed,
+        expectedMigrationVersion: expectedMigrationVersion,
+        maxDecompressedBytes: maxDecompressedBytes,
+        invalidGzipMessage:
+            'Decrypted backup payload is not a valid GZIP archive',
+        invalidUtf8Message:
+            'Decrypted backup does not contain valid UTF-8 JSON',
       );
     });
   }
@@ -446,9 +461,10 @@ sealed class BackupBinaryCodec {
   }) {
     return Isolate.run(() {
       final bytes = _readFileWithLimitSync(filePath, maxFileBytes);
-      validateFormatAndHeader(
+      final format = validateFormatAndHeader(
         extensionWithDot: p.extension(originalFileName),
-        prefixBytes: bytes.sublist(
+        prefixBytes: Uint8List.sublistView(
+          bytes,
           0,
           bytes.length < encryptedHeaderLength
               ? bytes.length
@@ -456,29 +472,20 @@ sealed class BackupBinaryCodec {
         ),
         totalLength: bytes.length,
       );
-
-      final compressed = Uint8List.sublistView(bytes, commonHeaderLength);
-      if (!hasGzipMagic(compressed)) {
+      if (format != BackupFileFormat.unencryptedBackup) {
         throw const BackupImportValidationException(
-          'Invalid .umftbackup file: payload is not a valid GZIP archive',
+          'Expected an unencrypted .umftbackup file',
         );
       }
 
-      final decompressed = decompressGzipWithLimitSync(
-        compressed,
-        maxOutputBytes: maxDecompressedBytes,
-      );
-      final String jsonContent;
-      try {
-        jsonContent = utf8.decode(decompressed);
-      } on FormatException {
-        throw const BackupImportValidationException(
-          'Decompressed backup does not contain valid UTF-8 JSON',
-        );
-      }
-      return BackupJsonCodec.decodeImportJson(
-        jsonContent,
-        expectedMigrationVersion,
+      return _decompressAndDecodeJson(
+        compressed: Uint8List.sublistView(bytes, commonHeaderLength),
+        expectedMigrationVersion: expectedMigrationVersion,
+        maxDecompressedBytes: maxDecompressedBytes,
+        invalidGzipMessage:
+            'Invalid .umftbackup file: payload is not a valid GZIP archive',
+        invalidUtf8Message:
+            'Decompressed backup does not contain valid UTF-8 JSON',
       );
     });
   }

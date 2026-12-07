@@ -754,13 +754,9 @@ final class BackupRepository implements Repository {
     });
   }
 
-  Future<Result<JsonExportDto?, ServiceError<OperationErrorTypes>>>
-  _presentAndFinalizeExport({
+  Future<({String fileName, String? filePath})?> _presentExportFileWithCleanup({
     required File savedFile,
     required String mimeType,
-    required int migrationVersion,
-    required int totalRows,
-    required Map<String, int> tableCounts,
     required String cancelLogMessage,
   }) async {
     final bool delivered;
@@ -777,7 +773,7 @@ final class BackupRepository implements Repository {
     if (!delivered) {
       await _fileStorageService.cleanupExportFiles(directory: savedFile.parent);
       _logger.info(cancelLogMessage);
-      return ok(null);
+      return null;
     }
 
     final fileName = p.basename(savedFile.path);
@@ -791,13 +787,37 @@ final class BackupRepository implements Repository {
       );
     }
 
+    return (
+      fileName: fileName,
+      filePath: usesExternalFlow ? null : savedFile.path,
+    );
+  }
+
+  Future<Result<JsonExportDto?, ServiceError<OperationErrorTypes>>>
+  _presentAndFinalizeExport({
+    required File savedFile,
+    required String mimeType,
+    required int migrationVersion,
+    required int totalRows,
+    required Map<String, int> tableCounts,
+    required String cancelLogMessage,
+  }) async {
+    final presented = await _presentExportFileWithCleanup(
+      savedFile: savedFile,
+      mimeType: mimeType,
+      cancelLogMessage: cancelLogMessage,
+    );
+    if (presented == null) {
+      return ok(null);
+    }
+
     _logger.info(
-      'Exported $totalRows rows (migration v$migrationVersion) to $fileName',
+      'Exported $totalRows rows (migration v$migrationVersion) to ${presented.fileName}',
     );
     return ok(
       JsonExportDto(
-        fileName: fileName,
-        filePath: usesExternalFlow ? null : savedFile.path,
+        fileName: presented.fileName,
+        filePath: presented.filePath,
         migrationVersion: migrationVersion,
         exportedAt: DateTime.now().toUtc(),
         totalRows: totalRows,
@@ -876,7 +896,7 @@ final class BackupRepository implements Repository {
       final encoded = await BackupBinaryCodec.encodeEncryptedExportInIsolate(
         snapshotResult.value,
         password,
-        cryptoParamsOverride: _backupCrypto.params,
+        cryptoParamsOverride: _backupCrypto.paramsOverride,
       );
       final savedFile = await _fileStorageService.saveExportBytes(
         encoded.bytes,
@@ -980,47 +1000,23 @@ final class BackupRepository implements Repository {
         _databaseHelper.exportSnapshotTo,
       );
       final sizeBytes = await savedFile.length();
-      final bool delivered;
-      try {
-        delivered = await _fileStorageService.presentExportFile(
-          savedFile,
-          mimeType: _sqliteMimeType,
-        );
-      } catch (_) {
-        await _fileStorageService.cleanupExportFiles(
-          directory: savedFile.parent,
-        );
-        rethrow;
-      }
-
-      if (!delivered) {
-        await _fileStorageService.cleanupExportFiles(
-          directory: savedFile.parent,
-        );
-        _logger.info('Database snapshot export cancelled before external save');
+      final presented = await _presentExportFileWithCleanup(
+        savedFile: savedFile,
+        mimeType: _sqliteMimeType,
+        cancelLogMessage:
+            'Database snapshot export cancelled before external save',
+      );
+      if (presented == null) {
         return ok(null);
       }
 
-      final fileName = p.basename(savedFile.path);
-      final usesExternalFlow = _fileStorageService.usesExternalExportFlow;
-      if (usesExternalFlow) {
-        await _fileStorageService.cleanupExportFiles(
-          directory: savedFile.parent,
-        );
-      } else {
-        await _fileStorageService.cleanupExportFiles(
-          keepFile: savedFile,
-          directory: savedFile.parent,
-        );
-      }
-
       _logger.info(
-        'Exported database snapshot ($sizeBytes bytes, migration v${latestMigration.version}) to $fileName',
+        'Exported database snapshot ($sizeBytes bytes, migration v${latestMigration.version}) to ${presented.fileName}',
       );
       return ok(
         DbSnapshotExportDto(
-          fileName: fileName,
-          filePath: usesExternalFlow ? null : savedFile.path,
+          fileName: presented.fileName,
+          filePath: presented.filePath,
           migrationVersion: latestMigration.version,
           exportedAt: DateTime.now().toUtc(),
           sizeBytes: sizeBytes,
@@ -1285,7 +1281,7 @@ final class BackupRepository implements Repository {
   ///
   /// The database is never modified until authentication, decryption,
   /// decompression, and JSON validation succeed.
-  Future<Result<JsonImportDto, ServiceError<OperationErrorTypes>>>
+  Future<Result<JsonImportDto, ServiceError<BackupImportErrorTypes>>>
   importBackupFromStagedFile({
     required StagedImportDto staged,
     String? password,
@@ -1301,7 +1297,12 @@ final class BackupRepository implements Repository {
         missingDescription: 'No applied migration metadata found for import',
       );
       if (migrationResult.isErr()) {
-        return err(migrationResult.error);
+        return err(
+          ServiceError(
+            type: BackupImportErrorTypes.operationFailure,
+            description: migrationResult.error.description,
+          ),
+        );
       }
       final currentMigrationVersion = migrationResult.value.version;
 
@@ -1312,27 +1313,28 @@ final class BackupRepository implements Repository {
             shouldCleanup = cleanupOnDecryptionError;
             return err(
               const ServiceError(
-                type: OperationErrorTypes.operationFailure,
+                type: BackupImportErrorTypes.invalidInput,
                 description: 'Backup password is required',
               ),
             );
           }
-          try {
-            decoded =
-                await BackupBinaryCodec.decodeEncryptedImportFileInIsolate(
-                  filePath: staged.filePath,
-                  originalFileName: staged.originalFileName,
-                  password: password,
-                  expectedMigrationVersion: currentMigrationVersion,
-                  cryptoParamsOverride: _backupCrypto.params,
-                );
-          } on BackupImportValidationException catch (e) {
-            if (!cleanupOnDecryptionError &&
-                e.message.contains('Incorrect backup password')) {
-              shouldCleanup = false;
-            }
-            rethrow;
+          if (isBackupPasskeyTooLong(password)) {
+            shouldCleanup = cleanupOnDecryptionError;
+            return err(
+              const ServiceError(
+                type: BackupImportErrorTypes.invalidInput,
+                description:
+                    'Backup password must be at most $backupPasskeyMaxBytes bytes',
+              ),
+            );
           }
+          decoded = await BackupBinaryCodec.decodeEncryptedImportFileInIsolate(
+            filePath: staged.filePath,
+            originalFileName: staged.originalFileName,
+            password: password,
+            expectedMigrationVersion: currentMigrationVersion,
+            cryptoParamsOverride: _backupCrypto.paramsOverride,
+          );
         case BackupFileFormat.unencryptedBackup:
           decoded =
               await BackupBinaryCodec.decodeUnencryptedImportFileInIsolate(
@@ -1360,11 +1362,20 @@ final class BackupRepository implements Repository {
           tableCounts: Map<String, int>.unmodifiable(decoded.tableCounts),
         ),
       );
+    } on BackupDecryptionException catch (e) {
+      shouldCleanup = cleanupOnDecryptionError;
+      _logger.warning('Encrypted backup decryption failed: ${e.message}');
+      return err(
+        ServiceError(
+          type: BackupImportErrorTypes.incorrectPassword,
+          description: e.message,
+        ),
+      );
     } on BackupImportValidationException catch (e) {
       _logger.warning('Invalid backup import payload: ${e.message}');
       return err(
         ServiceError(
-          type: OperationErrorTypes.operationFailure,
+          type: BackupImportErrorTypes.operationFailure,
           description: e.message,
         ),
       );
@@ -1372,7 +1383,7 @@ final class BackupRepository implements Repository {
       _logger.severe('Failed to import backup data', e, st);
       return err(
         const ServiceError(
-          type: OperationErrorTypes.operationFailure,
+          type: BackupImportErrorTypes.operationFailure,
           description: 'Failed to import backup data',
         ),
       );

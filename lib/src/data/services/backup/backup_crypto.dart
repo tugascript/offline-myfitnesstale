@@ -83,11 +83,6 @@ final class BackupDecryptionException implements Exception {
 /// - Runs Argon2id and AEAD operations in worker isolates.
 /// - Always disposes `SecureKey` instances via `SecureKey.dispose()`.
 final class BackupCrypto {
-  static const int saltLengthBytes = 16;
-  static const int nonceLengthBytes = 24;
-  static const int keyLengthBytes = 32;
-  static const int authTagLengthBytes = 16;
-
   final BackupCryptoParams params;
 
   const BackupCrypto({this.params = BackupCryptoParams.v1});
@@ -97,6 +92,11 @@ final class BackupCrypto {
   }) {
     return BackupCrypto(params: params);
   }
+
+  /// Returns non-null only when custom (e.g. test) parameters were injected,
+  /// ensuring production imports always dispatch by the backup header version.
+  BackupCryptoParams? get paramsOverride =>
+      identical(params, BackupCryptoParams.v1) ? null : params;
 
   /// Generates a one-way Argon2id PHC verification hash for storing in SQLite
   /// (`backup_passkeys.passkey`). Never stores plaintext or encryption keys.
