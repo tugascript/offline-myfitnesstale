@@ -213,7 +213,7 @@ sealed class BackupJsonCodec {
   static Future<BackupEncodedExport> encodeExportInIsolate(
     BackupExportSnapshot snapshot,
   ) {
-    return Isolate.run(() => _encodeExportSnapshot(snapshot));
+    return Isolate.run(() => encodeExportSnapshot(snapshot));
   }
 
   static Future<BackupDecodedImport> decodeImportFileInIsolate(
@@ -230,11 +230,11 @@ sealed class BackupJsonCodec {
           'Selected file is not valid JSON',
         );
       }
-      return _decodeImportJson(jsonContent, expectedMigrationVersion);
+      return decodeImportJson(jsonContent, expectedMigrationVersion);
     });
   }
 
-  static BackupEncodedExport _encodeExportSnapshot(
+  static BackupEncodedExport encodeExportSnapshot(
     BackupExportSnapshot snapshot,
   ) {
     final tableCounts = <String, int>{};
@@ -267,7 +267,7 @@ sealed class BackupJsonCodec {
     );
   }
 
-  static BackupDecodedImport _decodeImportJson(
+  static BackupDecodedImport decodeImportJson(
     String jsonContent,
     int expectedMigrationVersion,
   ) {

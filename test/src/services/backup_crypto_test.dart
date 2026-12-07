@@ -15,139 +15,472 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/migration_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/profile_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/system_model.dart';
+import 'package:myfitnesstale/src/data/repositories/backup/backup_binary_codec.dart';
+import 'package:myfitnesstale/src/data/repositories/backup/backup_json_codec.dart';
 import 'package:myfitnesstale/src/data/services/backup/backup_crypto.dart';
-import 'package:myfitnesstale/src/data/services/secure_storage/secure_storage_service.dart';
+import 'package:myfitnesstale/src/data/utils/enums.dart';
+import 'package:path/path.dart' as p;
+
+BackupExportSnapshot _buildSampleSnapshot() {
+  const now = 1764840000;
+  return BackupExportSnapshot(
+    latestMigration: const Migration(
+      id: 1,
+      version: 1,
+      name: 'initial_schema',
+      status: MigrationStatus.applied,
+      direction: MigrationDirection.up,
+      createdAt: now,
+      updatedAt: now,
+    ),
+    tables: const [
+      BackupExportTableRows.models(Profile.table, [
+        Profile(
+          id: 1,
+          name: 'Crypto Tester',
+          height: 180,
+          gender: Gender.other,
+          birthdate: 19950515,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ]),
+      BackupExportTableRows.models(System.table, [
+        System(
+          id: 1,
+          theme: ThemeType.dark,
+          units: Units.metric,
+          initialSetup: SetUpStatus.completed,
+          notificationsOn: false,
+          profileId: 1,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ]),
+    ],
+  );
+}
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
+  // Fast Argon2id parameters for high-frequency negative/edge-case tests while
+  // keeping full production v1 (64 MiB, ops=3) round-trip tests below.
+  const fastTestParams = BackupCryptoParams(
+    formatVersion: 1,
+    memLimitBytes: 8 * 1024,
+    opsLimit: 1,
+    saltBytes: 16,
+    nonceBytes: 24,
+    keyBytes: 32,
+    authTagBytes: 16,
+  );
 
-  late BackupCrypto crypto;
+  late Directory tempDir;
 
-  setUp(() {
-    FlutterSecureStorage.setMockInitialValues({});
-    crypto = BackupCrypto.create(SecureStorageService.create());
+  setUp(() async {
+    tempDir = await Directory.systemTemp.createTemp('backup_crypto_test_');
   });
 
-  group('salt', () {
-    test('generateSalt returns 16 bytes', () {
-      final salt = crypto.generateSalt();
-      expect(salt, hasLength(BackupCrypto.saltLengthBytes));
-    });
-
-    test('generateSalt returns different values', () {
-      final a = crypto.generateSalt();
-      final b = crypto.generateSalt();
-      expect(a, isNot(equals(b)));
-    });
-
-    test('encodeSalt and decodeSalt round-trip', () {
-      final salt = crypto.generateSalt();
-      final encoded = crypto.encodeSalt(salt);
-      expect(crypto.decodeSalt(encoded), salt);
-    });
+  tearDown(() async {
+    if (await tempDir.exists()) {
+      await tempDir.delete(recursive: true);
+    }
   });
 
-  group('passkey hashing', () {
-    test('hashPasskey does not store the plaintext', () {
-      const passkey = 'correct horse battery staple';
-      final hash = crypto.hashPasskey(passkey);
+  group('BackupCrypto passkey hashing (Argon2id)', () {
+    test('v1 params match specification (64 MiB, ops=3, 16B salt, 32B key, 24B nonce, 16B tag)', () {
+      expect(BackupCryptoParams.v1.formatVersion, 1);
+      expect(BackupCryptoParams.v1.memLimitBytes, 64 * 1024 * 1024);
+      expect(BackupCryptoParams.v1.opsLimit, 3);
+      expect(BackupCryptoParams.v1.saltBytes, 16);
+      expect(BackupCryptoParams.v1.nonceBytes, 24);
+      expect(BackupCryptoParams.v1.keyBytes, 32);
+      expect(BackupCryptoParams.v1.authTagBytes, 16);
+      expect(BackupCryptoParams.forVersion(1), same(BackupCryptoParams.v1));
+      expect(BackupCryptoParams.forVersion(2), isNull);
+    });
+
+    test('hashPasskey and verifyPasskey round-trip with production v1 Argon2id params', () async {
+      final crypto = BackupCrypto.create();
+      const passkey = 'correct-horse-battery-staple';
+      final hash = await crypto.hashPasskey(passkey);
 
       expect(hash, isNot(equals(passkey)));
-      expect(hash, startsWith(r'$2'));
+      expect(hash, startsWith(r'$argon2id$'));
+      expect(await crypto.verifyPasskey(passkey, hash), isTrue);
+      expect(await crypto.verifyPasskey('wrong-passkey', hash), isFalse);
     });
 
-    test('verifyPasskey accepts the correct passkey', () {
-      const passkey = 'my-backup-passkey';
-      final hash = crypto.hashPasskey(passkey);
+    test('hashPasskey rejects empty and oversized passkeys', () async {
+      final crypto = BackupCrypto.create(params: fastTestParams);
+      final oversized = 'a' * 257;
 
-      expect(crypto.verifyPasskey(passkey, hash), isTrue);
-    });
-
-    test('verifyPasskey rejects an incorrect passkey', () {
-      final hash = crypto.hashPasskey('right-passkey');
-
-      expect(crypto.verifyPasskey('wrong-passkey', hash), isFalse);
-    });
-
-    test('accepts 72 UTF-8 bytes and safely rejects longer passkeys', () {
-      final passkeyAtLimit = '€' * 24;
-      final oversizedPasskey = '${passkeyAtLimit}a';
-      final hash = crypto.hashPasskey(passkeyAtLimit);
-
-      expect(crypto.verifyPasskey(passkeyAtLimit, hash), isTrue);
-      expect(crypto.verifyPasskey(oversizedPasskey, hash), isFalse);
+      await expectLater(
+        () => crypto.hashPasskey(''),
+        throwsA(isA<ArgumentError>()),
+      );
+      await expectLater(
+        () => crypto.hashPasskey(oversized),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(await crypto.verifyPasskey('', r'$argon2id$invalid'), isFalse);
       expect(
-        () => crypto.hashPasskey(oversizedPasskey),
+        await crypto.verifyPasskey(oversized, r'$argon2id$invalid'),
+        isFalse,
+      );
+      expect(
+        await crypto.verifyPasskey('valid-passkey', 'not-a-hash'),
+        isFalse,
+      );
+    });
+  });
+
+  group('BackupBinaryCodec (.emftbackup & .umftbackup)', () {
+    test('production v1 encrypted .emftbackup round-trip with unique random salt/nonce', () async {
+      final snapshot = _buildSampleSnapshot();
+      const password = 'my-strong-backup-password';
+
+      final export1 = await BackupBinaryCodec.encodeEncryptedExportInIsolate(
+        snapshot,
+        password,
+      );
+      final export2 = await BackupBinaryCodec.encodeEncryptedExportInIsolate(
+        snapshot,
+        password,
+      );
+
+      // Verify binary header layout.
+      expect(export1.bytes.sublist(0, 4), BackupBinaryCodec.magicBytes);
+      expect(export1.bytes[4], BackupBinaryCodec.currentFormatVersion);
+      expect(export1.bytes[5], BackupBinaryCodec.flagsEncryptedCompressed);
+      expect(
+        export1.bytes.length,
+        greaterThanOrEqualTo(BackupBinaryCodec.minEncryptedFileLength),
+      );
+
+      // Distinct random salt, nonce, and ciphertext on every export.
+      final salt1 = export1.bytes.sublist(6, 22);
+      final salt2 = export2.bytes.sublist(6, 22);
+      final nonce1 = export1.bytes.sublist(22, 46);
+      final nonce2 = export2.bytes.sublist(22, 46);
+      expect(salt1, isNot(equals(salt2)));
+      expect(nonce1, isNot(equals(nonce2)));
+      expect(
+        export1.bytes.sublist(46),
+        isNot(equals(export2.bytes.sublist(46))),
+      );
+
+      final filePath = p.join(tempDir.path, 'backup.emftbackup');
+      await File(filePath).writeAsBytes(export1.bytes, flush: true);
+
+      final format = await BackupBinaryCodec.inspectFileFormat(
+        filePath: filePath,
+        originalFileName: 'backup.emftbackup',
+      );
+      expect(format, BackupFileFormat.encryptedBackup);
+
+      final decoded =
+          await BackupBinaryCodec.decodeEncryptedImportFileInIsolate(
+            filePath: filePath,
+            originalFileName: 'backup.emftbackup',
+            password: password,
+            expectedMigrationVersion: 1,
+          );
+      expect(decoded.migrationVersion, 1);
+      expect(decoded.tableCounts[Profile.table], 1);
+      expect(decoded.tableCounts[System.table], 1);
+    });
+
+    test(
+      'unencrypted .umftbackup round-trip validates MFTB + flags + GZIP magic',
+      () async {
+        final snapshot = _buildSampleSnapshot();
+        final encoded =
+            await BackupBinaryCodec.encodeUnencryptedExportInIsolate(snapshot);
+
+        expect(encoded.bytes.sublist(0, 4), BackupBinaryCodec.magicBytes);
+        expect(encoded.bytes[4], BackupBinaryCodec.currentFormatVersion);
+        expect(encoded.bytes[5], BackupBinaryCodec.flagsUnencryptedCompressed);
+        expect(encoded.bytes[6], BackupBinaryCodec.gzipMagicByte0);
+        expect(encoded.bytes[7], BackupBinaryCodec.gzipMagicByte1);
+
+        final filePath = p.join(tempDir.path, 'backup.umftbackup');
+        await File(filePath).writeAsBytes(encoded.bytes, flush: true);
+
+        final format = await BackupBinaryCodec.inspectFileFormat(
+          filePath: filePath,
+          originalFileName: 'backup.umftbackup',
+        );
+        expect(format, BackupFileFormat.unencryptedBackup);
+
+        final decoded =
+            await BackupBinaryCodec.decodeUnencryptedImportFileInIsolate(
+              filePath: filePath,
+              originalFileName: 'backup.umftbackup',
+              expectedMigrationVersion: 1,
+            );
+        expect(decoded.migrationVersion, 1);
+        expect(decoded.tableCounts[Profile.table], 1);
+        expect(decoded.tableCounts[System.table], 1);
+      },
+    );
+
+    test('rejects incorrect password on .emftbackup', () async {
+      final snapshot = _buildSampleSnapshot();
+      final encoded = await BackupBinaryCodec.encodeEncryptedExportInIsolate(
+        snapshot,
+        'right-password',
+        cryptoParamsOverride: fastTestParams,
+      );
+      final filePath = p.join(tempDir.path, 'backup.emftbackup');
+      await File(filePath).writeAsBytes(encoded.bytes, flush: true);
+
+      await expectLater(
+        () => BackupBinaryCodec.decodeEncryptedImportFileInIsolate(
+          filePath: filePath,
+          originalFileName: 'backup.emftbackup',
+          password: 'wrong-password',
+          expectedMigrationVersion: 1,
+          cryptoParamsOverride: fastTestParams,
+        ),
         throwsA(
-          isA<ArgumentError>().having(
-            (error) => error.toString(),
+          isA<BackupImportValidationException>().having(
+            (e) => e.message,
             'message',
-            allOf(
-              contains('72 UTF-8 bytes'),
-              isNot(contains(oversizedPasskey)),
-            ),
+            contains('Incorrect backup password'),
           ),
         ),
       );
     });
-  });
 
-  group('AES key derivation', () {
+    test('rejects tampered header (AAD mismatch) and tampered ciphertext/tag', () async {
+      final snapshot = _buildSampleSnapshot();
+      final encoded = await BackupBinaryCodec.encodeEncryptedExportInIsolate(
+        snapshot,
+        'my-password',
+        cryptoParamsOverride: fastTestParams,
+      );
+
+      // Flip a bit in the nonce (inside the 46-byte AAD-authenticated header).
+      final tamperedHeader = Uint8List.fromList(encoded.bytes);
+      tamperedHeader[22] ^= 0x01;
+      final tamperedHeaderPath = p.join(tempDir.path, 'bad_hdr.emftbackup');
+      await File(tamperedHeaderPath).writeAsBytes(tamperedHeader, flush: true);
+
+      await expectLater(
+        () => BackupBinaryCodec.decodeEncryptedImportFileInIsolate(
+          filePath: tamperedHeaderPath,
+          originalFileName: 'bad_hdr.emftbackup',
+          password: 'my-password',
+          expectedMigrationVersion: 1,
+          cryptoParamsOverride: fastTestParams,
+        ),
+        throwsA(isA<BackupImportValidationException>()),
+      );
+
+      // Flip a bit in the ciphertext/tag.
+      final tamperedBody = Uint8List.fromList(encoded.bytes);
+      tamperedBody[tamperedBody.length - 1] ^= 0x80;
+      final tamperedBodyPath = p.join(tempDir.path, 'bad_body.emftbackup');
+      await File(tamperedBodyPath).writeAsBytes(tamperedBody, flush: true);
+
+      await expectLater(
+        () => BackupBinaryCodec.decodeEncryptedImportFileInIsolate(
+          filePath: tamperedBodyPath,
+          originalFileName: 'bad_body.emftbackup',
+          password: 'my-password',
+          expectedMigrationVersion: 1,
+          cryptoParamsOverride: fastTestParams,
+        ),
+        throwsA(isA<BackupImportValidationException>()),
+      );
+    });
+
+    test('enforces strict extension AND header/GZIP agreement', () async {
+      final snapshot = _buildSampleSnapshot();
+      final enc = await BackupBinaryCodec.encodeEncryptedExportInIsolate(
+        snapshot,
+        'my-password',
+        cryptoParamsOverride: fastTestParams,
+      );
+      final unenc = await BackupBinaryCodec.encodeUnencryptedExportInIsolate(
+        snapshot,
+      );
+
+      // Encrypted bytes with .umftbackup extension -> rejected.
+      final wrongExt1 = p.join(tempDir.path, 'mismatch1.umftbackup');
+      await File(wrongExt1).writeAsBytes(enc.bytes, flush: true);
+      await expectLater(
+        () => BackupBinaryCodec.inspectFileFormat(
+          filePath: wrongExt1,
+          originalFileName: 'mismatch1.umftbackup',
+        ),
+        throwsA(isA<BackupImportValidationException>()),
+      );
+
+      // Unencrypted bytes with .emftbackup extension -> rejected.
+      final wrongExt2 = p.join(tempDir.path, 'mismatch2.emftbackup');
+      await File(wrongExt2).writeAsBytes(unenc.bytes, flush: true);
+      await expectLater(
+        () => BackupBinaryCodec.inspectFileFormat(
+          filePath: wrongExt2,
+          originalFileName: 'mismatch2.emftbackup',
+        ),
+        throwsA(isA<BackupImportValidationException>()),
+      );
+
+      // Binary MFTB bytes with .json extension -> rejected.
+      final wrongExt3 = p.join(tempDir.path, 'mismatch3.json');
+      await File(wrongExt3).writeAsBytes(unenc.bytes, flush: true);
+      await expectLater(
+        () => BackupBinaryCodec.inspectFileFormat(
+          filePath: wrongExt3,
+          originalFileName: 'mismatch3.json',
+        ),
+        throwsA(isA<BackupImportValidationException>()),
+      );
+
+      // .umftbackup with valid MFTB+v1+0x02 header but non-GZIP payload -> rejected.
+      final fakeGzip = Uint8List.fromList([
+        ...BackupBinaryCodec.magicBytes,
+        1,
+        BackupBinaryCodec.flagsUnencryptedCompressed,
+        ...utf8.encode('{"not":"gzipped_at_all_padding_bytes"}'),
+      ]);
+      final fakeGzipPath = p.join(tempDir.path, 'fake_gzip.umftbackup');
+      await File(fakeGzipPath).writeAsBytes(fakeGzip, flush: true);
+      await expectLater(
+        () => BackupBinaryCodec.inspectFileFormat(
+          filePath: fakeGzipPath,
+          originalFileName: 'fake_gzip.umftbackup',
+        ),
+        throwsA(
+          isA<BackupImportValidationException>().having(
+            (e) => e.message,
+            'message',
+            contains('GZIP'),
+          ),
+        ),
+      );
+
+      // Unsupported extension -> rejected.
+      final badExtPath = p.join(tempDir.path, 'backup.txt');
+      await File(badExtPath).writeAsBytes(enc.bytes, flush: true);
+      await expectLater(
+        () => BackupBinaryCodec.inspectFileFormat(
+          filePath: badExtPath,
+          originalFileName: 'backup.txt',
+        ),
+        throwsA(isA<BackupImportValidationException>()),
+      );
+    });
+
     test(
-      'deriveAesKey is deterministic for the same passkey and salt',
+      'rejects unsupported versions, invalid flags, and truncated files',
       () async {
-        const passkey = 'derive-me';
-        final salt = List<int>.generate(16, (i) => i + 1);
+        // Unsupported version v2
+        final badVersion = Uint8List(80)
+          ..setRange(0, 4, BackupBinaryCodec.magicBytes)
+          ..[4] = 2
+          ..[5] = BackupBinaryCodec.flagsEncryptedCompressed;
+        final badVersionPath = p.join(tempDir.path, 'v2.emftbackup');
+        await File(badVersionPath).writeAsBytes(badVersion, flush: true);
+        await expectLater(
+          () => BackupBinaryCodec.inspectFileFormat(
+            filePath: badVersionPath,
+            originalFileName: 'v2.emftbackup',
+          ),
+          throwsA(
+            isA<BackupImportValidationException>().having(
+              (e) => e.message,
+              'message',
+              contains('Unsupported backup format version'),
+            ),
+          ),
+        );
 
-        final first = await crypto.deriveAesKey(passkey: passkey, salt: salt);
-        final second = await crypto.deriveAesKey(passkey: passkey, salt: salt);
+        // Reserved flags bit set
+        final badFlags = Uint8List(80)
+          ..setRange(0, 4, BackupBinaryCodec.magicBytes)
+          ..[4] = 1
+          ..[5] = 0x83;
+        final badFlagsPath = p.join(tempDir.path, 'flags.emftbackup');
+        await File(badFlagsPath).writeAsBytes(badFlags, flush: true);
+        await expectLater(
+          () => BackupBinaryCodec.inspectFileFormat(
+            filePath: badFlagsPath,
+            originalFileName: 'flags.emftbackup',
+          ),
+          throwsA(isA<BackupImportValidationException>()),
+        );
 
-        expect(await first.extractBytes(), await second.extractBytes());
-        expect(await first.extractBytes(), hasLength(32));
+        // Truncated file
+        final truncated = Uint8List.fromList([
+          ...BackupBinaryCodec.magicBytes,
+          1,
+          BackupBinaryCodec.flagsEncryptedCompressed,
+        ]);
+        final truncatedPath = p.join(tempDir.path, 'short.emftbackup');
+        await File(truncatedPath).writeAsBytes(truncated, flush: true);
+        await expectLater(
+          () => BackupBinaryCodec.inspectFileFormat(
+            filePath: truncatedPath,
+            originalFileName: 'short.emftbackup',
+          ),
+          throwsA(isA<BackupImportValidationException>()),
+        );
       },
     );
 
-    test('deriveAesKey changes when the salt changes', () async {
-      const passkey = 'derive-me';
-      final saltA = List<int>.filled(16, 1);
-      final saltB = List<int>.filled(16, 2);
-
-      final keyA = await crypto.deriveAesKey(passkey: passkey, salt: saltA);
-      final keyB = await crypto.deriveAesKey(passkey: passkey, salt: saltB);
+    test('enforces maximum compressed file size and decompressed GZIP zip-bomb limit', () async {
+      // Highly compressible 200 KiB payload -> small GZIP stream, exceeds 32 KiB limit.
+      final hugeRepeated = Uint8List(200 * 1024);
+      final compressedBomb = Uint8List.fromList(
+        GZipCodec(level: 6).encode(hugeRepeated),
+      );
+      expect(compressedBomb.length, lessThan(4096));
 
       expect(
-        await keyA.extractBytes(),
-        isNot(equals(await keyB.extractBytes())),
+        () => BackupBinaryCodec.decompressGzipWithLimitSync(
+          compressedBomb,
+          maxOutputBytes: 32 * 1024,
+        ),
+        throwsA(
+          isA<BackupImportValidationException>().having(
+            (e) => e.message,
+            'message',
+            contains('maximum allowed decompressed size'),
+          ),
+        ),
       );
-    });
-  });
 
-  group('AES key cache', () {
-    test('readCachedAesKey returns null when nothing is cached', () async {
-      expect(await crypto.readCachedAesKey(), isNull);
-    });
-
-    test('cacheAesKey then readCachedAesKey round-trips the key', () async {
-      final salt = List<int>.generate(16, (i) => i);
-      final key = await crypto.deriveAesKey(passkey: 'cache-me', salt: salt);
-
-      await crypto.cacheAesKey(key);
-      final cached = await crypto.readCachedAesKey();
-
-      expect(cached, isNotNull);
-      expect(await cached!.extractBytes(), await key.extractBytes());
-    });
-
-    test('clearCachedAesKey removes the cached key', () async {
-      final salt = List<int>.generate(16, (i) => i);
-      final key = await crypto.deriveAesKey(passkey: 'clear-me', salt: salt);
-
-      await crypto.cacheAesKey(key);
-      await crypto.clearCachedAesKey();
-
-      expect(await crypto.readCachedAesKey(), isNull);
+      // Oversized compressed file check
+      final filePath = p.join(tempDir.path, 'too_big.umftbackup');
+      final unenc = await BackupBinaryCodec.encodeUnencryptedExportInIsolate(
+        _buildSampleSnapshot(),
+      );
+      await File(filePath).writeAsBytes(unenc.bytes, flush: true);
+      await expectLater(
+        () => BackupBinaryCodec.inspectFileFormat(
+          filePath: filePath,
+          originalFileName: 'too_big.umftbackup',
+          maxFileBytes: 10,
+        ),
+        throwsA(
+          isA<BackupImportValidationException>().having(
+            (e) => e.message,
+            'message',
+            contains('maximum supported size'),
+          ),
+        ),
+      );
     });
   });
 }

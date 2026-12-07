@@ -22,23 +22,20 @@ import 'package:myfitnesstale/src/utils/nullable.dart';
 void main() {
   test('create sets timestamps and leaves id/lastUsedAt null', () {
     final model = BackupPasskeys.create(
-      passkey: r'$2b$10$hashed',
-      salt: 'c2FsdA==',
+      passkey: r'$argon2id$v=19$m=65536,t=3,p=1$salt$hash',
     );
 
     expect(model.id, isNull);
-    expect(model.passkey, r'$2b$10$hashed');
-    expect(model.salt, 'c2FsdA==');
+    expect(model.passkey, r'$argon2id$v=19$m=65536,t=3,p=1$salt$hash');
     expect(model.lastUsedAt, isNull);
     expect(model.createdAt, model.updatedAt);
     expect(model.createdAt, greaterThan(0));
   });
 
   test('toMap and fromMap round-trip', () {
-    final original = BackupPasskeys(
+    const original = BackupPasskeys(
       id: 3,
-      passkey: r'$2b$10$hashed',
-      salt: 'c2FsdA==',
+      passkey: r'$argon2id$v=19$m=65536,t=3,p=1$salt$hash',
       lastUsedAt: 1_700_000_000,
       createdAt: 1_700_000_100,
       updatedAt: 1_700_000_200,
@@ -51,27 +48,25 @@ void main() {
 
   test('copyWith updates fields and can clear lastUsedAt', () {
     final original = BackupPasskeys.create(
-      passkey: r'$2b$10$hashed',
-      salt: 'c2FsdA==',
+      passkey: r'$argon2id$v=19$m=65536,t=3,p=1$salt$hash',
     ).copyWith(id: 1, lastUsedAt: const Nullable(42));
 
     final updated = original.copyWith(
-      passkey: r'$2b$10$other',
-      salt: 'b3RoZXI=',
+      passkey: r'$argon2id$v=19$m=65536,t=3,p=1$other$hash',
       lastUsedAt: const Nullable(null),
       updatedAt: original.updatedAt + 10,
     );
 
     expect(updated.id, 1);
-    expect(updated.passkey, r'$2b$10$other');
-    expect(updated.salt, 'b3RoZXI=');
+    expect(updated.passkey, r'$argon2id$v=19$m=65536,t=3,p=1$other$hash');
     expect(updated.lastUsedAt, isNull);
     expect(updated.createdAt, original.createdAt);
     expect(updated.updatedAt, original.updatedAt + 10);
   });
 
-  test('tableCreate includes salt column', () {
-    expect(BackupPasskeys.tableCreate, contains('salt'));
+  test('tableCreate defines passkey column without legacy PBKDF2 salt', () {
+    expect(BackupPasskeys.tableCreate, contains('passkey'));
+    expect(BackupPasskeys.tableCreate, isNot(contains('salt')));
     expect(BackupPasskeys.table, 'backup_passkeys');
   });
 }

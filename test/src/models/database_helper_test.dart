@@ -219,8 +219,7 @@ void main() {
       );
 
       final passkey = BackupPasskeys.create(
-        passkey: r'$2b$10$test-hash',
-        salt: 'AAECAwQFBgcICQoLDA0ODw==',
+        passkey: r'$argon2id$v=19$m=65536,t=3,p=1$test-salt$test-hash',
       ).copyWith(lastUsedAt: const Nullable(42));
       await _expectCrud(
         Dao<BackupPasskeys>(
@@ -232,7 +231,7 @@ void main() {
         (id) => passkey.copyWith(id: id),
         (id) => passkey.copyWith(
           id: id,
-          salt: 'Dw4NDAsKCQgHBgUEAwIBAA==',
+          passkey: r'$argon2id$v=19$m=65536,t=3,p=1$updated-salt$updated-hash',
           lastUsedAt: const Nullable(null),
         ),
       );

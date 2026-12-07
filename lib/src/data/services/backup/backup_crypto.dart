@@ -15,93 +15,200 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
-import 'dart:convert';
-import 'dart:math';
+import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:bcrypt/bcrypt.dart';
-import 'package:cryptography/cryptography.dart';
-import 'package:logging/logging.dart';
+import 'package:sodium/sodium_sumo.dart';
 
 import '../../utils/backup_passkey.dart';
-import '../secure_storage/secure_storage_service.dart';
 
-/// Crypto helpers for backup passkeys: bcrypt verification + PBKDF2 AES key
-/// derivation, with optional caching of the derived key in secure storage.
-final class BackupCrypto {
-  static const String cachedAesKeyStorageKey = 'backup_aes_key';
-  static const int saltLengthBytes = 16;
-  static const int _pbkdf2Iterations = 310000;
-  static const int _aesKeyBits = 256;
+/// Immutable cryptographic parameters for a given backup format version.
+///
+/// Never mutate parameters for an existing version; add a new version instead
+/// so historical backups remain decryptable across upgrades.
+final class BackupCryptoParams {
+  final int formatVersion;
+  final int memLimitBytes;
+  final int opsLimit;
+  final int saltBytes;
+  final int nonceBytes;
+  final int keyBytes;
+  final int authTagBytes;
 
-  final SecureStorageService _secureStorage;
-  final Logger _logger = Logger('BackupCrypto');
-  final Pbkdf2 _pbkdf2 = Pbkdf2(
-    macAlgorithm: Hmac.sha256(),
-    iterations: _pbkdf2Iterations,
-    bits: _aesKeyBits,
+  const BackupCryptoParams({
+    required this.formatVersion,
+    required this.memLimitBytes,
+    required this.opsLimit,
+    required this.saltBytes,
+    required this.nonceBytes,
+    required this.keyBytes,
+    required this.authTagBytes,
+  });
+
+  /// Immutable parameters for binary backup format v1:
+  /// - Argon2id: 64 MiB memory, 3 operations, 16-byte salt, 32-byte key
+  /// - XChaCha20-Poly1305 IETF AEAD: 24-byte nonce, 16-byte authentication tag
+  static const BackupCryptoParams v1 = BackupCryptoParams(
+    formatVersion: 1,
+    memLimitBytes: 64 * 1024 * 1024,
+    opsLimit: 3,
+    saltBytes: 16,
+    nonceBytes: 24,
+    keyBytes: 32,
+    authTagBytes: 16,
   );
 
-  BackupCrypto({required this._secureStorage});
+  static BackupCryptoParams? forVersion(int version) => switch (version) {
+    1 => v1,
+    _ => null,
+  };
+}
 
-  factory BackupCrypto.create([SecureStorageService? secureStorage]) {
-    return BackupCrypto(
-      secureStorage: secureStorage ?? SecureStorageService.create(),
-    );
+/// Thrown when AEAD authentication or decryption fails (e.g. wrong password or
+/// tampered header/ciphertext).
+final class BackupDecryptionException implements Exception {
+  final String message;
+
+  const BackupDecryptionException(this.message);
+
+  @override
+  String toString() => 'BackupDecryptionException: $message';
+}
+
+/// Cryptography service for backup passkeys and encrypted backup payloads using
+/// `package:sodium` (`SodiumSumo` API).
+///
+/// Security invariants:
+/// - Never persists plaintext passwords or derived encryption keys.
+/// - Runs Argon2id and AEAD operations in worker isolates.
+/// - Always disposes `SecureKey` instances via `SecureKey.dispose()`.
+final class BackupCrypto {
+  static const int saltLengthBytes = 16;
+  static const int nonceLengthBytes = 24;
+  static const int keyLengthBytes = 32;
+  static const int authTagLengthBytes = 16;
+
+  final BackupCryptoParams params;
+
+  const BackupCrypto({this.params = BackupCryptoParams.v1});
+
+  factory BackupCrypto.create({
+    BackupCryptoParams params = BackupCryptoParams.v1,
+  }) {
+    return BackupCrypto(params: params);
   }
 
-  /// 16 cryptographically secure random bytes for PBKDF2 salt.
-  List<int> generateSalt() {
-    final random = Random.secure();
-    return List<int>.generate(saltLengthBytes, (_) => random.nextInt(256));
-  }
-
-  String encodeSalt(List<int> salt) => base64Encode(salt);
-
-  List<int> decodeSalt(String saltBase64) => base64Decode(saltBase64);
-
-  /// One-way hash for verifying the passkey. Store this in SQLite, not the
-  /// plaintext passkey.
-  String hashPasskey(String passkey) {
+  /// Generates a one-way Argon2id PHC verification hash for storing in SQLite
+  /// (`backup_passkeys.passkey`). Never stores plaintext or encryption keys.
+  Future<String> hashPasskey(String passkey) async {
+    if (passkey.isEmpty) {
+      throw ArgumentError('Backup passkey cannot be empty.');
+    }
     if (isBackupPasskeyTooLong(passkey)) {
       throw ArgumentError(
-        'Backup passkeys must be at most '
-        '$backupPasskeyMaxBytes UTF-8 bytes.',
+        'Backup passkeys must be at most $backupPasskeyMaxBytes UTF-8 bytes.',
       );
     }
-    return BCrypt.hashpw(passkey, BCrypt.gensalt());
+
+    final opsLimit = params.opsLimit;
+    final memLimit = params.memLimitBytes;
+    return Isolate.run(() async {
+      final sodium = await SodiumSumoInit.init();
+      return sodium.crypto.pwhash.str(
+        password: passkey,
+        opsLimit: opsLimit,
+        memLimit: memLimit,
+      );
+    });
   }
 
-  bool verifyPasskey(String passkey, String hash) {
-    return !isBackupPasskeyTooLong(passkey) && BCrypt.checkpw(passkey, hash);
-  }
-
-  /// Derives a 256-bit AES key from [passkey] and [salt] via PBKDF2-HMAC-SHA256.
-  Future<SecretKey> deriveAesKey({
-    required String passkey,
-    required List<int> salt,
-  }) async {
-    _logger.info('deriveAesKey');
-    return _pbkdf2.deriveKeyFromPassword(password: passkey, nonce: salt);
-  }
-
-  Future<void> cacheAesKey(SecretKey key) async {
-    final bytes = await key.extractBytes();
-    await _secureStorage.write(
-      key: cachedAesKeyStorageKey,
-      value: base64Encode(Uint8List.fromList(bytes)),
-    );
-  }
-
-  Future<SecretKey?> readCachedAesKey() async {
-    final encoded = await _secureStorage.read(cachedAesKeyStorageKey);
-    if (encoded == null || encoded.isEmpty) {
-      return null;
+  /// Verifies [passkey] against an Argon2id PHC [hash] in a worker isolate.
+  Future<bool> verifyPasskey(String passkey, String hash) async {
+    if (passkey.isEmpty || hash.isEmpty || isBackupPasskeyTooLong(passkey)) {
+      return false;
     }
-    return SecretKey(base64Decode(encoded));
+
+    return Isolate.run(() async {
+      final sodium = await SodiumSumoInit.init();
+      try {
+        return sodium.crypto.pwhash.strVerify(
+          passwordHash: hash,
+          password: passkey,
+        );
+      } on ArgumentError {
+        return false;
+      } on SodiumException {
+        return false;
+      }
+    });
   }
 
-  Future<void> clearCachedAesKey() async {
-    await _secureStorage.delete(cachedAesKeyStorageKey);
+  /// Encrypts [plaintext] using Argon2id key derivation and XChaCha20-Poly1305
+  /// IETF AEAD with [additionalData] (AAD). Must be called inside a worker
+  /// isolate; disposes the derived `SecureKey` before returning.
+  static Uint8List encryptAeadSync({
+    required SodiumSumo sodium,
+    required Uint8List plaintext,
+    required String password,
+    required Uint8List salt,
+    required Uint8List nonce,
+    required Uint8List additionalData,
+    BackupCryptoParams params = BackupCryptoParams.v1,
+  }) {
+    final key = sodium.crypto.pwhash.callStr(
+      outLen: params.keyBytes,
+      password: password,
+      salt: salt,
+      opsLimit: params.opsLimit,
+      memLimit: params.memLimitBytes,
+      alg: CryptoPwhashAlgorithm.argon2id13,
+    );
+    try {
+      return sodium.crypto.aeadXChaCha20Poly1305IETF.encrypt(
+        message: plaintext,
+        nonce: nonce,
+        key: key,
+        additionalData: additionalData,
+      );
+    } finally {
+      key.dispose();
+    }
+  }
+
+  /// Authenticates [additionalData] (AAD) and decrypts [cipherText] (including
+  /// the trailing 16-byte Poly1305 tag) using Argon2id key derivation and
+  /// XChaCha20-Poly1305 IETF AEAD. Must be called inside a worker isolate;
+  /// disposes the derived `SecureKey` before returning.
+  static Uint8List decryptAeadSync({
+    required SodiumSumo sodium,
+    required Uint8List cipherText,
+    required String password,
+    required Uint8List salt,
+    required Uint8List nonce,
+    required Uint8List additionalData,
+    BackupCryptoParams params = BackupCryptoParams.v1,
+  }) {
+    final key = sodium.crypto.pwhash.callStr(
+      outLen: params.keyBytes,
+      password: password,
+      salt: salt,
+      opsLimit: params.opsLimit,
+      memLimit: params.memLimitBytes,
+      alg: CryptoPwhashAlgorithm.argon2id13,
+    );
+    try {
+      return sodium.crypto.aeadXChaCha20Poly1305IETF.decrypt(
+        cipherText: cipherText,
+        nonce: nonce,
+        key: key,
+        additionalData: additionalData,
+      );
+    } on SodiumException {
+      throw const BackupDecryptionException(
+        'Incorrect backup password or corrupted backup file',
+      );
+    } finally {
+      key.dispose();
+    }
   }
 }
