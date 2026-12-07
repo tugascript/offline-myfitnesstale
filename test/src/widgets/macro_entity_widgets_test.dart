@@ -270,6 +270,82 @@ void main() {
   );
 
   testWidgets(
+    'food editor expands collapsed micronutrients and shows error when validation fails',
+    (tester) async {
+      FoodInput? submitted;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: FoodFormWidget(
+                sizes: sizes,
+                initialFood: const FoodDto(
+                  id: 1,
+                  name: 'Oats',
+                  category: FoodCategory.grainsAndCereals,
+                  servingSizeBaseGrams: 50,
+                  caloriesBase: 200,
+                  proteinBase: 5,
+                  carbsBase: 30,
+                  fatBase: 4,
+                  isFavorite: false,
+                  createdBy: CreatedBy.user,
+                ),
+                onSubmit: (input) => submitted = input,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final microsSection = find.byKey(
+        const ValueKey('food-form-micros-section'),
+      );
+      await tester.ensureVisible(microsSection);
+      await tester.tap(microsSection);
+      await tester.pumpAndSettle();
+
+      final calciumField = find.byKey(
+        const ValueKey('food-form-micro-calcium_mg'),
+      );
+      await tester.ensureVisible(calciumField);
+      await tester.enterText(calciumField, '-5');
+
+      // Collapse the micronutrients section before tapping Save.
+      await tester.ensureVisible(microsSection);
+      await tester.tap(microsSection);
+      await tester.pumpAndSettle();
+      expect(find.text('Must be 0 or more'), findsNothing);
+
+      final button = find.byKey(const ValueKey('food-form-save-btn'));
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+
+      expect(submitted, isNull);
+      expect(
+        find.byKey(const ValueKey('food-form-micros-error')),
+        findsOneWidget,
+      );
+      expect(find.text('Must be 0 or more'), findsOneWidget);
+
+      await tester.ensureVisible(calciumField);
+      await tester.enterText(calciumField, '150');
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('food-form-micros-error')),
+        findsNothing,
+      );
+
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pump();
+
+      expect(submitted?.micros.value?.calciumMg, 150);
+    },
+  );
+
+  testWidgets(
     'food details displays expanding micronutrients only when populated and fits at 320px and 200% text',
     (tester) async {
       await pumpNarrow(

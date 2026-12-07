@@ -18,6 +18,7 @@
 import 'package:material_ui/material_ui.dart';
 
 class ExpandingSection extends StatelessWidget {
+  final ExpansibleController? controller;
   final IconData? icon;
   final String title;
   final double titleFountSize;
@@ -31,6 +32,7 @@ class ExpandingSection extends StatelessWidget {
 
   const ExpandingSection({
     super.key,
+    this.controller,
     required this.icon,
     required this.title,
     this.subtitle,
@@ -46,6 +48,7 @@ class ExpandingSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ExpansionTile(
+      controller: controller,
       dense: dense,
       leading: Icon(icon, size: titleFountSize * 1.2),
       maintainState: true,

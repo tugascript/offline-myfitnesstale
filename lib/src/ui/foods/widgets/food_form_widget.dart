@@ -66,6 +66,8 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
   late final _FormData _data;
   late List<FoodPortionInput> _portions;
   final Map<String, TextEditingController> _microControllers = {};
+  final _microsController = ExpansibleController();
+  String? _microsError;
 
   @override
   void initState() {
@@ -123,6 +125,7 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
     _fatController.dispose();
     _fiberController.dispose();
     _sodiumController.dispose();
+    _microsController.dispose();
     for (final controller in _microControllers.values) {
       controller.dispose();
     }
@@ -138,6 +141,18 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
       }
     }
     return count;
+  }
+
+  bool _hasInvalidMicros() {
+    for (final spec in micronutrientFieldSpecs) {
+      final raw = _microControllers[spec.key]?.text.trim() ?? '';
+      if (raw.isEmpty) continue;
+      final parsed = int.tryParse(raw);
+      if (parsed == null || parsed < 0) {
+        return true;
+      }
+    }
+    return false;
   }
 
   Micronutrients? _buildMicronutrients() {
@@ -157,7 +172,27 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
   }
 
   void _submit() {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.currentState!.validate()) {
+      if (_hasInvalidMicros()) {
+        if (!_microsController.isExpanded) {
+          _microsController.expand();
+        }
+        setState(() {
+          _microsError = 'Check invalid micronutrient values';
+        });
+      } else if (_microsError != null) {
+        setState(() {
+          _microsError = null;
+        });
+      }
+      return;
+    }
+
+    if (_microsError != null) {
+      setState(() {
+        _microsError = null;
+      });
+    }
 
     widget.onSubmit(
       FoodInput(
@@ -466,6 +501,7 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
             margin: EdgeInsets.zero,
             child: ExpandingSection(
               key: const ValueKey('food-form-micros-section'),
+              controller: _microsController,
               icon: Icons.science_outlined,
               title: 'Micronutrients',
               subtitle: _populatedMicrosCount > 0
@@ -495,7 +531,11 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
                           controller: _microControllers[spec.key],
                           keyboardType: TextInputType.number,
                           labelText: spec.inputLabel,
-                          onChanged: (_) => setState(() {}),
+                          onChanged: (_) => setState(() {
+                            if (_microsError != null && !_hasInvalidMicros()) {
+                              _microsError = null;
+                            }
+                          }),
                           validator: (val) {
                             if (val == null || val.trim().isEmpty) {
                               return null;
@@ -513,6 +553,18 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
               ],
             ),
           ),
+          if (_microsError != null)
+            Padding(
+              key: const ValueKey('food-form-micros-error'),
+              padding: EdgeInsets.only(top: widget.sizes.thirdPadding),
+              child: Text(
+                _microsError!,
+                style: TextStyle(
+                  fontSize: widget.sizes.smallFontSize,
+                  color: Theme.of(context).colorScheme.error,
+                ),
+              ),
+            ),
           SizedBox(height: widget.sizes.spacing),
           FoodPortionsInput(
             sizes: widget.sizes,
