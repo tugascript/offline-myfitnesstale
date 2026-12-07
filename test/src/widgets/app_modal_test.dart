@@ -220,71 +220,76 @@ void main() {
     expect(find.byType(AppModal), findsNothing);
   });
 
-  testWidgets('closeButtonKey and canClose control InkWell and semantics', (
-    tester,
-  ) async {
-    const closeKey = ValueKey('custom-close-btn');
-    final semanticsHandle = tester.ensureSemantics();
-    try {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: AppModal(
-              sizes: sizes,
-              title: 'Unlocked Modal',
-              icon: Icons.lock_open,
-              closeButtonKey: closeKey,
-              canClose: true,
-              child: const Text('Unlocked Body'),
+  testWidgets(
+    'closeButtonKey and canClose control InkWell, tap target, and semantics',
+    (tester) async {
+      const closeKey = ValueKey('custom-close-btn');
+      final xsSizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: AppModal(
+                sizes: xsSizes,
+                title: 'Unlocked Modal',
+                icon: Icons.lock_open,
+                closeButtonKey: closeKey,
+                canClose: true,
+                child: const Text('Unlocked Body'),
+              ),
             ),
           ),
-        ),
-      );
+        );
 
-      final closeFinder = find.byKey(closeKey);
-      expect(closeFinder, findsOneWidget);
-      expect(tester.widget<InkWell>(closeFinder).onTap, isNotNull);
-      expect(
-        tester.getSemantics(closeFinder),
-        matchesSemantics(
-          label: 'Close',
-          isButton: true,
-          hasEnabledState: true,
-          isEnabled: true,
-          isFocusable: true,
-          hasFocusAction: true,
-          hasTapAction: true,
-        ),
-      );
+        final closeFinder = find.byKey(closeKey);
+        expect(closeFinder, findsOneWidget);
+        expect(tester.widget<InkWell>(closeFinder).onTap, isNotNull);
+        final closeSize = tester.getSize(closeFinder);
+        expect(closeSize.width, greaterThanOrEqualTo(48));
+        expect(closeSize.height, greaterThanOrEqualTo(48));
+        expect(
+          tester.getSemantics(closeFinder),
+          matchesSemantics(
+            label: 'Close',
+            isButton: true,
+            hasEnabledState: true,
+            isEnabled: true,
+            isFocusable: true,
+            hasFocusAction: true,
+            hasTapAction: true,
+          ),
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: AppModal(
-              sizes: sizes,
-              title: 'Locked Modal',
-              icon: Icons.lock,
-              closeButtonKey: closeKey,
-              canClose: false,
-              child: const Text('Locked Body'),
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: AppModal(
+                sizes: xsSizes,
+                title: 'Locked Modal',
+                icon: Icons.lock,
+                closeButtonKey: closeKey,
+                canClose: false,
+                child: const Text('Locked Body'),
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pump();
+        );
+        await tester.pump();
 
-      expect(tester.widget<InkWell>(closeFinder).onTap, isNull);
-      expect(
-        tester.getSemantics(closeFinder),
-        matchesSemantics(
-          label: 'Close',
-          isButton: true,
-          hasEnabledState: true,
-          isEnabled: false,
-        ),
-      );
-    } finally {
-      semanticsHandle.dispose();
-    }
-  });
+        expect(tester.widget<InkWell>(closeFinder).onTap, isNull);
+        expect(
+          tester.getSemantics(closeFinder),
+          matchesSemantics(
+            label: 'Close',
+            isButton: true,
+            hasEnabledState: true,
+            isEnabled: false,
+          ),
+        );
+      } finally {
+        semanticsHandle.dispose();
+      }
+    },
+  );
 }
