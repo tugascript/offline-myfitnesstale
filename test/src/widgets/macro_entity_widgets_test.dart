@@ -1222,4 +1222,117 @@ void main() {
       expect(submitted!.items.first.amount, 100);
     },
   );
+
+  testWidgets(
+    'recipe editor uses fetched food when cached food has other portions but lacks referenced portion',
+    (tester) async {
+      const oatsWithOtherPortion = FoodDto(
+        id: 1,
+        name: 'Rolled Oats',
+        category: FoodCategory.grainsAndCereals,
+        servingSizeBaseGrams: 50,
+        caloriesBase: 200,
+        proteinBase: 5,
+        carbsBase: 30,
+        fatBase: 4,
+        isFavorite: false,
+        createdBy: CreatedBy.user,
+        portions: [
+          FoodPortionDto(
+            id: 11,
+            foodId: 1,
+            portionName: '1 tbsp',
+            gramWeight: 10,
+          ),
+        ],
+      );
+      const oatsWithAllPortions = FoodDto(
+        id: 1,
+        name: 'Rolled Oats',
+        category: FoodCategory.grainsAndCereals,
+        servingSizeBaseGrams: 50,
+        caloriesBase: 200,
+        proteinBase: 5,
+        carbsBase: 30,
+        fatBase: 4,
+        isFavorite: false,
+        createdBy: CreatedBy.user,
+        portions: [
+          FoodPortionDto(
+            id: 10,
+            foodId: 1,
+            portionName: '1 cup',
+            gramWeight: 80,
+          ),
+          FoodPortionDto(
+            id: 11,
+            foodId: 1,
+            portionName: '1 tbsp',
+            gramWeight: 10,
+          ),
+        ],
+      );
+
+      final foodCubit = _FakeFoodCubit(
+        const [oatsWithOtherPortion],
+        catalogFoods: const [oatsWithAllPortions],
+      );
+      addTearDown(foodCubit.close);
+
+      RecipeInput? submitted;
+      await tester.pumpWidget(
+        BlocProvider<FoodCubit>.value(
+          value: foodCubit,
+          child: MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: RecipeFormWidget(
+                  sizes: sizes,
+                  initialRecipe: const RecipeDto(
+                    id: 7,
+                    name: 'Oatmeal',
+                    servingsYield: 1,
+                    servingCalories: 200,
+                    servingProtein: 5,
+                    servingCarbs: 30,
+                    servingFat: 4,
+                    createdBy: CreatedBy.user,
+                    items: [
+                      RecipeItemDto(
+                        id: 1,
+                        recipeId: 7,
+                        foodId: 1,
+                        portionId: 10,
+                        amount: 2,
+                        totalCalories: 400,
+                        totalProtein: 10,
+                        totalCarbs: 60,
+                        totalFat: 8,
+                      ),
+                    ],
+                  ),
+                  onSubmit: (input) => submitted = input,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('1 cup (80g)'), findsOneWidget);
+      expect(find.text('Portion Count'), findsOneWidget);
+
+      final saveBtn = find.byKey(const ValueKey('recipe-form-save-btn'));
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pump();
+
+      expect(submitted, isNotNull);
+      expect(submitted!.items, hasLength(1));
+      expect(submitted!.items.first.foodId, 1);
+      expect(submitted!.items.first.portionId, 10);
+      expect(submitted!.items.first.amount, 2);
+    },
+  );
 }
