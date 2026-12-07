@@ -19,44 +19,62 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/foods/dtos/food_dto.dart';
+import '../../../data/repositories/foods/inputs/food_input.dart';
 import '../../core/sizes/data_display_sizes.dart';
 import '../../core/widgets/layout/app_modal.dart';
 import '../view_models/food_cubit.dart';
 import '../view_models/states/food_state.dart';
 import './food_form_widget.dart';
 
-class EditFoodModal extends StatelessWidget {
+class EditFoodModal extends StatefulWidget {
   final DataDisplaySizesList sizes;
   final FoodDto food;
 
   const EditFoodModal({super.key, required this.sizes, required this.food});
 
   @override
-  Widget build(BuildContext context) {
-    return AppModal(
-      sizes: sizes,
-      title: 'Edit Food',
-      child: BlocBuilder<FoodCubit, FoodState>(
-        builder: (context, state) {
-          final currentFood = state.selectedFood?.id == food.id
-              ? state.selectedFood!
-              : food;
+  State<EditFoodModal> createState() => _EditFoodModalState();
+}
 
-          return FoodFormWidget(
-            sizes: sizes,
-            initialFood: currentFood,
-            isLoading: state.isLoading,
-            onSubmit: (input) async {
-              final success = await context.read<FoodCubit>().updateFood(
-                currentFood.id,
-                input,
-              );
-              if (success && context.mounted) {
-                Navigator.of(context).pop();
-              }
-            },
-          );
-        },
+class _EditFoodModalState extends State<EditFoodModal> {
+  bool _isSubmitting = false;
+
+  Future<void> _submit(int foodId, FoodInput input) async {
+    if (_isSubmitting) return;
+    setState(() => _isSubmitting = true);
+    try {
+      final success = await context.read<FoodCubit>().updateFood(foodId, input);
+      if (success && mounted) {
+        Navigator.of(context).pop();
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !_isSubmitting,
+      child: AppModal(
+        sizes: widget.sizes,
+        title: 'Edit Food',
+        child: BlocBuilder<FoodCubit, FoodState>(
+          builder: (context, state) {
+            final currentFood = state.selectedFood?.id == widget.food.id
+                ? state.selectedFood!
+                : widget.food;
+
+            return FoodFormWidget(
+              sizes: widget.sizes,
+              initialFood: currentFood,
+              isLoading: _isSubmitting || state.isLoading,
+              onSubmit: (input) => _submit(currentFood.id, input),
+            );
+          },
+        ),
       ),
     );
   }
