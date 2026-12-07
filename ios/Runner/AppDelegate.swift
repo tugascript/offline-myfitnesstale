@@ -252,7 +252,7 @@ import UserNotifications
 
         let picker = UIDocumentPickerViewController(
           forOpeningContentTypes: [UTType.json, UTType.data],
-          asCopy: true
+          asCopy: false
         )
         picker.allowsMultipleSelection = false
 
@@ -347,6 +347,7 @@ private final class ImportDocumentPickerDelegate: NSObject,
   private let maxImportBytes: Int64
   private let completer: ExportResultCompleter
   private let onFinish: () -> Void
+  private var didStartImport = false
 
   init(
     destinationURL: URL,
@@ -371,14 +372,56 @@ private final class ImportDocumentPickerDelegate: NSObject,
     completer.complete(value)
   }
 
+  private static func copyWithSizeLimit(
+    from sourceURL: URL,
+    to destinationURL: URL,
+    maxBytes: Int64
+  ) throws {
+    if let attributes = try? FileManager.default.attributesOfItem(atPath: sourceURL.path),
+      let fileSize = attributes[.size] as? NSNumber,
+      fileSize.int64Value > maxBytes
+    {
+      throw ImportSizeLimitError()
+    }
+
+    if FileManager.default.fileExists(atPath: destinationURL.path) {
+      try FileManager.default.removeItem(at: destinationURL)
+    }
+    FileManager.default.createFile(atPath: destinationURL.path, contents: nil)
+
+    let inputHandle = try FileHandle(forReadingFrom: sourceURL)
+    defer { try? inputHandle.close() }
+    let outputHandle = try FileHandle(forWritingTo: destinationURL)
+    defer { try? outputHandle.close() }
+
+    let chunkSize = 16 * 1024
+    var totalRead: Int64 = 0
+    while true {
+      let chunk = try inputHandle.read(upToCount: chunkSize)
+      guard let data = chunk, !data.isEmpty else {
+        break
+      }
+      totalRead += Int64(data.count)
+      if totalRead > maxBytes {
+        throw ImportSizeLimitError()
+      }
+      try outputHandle.write(contentsOf: data)
+    }
+    try outputHandle.synchronize()
+  }
+
   func documentPicker(
     _ controller: UIDocumentPickerViewController,
     didPickDocumentsAt urls: [URL]
   ) {
+    guard !didStartImport else {
+      return
+    }
     guard let sourceURL = urls.first else {
       finish(false)
       return
     }
+    didStartImport = true
 
     let destinationURL = self.destinationURL
     let maxImportBytes = self.maxImportBytes
@@ -390,43 +433,52 @@ private final class ImportDocumentPickerDelegate: NSObject,
         }
       }
 
-      do {
-        let attributes = try FileManager.default.attributesOfItem(atPath: sourceURL.path)
-        if let fileSize = attributes[.size] as? NSNumber, fileSize.int64Value > maxImportBytes {
-          finish(
-            FlutterError(
-              code: "PICK_IMPORT_FAILED",
-              message: "Import file exceeds maximum supported size.",
-              details: nil
-            )
+      var coordinatorError: NSError?
+      var copyError: Error?
+      let coordinator = NSFileCoordinator()
+      coordinator.coordinate(readingItemAt: sourceURL, options: [], error: &coordinatorError) {
+        coordinatedURL in
+        do {
+          try Self.copyWithSizeLimit(
+            from: coordinatedURL,
+            to: destinationURL,
+            maxBytes: maxImportBytes
           )
-          return
+        } catch {
+          copyError = error
         }
+      }
 
-        if FileManager.default.fileExists(atPath: destinationURL.path) {
-          try FileManager.default.removeItem(at: destinationURL)
-        }
-        try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
-        let originalFileName = sourceURL.lastPathComponent
-        finish(originalFileName.isEmpty ? destinationURL.lastPathComponent : originalFileName)
-      } catch {
+      if let error = copyError ?? coordinatorError {
         try? FileManager.default.removeItem(at: destinationURL)
+        let message =
+          error is ImportSizeLimitError
+          ? "Import file exceeds maximum supported size."
+          : error.localizedDescription
         finish(
           FlutterError(
             code: "PICK_IMPORT_FAILED",
-            message: error.localizedDescription,
+            message: message,
             details: nil
           )
         )
+        return
       }
+
+      let originalFileName = sourceURL.lastPathComponent
+      finish(originalFileName.isEmpty ? destinationURL.lastPathComponent : originalFileName)
     }
   }
 
   func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    guard !didStartImport else { return }
     finish(false)
   }
 
   func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+    guard !didStartImport else { return }
     finish(false)
   }
 }
+
+private struct ImportSizeLimitError: Error {}
