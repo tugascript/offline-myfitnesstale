@@ -43,6 +43,7 @@ import 'package:myfitnesstale/src/ui/home/view_models/states/profile_state.dart'
 import 'package:myfitnesstale/src/ui/home/widgets/profile/backup_passkey_modal.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/profile/backup_settings_config.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/profile/data_export.dart';
+import 'package:myfitnesstale/src/ui/home/widgets/profile/export_data_modal.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/profile/reminders_settings_config.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/profile/settings_config.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
@@ -767,6 +768,48 @@ void main() {
 
       expect(backupCubit.encryptedExportCalls, 1);
       expect(backupCubit.lastEncryptedPassword, 'strong-backup-pass');
+    },
+  );
+
+  testWidgets(
+    'ExportDataModal renders without overflow on 320px screen at 200% text scaling',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2.0)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Center(child: ExportDataModal(sizes: sizes)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(ExportDataModal), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('export-data-encrypted')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('export-data-compressed')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('export-data-plain-json')),
+        findsOneWidget,
+      );
     },
   );
 
