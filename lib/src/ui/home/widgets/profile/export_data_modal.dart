@@ -65,7 +65,7 @@ class ExportDataModal extends StatelessWidget {
               key: const ValueKey('export-data-compressed'),
               sizes: sizes,
               isLoading: false,
-              label: 'Compressed (.umftbackup)',
+              label: 'Unencrypted (.umftbackup)',
               icon: Icons.compress,
               onPressed: () {
                 Navigator.of(context).pop(ExportDataFormat.compressed);

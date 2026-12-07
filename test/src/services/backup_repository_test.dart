@@ -205,6 +205,12 @@ void main() {
       ).toMap(),
     );
     await db.insert(
+      BackupPasskeys.table,
+      BackupPasskeys.create(
+        passkey: r'$argon2id$v=19$m=65536,t=3,p=1$snapshot$hash',
+      ).toMap(),
+    );
+    await db.insert(
       BackupConfig.table,
       const BackupConfig(
         provider: BackupProvider.localFile,
@@ -706,6 +712,12 @@ void main() {
         updatedAt: now,
       ).toMap(),
     );
+    await db.insert(
+      BackupPasskeys.table,
+      BackupPasskeys.create(
+        passkey: r'$argon2id$v=19$m=65536,t=3,p=1$snapshot$hash',
+      ).toMap(),
+    );
 
     final result = await repository.exportDatabaseSnapshot();
 
@@ -735,6 +747,10 @@ void main() {
     final systems = await snapshotDb.query(System.table);
     expect(systems, hasLength(1));
     expect(systems.single[SystemColumns.profileId.value], profileId);
+
+    // Exported snapshot must scrub backup_passkeys without touching live DB.
+    expect(await snapshotDb.query(BackupPasskeys.table), isEmpty);
+    expect(await db.query(BackupPasskeys.table), hasLength(1));
   });
 
   test('exportDatabaseSnapshot returns operationFailure when no applied migration exists', () async {
