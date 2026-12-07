@@ -143,6 +143,22 @@ final class BackupCrypto {
     });
   }
 
+  static SecureKey _deriveKeySync({
+    required SodiumSumo sodium,
+    required String password,
+    required Uint8List salt,
+    required BackupCryptoParams params,
+  }) {
+    return sodium.crypto.pwhash.callStr(
+      outLen: params.keyBytes,
+      password: password,
+      salt: salt,
+      opsLimit: params.opsLimit,
+      memLimit: params.memLimitBytes,
+      alg: CryptoPwhashAlgorithm.argon2id13,
+    );
+  }
+
   /// Encrypts [plaintext] using Argon2id key derivation and XChaCha20-Poly1305
   /// IETF AEAD with [additionalData] (AAD). Must be called inside a worker
   /// isolate; disposes the derived `SecureKey` before returning.
@@ -155,13 +171,11 @@ final class BackupCrypto {
     required Uint8List additionalData,
     BackupCryptoParams params = BackupCryptoParams.v1,
   }) {
-    final key = sodium.crypto.pwhash.callStr(
-      outLen: params.keyBytes,
+    final key = _deriveKeySync(
+      sodium: sodium,
       password: password,
       salt: salt,
-      opsLimit: params.opsLimit,
-      memLimit: params.memLimitBytes,
-      alg: CryptoPwhashAlgorithm.argon2id13,
+      params: params,
     );
     try {
       return sodium.crypto.aeadXChaCha20Poly1305IETF.encrypt(
@@ -188,13 +202,11 @@ final class BackupCrypto {
     required Uint8List additionalData,
     BackupCryptoParams params = BackupCryptoParams.v1,
   }) {
-    final key = sodium.crypto.pwhash.callStr(
-      outLen: params.keyBytes,
+    final key = _deriveKeySync(
+      sodium: sodium,
       password: password,
       salt: salt,
-      opsLimit: params.opsLimit,
-      memLimit: params.memLimitBytes,
-      alg: CryptoPwhashAlgorithm.argon2id13,
+      params: params,
     );
     try {
       return sodium.crypto.aeadXChaCha20Poly1305IETF.decrypt(

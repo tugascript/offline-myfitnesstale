@@ -156,6 +156,47 @@ final class LocalFileStorageService {
     return '${cleanPrefix}_${timestamp}_$suffix.$resolvedExt';
   }
 
+  String _legacyJsonFileName(File stagedFile) =>
+      p.setExtension(p.basename(stagedFile.path), '.json');
+
+  Future<void> _deleteFileQuietly(File file, String description) async {
+    if (!await file.exists()) {
+      return;
+    }
+    try {
+      await file.delete();
+    } catch (deleteError, st) {
+      _logger.warning('Failed to clean up $description', deleteError, st);
+    }
+  }
+
+  Future<File> _stageExportFile({
+    required String prefix,
+    required String fallbackPrefix,
+    required String extension,
+    String fallbackExtension = '',
+    required String cleanupLabel,
+    required Future<void> Function(File file, String fileName) writeFile,
+  }) async {
+    final fileName = _buildUniqueFileName(
+      prefix: prefix,
+      fallbackPrefix: fallbackPrefix,
+      extension: extension,
+      fallbackExtension: fallbackExtension,
+    );
+
+    final exportsDir = await getExportsDirectory();
+    final file = File(p.join(exportsDir.path, fileName));
+    try {
+      await writeFile(file, fileName);
+      await _excludeEntityFromBackup(file);
+    } catch (_) {
+      await _deleteFileQuietly(file, '$cleanupLabel $fileName');
+      rethrow;
+    }
+    return file;
+  }
+
   Future<File?> pickImportJsonFile({
     String prefix = 'my_fitness_tale_import',
   }) async {
@@ -190,12 +231,8 @@ final class LocalFileStorageService {
       if (backupHandler != null) {
         originalFileName = await backupHandler(stagedFile);
       } else if (legacyHandler != null) {
-        final picked = await legacyHandler(stagedFile);
-        if (picked) {
-          originalFileName = p.setExtension(
-            p.basename(stagedFile.path),
-            '.json',
-          );
+        if (await legacyHandler(stagedFile)) {
+          originalFileName = _legacyJsonFileName(stagedFile);
         }
       } else if (Platform.isAndroid || Platform.isIOS) {
         final Object? result = await _fileImportChannel.invokeMethod<Object?>(
@@ -205,10 +242,7 @@ final class LocalFileStorageService {
         if (result is String && result.trim().isNotEmpty) {
           originalFileName = result.trim();
         } else if (result == true) {
-          originalFileName = p.setExtension(
-            p.basename(stagedFile.path),
-            '.json',
-          );
+          originalFileName = _legacyJsonFileName(stagedFile);
         }
       } else {
         throw UnsupportedError(
@@ -236,17 +270,7 @@ final class LocalFileStorageService {
         originalFileName: originalFileName,
       );
     } catch (_) {
-      if (await stagedFile.exists()) {
-        try {
-          await stagedFile.delete();
-        } catch (deleteError, st) {
-          _logger.warning(
-            'Failed to clean up staged import file $fileName',
-            deleteError,
-            st,
-          );
-        }
-      }
+      await _deleteFileQuietly(stagedFile, 'staged import file $fileName');
       rethrow;
     }
   }
@@ -271,33 +295,17 @@ final class LocalFileStorageService {
     required String extension,
     String prefix = 'my_fitness_tale_backup',
   }) async {
-    final fileName = _buildUniqueFileName(
+    final file = await _stageExportFile(
       prefix: prefix,
       fallbackPrefix: 'my_fitness_tale_backup',
       extension: extension,
       fallbackExtension: 'emftbackup',
+      cleanupLabel: 'partial export file',
+      writeFile: (file, _) => file.writeAsBytes(bytes, flush: true),
     );
-
-    final exportsDir = await getExportsDirectory();
-    final file = File(p.join(exportsDir.path, fileName));
-    try {
-      await file.writeAsBytes(bytes, flush: true);
-      await _excludeEntityFromBackup(file);
-    } catch (_) {
-      if (await file.exists()) {
-        try {
-          await file.delete();
-        } catch (deleteError, st) {
-          _logger.warning(
-            'Failed to clean up partial export file $fileName',
-            deleteError,
-            st,
-          );
-        }
-      }
-      rethrow;
-    }
-    _logger.info('Saved export backup to $fileName (${bytes.length} bytes)');
+    _logger.info(
+      'Saved export backup to ${p.basename(file.path)} (${bytes.length} bytes)',
+    );
     return file;
   }
 
@@ -305,33 +313,15 @@ final class LocalFileStorageService {
     String jsonContent, {
     String prefix = 'my_fitness_tale_export',
   }) async {
-    final fileName = _buildUniqueFileName(
+    final file = await _stageExportFile(
       prefix: prefix,
       fallbackPrefix: 'my_fitness_tale_export',
       extension: 'json',
+      cleanupLabel: 'partial export file',
+      writeFile: (file, _) => file.writeAsString(jsonContent, flush: true),
     );
-
-    final exportsDir = await getExportsDirectory();
-    final file = File(p.join(exportsDir.path, fileName));
-    try {
-      await file.writeAsString(jsonContent, flush: true);
-      await _excludeEntityFromBackup(file);
-    } catch (_) {
-      if (await file.exists()) {
-        try {
-          await file.delete();
-        } catch (deleteError, st) {
-          _logger.warning(
-            'Failed to clean up partial export file $fileName',
-            deleteError,
-            st,
-          );
-        }
-      }
-      rethrow;
-    }
     _logger.info(
-      'Saved export JSON to $fileName (${jsonContent.length} chars)',
+      'Saved export JSON to ${p.basename(file.path)} (${jsonContent.length} chars)',
     );
     return file;
   }
@@ -340,37 +330,21 @@ final class LocalFileStorageService {
     Future<void> Function(String destinationPath) writeSnapshot, {
     String prefix = 'my_fitness_tale_snapshot',
   }) async {
-    final fileName = _buildUniqueFileName(
+    final file = await _stageExportFile(
       prefix: prefix,
       fallbackPrefix: 'my_fitness_tale_snapshot',
       extension: 'db',
-    );
-
-    final exportsDir = await getExportsDirectory();
-    final file = File(p.join(exportsDir.path, fileName));
-    try {
-      await writeSnapshot(file.path);
-      if (!await file.exists() || await file.length() == 0) {
-        throw StateError('Snapshot file was not created: $fileName');
-      }
-      await _excludeEntityFromBackup(file);
-    } catch (_) {
-      if (await file.exists()) {
-        try {
-          await file.delete();
-        } catch (deleteError, st) {
-          _logger.warning(
-            'Failed to clean up partial snapshot export file $fileName',
-            deleteError,
-            st,
-          );
+      cleanupLabel: 'partial snapshot export file',
+      writeFile: (file, fileName) async {
+        await writeSnapshot(file.path);
+        if (!await file.exists() || await file.length() == 0) {
+          throw StateError('Snapshot file was not created: $fileName');
         }
-      }
-      rethrow;
-    }
+      },
+    );
     final sizeBytes = await file.length();
     _logger.info(
-      'Saved export database snapshot to $fileName ($sizeBytes bytes)',
+      'Saved export database snapshot to ${p.basename(file.path)} ($sizeBytes bytes)',
     );
     return file;
   }
