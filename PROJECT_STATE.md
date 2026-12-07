@@ -36,43 +36,48 @@ Repository facts at this review:
 - no repository CI configuration;
 - no backend implementation in the current working tree.
 
-Backup foundations were updated on 16 November 2026 after commit `38ab351`, and
+Backup foundations were updated on 16 November 2026 after commit `38ab351`,
 local JSON data export was added on 4 December 2026 on branch
-`tugascript/add-json-exports-imports`.
+`tugascript/add-json-exports-imports`, and password-encrypted (`.emftbackup`) /
+GZIP-compressed (`.umftbackup`) binary backups were added on 7 December 2026.
 The create schema registers `backups`, `backup_configs`, and `backup_passkeys`
-with their indexes. Backup configuration/history and bcrypt
-passkey hashes with PBKDF2 salts can be persisted; crypto helpers derive AES
-keys and optionally cache them in platform secure storage.
+with their indexes. `BackupPasskeys` stores only Argon2id PHC verification
+hashes (`sodium` `SodiumSumo` `pwhash.str`, 64 MiB memory, 3 operations);
+plaintext passwords and derived encryption keys are never persisted in SQLite
+or platform secure storage.
 All SQLite models and `JsonData` helpers implement `toJson()` and `fromJson()`.
-`BackupRepository.exportDataToJson()` reads `latest_migration_data` and all 41
-user/app data tables (omitting `migrations`, `backup_configs`, `backup_passkeys`,
-and `backups`) atomically inside a SQLite transaction, encodes JSON via
-`Isolate.run`, stages files under `<appDocs>/exports/` via
-`LocalFileStorageService`, and invokes `presentExportFile` (Android SAF
-`ACTION_CREATE_DOCUMENT` / iOS `UIActivityViewController`) so users can save or
-share the JSON outside the app sandbox. External mobile exports remove the
-sandbox staging file and any stale export files afterward, while non-mobile host
-runs retain only the latest export file; `BackupCubit` and `BackupState` are
-provided at the app root and wired to `"Export data"` and `"Database snapshot"`
-in Profile's `DataExport` widget. `BackupRepository.exportDatabaseSnapshot()`
-uses `DatabaseHelper.exportSnapshotTo()` (`VACUUM INTO`, with a WAL checkpoint
-copy fallback for older SQLite runtimes) to stage a standalone `.db` snapshot
-under `<appDocs>/exports/`, presents it via `presentExportFile` with
-`application/vnd.sqlite3`, and applies the same sandbox cleanup and OS backup
-exclusion rules.
-`BackupRepository.importDataFromJson()` picks a JSON export via
-`LocalFileStorageService.pickImportJsonFile()` (Android SAF
-`ACTION_OPEN_DOCUMENT` / iOS `UIDocumentPickerViewController` over
-`myfitnesstale/file_import`), parses and validates the payload in `Isolate.run`,
-restores all 41 user/app tables atomically in FK-safe order with
-`PRAGMA foreign_key_check`, and cleans up staged files under `<appDocs>/imports/`.
-`OnboardingScreen` exposes an `"Import data"` `AppOutlinedButton` above
-`OnboardingForm` that opens `ImportDataModal` (`AppModal` with `"From Files"`
-enabled and platform-specific `"From Google Drive"` / `"From iCloud"` disabled
-as coming soon).
+`BackupRepository` supports exporting all 41 user/app data tables (omitting
+`migrations`, `backup_configs`, `backup_passkeys`, and `backups`) atomically
+inside a SQLite transaction to:
+- `.emftbackup` (v1 binary `MFTB` header, flags `0x03`, GZIP level 6, random
+  16-byte salt, random 24-byte nonce, Argon2id 64 MiB / ops 3 / 32-byte key,
+  XChaCha20-Poly1305 IETF AEAD with full 46-byte header as AAD, `SecureKey.dispose()`,
+  executed in a worker isolate);
+- `.umftbackup` (v1 binary `MFTB` header, flags `0x02`, GZIP level 6, executed
+  in a worker isolate);
+- plain `.json` (`exportDataToJson()`); and
+- standalone SQLite `.db` snapshots (`exportDatabaseSnapshot()` via `VACUUM INTO`
+  with WAL checkpoint fallback).
+Exports stage files under `<appDocs>/exports/` via `LocalFileStorageService`,
+invoke `presentExportFile` (Android SAF `ACTION_CREATE_DOCUMENT` / iOS
+`UIActivityViewController`), and clean up staging files afterward. `BackupCubit`
+and `BackupState` are provided at the app root and wired to `"Export data"`
+(opening `ExportDataModal` and `BackupPasskeyModal` for encrypted exports) and
+`"Database snapshot"` in Profile's `DataExport` widget.
+On import, `BackupRepository.pickImportBackup()` and
+`importBackupFromStagedFile()` stage files via `LocalFileStorageService.pickImportBackupFile()`
+(Android SAF `ACTION_OPEN_DOCUMENT` returning `OpenableColumns.DISPLAY_NAME` /
+iOS `UIDocumentPickerViewController` returning `sourceURL.lastPathComponent`
+over `myfitnesstale/file_import`), enforce strict extension + `MFTB` header +
+GZIP magic (`0x1F 0x8B`) agreement, authenticate/decrypt and stream-decompress
+with 50 MiB compressed / 100 MiB decompressed limits in a worker isolate before
+touching SQLite, restore all 41 tables atomically in FK-safe order with
+`PRAGMA foreign_key_check`, and clean up `<appDocs>/imports/`.
+`OnboardingScreen` exposes `"Import data"` (`ImportDataModal` +
+`ImportPasswordModal` for `.emftbackup` decryption with retry on wrong password).
 There is still no SQLite snapshot import/restore workflow, scheduling engine,
-or cloud/provider integration; `BackupSettingsConfig` and `BackupPasskeyModal`
-remain disabled/coming-soon placeholders without persistence.
+or cloud/provider integration; `BackupSettingsConfig` remains disabled/coming-soon
+without persistence.
 
 Android backup rules exclude the secure-storage plugin's encrypted
 preferences, wrapped keys, and configuration files as well as plaintext JSON
