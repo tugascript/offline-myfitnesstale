@@ -1700,9 +1700,12 @@ final class WorkoutPlanRepository implements Repository {
                 isOptional: nextOptional,
                 updatedAt: now,
               );
-        final updatedPlanWorkouts = optionalChanged && nextOptional
+        final updatedPlanWorkouts = optionalChanged
             ? planWorkouts
-                  .map((pw) => pw.copyWith(isOptional: true, updatedAt: now))
+                  .map(
+                    (pw) =>
+                        pw.copyWith(isOptional: nextOptional, updatedAt: now),
+                  )
                   .toList()
             : planWorkouts;
         final dayDtosResult = await _buildDayDtos(
@@ -1749,17 +1752,15 @@ final class WorkoutPlanRepository implements Repository {
           await _dayDao.update(resolvedPlanDay, txn);
         }
         if (optionalChanged) {
-          if (nextOptional) {
-            await txn.rawUpdate(
-              '''
-              UPDATE ${WorkoutPlanWorkout.table}
-              SET ${WorkoutPlanWorkoutColumns.isOptional.value} = 1,
-                  ${WorkoutPlanWorkoutColumns.updatedAt.value} = ?
-              WHERE ${WorkoutPlanWorkoutColumns.workoutPlanDayId.equal}
-              ''',
-              [now, workoutPlanDayId],
-            );
-          }
+          await txn.rawUpdate(
+            '''
+            UPDATE ${WorkoutPlanWorkout.table}
+            SET ${WorkoutPlanWorkoutColumns.isOptional.value} = ?,
+                ${WorkoutPlanWorkoutColumns.updatedAt.value} = ?
+            WHERE ${WorkoutPlanWorkoutColumns.workoutPlanDayId.equal}
+            ''',
+            [nextOptional ? 1 : 0, now, workoutPlanDayId],
+          );
           final weekTotals = await _refreshWeekScheduleTotals(
             txn,
             workoutPlanWeekId: planDay.workoutPlanWeekId,

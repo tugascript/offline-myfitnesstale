@@ -988,6 +988,26 @@ void main() {
     expect(loaded.totalDays, 2);
     expect(loaded.totalWorkouts, 2);
 
+    // 4b. Marking a rest day optional is rejected, while reordering a rest day succeeds
+    final markRestOpt = await workoutPlanService.updateWorkoutPlanDay(
+      workoutPlanDayId: restDay2Id,
+      day: 1,
+      isOptional: true,
+    );
+    expect(markRestOpt.isErr(), isTrue);
+    expect(markRestOpt.error.type, SingleErrorTypes.invalidInput);
+
+    final reorderRest = await workoutPlanService.updateWorkoutPlanDay(
+      workoutPlanDayId: restDay2Id,
+      day: 3,
+    );
+    expect(reorderRest.isOk(), isTrue);
+    final restoreRest = await workoutPlanService.updateWorkoutPlanDay(
+      workoutPlanDayId: restDay2Id,
+      day: 1,
+    );
+    expect(restoreRest.isOk(), isTrue);
+
     // 5. Deleting a rest day shrinks cycle to 2 days [Rest, Workout] -> offsets 1, 3, 5 -> 3 days / 3 workouts
     final deletedRest = await workoutPlanService.deleteWorkoutPlanDay(
       restDay3Id,
@@ -1032,7 +1052,7 @@ void main() {
     expect(loaded.totalDays, 7);
     expect(loaded.totalWorkouts, 7);
 
-    // 9. Toggling day optionality cascades to child workout and zeroes totals
+    // 9. Toggling day optionality cascades both true and false to child workouts and refreshes totals
     final markDayOpt = await workoutPlanService.updateWorkoutPlanDay(
       workoutPlanDayId: workoutDayId,
       day: 1,
@@ -1044,5 +1064,17 @@ void main() {
     loaded = (await workoutPlanService.getWorkoutPlan(plan.id)).value;
     expect(loaded.totalDays, 0);
     expect(loaded.totalWorkouts, 0);
+
+    final markDayReq = await workoutPlanService.updateWorkoutPlanDay(
+      workoutPlanDayId: workoutDayId,
+      day: 1,
+      isOptional: false,
+    );
+    expect(markDayReq.isOk(), isTrue);
+    expect(markDayReq.value.isOptional, isFalse);
+    expect(markDayReq.value.planWorkouts!.single.isOptional, isFalse);
+    loaded = (await workoutPlanService.getWorkoutPlan(plan.id)).value;
+    expect(loaded.totalDays, 7);
+    expect(loaded.totalWorkouts, 7);
   });
 }
