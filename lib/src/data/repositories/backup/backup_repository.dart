@@ -986,9 +986,18 @@ final class BackupRepository implements Repository {
       }
       final latestMigration = migrationResult.value;
 
-      final savedFile = await _fileStorageService.saveExportSnapshot(
-        _databaseHelper.exportSnapshotTo,
-      );
+      final savedFile = await _fileStorageService.saveExportSnapshot((
+        destinationPath,
+      ) async {
+        await _databaseHelper.exportSnapshotTo(destinationPath);
+        final snapshotDb = await openDatabase(destinationPath);
+        try {
+          await snapshotDb.delete(BackupPasskeys.table);
+          await snapshotDb.execute('VACUUM');
+        } finally {
+          await snapshotDb.close();
+        }
+      });
       final sizeBytes = await savedFile.length();
       final presented = await _presentExportFileWithCleanup(
         savedFile: savedFile,
