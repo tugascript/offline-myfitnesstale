@@ -394,18 +394,24 @@ private final class ImportDocumentPickerDelegate: NSObject,
     let outputHandle = try FileHandle(forWritingTo: destinationURL)
     defer { try? outputHandle.close() }
 
-    let chunkSize = 16 * 1024
+    let chunkSize = 64 * 1024
     var totalRead: Int64 = 0
     while true {
-      let chunk = try inputHandle.read(upToCount: chunkSize)
-      guard let data = chunk, !data.isEmpty else {
+      let shouldContinue = try autoreleasepool { () -> Bool in
+        let chunk = try inputHandle.read(upToCount: chunkSize)
+        guard let data = chunk, !data.isEmpty else {
+          return false
+        }
+        totalRead += Int64(data.count)
+        if totalRead > maxBytes {
+          throw ImportSizeLimitError()
+        }
+        try outputHandle.write(contentsOf: data)
+        return true
+      }
+      if !shouldContinue {
         break
       }
-      totalRead += Int64(data.count)
-      if totalRead > maxBytes {
-        throw ImportSizeLimitError()
-      }
-      try outputHandle.write(contentsOf: data)
     }
     try outputHandle.synchronize()
   }
