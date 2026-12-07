@@ -21,14 +21,15 @@ import 'dart:math' as math;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
 
-import '../../../data/repositories/workout_plans/dtos/workout_plan_day_dto.dart';
 import '../../../data/repositories/workout_plans/dtos/workout_plan_dto.dart';
 import '../../../data/repositories/workout_plans/dtos/workout_plan_record_dto.dart';
 import '../../../data/repositories/workout_plans/inputs/workout_plan_day_record_input.dart';
 import '../../../data/repositories/workout_plans/inputs/workout_plan_record_input.dart';
 import '../../../data/repositories/workout_plans/inputs/workout_plan_workout_record_input.dart';
+import '../../../data/repositories/workout_plans/dtos/workout_plan_week_dto.dart';
 import '../../../data/repositories/workout_plans/dtos/workout_plan_workout_dto.dart';
 import '../../../data/repositories/workout_plans/dtos/workout_plan_workout_record_dto.dart';
+import '../../../data/repositories/workout_plans/utils/workout_plan_schedule_utils.dart';
 import '../../../data/repositories/workout_plans/workout_plan_record_repository.dart';
 import '../../../data/repositories/workout_plans/workout_plan_repository.dart';
 import '../../../data/repositories/workouts/dtos/workout_dto.dart';
@@ -1145,33 +1146,40 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
         }
       }
 
-      final cachedWeekDays = <int, List<WorkoutPlanDayDto>>{};
+      final cachedWeeks = <int, WorkoutPlanWeekDto>{};
+      List<WorkoutDto>? fallbackOptional;
       for (var weekNum = startWeek; weekNum <= plan.totalWeeks; weekNum++) {
-        final week = weeks
+        var week = weeks
             .where((w) => weekNum >= w.startWeek && weekNum <= w.endWeek)
             .firstOrNull;
         if (week == null) {
           continue;
         }
 
-        var days = week.days;
-        if (days.isEmpty && plan.weeks == null) {
-          if (cachedWeekDays.containsKey(week.id)) {
-            days = cachedWeekDays[week.id]!;
+        if (week.days.isEmpty && plan.weeks == null) {
+          if (cachedWeeks.containsKey(week.id)) {
+            week = cachedWeeks[week.id]!;
           } else {
-            final daysResult = await _workoutPlanService.getWorkoutPlanWeek(
+            final weekResult = await _workoutPlanService.getWorkoutPlanWeek(
               week.id,
               planVersion: record.workoutPlanVersion,
             );
-            if (daysResult.isErr()) return null;
-            days = daysResult.value.days;
-            cachedWeekDays[week.id] = days;
+            if (weekResult.isErr()) return null;
+            week = weekResult.value;
+            cachedWeeks[week.id] = week;
           }
         }
 
+        final projectedDays = WorkoutPlanScheduleUtils.resolveDaysForWeek(
+          week: week,
+          weekNum: weekNum,
+        );
+
         final firstDay = weekNum == startWeek ? startDay : 1;
         for (var dayNum = firstDay; dayNum <= 7; dayNum++) {
-          final dayDto = days.where((d) => d.day == dayNum).firstOrNull;
+          final dayDto = projectedDays
+              .where((d) => d.day == dayNum)
+              .firstOrNull;
           if (dayDto == null || dayDto.isRestDay) {
             continue;
           }
@@ -1180,18 +1188,38 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
             return null;
           }
           final finished = finishedPositions[(weekNum, dayNum)] ?? const {};
-          final remaining = planWorkouts
+          final unfinished = planWorkouts
               .where((pw) => !finished.contains(pw.position))
+              .toList();
+          if (unfinished.isEmpty) {
+            continue;
+          }
+
+          final unfinishedRequired = dayDto.isOptional
+              ? const <WorkoutPlanWorkoutDto>[]
+              : unfinished.where((pw) => !pw.isOptional).toList();
+          final requiredWorkouts = unfinishedRequired
               .map((pw) => pw.workout)
               .whereType<WorkoutDto>()
               .toList();
-          if (remaining.isNotEmpty) {
-            return remaining;
+          if (requiredWorkouts.isNotEmpty) {
+            return requiredWorkouts;
+          }
+
+          final optionalWorkouts = unfinished
+              .map((pw) => pw.workout)
+              .whereType<WorkoutDto>()
+              .toList();
+          if (optionalWorkouts.isNotEmpty) {
+            if (weekNum == startWeek && dayNum == startDay) {
+              return optionalWorkouts;
+            }
+            fallbackOptional ??= optionalWorkouts;
           }
         }
       }
 
-      return const [];
+      return fallbackOptional ?? const [];
     } catch (e) {
       _logger.warning("Error calculating today's workout", e);
       return null;

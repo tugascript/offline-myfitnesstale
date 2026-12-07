@@ -573,15 +573,21 @@ final class WorkoutPlanRecordRepository implements Repository {
   Future<Result<int, ServiceError<OperationErrorTypes>>>
   getCompletedWorkoutsCount(int workoutPlanRecordId) async {
     try {
-      final where = WhereBuilder()
-        ..and(
-          WorkoutPlanWorkoutRecordColumns.workoutPlanRecordId.equal,
-          workoutPlanRecordId,
-        )
-        ..and(WorkoutPlanWorkoutRecordColumns.completedAt.notNull);
-      final count = await _workoutPlanWorkoutRecordDao.count(
-        where: where.where,
-        whereArgs: where.args,
+      final count = await _workoutPlanWorkoutRecordDao.rawCount(
+        '''
+        SELECT COUNT(*) AS count
+        FROM ${WorkoutPlanWorkoutRecord.table} r
+        INNER JOIN ${WorkoutPlanWorkout.table} w
+          ON w.${WorkoutPlanWorkoutColumns.id.value} = r.${WorkoutPlanWorkoutRecordColumns.workoutPlanWorkoutId.value}
+        INNER JOIN ${WorkoutPlanDay.table} d
+          ON d.${WorkoutPlanDayColumns.id.value} = w.${WorkoutPlanWorkoutColumns.workoutPlanDayId.value}
+        WHERE r.${WorkoutPlanWorkoutRecordColumns.workoutPlanRecordId.value} = ?
+          AND r.${WorkoutPlanWorkoutRecordColumns.completedAt.value} IS NOT NULL
+          AND w.${WorkoutPlanWorkoutColumns.isOptional.value} = 0
+          AND d.${WorkoutPlanDayColumns.isOptional.value} = 0
+          AND d.${WorkoutPlanDayColumns.isRestDay.value} = 0
+        ''',
+        [workoutPlanRecordId],
       );
       return ok(count);
     } catch (e) {
@@ -606,6 +612,77 @@ final class WorkoutPlanRecordRepository implements Repository {
     );
   }
 
+  Future<
+    Result<
+      ({int totalWeeks, int totalDays, int totalWorkouts}),
+      ServiceError<E>
+    >
+  >
+  _computeVersionTotals<E extends ErrorTypes>(
+    int workoutPlanId,
+    int? workoutPlanVersion,
+    E failureType,
+    String failureDescription, [
+    Transaction? txn,
+  ]) async {
+    final failure = ServiceError(
+      type: failureType,
+      description: failureDescription,
+    );
+    try {
+      final weekWhere = WhereBuilder()
+        ..and(WorkoutPlanWeekColumns.workoutPlanId.equal, workoutPlanId);
+      final dayWhere = WhereBuilder()
+        ..and(WorkoutPlanDayColumns.workoutPlanId.equal, workoutPlanId);
+      final workoutWhere = WhereBuilder()
+        ..and(WorkoutPlanWorkoutColumns.workoutPlanId.equal, workoutPlanId);
+      if (workoutPlanVersion != null) {
+        weekWhere.and(
+          WorkoutPlanWeekColumns.planVersion.equal,
+          workoutPlanVersion,
+        );
+        dayWhere.and(
+          WorkoutPlanDayColumns.planVersion.equal,
+          workoutPlanVersion,
+        );
+        workoutWhere.and(
+          WorkoutPlanWorkoutColumns.planVersion.equal,
+          workoutPlanVersion,
+        );
+      }
+
+      final weeks = await _workoutPlanWeekDao.selectMany(
+        where: weekWhere.where,
+        whereArgs: weekWhere.args,
+        trx: txn,
+      );
+      if (weeks.isEmpty) {
+        return ok((totalWeeks: 0, totalDays: 0, totalWorkouts: 0));
+      }
+      final days = await _workoutPlanDayDao.selectMany(
+        where: dayWhere.where,
+        whereArgs: dayWhere.args,
+        trx: txn,
+      );
+      final workouts = await _workoutPlanWorkoutDao.selectMany(
+        where: workoutWhere.where,
+        whereArgs: workoutWhere.args,
+        trx: txn,
+      );
+
+      return ok(
+        WorkoutPlanScheduleUtils.computeVersionRequiredTotals(
+          weeks: weeks,
+          days: days,
+          planWorkouts: workouts,
+        ),
+      );
+    } catch (error, stackTrace) {
+      _logger.severe(failure.description, error, stackTrace);
+      return err(failure);
+    }
+  }
+
   Future<Result<int, ServiceError<E>>>
   _countScheduledWorkouts<E extends ErrorTypes>(
     int workoutPlanId,
@@ -613,34 +690,15 @@ final class WorkoutPlanRecordRepository implements Repository {
     E failureType, [
     Transaction? txn,
   ]) async {
-    final failure = ServiceError(
-      type: failureType,
-      description: 'Failed to get total workouts count',
+    final totalsResult = await _computeVersionTotals(
+      workoutPlanId,
+      workoutPlanVersion,
+      failureType,
+      'Failed to get total workouts count',
+      txn,
     );
-    try {
-      final where = WhereBuilder()
-        ..and(WorkoutPlanWeekColumns.workoutPlanId.equal, workoutPlanId);
-      if (workoutPlanVersion != null) {
-        where.and(WorkoutPlanWeekColumns.planVersion.equal, workoutPlanVersion);
-      }
-      final count = await _workoutPlanWeekDao.rawCount(
-        '''
-        SELECT COALESCE(SUM(
-          ${WorkoutPlanWeekColumns.totalWorkouts.value} *
-          (${WorkoutPlanWeekColumns.endWeek.value} -
-            ${WorkoutPlanWeekColumns.startWeek.value} + 1)
-        ), 0) as count
-        FROM ${WorkoutPlanWeek.table}
-        WHERE ${where.where}
-        ''',
-        where.args,
-        txn,
-      );
-      return ok(count);
-    } catch (error, stackTrace) {
-      _logger.severe(failure.description, error, stackTrace);
-      return err(failure);
-    }
+    if (totalsResult.isErr()) return err(totalsResult.error);
+    return ok(totalsResult.value.totalWorkouts);
   }
 
   Future<Result<double, ServiceError<OperationErrorTypes>>>
@@ -670,7 +728,7 @@ final class WorkoutPlanRecordRepository implements Repository {
       return ok(0.0);
     }
 
-    return ok((completedResult.value / total) * 100.0);
+    return ok(((completedResult.value / total) * 100.0).clamp(0.0, 100.0));
   }
 
   Future<Result<WorkoutPlanRecordDto, ServiceError<SingleErrorTypes>>>
@@ -778,38 +836,19 @@ final class WorkoutPlanRecordRepository implements Repository {
         if (record.workoutPlanVersion == plan.version) {
           workoutPlanDto = WorkoutPlanDto.fromModel(plan);
         } else {
-          final versionWhere = WhereBuilder()
-            ..and(
-              WorkoutPlanWeekColumns.workoutPlanId.equal,
-              record.workoutPlanId,
-            )
-            ..and(
-              WorkoutPlanWeekColumns.planVersion.equal,
-              record.workoutPlanVersion,
-            );
-          final versionWeeks = await _workoutPlanWeekDao.selectMany(
-            where: versionWhere.where,
-            whereArgs: versionWhere.args,
+          final totalsResult = await _computeVersionTotals(
+            record.workoutPlanId,
+            record.workoutPlanVersion,
+            SingleErrorTypes.operationFailure,
+            'Failed to get latest workout plan record',
           );
-          final totalWeeks = versionWeeks.fold<int>(
-            0,
-            (sum, week) => sum + (week.endWeek - week.startWeek + 1),
-          );
-          final totalDays = versionWeeks.fold<int>(
-            0,
-            (sum, week) =>
-                sum + week.totalDays * (week.endWeek - week.startWeek + 1),
-          );
-          final totalWorkouts = versionWeeks.fold<int>(
-            0,
-            (sum, week) =>
-                sum + week.totalWorkouts * (week.endWeek - week.startWeek + 1),
-          );
+          if (totalsResult.isErr()) return err(totalsResult.error);
+          final totals = totalsResult.value;
           workoutPlanDto = WorkoutPlanDto.fromModel(plan).copyWith(
             currentVersion: record.workoutPlanVersion,
-            totalWeeks: totalWeeks,
-            totalDays: totalDays,
-            totalWorkouts: totalWorkouts,
+            totalWeeks: totals.totalWeeks,
+            totalDays: totals.totalDays,
+            totalWorkouts: totals.totalWorkouts,
           );
         }
       }
@@ -1073,6 +1112,9 @@ final class WorkoutPlanRecordRepository implements Repository {
             };
             WorkoutPlanRecord? latestRecord;
             for (final planWorkout in planWorkouts) {
+              if (planWorkout.isOptional) {
+                continue;
+              }
               final existing = byPosition[planWorkout.position];
               if (existing?.status == ProgressStatus.completed ||
                   existing?.status == ProgressStatus.skipped) {
@@ -1130,6 +1172,9 @@ final class WorkoutPlanRecordRepository implements Repository {
                   record.position: record,
               };
               for (final planWorkout in entry.value) {
+                if (planWorkout.isOptional) {
+                  continue;
+                }
                 final existing = byPosition[planWorkout.position];
                 if (existing?.status == ProgressStatus.completed ||
                     existing?.status == ProgressStatus.skipped) {
@@ -1189,6 +1234,50 @@ final class WorkoutPlanRecordRepository implements Repository {
           description: 'The selected workout plan is no longer active',
         ),
       );
+    }
+
+    final templateWeekResult = await _findTemplateWeek(
+      planRecord.workoutPlanId,
+      week,
+      planVersion: planRecord.workoutPlanVersion,
+      txn: txn,
+    );
+    if (templateWeekResult.isErr()) return err(templateWeekResult.error);
+    final templateWeek = templateWeekResult.value;
+    if (templateWeek?.id != null) {
+      final templateDayResult = await _findTemplateDay(
+        workoutPlanWeekId: templateWeek!.id!,
+        week: week,
+        weekDay: day,
+        txn: txn,
+      );
+      if (templateDayResult.isErr()) return err(templateDayResult.error);
+      final templateDay = templateDayResult.value;
+      if (templateDay.isRestDay || templateDay.isOptional) {
+        return err(
+          const ServiceError(
+            type: SingleErrorTypes.invalidInput,
+            description: 'Optional workouts cannot be skipped',
+          ),
+        );
+      }
+      final workoutTemplateWhere = WhereBuilder()
+        ..and(WorkoutPlanWorkoutColumns.workoutPlanDayId.equal, templateDay.id!)
+        ..and(WorkoutPlanWorkoutColumns.position.equal, workoutPosition);
+      final templateWorkouts = await _workoutPlanWorkoutDao.selectMany(
+        where: workoutTemplateWhere.where,
+        whereArgs: workoutTemplateWhere.args,
+        limit: 1,
+        trx: txn,
+      );
+      if (templateWorkouts.isNotEmpty && templateWorkouts.first.isOptional) {
+        return err(
+          const ServiceError(
+            type: SingleErrorTypes.invalidInput,
+            description: 'Optional workouts cannot be skipped',
+          ),
+        );
+      }
     }
 
     final now = DateUtilities.getNowUtcUnix();
@@ -1328,6 +1417,7 @@ final class WorkoutPlanRecordRepository implements Repository {
     if (existingDayRecord == null) {
       final templateDayResult = await _findTemplateDay(
         workoutPlanWeekId: workoutPlanWeekId,
+        week: week,
         weekDay: weekDay,
         txn: txn,
       );
@@ -1480,152 +1570,256 @@ final class WorkoutPlanRecordRepository implements Repository {
       await _workoutPlanWorkoutRecordDao.update(updatedWorkoutRecord, txn);
     }
 
+    return _syncCompletionHierarchyInTransaction(
+      currentRecord: currentRecord,
+      weekRecord: weekRecord,
+      dayRecord: dayRecord,
+      week: week,
+      weekDay: weekDay,
+      now: now,
+      txn: txn,
+    );
+  }
+
+  Future<Result<WorkoutPlanRecord, ServiceError<SingleErrorTypes>>>
+  _syncCompletionHierarchyInTransaction({
+    required WorkoutPlanRecord currentRecord,
+    required WorkoutPlanWeekRecord weekRecord,
+    required WorkoutPlanDayRecord dayRecord,
+    required int week,
+    required int weekDay,
+    required int now,
+    required Transaction txn,
+  }) async {
+    final workoutPlanRecordId = currentRecord.id!;
     final planWorkouts = await _workoutPlanWorkoutRecordDao.selectMany(
       where: WorkoutPlanWorkoutRecordColumns.workoutPlanRecordId.equal,
       whereArgs: [workoutPlanRecordId],
       trx: txn,
     );
-    final allWorkouts = planWorkouts
-        .where((w) => w.workoutPlanDayRecordId == dayRecord.id!)
-        .toList();
-    final scheduledDay = await _workoutPlanDayDao.selectOne(
-      dayRecord.workoutPlanDayId,
-      txn,
+    final planDayRecords = await _workoutPlanDayRecordDao.selectMany(
+      where: WorkoutPlanDayRecordColumns.workoutPlanRecordId.equal,
+      whereArgs: [workoutPlanRecordId],
+      trx: txn,
     );
-    final int scheduledDayWorkouts = scheduledDay?.totalWorkouts ?? 0;
-    final bool allCompletedOrSkipped =
-        scheduledDayWorkouts > 0 &&
-        allWorkouts.length >= scheduledDayWorkouts &&
-        allWorkouts.every(
-          (w) =>
-              w.status == ProgressStatus.completed ||
-              w.status == ProgressStatus.skipped,
-        );
-
-    if (allCompletedOrSkipped) {
-      final dayStatus = _terminalStatusFromChildren(
-        allWorkouts.map((w) => w.status),
-      );
-      final updatedDayRecord = dayRecord.copyWith(
-        status: dayStatus,
-        completedAt: Nullable(now),
-        updatedAt: now,
-      );
-      await _workoutPlanDayRecordDao.update(updatedDayRecord, txn);
-
-      final weekWorkouts = planWorkouts
-          .where((w) => w.workoutPlanWeekRecordId == weekRecord.id!)
-          .toList();
-      final scheduledWeek = await _workoutPlanWeekDao.selectOne(
-        weekRecord.workoutPlanWeekId,
-        txn,
-      );
-      final int scheduledWeekWorkouts = scheduledWeek?.totalWorkouts ?? 0;
-      final bool allWeekWorkoutsCompleted =
-          scheduledWeekWorkouts > 0 &&
-          weekWorkouts.length >= scheduledWeekWorkouts &&
-          weekWorkouts.every(
-            (workout) =>
-                workout.status == ProgressStatus.completed ||
-                workout.status == ProgressStatus.skipped,
-          );
-
-      if (allWeekWorkoutsCompleted) {
-        final weekStatus = _terminalStatusFromChildren(
-          weekWorkouts.map((w) => w.status),
-        );
-        final updatedWeekRecord = weekRecord.copyWith(
-          status: weekStatus,
-          completedAt: Nullable(now),
-          updatedAt: now,
-        );
-        await _workoutPlanWeekRecordDao.update(updatedWeekRecord, txn);
-
-        final scheduledResult = await _countScheduledWorkouts(
-          currentRecord.workoutPlanId,
-          currentRecord.workoutPlanVersion,
-          SingleErrorTypes.operationFailure,
-          txn,
-        );
-        // The workout, day, and week writes must roll back if counting fails.
-        if (scheduledResult.isErr()) return err(scheduledResult.error);
-        final scheduledWorkouts = scheduledResult.value;
-        final allPlanWorkoutsCompleted =
-            scheduledWorkouts > 0 &&
-            planWorkouts.length >= scheduledWorkouts &&
-            planWorkouts.every(
-              (workout) =>
-                  workout.status == ProgressStatus.completed ||
-                  workout.status == ProgressStatus.skipped,
-            );
-
-        if (allPlanWorkoutsCompleted) {
-          final planStatus = _terminalStatusFromChildren(
-            planWorkouts.map((w) => w.status),
-          );
-          currentRecord = currentRecord.copyWith(
-            status: planStatus,
-            completedAt: Nullable(now),
-            updatedAt: now,
-          );
-          await _workoutPlanRecordDao.update(currentRecord, txn);
-        } else if (_isTerminalProgress(currentRecord.status) ||
-            currentRecord.completedAt != null) {
-          currentRecord = currentRecord.copyWith(
-            status: ProgressStatus.inProgress,
-            completedAt: const Nullable(null),
-            updatedAt: now,
-          );
-          await _workoutPlanRecordDao.update(currentRecord, txn);
-        }
-      } else {
-        if (_isTerminalProgress(weekRecord.status) ||
-            weekRecord.completedAt != null) {
-          weekRecord = weekRecord.copyWith(
-            status: ProgressStatus.inProgress,
-            completedAt: const Nullable(null),
-            updatedAt: now,
-          );
-          await _workoutPlanWeekRecordDao.update(weekRecord, txn);
-        }
-        if (_isTerminalProgress(currentRecord.status) ||
-            currentRecord.completedAt != null) {
-          currentRecord = currentRecord.copyWith(
-            status: ProgressStatus.inProgress,
-            completedAt: const Nullable(null),
-            updatedAt: now,
-          );
-          await _workoutPlanRecordDao.update(currentRecord, txn);
-        }
+    final dayRecordById = <int, WorkoutPlanDayRecord>{
+      for (final dr in planDayRecords)
+        if (dr.id != null) dr.id!: dr,
+    };
+    final statusBySlot = <(int, int, int), ProgressStatus>{};
+    for (final wr in planWorkouts) {
+      final dr = dayRecordById[wr.workoutPlanDayRecordId];
+      if (dr != null) {
+        statusBySlot[(dr.week, dr.day, wr.position)] = wr.status;
       }
-    } else {
-      if (dayRecord.status != ProgressStatus.inProgress ||
-          dayRecord.completedAt != null) {
+    }
+
+    // Load the version template tree once to evaluate day, week, and plan
+    // completion accurately across moving-days projections and optionality.
+    final versionWeekWhere = WhereBuilder()
+      ..and(
+        WorkoutPlanWeekColumns.workoutPlanId.equal,
+        currentRecord.workoutPlanId,
+      )
+      ..and(
+        WorkoutPlanWeekColumns.planVersion.equal,
+        currentRecord.workoutPlanVersion,
+      );
+    final versionDayWhere = WhereBuilder()
+      ..and(
+        WorkoutPlanDayColumns.workoutPlanId.equal,
+        currentRecord.workoutPlanId,
+      )
+      ..and(
+        WorkoutPlanDayColumns.planVersion.equal,
+        currentRecord.workoutPlanVersion,
+      );
+    final versionWorkoutWhere = WhereBuilder()
+      ..and(
+        WorkoutPlanWorkoutColumns.workoutPlanId.equal,
+        currentRecord.workoutPlanId,
+      )
+      ..and(
+        WorkoutPlanWorkoutColumns.planVersion.equal,
+        currentRecord.workoutPlanVersion,
+      );
+    final versionWeeks = await _workoutPlanWeekDao.selectMany(
+      where: versionWeekWhere.where,
+      whereArgs: versionWeekWhere.args,
+      orderBy: [WorkoutPlanWeekColumns.startWeek.orderAsc],
+      trx: txn,
+    );
+    final versionDays = await _workoutPlanDayDao.selectMany(
+      where: versionDayWhere.where,
+      whereArgs: versionDayWhere.args,
+      orderBy: [
+        WorkoutPlanDayColumns.workoutPlanWeekId.orderAsc,
+        WorkoutPlanDayColumns.day.orderAsc,
+      ],
+      trx: txn,
+    );
+    final versionWorkouts = await _workoutPlanWorkoutDao.selectMany(
+      where: versionWorkoutWhere.where,
+      whereArgs: versionWorkoutWhere.args,
+      orderBy: [
+        WorkoutPlanWorkoutColumns.workoutPlanDayId.orderAsc,
+        WorkoutPlanWorkoutColumns.position.orderAsc,
+      ],
+      trx: txn,
+    );
+
+    final templateDayById = <int, WorkoutPlanDay>{};
+    final templateDaysByWeekId = <int, List<WorkoutPlanDay>>{};
+    for (final td in versionDays) {
+      if (td.id != null) {
+        templateDayById[td.id!] = td;
+      }
+      templateDaysByWeekId.putIfAbsent(td.workoutPlanWeekId, () => []).add(td);
+    }
+    final templateWorkoutsByDayId = <int, List<WorkoutPlanWorkout>>{};
+    for (final tw in versionWorkouts) {
+      templateWorkoutsByDayId
+          .putIfAbsent(tw.workoutPlanDayId, () => [])
+          .add(tw);
+    }
+
+    ProgressStatus? resolveTerminalStatus(List<(int, int, int)> targetSlots) {
+      if (targetSlots.isEmpty) return null;
+      final statuses = <ProgressStatus>[];
+      for (final slot in targetSlots) {
+        final st = statusBySlot[slot];
+        if (st == null || !_isTerminalProgress(st)) {
+          return null;
+        }
+        statuses.add(st);
+      }
+      return _terminalStatusFromChildren(statuses);
+    }
+
+    final scheduledDay = templateDayById[dayRecord.workoutPlanDayId];
+    final templateDayWorkouts =
+        templateWorkoutsByDayId[dayRecord.workoutPlanDayId] ??
+        const <WorkoutPlanWorkout>[];
+    final requiredDaySlots =
+        (scheduledDay == null ||
+            scheduledDay.isRestDay ||
+            scheduledDay.isOptional)
+        ? const <(int, int, int)>[]
+        : templateDayWorkouts
+              .where((w) => !w.isOptional)
+              .map((w) => (week, weekDay, w.position))
+              .toList();
+    final dayTargetSlots = requiredDaySlots.isNotEmpty
+        ? requiredDaySlots
+        : templateDayWorkouts.map((w) => (week, weekDay, w.position)).toList();
+    final dayTerminalStatus = resolveTerminalStatus(dayTargetSlots);
+
+    if (dayTerminalStatus != null) {
+      if (dayRecord.status != dayTerminalStatus ||
+          dayRecord.completedAt == null) {
         final updatedDayRecord = dayRecord.copyWith(
-          status: ProgressStatus.inProgress,
-          completedAt: const Nullable(null),
+          status: dayTerminalStatus,
+          completedAt: Nullable(dayRecord.completedAt ?? now),
           updatedAt: now,
         );
         await _workoutPlanDayRecordDao.update(updatedDayRecord, txn);
       }
-      if (_isTerminalProgress(weekRecord.status) ||
-          weekRecord.completedAt != null) {
+    } else if (dayRecord.status != ProgressStatus.inProgress ||
+        dayRecord.completedAt != null) {
+      final updatedDayRecord = dayRecord.copyWith(
+        status: ProgressStatus.inProgress,
+        completedAt: const Nullable(null),
+        updatedAt: now,
+      );
+      await _workoutPlanDayRecordDao.update(updatedDayRecord, txn);
+    }
+
+    List<(int, int, int)> requiredSlotsForWeek(
+      WorkoutPlanWeek block,
+      int calendarWeek,
+    ) {
+      final blockDays = templateDaysByWeekId[block.id] ?? const [];
+      if (blockDays.isEmpty) return const [];
+      final slots = <(int, int, int)>[];
+      for (int calendarDay = 1; calendarDay <= 7; calendarDay++) {
+        final resolvedDay = WorkoutPlanScheduleUtils.resolveTemplateDay(
+          scheduleMode: block.scheduleMode,
+          days: blockDays,
+          weekDay: calendarDay,
+          weekNum: calendarWeek,
+          startWeek: block.startWeek,
+        );
+        if (resolvedDay == null ||
+            resolvedDay.isRestDay ||
+            resolvedDay.isOptional ||
+            resolvedDay.id == null) {
+          continue;
+        }
+        final dayWorkouts =
+            templateWorkoutsByDayId[resolvedDay.id!] ?? const [];
+        for (final tw in dayWorkouts) {
+          if (!tw.isOptional) {
+            slots.add((calendarWeek, calendarDay, tw.position));
+          }
+        }
+      }
+      return slots;
+    }
+
+    final currentTemplateWeek = versionWeeks
+        .where((w) => w.id == weekRecord.workoutPlanWeekId)
+        .firstOrNull;
+    final requiredWeekSlots = currentTemplateWeek != null
+        ? requiredSlotsForWeek(currentTemplateWeek, week)
+        : const <(int, int, int)>[];
+    final weekTerminalStatus = resolveTerminalStatus(requiredWeekSlots);
+
+    if (weekTerminalStatus != null) {
+      if (weekRecord.status != weekTerminalStatus ||
+          weekRecord.completedAt == null) {
         weekRecord = weekRecord.copyWith(
-          status: ProgressStatus.inProgress,
-          completedAt: const Nullable(null),
+          status: weekTerminalStatus,
+          completedAt: Nullable(weekRecord.completedAt ?? now),
           updatedAt: now,
         );
         await _workoutPlanWeekRecordDao.update(weekRecord, txn);
       }
-      if (_isTerminalProgress(currentRecord.status) ||
-          currentRecord.completedAt != null) {
+    } else if (_isTerminalProgress(weekRecord.status) ||
+        weekRecord.completedAt != null) {
+      weekRecord = weekRecord.copyWith(
+        status: ProgressStatus.inProgress,
+        completedAt: const Nullable(null),
+        updatedAt: now,
+      );
+      await _workoutPlanWeekRecordDao.update(weekRecord, txn);
+    }
+
+    final requiredPlanSlots = <(int, int, int)>[];
+    for (final block in versionWeeks) {
+      for (int w = block.startWeek; w <= block.endWeek; w++) {
+        requiredPlanSlots.addAll(requiredSlotsForWeek(block, w));
+      }
+    }
+    final planTerminalStatus = resolveTerminalStatus(requiredPlanSlots);
+
+    if (planTerminalStatus != null) {
+      if (currentRecord.status != planTerminalStatus ||
+          currentRecord.completedAt == null) {
         currentRecord = currentRecord.copyWith(
-          status: ProgressStatus.inProgress,
-          completedAt: const Nullable(null),
+          status: planTerminalStatus,
+          completedAt: Nullable(currentRecord.completedAt ?? now),
           updatedAt: now,
         );
         await _workoutPlanRecordDao.update(currentRecord, txn);
       }
+    } else if (_isTerminalProgress(currentRecord.status) ||
+        currentRecord.completedAt != null) {
+      currentRecord = currentRecord.copyWith(
+        status: ProgressStatus.inProgress,
+        completedAt: const Nullable(null),
+        updatedAt: now,
+      );
+      await _workoutPlanRecordDao.update(currentRecord, txn);
     }
     if (currentRecord.status == ProgressStatus.inProgress) {
       final abandoned = await _abandonOtherActiveRecords(
@@ -1697,6 +1891,7 @@ final class WorkoutPlanRecordRepository implements Repository {
   Future<Result<WorkoutPlanDay, ServiceError<SingleErrorTypes>>>
   _findTemplateDay({
     required int workoutPlanWeekId,
+    required int week,
     required int weekDay,
     Transaction? txn,
   }) async {
@@ -1730,6 +1925,8 @@ final class WorkoutPlanRecordRepository implements Repository {
         scheduleMode: templateWeek.scheduleMode,
         days: dayData,
         weekDay: weekDay,
+        weekNum: week,
+        startWeek: templateWeek.startWeek,
       );
 
       if (templateDay == null) {
@@ -1796,6 +1993,7 @@ final class WorkoutPlanRecordRepository implements Repository {
 
       final templateDayResult = await _findTemplateDay(
         workoutPlanWeekId: templateWeek.id!,
+        week: week,
         weekDay: weekDay,
       );
       if (templateDayResult.isErr()) {
@@ -1870,6 +2068,7 @@ final class WorkoutPlanRecordRepository implements Repository {
     try {
       final templateDayResult = await _findTemplateDay(
         workoutPlanWeekId: weekRecord.workoutPlanWeekId,
+        week: weekRecord.week,
         weekDay: weekDay,
       );
       if (templateDayResult.isErr()) {
@@ -1885,6 +2084,7 @@ final class WorkoutPlanRecordRepository implements Repository {
         workoutPlanWeekRecordId: workoutPlanWeekRecordId,
         workoutPlanDayId: workoutPlanDayId,
         day: weekDay,
+        week: weekRecord.week,
         status: status,
       );
 
