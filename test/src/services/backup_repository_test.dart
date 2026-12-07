@@ -19,6 +19,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/backup_config_model.dart';
@@ -2121,6 +2122,46 @@ void main() {
         rowsAfter.single[BackupPasskeysColumns.lastUsedAt.value],
         isNotNull,
       );
+    });
+
+    test('pickImportBackup surfaces actionable messages for empty and oversized native picks', () async {
+      final emptyRepo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        backupCrypto: fastCrypto,
+        fileStorageService: LocalFileStorageService.create(
+          directoryProvider: () async => tempDir,
+          backupFileImportHandler: (dest) async {
+            await dest.writeAsBytes(const <int>[], flush: true);
+            return 'empty.emftbackup';
+          },
+        ),
+      );
+      final emptyResult = await emptyRepo.pickImportBackup();
+      expect(emptyResult.isErr(), isTrue);
+      expect(emptyResult.error.description, 'Selected backup file is empty');
+
+      final oversizedRepo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        backupCrypto: fastCrypto,
+        fileStorageService: LocalFileStorageService.create(
+          directoryProvider: () async => tempDir,
+          backupFileImportHandler: (_) async {
+            throw PlatformException(
+              code: 'IMPORT_FILE_TOO_LARGE',
+              message: 'Import file exceeds maximum supported size.',
+            );
+          },
+        ),
+      );
+      final oversizedResult = await oversizedRepo.pickImportBackup();
+      expect(oversizedResult.isErr(), isTrue);
+      expect(
+        oversizedResult.error.description,
+        'Backup file exceeds maximum supported size',
+      );
+
+      final importsDir = await storage.getImportsDirectory();
+      expect(await importsDir.list().isEmpty, isTrue);
     });
   });
 }

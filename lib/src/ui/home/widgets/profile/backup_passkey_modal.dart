@@ -94,6 +94,7 @@ class _BackupPasskeyModalState extends State<BackupPasskeyModal> {
                 prefixIcon: Icon(Icons.key, size: widget.sizes.iconFontSize),
                 suffixIcon: IconButton(
                   key: const ValueKey('backup-passkey-visibility'),
+                  tooltip: _obscurePasskey ? 'Show passkey' : 'Hide passkey',
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(),
                   icon: Icon(
@@ -135,6 +136,9 @@ class _BackupPasskeyModalState extends State<BackupPasskeyModal> {
                 prefixIcon: Icon(Icons.key, size: widget.sizes.iconFontSize),
                 suffixIcon: IconButton(
                   key: const ValueKey('backup-passkey-confirm-visibility'),
+                  tooltip: _obscureConfirmPasskey
+                      ? 'Show confirm passkey'
+                      : 'Hide confirm passkey',
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(),
                   icon: Icon(

@@ -451,13 +451,15 @@ private final class ImportDocumentPickerDelegate: NSObject,
 
       if let error = copyError ?? coordinatorError {
         try? FileManager.default.removeItem(at: destinationURL)
+        let isSizeLimit = error is ImportSizeLimitError
+        let code = isSizeLimit ? "IMPORT_FILE_TOO_LARGE" : "PICK_IMPORT_FAILED"
         let message =
-          error is ImportSizeLimitError
+          isSizeLimit
           ? "Import file exceeds maximum supported size."
           : error.localizedDescription
         finish(
           FlutterError(
-            code: "PICK_IMPORT_FAILED",
+            code: code,
             message: message,
             details: nil
           )

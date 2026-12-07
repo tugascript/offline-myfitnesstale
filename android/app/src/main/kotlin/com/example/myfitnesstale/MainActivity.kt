@@ -361,7 +361,7 @@ class MainActivity : FlutterActivity() {
               if (read == -1) break
               totalRead += read
               if (totalRead > MAX_IMPORT_BYTES) {
-                throw IllegalStateException("Import file exceeds maximum supported size.")
+                throw ImportSizeLimitException()
               }
               output.write(buffer, 0, read)
             }
@@ -371,9 +371,11 @@ class MainActivity : FlutterActivity() {
         runOnUiThread { result.success(resolvedName) }
       } catch (e: Exception) {
         destinationFile.delete()
+        val errorCode =
+          if (e is ImportSizeLimitException) "IMPORT_FILE_TOO_LARGE" else "PICK_IMPORT_FAILED"
         runOnUiThread {
           result.error(
-            "PICK_IMPORT_FAILED",
+            errorCode,
             e.message ?: "Failed to read selected import file.",
             null,
           )
@@ -381,6 +383,9 @@ class MainActivity : FlutterActivity() {
       }
     }.start()
   }
+
+  private class ImportSizeLimitException :
+    IllegalStateException("Import file exceeds maximum supported size.")
 
   companion object {
     private const val FILE_EXPORT_CHANNEL = "myfitnesstale/file_export"
