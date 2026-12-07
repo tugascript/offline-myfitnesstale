@@ -327,19 +327,23 @@ class MainActivity : FlutterActivity() {
     Thread {
       try {
         var displayName: String? = null
-        contentResolver.query(
-          sourceUri,
-          arrayOf(OpenableColumns.DISPLAY_NAME),
-          null,
-          null,
-          null,
-        )?.use { cursor ->
-          if (cursor.moveToFirst()) {
-            val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            if (nameIdx >= 0) {
-              displayName = cursor.getString(nameIdx)
+        try {
+          contentResolver.query(
+            sourceUri,
+            arrayOf(OpenableColumns.DISPLAY_NAME),
+            null,
+            null,
+            null,
+          )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+              val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+              if (nameIdx >= 0) {
+                displayName = cursor.getString(nameIdx)
+              }
             }
           }
+        } catch (_: Exception) {
+          // Fall back to URI path segment if provider rejects DISPLAY_NAME projection.
         }
         val resolvedName =
           displayName?.trim()?.takeIf { it.isNotEmpty() }

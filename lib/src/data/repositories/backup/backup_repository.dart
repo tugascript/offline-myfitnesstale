@@ -826,95 +826,66 @@ final class BackupRepository implements Repository {
     );
   }
 
-  Future<Result<JsonExportDto?, ServiceError<OperationErrorTypes>>>
-  exportDataToJson() async {
-    _logger.info('Exporting local database data to JSON...');
-    try {
-      final snapshotResult = await _captureExportSnapshot();
-      if (snapshotResult.isErr()) {
-        _logger.warning(
-          'Export transaction failed: ${snapshotResult.error.description}',
-        );
-        return err(snapshotResult.error);
-      }
-
-      final snapshot = snapshotResult.value;
-      final encoded = await BackupJsonCodec.encodeExportInIsolate(snapshot);
-      final savedFile = await _fileStorageService.saveExportJson(
-        encoded.jsonContent,
-      );
-      return await _presentAndFinalizeExport(
-        savedFile: savedFile,
-        mimeType: 'application/json',
-        migrationVersion: encoded.migrationVersion,
-        totalRows: encoded.totalRows,
-        tableCounts: encoded.tableCounts,
-        cancelLogMessage: 'Data JSON export cancelled before external save',
-      );
-    } catch (e, st) {
-      _logger.severe('Failed to export data to JSON', e, st);
-      return err(
-        const ServiceError(
-          type: OperationErrorTypes.operationFailure,
-          description: 'Failed to export data to JSON',
-        ),
-      );
-    }
-  }
-
-  Future<Result<JsonExportDto?, ServiceError<OperationErrorTypes>>>
-  exportEncryptedBackup(String password) async {
-    _logger.info('Exporting encrypted local database backup (.emftbackup)...');
+  ServiceError<OperationErrorTypes>? _validateNewPasskey(
+    String password, {
+    required String label,
+  }) {
     if (password.isEmpty || isBackupPasskeyTooShort(password)) {
-      return err(
-        const ServiceError(
-          type: OperationErrorTypes.operationFailure,
-          description:
-              'Backup password must be at least $backupPasskeyMinLength characters',
-        ),
+      return ServiceError(
+        type: OperationErrorTypes.operationFailure,
+        description:
+            '$label must be at least $backupPasskeyMinLength characters',
       );
     }
     if (isBackupPasskeyTooLong(password)) {
-      return err(
-        const ServiceError(
-          type: OperationErrorTypes.operationFailure,
-          description:
-              'Backup password must be at most $backupPasskeyMaxBytes bytes',
-        ),
+      return ServiceError(
+        type: OperationErrorTypes.operationFailure,
+        description: '$label must be at most $backupPasskeyMaxBytes bytes',
       );
     }
+    return null;
+  }
 
+  Future<Result<JsonExportDto?, ServiceError<OperationErrorTypes>>>
+  _runSnapshotExport({
+    required String startLogMessage,
+    required String transactionFailedPrefix,
+    required String mimeType,
+    required String cancelLogMessage,
+    required String validationFailedPrefix,
+    required String failureDescription,
+    required Future<
+      ({
+        File savedFile,
+        int migrationVersion,
+        int totalRows,
+        Map<String, int> tableCounts,
+      })
+    >
+    Function(BackupExportSnapshot snapshot)
+    encodeAndSave,
+  }) async {
+    _logger.info(startLogMessage);
     try {
       final snapshotResult = await _captureExportSnapshot();
       if (snapshotResult.isErr()) {
         _logger.warning(
-          'Encrypted export transaction failed: ${snapshotResult.error.description}',
+          '$transactionFailedPrefix: ${snapshotResult.error.description}',
         );
         return err(snapshotResult.error);
       }
 
-      final encoded = await BackupBinaryCodec.encodeEncryptedExportInIsolate(
-        snapshotResult.value,
-        password,
-        cryptoParamsOverride: _backupCrypto.paramsOverride,
-      );
-      final savedFile = await _fileStorageService.saveExportBytes(
-        encoded.bytes,
-        extension: BackupBinaryCodec.encryptedExtension,
-      );
+      final result = await encodeAndSave(snapshotResult.value);
       return await _presentAndFinalizeExport(
-        savedFile: savedFile,
-        mimeType: _binaryBackupMimeType,
-        migrationVersion: encoded.migrationVersion,
-        totalRows: encoded.totalRows,
-        tableCounts: encoded.tableCounts,
-        cancelLogMessage:
-            'Encrypted backup export cancelled before external save',
+        savedFile: result.savedFile,
+        mimeType: mimeType,
+        migrationVersion: result.migrationVersion,
+        totalRows: result.totalRows,
+        tableCounts: result.tableCounts,
+        cancelLogMessage: cancelLogMessage,
       );
     } on BackupImportValidationException catch (e) {
-      _logger.warning(
-        'Encrypted backup export validation failed: ${e.message}',
-      );
+      _logger.warning('$validationFailedPrefix: ${e.message}');
       return err(
         ServiceError(
           type: OperationErrorTypes.operationFailure,
@@ -922,64 +893,101 @@ final class BackupRepository implements Repository {
         ),
       );
     } catch (e, st) {
-      _logger.severe('Failed to export encrypted backup', e, st);
+      _logger.severe(failureDescription, e, st);
       return err(
-        const ServiceError(
+        ServiceError(
           type: OperationErrorTypes.operationFailure,
-          description: 'Failed to export encrypted backup',
+          description: failureDescription,
         ),
       );
     }
   }
 
   Future<Result<JsonExportDto?, ServiceError<OperationErrorTypes>>>
-  exportCompressedBackup() async {
-    _logger.info('Exporting compressed local database backup (.umftbackup)...');
-    try {
-      final snapshotResult = await _captureExportSnapshot();
-      if (snapshotResult.isErr()) {
-        _logger.warning(
-          'Compressed export transaction failed: ${snapshotResult.error.description}',
-        );
-        return err(snapshotResult.error);
-      }
+  exportDataToJson() => _runSnapshotExport(
+    startLogMessage: 'Exporting local database data to JSON...',
+    transactionFailedPrefix: 'Export transaction failed',
+    mimeType: 'application/json',
+    cancelLogMessage: 'Data JSON export cancelled before external save',
+    validationFailedPrefix: 'JSON export validation failed',
+    failureDescription: 'Failed to export data to JSON',
+    encodeAndSave: (snapshot) async {
+      final encoded = await BackupJsonCodec.encodeExportInIsolate(snapshot);
+      final savedFile = await _fileStorageService.saveExportJson(
+        encoded.jsonContent,
+      );
+      return (
+        savedFile: savedFile,
+        migrationVersion: encoded.migrationVersion,
+        totalRows: encoded.totalRows,
+        tableCounts: encoded.tableCounts,
+      );
+    },
+  );
 
+  Future<Result<JsonExportDto?, ServiceError<OperationErrorTypes>>>
+  exportEncryptedBackup(String password) async {
+    final validationError = _validateNewPasskey(
+      password,
+      label: 'Backup password',
+    );
+    if (validationError != null) {
+      return err(validationError);
+    }
+    return _runSnapshotExport(
+      startLogMessage:
+          'Exporting encrypted local database backup (.emftbackup)...',
+      transactionFailedPrefix: 'Encrypted export transaction failed',
+      mimeType: _binaryBackupMimeType,
+      cancelLogMessage:
+          'Encrypted backup export cancelled before external save',
+      validationFailedPrefix: 'Encrypted backup export validation failed',
+      failureDescription: 'Failed to export encrypted backup',
+      encodeAndSave: (snapshot) async {
+        final encoded = await BackupBinaryCodec.encodeEncryptedExportInIsolate(
+          snapshot,
+          password,
+          cryptoParamsOverride: _backupCrypto.paramsOverride,
+        );
+        final savedFile = await _fileStorageService.saveExportBytes(
+          encoded.bytes,
+          extension: BackupBinaryCodec.encryptedExtension,
+        );
+        return (
+          savedFile: savedFile,
+          migrationVersion: encoded.migrationVersion,
+          totalRows: encoded.totalRows,
+          tableCounts: encoded.tableCounts,
+        );
+      },
+    );
+  }
+
+  Future<Result<JsonExportDto?, ServiceError<OperationErrorTypes>>>
+  exportCompressedBackup() => _runSnapshotExport(
+    startLogMessage:
+        'Exporting compressed local database backup (.umftbackup)...',
+    transactionFailedPrefix: 'Compressed export transaction failed',
+    mimeType: _binaryBackupMimeType,
+    cancelLogMessage: 'Compressed backup export cancelled before external save',
+    validationFailedPrefix: 'Compressed backup export validation failed',
+    failureDescription: 'Failed to export compressed backup',
+    encodeAndSave: (snapshot) async {
       final encoded = await BackupBinaryCodec.encodeUnencryptedExportInIsolate(
-        snapshotResult.value,
+        snapshot,
       );
       final savedFile = await _fileStorageService.saveExportBytes(
         encoded.bytes,
         extension: BackupBinaryCodec.unencryptedExtension,
       );
-      return await _presentAndFinalizeExport(
+      return (
         savedFile: savedFile,
-        mimeType: _binaryBackupMimeType,
         migrationVersion: encoded.migrationVersion,
         totalRows: encoded.totalRows,
         tableCounts: encoded.tableCounts,
-        cancelLogMessage:
-            'Compressed backup export cancelled before external save',
       );
-    } on BackupImportValidationException catch (e) {
-      _logger.warning(
-        'Compressed backup export validation failed: ${e.message}',
-      );
-      return err(
-        ServiceError(
-          type: OperationErrorTypes.operationFailure,
-          description: e.message,
-        ),
-      );
-    } catch (e, st) {
-      _logger.severe('Failed to export compressed backup', e, st);
-      return err(
-        const ServiceError(
-          type: OperationErrorTypes.operationFailure,
-          description: 'Failed to export compressed backup',
-        ),
-      );
-    }
-  }
+    },
+  );
 
   Future<Result<DbSnapshotExportDto?, ServiceError<OperationErrorTypes>>>
   exportDatabaseSnapshot() async {
@@ -1469,23 +1477,12 @@ final class BackupRepository implements Repository {
   Future<Result<int, ServiceError<OperationErrorTypes>>> saveBackupPasskey(
     String password,
   ) async {
-    if (password.isEmpty || isBackupPasskeyTooShort(password)) {
-      return err(
-        const ServiceError(
-          type: OperationErrorTypes.operationFailure,
-          description:
-              'Backup passkey must be at least $backupPasskeyMinLength characters',
-        ),
-      );
-    }
-    if (isBackupPasskeyTooLong(password)) {
-      return err(
-        const ServiceError(
-          type: OperationErrorTypes.operationFailure,
-          description:
-              'Backup passkey must be at most $backupPasskeyMaxBytes bytes',
-        ),
-      );
+    final validationError = _validateNewPasskey(
+      password,
+      label: 'Backup passkey',
+    );
+    if (validationError != null) {
+      return err(validationError);
     }
 
     try {

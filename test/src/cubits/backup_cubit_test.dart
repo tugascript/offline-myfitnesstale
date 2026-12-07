@@ -869,5 +869,98 @@ void main() {
         expect(pickCalls, 2);
       },
     );
+
+    test('submitImportPassword retains staged import on invalidInput and clears on non-retryable operationFailure', () async {
+      final db = await database.db;
+      const now = 1764840000;
+      final profileId = await db.insert(
+        Profile.table,
+        const Profile(
+          name: 'Error Branch User',
+          height: 175,
+          gender: Gender.other,
+          birthdate: 19900101,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+      await db.insert(
+        System.table,
+        System(
+          theme: ThemeType.system,
+          units: Units.metric,
+          initialSetup: SetUpStatus.completed,
+          notificationsOn: false,
+          profileId: profileId,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+
+      Uint8List? exportedBytes;
+      final cubit = BackupCubit(
+        backupRepository: BackupRepository.create(
+          databaseHelper: DatabaseHelper(),
+          backupCrypto: fastCrypto,
+          fileStorageService: LocalFileStorageService.create(
+            directoryProvider: () async => tempDir,
+            fileExportHandler: (file) async {
+              exportedBytes = await file.readAsBytes();
+              return true;
+            },
+            backupFileImportHandler: (dest) async {
+              await dest.writeAsBytes(exportedBytes!, flush: true);
+              return 'branch.emftbackup';
+            },
+          ),
+        ),
+      );
+      addTearDown(cubit.close);
+
+      await cubit.exportEncryptedBackup('super-secret-pass');
+      await cubit.importBackupFromFile();
+      expect(cubit.state.pendingEncryptedImport, isNotNull);
+
+      // Empty password -> invalidInput keeps pendingEncryptedImport staged.
+      await cubit.submitImportPassword('');
+      expect(cubit.state.error?.type, BackupImportErrorTypes.invalidInput.name);
+      expect(cubit.state.pendingEncryptedImport, isNotNull);
+
+      // Oversized password -> invalidInput keeps pendingEncryptedImport staged.
+      await cubit.submitImportPassword('a' * 257);
+      expect(cubit.state.error?.type, BackupImportErrorTypes.invalidInput.name);
+      expect(cubit.state.pendingEncryptedImport, isNotNull);
+
+      // Missing migration metadata -> operationFailure clears pendingEncryptedImport.
+      await db.delete(Migration.table);
+      await cubit.submitImportPassword('super-secret-pass');
+      expect(
+        cubit.state.error?.type,
+        BackupImportErrorTypes.operationFailure.name,
+      );
+      expect(cubit.state.pendingEncryptedImport, isNull);
+    });
+
+    test(
+      'cancelPendingImport is a no-op when no pending import exists',
+      () async {
+        final cubit = BackupCubit(
+          backupRepository: BackupRepository.create(
+            databaseHelper: DatabaseHelper(),
+            backupCrypto: fastCrypto,
+            fileStorageService: storage,
+          ),
+        );
+        addTearDown(cubit.close);
+
+        final emitted = <BackupState>[];
+        final sub = cubit.stream.listen(emitted.add);
+        addTearDown(sub.cancel);
+
+        await cubit.cancelPendingImport();
+        expect(emitted, isEmpty);
+        expect(cubit.state.importCancelled, isFalse);
+      },
+    );
   });
 }
