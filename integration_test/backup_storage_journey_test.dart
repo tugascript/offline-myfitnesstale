@@ -1,29 +1,53 @@
-import 'dart:io';
-import 'dart:typed_data';
+// Copyright (C) 2026 Afonso Barracha
+//
+// This file is part of My Fitness Tale.
+//
+// My Fitness Tale is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// My Fitness Tale is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
-import 'package:cryptography/cryptography.dart';
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/backup_config_model.dart';
-import 'package:myfitnesstale/src/data/services/backup/backup_crypto.dart';
 import 'package:myfitnesstale/src/data/services/secure_storage/secure_storage_service.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 
+const String _testSecretKey = 'integration_test_secret_token';
+
 // Keep the default Android preference files so platform backup exclusions apply,
-// but isolate test values from the application's cached key on both platforms.
-BackupCrypto _createCrypto() => BackupCrypto.create(
-  SecureStorageService(
-    storage: const FlutterSecureStorage(
-      aOptions: AndroidOptions(
-        preferencesKeyPrefix: 'integration_test_',
-        resetOnError: false,
-      ),
-      iOptions: IOSOptions(accountName: 'myfitnesstale.integration_test'),
+// but isolate test values from application keys on both platforms.
+SecureStorageService _createSecureStorage() => SecureStorageService(
+  storage: const FlutterSecureStorage(
+    aOptions: AndroidOptions(
+      preferencesKeyPrefix: 'integration_test_',
+      resetOnError: false,
     ),
+    iOptions: IOSOptions(accountName: 'myfitnesstale.integration_test'),
   ),
 );
+
+int _fixtureIdFrom(String fixture) {
+  var hash = 2166136261;
+  for (final byte in utf8.encode(fixture)) {
+    hash ^= byte;
+    hash = (hash * 16777619) & 0x7FFFFFFF;
+  }
+  return hash == 0 ? 1 : hash;
+}
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -37,7 +61,9 @@ void main() {
     defaultValue: 'native storage test fixture',
   );
 
-  testWidgets('native backup cache journey ($phase)', (tester) async {
+  testWidgets('native backup storage exclusion journey ($phase)', (
+    tester,
+  ) async {
     expect(phase, isIn(['all', 'seed', 'verify', 'restore', 'cleanup']));
     if (phase == 'restore') {
       expect(Platform.isAndroid, isTrue, reason: 'Android restore only');
@@ -51,7 +77,7 @@ void main() {
     await helper.useIntegrationTestDatabaseForTesting();
     addTearDown(() async {
       if (phase == 'all' || phase == 'cleanup') {
-        await _createCrypto().clearCachedAesKey();
+        await _createSecureStorage().delete(_testSecretKey);
         await helper.deleteIntegrationTestDatabaseForTesting();
       }
       await helper.useProductionDatabaseForTesting();
@@ -59,16 +85,14 @@ void main() {
 
     if (phase == 'cleanup') return;
 
-    var crypto = _createCrypto();
-    final expectedKey = await Sha256().hash(fixture.codeUnits);
-    final fixtureId = ByteData.sublistView(
-      Uint8List.fromList(expectedKey.bytes),
-    ).getUint32(0);
+    var secureStorage = _createSecureStorage();
+    final expectedValue = base64Encode(utf8.encode(fixture));
+    final fixtureId = _fixtureIdFrom(fixture);
     if (phase == 'all' || phase == 'seed') {
       await helper.deleteIntegrationTestDatabaseForTesting();
-      await crypto.clearCachedAesKey();
-      expect(await crypto.readCachedAesKey(), isNull);
-      await crypto.cacheAesKey(SecretKey(expectedKey.bytes));
+      await secureStorage.delete(_testSecretKey);
+      expect(await secureStorage.read(_testSecretKey), isNull);
+      await secureStorage.write(key: _testSecretKey, value: expectedValue);
       final db = await helper.db;
       await db.insert(
         BackupConfig.table,
@@ -92,7 +116,7 @@ void main() {
     expect(config.schedule, BackupSchedule.weekly);
     expect(config.encrypted, isTrue);
 
-    crypto = _createCrypto();
+    secureStorage = _createSecureStorage();
     if (phase == 'restore') {
       // Check before the plugin can initialize or modify its preference files.
       final appData = File(db.path).parent.parent.path;
@@ -108,24 +132,20 @@ void main() {
           reason: '$name preferences must be excluded from Android restore',
         );
       }
-      expect(await crypto.readCachedAesKey(), isNull);
-      final replacement = await Sha256().hash(
-        '$fixture after restore'.codeUnits,
-      );
-      await crypto.cacheAesKey(SecretKey(replacement.bytes));
-      final cached = await _createCrypto().readCachedAesKey();
-      expect(await cached?.extractBytes(), replacement.bytes);
-      await crypto.clearCachedAesKey();
-      expect(await crypto.readCachedAesKey(), isNull);
+      expect(await secureStorage.read(_testSecretKey), isNull);
+      final replacement = base64Encode(utf8.encode('$fixture after restore'));
+      await secureStorage.write(key: _testSecretKey, value: replacement);
+      final cached = await _createSecureStorage().read(_testSecretKey);
+      expect(cached, replacement);
+      await secureStorage.delete(_testSecretKey);
+      expect(await secureStorage.read(_testSecretKey), isNull);
       return;
     }
-    final cached = await crypto.readCachedAesKey();
-    expect(cached, isNotNull);
-    if (cached == null) return;
-    expect(await cached.extractBytes(), expectedKey.bytes);
+    final cached = await secureStorage.read(_testSecretKey);
+    expect(cached, expectedValue);
     if (phase == 'all') {
-      await crypto.clearCachedAesKey();
-      expect(await crypto.readCachedAesKey(), isNull);
+      await secureStorage.delete(_testSecretKey);
+      expect(await secureStorage.read(_testSecretKey), isNull);
     }
   });
 }
