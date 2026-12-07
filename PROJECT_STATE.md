@@ -320,6 +320,21 @@ There is no import/export, local backup, or broader weight analytics.
   `WorkoutPlanInput`, `WorkoutPlanWeekInput`, and `WorkoutPlanWorkoutInput` PUT
   semantics (`Nullable<T>` in `copyWith` clears omitted nullable fields across
   plan, week, day, and workout models and DTOs).
+- Supports both Fixed Weekly (`WorkoutPlanScheduleType.fixed`, up to 7 days per week)
+  and Moving Days (`WorkoutPlanScheduleType.moving`, persisted via
+  `workout_plans.schedule_type` and versioned `WorkoutPlanWeekScheduleMode.moving`,
+  allowing 1–35 cycle days per week block). Moving-days blocks repeat continuously by
+  calendar day offset (`((week - startWeek) * 7 + (day - 1)) % cycleLength`) across
+  each block's weeks, projecting onto the 7-day (`D1–D7`) strip per calendar week in
+  plan details and active/current plan screens. `scheduleType` is selectable on plan
+  creation and editable while the plan has no saved weeks, and locked once weeks exist.
+- Supports optional days (`workout_plan_days.is_optional`) and optional workouts
+  (`workout_plan_workouts.is_optional`). Rest days cannot be optional; marking a day
+  optional cascades to and locks all child workouts as optional, while non-optional
+  days allow toggling individual workouts optional. Optional days and optional workouts
+  are excluded from required day/workout totals, required completion gates, missed-day
+  detection, skip actions, and progress percentages, while remaining startable and
+  loggable as bonus sessions.
 - Allows one active plan execution and abandons the previous active execution
   when another begins or an older execution is reopened, including through
   record PUT updates and scheduled-workout status changes. The activation and
