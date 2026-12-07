@@ -133,6 +133,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
       context: context,
       builder: (context) => ConfirmationDialog(
         title: 'Delete Exercise',
+        icon: Icons.delete,
         content: 'Are you sure you want to delete this exercise? This action cannot be undone.',
         confirmLabel: 'Delete',
         isDestructive: true,

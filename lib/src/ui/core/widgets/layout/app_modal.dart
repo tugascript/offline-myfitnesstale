@@ -23,6 +23,8 @@ class AppModal extends StatelessWidget {
   final DataDisplaySizesList sizes;
   final String title;
   final IconData? icon;
+  final Key? closeButtonKey;
+  final bool canClose;
   final Widget child;
 
   const AppModal({
@@ -30,6 +32,8 @@ class AppModal extends StatelessWidget {
     required this.sizes,
     required this.title,
     this.icon,
+    this.closeButtonKey,
+    this.canClose = true,
     required this.child,
   });
 
@@ -72,11 +76,14 @@ class AppModal extends StatelessWidget {
                   ),
                   SizedBox(width: sizes.halfSpacing),
                   InkWell(
-                    onTap: () {
-                      if (context.mounted) {
-                        Navigator.of(context).maybePop();
-                      }
-                    },
+                    key: closeButtonKey,
+                    onTap: canClose
+                        ? () {
+                            if (context.mounted) {
+                              Navigator.of(context).maybePop();
+                            }
+                          }
+                        : null,
                     child: Icon(Icons.close, size: sizes.titleIconSize),
                   ),
                 ],

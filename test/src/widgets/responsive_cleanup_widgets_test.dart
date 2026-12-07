@@ -21,6 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/ui/core/widgets/base_common_search_form.dart';
 import 'package:myfitnesstale/src/ui/core/widgets/confirmation_dialog.dart';
+import 'package:myfitnesstale/src/ui/core/widgets/layout/app_modal.dart';
 
 void main() {
   const phoneSize = Size(320, 568);
@@ -124,4 +125,55 @@ void main() {
     expect(find.byType(SingleChildScrollView), findsWidgets);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'destructive confirmation dialog uses AppModal with title and icon',
+    (tester) async {
+      await tester.binding.setSurfaceSize(phoneSize);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      var confirmed = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: phoneSize,
+              textScaler: TextScaler.linear(2),
+            ),
+            child: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => ConfirmationDialog(
+                      title: 'Delete Item',
+                      icon: Icons.delete,
+                      content: 'Are you sure you want to delete this item?',
+                      confirmLabel: 'Delete',
+                      isDestructive: true,
+                      onConfirm: () => confirmed = true,
+                    ),
+                  ),
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppModal), findsOneWidget);
+      expect(find.text('DELETE ITEM'), findsOneWidget);
+      expect(find.byIcon(Icons.delete), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('DELETE'));
+      await tester.pumpAndSettle();
+      expect(confirmed, isTrue);
+      expect(find.byType(AppModal), findsNothing);
+    },
+  );
 }

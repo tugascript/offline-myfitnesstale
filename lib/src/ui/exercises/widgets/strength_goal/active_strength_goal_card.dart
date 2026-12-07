@@ -176,6 +176,7 @@ class ActiveStrengthGoalCard extends StatelessWidget {
                                 context: context,
                                 builder: (ctx) => ConfirmationDialog(
                                   title: 'Delete Strength Goal',
+                                  icon: Icons.delete,
                                   content: 'Are you sure you want to delete this strength goal?',
                                   confirmLabel: 'Delete',
                                   isDestructive: true,

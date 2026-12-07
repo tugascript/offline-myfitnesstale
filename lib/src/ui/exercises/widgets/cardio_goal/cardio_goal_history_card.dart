@@ -199,6 +199,7 @@ class CardioGoalHistoryCard extends StatelessWidget {
                   context: context,
                   builder: (ctx) => ConfirmationDialog(
                     title: 'Delete Past Goal',
+                    icon: Icons.delete,
                     content: 'Are you sure you want to delete this historical cardio goal?',
                     confirmLabel: 'Delete',
                     isDestructive: true,

@@ -70,6 +70,7 @@ class _CreateFoodModalState extends State<CreateFoodModal> {
       child: AppModal(
         sizes: widget.sizes,
         title: 'Create Food',
+        icon: Icons.lunch_dining_outlined,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

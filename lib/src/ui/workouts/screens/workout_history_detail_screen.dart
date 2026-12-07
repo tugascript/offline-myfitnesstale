@@ -203,6 +203,8 @@ class _WorkoutHistoryDetailScreenState
                               context: context,
                               builder: (context) => ConfirmationDialog(
                                 title: 'Delete workout record',
+                                icon: Icons.delete,
+                                isDestructive: true,
                                 content: 'Are you sure you want to delete this workout record? This action cannot be undone.',
                                 onConfirm: () {
                                   context

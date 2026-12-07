@@ -45,6 +45,7 @@ class EditWeightRecordModal extends StatelessWidget {
     return AppModal(
       sizes: sizes,
       title: 'Edit Weight Log',
+      icon: Icons.monitor_weight_outlined,
       child: BlocBuilder<WeightRecordCubit, WeightRecordState>(
         builder: (context, state) {
           return WeightRecordForm(

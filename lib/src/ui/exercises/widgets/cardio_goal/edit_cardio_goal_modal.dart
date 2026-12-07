@@ -88,6 +88,7 @@ class EditCardioGoalModal extends StatelessWidget {
     return AppModal(
       sizes: sizes,
       title: 'Edit Cardio Goal',
+      icon: Icons.directions_run,
       child: BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
         builder: (context, state) => CardioGoalForm(
           sizes: sizes,

@@ -39,6 +39,7 @@ class CreateWeightGoalModal extends StatelessWidget {
     return AppModal(
       sizes: sizes,
       title: 'Create Weight Goal',
+      icon: Icons.flag_outlined,
       child: BlocBuilder<ProfileCubit, ProfileState>(
         builder: (context, profileState) {
           return BlocBuilder<WeightRecordCubit, WeightRecordState>(

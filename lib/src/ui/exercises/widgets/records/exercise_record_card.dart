@@ -128,6 +128,7 @@ class ExerciseRecordCard extends StatelessWidget {
                           context: context,
                           builder: (context) => ConfirmationDialog(
                             title: "Delete Exercise Record",
+                            icon: Icons.delete,
                             content: "Are you sure you want to delete this exercise record?",
                             confirmLabel: "Delete",
                             isDestructive: true,

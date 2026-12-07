@@ -43,6 +43,7 @@ class CreateWorkoutDialog extends StatelessWidget {
     return AppModal(
       sizes: sizes,
       title: 'Create Workout',
+      icon: Icons.fitness_center,
       child: BlocBuilder<WorkoutCubit, WorkoutState>(
         builder: (context, state) {
           return WorkoutBaseForm(

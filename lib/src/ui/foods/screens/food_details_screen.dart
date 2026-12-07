@@ -168,6 +168,8 @@ class _FoodDetailsScreenState extends State<FoodDetailsScreen> {
                         context: context,
                         builder: (ctx) => ConfirmationDialog(
                           title: 'Delete ${food.name}',
+                          icon: Icons.delete,
+                          isDestructive: true,
                           content: 'Are you sure you want to delete this food item? This action cannot be undone.',
                           onConfirm: () {
                             context.read<FoodCubit>().deleteFood(food.id);

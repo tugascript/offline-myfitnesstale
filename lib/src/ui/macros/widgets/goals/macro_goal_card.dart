@@ -129,6 +129,8 @@ class MacroGoalCard extends StatelessWidget {
                             context: context,
                             builder: (_) => ConfirmationDialog(
                               title: 'Delete Macro Goal',
+                              icon: Icons.delete,
+                              isDestructive: true,
                               content: 'Are you sure you want to delete this macro goal? This action cannot be undone.',
                               onConfirm: () {
                                 context

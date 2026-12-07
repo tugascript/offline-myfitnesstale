@@ -45,6 +45,7 @@ class EditExerciseModal extends StatelessWidget {
     return AppModal(
       sizes: sizes,
       title: 'Edit Exercise',
+      icon: Icons.sports_gymnastics,
       child: BlocBuilder<ExerciseCubit, ExerciseState>(
         builder: (context, state) {
           final currentExercise = state.selectedExercise?.id == exercise.id

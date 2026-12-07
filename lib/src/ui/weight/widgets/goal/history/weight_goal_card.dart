@@ -132,6 +132,8 @@ class WeightGoalCard extends StatelessWidget {
                       context: context,
                       builder: (context) => ConfirmationDialog(
                         title: 'Delete Weight Goal',
+                        icon: Icons.delete,
+                        isDestructive: true,
                         content: 'Are you sure you want to delete this weight goal? This action cannot be undone.',
                         onConfirm: () async {
                           await context

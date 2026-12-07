@@ -98,6 +98,7 @@ class EditStrengthGoalModal extends StatelessWidget {
     return AppModal(
       sizes: sizes,
       title: 'Edit Strength Goal',
+      icon: Icons.emoji_events_outlined,
       child: BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
         builder: (context, state) => StrengthGoalForm(
           sizes: sizes,

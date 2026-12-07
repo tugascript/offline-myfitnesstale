@@ -17,6 +17,10 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../sizes/data_display_sizes.dart';
+import '../sizes/screen_size.dart';
+import './layout/app_modal.dart';
+
 class ConfirmationDialog extends StatelessWidget {
   final String title;
   final String content;
@@ -24,6 +28,8 @@ class ConfirmationDialog extends StatelessWidget {
   final String cancelLabel;
   final VoidCallback onConfirm;
   final bool isDestructive;
+  final IconData? icon;
+  final DataDisplaySizesList? sizes;
 
   const ConfirmationDialog({
     super.key,
@@ -33,11 +39,72 @@ class ConfirmationDialog extends StatelessWidget {
     this.confirmLabel = 'Confirm',
     this.cancelLabel = 'Cancel',
     this.isDestructive = false,
+    this.icon,
+    this.sizes,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    if (icon != null || isDestructive) {
+      final resolvedSizes =
+          sizes ??
+          DataDisplaySizes.getDataDisplaySizes(
+            BreakPoint.fromContext(context).screenSize,
+          );
+      return AppModal(
+        sizes: resolvedSizes,
+        title: title.toUpperCase(),
+        icon: icon ?? Icons.delete,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: resolvedSizes.modalMaxWidth),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(content, style: TextStyle(fontSize: resolvedSizes.fontSize)),
+              SizedBox(height: resolvedSizes.betweenSpacing),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: resolvedSizes.halfSpacing,
+                runSpacing: resolvedSizes.halfSpacing,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: Text(
+                      cancelLabel.toUpperCase(),
+                      style: TextStyle(
+                        fontSize: resolvedSizes.fontSize,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      onConfirm();
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: isDestructive
+                          ? theme.colorScheme.error
+                          : null,
+                    ),
+                    child: Text(
+                      confirmLabel.toUpperCase(),
+                      style: TextStyle(
+                        fontSize: resolvedSizes.fontSize,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return AlertDialog(
       scrollable: true,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),

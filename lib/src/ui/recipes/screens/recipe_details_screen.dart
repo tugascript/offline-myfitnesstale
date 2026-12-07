@@ -168,6 +168,8 @@ class _RecipeDetailsScreenState extends State<RecipeDetailsScreen> {
                         context: context,
                         builder: (ctx) => ConfirmationDialog(
                           title: 'Delete ${recipe.name}',
+                          icon: Icons.delete,
+                          isDestructive: true,
                           content: 'Are you sure you want to delete this recipe? This action cannot be undone.',
                           onConfirm: () {
                             context.read<RecipeCubit>().deleteRecipe(recipe.id);

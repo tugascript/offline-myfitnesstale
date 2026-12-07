@@ -63,6 +63,7 @@ class _ActiveWorkoutPlanScreenState extends State<ActiveWorkoutPlanScreen> {
       context: context,
       builder: (_) => ConfirmationDialog(
         title: 'Delete Workout Plan Record',
+        icon: Icons.delete,
         content: 'Are you sure you want to delete this workout plan record? This action cannot be undone.',
         confirmLabel: 'Delete',
         isDestructive: true,
