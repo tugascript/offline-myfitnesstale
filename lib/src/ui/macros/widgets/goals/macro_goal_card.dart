@@ -115,6 +115,7 @@ class MacroGoalCard extends StatelessWidget {
                 ),
                 SizedBox(width: sizes.spacing),
                 IconButton(
+                  tooltip: 'Delete Macro Goal',
                   visualDensity: VisualDensity.compact,
                   icon: Icon(
                     Icons.delete,

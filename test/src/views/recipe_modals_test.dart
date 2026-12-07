@@ -388,7 +388,20 @@ void main() {
 
       expect(recipeCubit.createdInputs, hasLength(1));
       expect(find.byType(CreateRecipeModal), findsOneWidget);
-      expect(find.textContaining('Failed to create recipe'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(CreateRecipeModal),
+          matching: find.byKey(const ValueKey('create-recipe-submit-error')),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(CreateRecipeModal),
+          matching: find.text('Failed to create recipe'),
+        ),
+        findsOneWidget,
+      );
     },
   );
 
@@ -495,7 +508,20 @@ void main() {
 
       expect(recipeCubit.updatedCalls, hasLength(1));
       expect(find.byType(EditRecipeModal), findsOneWidget);
-      expect(find.text('Failed to update recipe'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(EditRecipeModal),
+          matching: find.byKey(const ValueKey('edit-recipe-submit-error')),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(EditRecipeModal),
+          matching: find.text('Failed to update recipe'),
+        ),
+        findsOneWidget,
+      );
     },
   );
 
@@ -563,12 +589,25 @@ void main() {
       await tester.tap(saveBtn);
       await tester.pumpAndSettle();
 
-      expect(find.text('Failed to create recipe'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.text('Failed to create recipe'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(CreateRecipeModal),
+          matching: find.byKey(const ValueKey('create-recipe-submit-error')),
+        ),
+        findsOneWidget,
+      );
 
       ScaffoldMessenger.of(tester.element(find.byType(RecipesScreen)))
           .removeCurrentSnackBar();
       await tester.pumpAndSettle();
-      expect(find.text('Failed to create recipe'), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
 
       await tester.ensureVisible(saveBtn);
       await tester.tap(saveBtn);
@@ -576,7 +615,20 @@ void main() {
 
       expect(recipeCubit.createdInputs, hasLength(2));
       expect(find.byType(CreateRecipeModal), findsOneWidget);
-      expect(find.text('Failed to create recipe'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.text('Failed to create recipe'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(CreateRecipeModal),
+          matching: find.byKey(const ValueKey('create-recipe-submit-error')),
+        ),
+        findsOneWidget,
+      );
     },
   );
 
@@ -616,12 +668,25 @@ void main() {
       await tester.tap(saveBtn);
       await tester.pumpAndSettle();
 
-      expect(find.text('Failed to update recipe'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.text('Failed to update recipe'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(EditRecipeModal),
+          matching: find.byKey(const ValueKey('edit-recipe-submit-error')),
+        ),
+        findsOneWidget,
+      );
 
       ScaffoldMessenger.of(tester.element(find.byType(RecipeDetailsScreen)))
           .removeCurrentSnackBar();
       await tester.pumpAndSettle();
-      expect(find.text('Failed to update recipe'), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
 
       await tester.ensureVisible(saveBtn);
       await tester.tap(saveBtn);
@@ -629,7 +694,20 @@ void main() {
 
       expect(recipeCubit.updatedCalls, hasLength(2));
       expect(find.byType(EditRecipeModal), findsOneWidget);
-      expect(find.text('Failed to update recipe'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.text('Failed to update recipe'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(EditRecipeModal),
+          matching: find.byKey(const ValueKey('edit-recipe-submit-error')),
+        ),
+        findsOneWidget,
+      );
     },
   );
 

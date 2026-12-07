@@ -56,12 +56,22 @@ class _FakeMacroTrackingCubit extends MacroTrackingCubit {
 }
 
 class _FakeFoodCubit extends FoodCubit {
-  _FakeFoodCubit(List<FoodDto> foods)
-    : super(foodRepository: FoodRepository.create()) {
+  final List<FoodDto> catalogFoods;
+  int getFoodsCallCount = 0;
+
+  _FakeFoodCubit(
+    List<FoodDto> foods, {
+    List<FoodDto>? catalogFoods,
+    String searchQuery = '',
+  }) : catalogFoods = catalogFoods ?? foods,
+       super(foodRepository: FoodRepository.create()) {
     emit(
       state.copyWith(
         foods: foods,
-        foodPagination: state.foodPagination.copyWith(total: foods.length),
+        foodPagination: state.foodPagination.copyWith(
+          name: searchQuery,
+          total: foods.length,
+        ),
       ),
     );
   }
@@ -73,7 +83,20 @@ class _FakeFoodCubit extends FoodCubit {
     bool? isFavorite,
     int limit = 20,
     int offset = 0,
-  }) async {}
+  }) async {
+    getFoodsCallCount++;
+  }
+
+  @override
+  Future<List<FoodDto>> getFoodsByIds(List<int> ids) async {
+    final idSet = ids.toSet();
+    return catalogFoods.where((f) => idSet.contains(f.id)).toList();
+  }
+
+  @override
+  Future<List<FoodDto>> getUnfilteredFoods({int limit = 100}) async {
+    return catalogFoods.take(limit).toList();
+  }
 }
 
 void main() {
@@ -339,6 +362,8 @@ void main() {
     expect(find.text('Maintain'), findsOneWidget);
     expect(find.text('Flat Week'), findsOneWidget);
     expect(find.text('2000 kcal / day'), findsOneWidget);
+    expect(find.byTooltip('Edit Macro Goal'), findsOneWidget);
+    expect(find.byTooltip('Delete Macro Goal'), findsOneWidget);
   });
 
   testWidgets('active calorie cycling goal fits at 320px and 200% text', (
@@ -457,7 +482,7 @@ void main() {
       expect(find.text('Winter Bulk'), findsOneWidget);
       expect(find.text('Summer Cut Cycling'), findsOneWidget);
 
-      final deleteBtn = find.byIcon(Icons.delete).first;
+      final deleteBtn = find.byTooltip('Delete Macro Goal').first;
       await tester.ensureVisible(deleteBtn);
       await tester.tap(deleteBtn);
       await tester.pumpAndSettle();
@@ -943,4 +968,182 @@ void main() {
     );
     expect(find.byKey(const ValueKey('recipe-form-save-btn')), findsOneWidget);
   });
+
+  testWidgets(
+    'recipe editor loads referenced and unfiltered foods with hydrated portions when browse list is filtered',
+    (tester) async {
+      const oatsWithPortion = FoodDto(
+        id: 1,
+        name: 'Rolled Oats',
+        category: FoodCategory.grainsAndCereals,
+        servingSizeBaseGrams: 50,
+        caloriesBase: 200,
+        proteinBase: 5,
+        carbsBase: 30,
+        fatBase: 4,
+        isFavorite: false,
+        createdBy: CreatedBy.user,
+        portions: [
+          FoodPortionDto(
+            id: 10,
+            foodId: 1,
+            portionName: '1 cup',
+            gramWeight: 80,
+          ),
+        ],
+      );
+      const banana = FoodDto(
+        id: 2,
+        name: 'Banana',
+        category: FoodCategory.fruits,
+        servingSizeBaseGrams: 100,
+        caloriesBase: 89,
+        proteinBase: 1,
+        carbsBase: 23,
+        fatBase: 0,
+        isFavorite: false,
+        createdBy: CreatedBy.user,
+      );
+
+      final foodCubit = _FakeFoodCubit(
+        const [banana],
+        catalogFoods: const [banana, oatsWithPortion],
+        searchQuery: 'Banana',
+      );
+      addTearDown(foodCubit.close);
+
+      RecipeInput? submitted;
+      await tester.pumpWidget(
+        BlocProvider<FoodCubit>.value(
+          value: foodCubit,
+          child: MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: RecipeFormWidget(
+                  sizes: sizes,
+                  initialRecipe: const RecipeDto(
+                    id: 5,
+                    name: 'Oat Smoothie',
+                    servingsYield: 1,
+                    servingCalories: 200,
+                    servingProtein: 5,
+                    servingCarbs: 30,
+                    servingFat: 4,
+                    createdBy: CreatedBy.user,
+                    items: [
+                      RecipeItemDto(
+                        id: 1,
+                        recipeId: 5,
+                        foodId: 1,
+                        portionId: 10,
+                        amount: 2,
+                        totalCalories: 400,
+                        totalProtein: 10,
+                        totalCarbs: 60,
+                        totalFat: 8,
+                      ),
+                    ],
+                  ),
+                  onSubmit: (input) => submitted = input,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Rolled Oats'), findsOneWidget);
+      expect(find.text('1 cup (80g)'), findsOneWidget);
+      expect(find.text('Portion Count'), findsOneWidget);
+      expect(foodCubit.getFoodsCallCount, 0);
+      expect(foodCubit.state.foodPagination.name, 'Banana');
+
+      final saveBtn = find.byKey(const ValueKey('recipe-form-save-btn'));
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pump();
+
+      expect(submitted, isNotNull);
+      expect(submitted!.items, hasLength(1));
+      expect(submitted!.items.first.foodId, 1);
+      expect(submitted!.items.first.portionId, 10);
+      expect(submitted!.items.first.amount, 2);
+    },
+  );
+
+  testWidgets(
+    'recipe editor clears orphaned portionId when portions are missing so submitted unit matches grams label',
+    (tester) async {
+      const oatsWithoutPortions = FoodDto(
+        id: 1,
+        name: 'Rolled Oats',
+        category: FoodCategory.grainsAndCereals,
+        servingSizeBaseGrams: 50,
+        caloriesBase: 200,
+        proteinBase: 5,
+        carbsBase: 30,
+        fatBase: 4,
+        isFavorite: false,
+        createdBy: CreatedBy.user,
+      );
+
+      final foodCubit = _FakeFoodCubit(const [oatsWithoutPortions]);
+      addTearDown(foodCubit.close);
+
+      RecipeInput? submitted;
+      await tester.pumpWidget(
+        BlocProvider<FoodCubit>.value(
+          value: foodCubit,
+          child: MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: RecipeFormWidget(
+                  sizes: sizes,
+                  initialRecipe: const RecipeDto(
+                    id: 6,
+                    name: 'Legacy Oats',
+                    servingsYield: 1,
+                    servingCalories: 200,
+                    servingProtein: 5,
+                    servingCarbs: 30,
+                    servingFat: 4,
+                    createdBy: CreatedBy.user,
+                    items: [
+                      RecipeItemDto(
+                        id: 1,
+                        recipeId: 6,
+                        foodId: 1,
+                        portionId: 10,
+                        amount: 100,
+                        totalCalories: 400,
+                        totalProtein: 10,
+                        totalCarbs: 60,
+                        totalFat: 8,
+                      ),
+                    ],
+                  ),
+                  onSubmit: (input) => submitted = input,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Amount (g)'), findsOneWidget);
+
+      final saveBtn = find.byKey(const ValueKey('recipe-form-save-btn'));
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pump();
+
+      expect(submitted, isNotNull);
+      expect(submitted!.items, hasLength(1));
+      expect(submitted!.items.first.foodId, 1);
+      expect(submitted!.items.first.portionId, isNull);
+      expect(submitted!.items.first.amount, 100);
+    },
+  );
 }

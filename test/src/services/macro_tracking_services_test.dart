@@ -73,10 +73,21 @@ void main() {
       expect(foodDto.portions.length, 1);
       expect(foodDto.portions.first.gramWeight, 170);
 
-      // 2. Search food
+      // 2. Search food & verify portions are hydrated
       final searchResult = await foodService.getFoods(name: 'Greek Yogurt');
       expect(searchResult.isOk(), isTrue);
-      expect(searchResult.value.data.any((f) => f.id == foodDto.id), isTrue);
+      final searchedFood = searchResult.value.data.firstWhere(
+        (f) => f.id == foodDto.id,
+      );
+      expect(searchedFood.portions, hasLength(1));
+      expect(searchedFood.portions.first.id, foodDto.portions.first.id);
+      expect(searchedFood.portions.first.gramWeight, 170);
+
+      final byIdsResult = await foodService.getFoodsByIds([foodDto.id]);
+      expect(byIdsResult.isOk(), isTrue);
+      expect(byIdsResult.value, hasLength(1));
+      expect(byIdsResult.value.first.portions, hasLength(1));
+      expect(byIdsResult.value.first.portions.first.gramWeight, 170);
 
       // 3. System food rejection
       final db = await testDatabase.db;

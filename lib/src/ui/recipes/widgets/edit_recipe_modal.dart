@@ -38,17 +38,25 @@ class EditRecipeModal extends StatefulWidget {
 
 class _EditRecipeModalState extends State<EditRecipeModal> {
   bool _isSubmitting = false;
+  String? _submitError;
 
   Future<void> _submit(int recipeId, RecipeInput input) async {
     if (_isSubmitting) return;
-    setState(() => _isSubmitting = true);
+    setState(() {
+      _isSubmitting = true;
+      _submitError = null;
+    });
+    final cubit = context.read<RecipeCubit>();
     try {
-      final success = await context.read<RecipeCubit>().updateRecipe(
-        recipeId,
-        input,
-      );
-      if (success && mounted) {
+      final success = await cubit.updateRecipe(recipeId, input);
+      if (!mounted) return;
+      if (success) {
         Navigator.of(context).pop();
+      } else {
+        setState(() {
+          _submitError =
+              cubit.state.error?.description ?? 'Failed to update recipe';
+        });
       }
     } finally {
       if (mounted) {
@@ -64,19 +72,38 @@ class _EditRecipeModalState extends State<EditRecipeModal> {
       child: AppModal(
         sizes: widget.sizes,
         title: 'Edit Recipe',
-        child: BlocBuilder<RecipeCubit, RecipeState>(
-          builder: (context, state) {
-            final currentRecipe = state.selectedRecipe?.id == widget.recipe.id
-                ? state.selectedRecipe!
-                : widget.recipe;
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_submitError != null) ...[
+              Text(
+                _submitError!,
+                key: const ValueKey('edit-recipe-submit-error'),
+                style: TextStyle(
+                  fontSize: widget.sizes.smallFontSize,
+                  color: Theme.of(context).colorScheme.error,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              SizedBox(height: widget.sizes.spacing),
+            ],
+            BlocBuilder<RecipeCubit, RecipeState>(
+              builder: (context, state) {
+                final currentRecipe =
+                    state.selectedRecipe?.id == widget.recipe.id
+                    ? state.selectedRecipe!
+                    : widget.recipe;
 
-            return RecipeFormWidget(
-              sizes: widget.sizes,
-              initialRecipe: currentRecipe,
-              isLoading: _isSubmitting || state.isLoading,
-              onSubmit: (input) => _submit(currentRecipe.id, input),
-            );
-          },
+                return RecipeFormWidget(
+                  sizes: widget.sizes,
+                  initialRecipe: currentRecipe,
+                  isLoading: _isSubmitting || state.isLoading,
+                  onSubmit: (input) => _submit(currentRecipe.id, input),
+                );
+              },
+            ),
+          ],
         ),
       ),
     );

@@ -300,7 +300,20 @@ void main() {
 
       expect(cubit.createdInputs, hasLength(1));
       expect(find.byType(CreateFoodModal), findsOneWidget);
-      expect(find.textContaining('Failed to create food'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(CreateFoodModal),
+          matching: find.byKey(const ValueKey('create-food-submit-error')),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(CreateFoodModal),
+          matching: find.text('Failed to create food'),
+        ),
+        findsOneWidget,
+      );
     },
   );
 
@@ -383,7 +396,20 @@ void main() {
 
       expect(cubit.updatedCalls, hasLength(1));
       expect(find.byType(EditFoodModal), findsOneWidget);
-      expect(find.text('Failed to update food'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(EditFoodModal),
+          matching: find.byKey(const ValueKey('edit-food-submit-error')),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(EditFoodModal),
+          matching: find.text('Failed to update food'),
+        ),
+        findsOneWidget,
+      );
     },
   );
 
@@ -543,12 +569,25 @@ void main() {
       await tester.tap(saveBtn);
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Failed to create food'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.textContaining('Failed to create food'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(CreateFoodModal),
+          matching: find.byKey(const ValueKey('create-food-submit-error')),
+        ),
+        findsOneWidget,
+      );
 
       ScaffoldMessenger.of(tester.element(find.byType(FoodsScreen)))
           .removeCurrentSnackBar();
       await tester.pumpAndSettle();
-      expect(find.textContaining('Failed to create food'), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
 
       await tester.ensureVisible(saveBtn);
       await tester.tap(saveBtn);
@@ -556,7 +595,20 @@ void main() {
 
       expect(cubit.createdInputs, hasLength(2));
       expect(find.byType(CreateFoodModal), findsOneWidget);
-      expect(find.textContaining('Failed to create food'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.textContaining('Failed to create food'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(CreateFoodModal),
+          matching: find.byKey(const ValueKey('create-food-submit-error')),
+        ),
+        findsOneWidget,
+      );
     },
   );
 
@@ -585,12 +637,25 @@ void main() {
       await tester.tap(saveBtn);
       await tester.pumpAndSettle();
 
-      expect(find.text('Failed to update food'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.text('Failed to update food'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(EditFoodModal),
+          matching: find.byKey(const ValueKey('edit-food-submit-error')),
+        ),
+        findsOneWidget,
+      );
 
       ScaffoldMessenger.of(tester.element(find.byType(FoodDetailsScreen)))
           .removeCurrentSnackBar();
       await tester.pumpAndSettle();
-      expect(find.text('Failed to update food'), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
 
       await tester.ensureVisible(saveBtn);
       await tester.tap(saveBtn);
@@ -598,7 +663,20 @@ void main() {
 
       expect(cubit.updatedCalls, hasLength(2));
       expect(find.byType(EditFoodModal), findsOneWidget);
-      expect(find.text('Failed to update food'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.text('Failed to update food'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(EditFoodModal),
+          matching: find.byKey(const ValueKey('edit-food-submit-error')),
+        ),
+        findsOneWidget,
+      );
     },
   );
 

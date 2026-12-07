@@ -78,6 +78,18 @@ class _RecipeIngredientsInputState extends State<RecipeIngredientsInput> {
   }
 
   @override
+  void didUpdateWidget(covariant RecipeIngredientsInput oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.foods != widget.foods) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _emitChanged();
+        }
+      });
+    }
+  }
+
+  @override
   void dispose() {
     for (final row in _itemRows) {
       row.dispose();
@@ -86,15 +98,23 @@ class _RecipeIngredientsInputState extends State<RecipeIngredientsInput> {
   }
 
   List<RecipeItemInput> _buildItems() {
+    final foodById = {for (final f in widget.foods) f.id: f};
     final items = <RecipeItemInput>[];
     for (final row in _itemRows) {
-      final foodId = row.foodId;
+      final currentFood = row.foodId == null ? null : foodById[row.foodId];
+      final validFoodId = currentFood?.id;
+      final validPortionId =
+          row.portionId != null &&
+              currentFood != null &&
+              currentFood.portions.any((p) => p.id == row.portionId)
+          ? row.portionId
+          : null;
       final amount = int.tryParse(row.amountController.text.trim());
-      if (foodId != null && amount != null && amount > 0) {
+      if (validFoodId != null && amount != null && amount > 0) {
         items.add(
           RecipeItemInput(
-            foodId: foodId,
-            portionId: row.portionId,
+            foodId: validFoodId,
+            portionId: validPortionId,
             amount: amount,
           ),
         );

@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:math';
+
 import 'package:logging/logging.dart';
 
 import '../../../utils/errors.dart';
@@ -160,6 +162,30 @@ final class FoodRepository implements Repository {
     }
   }
 
+  Future<Map<int, List<FoodPortionDto>>> _loadPortionsByFoodIds(
+    List<int> foodIds,
+  ) async {
+    final uniqueIds = foodIds.toSet().toList();
+    if (uniqueIds.isEmpty) return const {};
+
+    final grouped = <int, List<FoodPortionDto>>{};
+    const chunkSize = 500;
+    for (var i = 0; i < uniqueIds.length; i += chunkSize) {
+      final chunk = uniqueIds.sublist(i, min(i + chunkSize, uniqueIds.length));
+      final portions = await _portionDao.selectMany(
+        where: FoodPortionColumns.foodId.inList(chunk.length),
+        whereArgs: chunk,
+        orderBy: [FoodPortionColumns.portionName.orderAsc],
+      );
+      for (final portion in portions) {
+        grouped
+            .putIfAbsent(portion.foodId, () => [])
+            .add(FoodPortionDto.fromModel(portion));
+      }
+    }
+    return grouped;
+  }
+
   Future<Result<PaginatedDto<FoodDto, Food>, ServiceError<OperationErrorTypes>>>
   getFoods({
     String? name,
@@ -192,12 +218,19 @@ final class FoodRepository implements Repository {
       );
       if (pageResult.isErr()) return err(pageResult.error);
       final (List<Food> foods, int total) = pageResult.value;
+      final portionsByFoodId = await _loadPortionsByFoodIds([
+        for (final f in foods)
+          if (f.id != null) f.id!,
+      ]);
 
       _logger.info('Retrieved ${foods.length} foods');
       return ok(
         PaginatedDto<FoodDto, Food>.mapData(
           data: foods,
-          mapper: FoodDto.fromModel,
+          mapper: (food) => FoodDto.fromModel(
+            food,
+            portions: portionsByFoodId[food.id] ?? const [],
+          ),
           total: total,
           limit: limit,
           offset: offset,
@@ -205,6 +238,52 @@ final class FoodRepository implements Repository {
       );
     } catch (e) {
       _logger.severe('Failed to get foods', e);
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to get foods',
+        ),
+      );
+    }
+  }
+
+  Future<Result<List<FoodDto>, ServiceError<OperationErrorTypes>>>
+  getFoodsByIds(List<int> ids) async {
+    final uniqueIds = ids.toSet().toList();
+    if (uniqueIds.isEmpty) return ok(const []);
+    _logger.info('Getting foods by ids: $uniqueIds');
+    try {
+      final foods = <Food>[];
+      const chunkSize = 500;
+      for (var i = 0; i < uniqueIds.length; i += chunkSize) {
+        final chunk = uniqueIds.sublist(
+          i,
+          min(i + chunkSize, uniqueIds.length),
+        );
+        final rows = await _foodDao.selectMany(
+          where: FoodColumns.id.inList(chunk.length),
+          whereArgs: chunk,
+          orderBy: [FoodColumns.name.orderCaseInsensitiveAsc],
+        );
+        foods.addAll(rows);
+      }
+      foods.sort(
+        (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+      );
+      final portionsByFoodId = await _loadPortionsByFoodIds([
+        for (final f in foods)
+          if (f.id != null) f.id!,
+      ]);
+
+      return ok([
+        for (final food in foods)
+          FoodDto.fromModel(
+            food,
+            portions: portionsByFoodId[food.id] ?? const [],
+          ),
+      ]);
+    } catch (e) {
+      _logger.severe('Failed to get foods by ids', e);
       return err(
         const ServiceError(
           type: OperationErrorTypes.operationFailure,
