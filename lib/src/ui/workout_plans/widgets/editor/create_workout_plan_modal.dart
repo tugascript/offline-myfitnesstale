@@ -48,12 +48,15 @@ class CreateWorkoutPlanModal extends StatelessWidget {
             initialName: "",
             initialIsFavorite: false,
             initialDifficulty: Difficulty.beginner,
+            initialScheduleType: WorkoutPlanScheduleType.fixed,
+            canChangeScheduleType: true,
             initialDescription: null,
             onSubmit:
                 ({
                   required String name,
                   required bool isFavorite,
                   required Difficulty difficulty,
+                  required WorkoutPlanScheduleType scheduleType,
                   String? description,
                 }) async {
                   await context.read<WorkoutPlanCubit>().createWorkoutPlan(
@@ -61,6 +64,7 @@ class CreateWorkoutPlanModal extends StatelessWidget {
                       name: name,
                       isFavorite: isFavorite,
                       difficulty: difficulty,
+                      scheduleType: scheduleType,
                       description: Nullable(description),
                     ),
                   );

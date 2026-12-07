@@ -23,23 +23,27 @@ import '../../../../data/utils/display_names.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../routing/routes.dart';
 import '../../../core/sizes/data_display_sizes.dart';
+import '../workout_plan_tag_badge.dart';
 
 class WorkoutPlanWorkoutCard extends StatelessWidget {
   final bool isDarkTheme;
   final DataDisplaySizesList sizes;
   final WorkoutPlanWorkoutDto workoutPlanWorkout;
+  final bool isDayOptional;
 
   const WorkoutPlanWorkoutCard({
     super.key,
     required this.isDarkTheme,
     required this.sizes,
     required this.workoutPlanWorkout,
+    this.isDayOptional = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final lightGrey = isDarkTheme ? Colors.grey[200] : Colors.grey[800];
     final grey = isDarkTheme ? Colors.grey[400] : Colors.grey[600];
+    final isOptional = isDayOptional || workoutPlanWorkout.isOptional;
     return ListTile(
       leading: Icon(
         workoutPlanWorkout.workout?.isCardio == true
@@ -47,13 +51,26 @@ class WorkoutPlanWorkoutCard extends StatelessWidget {
             : Icons.fitness_center,
         color: lightGrey,
       ),
-      title: Text(
-        workoutPlanWorkout.workout?.name ?? "Unknown Workout",
-        style: TextStyle(
-          fontWeight: FontWeight.w500,
-          fontSize: sizes.fontSize,
-          color: lightGrey,
-        ),
+      title: Wrap(
+        spacing: sizes.halfSpacing,
+        runSpacing: sizes.quarterSpacing,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            workoutPlanWorkout.workout?.name ?? "Unknown Workout",
+            style: TextStyle(
+              fontWeight: FontWeight.w500,
+              fontSize: sizes.fontSize,
+              color: lightGrey,
+            ),
+          ),
+          if (isOptional)
+            WorkoutPlanTagBadge(
+              label: 'OPTIONAL',
+              sizes: sizes,
+              isCompact: true,
+            ),
+        ],
       ),
       subtitle: Padding(
         padding: EdgeInsets.symmetric(vertical: sizes.padding / 4),

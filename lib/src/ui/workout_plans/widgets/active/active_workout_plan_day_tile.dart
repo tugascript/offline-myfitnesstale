@@ -28,6 +28,7 @@ import '../../../core/utils/progress_status_presentation.dart';
 import '../../../core/widgets/confirmation_dialog.dart';
 import '../../../core/widgets/layout/app_elevated_button.dart';
 import '../../../core/widgets/layout/app_outlined_button.dart';
+import '../workout_plan_tag_badge.dart';
 
 enum DayProgressStatus { past, current, future }
 
@@ -61,6 +62,8 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
     final isPast = status == DayProgressStatus.past;
     final isCurrent = status == DayProgressStatus.current;
     final scheduledWorkoutCount = day.planWorkouts?.length ?? 0;
+    final isDayOptional = WorkoutPlanScheduleUtils.isDayOptional(day);
+    final isDayRequired = WorkoutPlanScheduleUtils.isDayRequired(day);
     final dayStatus = _dayProgressStatus(scheduledWorkoutCount);
     final dayStatusPresentation = dayStatus != null
         ? ProgressStatusPresentation.fromStatus(
@@ -72,11 +75,7 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
         dayStatus != null &&
         WorkoutPlanScheduleUtils.isTerminalStatus(dayStatus);
     final canSkipDay =
-        !day.isRestDay &&
-        !isDayCompleted &&
-        isCurrent &&
-        scheduledWorkoutCount > 0 &&
-        onSkipDay != null;
+        isDayRequired && !isDayCompleted && isCurrent && onSkipDay != null;
 
     Color containerColor;
     Color iconColor;
@@ -84,7 +83,7 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
       containerColor = Colors.grey.withValues(alpha: 0.1);
       iconColor = isDayCompleted
           ? Colors.green
-          : (day.isRestDay || scheduledWorkoutCount == 0)
+          : !isDayRequired
           ? Colors.grey
           : Colors.orange;
     } else if (isCurrent) {
@@ -162,10 +161,13 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
                             ),
                           ),
                         ),
-                      if (isPast &&
-                          !day.isRestDay &&
-                          scheduledWorkoutCount > 0 &&
-                          !isDayCompleted)
+                      if (isDayOptional)
+                        WorkoutPlanTagBadge(
+                          label: 'OPTIONAL',
+                          sizes: sizes,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      if (isPast && isDayRequired && !isDayCompleted)
                         Container(
                           padding: EdgeInsets.symmetric(
                             horizontal: sizes.padding / 2,
@@ -291,13 +293,19 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
       for (final record in workoutRecords) record.position: record,
     };
     final planWorkouts = day.planWorkouts ?? const <WorkoutPlanWorkoutDto>[];
+    final requiredWorkouts = WorkoutPlanScheduleUtils.requiredWorkoutsForDay(
+      day,
+    );
+    final targetWorkouts = requiredWorkouts.isNotEmpty
+        ? requiredWorkouts
+        : planWorkouts;
 
     var hasInProgress = false;
     var finishedCount = 0;
     var skippedCount = 0;
     var abandonedCount = 0;
 
-    for (final planWorkout in planWorkouts) {
+    for (final planWorkout in targetWorkouts) {
       final record = recordsByPosition[planWorkout.position];
       if (record == null) continue;
 
@@ -314,7 +322,7 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
     }
 
     if (hasInProgress) return ProgressStatus.inProgress;
-    if (finishedCount < scheduledWorkoutCount) return null;
+    if (finishedCount < targetWorkouts.length) return null;
     if (skippedCount == finishedCount) return ProgressStatus.skipped;
     if (abandonedCount == finishedCount) return ProgressStatus.abandoned;
     return ProgressStatus.completed;
@@ -337,6 +345,10 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
     final isAbandoned = planRecord?.status == ProgressStatus.abandoned;
     final isFinished = isCompleted || isSkipped || isAbandoned;
     final isInProgress = planRecord?.status == ProgressStatus.inProgress;
+    final isOptionalWorkout = WorkoutPlanScheduleUtils.isWorkoutOptional(
+      day,
+      planWorkout,
+    );
     final canRecord =
         !isCompleted && (isPast || isCurrent || isSkipped || isAbandoned);
 
@@ -350,20 +362,35 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                workout.name,
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: sizes.fontSize,
-                  decoration: isFinished ? TextDecoration.lineThrough : null,
-                  color: isFinished
-                      ? isDarkTheme
-                            ? Colors.grey.shade300
-                            : Colors.grey.shade700
-                      : isCurrent
-                      ? theme.primaryColor
-                      : theme.colorScheme.onSurface,
-                ),
+              Wrap(
+                spacing: sizes.halfSpacing,
+                runSpacing: sizes.quarterSpacing,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    workout.name,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: sizes.fontSize,
+                      decoration: isFinished
+                          ? TextDecoration.lineThrough
+                          : null,
+                      color: isFinished
+                          ? isDarkTheme
+                                ? Colors.grey.shade300
+                                : Colors.grey.shade700
+                          : isCurrent
+                          ? theme.primaryColor
+                          : theme.colorScheme.onSurface,
+                    ),
+                  ),
+                  if (isOptionalWorkout)
+                    WorkoutPlanTagBadge(
+                      label: 'OPTIONAL',
+                      sizes: sizes,
+                      isCompact: true,
+                    ),
+                ],
               ),
               Text(
                 workout.isCardio
@@ -417,7 +444,10 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
                 ),
               ],
             ),
-            if (isCurrent && !isFinished && onSkipWorkout != null) ...[
+            if (isCurrent &&
+                !isFinished &&
+                !isOptionalWorkout &&
+                onSkipWorkout != null) ...[
               SizedBox(height: sizes.spacing / 2),
               SizedBox(
                 width: double.infinity,

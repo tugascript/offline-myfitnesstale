@@ -76,6 +76,12 @@ class _ActiveWorkoutPlanWeekCardState extends State<ActiveWorkoutPlanWeekCard> {
     _selectedDay = _initialSelectedDay();
   }
 
+  List<WorkoutPlanDayDto> get _projectedDays =>
+      WorkoutPlanScheduleUtils.resolveDaysForWeek(
+        week: widget.week,
+        weekNum: widget.weekNumber,
+      );
+
   @override
   void didUpdateWidget(ActiveWorkoutPlanWeekCard oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -83,7 +89,7 @@ class _ActiveWorkoutPlanWeekCardState extends State<ActiveWorkoutPlanWeekCard> {
         oldWidget.relativeDayIndex != widget.relativeDayIndex ||
         oldWidget.week != widget.week ||
         oldWidget.workoutPlanRecord != widget.workoutPlanRecord) {
-      final byDay = {for (final d in widget.week.days) d.day: d};
+      final byDay = {for (final d in _projectedDays) d.day: d};
       final effectiveDay = _effectiveProgress.relativeDayIndex;
       if (!byDay.containsKey(_selectedDay) && _selectedDay != effectiveDay) {
         setState(() {
@@ -94,7 +100,8 @@ class _ActiveWorkoutPlanWeekCardState extends State<ActiveWorkoutPlanWeekCard> {
   }
 
   int _initialSelectedDay() {
-    final byDay = {for (final d in widget.week.days) d.day: d};
+    final projectedDays = _projectedDays;
+    final byDay = {for (final d in projectedDays) d.day: d};
     final effective = _effectiveProgress;
     final isCurrentWeek = effective.currentWeekNum == widget.weekNumber;
     if (isCurrentWeek && byDay.containsKey(effective.relativeDayIndex)) {
@@ -106,8 +113,8 @@ class _ActiveWorkoutPlanWeekCardState extends State<ActiveWorkoutPlanWeekCard> {
         return dayNum;
       }
     }
-    if (widget.week.days.isNotEmpty) {
-      return widget.week.days.first.day;
+    if (projectedDays.isNotEmpty) {
+      return projectedDays.first.day;
     }
     return 1;
   }
@@ -129,8 +136,7 @@ class _ActiveWorkoutPlanWeekCardState extends State<ActiveWorkoutPlanWeekCard> {
     }
   }
 
-  bool _isDayCompleted(int dayNum) {
-    final day = widget.week.days.where((d) => d.day == dayNum).firstOrNull;
+  bool _isDayCompleted(WorkoutPlanDayDto? day) {
     if (day == null) return false;
     return WorkoutPlanScheduleUtils.isDayFinished(
       day: day,
@@ -139,17 +145,19 @@ class _ActiveWorkoutPlanWeekCardState extends State<ActiveWorkoutPlanWeekCard> {
     );
   }
 
-  bool _isDayMissed(int dayNum) {
-    final day = widget.week.days.where((d) => d.day == dayNum).firstOrNull;
-    if (day == null || day.isRestDay) return false;
+  bool _isDayMissed(WorkoutPlanDayDto? day, int dayNum) {
+    if (day == null || !WorkoutPlanScheduleUtils.isDayRequired(day)) {
+      return false;
+    }
     final status = _getDayProgressStatus(dayNum);
-    return status == DayProgressStatus.past && !_isDayCompleted(dayNum);
+    return status == DayProgressStatus.past && !_isDayCompleted(day);
   }
 
   @override
   Widget build(BuildContext context) {
     final weekText = 'Week ${widget.weekNumber}';
     final effective = _effectiveProgress;
+    final projectedDays = _projectedDays;
 
     final isPastWeek = effective.currentWeekNum > widget.weekNumber;
     final isCurrentWeek = effective.currentWeekNum == widget.weekNumber;
@@ -162,9 +170,7 @@ class _ActiveWorkoutPlanWeekCardState extends State<ActiveWorkoutPlanWeekCard> {
         isCurrentWeek &&
         !isWeekCompleted &&
         widget.workoutPlanRecord != null &&
-        widget.week.days.any(
-          (day) => !day.isRestDay && (day.planWorkouts?.isNotEmpty ?? false),
-        );
+        projectedDays.any(WorkoutPlanScheduleUtils.isDayRequired);
 
     Color headerColor;
     if (isPastWeek) {
@@ -181,7 +187,7 @@ class _ActiveWorkoutPlanWeekCardState extends State<ActiveWorkoutPlanWeekCard> {
           : Colors.grey.shade300;
     }
 
-    final byDay = {for (final d in widget.week.days) d.day: d};
+    final byDay = {for (final d in projectedDays) d.day: d};
 
     return Card(
       margin: EdgeInsets.only(bottom: widget.sizes.margins),
@@ -287,7 +293,7 @@ class _ActiveWorkoutPlanWeekCardState extends State<ActiveWorkoutPlanWeekCard> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   WorkoutPlanWeekStrip(
-                    days: widget.week.days,
+                    days: projectedDays,
                     selectedDay: _selectedDay,
                     onSelectDay: (dayNum) {
                       setState(() {
@@ -297,8 +303,8 @@ class _ActiveWorkoutPlanWeekCardState extends State<ActiveWorkoutPlanWeekCard> {
                     sizes: widget.sizes,
                     isDarkTheme: widget.isDarkTheme,
                     getDayProgressStatus: _getDayProgressStatus,
-                    isDayCompleted: _isDayCompleted,
-                    isDayMissed: _isDayMissed,
+                    isDayCompleted: (d) => _isDayCompleted(byDay[d]),
+                    isDayMissed: (d) => _isDayMissed(byDay[d], d),
                   ),
                   if (canSkipWeek) ...[
                     SizedBox(height: widget.sizes.spacing),
@@ -433,15 +439,17 @@ class _ActiveWorkoutPlanWeekCardState extends State<ActiveWorkoutPlanWeekCard> {
     required List<WorkoutPlanWorkoutRecordDto> existingRecords,
   }) async {
     final planRecordId = widget.workoutPlanRecord?.id;
-    final planWorkouts = day.planWorkouts;
-    if (planRecordId == null || planWorkouts == null || planWorkouts.isEmpty) {
+    final requiredWorkouts = WorkoutPlanScheduleUtils.requiredWorkoutsForDay(
+      day,
+    );
+    if (planRecordId == null || requiredWorkouts.isEmpty) {
       return;
     }
     await context.read<WorkoutPlanRecordCubit>().skipPlanDay(
       workoutPlanRecordId: planRecordId,
       week: widget.weekNumber,
       day: day.day,
-      planWorkouts: planWorkouts,
+      planWorkouts: requiredWorkouts,
       existingRecords: existingRecords,
     );
   }
@@ -452,12 +460,16 @@ class _ActiveWorkoutPlanWeekCardState extends State<ActiveWorkoutPlanWeekCard> {
 
     final workoutsByDay = <int, List<WorkoutPlanWorkoutDto>>{};
     final recordsByDay = <int, List<WorkoutPlanWorkoutRecordDto>>{};
-    for (final day in widget.week.days) {
-      final workouts = day.planWorkouts;
-      if (day.isRestDay || workouts == null || workouts.isEmpty) continue;
-      workoutsByDay[day.day] = workouts;
+    for (final day in _projectedDays) {
+      final requiredWorkouts = WorkoutPlanScheduleUtils.requiredWorkoutsForDay(
+        day,
+      );
+      if (requiredWorkouts.isEmpty) continue;
+      workoutsByDay[day.day] = requiredWorkouts;
       recordsByDay[day.day] = _recordsForDay(day.day);
     }
+
+    if (workoutsByDay.isEmpty) return;
 
     await context.read<WorkoutPlanRecordCubit>().skipPlanWeek(
       workoutPlanRecordId: planRecordId,

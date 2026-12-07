@@ -304,4 +304,164 @@ void main() {
     expect(find.text('Rest Day'), findsOneWidget);
     expect(find.text('MISSED'), findsNothing);
   });
+
+  testWidgets(
+    'past optional day shows OPTIONAL badge, never MISSED, hides Skip, and allows Start/Log',
+    (tester) async {
+      final optionalWorkout = WorkoutPlanWorkoutDto(
+        id: 21,
+        planVersion: 1,
+        position: 1,
+        workoutId: workout.id,
+        isOptional: true,
+        workout: workout,
+      );
+      final optionalDay = WorkoutPlanDayDto(
+        id: 32,
+        planVersion: 1,
+        day: 2,
+        totalWorkouts: 1,
+        isRestDay: false,
+        isOptional: true,
+        planWorkouts: [optionalWorkout],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(320, 640),
+              textScaler: TextScaler.linear(2.0),
+            ),
+            child: Scaffold(
+              body: SingleChildScrollView(
+                child: ActiveWorkoutPlanDayTile(
+                  sizes: sizes,
+                  isDarkTheme: false,
+                  day: optionalDay,
+                  status: DayProgressStatus.past,
+                  week: 1,
+                  workoutPlanRecordId: 40,
+                  onSkipWorkout: (_) {},
+                  onSkipDay: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('OPTIONAL'), findsWidgets);
+      expect(find.text('MISSED'), findsNothing);
+      expect(find.text('LOG'), findsOneWidget);
+      expect(find.text('START'), findsOneWidget);
+      expect(find.text('SKIP'), findsNothing);
+      expect(find.text('SKIP DAY'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'day with required + optional workout completes when required finishes and hides Skip on optional',
+    (tester) async {
+      final optWorkoutDto = WorkoutDto(
+        id: 11,
+        name: 'Bonus Cardio',
+        version: 1,
+        muscleGroups: const {},
+        muscles: const TargetMuscles(primary: {}, secondary: {}),
+        difficulty: Difficulty.beginner,
+        isFavorite: false,
+        totalSets: 1,
+        totalReps: 1,
+        editorType: EditorType.cardio,
+        createdBy: CreatedBy.user,
+      );
+      final mixedDay = WorkoutPlanDayDto(
+        id: 33,
+        planVersion: 1,
+        day: 2,
+        totalWorkouts: 2,
+        isRestDay: false,
+        isOptional: false,
+        planWorkouts: [
+          planWorkout,
+          WorkoutPlanWorkoutDto(
+            id: 22,
+            planVersion: 1,
+            position: 2,
+            workoutId: optWorkoutDto.id,
+            isOptional: true,
+            workout: optWorkoutDto,
+          ),
+        ],
+      );
+
+      // Before completion on current day: only 1 SKIP button (for required workout)
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ActiveWorkoutPlanDayTile(
+                sizes: sizes,
+                isDarkTheme: false,
+                day: mixedDay,
+                status: DayProgressStatus.current,
+                week: 1,
+                workoutPlanRecordId: 40,
+                onSkipWorkout: (_) {},
+                onSkipDay: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('OPTIONAL'), findsOneWidget);
+      expect(find.text('SKIP'), findsOneWidget);
+      expect(find.text('SKIP DAY'), findsOneWidget);
+
+      // After completing required workout pos 1: day shows Completed, optional still has START/LOG
+      final now = DateTime.now();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ActiveWorkoutPlanDayTile(
+                sizes: sizes,
+                isDarkTheme: false,
+                day: mixedDay,
+                status: DayProgressStatus.current,
+                week: 1,
+                workoutPlanRecordId: 40,
+                workoutRecords: [
+                  WorkoutPlanWorkoutRecordDto(
+                    id: 51,
+                    workoutPlanRecordId: 40,
+                    workoutPlanWeekRecordId: 41,
+                    workoutPlanDayRecordId: 42,
+                    workoutPlanWorkoutId: planWorkout.id,
+                    workoutRecordId: 61,
+                    position: 1,
+                    startedAt: now.subtract(const Duration(hours: 1)),
+                    status: ProgressStatus.completed,
+                    completedAt: now,
+                  ),
+                ],
+                onSkipWorkout: (_) {},
+                onSkipDay: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Completed'), findsOneWidget);
+      expect(find.text('SKIP'), findsNothing);
+      expect(find.text('SKIP DAY'), findsNothing);
+      expect(find.text('START'), findsOneWidget);
+      expect(find.text('LOG'), findsOneWidget);
+    },
+  );
 }

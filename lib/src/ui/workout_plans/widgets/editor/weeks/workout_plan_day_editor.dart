@@ -49,7 +49,7 @@ class WorkoutPlanDayEditor extends StatelessWidget {
         initiallyExpanded: day.initiallyExpanded,
         title: day.isRestDay
             ? "${day.day} - REST DAY"
-            : "${day.day} - ${day.workouts.length} Workout${day.workouts.length == 1 ? '' : 's'}",
+            : "${day.day} - ${day.workouts.length} Workout${day.workouts.length == 1 ? '' : 's'}${day.isOptional ? ' (Optional)' : ''}",
         labelText: 'Day',
         prefixIcon: Icon(
           Icons.calendar_view_day,
@@ -57,10 +57,12 @@ class WorkoutPlanDayEditor extends StatelessWidget {
           size: sizes.fontSize * 1.2,
         ),
         children: [
-          _RestDaySwitch(
+          _DayToggleSwitch(
             sizes: sizes,
             isLoading: isLoading,
-            isRestDay: day.isRestDay,
+            value: day.isRestDay,
+            icon: Icons.snooze,
+            label: 'REST DAY',
             onChanged: (value) {
               if (isLoading) {
                 return;
@@ -68,10 +70,31 @@ class WorkoutPlanDayEditor extends StatelessWidget {
 
               final updated = day.copy()
                 ..isRestDay = value
+                ..isOptional = value ? false : day.isOptional
                 ..workouts = value ? [] : day.workouts;
               onChanged(updated);
             },
           ),
+          if (!day.isRestDay)
+            _DayToggleSwitch(
+              sizes: sizes,
+              isLoading: isLoading,
+              value: day.isOptional,
+              icon: Icons.event_available_outlined,
+              label: 'OPTIONAL DAY',
+              onChanged: (value) {
+                if (isLoading) {
+                  return;
+                }
+
+                final updated = day.copy()
+                  ..isOptional = value
+                  ..workouts = day.workouts
+                      .map((w) => w.copy()..isOptional = value)
+                      .toList();
+                onChanged(updated);
+              },
+            ),
           if (!day.isRestDay)
             Padding(
               padding: EdgeInsets.symmetric(
@@ -94,7 +117,7 @@ class WorkoutPlanDayEditor extends StatelessWidget {
                   final updated = day.copy()
                     ..workouts = [
                       ...day.workouts,
-                      WorkoutPlanWorkoutEditorData(),
+                      WorkoutPlanWorkoutEditorData(isOptional: day.isOptional),
                     ];
                   onChanged(updated);
                 },
@@ -106,6 +129,7 @@ class WorkoutPlanDayEditor extends StatelessWidget {
                   return WorkoutPlanWorkoutRowEditor(
                     sizes: sizes,
                     isLoading: isLoading,
+                    isDayOptional: day.isOptional,
                     workout: item,
                     onChanged: (updatedWorkout) {
                       final workouts = List<WorkoutPlanWorkoutEditorData>.from(
@@ -125,16 +149,20 @@ class WorkoutPlanDayEditor extends StatelessWidget {
   }
 }
 
-class _RestDaySwitch extends StatelessWidget {
+class _DayToggleSwitch extends StatelessWidget {
   final DataDisplaySizesList sizes;
   final bool isLoading;
-  final bool isRestDay;
+  final bool value;
+  final IconData icon;
+  final String label;
   final ValueChanged<bool> onChanged;
 
-  const _RestDaySwitch({
+  const _DayToggleSwitch({
     required this.sizes,
     required this.isLoading,
-    required this.isRestDay,
+    required this.value,
+    required this.icon,
+    required this.label,
     required this.onChanged,
   });
 
@@ -147,7 +175,7 @@ class _RestDaySwitch extends StatelessWidget {
         vertical: sizes.padding / 4,
       ),
       child: InkWell(
-        onTap: () => onChanged(!isRestDay),
+        onTap: isLoading ? null : () => onChanged(!value),
         child: Padding(
           padding: EdgeInsets.symmetric(
             horizontal: 0,
@@ -160,25 +188,28 @@ class _RestDaySwitch extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.start,
                   children: [
                     Icon(
-                      Icons.snooze,
+                      icon,
                       color: theme.colorScheme.onSurface,
                       size: sizes.fontSize * 1.2,
                     ),
-                    Text(
-                      " REST DAY",
-                      style: TextStyle(
-                        fontSize: sizes.fontSize,
-                        fontWeight: FontWeight.w500,
-                        color: theme.colorScheme.onSurface,
+                    SizedBox(width: sizes.halfSpacing),
+                    Flexible(
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: sizes.fontSize,
+                          fontWeight: FontWeight.w500,
+                          color: theme.colorScheme.onSurface,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
               SharpSwitch(
-                value: isRestDay,
+                value: value,
                 onChanged: onChanged,
-                enabled: true,
+                enabled: !isLoading,
                 padding: EdgeInsets.all(sizes.spacing / 3),
                 thumbSize: sizes.fontSize * 1.75,
               ),

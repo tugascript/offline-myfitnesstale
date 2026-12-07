@@ -32,6 +32,7 @@ class WorkoutPlanHeaderEditCard extends StatelessWidget {
     required String name,
     required bool isFavorite,
     required Difficulty difficulty,
+    required WorkoutPlanScheduleType scheduleType,
     String? description,
   })
   onSubmit;
@@ -85,6 +86,9 @@ class WorkoutPlanHeaderEditCard extends StatelessWidget {
               initialName: plan.name,
               initialIsFavorite: plan.isFavorite,
               initialDifficulty: plan.difficulty,
+              initialScheduleType: plan.scheduleType,
+              canChangeScheduleType:
+                  plan.totalWeeks == 0 && (plan.weeks?.isEmpty ?? true),
               initialDescription: plan.description,
               onSubmit: onSubmit,
             ),

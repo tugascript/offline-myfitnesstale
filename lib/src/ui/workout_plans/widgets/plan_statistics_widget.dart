@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/sizes/data_display_sizes.dart';
@@ -84,7 +86,7 @@ class PlanStatisticsWidget extends StatelessWidget {
               child: _buildStatCard(
                 context,
                 'Remaining',
-                '${totalWorkouts - completedWorkouts}',
+                '${math.max(0, totalWorkouts - completedWorkouts)}',
                 Icons.pending,
                 Colors.orange,
               ),
@@ -94,7 +96,7 @@ class PlanStatisticsWidget extends StatelessWidget {
               child: _buildStatCard(
                 context,
                 'Progress',
-                '${progressPercentage.toStringAsFixed(1)}%',
+                '${progressPercentage.clamp(0.0, 100.0).toStringAsFixed(1)}%',
                 Icons.trending_up,
                 Theme.of(context).primaryColor,
               ),

@@ -19,9 +19,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/workout_plans/dtos/workout_plan_day_dto.dart';
 import '../../../../data/repositories/workout_plans/dtos/workout_plan_week_dto.dart';
+import '../../../../data/repositories/workout_plans/utils/workout_plan_schedule_utils.dart';
 import '../../../core/sizes/data_display_sizes.dart';
 import '../../../core/widgets/detail_number.dart';
 import '../workout_phase_badge.dart';
+import '../workout_plan_tag_badge.dart';
 import '../workout_plan_week_strip.dart';
 import '../workout_plan_weeks_strip.dart';
 import './workout_plan_workout_card.dart';
@@ -63,7 +65,11 @@ class _WorkoutPlanWeekCardState extends State<WorkoutPlanWeekCard> {
           _selectedWeek > widget.week.endWeek) {
         _selectedWeek = widget.week.startWeek;
       }
-      final byDay = {for (final d in widget.week.days) d.day: d};
+      final projectedDays = WorkoutPlanScheduleUtils.resolveDaysForWeek(
+        week: widget.week,
+        weekNum: _selectedWeek,
+      );
+      final byDay = {for (final d in projectedDays) d.day: d};
       if (!byDay.containsKey(_selectedDay)) {
         setState(() {
           _selectedDay = _initialSelectedDay();
@@ -73,22 +79,30 @@ class _WorkoutPlanWeekCardState extends State<WorkoutPlanWeekCard> {
   }
 
   int _initialSelectedDay() {
-    final byDay = {for (final d in widget.week.days) d.day: d};
+    final projectedDays = WorkoutPlanScheduleUtils.resolveDaysForWeek(
+      week: widget.week,
+      weekNum: _selectedWeek,
+    );
+    final byDay = {for (final d in projectedDays) d.day: d};
     for (int dayNum = 1; dayNum <= 7; dayNum++) {
       final day = byDay[dayNum];
       if (day != null && !day.isRestDay) {
         return dayNum;
       }
     }
-    if (widget.week.days.isNotEmpty) {
-      return widget.week.days.first.day;
+    if (projectedDays.isNotEmpty) {
+      return projectedDays.first.day;
     }
     return 1;
   }
 
   @override
   Widget build(BuildContext context) {
-    final byDay = {for (final d in widget.week.days) d.day: d};
+    final projectedDays = WorkoutPlanScheduleUtils.resolveDaysForWeek(
+      week: widget.week,
+      weekNum: _selectedWeek,
+    );
+    final byDay = {for (final d in projectedDays) d.day: d};
 
     return Card(
       margin: EdgeInsets.symmetric(vertical: widget.sizes.margins / 2),
@@ -174,12 +188,16 @@ class _WorkoutPlanWeekCardState extends State<WorkoutPlanWeekCard> {
                     },
                     sizes: widget.sizes,
                     isDarkTheme: widget.isDarkTheme,
-                    getWeekWorkoutCount: (_) => widget.week.totalWorkouts,
+                    getWeekWorkoutCount: (weekNum) =>
+                        WorkoutPlanScheduleUtils.getScheduledWorkoutsCountForWeek(
+                          week: widget.week,
+                          weekNum: weekNum,
+                        ),
                   ),
                   SizedBox(height: widget.sizes.spacing),
                 ],
                 WorkoutPlanWeekStrip(
-                  days: widget.week.days,
+                  days: projectedDays,
                   selectedDay: _selectedDay,
                   onSelectDay: (dayNum) {
                     setState(() {
@@ -282,14 +300,28 @@ class _WorkoutPlanWeekCardState extends State<WorkoutPlanWeekCard> {
       );
     }
 
+    final isOptionalDay = WorkoutPlanScheduleUtils.isDayOptional(day);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (isOptionalDay)
+          Padding(
+            padding: EdgeInsets.only(bottom: widget.sizes.halfSpacing),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: WorkoutPlanTagBadge(
+                label: 'OPTIONAL DAY',
+                sizes: widget.sizes,
+              ),
+            ),
+          ),
         ...(day.planWorkouts?.map(
               (planWorkout) => WorkoutPlanWorkoutCard(
                 isDarkTheme: widget.isDarkTheme,
                 sizes: widget.sizes,
                 workoutPlanWorkout: planWorkout,
+                isDayOptional: day.isOptional,
               ),
             ) ??
             []),

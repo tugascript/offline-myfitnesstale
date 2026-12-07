@@ -23,6 +23,7 @@ import '../../../../../data/repositories/workout_plans/dtos/workout_plan_week_dt
 import '../../../../../data/repositories/workout_plans/inputs/workout_plan_day_batch_create_input.dart';
 import '../../../../../data/repositories/workout_plans/inputs/workout_plan_week_batch_create_input.dart';
 import '../../../../../data/repositories/workout_plans/inputs/workout_plan_workout_batch_create_input.dart';
+import '../../../../../data/repositories/workout_plans/utils/workout_plan_schedule_utils.dart';
 import '../../../../../data/utils/enums.dart';
 import '../../../../core/sizes/data_display_sizes.dart';
 import '../../../../core/widgets/editors/save_buttons.dart';
@@ -37,6 +38,7 @@ class WorkoutPlanWeeksEditor extends StatefulWidget {
   final DataDisplaySizesList sizes;
   final int workoutPlanId;
   final int currentVersion;
+  final WorkoutPlanScheduleType scheduleType;
   final List<WorkoutPlanWeekDto> initialWeeks;
 
   const WorkoutPlanWeeksEditor({
@@ -44,6 +46,7 @@ class WorkoutPlanWeeksEditor extends StatefulWidget {
     required this.sizes,
     required this.workoutPlanId,
     required this.currentVersion,
+    this.scheduleType = WorkoutPlanScheduleType.fixed,
     required this.initialWeeks,
   });
 
@@ -78,7 +81,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
   }
 
   String _seedFromWidget() {
-    return '${widget.workoutPlanId}:${widget.currentVersion}';
+    return '${widget.workoutPlanId}:${widget.currentVersion}:${widget.scheduleType.value}';
   }
 
   List<WorkoutPlanWeekEditorData> _mapWeeks(List<WorkoutPlanWeekDto> weeks) {
@@ -113,10 +116,10 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
                 final workoutParts = day.workouts
                     .map(
                       (workout) =>
-                          '${workout.workoutId ?? 0}:${workout.timeOfDay?.value ?? ''}',
+                          '${workout.workoutId ?? 0}:${workout.timeOfDay?.value ?? ''}:${workout.isOptional ? 1 : 0}',
                     )
                     .join(',');
-                return '${day.day}|${day.isRestDay ? 1 : 0}|$workoutParts';
+                return '${day.day}|${day.isRestDay ? 1 : 0}|${day.isOptional ? 1 : 0}|$workoutParts';
               })
               .join(';');
 
@@ -151,17 +154,32 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
         }
       }
 
-      if (week.days.length > 7) {
-        return 'A week can have at most 7 days';
+      final isMoving = widget.scheduleType == WorkoutPlanScheduleType.moving;
+      final maxDays = WorkoutPlanScheduleUtils.maxDaysForScheduleType(
+        widget.scheduleType,
+      );
+
+      if (isMoving && week.days.isEmpty) {
+        return 'A moving-days cycle must have at least 1 day';
+      }
+
+      if (week.days.length > maxDays) {
+        return isMoving
+            ? 'A moving-days cycle can have at most $maxDays days'
+            : 'A week can have at most 7 days';
       }
 
       final seenDays = <int>{};
       for (final day in week.days) {
-        if (day.day < 1 || day.day > 7) {
-          return 'Day must be between 1 and 7';
+        if (day.day < 1 || day.day > maxDays) {
+          return 'Day must be between 1 and $maxDays';
         }
         if (!seenDays.add(day.day)) {
           return 'Day numbers must be unique within a week';
+        }
+
+        if (day.isRestDay && day.isOptional) {
+          return 'Rest days cannot be optional';
         }
 
         if (day.isRestDay && day.workouts.isNotEmpty) {
@@ -182,6 +200,21 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
     return null;
   }
 
+  WorkoutPlanWeekScheduleMode _resolveScheduleMode(
+    WorkoutPlanWeekEditorData week,
+  ) {
+    if (widget.scheduleType == WorkoutPlanScheduleType.moving) {
+      return WorkoutPlanWeekScheduleMode.moving;
+    }
+    if (week.days.length == WorkoutPlanScheduleUtils.maxFixedDaysPerWeek) {
+      return WorkoutPlanWeekScheduleMode.manual;
+    }
+    if (week.days.any((d) => d.isRestDay)) {
+      return WorkoutPlanWeekScheduleMode.hybrid;
+    }
+    return WorkoutPlanWeekScheduleMode.automatic;
+  }
+
   List<WorkoutPlanWeekBatchCreateInput> _toBatchInputs(
     List<WorkoutPlanWeekEditorData> weeks,
   ) {
@@ -196,20 +229,18 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
         startWeek: week.startWeek,
         endWeek: week.endWeek,
         phase: week.phase,
-        scheduleMode: week.days.length == 7
-            ? WorkoutPlanWeekScheduleMode.manual
-            : week.days.any((d) => d.isRestDay)
-            ? WorkoutPlanWeekScheduleMode.hybrid
-            : WorkoutPlanWeekScheduleMode.automatic,
+        scheduleMode: _resolveScheduleMode(week),
         days: sortedDays.map((day) {
           return WorkoutPlanDayBatchCreateInput(
             day: day.day,
             isRestDay: day.isRestDay,
+            isOptional: day.isRestDay ? false : day.isOptional,
             workouts: day.workouts
                 .map(
                   (workout) => WorkoutPlanWorkoutBatchCreateInput(
                     workoutId: workout.workoutId!,
                     timeOfDay: workout.timeOfDay,
+                    isOptional: day.isOptional || workout.isOptional,
                   ),
                 )
                 .toList(),
@@ -287,6 +318,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
                   sizes: widget.sizes,
                   isLoading: state.isLoading || _isSaving,
                   index: index,
+                  scheduleType: widget.scheduleType,
                   week: week,
                   onChanged: (updatedWeek) {
                     final updatedWeeks = List<WorkoutPlanWeekEditorData>.from(

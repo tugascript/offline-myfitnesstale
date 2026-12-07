@@ -18,6 +18,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/workout_plans/dtos/workout_plan_day_dto.dart';
+import '../../../data/repositories/workout_plans/utils/workout_plan_schedule_utils.dart';
 import '../../core/sizes/data_display_sizes.dart';
 import '../../core/widgets/icon_numeric_string.dart';
 import 'active/active_workout_plan_day_tile.dart';
@@ -44,6 +45,31 @@ class WorkoutPlanWeekStrip extends StatelessWidget {
     this.isDayMissed,
   });
 
+  String _daySemanticLabel({
+    required int dayNum,
+    required WorkoutPlanDayDto? day,
+    required bool completed,
+    required bool missed,
+    required bool isOptional,
+  }) {
+    if (day == null) {
+      return 'Day $dayNum, not scheduled';
+    }
+    if (day.isRestDay) {
+      return 'Day $dayNum, rest day';
+    }
+    if (completed) {
+      return 'Day $dayNum, completed workout';
+    }
+    if (missed) {
+      return 'Day $dayNum, missed workout';
+    }
+    if (isOptional) {
+      return 'Day $dayNum, optional, ${day.totalWorkouts} workouts';
+    }
+    return 'Day $dayNum, ${day.totalWorkouts} workouts';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -59,6 +85,8 @@ class WorkoutPlanWeekStrip extends StatelessWidget {
         final completed = isDayCompleted?.call(dayNum) ?? false;
         final missed = isDayMissed?.call(dayNum) ?? false;
         final isToday = status == DayProgressStatus.current;
+        final isOptional =
+            day != null && WorkoutPlanScheduleUtils.isDayOptional(day);
 
         Color labelColor;
         if (isSelected || isToday) {
@@ -69,15 +97,13 @@ class WorkoutPlanWeekStrip extends StatelessWidget {
               : Colors.grey.shade600;
         }
 
-        final semanticLabel = day == null
-            ? 'Day $dayNum, not scheduled'
-            : day.isRestDay
-            ? 'Day $dayNum, rest day'
-            : completed
-            ? 'Day $dayNum, completed workout'
-            : missed
-            ? 'Day $dayNum, missed workout'
-            : 'Day $dayNum, ${day.totalWorkouts} workouts';
+        final semanticLabel = _daySemanticLabel(
+          dayNum: dayNum,
+          day: day,
+          completed: completed,
+          missed: missed,
+          isOptional: isOptional,
+        );
 
         return Expanded(
           child: Padding(
@@ -155,6 +181,8 @@ class _WeekDayCell extends StatelessWidget {
     final isToday = status == DayProgressStatus.current;
     final isWorkoutDay = day != null && !day!.isRestDay;
     final isRestDay = day != null && day!.isRestDay;
+    final isOptional =
+        day != null && WorkoutPlanScheduleUtils.isDayOptional(day!);
     final isEmpty = day == null;
 
     Color backgroundColor;
@@ -177,6 +205,12 @@ class _WeekDayCell extends StatelessWidget {
       border = Border.all(
         color: Colors.orange.withValues(alpha: 0.7),
         width: 1.5,
+      );
+    } else if (isWorkoutDay && isOptional) {
+      backgroundColor = theme.colorScheme.secondary.withValues(alpha: 0.08);
+      border = Border.all(
+        color: theme.colorScheme.secondary.withValues(alpha: 0.45),
+        width: 1,
       );
     } else if (isWorkoutDay) {
       backgroundColor = theme.primaryColor.withValues(alpha: 0.08);
@@ -230,6 +264,8 @@ class _WeekDayCell extends StatelessWidget {
       final totalWorkouts = day?.totalWorkouts ?? 0;
       final contentColor = isSelected || isToday
           ? theme.primaryColor
+          : isOptional
+          ? theme.colorScheme.secondary
           : (isDarkTheme ? Colors.grey.shade200 : Colors.grey.shade800);
 
       cellContent = FittedBox(

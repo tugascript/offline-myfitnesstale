@@ -22,6 +22,7 @@ import '../../../../../data/utils/display_names.dart';
 import '../../../../../data/utils/enums.dart';
 import '../../../../core/sizes/data_display_sizes.dart';
 import '../../../../core/widgets/layout/app_dropdown.dart';
+import '../../../../core/widgets/layout/sharp_switch.dart';
 import '../workout_search/workout_plan_workout_search_modal.dart';
 import '../workout_selection_button.dart';
 import './workout_plan_editor_data.dart';
@@ -29,6 +30,7 @@ import './workout_plan_editor_data.dart';
 class WorkoutPlanWorkoutRowEditor extends StatefulWidget {
   final DataDisplaySizesList sizes;
   final bool isLoading;
+  final bool isDayOptional;
   final WorkoutPlanWorkoutEditorData workout;
   final ValueChanged<WorkoutPlanWorkoutEditorData> onChanged;
 
@@ -36,6 +38,7 @@ class WorkoutPlanWorkoutRowEditor extends StatefulWidget {
     super.key,
     required this.sizes,
     required this.isLoading,
+    this.isDayOptional = false,
     required this.workout,
     required this.onChanged,
   });
@@ -90,6 +93,10 @@ class _WorkoutPlanWorkoutRowEditorState
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final effectiveOptional = widget.isDayOptional || widget.workout.isOptional;
+    final canToggleOptional = !widget.isLoading && !widget.isDayOptional;
+
     return Padding(
       padding: EdgeInsets.all(widget.sizes.padding / 2),
       child: Column(
@@ -125,6 +132,48 @@ class _WorkoutPlanWorkoutRowEditorState
                     widget.onChanged(updated);
                   },
             onSaved: (_) {},
+          ),
+          SizedBox(height: widget.sizes.spacing / 2),
+          InkWell(
+            onTap: canToggleOptional
+                ? () {
+                    final updated = widget.workout.copy()
+                      ..isOptional = !widget.workout.isOptional;
+                    widget.onChanged(updated);
+                  }
+                : null,
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: widget.sizes.padding / 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      widget.isDayOptional
+                          ? 'Optional (inherited from day)'
+                          : 'Optional Workout',
+                      style: TextStyle(
+                        fontSize: widget.sizes.smallFontSize,
+                        fontWeight: FontWeight.w500,
+                        color: canToggleOptional
+                            ? theme.colorScheme.onSurface
+                            : theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  SharpSwitch(
+                    value: effectiveOptional,
+                    enabled: canToggleOptional,
+                    onChanged: (value) {
+                      if (!canToggleOptional) return;
+                      final updated = widget.workout.copy()..isOptional = value;
+                      widget.onChanged(updated);
+                    },
+                    padding: EdgeInsets.all(widget.sizes.spacing / 4),
+                    thumbSize: widget.sizes.fontSize * 1.4,
+                  ),
+                ],
+              ),
+            ),
           ),
         ],
       ),

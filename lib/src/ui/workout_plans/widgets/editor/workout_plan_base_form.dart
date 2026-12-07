@@ -32,12 +32,15 @@ class WorkoutPlanBaseForm extends StatefulWidget {
   final String initialName;
   final bool initialIsFavorite;
   final Difficulty initialDifficulty;
+  final WorkoutPlanScheduleType initialScheduleType;
+  final bool canChangeScheduleType;
   final String? initialDescription;
 
   final void Function({
     required String name,
     required bool isFavorite,
     required Difficulty difficulty,
+    required WorkoutPlanScheduleType scheduleType,
     String? description,
   })
   onSubmit;
@@ -50,6 +53,8 @@ class WorkoutPlanBaseForm extends StatefulWidget {
     required this.initialName,
     required this.initialIsFavorite,
     required this.initialDifficulty,
+    this.initialScheduleType = WorkoutPlanScheduleType.fixed,
+    this.canChangeScheduleType = true,
     this.initialDescription,
     required this.onSubmit,
   });
@@ -71,10 +76,20 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
       name: widget.initialName,
       isFavorite: widget.initialIsFavorite,
       difficulty: widget.initialDifficulty,
+      scheduleType: widget.initialScheduleType,
       description: widget.initialDescription,
     );
     _nameController.text = widget.initialName;
     _descriptionController.text = widget.initialDescription ?? '';
+  }
+
+  @override
+  void didUpdateWidget(covariant WorkoutPlanBaseForm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialScheduleType != oldWidget.initialScheduleType ||
+        (!widget.canChangeScheduleType && oldWidget.canChangeScheduleType)) {
+      _data.scheduleType = widget.initialScheduleType;
+    }
   }
 
   @override
@@ -84,6 +99,16 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
     super.dispose();
   }
 
+  String get _scheduleTypeHelperText {
+    if (!widget.canChangeScheduleType) {
+      return 'Schedule type is locked once weeks have been added.';
+    }
+    if (_data.scheduleType == WorkoutPlanScheduleType.moving) {
+      return 'Cycle days repeat continuously across weeks (up to 35 days per block).';
+    }
+    return 'Workouts stay on the same days each week (up to 7 days per week).';
+  }
+
   void _submit() {
     if (_formKey.currentState!.validate()) {
       _formKey.currentState!.save();
@@ -91,6 +116,9 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
         name: _data.name,
         isFavorite: _data.isFavorite,
         difficulty: _data.difficulty,
+        scheduleType: widget.canChangeScheduleType
+            ? _data.scheduleType
+            : widget.initialScheduleType,
         description: _data.description,
       );
     }
@@ -203,6 +231,46 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
             },
           ),
           SizedBox(height: widget.sizes.spacing),
+          AppDropdown<WorkoutPlanScheduleType>(
+            isLoading: widget.isLoading,
+            enabled: widget.canChangeScheduleType,
+            value: _data.scheduleType,
+            filled: true,
+            labelText: 'Schedule Type',
+            emptyLabel: 'Schedule Type',
+            showEmptyValue: false,
+            items: WorkoutPlanScheduleType.values,
+            fontSize: widget.sizes.subtitleFontSize,
+            padding: widget.sizes.padding,
+            labelBuilder:
+                EnumDisplayNames.getWorkoutPlanScheduleTypeDisplayName,
+            onChanged: (value) {
+              if (value != null) {
+                setState(() {
+                  _data.scheduleType = value;
+                });
+              }
+            },
+            onSaved: (value) {
+              if (value != null) {
+                setState(() {
+                  _data.scheduleType = value;
+                });
+              }
+            },
+          ),
+          SizedBox(height: widget.sizes.halfSpacing),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              _scheduleTypeHelperText,
+              style: TextStyle(
+                fontSize: widget.sizes.smallFontSize,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          SizedBox(height: widget.sizes.spacing),
           SizedBox(
             width: double.infinity,
             child: AppElevatedButton(
@@ -223,12 +291,14 @@ final class _FormData {
   String name;
   bool isFavorite;
   Difficulty difficulty;
+  WorkoutPlanScheduleType scheduleType;
   String? description;
 
   _FormData({
     required this.name,
     required this.isFavorite,
     required this.difficulty,
+    required this.scheduleType,
     this.description,
   });
 }

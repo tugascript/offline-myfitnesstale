@@ -18,10 +18,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/workout_plans/dtos/workout_plan_dto.dart';
+import '../../../../data/utils/display_names.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../core/sizes/data_display_sizes.dart';
 import '../../../core/widgets/base_details_header.dart';
 import '../../../core/widgets/difficulty_badge.dart';
+import '../workout_plan_tag_badge.dart';
 
 class WorkoutPlanHeader extends StatelessWidget {
   final DataDisplaySizesList sizes;
@@ -55,11 +57,26 @@ class WorkoutPlanHeader extends StatelessWidget {
               ),
             ),
             Expanded(
-              child: DifficultyBadge(
-                spacing: sizes.spacing,
-                difficulty: plan.difficulty,
-                fontSize: sizes.smallFontSize,
-                fontWeight: FontWeight.w600,
+              child: Wrap(
+                spacing: sizes.halfSpacing,
+                runSpacing: sizes.halfSpacing,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  DifficultyBadge(
+                    spacing: sizes.spacing,
+                    difficulty: plan.difficulty,
+                    fontSize: sizes.smallFontSize,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  if (plan.scheduleType == WorkoutPlanScheduleType.moving)
+                    WorkoutPlanTagBadge(
+                      label:
+                          EnumDisplayNames.getWorkoutPlanScheduleTypeDisplayName(
+                            plan.scheduleType,
+                          ),
+                      sizes: sizes,
+                    ),
+                ],
               ),
             ),
             IconButton(
