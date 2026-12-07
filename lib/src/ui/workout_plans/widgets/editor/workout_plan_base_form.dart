@@ -157,9 +157,7 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
                   },
                   onSaved: (value) {
                     if (value != null) {
-                      setState(() {
-                        _data.name = value;
-                      });
+                      _data.name = value;
                     }
                   },
                 ),
@@ -197,9 +195,7 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
             },
             onSaved: (value) {
               if (value != null) {
-                setState(() {
-                  _data.description = value;
-                });
+                _data.description = value;
               }
             },
           ),
@@ -224,9 +220,7 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
             },
             onSaved: (value) {
               if (value != null) {
-                setState(() {
-                  _data.difficulty = value;
-                });
+                _data.difficulty = value;
               }
             },
           ),
@@ -253,9 +247,7 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
             },
             onSaved: (value) {
               if (value != null) {
-                setState(() {
-                  _data.scheduleType = value;
-                });
+                _data.scheduleType = value;
               }
             },
           ),
