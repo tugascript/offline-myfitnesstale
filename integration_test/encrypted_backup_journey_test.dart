@@ -23,16 +23,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/backup_passkeys_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/migration_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/profile_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/reminders_config_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/strength_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/system_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/weight_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/weight_record_model.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/backup_binary_codec.dart';
+import 'package:myfitnesstale/src/data/repositories/backup/backup_json_codec.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/backup_repository.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/services/storage/local_file_storage_service.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
+import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
+import 'package:myfitnesstale/src/data/utils/json_data.dart';
+import 'package:myfitnesstale/src/utils/errors.dart';
 import 'package:myfitnesstale/src/ui/home/screens/home_screen.dart';
 import 'package:myfitnesstale/src/ui/home/screens/profile/onboarding_screen.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
@@ -152,6 +159,33 @@ void main() {
           weightGoalId: goalId,
           createdAt: now,
           updatedAt: now,
+        ).toMap(),
+      );
+      final exerciseId = await db.insert(
+        Exercise.table,
+        const Exercise(
+          name: 'E2E Bench Press',
+          description: 'Round-trip verification exercise',
+          type: ExerciseType.strength,
+          isFavorite: true,
+          difficulty: Difficulty.intermediate,
+          createdBy: CreatedBy.user,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+      await db.insert(
+        StrengthExercise.table,
+        StrengthExercise.fromDetails(
+          exerciseId: exerciseId,
+          details: const StrengthExerciseDetails(
+            muscleGroup: MuscleGroup.push,
+            muscles: TargetMuscles(
+              primary: {Muscle.chest},
+              secondary: {Muscle.triceps},
+            ),
+            weightProgress: ExerciseWeightProgress.positive,
+          ),
         ).toMap(),
       );
 
@@ -301,10 +335,145 @@ void main() {
       expect(rightPwd.isOk(), isTrue);
       expect(rightPwd.value.tableCounts[Profile.table], 1);
       expect(rightPwd.value.tableCounts[WeightRecord.table], 1);
+      expect(rightPwd.value.tableCounts[Exercise.table], 1);
+      expect(rightPwd.value.tableCounts[StrengthExercise.table], 1);
       expect(await File(stagedEnc.filePath).exists(), isFalse);
       expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+      expect(await db.query(BackupPasskeys.table), isEmpty);
+
+      Future<void> expectPopulatedRoundTripData() async {
+        final restoredProfiles = await db.query(Profile.table);
+        expect(restoredProfiles, hasLength(1));
+        expect(
+          restoredProfiles.single[ProfileColumns.name.value],
+          'Encrypted E2E Athlete',
+        );
+        expect(restoredProfiles.single[ProfileColumns.height.value], 182);
+
+        final restoredGoals = await db.query(WeightGoal.table);
+        expect(restoredGoals, hasLength(1));
+        expect(
+          restoredGoals.single[WeightGoalColumns.targetWeight.value],
+          78000,
+        );
+
+        final restoredWeights = await db.query(WeightRecord.table);
+        expect(restoredWeights, hasLength(1));
+        expect(restoredWeights.single[WeightRecordColumns.weight.value], 81500);
+
+        final restoredExercises = await db.query(Exercise.table);
+        expect(restoredExercises, hasLength(1));
+        expect(
+          restoredExercises.single[ExerciseColumns.name.value],
+          'E2E Bench Press',
+        );
+        expect(await db.query(StrengthExercise.table), hasLength(1));
+      }
+
+      await expectPopulatedRoundTripData();
+
+      // 8b. Verify failure safety against a POPULATED database: tampered header,
+      // wrong password, and post-decryption exercise subtype integrity rollback
+      // must all leave existing user data untouched.
+      final populatedTampered = await tamperedRepo.pickImportBackup();
+      final populatedTamperedImport = await tamperedRepo
+          .importBackupFromStagedFile(
+            staged: populatedTampered.value!,
+            password: backupPassword,
+            cleanupOnDecryptionError: true,
+          );
+      expect(populatedTamperedImport.isErr(), isTrue);
+      await expectPopulatedRoundTripData();
+
+      final populatedWrongPwdStaged =
+          (await encImportRepo.pickImportBackup()).value!;
+      final populatedWrongPwd = await encImportRepo.importBackupFromStagedFile(
+        staged: populatedWrongPwdStaged,
+        password: 'wrong-password-on-populated-db',
+        cleanupOnDecryptionError: true,
+      );
+      expect(populatedWrongPwd.isErr(), isTrue);
+      expect(
+        populatedWrongPwd.error.type,
+        BackupImportErrorTypes.incorrectPassword,
+      );
+      await expectPopulatedRoundTripData();
+
+      final latestMigrations = await db.query(
+        Migration.table,
+        where: '${MigrationColumns.status.value} = ?',
+        whereArgs: [MigrationStatus.applied.value],
+        orderBy:
+            '${MigrationColumns.version.value} DESC, ${MigrationColumns.id.value} DESC',
+        limit: 1,
+      );
+      final latestMigration = Migration.fromMap(latestMigrations.single);
+      final brokenSnapshot = BackupExportSnapshot(
+        latestMigration: latestMigration,
+        tables: [
+          const BackupExportTableRows.models(Profile.table, [
+            Profile(
+              id: 1,
+              name: 'Should Roll Back',
+              height: 170,
+              gender: Gender.other,
+              birthdate: 19950101,
+              createdAt: now,
+              updatedAt: now,
+            ),
+          ]),
+          BackupExportTableRows.models(System.table, [
+            System(
+              id: 1,
+              theme: ThemeType.light,
+              units: Units.metric,
+              initialSetup: SetUpStatus.completed,
+              notificationsOn: false,
+              profileId: 1,
+              createdAt: now,
+              updatedAt: now,
+            ),
+          ]),
+          const BackupExportTableRows.models(Exercise.table, [
+            Exercise(
+              id: 1,
+              name: 'Broken Exercise Missing Subtype',
+              type: ExerciseType.strength,
+              isFavorite: false,
+              createdBy: CreatedBy.user,
+              createdAt: now,
+              updatedAt: now,
+            ),
+          ]),
+        ],
+      );
+      final brokenEncoded =
+          await BackupBinaryCodec.encodeEncryptedExportInIsolate(
+            brokenSnapshot,
+            backupPassword,
+          );
+      final brokenRepo = BackupRepository.create(
+        databaseHelper: helper,
+        fileStorageService: LocalFileStorageService.create(
+          backupFileImportHandler: (dest) async {
+            await dest.writeAsBytes(brokenEncoded.bytes, flush: true);
+            return 'broken_integrity.emftbackup';
+          },
+        ),
+      );
+      final brokenStaged = (await brokenRepo.pickImportBackup()).value!;
+      final brokenImport = await brokenRepo.importBackupFromStagedFile(
+        staged: brokenStaged,
+        password: backupPassword,
+      );
+      expect(brokenImport.isErr(), isTrue);
+      expect(brokenImport.error.type, BackupImportErrorTypes.operationFailure);
+      expect(await File(brokenStaged.filePath).exists(), isFalse);
+      await expectPopulatedRoundTripData();
 
       // 9. Verify .umftbackup restore after wiping DB again.
+      await db.delete(StrengthExercise.table);
+      await db.delete(Exercise.table);
       await db.delete(WeightRecord.table);
       await db.delete(WeightGoal.table);
       await db.delete(RemindersConfig.table);
@@ -327,7 +496,9 @@ void main() {
       );
       expect(unencImport.isOk(), isTrue);
       expect(unencImport.value.tableCounts[Profile.table], 1);
+      expect(unencImport.value.tableCounts[Exercise.table], 1);
       expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+      await expectPopulatedRoundTripData();
 
       // 10. Verify native export/import channel argument validation for binary backups.
       const exportChannel = MethodChannel('myfitnesstale/file_export');

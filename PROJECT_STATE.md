@@ -13,17 +13,18 @@ My Fitness Tale is a local-first Flutter fitness tracker for Android and iOS.
 The implemented app covers onboarding, profiles, equipment, strength and cardio
 exercises, exercise progress, strength and cardio workouts, workout history,
 weight tracking, weight goals, strength and cardio goals, multi-week workout
-plans, foods, recipes, macro goals, daily nutrition tracking, and unencrypted
-local JSON and SQLite snapshot exports. Data is stored in SQLite and all
-implemented offline features are completely free and do not require a backend or
-account.
+plans, foods, recipes, macro goals, daily nutrition tracking, and local
+encrypted/compressed/JSON data and SQLite snapshot backups. Data is stored in
+SQLite and all implemented offline features are completely free and do not
+require a backend or account.
 
 The app is suitable for continued development and simulator testing, but not
-for release or irreplaceable user data. Unencrypted local JSON data export,
-local JSON data import from Onboarding, and local SQLite database snapshot
-export are implemented, while SQLite snapshot import/restore and
-encrypted/scheduled/cloud backup/restore remain absent, platform
-identifiers and signing are unfinished, and physical-device checks remain.
+for release or irreplaceable user data. Password-encrypted (`.emftbackup`),
+GZIP-compressed (`.umftbackup`), and plain JSON (`.json`) local export/import,
+plus local SQLite database snapshot export, are implemented, while SQLite
+snapshot import/restore and scheduled/cloud backup/restore remain absent,
+platform identifiers and signing are unfinished, and physical-device checks
+remain.
 
 Repository facts at this review:
 
@@ -84,9 +85,10 @@ preferences, wrapped keys, and configuration files as well as plaintext JSON
 exports/imports under `app_flutter/exports` and `app_flutter/imports` from
 legacy backup and Android 12+ cloud backup/device transfer. On iOS,
 `LocalFileStorageService` sets `NSURLIsExcludedFromBackupKey` on `exports/`,
-`imports/`, and staged export/import files via a native method channel. Other app data retains its existing OS backup behavior. Cached
-keys are device-local conveniences, not a recovery mechanism; after restore they
-must be derived again from the passkey and salt.
+`imports/`, and staged export/import files via a native method channel. Other
+app data retains its existing OS backup behavior. Plaintext passwords and derived
+encryption keys are never cached or persisted; encrypted backups must always be
+unlocked with the backup password.
 
 ## Implemented capabilities
 
@@ -557,8 +559,12 @@ Additional source locations:
   feature inputs, with shared create/update inputs for PUT-style mutations;
 - `data/repositories/workout_plans/utils/`: `WorkoutPlanScheduleUtils` for rest-day
   distribution, scheduled dates, and execution progress;
-- `data/services/backup/backup_crypto.dart`: bcrypt passkey verification, PBKDF2
-  key derivation, and optional derived-key caching;
+- `data/repositories/backup/`: `BackupRepository`, `BackupSnapshotStore`,
+  `BackupBinaryCodec`, and `BackupJsonCodec` for `.emftbackup`, `.umftbackup`,
+  `.json`, and `.db` snapshot export/import;
+- `data/services/backup/backup_crypto.dart`: Argon2id passkey verification
+  hashing (64 MiB memory, 3 operations) and XChaCha20-Poly1305 IETF AEAD
+  encryption/decryption via `package:sodium` (`SodiumSumo`) in worker isolates;
 - `data/services/secure_storage/secure_storage_service.dart`: platform secure-storage wrapper;
 - `data/services/permissions/permissions_service.dart`: platform notification permission requests;
 - `data/utils/`: enums, date/time values, SQL filters, JSON data, and strength calculations;
@@ -571,7 +577,7 @@ Additional source locations:
 Host tests remain grouped under `test/src/{cubits,models,services,utilities,views,widgets}`;
 these legacy test folder names do not mirror the current production-layer names.
 `integration_test/` contains mobile journeys, `support/device_test_harness.dart`, and
-`BACKUP_STORAGE.md` for the native key-cache and relaunch procedure.
+`BACKUP_STORAGE.md` for native backup-exclusion and relaunch verification.
 
 - Flutter Material widgets provide the UI, including responsive components.
 - `go_router` provides a flat route table and parameter validation.
@@ -616,11 +622,12 @@ instances. Production uses `AppRouter.router`. Used fonts are bundled under
 
 - `BackupConfig` (`backup_configs`) stores provider, daily/weekly/monthly schedule,
   `backups_on`, and `encrypted` preferences. It has no profile foreign key.
-- `BackupPasskeys` (`backup_passkeys`) stores a bcrypt hash in `passkey`, a base64
-  PBKDF2 salt, and optional `last_used_at`; plaintext passkeys are not stored there.
-  The hash has a unique index.
-- The passkey dialog and bcrypt helpers enforce a 72-byte UTF-8 limit. Oversized
-  verification inputs fail safely, and hash validation errors omit the passkey.
+- `BackupPasskeys` (`backup_passkeys`) stores an Argon2id PHC verification hash
+  in `passkey` and optional `last_used_at`; plaintext passkeys and derived
+  encryption keys are never stored. The hash has a unique index.
+- The passkey dialog and `backup_passkey.dart` helpers enforce an 8-character
+  minimum and 256-byte UTF-8 maximum. Oversized or empty verification inputs fail
+  safely, and hash validation errors omit the passkey.
 - `Backup` (`backups`) stores provider, path, start/optional finish timestamps,
   encryption flag, and schema version. Nullable `backup_config_id` and
   `backup_passkey_id` references use `ON DELETE SET NULL`, preserving history
@@ -629,20 +636,24 @@ instances. Production uses `AppRouter.router`. Used fonts are bundled under
 - `BackupProvider` and `BackupSchedule` live in `data/utils/enums.dart`. Their values
   describe future configuration options; no storage-provider integration or
   scheduling engine exists.
-- `BackupRepository.exportDataToJson()` (`data/repositories/backup/backup_repository.dart`)
-  fetches the latest applied `up` migration and all 41 user/app data tables inside
-  one SQLite transaction, transforms rows to JSON in `Isolate.run`, and writes
-  `<appDocs>/exports/my_fitness_tale_export_*.json` via `LocalFileStorageService`.
+- `BackupRepository` (`data/repositories/backup/backup_repository.dart`) exports
+  the latest applied `up` migration and all 41 user/app data tables inside one
+  SQLite transaction to `.emftbackup` (`exportEncryptedBackup()`), `.umftbackup`
+  (`exportCompressedBackup()`), or `.json` (`exportDataToJson()`) in worker
+  isolates, and restores staged `.emftbackup`, `.umftbackup`, or `.json` files
+  atomically (`pickImportBackup()`, `importBackupFromStagedFile()`,
+  `importDataFromJson()`).
 - `BackupRepository.exportDatabaseSnapshot()` (`data/repositories/backup/backup_repository.dart`)
   verifies applied migration metadata, creates a standalone SQLite snapshot via
   `DatabaseHelper.exportSnapshotTo()` (`VACUUM INTO`, with a WAL checkpoint copy
-  fallback) staged at `<appDocs>/exports/my_fitness_tale_snapshot_*.db`, and
-  presents it via `LocalFileStorageService.presentExportFile(..., mimeType: 'application/vnd.sqlite3')`.
+  fallback) staged at `<appDocs>/exports/my_fitness_tale_snapshot_*.db` with
+  `backup_passkeys` scrubbed, and presents it via
+  `LocalFileStorageService.presentExportFile(..., mimeType: 'application/vnd.sqlite3')`.
 - In Profile settings, `DataExport` (`ui/home/widgets/profile/data_export.dart`)
-  wires `"Export data"` to `BackupCubit.exportDataToJson()` and `"Database snapshot"`
-  to `BackupCubit.exportDatabaseSnapshot()`. `backup_settings_config.dart` and
-  `backup_passkey_modal.dart` remain disabled/coming-soon placeholders without
-  persistence or backup-key derivation.
+  wires `"Export data"` to `ExportDataModal` (`.emftbackup` via `BackupPasskeyModal`,
+  `.umftbackup`, or `.json`) and `"Database snapshot"` to
+  `BackupCubit.exportDatabaseSnapshot()`. `backup_settings_config.dart` remains a
+  disabled/coming-soon placeholder without persistence.
 
 The [README entity diagram](README.md#local-data-model) summarizes all 44 domain/backup
 tables in the create schema (`migrations` is created separately before schema setup).
@@ -1040,9 +1051,10 @@ PR #36 review follow-up:
 
 ## Known gaps and release blockers
 
-- No SQLite snapshot import/restore or encrypted/cloud/scheduled backup/restore
-  (unencrypted local JSON export/import and SQLite snapshot export are
-  implemented); no cloud sync or account system.
+- No SQLite snapshot import/restore or cloud/scheduled backup/restore
+  (password-encrypted `.emftbackup`, GZIP-compressed `.umftbackup`, plain `.json`
+  export/import, and SQLite snapshot export are implemented); no cloud sync or
+  account system.
 - Food, recipe, macro-goal, and daily nutrition tracking flows are fully implemented offline. No local AI
   trainer.
 - No Apple Watch or Wear OS app.
@@ -1116,9 +1128,9 @@ validation.
 ## Next work
 
 The core mobile fitness feature set, including offline meal and macro tracking, is
-implemented. The immediate priority is device-level nutrition verification and
-consolidating duplicated plan date/progress and nutrition calculations. Local JSON
-import/restore and full encrypted/scheduled backup and restore remain P2 work after
-the version 1 schema is stabilized. Reminder delivery, physical-device testing, and
-release configuration follow, ahead of advanced AI and ecosystem components. See
-[project.md](project.md) for the ordered plan.
+implemented. The immediate priority is device-level nutrition verification,
+consolidating duplicated plan date/progress and nutrition calculations, and
+device validation of encrypted backup flows. Scheduled and cloud backup/restore
+remain P2 work after the version 1 schema is stabilized. Reminder delivery,
+physical-device testing, and release configuration follow, ahead of advanced AI
+and ecosystem components. See [project.md](project.md) for the ordered plan.
