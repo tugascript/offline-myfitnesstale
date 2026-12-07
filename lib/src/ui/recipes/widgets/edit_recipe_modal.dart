@@ -19,44 +19,65 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/recipes/dtos/recipe_dto.dart';
+import '../../../data/repositories/recipes/inputs/recipe_input.dart';
 import '../../core/sizes/data_display_sizes.dart';
 import '../../core/widgets/layout/app_modal.dart';
 import '../view_models/recipe_cubit.dart';
 import '../view_models/states/recipe_state.dart';
 import './recipe_form_widget.dart';
 
-class EditRecipeModal extends StatelessWidget {
+class EditRecipeModal extends StatefulWidget {
   final DataDisplaySizesList sizes;
   final RecipeDto recipe;
 
   const EditRecipeModal({super.key, required this.sizes, required this.recipe});
 
   @override
-  Widget build(BuildContext context) {
-    return AppModal(
-      sizes: sizes,
-      title: 'Edit Recipe',
-      child: BlocBuilder<RecipeCubit, RecipeState>(
-        builder: (context, state) {
-          final currentRecipe = state.selectedRecipe?.id == recipe.id
-              ? state.selectedRecipe!
-              : recipe;
+  State<EditRecipeModal> createState() => _EditRecipeModalState();
+}
 
-          return RecipeFormWidget(
-            sizes: sizes,
-            initialRecipe: currentRecipe,
-            isLoading: state.isLoading,
-            onSubmit: (input) async {
-              final success = await context.read<RecipeCubit>().updateRecipe(
-                currentRecipe.id,
-                input,
-              );
-              if (success && context.mounted) {
-                Navigator.of(context).pop();
-              }
-            },
-          );
-        },
+class _EditRecipeModalState extends State<EditRecipeModal> {
+  bool _isSubmitting = false;
+
+  Future<void> _submit(int recipeId, RecipeInput input) async {
+    if (_isSubmitting) return;
+    setState(() => _isSubmitting = true);
+    try {
+      final success = await context.read<RecipeCubit>().updateRecipe(
+        recipeId,
+        input,
+      );
+      if (success && mounted) {
+        Navigator.of(context).pop();
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !_isSubmitting,
+      child: AppModal(
+        sizes: widget.sizes,
+        title: 'Edit Recipe',
+        child: BlocBuilder<RecipeCubit, RecipeState>(
+          builder: (context, state) {
+            final currentRecipe = state.selectedRecipe?.id == widget.recipe.id
+                ? state.selectedRecipe!
+                : widget.recipe;
+
+            return RecipeFormWidget(
+              sizes: widget.sizes,
+              initialRecipe: currentRecipe,
+              isLoading: _isSubmitting || state.isLoading,
+              onSubmit: (input) => _submit(currentRecipe.id, input),
+            );
+          },
+        ),
       ),
     );
   }

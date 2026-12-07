@@ -18,32 +18,53 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../data/repositories/foods/inputs/food_input.dart';
 import '../../core/sizes/data_display_sizes.dart';
 import '../../core/widgets/layout/app_modal.dart';
 import '../view_models/food_cubit.dart';
 import '../view_models/states/food_state.dart';
 import './food_form_widget.dart';
 
-class CreateFoodModal extends StatelessWidget {
+class CreateFoodModal extends StatefulWidget {
   final DataDisplaySizesList sizes;
 
   const CreateFoodModal({super.key, required this.sizes});
 
   @override
+  State<CreateFoodModal> createState() => _CreateFoodModalState();
+}
+
+class _CreateFoodModalState extends State<CreateFoodModal> {
+  bool _isSubmitting = false;
+
+  Future<void> _submit(FoodInput input) async {
+    if (_isSubmitting) return;
+    setState(() => _isSubmitting = true);
+    try {
+      final success = await context.read<FoodCubit>().createFood(input);
+      if (success && mounted) {
+        Navigator.of(context).pop();
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return AppModal(
-      sizes: sizes,
-      title: 'Create Food',
-      child: BlocBuilder<FoodCubit, FoodState>(
-        builder: (context, state) => FoodFormWidget(
-          sizes: sizes,
-          isLoading: state.isLoading,
-          onSubmit: (input) async {
-            final success = await context.read<FoodCubit>().createFood(input);
-            if (success && context.mounted) {
-              Navigator.of(context).pop();
-            }
-          },
+    return PopScope(
+      canPop: !_isSubmitting,
+      child: AppModal(
+        sizes: widget.sizes,
+        title: 'Create Food',
+        child: BlocBuilder<FoodCubit, FoodState>(
+          builder: (context, state) => FoodFormWidget(
+            sizes: widget.sizes,
+            isLoading: _isSubmitting || state.isLoading,
+            onSubmit: _submit,
+          ),
         ),
       ),
     );

@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -26,6 +28,7 @@ import 'package:myfitnesstale/src/data/repositories/recipes/inputs/recipe_input.
 import 'package:myfitnesstale/src/data/repositories/recipes/recipe_repository.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
+import 'package:myfitnesstale/src/ui/core/widgets/layout/app_modal.dart';
 import 'package:myfitnesstale/src/ui/core/widgets/mutation_buttons.dart';
 import 'package:myfitnesstale/src/ui/foods/view_models/food_cubit.dart';
 import 'package:myfitnesstale/src/ui/recipes/screens/recipe_details_screen.dart';
@@ -58,11 +61,15 @@ class _FakeFoodCubit extends FoodCubit {
 
 class _FakeRecipeCubit extends RecipeCubit {
   final bool shouldFail;
+  final Completer<bool>? submitCompleter;
   final List<RecipeInput> createdInputs = [];
   final List<(int, RecipeInput)> updatedCalls = [];
 
-  _FakeRecipeCubit({this.shouldFail = false, RecipeDto? initialRecipe})
-    : super(recipeRepository: RecipeRepository.create()) {
+  _FakeRecipeCubit({
+    this.shouldFail = false,
+    this.submitCompleter,
+    RecipeDto? initialRecipe,
+  }) : super(recipeRepository: RecipeRepository.create()) {
     if (initialRecipe != null) {
       emit(
         state.copyWith(
@@ -92,7 +99,10 @@ class _FakeRecipeCubit extends RecipeCubit {
   ]) async {
     createdInputs.add(input);
     emit(state.copyWith(isLoading: true, error: const Nullable(null)));
-    if (shouldFail) {
+    final succeeded = submitCompleter != null
+        ? await submitCompleter!.future
+        : !shouldFail;
+    if (!succeeded) {
       emit(
         state.copyWith(
           error: const Nullable(
@@ -150,7 +160,10 @@ class _FakeRecipeCubit extends RecipeCubit {
   Future<bool> updateRecipe(int id, RecipeInput input) async {
     updatedCalls.add((id, input));
     emit(state.copyWith(isLoading: true, error: const Nullable(null)));
-    if (shouldFail) {
+    final succeeded = submitCompleter != null
+        ? await submitCompleter!.future
+        : !shouldFail;
+    if (!succeeded) {
       emit(
         state.copyWith(
           error: const Nullable(
@@ -617,6 +630,133 @@ void main() {
       expect(recipeCubit.updatedCalls, hasLength(2));
       expect(find.byType(EditRecipeModal), findsOneWidget);
       expect(find.text('Failed to update recipe'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'CreateRecipeModal locks close button, barrier tap, and back navigation while saving',
+    (tester) async {
+      final completer = Completer<bool>();
+      final foodCubit = _FakeFoodCubit([_buildFood()]);
+      final recipeCubit = _FakeRecipeCubit(submitCompleter: completer);
+      addTearDown(foodCubit.close);
+      addTearDown(recipeCubit.close);
+
+      await tester.pumpWidget(
+        _buildApp(recipeCubit, foodCubit, const RecipesScreen()),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('recipes-add-fab')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey('recipe-form-name-input')),
+        'Slow Recipe',
+      );
+      final addIngredientBtn = find.byKey(
+        const ValueKey('recipe-form-add-item-btn'),
+      );
+      await tester.ensureVisible(addIngredientBtn);
+      await tester.tap(addIngredientBtn);
+      await tester.pumpAndSettle();
+
+      final saveBtn = find.byKey(const ValueKey('recipe-form-save-btn'));
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pump();
+
+      final closeBtn = find
+          .descendant(
+            of: find.byType(AppModal),
+            matching: find.byIcon(Icons.close),
+          )
+          .first;
+      await tester.ensureVisible(closeBtn);
+      await tester.tap(closeBtn);
+      await tester.pump();
+      expect(find.byType(CreateRecipeModal), findsOneWidget);
+
+      await Navigator.of(tester.element(find.byType(CreateRecipeModal)))
+          .maybePop();
+      await tester.pump();
+      expect(find.byType(CreateRecipeModal), findsOneWidget);
+
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pump();
+      expect(find.byType(CreateRecipeModal), findsOneWidget);
+
+      completer.complete(true);
+      await tester.pumpAndSettle();
+      expect(find.byType(CreateRecipeModal), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'EditRecipeModal locks dismissal while saving and unlocks on failure',
+    (tester) async {
+      final completer = Completer<bool>();
+      final foodCubit = _FakeFoodCubit([_buildFood()]);
+      final recipe = _buildRecipe(id: 21, name: 'Slow Oats');
+      final recipeCubit = _FakeRecipeCubit(
+        submitCompleter: completer,
+        initialRecipe: recipe,
+      );
+      addTearDown(foodCubit.close);
+      addTearDown(recipeCubit.close);
+
+      await tester.pumpWidget(
+        _buildApp(
+          recipeCubit,
+          foodCubit,
+          const RecipeDetailsScreen(recipeId: 21),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final mutationButtons = find.byType(MutationButtons);
+      await tester.ensureVisible(mutationButtons);
+      await tester.pumpAndSettle();
+      final editButton = find.descendant(
+        of: mutationButtons,
+        matching: find.text('EDIT'),
+      );
+      await tester.tap(editButton);
+      await tester.pumpAndSettle();
+
+      final saveBtn = find.byKey(const ValueKey('recipe-form-save-btn'));
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pump();
+
+      final closeBtn = find
+          .descendant(
+            of: find.byType(AppModal),
+            matching: find.byIcon(Icons.close),
+          )
+          .first;
+      await tester.ensureVisible(closeBtn);
+      await tester.tap(closeBtn);
+      await tester.pump();
+      expect(find.byType(EditRecipeModal), findsOneWidget);
+
+      await Navigator.of(tester.element(find.byType(EditRecipeModal)))
+          .maybePop();
+      await tester.pump();
+      expect(find.byType(EditRecipeModal), findsOneWidget);
+
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pump();
+      expect(find.byType(EditRecipeModal), findsOneWidget);
+
+      completer.complete(false);
+      await tester.pumpAndSettle();
+      expect(find.byType(EditRecipeModal), findsOneWidget);
+
+      await tester.ensureVisible(closeBtn);
+      await tester.tap(closeBtn);
+      await tester.pumpAndSettle();
+      expect(find.byType(EditRecipeModal), findsNothing);
     },
   );
 }

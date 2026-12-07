@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -25,6 +27,7 @@ import 'package:myfitnesstale/src/data/repositories/foods/inputs/food_input.dart
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
+import 'package:myfitnesstale/src/ui/core/widgets/layout/app_modal.dart';
 import 'package:myfitnesstale/src/ui/core/widgets/mutation_buttons.dart';
 import 'package:myfitnesstale/src/ui/foods/screens/food_details_screen.dart';
 import 'package:myfitnesstale/src/ui/foods/screens/foods_screen.dart';
@@ -35,11 +38,15 @@ import 'package:myfitnesstale/src/utils/nullable.dart';
 
 class _FakeFoodCubit extends FoodCubit {
   final bool shouldFail;
+  final Completer<bool>? submitCompleter;
   final List<FoodInput> createdInputs = [];
   final List<(int, FoodInput)> updatedCalls = [];
 
-  _FakeFoodCubit({this.shouldFail = false, FoodDto? initialFood})
-    : super(foodRepository: FoodRepository.create()) {
+  _FakeFoodCubit({
+    this.shouldFail = false,
+    this.submitCompleter,
+    FoodDto? initialFood,
+  }) : super(foodRepository: FoodRepository.create()) {
     if (initialFood != null) {
       emit(
         state.copyWith(
@@ -70,7 +77,10 @@ class _FakeFoodCubit extends FoodCubit {
   ]) async {
     createdInputs.add(input);
     emit(state.copyWith(isLoading: true, error: const Nullable(null)));
-    if (shouldFail) {
+    final succeeded = submitCompleter != null
+        ? await submitCompleter!.future
+        : !shouldFail;
+    if (!succeeded) {
       emit(
         state.copyWith(
           error: const Nullable(
@@ -127,7 +137,10 @@ class _FakeFoodCubit extends FoodCubit {
   Future<bool> updateFood(int id, FoodInput input) async {
     updatedCalls.add((id, input));
     emit(state.copyWith(isLoading: true, error: const Nullable(null)));
-    if (shouldFail) {
+    final succeeded = submitCompleter != null
+        ? await submitCompleter!.future
+        : !shouldFail;
+    if (!succeeded) {
       emit(
         state.copyWith(
           error: const Nullable(
@@ -586,6 +599,112 @@ void main() {
       expect(cubit.updatedCalls, hasLength(2));
       expect(find.byType(EditFoodModal), findsOneWidget);
       expect(find.text('Failed to update food'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'CreateFoodModal locks close button, barrier tap, and back navigation while saving',
+    (tester) async {
+      final completer = Completer<bool>();
+      final cubit = _FakeFoodCubit(submitCompleter: completer);
+      addTearDown(cubit.close);
+
+      await tester.pumpWidget(_buildApp(cubit, const FoodsScreen()));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('foods-add-fab')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey('food-form-name-input')),
+        'Slow Food',
+      );
+      final saveBtn = find.byKey(const ValueKey('food-form-save-btn'));
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pump();
+
+      final closeBtn = find
+          .descendant(
+            of: find.byType(AppModal),
+            matching: find.byIcon(Icons.close),
+          )
+          .first;
+      await tester.ensureVisible(closeBtn);
+      await tester.tap(closeBtn);
+      await tester.pump();
+      expect(find.byType(CreateFoodModal), findsOneWidget);
+
+      await Navigator.of(tester.element(find.byType(CreateFoodModal)))
+          .maybePop();
+      await tester.pump();
+      expect(find.byType(CreateFoodModal), findsOneWidget);
+
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pump();
+      expect(find.byType(CreateFoodModal), findsOneWidget);
+
+      completer.complete(true);
+      await tester.pumpAndSettle();
+      expect(find.byType(CreateFoodModal), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'EditFoodModal locks dismissal while saving and unlocks on failure',
+    (tester) async {
+      final completer = Completer<bool>();
+      final cubit = _FakeFoodCubit(
+        submitCompleter: completer,
+        initialFood: _buildFood(id: 21, name: 'Slow Butter'),
+      );
+      addTearDown(cubit.close);
+
+      await tester.pumpWidget(
+        _buildApp(cubit, const FoodDetailsScreen(foodId: 21)),
+      );
+      await tester.pumpAndSettle();
+
+      final editButton = find.descendant(
+        of: find.byType(MutationButtons),
+        matching: find.text('EDIT'),
+      );
+      await tester.ensureVisible(editButton);
+      await tester.tap(editButton);
+      await tester.pumpAndSettle();
+
+      final saveBtn = find.byKey(const ValueKey('food-form-save-btn'));
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pump();
+
+      final closeBtn = find
+          .descendant(
+            of: find.byType(AppModal),
+            matching: find.byIcon(Icons.close),
+          )
+          .first;
+      await tester.ensureVisible(closeBtn);
+      await tester.tap(closeBtn);
+      await tester.pump();
+      expect(find.byType(EditFoodModal), findsOneWidget);
+
+      await Navigator.of(tester.element(find.byType(EditFoodModal))).maybePop();
+      await tester.pump();
+      expect(find.byType(EditFoodModal), findsOneWidget);
+
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pump();
+      expect(find.byType(EditFoodModal), findsOneWidget);
+
+      completer.complete(false);
+      await tester.pumpAndSettle();
+      expect(find.byType(EditFoodModal), findsOneWidget);
+
+      await tester.ensureVisible(closeBtn);
+      await tester.tap(closeBtn);
+      await tester.pumpAndSettle();
+      expect(find.byType(EditFoodModal), findsNothing);
     },
   );
 }
