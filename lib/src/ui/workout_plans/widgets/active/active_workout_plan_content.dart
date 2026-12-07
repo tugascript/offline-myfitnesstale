@@ -84,7 +84,9 @@ class ActiveWorkoutPlanContent extends StatelessWidget {
     double progressPercentage = 0;
     if (displayState.totalWorkouts > 0) {
       progressPercentage =
-          (displayState.completedWorkouts / displayState.totalWorkouts) * 100;
+          ((displayState.completedWorkouts / displayState.totalWorkouts) * 100)
+              .clamp(0.0, 100.0)
+              .toDouble();
     }
 
     return Skeletonizer(

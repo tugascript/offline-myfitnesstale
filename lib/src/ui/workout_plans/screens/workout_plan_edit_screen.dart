@@ -97,6 +97,7 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
                       ({
                         String? description,
                         required Difficulty difficulty,
+                        required WorkoutPlanScheduleType scheduleType,
                         required bool isFavorite,
                         required String name,
                       }) async {
@@ -108,6 +109,7 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
                                 name: name,
                                 isFavorite: isFavorite,
                                 difficulty: difficulty,
+                                scheduleType: scheduleType,
                                 totalWeeks: plan.totalWeeks,
                                 description: Nullable(description),
                                 picture: Nullable(
@@ -165,6 +167,7 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
                         sizes: sizes,
                         workoutPlanId: plan.id,
                         currentVersion: plan.currentVersion,
+                        scheduleType: plan.scheduleType,
                         initialWeeks: plan.weeks ?? const [],
                       ),
                     ],
@@ -203,6 +206,7 @@ class _WorkoutPlanEditHeader extends StatelessWidget {
     required String name,
     required bool isFavorite,
     required Difficulty difficulty,
+    required WorkoutPlanScheduleType scheduleType,
     String? description,
   })
   onSubmit;

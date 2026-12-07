@@ -26,12 +26,16 @@ import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_day_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_week_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_workout_dto.dart';
 import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
+import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/workout_plan_weeks_editor.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/workout_plan_week_editor.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/workout_plan_day_editor.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/workout_plan_base_form.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/widgets/workout_plan_card.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_repository.dart';
 
@@ -99,6 +103,7 @@ void main() {
     required WorkoutPlanCubit cubit,
     required int workoutPlanId,
     required int currentVersion,
+    WorkoutPlanScheduleType scheduleType = WorkoutPlanScheduleType.fixed,
     required List<WorkoutPlanWeekDto> initialWeeks,
   }) {
     const sizes = DataDisplaySizesList(
@@ -133,11 +138,14 @@ void main() {
               ],
               child: Builder(
                 builder: (context) {
-                  return WorkoutPlanWeeksEditor(
-                    sizes: sizes,
-                    workoutPlanId: workoutPlanId,
-                    currentVersion: currentVersion,
-                    initialWeeks: initialWeeks,
+                  return SingleChildScrollView(
+                    child: WorkoutPlanWeeksEditor(
+                      sizes: sizes,
+                      workoutPlanId: workoutPlanId,
+                      currentVersion: currentVersion,
+                      scheduleType: scheduleType,
+                      initialWeeks: initialWeeks,
+                    ),
                   );
                 },
               ),
@@ -249,4 +257,182 @@ void main() {
 
     await cubit.close();
   });
+
+  testWidgets('moving-days editor uses Cycle Days label and allows >7 days', (
+    tester,
+  ) async {
+    final cubit = WorkoutPlanCubit(
+      workoutPlanRepository: WorkoutPlanRepository.create(),
+    );
+    final baseWeek = await createWeekDto(startWeek: 1, endWeek: 2);
+    final movingWeek = baseWeek.copyWith(
+      scheduleMode: WorkoutPlanWeekScheduleMode.moving,
+      days: [
+        for (int i = 1; i <= 7; i++)
+          baseWeek.days.first.copyWith(id: i, day: i),
+      ],
+    );
+
+    await tester.pumpWidget(
+      buildHarness(
+        cubit: cubit,
+        workoutPlanId: 1,
+        currentVersion: 1,
+        scheduleType: WorkoutPlanScheduleType.moving,
+        initialWeeks: [movingWeek],
+      ),
+    );
+
+    expect(find.text('Cycle Days'), findsOneWidget);
+    // Expand the Cycle Days wrapper so Add Day button is visible
+    await tester.tap(find.byIcon(Icons.calendar_today), warnIfMissed: false);
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Add Day'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add Day'), findsOneWidget);
+    await tester.tap(find.text('Add Day'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('1 - 8'), findsOneWidget);
+
+    await cubit.close();
+  });
+
+  testWidgets('toggling OPTIONAL DAY cascades optionality to child workouts', (
+    tester,
+  ) async {
+    final cubit = WorkoutPlanCubit(
+      workoutPlanRepository: WorkoutPlanRepository.create(),
+    );
+    final week = await createWeekDto();
+
+    await tester.pumpWidget(
+      buildHarness(
+        cubit: cubit,
+        workoutPlanId: 1,
+        currentVersion: 1,
+        initialWeeks: [week],
+      ),
+    );
+
+    // Expand Days wrapper, then expand Day 1
+    await tester.tap(find.byIcon(Icons.calendar_today), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.calendar_view_day), warnIfMissed: false);
+    await tester.pumpAndSettle();
+
+    expect(find.text('OPTIONAL DAY'), findsOneWidget);
+    expect(find.text('Optional Workout'), findsOneWidget);
+
+    await tester.tap(find.text('OPTIONAL DAY'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('1 - 1 Workout (Optional)'), findsOneWidget);
+    expect(find.text('Optional (inherited from day)'), findsOneWidget);
+
+    await cubit.close();
+  });
+
+  testWidgets(
+    'WorkoutPlanBaseForm syncs and locks scheduleType when canChangeScheduleType flips false',
+    (tester) async {
+      final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
+      WorkoutPlanScheduleType? submittedScheduleType;
+
+      Widget buildForm({required bool canChangeScheduleType}) {
+        return MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: WorkoutPlanBaseForm(
+                sizes: sizes,
+                isLoading: false,
+                submitLabel: 'Save',
+                initialName: 'My Plan',
+                initialIsFavorite: false,
+                initialDifficulty: Difficulty.beginner,
+                initialScheduleType: WorkoutPlanScheduleType.fixed,
+                canChangeScheduleType: canChangeScheduleType,
+                onSubmit:
+                    ({
+                      required String name,
+                      required bool isFavorite,
+                      required Difficulty difficulty,
+                      required WorkoutPlanScheduleType scheduleType,
+                      String? description,
+                    }) {
+                      submittedScheduleType = scheduleType;
+                    },
+              ),
+            ),
+          ),
+        );
+      }
+
+      await tester.pumpWidget(buildForm(canChangeScheduleType: true));
+      expect(find.text('Fixed Weekly'), findsOneWidget);
+
+      // Change dropdown to Moving Days before weeks are saved
+      await tester.tap(find.text('Fixed Weekly'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Moving Days').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Moving Days'), findsOneWidget);
+
+      // Rebuild with canChangeScheduleType = false (simulating weeks added)
+      await tester.pumpWidget(buildForm(canChangeScheduleType: false));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Schedule type is locked once weeks have been added.'),
+        findsOneWidget,
+      );
+
+      // Submit must send the locked initialScheduleType (fixed), not stale moving
+      await tester.ensureVisible(find.byIcon(Icons.save));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.save));
+      await tester.pumpAndSettle();
+      expect(submittedScheduleType, WorkoutPlanScheduleType.fixed);
+    },
+  );
+
+  testWidgets(
+    'WorkoutPlanCard renders Moving Days badge only for moving plans',
+    (tester) async {
+      final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
+      final movingPlan = WorkoutPlanDto(
+        id: 1,
+        name: 'Rolling Split',
+        currentVersion: 1,
+        totalWeeks: 4,
+        totalDays: 18,
+        totalWorkouts: 18,
+        difficulty: Difficulty.intermediate,
+        scheduleType: WorkoutPlanScheduleType.moving,
+        isFavorite: false,
+        createdBy: CreatedBy.user,
+      );
+      final fixedPlan = movingPlan.copyWith(
+        id: 2,
+        name: 'Weekly Split',
+        scheduleType: WorkoutPlanScheduleType.fixed,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                WorkoutPlanCard(plan: movingPlan, sizes: sizes, onTap: () {}),
+                WorkoutPlanCard(plan: fixedPlan, sizes: sizes, onTap: () {}),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Moving Days'), findsOneWidget);
+    },
+  );
 }

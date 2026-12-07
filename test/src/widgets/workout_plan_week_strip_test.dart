@@ -252,5 +252,51 @@ void main() {
 
       expect(find.text('No workout scheduled for Day 3'), findsOneWidget);
     });
+
+    testWidgets(
+      'ActiveWorkoutPlanWeekCard projects moving-days cycle differently for Week 2',
+      (tester) async {
+        // 3-day cycle [Workout, Workout, Rest] over Weeks 1-2:
+        // Week 2 offsets 7..13 % 3 => [1(W), 2(R), 0(W), 1(W), 2(R), 0(W), 1(W)]
+        // So in Week 2, Day 2 is Rest Day (index 8 % 3 = 2)!
+        final movingWeek = WorkoutPlanWeekDto(
+          id: 2,
+          planVersion: 1,
+          startWeek: 1,
+          endWeek: 2,
+          totalDays: 2,
+          totalWorkouts: 2,
+          scheduleMode: WorkoutPlanWeekScheduleMode.moving,
+          days: [
+            workoutDay.copyWith(id: 11, day: 1),
+            workoutDay.copyWith(id: 12, day: 2),
+            restDay.copyWith(id: 13, day: 3),
+          ],
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: ActiveWorkoutPlanWeekCard(
+                sizes: sizes,
+                isDarkTheme: false,
+                week: movingWeek,
+                weekNumber: 2,
+                currentWeekNum: 2,
+                relativeDayIndex: 2,
+                workoutPlanRecord: null,
+              ),
+            ),
+          ),
+        );
+
+        // In Week 2, D2 (offset 8 % 3 = 2) is Rest Day
+        expect(find.text('Rest Day'), findsOneWidget);
+        // Tap D3 (offset 9 % 3 = 0) -> Workout Day!
+        await tester.tap(find.text('D3'));
+        await tester.pumpAndSettle();
+        expect(find.text('Upper Body Blast'), findsOneWidget);
+      },
+    );
   });
 }

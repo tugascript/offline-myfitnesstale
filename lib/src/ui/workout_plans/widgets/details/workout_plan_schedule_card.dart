@@ -19,7 +19,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/workout_plans/dtos/workout_plan_day_dto.dart';
 import '../../../../data/repositories/workout_plans/dtos/workout_plan_week_dto.dart';
+import '../../../../data/repositories/workout_plans/utils/workout_plan_schedule_utils.dart';
 import '../../../core/sizes/data_display_sizes.dart';
+import '../workout_plan_tag_badge.dart';
 import '../workout_plan_week_group_selector.dart';
 import '../workout_plan_week_strip.dart';
 import '../workout_plan_weeks_strip.dart';
@@ -55,7 +57,7 @@ class _WorkoutPlanScheduleCardState extends State<WorkoutPlanScheduleCard> {
     super.initState();
     _selectedGroupIndex = 0;
     _selectedWeek = _initialSelectedWeek(0);
-    _selectedDayByWeek[_selectedWeek] = _initialSelectedDay(0);
+    _selectedDayByWeek[_selectedWeek] = _initialSelectedDay(0, _selectedWeek);
   }
 
   @override
@@ -79,6 +81,7 @@ class _WorkoutPlanScheduleCardState extends State<WorkoutPlanScheduleCard> {
       if (!_selectedDayByWeek.containsKey(_selectedWeek)) {
         _selectedDayByWeek[_selectedWeek] = _initialSelectedDay(
           _selectedGroupIndex,
+          _selectedWeek,
         );
       }
       if (_carouselController.hasClients && _lastWidth > 0) {
@@ -97,10 +100,14 @@ class _WorkoutPlanScheduleCardState extends State<WorkoutPlanScheduleCard> {
     return group.startWeek;
   }
 
-  int _initialSelectedDay(int groupIndex) {
+  int _initialSelectedDay(int groupIndex, int weekNum) {
     if (widget.weeks.isEmpty) return 1;
     final group = widget.weeks[groupIndex.clamp(0, widget.weeks.length - 1)];
-    final byDay = {for (final d in group.days) d.day: d};
+    final projectedDays = WorkoutPlanScheduleUtils.resolveDaysForWeek(
+      week: group,
+      weekNum: weekNum,
+    );
+    final byDay = {for (final d in projectedDays) d.day: d};
 
     for (int dayNum = 1; dayNum <= 7; dayNum++) {
       final day = byDay[dayNum];
@@ -108,8 +115,8 @@ class _WorkoutPlanScheduleCardState extends State<WorkoutPlanScheduleCard> {
         return dayNum;
       }
     }
-    if (group.days.isNotEmpty) {
-      return group.days.first.day;
+    if (projectedDays.isNotEmpty) {
+      return projectedDays.first.day;
     }
     return 1;
   }
@@ -126,7 +133,6 @@ class _WorkoutPlanScheduleCardState extends State<WorkoutPlanScheduleCard> {
     final weekCount = currentGroup.endWeek >= currentGroup.startWeek
         ? (currentGroup.endWeek - currentGroup.startWeek + 1)
         : 0;
-    final byDay = {for (final d in currentGroup.days) d.day: d};
 
     return Card(
       margin: EdgeInsets.only(bottom: widget.sizes.margins),
@@ -147,6 +153,7 @@ class _WorkoutPlanScheduleCardState extends State<WorkoutPlanScheduleCard> {
                   if (!_selectedDayByWeek.containsKey(_selectedWeek)) {
                     _selectedDayByWeek[_selectedWeek] = _initialSelectedDay(
                       newIndex,
+                      _selectedWeek,
                     );
                   }
                 });
@@ -179,13 +186,18 @@ class _WorkoutPlanScheduleCardState extends State<WorkoutPlanScheduleCard> {
                   if (!_selectedDayByWeek.containsKey(weekNum)) {
                     _selectedDayByWeek[weekNum] = _initialSelectedDay(
                       _selectedGroupIndex,
+                      weekNum,
                     );
                   }
                 });
               },
               sizes: widget.sizes,
               isDarkTheme: widget.isDarkTheme,
-              getWeekWorkoutCount: (_) => currentGroup.totalWorkouts,
+              getWeekWorkoutCount: (weekNum) =>
+                  WorkoutPlanScheduleUtils.getScheduledWorkoutsCountForWeek(
+                    week: currentGroup,
+                    weekNum: weekNum,
+                  ),
             ),
             SizedBox(height: widget.sizes.spacing),
             LayoutBuilder(
@@ -232,6 +244,7 @@ class _WorkoutPlanScheduleCardState extends State<WorkoutPlanScheduleCard> {
                           if (!_selectedDayByWeek.containsKey(newWeek)) {
                             _selectedDayByWeek[newWeek] = _initialSelectedDay(
                               _selectedGroupIndex,
+                              newWeek,
                             );
                           }
                         });
@@ -253,7 +266,6 @@ class _WorkoutPlanScheduleCardState extends State<WorkoutPlanScheduleCard> {
                               context,
                               currentGroup,
                               currentGroup.startWeek + i,
-                              byDay,
                             ),
                           ),
                       ],
@@ -272,17 +284,22 @@ class _WorkoutPlanScheduleCardState extends State<WorkoutPlanScheduleCard> {
     BuildContext context,
     WorkoutPlanWeekDto currentGroup,
     int weekNum,
-    Map<int, WorkoutPlanDayDto> byDay,
   ) {
+    final projectedDays = WorkoutPlanScheduleUtils.resolveDaysForWeek(
+      week: currentGroup,
+      weekNum: weekNum,
+    );
+    final byDay = {for (final d in projectedDays) d.day: d};
     final selectedDay =
-        _selectedDayByWeek[weekNum] ?? _initialSelectedDay(_selectedGroupIndex);
+        _selectedDayByWeek[weekNum] ??
+        _initialSelectedDay(_selectedGroupIndex, weekNum);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         WorkoutPlanWeekStrip(
-          days: currentGroup.days,
+          days: projectedDays,
           selectedDay: selectedDay,
           onSelectDay: (dayNum) {
             setState(() {
@@ -381,14 +398,28 @@ class _WorkoutPlanScheduleCardState extends State<WorkoutPlanScheduleCard> {
       );
     }
 
+    final isOptionalDay = WorkoutPlanScheduleUtils.isDayOptional(day);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (isOptionalDay)
+          Padding(
+            padding: EdgeInsets.only(bottom: widget.sizes.halfSpacing),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: WorkoutPlanTagBadge(
+                label: 'OPTIONAL DAY',
+                sizes: widget.sizes,
+              ),
+            ),
+          ),
         ...(day.planWorkouts?.map(
               (planWorkout) => WorkoutPlanWorkoutCard(
                 isDarkTheme: widget.isDarkTheme,
                 sizes: widget.sizes,
                 workoutPlanWorkout: planWorkout,
+                isDayOptional: day.isOptional,
               ),
             ) ??
             []),

@@ -28,6 +28,7 @@ class WorkoutPlanWorkoutEditorData {
   int? workoutId;
   String? workoutName;
   bool isCardio;
+  bool isOptional;
   WorkoutTimeOfDay? timeOfDay;
 
   WorkoutPlanWorkoutEditorData({
@@ -36,6 +37,7 @@ class WorkoutPlanWorkoutEditorData {
     this.workoutId,
     this.workoutName,
     this.isCardio = false,
+    this.isOptional = false,
     this.timeOfDay,
   }) : internalId = internalId ?? UniqueKey().toString();
 
@@ -45,6 +47,7 @@ class WorkoutPlanWorkoutEditorData {
       workoutId: dto.workoutId,
       workoutName: dto.workout?.name,
       isCardio: dto.workout?.isCardio ?? false,
+      isOptional: dto.isOptional,
       timeOfDay: dto.timeOfDay,
     );
   }
@@ -56,6 +59,7 @@ class WorkoutPlanWorkoutEditorData {
       workoutId: workoutId,
       workoutName: workoutName,
       isCardio: isCardio,
+      isOptional: isOptional,
       timeOfDay: timeOfDay,
     );
   }
@@ -66,6 +70,7 @@ class WorkoutPlanDayEditorData {
   final int? id;
   int day;
   bool isRestDay;
+  bool isOptional;
   final bool initiallyExpanded;
   List<WorkoutPlanWorkoutEditorData> workouts;
 
@@ -74,6 +79,7 @@ class WorkoutPlanDayEditorData {
     this.id,
     required this.day,
     required this.isRestDay,
+    this.isOptional = false,
     required this.workouts,
     this.initiallyExpanded = false,
   }) : internalId = internalId ?? UniqueKey().toString();
@@ -83,6 +89,7 @@ class WorkoutPlanDayEditorData {
       id: dto.id,
       day: dto.day,
       isRestDay: dto.isRestDay,
+      isOptional: dto.isOptional,
       workouts: (dto.planWorkouts ?? [])
           .map(WorkoutPlanWorkoutEditorData.fromDto)
           .toList(),
@@ -95,6 +102,7 @@ class WorkoutPlanDayEditorData {
       id: id,
       day: day,
       isRestDay: isRestDay,
+      isOptional: isOptional,
       initiallyExpanded: initiallyExpanded,
       workouts: workouts.map((w) => w.copy()).toList(),
     );

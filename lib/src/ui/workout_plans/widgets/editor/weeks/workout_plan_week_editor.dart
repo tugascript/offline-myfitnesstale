@@ -17,6 +17,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../data/repositories/workout_plans/utils/workout_plan_schedule_utils.dart';
 import '../../../../../data/utils/display_names.dart';
 import '../../../../../data/utils/enums.dart';
 import '../../../../core/sizes/data_display_sizes.dart';
@@ -31,6 +32,7 @@ class WorkoutPlanWeekEditor extends StatelessWidget {
   final DataDisplaySizesList sizes;
   final bool isLoading;
   final int index;
+  final WorkoutPlanScheduleType scheduleType;
   final WorkoutPlanWeekEditorData week;
   final ValueChanged<WorkoutPlanWeekEditorData> onChanged;
 
@@ -39,6 +41,7 @@ class WorkoutPlanWeekEditor extends StatelessWidget {
     required this.sizes,
     required this.isLoading,
     required this.index,
+    this.scheduleType = WorkoutPlanScheduleType.fixed,
     required this.week,
     required this.onChanged,
   });
@@ -46,6 +49,10 @@ class WorkoutPlanWeekEditor extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isMoving = scheduleType == WorkoutPlanScheduleType.moving;
+    final maxDays = WorkoutPlanScheduleUtils.maxDaysForScheduleType(
+      scheduleType,
+    );
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -110,7 +117,7 @@ class WorkoutPlanWeekEditor extends StatelessWidget {
                   : week.days.length > 1
                   ? "1 - ${week.days.length}"
                   : "1",
-              labelText: 'Days',
+              labelText: isMoving ? 'Cycle Days' : 'Days',
               children: [
                 Padding(
                   padding: EdgeInsets.all(sizes.spacing),
@@ -125,10 +132,10 @@ class WorkoutPlanWeekEditor extends StatelessWidget {
                     isLoading: isLoading,
                     addLabel: 'Add Day',
                     keyBuilder: (item) => ValueKey(item.internalId),
-                    addEnabled: week.days.length < 7,
+                    addEnabled: week.days.length < maxDays,
                     onAdd: () {
                       final usedDays = week.days.map((d) => d.day).toSet();
-                      final nextDay = ([for (int i = 1; i <= 7; i++) i]
+                      final nextDay = ([for (int i = 1; i <= maxDays; i++) i]
                           .where((day) => !usedDays.contains(day))
                           .firstOrNull);
                       if (nextDay == null) {
