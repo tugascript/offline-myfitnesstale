@@ -422,6 +422,11 @@ void main() {
                 ),
               ],
             ),
+            const WorkoutPlanDayBatchCreateInput(
+              day: 3,
+              isRestDay: true,
+              workouts: [],
+            ),
           ],
         ),
       ],
@@ -452,6 +457,18 @@ void main() {
     );
     expect(skipOptDay.isErr(), isTrue);
     expect(skipOptDay.error.type, SingleErrorTypes.invalidInput);
+
+    // Direct skipPlanWorkout on rest day is rejected with a rest-day message
+    final skipRestDay = await recordRepo.skipPlanWorkout(
+      workoutPlanRecordId: planRecord.id,
+      week: 1,
+      day: 3,
+      workoutPosition: 1,
+      workoutId: wReq,
+    );
+    expect(skipRestDay.isErr(), isTrue);
+    expect(skipRestDay.error.type, SingleErrorTypes.invalidInput);
+    expect(skipRestDay.error.description, 'Rest days cannot be skipped');
 
     // skipPlanDay skips only required workout (pos 1) even if optional workout is passed
     final day1Workouts = version.weeks!.single.days[0].planWorkouts!;

@@ -1143,16 +1143,19 @@ final class WorkoutPlanRecordRepository implements Repository {
             final byPosition = {
               for (final record in existingRecords) record.position: record,
             };
+            final workoutsToSkip = [
+              for (final planWorkout in planWorkouts)
+                if (!planWorkout.isOptional &&
+                    byPosition[planWorkout.position]?.status !=
+                        ProgressStatus.completed &&
+                    byPosition[planWorkout.position]?.status !=
+                        ProgressStatus.skipped)
+                  planWorkout,
+            ];
             WorkoutPlanRecord? latestRecord;
-            for (final planWorkout in planWorkouts) {
-              if (planWorkout.isOptional) {
-                continue;
-              }
+            for (int i = 0; i < workoutsToSkip.length; i++) {
+              final planWorkout = workoutsToSkip[i];
               final existing = byPosition[planWorkout.position];
-              if (existing?.status == ProgressStatus.completed ||
-                  existing?.status == ProgressStatus.skipped) {
-                continue;
-              }
               final skipped = await _skipPlanWorkoutInTransaction(
                 workoutPlanRecordId: workoutPlanRecordId,
                 week: week,
@@ -1160,6 +1163,7 @@ final class WorkoutPlanRecordRepository implements Repository {
                 workoutPosition: planWorkout.position,
                 workoutId: planWorkout.workoutId,
                 existingWorkoutRecordId: existing?.workoutRecordId,
+                syncHierarchy: i == workoutsToSkip.length - 1,
                 txn: txn,
               );
               if (skipped.isErr()) return err(skipped.error);
@@ -1204,15 +1208,18 @@ final class WorkoutPlanRecordRepository implements Repository {
                         const <WorkoutPlanWorkoutRecordDto>[])
                   record.position: record,
               };
-              for (final planWorkout in entry.value) {
-                if (planWorkout.isOptional) {
-                  continue;
-                }
+              final workoutsToSkip = [
+                for (final planWorkout in entry.value)
+                  if (!planWorkout.isOptional &&
+                      byPosition[planWorkout.position]?.status !=
+                          ProgressStatus.completed &&
+                      byPosition[planWorkout.position]?.status !=
+                          ProgressStatus.skipped)
+                    planWorkout,
+              ];
+              for (int i = 0; i < workoutsToSkip.length; i++) {
+                final planWorkout = workoutsToSkip[i];
                 final existing = byPosition[planWorkout.position];
-                if (existing?.status == ProgressStatus.completed ||
-                    existing?.status == ProgressStatus.skipped) {
-                  continue;
-                }
                 final skipped = await _skipPlanWorkoutInTransaction(
                   workoutPlanRecordId: workoutPlanRecordId,
                   week: week,
@@ -1220,6 +1227,7 @@ final class WorkoutPlanRecordRepository implements Repository {
                   workoutPosition: planWorkout.position,
                   workoutId: planWorkout.workoutId,
                   existingWorkoutRecordId: existing?.workoutRecordId,
+                  syncHierarchy: i == workoutsToSkip.length - 1,
                   txn: txn,
                 );
                 if (skipped.isErr()) return err(skipped.error);
@@ -1252,6 +1260,7 @@ final class WorkoutPlanRecordRepository implements Repository {
     required int workoutPosition,
     required int workoutId,
     int? existingWorkoutRecordId,
+    bool syncHierarchy = true,
     required Transaction txn,
   }) async {
     final planRecord = await _workoutPlanRecordDao.selectOne(
@@ -1286,7 +1295,15 @@ final class WorkoutPlanRecordRepository implements Repository {
       );
       if (templateDayResult.isErr()) return err(templateDayResult.error);
       final templateDay = templateDayResult.value;
-      if (templateDay.isRestDay || templateDay.isOptional) {
+      if (templateDay.isRestDay) {
+        return err(
+          const ServiceError(
+            type: SingleErrorTypes.invalidInput,
+            description: 'Rest days cannot be skipped',
+          ),
+        );
+      }
+      if (templateDay.isOptional) {
         return err(
           const ServiceError(
             type: SingleErrorTypes.invalidInput,
@@ -1359,14 +1376,16 @@ final class WorkoutPlanRecordRepository implements Repository {
         status: ProgressStatus.skipped,
       ),
       txn,
+      syncHierarchy: syncHierarchy,
     );
   }
 
   Future<Result<WorkoutPlanRecord, ServiceError<SingleErrorTypes>>>
   _upsertWorkoutPlanWorkoutRecordInTransaction(
     WorkoutPlanWorkoutRecordInput input,
-    Transaction txn,
-  ) async {
+    Transaction txn, {
+    bool syncHierarchy = true,
+  }) async {
     final workoutPlanRecordId = input.workoutPlanRecordId;
     final status = input.status;
     final WorkoutPlanRecord? record = await _workoutPlanRecordDao.selectOne(
@@ -1601,6 +1620,10 @@ final class WorkoutPlanRecordRepository implements Repository {
         updatedAt: now,
       );
       await _workoutPlanWorkoutRecordDao.update(updatedWorkoutRecord, txn);
+    }
+
+    if (!syncHierarchy) {
+      return ok(currentRecord);
     }
 
     return _syncCompletionHierarchyInTransaction(
