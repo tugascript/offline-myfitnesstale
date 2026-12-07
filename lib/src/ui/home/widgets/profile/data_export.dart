@@ -56,64 +56,44 @@ class DataExport extends StatelessWidget {
     }
   }
 
+  String? _exportResultMessage(BackupState state) {
+    final error = state.error;
+    if (error != null) {
+      return error.description;
+    }
+
+    final isSnapshot =
+        state.lastCompletedExportKind == BackupExportKind.snapshot;
+    if (state.exportCancelled) {
+      return isSnapshot
+          ? 'Database snapshot export cancelled'
+          : 'Data export cancelled';
+    }
+
+    if (isSnapshot) {
+      final lastSnapshotExport = state.lastSnapshotExport;
+      return lastSnapshotExport != null
+          ? 'Database snapshot exported to ${lastSnapshotExport.fileName}'
+          : null;
+    }
+
+    final lastExport = state.lastExport;
+    return lastExport != null
+        ? 'Data exported to ${lastExport.fileName}'
+        : null;
+  }
+
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<BackupCubit, BackupState>(
       listenWhen: (previous, current) =>
           previous.isExporting && !current.isExporting,
       listener: (context, state) {
-        final error = state.error;
-        if (error != null) {
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(SnackBar(content: Text(error.description)));
-          return;
-        }
-
-        final isSnapshot =
-            state.lastCompletedExportKind == BackupExportKind.snapshot;
-
-        if (state.exportCancelled) {
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(
-              SnackBar(
-                content: Text(
-                  isSnapshot
-                      ? 'Database snapshot export cancelled'
-                      : 'Data export cancelled',
-                ),
-              ),
-            );
-          return;
-        }
-
-        if (isSnapshot) {
-          final lastSnapshotExport = state.lastSnapshotExport;
-          if (lastSnapshotExport != null) {
-            ScaffoldMessenger.of(context)
-              ..hideCurrentSnackBar()
-              ..showSnackBar(
-                SnackBar(
-                  content: Text(
-                    'Database snapshot exported to ${lastSnapshotExport.fileName}',
-                  ),
-                ),
-              );
-          }
-          return;
-        }
-
-        final lastExport = state.lastExport;
-        if (lastExport != null) {
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(
-              SnackBar(
-                content: Text('Data exported to ${lastExport.fileName}'),
-              ),
-            );
-        }
+        final message = _exportResultMessage(state);
+        if (message == null) return;
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(message)));
       },
       builder: (context, state) {
         final isBusy = isLoading || state.isBusy;
