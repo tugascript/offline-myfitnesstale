@@ -36,11 +36,18 @@ import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/ui/home/screens/home_screen.dart';
 import 'package:myfitnesstale/src/ui/home/screens/profile/onboarding_screen.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
+import 'package:myfitnesstale/src/ui/home/widgets/profile/import_password_modal.dart';
 
 import 'support/device_test_harness.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  const nativeFlow = String.fromEnvironment('ENCRYPTED_BACKUP_NATIVE_FLOW');
+  const nativePassword = String.fromEnvironment(
+    'ENCRYPTED_BACKUP_PASSWORD',
+    defaultValue: 'device-e2e-strong-password',
+  );
 
   testWidgets(
     'encrypted (.emftbackup) and compressed (.umftbackup) backup E2E journey on Android & iOS',
@@ -350,5 +357,63 @@ void main() {
         find.text('Welcome back Encrypted E2E Athlete!'),
       );
     },
+    skip: nativeFlow.isNotEmpty,
   );
+
+  testWidgets('encrypted backup native picker restore journey ($nativeFlow)', (
+    tester,
+  ) async {
+    expect(
+      nativeFlow,
+      isIn(['import_encrypted', 'import_compressed', 'cancel']),
+    );
+    expect(Platform.isAndroid || Platform.isIOS, isTrue);
+
+    final harness = DeviceTestHarness();
+    addTearDown(() => harness.dispose(tester));
+    await harness.launchFresh(tester);
+
+    final importButton = find.byKey(const ValueKey('onboarding-import-data'));
+    await harness.pumpUntilFound(tester, importButton);
+    await tester.tap(importButton);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('import-data-from-files')));
+    await tester.pump();
+
+    if (nativeFlow == 'cancel') {
+      await harness.pumpUntilFound(
+        tester,
+        find.text('Data import cancelled'),
+        timeout: const Duration(minutes: 3),
+      );
+    } else if (nativeFlow == 'import_encrypted') {
+      await harness.pumpUntilFound(
+        tester,
+        find.byType(ImportPasswordModal),
+        timeout: const Duration(minutes: 3),
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('import-password-input')),
+        nativePassword,
+      );
+      await tester.tap(find.text('SAVE'));
+      await tester.pump();
+      await harness.pumpUntilFound(
+        tester,
+        find.byType(HomeScreen),
+        timeout: const Duration(minutes: 2),
+      );
+    } else {
+      await harness.pumpUntilFound(
+        tester,
+        find.byType(HomeScreen),
+        timeout: const Duration(minutes: 3),
+      );
+    }
+
+    final storage = LocalFileStorageService.create();
+    final importsDir = await storage.getImportsDirectory();
+    expect(await importsDir.list().isEmpty, isTrue);
+  }, skip: nativeFlow.isEmpty);
 }

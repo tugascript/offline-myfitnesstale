@@ -6,9 +6,9 @@ an on-device SQLite database which acts as the main source of truth.
 > **Project status:** active development. The Flutter mobile app is the only
 > client currently implemented and is suitable for continued development and
 > simulator testing. It is not ready for release or for storing irreplaceable
-> data because import/restore and encrypted/scheduled backup/restore are not
-> available yet (unencrypted local JSON and SQLite snapshot exports are
-> implemented).
+> data because scheduled/cloud backup/restore and SQLite snapshot restore are
+> not available yet (local encrypted `.emftbackup`, compressed `.umftbackup`,
+> plain `.json` export/import, and SQLite snapshot export are implemented).
 
 ## What works today
 
@@ -25,7 +25,7 @@ an on-device SQLite database which acts as the main source of truth.
 - Flat and calorie-cycling macro goals;
 - Daily nutrition tracking with food, recipe, and quick-add entries, water intake,
   and day/week/month summaries;
-- Unencrypted local JSON data export and SQLite database snapshot export from Profile.
+- Local data export (`.emftbackup` encrypted, `.umftbackup` GZIP-compressed, plain `.json`, and SQLite `.db` snapshots from Profile) and local file restore from Onboarding.
 
 All offline features are completely free and unlocked. Reminder switches currently save preferences
 only; they do not schedule notifications yet.
@@ -120,8 +120,9 @@ SQLite Model -> DAO -> Repository -> Cubit/ViewModel -> Screen/Widget
   pieces live in `lib/src/ui/core`.
 - **Services** include SQLite persistence, sandboxed file/export storage (`data/services/storage`),
   backup crypto helpers (`data/services/backup`), notification permissions (`data/services/permissions`),
-  and platform key storage (`data/services/secure_storage`). Local JSON and SQLite snapshot exports
-  run through `BackupRepository` and `BackupCubit`; encrypted/scheduled backup services remain foundations.
+  and platform key storage (`data/services/secure_storage`). Local encrypted/compressed/JSON
+  backups and SQLite snapshot exports run through `BackupRepository` and `BackupCubit`;
+  scheduled/cloud backup services remain foundations.
 - **GoRouter** (`lib/src/routing`) connects the four main areas: Home, Plans, Tracker, and Profile.
 
 ```text
@@ -174,18 +175,20 @@ and goal tables (`workout_cardio_sets`, `workout_cardio_set_exercises`, `workout
 `workout_cardio_set_exercise_records`, `cardio_goals`), and three backup foundation tables:
 
 - `backup_configs`: provider, schedule, enabled flag, and encryption preference;
-- `backup_passkeys`: bcrypt passkey hashes, base64 PBKDF2 salts, and optional last-used timestamps;
+- `backup_passkeys`: Argon2id PHC passkey verification hashes (`sodium` `SodiumSumo`) and optional last-used timestamps (never plaintext passwords or derived encryption keys);
 - `backups`: provider/path, start/finish timestamps, encryption flag, schema version, and optional
   configuration/passkey references. Both references use `ON DELETE SET NULL` to retain history.
 
-`BackupRepository` and `BackupCubit` wire Profile's `DataExport` actions: `"Export data"` reads all
-41 user/app domain tables plus `latest_migration_data` in one transaction and serializes them to
-JSON in an isolate, while `"Database snapshot"` creates a standalone SQLite `.db` copy via
-`VACUUM INTO` (with a WAL checkpoint fallback). Both stage files under `<appDocs>/exports/` (excluded
-from Android and iOS OS backups) and present the native save/share dialog. `BackupCrypto` derives
-keys and optionally caches them through `SecureStorageService`, while `BackupSettingsConfig` and
-`BackupPasskeyModal` remain disabled placeholders; import/restore, encrypted/scheduled backups, and
-provider integrations remain incomplete. Existing pre-release development databases created before
+`BackupRepository` and `BackupCubit` wire Profile's `DataExport` actions and Onboarding's
+`"Import data"` flow: `"Export data"` opens `ExportDataModal` to export all 41 user/app domain
+tables plus `latest_migration_data` in one transaction to `.emftbackup` (GZIP level 6 + Argon2id
+64 MiB / ops 3 + XChaCha20-Poly1305 IETF AEAD with 46-byte AAD in a worker isolate), `.umftbackup`
+(GZIP level 6), or plain `.json`, while `"Database snapshot"` creates a standalone SQLite `.db`
+copy via `VACUUM INTO` (with a WAL checkpoint fallback). Exports stage files under
+`<appDocs>/exports/` (excluded from Android and iOS OS backups) and present the native save/share
+dialog. Plaintext passwords and derived encryption keys are never persisted. `BackupSettingsConfig`
+remains a disabled placeholder; scheduled/cloud backups, provider integrations, and SQLite snapshot
+restore remain incomplete. Existing pre-release development databases created before
 schema additions require explicit reset/recreation; there is no version upgrade migration or
 automatic reset.
 

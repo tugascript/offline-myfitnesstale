@@ -250,9 +250,17 @@ sealed class BackupBinaryCodec {
   }
 
   static ({BackupEncodedExport encodedJson, Uint8List compressed})
-  _encodeCompressedSnapshot(BackupExportSnapshot snapshot) {
+  _encodeCompressedSnapshot(
+    BackupExportSnapshot snapshot, {
+    int maxUncompressedBytes = maxDecompressedPayloadBytes,
+  }) {
     final encodedJson = BackupJsonCodec.encodeExportSnapshot(snapshot);
     final utf8Bytes = Uint8List.fromList(utf8.encode(encodedJson.jsonContent));
+    if (utf8Bytes.length > maxUncompressedBytes) {
+      throw const BackupImportValidationException(
+        'Backup payload exceeds maximum supported uncompressed size',
+      );
+    }
     final compressed = Uint8List.fromList(
       GZipCodec(level: gzipCompressionLevel).encode(utf8Bytes),
     );
@@ -294,9 +302,13 @@ sealed class BackupBinaryCodec {
     String password, {
     BackupCryptoParams? cryptoParamsOverride,
     int maxFileBytes = maxCompressedFileBytes,
+    int maxUncompressedBytes = maxDecompressedPayloadBytes,
   }) {
     return Isolate.run(() async {
-      final (:encodedJson, :compressed) = _encodeCompressedSnapshot(snapshot);
+      final (:encodedJson, :compressed) = _encodeCompressedSnapshot(
+        snapshot,
+        maxUncompressedBytes: maxUncompressedBytes,
+      );
       final params = cryptoParamsOverride ?? BackupCryptoParams.v1;
       final maxPayloadBytes =
           maxFileBytes - encryptedHeaderLength - params.authTagBytes;
@@ -349,9 +361,13 @@ sealed class BackupBinaryCodec {
   static Future<BackupBinaryEncodedExport> encodeUnencryptedExportInIsolate(
     BackupExportSnapshot snapshot, {
     int maxFileBytes = maxCompressedFileBytes,
+    int maxUncompressedBytes = maxDecompressedPayloadBytes,
   }) {
     return Isolate.run(() {
-      final (:encodedJson, :compressed) = _encodeCompressedSnapshot(snapshot);
+      final (:encodedJson, :compressed) = _encodeCompressedSnapshot(
+        snapshot,
+        maxUncompressedBytes: maxUncompressedBytes,
+      );
       if (compressed.length > maxFileBytes - commonHeaderLength) {
         throw const BackupImportValidationException(
           'Compressed backup exceeds maximum supported file size',
