@@ -26,11 +26,9 @@ const String _table = 'backup_passkeys';
 enum BackupPasskeysColumns with Columns {
   id("id"),
 
-  /// bcrypt hash of the plaintext passkey (never store plaintext here).
+  /// Argon2id PHC hash of the plaintext passkey (never store plaintext or
+  /// derived encryption keys here).
   passkey("passkey"),
-
-  /// Base64-encoded PBKDF2 salt used to derive the AES backup key.
-  salt("salt"),
   lastUsedAt("last_used_at"),
   createdAt("created_at"),
   updatedAt("updated_at");
@@ -45,11 +43,9 @@ final class BackupPasskeys extends Equatable implements Model {
   @override
   final int? id;
 
-  /// bcrypt hash of the plaintext passkey.
+  /// Argon2id PHC hash of the plaintext passkey (self-contained with its own
+  /// random salt and parameters).
   final String passkey;
-
-  /// Base64-encoded PBKDF2 salt for AES key derivation.
-  final String salt;
   final int? lastUsedAt;
   @override
   final int createdAt;
@@ -59,7 +55,6 @@ final class BackupPasskeys extends Equatable implements Model {
   const BackupPasskeys({
     this.id,
     required this.passkey,
-    required this.salt,
     this.lastUsedAt,
     required this.createdAt,
     required this.updatedAt,
@@ -71,7 +66,6 @@ final class BackupPasskeys extends Equatable implements Model {
     CREATE TABLE IF NOT EXISTS $_table (
       ${BackupPasskeysColumns.id.value} INTEGER PRIMARY KEY AUTOINCREMENT,
       ${BackupPasskeysColumns.passkey.value} TEXT NOT NULL,
-      ${BackupPasskeysColumns.salt.value} TEXT NOT NULL,
       ${BackupPasskeysColumns.lastUsedAt.value} INTEGER,
       ${BackupPasskeysColumns.createdAt.value} INTEGER NOT NULL,
       ${BackupPasskeysColumns.updatedAt.value} INTEGER NOT NULL
@@ -85,7 +79,6 @@ final class BackupPasskeys extends Equatable implements Model {
     return {
       BackupPasskeysColumns.id.value: id,
       BackupPasskeysColumns.passkey.value: passkey,
-      BackupPasskeysColumns.salt.value: salt,
       BackupPasskeysColumns.lastUsedAt.value: lastUsedAt,
       BackupPasskeysColumns.createdAt.value: createdAt,
       BackupPasskeysColumns.updatedAt.value: updatedAt,
@@ -99,7 +92,6 @@ final class BackupPasskeys extends Equatable implements Model {
     return BackupPasskeys(
       id: map[BackupPasskeysColumns.id.value] as int?,
       passkey: map[BackupPasskeysColumns.passkey.value]! as String,
-      salt: map[BackupPasskeysColumns.salt.value]! as String,
       lastUsedAt: map[BackupPasskeysColumns.lastUsedAt.value] as int?,
       createdAt: map[BackupPasskeysColumns.createdAt.value]! as int,
       updatedAt: map[BackupPasskeysColumns.updatedAt.value]! as int,
@@ -109,25 +101,16 @@ final class BackupPasskeys extends Equatable implements Model {
   factory BackupPasskeys.fromJson(Map<String, dynamic> json) =>
       BackupPasskeys.fromMap(json);
 
-  /// [passkey] must already be a bcrypt hash; [salt] must be base64.
-  factory BackupPasskeys.create({
-    required String passkey,
-    required String salt,
-  }) {
+  /// [passkey] must already be an Argon2id PHC hash from `pwhash.str`.
+  factory BackupPasskeys.create({required String passkey}) {
     final int now = DateUtilities.getNowUtcUnix();
-    return BackupPasskeys(
-      passkey: passkey,
-      salt: salt,
-      createdAt: now,
-      updatedAt: now,
-    );
+    return BackupPasskeys(passkey: passkey, createdAt: now, updatedAt: now);
   }
 
   @override
   BackupPasskeys copyWith({
     int? id,
     String? passkey,
-    String? salt,
     Nullable<int>? lastUsedAt,
     int? createdAt,
     int? updatedAt,
@@ -135,7 +118,6 @@ final class BackupPasskeys extends Equatable implements Model {
     return BackupPasskeys(
       id: id ?? this.id,
       passkey: passkey ?? this.passkey,
-      salt: salt ?? this.salt,
       lastUsedAt: lastUsedAt != null ? lastUsedAt.value : this.lastUsedAt,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -143,12 +125,5 @@ final class BackupPasskeys extends Equatable implements Model {
   }
 
   @override
-  List<Object?> get props => [
-    id,
-    passkey,
-    salt,
-    lastUsedAt,
-    createdAt,
-    updatedAt,
-  ];
+  List<Object?> get props => [id, passkey, lastUsedAt, createdAt, updatedAt];
 }

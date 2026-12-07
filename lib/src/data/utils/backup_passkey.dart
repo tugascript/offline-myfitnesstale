@@ -17,8 +17,14 @@
 
 import 'dart:convert';
 
-/// The maximum input length supported by bcrypt.
-const int backupPasskeyMaxBytes = 72;
+/// Minimum character length for backup passkeys.
+const int backupPasskeyMinLength = 8;
+
+/// Maximum UTF-8 byte length for backup passkeys.
+const int backupPasskeyMaxBytes = 256;
+
+bool isBackupPasskeyTooShort(String passkey) =>
+    passkey.length < backupPasskeyMinLength;
 
 bool isBackupPasskeyTooLong(String passkey) =>
     utf8.encode(passkey).length > backupPasskeyMaxBytes;

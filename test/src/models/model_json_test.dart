@@ -156,7 +156,6 @@ void main() {
       const backupPasskeys = BackupPasskeys(
         id: 1,
         passkey: 'hash',
-        salt: 'salt',
         lastUsedAt: now,
         createdAt: now,
         updatedAt: now,
