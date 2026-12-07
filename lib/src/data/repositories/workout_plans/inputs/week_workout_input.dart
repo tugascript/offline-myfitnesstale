@@ -23,9 +23,14 @@ import '../../core/inputs/input.dart';
 final class WeekWorkoutInput extends Equatable implements Input {
   final int workoutId;
   final WorkoutTimeOfDay? timeOfDay;
+  final bool isOptional;
 
-  const WeekWorkoutInput({required this.workoutId, this.timeOfDay});
+  const WeekWorkoutInput({
+    required this.workoutId,
+    this.timeOfDay,
+    this.isOptional = false,
+  });
 
   @override
-  List<Object?> get props => [workoutId, timeOfDay];
+  List<Object?> get props => [workoutId, timeOfDay, isOptional];
 }

@@ -26,15 +26,17 @@ final class WorkoutPlanWeekRegistrationInput extends Equatable
   final int startWeek;
   final int endWeek;
   final WorkoutPhase phase;
+  final WorkoutPlanWeekScheduleMode scheduleMode;
   final List<WorkoutPlanDayRegistrationInput> days;
 
   const WorkoutPlanWeekRegistrationInput({
     required this.startWeek,
     required this.endWeek,
     required this.phase,
+    this.scheduleMode = WorkoutPlanWeekScheduleMode.automatic,
     required this.days,
   });
 
   @override
-  List<Object?> get props => [startWeek, endWeek, phase, days];
+  List<Object?> get props => [startWeek, endWeek, phase, scheduleMode, days];
 }

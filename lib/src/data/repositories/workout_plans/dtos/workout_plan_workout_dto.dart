@@ -31,6 +31,7 @@ final class WorkoutPlanWorkoutDto extends Equatable
   final int position;
   final WorkoutTimeOfDay? timeOfDay;
   final int workoutId;
+  final bool isOptional;
 
   // Related data
   final WorkoutDto? workout;
@@ -41,6 +42,7 @@ final class WorkoutPlanWorkoutDto extends Equatable
     required this.position,
     this.timeOfDay,
     required this.workoutId,
+    this.isOptional = false,
     this.workout,
   });
 
@@ -54,6 +56,7 @@ final class WorkoutPlanWorkoutDto extends Equatable
       position: model.position,
       timeOfDay: model.timeOfDay,
       workoutId: model.workoutId,
+      isOptional: model.isOptional,
       workout: workout,
     );
   }
@@ -65,6 +68,7 @@ final class WorkoutPlanWorkoutDto extends Equatable
     int? position,
     Nullable<WorkoutTimeOfDay>? timeOfDay,
     int? workoutId,
+    bool? isOptional,
     Nullable<WorkoutDto>? workout,
   }) {
     return WorkoutPlanWorkoutDto(
@@ -73,6 +77,7 @@ final class WorkoutPlanWorkoutDto extends Equatable
       position: position ?? this.position,
       timeOfDay: timeOfDay != null ? timeOfDay.value : this.timeOfDay,
       workoutId: workoutId ?? this.workoutId,
+      isOptional: isOptional ?? this.isOptional,
       workout: workout != null ? workout.value : this.workout,
     );
   }
@@ -84,6 +89,7 @@ final class WorkoutPlanWorkoutDto extends Equatable
     position,
     timeOfDay,
     workoutId,
+    isOptional,
     workout,
   ];
 }

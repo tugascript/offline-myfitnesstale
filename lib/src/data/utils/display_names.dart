@@ -253,6 +253,19 @@ sealed class EnumDisplayNames {
     }
   }
 
+  static String getWorkoutPlanScheduleTypeDisplayName(
+    WorkoutPlanScheduleType? type,
+  ) {
+    switch (type) {
+      case WorkoutPlanScheduleType.fixed:
+        return 'Fixed Weekly';
+      case WorkoutPlanScheduleType.moving:
+        return 'Moving Days';
+      case null:
+        return 'Unknown';
+    }
+  }
+
   static String getTimeOfDayDisplayName(WorkoutTimeOfDay? t) {
     switch (t) {
       case WorkoutTimeOfDay.morning:

@@ -28,6 +28,7 @@ final class WorkoutPlanRegistrationInput extends Equatable implements Input {
   final PictureData? picture;
   final VideoData? video;
   final Difficulty difficulty;
+  final WorkoutPlanScheduleType scheduleType;
   final List<WorkoutPlanWeekRegistrationInput> weeks;
 
   const WorkoutPlanRegistrationInput({
@@ -36,6 +37,7 @@ final class WorkoutPlanRegistrationInput extends Equatable implements Input {
     this.picture,
     this.video,
     required this.difficulty,
+    this.scheduleType = WorkoutPlanScheduleType.fixed,
     required this.weeks,
   });
 
@@ -46,6 +48,7 @@ final class WorkoutPlanRegistrationInput extends Equatable implements Input {
     picture,
     video,
     difficulty,
+    scheduleType,
     weeks,
   ];
 }

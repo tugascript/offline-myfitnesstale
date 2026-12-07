@@ -27,13 +27,15 @@ final class WorkoutPlanWorkoutInput extends Equatable
   final int workoutId;
   final int? position;
   final Nullable<WorkoutTimeOfDay> timeOfDay;
+  final bool isOptional;
 
   const WorkoutPlanWorkoutInput({
     required this.workoutId,
     this.position,
     this.timeOfDay = const Nullable<WorkoutTimeOfDay>(null),
+    this.isOptional = false,
   });
 
   @override
-  List<Object?> get props => [workoutId, position, timeOfDay];
+  List<Object?> get props => [workoutId, position, timeOfDay, isOptional];
 }

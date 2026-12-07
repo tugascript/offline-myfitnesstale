@@ -34,6 +34,7 @@ enum WorkoutPlanDayColumns with Columns {
   day("day"),
   totalWorkouts("total_workouts"),
   isRestDay("is_rest_day"),
+  isOptional("is_optional"),
   createdBy("created_by"),
   createdAt("created_at"),
   updatedAt("updated_at");
@@ -53,6 +54,7 @@ final class WorkoutPlanDay extends Equatable implements Model {
   final int day;
   final int totalWorkouts;
   final bool isRestDay;
+  final bool isOptional;
   final CreatedBy createdBy;
   @override
   final int createdAt;
@@ -67,6 +69,7 @@ final class WorkoutPlanDay extends Equatable implements Model {
     required this.day,
     required this.totalWorkouts,
     required this.isRestDay,
+    this.isOptional = false,
     required this.createdBy,
     required this.createdAt,
     required this.updatedAt,
@@ -83,6 +86,7 @@ final class WorkoutPlanDay extends Equatable implements Model {
     ${WorkoutPlanDayColumns.day.value} INTEGER NOT NULL,
     ${WorkoutPlanDayColumns.totalWorkouts.value} INTEGER NOT NULL,
     ${WorkoutPlanDayColumns.isRestDay.value} INTEGER NOT NULL,
+    ${WorkoutPlanDayColumns.isOptional.value} INTEGER NOT NULL DEFAULT 0,
     ${WorkoutPlanDayColumns.createdBy.value} TEXT NOT NULL,
     ${WorkoutPlanDayColumns.createdAt.value} INTEGER NOT NULL,
     ${WorkoutPlanDayColumns.updatedAt.value} INTEGER NOT NULL,
@@ -108,6 +112,7 @@ final class WorkoutPlanDay extends Equatable implements Model {
       WorkoutPlanDayColumns.day.value: day,
       WorkoutPlanDayColumns.totalWorkouts.value: totalWorkouts,
       WorkoutPlanDayColumns.isRestDay.value: isRestDay ? 1 : 0,
+      WorkoutPlanDayColumns.isOptional.value: isOptional ? 1 : 0,
       WorkoutPlanDayColumns.createdBy.value: createdBy.value,
       WorkoutPlanDayColumns.createdAt.value: createdAt,
       WorkoutPlanDayColumns.updatedAt.value: updatedAt,
@@ -124,6 +129,7 @@ final class WorkoutPlanDay extends Equatable implements Model {
       WorkoutPlanDayColumns.day.value: day,
       WorkoutPlanDayColumns.totalWorkouts.value: totalWorkouts,
       WorkoutPlanDayColumns.isRestDay.value: isRestDay,
+      WorkoutPlanDayColumns.isOptional.value: isOptional,
       WorkoutPlanDayColumns.createdBy.value: createdBy.value,
       WorkoutPlanDayColumns.createdAt.value: createdAt,
       WorkoutPlanDayColumns.updatedAt.value: updatedAt,
@@ -140,6 +146,8 @@ final class WorkoutPlanDay extends Equatable implements Model {
       day: map[WorkoutPlanDayColumns.day.value] as int,
       totalWorkouts: map[WorkoutPlanDayColumns.totalWorkouts.value] as int,
       isRestDay: map[WorkoutPlanDayColumns.isRestDay.value] as int == 1,
+      isOptional:
+          (map[WorkoutPlanDayColumns.isOptional.value] as int? ?? 0) == 1,
       createdBy: CreatedBy.fromValue(
         map[WorkoutPlanDayColumns.createdBy.value] as String,
       ),
@@ -150,6 +158,7 @@ final class WorkoutPlanDay extends Equatable implements Model {
 
   factory WorkoutPlanDay.fromJson(Map<String, dynamic> json) {
     final rawIsRestDay = json[WorkoutPlanDayColumns.isRestDay.value];
+    final rawIsOptional = json[WorkoutPlanDayColumns.isOptional.value];
     return WorkoutPlanDay(
       id: json[WorkoutPlanDayColumns.id.value] as int?,
       workoutPlanId: json[WorkoutPlanDayColumns.workoutPlanId.value] as int,
@@ -159,6 +168,7 @@ final class WorkoutPlanDay extends Equatable implements Model {
       day: json[WorkoutPlanDayColumns.day.value] as int,
       totalWorkouts: json[WorkoutPlanDayColumns.totalWorkouts.value] as int,
       isRestDay: rawIsRestDay is bool ? rawIsRestDay : rawIsRestDay as int == 1,
+      isOptional: rawIsOptional == true || rawIsOptional == 1,
       createdBy: CreatedBy.fromValue(
         json[WorkoutPlanDayColumns.createdBy.value] as String,
       ),
@@ -174,6 +184,7 @@ final class WorkoutPlanDay extends Equatable implements Model {
     required int day,
     int totalWorkouts = 0,
     bool isRestDay = false,
+    bool isOptional = false,
     CreatedBy createdBy = CreatedBy.user,
   }) {
     final int now = DateUtilities.getNowUtcUnix();
@@ -184,6 +195,7 @@ final class WorkoutPlanDay extends Equatable implements Model {
       day: day,
       totalWorkouts: totalWorkouts,
       isRestDay: isRestDay,
+      isOptional: isOptional,
       createdBy: createdBy,
       createdAt: now,
       updatedAt: now,
@@ -199,6 +211,7 @@ final class WorkoutPlanDay extends Equatable implements Model {
     int? day,
     int? totalWorkouts,
     bool? isRestDay,
+    bool? isOptional,
     CreatedBy? createdBy,
     int? createdAt,
     int? updatedAt,
@@ -211,6 +224,7 @@ final class WorkoutPlanDay extends Equatable implements Model {
       day: day ?? this.day,
       totalWorkouts: totalWorkouts ?? this.totalWorkouts,
       isRestDay: isRestDay ?? this.isRestDay,
+      isOptional: isOptional ?? this.isOptional,
       createdBy: createdBy ?? this.createdBy,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -226,6 +240,7 @@ final class WorkoutPlanDay extends Equatable implements Model {
     day,
     totalWorkouts,
     isRestDay,
+    isOptional,
     createdBy,
     createdAt,
     updatedAt,
@@ -233,6 +248,6 @@ final class WorkoutPlanDay extends Equatable implements Model {
 
   @override
   String toString() {
-    return 'WorkoutPlanDay { id: $id, workoutPlanId: $workoutPlanId, workoutPlanWeekId: $workoutPlanWeekId, planVersion: $planVersion, day: $day, totalWorkouts: $totalWorkouts, isRestDay: $isRestDay, createdBy: $createdBy, createdAt: $createdAt, updatedAt: $updatedAt }';
+    return 'WorkoutPlanDay { id: $id, workoutPlanId: $workoutPlanId, workoutPlanWeekId: $workoutPlanWeekId, planVersion: $planVersion, day: $day, totalWorkouts: $totalWorkouts, isRestDay: $isRestDay, isOptional: $isOptional, createdBy: $createdBy, createdAt: $createdAt, updatedAt: $updatedAt }';
   }
 }

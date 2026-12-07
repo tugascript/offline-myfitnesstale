@@ -15,14 +15,36 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
-import '../../../utils/enums.dart';
 import '../../../models/sqlite/workout_plan_day_model.dart';
+import '../../../models/sqlite/workout_plan_week_model.dart';
+import '../../../models/sqlite/workout_plan_workout_model.dart';
+import '../../../utils/enums.dart';
 import '../dtos/workout_plan_day_dto.dart';
 import '../dtos/workout_plan_record_dto.dart';
 import '../dtos/workout_plan_week_dto.dart';
+import '../dtos/workout_plan_workout_dto.dart';
+
+typedef RequiredDaySummary = ({
+  int day,
+  bool isRestDay,
+  bool isOptional,
+  int requiredWorkoutsCount,
+});
 
 abstract final class WorkoutPlanScheduleUtils {
+  static const int maxFixedDaysPerWeek = 7;
+  static const int maxMovingCycleDays = 35;
+
+  static int maxDaysForScheduleType(WorkoutPlanScheduleType scheduleType) {
+    return scheduleType == WorkoutPlanScheduleType.moving
+        ? maxMovingCycleDays
+        : maxFixedDaysPerWeek;
+  }
+
   /// Distributes and pads [days] with rest days according to the week's [scheduleMode].
+  ///
+  /// For [WorkoutPlanWeekScheduleMode.moving], returns the raw sorted cycle days
+  /// unchanged without truncating to 7 or inserting automatic rest days.
   static List<WorkoutPlanDayDto> addRestDays(
     WorkoutPlanWeekScheduleMode scheduleMode,
     List<WorkoutPlanDayDto> days,
@@ -30,18 +52,262 @@ abstract final class WorkoutPlanScheduleUtils {
     if (days.isEmpty) {
       return [];
     }
-    if (days.length > 7) {
-      return days.take(7).toList();
-    }
 
     switch (scheduleMode) {
+      case WorkoutPlanWeekScheduleMode.moving:
+        return List<WorkoutPlanDayDto>.from(days)
+          ..sort((a, b) => a.day.compareTo(b.day));
       case WorkoutPlanWeekScheduleMode.manual:
-        return days;
+        return days.length > maxFixedDaysPerWeek
+            ? days.take(maxFixedDaysPerWeek).toList()
+            : days;
       case WorkoutPlanWeekScheduleMode.automatic:
-        return _addRestDaysAutomatic(days);
+        return _addRestDaysAutomatic(
+          days.length > maxFixedDaysPerWeek
+              ? days.take(maxFixedDaysPerWeek).toList()
+              : days,
+        );
       case WorkoutPlanWeekScheduleMode.hybrid:
-        return _addRestDaysHybrid(days);
+        return _addRestDaysHybrid(
+          days.length > maxFixedDaysPerWeek
+              ? days.take(maxFixedDaysPerWeek).toList()
+              : days,
+        );
     }
+  }
+
+  /// Projects [week]'s template days onto the 7 calendar days (`D1..D7`) for a
+  /// specific calendar [weekNum] within `[week.startWeek, week.endWeek]`.
+  static List<WorkoutPlanDayDto> resolveDaysForWeek({
+    required WorkoutPlanWeekDto week,
+    required int weekNum,
+  }) {
+    if (week.days.isEmpty) {
+      return const [];
+    }
+    if (week.scheduleMode != WorkoutPlanWeekScheduleMode.moving) {
+      return week.days;
+    }
+
+    final sortedCycle = List<WorkoutPlanDayDto>.from(week.days)
+      ..sort((a, b) => a.day.compareTo(b.day));
+    final effectiveWeek = weekNum < week.startWeek ? week.startWeek : weekNum;
+    final weekOffsetDays = (effectiveWeek - week.startWeek) * 7;
+
+    return List<WorkoutPlanDayDto>.generate(7, (index) {
+      final template =
+          sortedCycle[(weekOffsetDays + index) % sortedCycle.length];
+      return template.copyWith(day: index + 1);
+    });
+  }
+
+  /// Returns `true` when [workout] on [day] is optional (either the day itself
+  /// or the workout is marked optional).
+  static bool isWorkoutOptional(
+    WorkoutPlanDayDto day,
+    WorkoutPlanWorkoutDto workout,
+  ) {
+    return day.isOptional || workout.isOptional;
+  }
+
+  /// Returns the required workouts scheduled on [day] (empty for rest days,
+  /// optional days, or days where all workouts are optional).
+  static List<WorkoutPlanWorkoutDto> requiredWorkoutsForDay(
+    WorkoutPlanDayDto day,
+  ) {
+    if (day.isRestDay || day.isOptional) {
+      return const [];
+    }
+    final workouts = day.planWorkouts;
+    if (workouts == null || workouts.isEmpty) {
+      return const [];
+    }
+    return workouts.where((w) => !w.isOptional).toList();
+  }
+
+  /// Returns `true` when [day] contains at least one required workout.
+  static bool isDayRequired(WorkoutPlanDayDto day) {
+    if (day.isRestDay || day.isOptional) {
+      return false;
+    }
+    final workouts = day.planWorkouts;
+    if (workouts != null) {
+      return workouts.any((w) => !w.isOptional);
+    }
+    return day.totalWorkouts > 0;
+  }
+
+  /// Returns `true` when [day] is a non-rest workout day with no required
+  /// workouts (either marked optional at day level or every workout is optional).
+  static bool isDayOptional(WorkoutPlanDayDto day) {
+    if (day.isRestDay) return false;
+    final hasWorkouts =
+        (day.planWorkouts?.isNotEmpty ?? false) || day.totalWorkouts > 0;
+    if (!hasWorkouts) return false;
+    if (day.isOptional) return true;
+    final workouts = day.planWorkouts;
+    if (workouts != null && workouts.isNotEmpty) {
+      return workouts.every((w) => w.isOptional);
+    }
+    return false;
+  }
+
+  /// Computes required workout-day and workout totals for a single template
+  /// cycle (per week for fixed modes, per cycle for moving mode).
+  static ({int totalDays, int totalWorkouts}) computeTemplateRequiredTotals(
+    Iterable<RequiredDaySummary> days,
+  ) {
+    int totalDays = 0;
+    int totalWorkouts = 0;
+    for (final day in days) {
+      if (!day.isRestDay && !day.isOptional && day.requiredWorkoutsCount > 0) {
+        totalDays++;
+        totalWorkouts += day.requiredWorkoutsCount;
+      }
+    }
+    return (totalDays: totalDays, totalWorkouts: totalWorkouts);
+  }
+
+  /// Computes exact required workout-day and workout totals across all calendar
+  /// weeks `[startWeek, endWeek]` of a week block, accounting for moving-day
+  /// cycle wrap-around and optionality.
+  static ({int totalDays, int totalWorkouts}) computeBlockRequiredTotals({
+    required WorkoutPlanWeekScheduleMode scheduleMode,
+    required int startWeek,
+    required int endWeek,
+    required List<RequiredDaySummary> days,
+  }) {
+    final weekCount = endWeek >= startWeek ? (endWeek - startWeek + 1) : 0;
+    if (weekCount <= 0 || days.isEmpty) {
+      return (totalDays: 0, totalWorkouts: 0);
+    }
+
+    if (scheduleMode != WorkoutPlanWeekScheduleMode.moving) {
+      final singleWeek = computeTemplateRequiredTotals(days);
+      return (
+        totalDays: singleWeek.totalDays * weekCount,
+        totalWorkouts: singleWeek.totalWorkouts * weekCount,
+      );
+    }
+
+    final sortedCycle = List<RequiredDaySummary>.from(days)
+      ..sort((a, b) => a.day.compareTo(b.day));
+    final totalCalendarDays = weekCount * 7;
+    int totalDays = 0;
+    int totalWorkouts = 0;
+    for (int offset = 0; offset < totalCalendarDays; offset++) {
+      final template = sortedCycle[offset % sortedCycle.length];
+      if (!template.isRestDay &&
+          !template.isOptional &&
+          template.requiredWorkoutsCount > 0) {
+        totalDays++;
+        totalWorkouts += template.requiredWorkoutsCount;
+      }
+    }
+    return (totalDays: totalDays, totalWorkouts: totalWorkouts);
+  }
+
+  /// Builds [RequiredDaySummary] entries from SQLite day and workout models.
+  static List<RequiredDaySummary> buildRequiredDaySummaries(
+    Iterable<WorkoutPlanDay> days,
+    Iterable<WorkoutPlanWorkout> planWorkouts,
+  ) {
+    final requiredWorkoutsByDayId = <int, int>{};
+    for (final workout in planWorkouts) {
+      if (!workout.isOptional) {
+        requiredWorkoutsByDayId.update(
+          workout.workoutPlanDayId,
+          (count) => count + 1,
+          ifAbsent: () => 1,
+        );
+      }
+    }
+    return days
+        .map<RequiredDaySummary>(
+          (day) => (
+            day: day.day,
+            isRestDay: day.isRestDay,
+            isOptional: day.isOptional,
+            requiredWorkoutsCount:
+                (day.isRestDay || day.isOptional || day.id == null)
+                ? 0
+                : (requiredWorkoutsByDayId[day.id!] ?? 0),
+          ),
+        )
+        .toList();
+  }
+
+  /// Computes exact required week, day, and workout totals across all blocks of
+  /// a plan version from its SQLite week, day, and workout rows.
+  static ({int totalWeeks, int totalDays, int totalWorkouts})
+  computeVersionRequiredTotals({
+    required Iterable<WorkoutPlanWeek> weeks,
+    required Iterable<WorkoutPlanDay> days,
+    required Iterable<WorkoutPlanWorkout> planWorkouts,
+  }) {
+    final daysByWeekId = <int, List<WorkoutPlanDay>>{};
+    for (final day in days) {
+      daysByWeekId.putIfAbsent(day.workoutPlanWeekId, () => []).add(day);
+    }
+    final workoutsByWeekId = <int, List<WorkoutPlanWorkout>>{};
+    for (final workout in planWorkouts) {
+      workoutsByWeekId
+          .putIfAbsent(workout.workoutPlanWeekId, () => [])
+          .add(workout);
+    }
+
+    int totalWeeks = 0;
+    int totalDays = 0;
+    int totalWorkouts = 0;
+    for (final week in weeks) {
+      if (week.endWeek > totalWeeks) {
+        totalWeeks = week.endWeek;
+      }
+      final int weekCount = week.endWeek >= week.startWeek
+          ? (week.endWeek - week.startWeek + 1)
+          : 0;
+      final weekDays = daysByWeekId[week.id] ?? const <WorkoutPlanDay>[];
+      if (weekDays.isEmpty &&
+          week.scheduleMode != WorkoutPlanWeekScheduleMode.moving) {
+        totalDays += week.totalDays * weekCount;
+        totalWorkouts += week.totalWorkouts * weekCount;
+        continue;
+      }
+      final summaries = buildRequiredDaySummaries(
+        weekDays,
+        workoutsByWeekId[week.id] ?? const <WorkoutPlanWorkout>[],
+      );
+      final blockTotals = computeBlockRequiredTotals(
+        scheduleMode: week.scheduleMode,
+        startWeek: week.startWeek,
+        endWeek: week.endWeek,
+        days: summaries,
+      );
+      totalDays += blockTotals.totalDays;
+      totalWorkouts += blockTotals.totalWorkouts;
+    }
+
+    return (
+      totalWeeks: totalWeeks,
+      totalDays: totalDays,
+      totalWorkouts: totalWorkouts,
+    );
+  }
+
+  /// Returns the total scheduled workouts (required + optional) in calendar
+  /// [weekNum] for [week].
+  static int getScheduledWorkoutsCountForWeek({
+    required WorkoutPlanWeekDto week,
+    required int weekNum,
+  }) {
+    final projectedDays = resolveDaysForWeek(week: week, weekNum: weekNum);
+    int total = 0;
+    for (final day in projectedDays) {
+      if (!day.isRestDay) {
+        total += day.planWorkouts?.length ?? day.totalWorkouts;
+      }
+    }
+    return total;
   }
 
   static List<WorkoutPlanDayDto> _addRestDaysAutomatic(
@@ -117,6 +383,7 @@ abstract final class WorkoutPlanScheduleUtils {
     switch (scheduleMode) {
       case WorkoutPlanWeekScheduleMode.manual:
       case WorkoutPlanWeekScheduleMode.hybrid:
+      case WorkoutPlanWeekScheduleMode.moving:
         return storedDay;
       case WorkoutPlanWeekScheduleMode.automatic:
         switch (totalDays) {
@@ -140,19 +407,37 @@ abstract final class WorkoutPlanScheduleUtils {
   }
 
   /// Finds the template [WorkoutPlanDay] that corresponds to the given
-  /// calendar [weekDay] (1 to 7).
+  /// calendar [weekDay] (1 to 7) and, for moving-day schedules, calendar
+  /// [weekNum] relative to the week block's [startWeek].
   ///
   /// For [WorkoutPlanWeekScheduleMode.automatic], [days] are mapped to their
   /// spaced calendar days (e.g. Days 1, 3, 5 for a 3-day plan).
+  /// For [WorkoutPlanWeekScheduleMode.moving], [days] repeat sequentially
+  /// across calendar days starting from [startWeek] Day 1.
   /// If [weekDay] represents an automatic rest day or no matching template day
   /// exists, returns `null`.
   static T? resolveTemplateDay<T extends WorkoutPlanDay>({
     required WorkoutPlanWeekScheduleMode scheduleMode,
     required List<T> days,
     required int weekDay,
+    int? weekNum,
+    int? startWeek,
   }) {
     if (days.isEmpty || weekDay < 1 || weekDay > 7) {
       return null;
+    }
+
+    if (scheduleMode == WorkoutPlanWeekScheduleMode.moving) {
+      final effectiveStartWeek = startWeek ?? 1;
+      final effectiveWeekNum = weekNum ?? effectiveStartWeek;
+      if (effectiveWeekNum < effectiveStartWeek) {
+        return null;
+      }
+      final sortedDays = List<T>.from(days)
+        ..sort((a, b) => a.day.compareTo(b.day));
+      final dayOffset =
+          (effectiveWeekNum - effectiveStartWeek) * 7 + (weekDay - 1);
+      return sortedDays[dayOffset % sortedDays.length];
     }
 
     if (scheduleMode == WorkoutPlanWeekScheduleMode.manual ||
@@ -194,15 +479,16 @@ abstract final class WorkoutPlanScheduleUtils {
   }
 
   /// Returns `true` when [day] has scheduled workouts and either its day record
-  /// or all scheduled workout records in [weekNum] have a terminal status
+  /// or all required workout records (or all optional workout records if the
+  /// day has no required workouts) in [weekNum] have a terminal status
   /// (`completed`, `skipped`, or `abandoned`).
   static bool isDayFinished({
     required WorkoutPlanDayDto day,
     required int weekNum,
     required WorkoutPlanRecordDto? workoutPlanRecord,
   }) {
-    final scheduledWorkoutCount = day.planWorkouts?.length ?? 0;
-    if (day.isRestDay || scheduledWorkoutCount == 0) {
+    final planWorkouts = day.planWorkouts ?? const <WorkoutPlanWorkoutDto>[];
+    if (day.isRestDay || planWorkouts.isEmpty) {
       return false;
     }
 
@@ -221,14 +507,21 @@ abstract final class WorkoutPlanScheduleUtils {
     }
 
     final records = dayRecords.expand((rd) => rd.workouts).toList();
+    final requiredWorkouts = requiredWorkoutsForDay(day);
+    final targetWorkouts = requiredWorkouts.isNotEmpty
+        ? requiredWorkouts
+        : planWorkouts;
 
-    return records.length >= scheduledWorkoutCount &&
-        records.every((r) => isTerminalStatus(r.status));
+    return targetWorkouts.every(
+      (pw) => records.any(
+        (r) => r.position == pw.position && isTerminalStatus(r.status),
+      ),
+    );
   }
 
   /// Returns `true` when [weekNum] is marked completed/skipped/abandoned in
-  /// [workoutPlanRecord] or all scheduled workout days in the matching week group
-  /// are finished.
+  /// [workoutPlanRecord] or all required workout days in the matching week
+  /// projection are finished.
   static bool isWeekFinished({
     required List<WorkoutPlanWeekDto> weeks,
     required int weekNum,
@@ -252,14 +545,13 @@ abstract final class WorkoutPlanScheduleUtils {
       return false;
     }
 
-    final workoutDays = group.days
-        .where((d) => !d.isRestDay && (d.planWorkouts?.isNotEmpty ?? false))
-        .toList();
-    if (workoutDays.isEmpty) {
+    final projectedDays = resolveDaysForWeek(week: group, weekNum: weekNum);
+    final requiredDays = projectedDays.where(isDayRequired).toList();
+    if (requiredDays.isEmpty) {
       return false;
     }
 
-    return workoutDays.every(
+    return requiredDays.every(
       (day) => isDayFinished(
         day: day,
         weekNum: weekNum,
@@ -329,32 +621,41 @@ abstract final class WorkoutPlanScheduleUtils {
       );
     }
 
+    final projectedDays = resolveDaysForWeek(
+      week: group,
+      weekNum: effectiveWeek,
+    );
+    final sortedRequiredDays = projectedDays.where(isDayRequired).toList()
+      ..sort((a, b) => a.day.compareTo(b.day));
     final sortedWorkoutDays =
-        group.days
+        projectedDays
             .where((d) => !d.isRestDay && (d.planWorkouts?.isNotEmpty ?? false))
             .toList()
           ..sort((a, b) => a.day.compareTo(b.day));
 
+    WorkoutPlanDayDto? findNextUnfinishedDay({int afterDay = 0}) {
+      bool isCandidate(WorkoutPlanDayDto day) =>
+          day.day > afterDay &&
+          !isDayFinished(
+            day: day,
+            weekNum: effectiveWeek,
+            workoutPlanRecord: workoutPlanRecord,
+          );
+      return sortedRequiredDays.where(isCandidate).firstOrNull ??
+          sortedWorkoutDays.where(isCandidate).firstOrNull;
+    }
+
     if (effectiveWeek > calendarWeekNum) {
-      final nextDay = sortedWorkoutDays
-          .where(
-            (d) => !isDayFinished(
-              day: d,
-              weekNum: effectiveWeek,
-              workoutPlanRecord: workoutPlanRecord,
-            ),
-          )
-          .firstOrNull;
       final fallbackDay = sortedWorkoutDays.isNotEmpty
           ? sortedWorkoutDays.first.day
-          : (group.days.isNotEmpty ? group.days.first.day : 1);
+          : (projectedDays.isNotEmpty ? projectedDays.first.day : 1);
       return (
         currentWeekNum: effectiveWeek,
-        relativeDayIndex: nextDay?.day ?? fallbackDay,
+        relativeDayIndex: findNextUnfinishedDay()?.day ?? fallbackDay,
       );
     }
 
-    final todayPlanDay = group.days
+    final todayPlanDay = projectedDays
         .where((d) => d.day == calendarDayNum)
         .firstOrNull;
     if (todayPlanDay != null &&
@@ -363,17 +664,7 @@ abstract final class WorkoutPlanScheduleUtils {
           weekNum: effectiveWeek,
           workoutPlanRecord: workoutPlanRecord,
         )) {
-      final nextDay = sortedWorkoutDays
-          .where(
-            (d) =>
-                d.day > calendarDayNum &&
-                !isDayFinished(
-                  day: d,
-                  weekNum: effectiveWeek,
-                  workoutPlanRecord: workoutPlanRecord,
-                ),
-          )
-          .firstOrNull;
+      final nextDay = findNextUnfinishedDay(afterDay: calendarDayNum);
       if (nextDay != null) {
         return (currentWeekNum: effectiveWeek, relativeDayIndex: nextDay.day);
       }
