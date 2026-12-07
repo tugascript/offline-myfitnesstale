@@ -168,14 +168,7 @@ class _RecipeFormWidgetState extends State<RecipeFormWidget> {
     final merged = <FoodDto>[];
     for (final food in base) {
       seenIds.add(food.id);
-      final hydrated = referencedById[food.id];
-      if (hydrated != null &&
-          food.portions.isEmpty &&
-          hydrated.portions.isNotEmpty) {
-        merged.add(hydrated);
-      } else {
-        merged.add(food);
-      }
+      merged.add(referencedById[food.id] ?? food);
     }
     for (final food in _referencedFoods) {
       if (!seenIds.contains(food.id)) {
