@@ -638,24 +638,70 @@ final class BackupSnapshotStore {
     );
   }
 
+  Future<bool> _hasInvalidExerciseReference(
+    Transaction txn, {
+    required String tableName,
+    required String exerciseIdColumn,
+    required ExerciseType expectedType,
+  }) async {
+    final rows = await txn.rawQuery(
+      'SELECT 1 FROM $tableName t '
+      'LEFT JOIN ${Exercise.table} e '
+      'ON e.${ExerciseColumns.id.value} = t.$exerciseIdColumn '
+      'WHERE e.${ExerciseColumns.id.value} IS NULL '
+      'OR e.${ExerciseColumns.type.value} != ? '
+      'LIMIT 1',
+      [expectedType.value],
+    );
+    return rows.isNotEmpty;
+  }
+
+  Future<bool> _hasMissingExerciseSubtype(
+    Transaction txn, {
+    required String subtypeTable,
+    required String exerciseIdColumn,
+    required ExerciseType exerciseType,
+  }) async {
+    final rows = await txn.rawQuery(
+      'SELECT 1 FROM ${Exercise.table} e '
+      'LEFT JOIN $subtypeTable s '
+      'ON s.$exerciseIdColumn = e.${ExerciseColumns.id.value} '
+      'WHERE e.${ExerciseColumns.type.value} = ? '
+      'AND s.$exerciseIdColumn IS NULL '
+      'LIMIT 1',
+      [exerciseType.value],
+    );
+    return rows.isNotEmpty;
+  }
+
   Future<Result<void, ServiceError<OperationErrorTypes>>>
   validateImportedExerciseIntegrity(
     Transaction txn,
     Map<String, int> tableCounts,
   ) async {
     try {
-      final exercises = await _exerciseDao.selectMany(trx: txn);
-      final exerciseTypesById = <int, ExerciseType>{
-        for (final exercise in exercises)
-          if (exercise.id != null) exercise.id!: exercise.type,
-      };
+      final subtypeDetailChecks = <(String, String, ExerciseType)>[
+        (
+          StrengthExercise.table,
+          StrengthExerciseColumns.exerciseId.value,
+          ExerciseType.strength,
+        ),
+        (
+          CardioExercise.table,
+          CardioExerciseColumns.exerciseId.value,
+          ExerciseType.cardio,
+        ),
+      ];
 
-      final strengthExercises = await _strengthExerciseDao.selectMany(trx: txn);
-      final cardioExercises = await _cardioExerciseDao.selectMany(trx: txn);
-
-      final strengthDetailIds = <int>{};
-      for (final detail in strengthExercises) {
-        if (exerciseTypesById[detail.exerciseId] != ExerciseType.strength) {
+      for (final (tableName, exerciseIdCol, expectedType)
+          in subtypeDetailChecks) {
+        if ((tableCounts[tableName] ?? 0) > 0 &&
+            await _hasInvalidExerciseReference(
+              txn,
+              tableName: tableName,
+              exerciseIdColumn: exerciseIdCol,
+              expectedType: expectedType,
+            )) {
           return err(
             const ServiceError(
               type: OperationErrorTypes.operationFailure,
@@ -664,110 +710,74 @@ final class BackupSnapshotStore {
             ),
           );
         }
-        strengthDetailIds.add(detail.exerciseId);
       }
 
-      final cardioDetailIds = <int>{};
-      for (final detail in cardioExercises) {
-        if (exerciseTypesById[detail.exerciseId] != ExerciseType.cardio) {
-          return err(
-            const ServiceError(
-              type: OperationErrorTypes.operationFailure,
-              description:
-                  'Imported JSON contains incompatible exercise references',
-            ),
-          );
-        }
-        cardioDetailIds.add(detail.exerciseId);
-      }
-
-      for (final exercise in exercises) {
-        final id = exercise.id;
-        final hasMatchingDetails = switch (exercise.type) {
-          ExerciseType.strength => strengthDetailIds.contains(id),
-          ExerciseType.cardio => cardioDetailIds.contains(id),
-        };
-        if (!hasMatchingDetails) {
-          return err(
-            const ServiceError(
-              type: OperationErrorTypes.operationFailure,
-              description:
-                  'Imported JSON contains exercises missing subtype details',
-            ),
-          );
-        }
-      }
-
-      bool hasIncompatibleIds(
-        Iterable<int> exerciseIds,
-        ExerciseType expectedType,
-      ) {
-        for (final exerciseId in exerciseIds) {
-          if (exerciseTypesById[exerciseId] != expectedType) {
-            return true;
+      if ((tableCounts[Exercise.table] ?? 0) > 0) {
+        for (final (tableName, exerciseIdCol, exerciseType)
+            in subtypeDetailChecks) {
+          if (await _hasMissingExerciseSubtype(
+            txn,
+            subtypeTable: tableName,
+            exerciseIdColumn: exerciseIdCol,
+            exerciseType: exerciseType,
+          )) {
+            return err(
+              const ServiceError(
+                type: OperationErrorTypes.operationFailure,
+                description:
+                    'Imported JSON contains exercises missing subtype details',
+              ),
+            );
           }
         }
-        return false;
       }
 
-      final referenceChecks =
-          <(String, ExerciseType, Future<Iterable<int>> Function())>[
-            (
-              StrengthGoal.table,
-              ExerciseType.strength,
-              () async =>
-                  (await _strengthGoalDao.selectMany(trx: txn))
-                      .map((row) => row.exerciseId),
-            ),
-            (
-              WorkoutSetExercise.table,
-              ExerciseType.strength,
-              () async =>
-                  (await _workoutSetExerciseDao.selectMany(trx: txn))
-                      .map((row) => row.exerciseId),
-            ),
-            (
-              WorkoutSetExerciseOption.table,
-              ExerciseType.strength,
-              () async =>
-                  (await _workoutSetExerciseOptionDao.selectMany(trx: txn))
-                      .map((row) => row.exerciseId),
-            ),
-            (
-              WorkoutSetExerciseRecord.table,
-              ExerciseType.strength,
-              () async =>
-                  (await _workoutSetExerciseRecordDao.selectMany(trx: txn))
-                      .map((row) => row.exerciseId),
-            ),
-            (
-              CardioGoal.table,
-              ExerciseType.cardio,
-              () async =>
-                  (await _cardioGoalDao.selectMany(trx: txn))
-                      .map((row) => row.exerciseId),
-            ),
-            (
-              WorkoutCardioSetExercise.table,
-              ExerciseType.cardio,
-              () async =>
-                  (await _workoutCardioSetExerciseDao.selectMany(trx: txn))
-                      .map((row) => row.exerciseId),
-            ),
-            (
-              WorkoutCardioSetExerciseRecord.table,
-              ExerciseType.cardio,
-              () async => (await _workoutCardioSetExerciseRecordDao.selectMany(
-                trx: txn,
-              )).map((row) => row.exerciseId),
-            ),
-          ];
+      final referenceChecks = <(String, String, ExerciseType)>[
+        (
+          StrengthGoal.table,
+          StrengthGoalColumns.exerciseId.value,
+          ExerciseType.strength,
+        ),
+        (
+          WorkoutSetExercise.table,
+          WorkoutSetExerciseColumns.exerciseId.value,
+          ExerciseType.strength,
+        ),
+        (
+          WorkoutSetExerciseOption.table,
+          WorkoutSetExerciseOptionColumns.exerciseId.value,
+          ExerciseType.strength,
+        ),
+        (
+          WorkoutSetExerciseRecord.table,
+          WorkoutSetExerciseRecordColumns.exerciseId.value,
+          ExerciseType.strength,
+        ),
+        (
+          CardioGoal.table,
+          CardioGoalColumns.exerciseId.value,
+          ExerciseType.cardio,
+        ),
+        (
+          WorkoutCardioSetExercise.table,
+          WorkoutCardioSetExerciseColumns.exerciseId.value,
+          ExerciseType.cardio,
+        ),
+        (
+          WorkoutCardioSetExerciseRecord.table,
+          WorkoutCardioSetExerciseRecordColumns.exerciseId.value,
+          ExerciseType.cardio,
+        ),
+      ];
 
-      for (final (tableName, expectedType, loadExerciseIds)
-          in referenceChecks) {
+      for (final (tableName, exerciseIdCol, expectedType) in referenceChecks) {
         if ((tableCounts[tableName] ?? 0) == 0) continue;
-        final exerciseIds = await loadExerciseIds();
-        if (hasIncompatibleIds(exerciseIds, expectedType)) {
+        if (await _hasInvalidExerciseReference(
+          txn,
+          tableName: tableName,
+          exerciseIdColumn: exerciseIdCol,
+          expectedType: expectedType,
+        )) {
           return err(
             const ServiceError(
               type: OperationErrorTypes.operationFailure,

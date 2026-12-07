@@ -249,22 +249,33 @@ sealed class BackupBinaryCodec {
     }
   }
 
-  static ({BackupEncodedExport encodedJson, Uint8List compressed})
+  static ({
+    int migrationVersion,
+    int totalRows,
+    Map<String, int> tableCounts,
+    Uint8List compressed,
+  })
   _encodeCompressedSnapshot(
     BackupExportSnapshot snapshot, {
     int maxUncompressedBytes = maxDecompressedPayloadBytes,
   }) {
-    final encodedJson = BackupJsonCodec.encodeExportSnapshot(snapshot);
-    final utf8Bytes = Uint8List.fromList(utf8.encode(encodedJson.jsonContent));
-    if (utf8Bytes.length > maxUncompressedBytes) {
+    final encoded = BackupJsonCodec.encodeExportSnapshotToUtf8(snapshot);
+    if (encoded.utf8Bytes.length > maxUncompressedBytes) {
       throw const BackupImportValidationException(
         'Backup payload exceeds maximum supported uncompressed size',
       );
     }
-    final compressed = Uint8List.fromList(
-      GZipCodec(level: gzipCompressionLevel).encode(utf8Bytes),
+    final gzipped = GZipCodec(level: gzipCompressionLevel)
+        .encode(encoded.utf8Bytes);
+    final compressed = gzipped is Uint8List
+        ? gzipped
+        : Uint8List.fromList(gzipped);
+    return (
+      migrationVersion: encoded.migrationVersion,
+      totalRows: encoded.totalRows,
+      tableCounts: encoded.tableCounts,
+      compressed: compressed,
     );
-    return (encodedJson: encodedJson, compressed: compressed);
   }
 
   static BackupDecodedImport _decompressAndDecodeJson({
@@ -305,7 +316,12 @@ sealed class BackupBinaryCodec {
     int maxUncompressedBytes = maxDecompressedPayloadBytes,
   }) {
     return Isolate.run(() async {
-      final (:encodedJson, :compressed) = _encodeCompressedSnapshot(
+      final (
+        :migrationVersion,
+        :totalRows,
+        :tableCounts,
+        :compressed,
+      ) = _encodeCompressedSnapshot(
         snapshot,
         maxUncompressedBytes: maxUncompressedBytes,
       );
@@ -349,9 +365,9 @@ sealed class BackupBinaryCodec {
 
       return BackupBinaryEncodedExport(
         bytes: output,
-        migrationVersion: encodedJson.migrationVersion,
-        totalRows: encodedJson.totalRows,
-        tableCounts: encodedJson.tableCounts,
+        migrationVersion: migrationVersion,
+        totalRows: totalRows,
+        tableCounts: tableCounts,
       );
     });
   }
@@ -364,7 +380,12 @@ sealed class BackupBinaryCodec {
     int maxUncompressedBytes = maxDecompressedPayloadBytes,
   }) {
     return Isolate.run(() {
-      final (:encodedJson, :compressed) = _encodeCompressedSnapshot(
+      final (
+        :migrationVersion,
+        :totalRows,
+        :tableCounts,
+        :compressed,
+      ) = _encodeCompressedSnapshot(
         snapshot,
         maxUncompressedBytes: maxUncompressedBytes,
       );
@@ -386,9 +407,9 @@ sealed class BackupBinaryCodec {
 
       return BackupBinaryEncodedExport(
         bytes: output,
-        migrationVersion: encodedJson.migrationVersion,
-        totalRows: encodedJson.totalRows,
-        tableCounts: encodedJson.tableCounts,
+        migrationVersion: migrationVersion,
+        totalRows: totalRows,
+        tableCounts: tableCounts,
       );
     });
   }

@@ -18,6 +18,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import '../../models/sqlite/cardio_exercise_model.dart';
 import '../../models/sqlite/cardio_goal_model.dart';
@@ -234,9 +235,13 @@ sealed class BackupJsonCodec {
     });
   }
 
-  static BackupEncodedExport encodeExportSnapshot(
-    BackupExportSnapshot snapshot,
-  ) {
+  static ({
+    Map<String, dynamic> payload,
+    int migrationVersion,
+    int totalRows,
+    Map<String, int> tableCounts,
+  })
+  _buildExportPayload(BackupExportSnapshot snapshot) {
     final tableCounts = <String, int>{};
     final tablesData = <String, List<Map<String, dynamic>>>{};
     var totalRows = 0;
@@ -259,9 +264,45 @@ sealed class BackupJsonCodec {
       'tables_data': tablesData,
     };
 
+    return (
+      payload: payload,
+      migrationVersion: snapshot.latestMigration.version,
+      totalRows: totalRows,
+      tableCounts: tableCounts,
+    );
+  }
+
+  static BackupEncodedExport encodeExportSnapshot(
+    BackupExportSnapshot snapshot,
+  ) {
+    final (:payload, :migrationVersion, :totalRows, :tableCounts) =
+        _buildExportPayload(snapshot);
+
     return BackupEncodedExport(
       jsonContent: jsonEncode(payload),
-      migrationVersion: snapshot.latestMigration.version,
+      migrationVersion: migrationVersion,
+      totalRows: totalRows,
+      tableCounts: tableCounts,
+    );
+  }
+
+  static ({
+    Uint8List utf8Bytes,
+    int migrationVersion,
+    int totalRows,
+    Map<String, int> tableCounts,
+  })
+  encodeExportSnapshotToUtf8(BackupExportSnapshot snapshot) {
+    final (:payload, :migrationVersion, :totalRows, :tableCounts) =
+        _buildExportPayload(snapshot);
+    final encoded = JsonUtf8Encoder().convert(payload);
+    final utf8Bytes = encoded is Uint8List
+        ? encoded
+        : Uint8List.fromList(encoded);
+
+    return (
+      utf8Bytes: utf8Bytes,
+      migrationVersion: migrationVersion,
       totalRows: totalRows,
       tableCounts: tableCounts,
     );
