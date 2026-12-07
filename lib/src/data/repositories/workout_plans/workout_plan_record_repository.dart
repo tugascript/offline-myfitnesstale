@@ -613,17 +613,26 @@ final class WorkoutPlanRecordRepository implements Repository {
   }
 
   Future<
-    ({
-      List<WorkoutPlanWeek> weeks,
-      List<WorkoutPlanDay> days,
-      List<WorkoutPlanWorkout> workouts,
-    })
+    Result<
+      ({
+        List<WorkoutPlanWeek> weeks,
+        List<WorkoutPlanDay> days,
+        List<WorkoutPlanWorkout> workouts,
+      }),
+      ServiceError<E>
+    >
   >
-  _loadVersionTemplateTree(
+  _loadVersionTemplateTree<E extends ErrorTypes>(
     int workoutPlanId,
     int? workoutPlanVersion, {
+    required E failureType,
+    required String failureDescription,
     Transaction? txn,
   }) async {
+    final failure = ServiceError(
+      type: failureType,
+      description: failureDescription,
+    );
     final weekWhere = WhereBuilder()
       ..and(WorkoutPlanWeekColumns.workoutPlanId.equal, workoutPlanId);
     final dayWhere = WhereBuilder()
@@ -642,38 +651,43 @@ final class WorkoutPlanRecordRepository implements Repository {
       );
     }
 
-    final weeks = await _workoutPlanWeekDao.selectMany(
-      where: weekWhere.where,
-      whereArgs: weekWhere.args,
-      orderBy: [WorkoutPlanWeekColumns.startWeek.orderAsc],
-      trx: txn,
-    );
-    if (weeks.isEmpty) {
-      return (
-        weeks: const <WorkoutPlanWeek>[],
-        days: const <WorkoutPlanDay>[],
-        workouts: const <WorkoutPlanWorkout>[],
+    try {
+      final weeks = await _workoutPlanWeekDao.selectMany(
+        where: weekWhere.where,
+        whereArgs: weekWhere.args,
+        orderBy: [WorkoutPlanWeekColumns.startWeek.orderAsc],
+        trx: txn,
       );
+      if (weeks.isEmpty) {
+        return ok((
+          weeks: const <WorkoutPlanWeek>[],
+          days: const <WorkoutPlanDay>[],
+          workouts: const <WorkoutPlanWorkout>[],
+        ));
+      }
+      final days = await _workoutPlanDayDao.selectMany(
+        where: dayWhere.where,
+        whereArgs: dayWhere.args,
+        orderBy: [
+          WorkoutPlanDayColumns.workoutPlanWeekId.orderAsc,
+          WorkoutPlanDayColumns.day.orderAsc,
+        ],
+        trx: txn,
+      );
+      final workouts = await _workoutPlanWorkoutDao.selectMany(
+        where: workoutWhere.where,
+        whereArgs: workoutWhere.args,
+        orderBy: [
+          WorkoutPlanWorkoutColumns.workoutPlanDayId.orderAsc,
+          WorkoutPlanWorkoutColumns.position.orderAsc,
+        ],
+        trx: txn,
+      );
+      return ok((weeks: weeks, days: days, workouts: workouts));
+    } catch (error, stackTrace) {
+      _logger.severe(failure.description, error, stackTrace);
+      return err(failure);
     }
-    final days = await _workoutPlanDayDao.selectMany(
-      where: dayWhere.where,
-      whereArgs: dayWhere.args,
-      orderBy: [
-        WorkoutPlanDayColumns.workoutPlanWeekId.orderAsc,
-        WorkoutPlanDayColumns.day.orderAsc,
-      ],
-      trx: txn,
-    );
-    final workouts = await _workoutPlanWorkoutDao.selectMany(
-      where: workoutWhere.where,
-      whereArgs: workoutWhere.args,
-      orderBy: [
-        WorkoutPlanWorkoutColumns.workoutPlanDayId.orderAsc,
-        WorkoutPlanWorkoutColumns.position.orderAsc,
-      ],
-      trx: txn,
-    );
-    return (weeks: weeks, days: days, workouts: workouts);
   }
 
   Future<
@@ -694,11 +708,15 @@ final class WorkoutPlanRecordRepository implements Repository {
       description: failureDescription,
     );
     try {
-      final tree = await _loadVersionTemplateTree(
+      final treeResult = await _loadVersionTemplateTree(
         workoutPlanId,
         workoutPlanVersion,
+        failureType: failureType,
+        failureDescription: failureDescription,
         txn: txn,
       );
+      if (treeResult.isErr()) return err(treeResult.error);
+      final tree = treeResult.value;
       if (tree.weeks.isEmpty) {
         return ok((totalWeeks: 0, totalDays: 0, totalWorkouts: 0));
       }
@@ -1672,11 +1690,15 @@ final class WorkoutPlanRecordRepository implements Repository {
 
     // Load the version template tree once to evaluate day, week, and plan
     // completion accurately across moving-days projections and optionality.
-    final tree = await _loadVersionTemplateTree(
+    final treeResult = await _loadVersionTemplateTree(
       currentRecord.workoutPlanId,
       currentRecord.workoutPlanVersion,
+      failureType: SingleErrorTypes.operationFailure,
+      failureDescription: 'Failed to load workout plan template tree',
       txn: txn,
     );
+    if (treeResult.isErr()) return err(treeResult.error);
+    final tree = treeResult.value;
 
     final templateDayById = <int, WorkoutPlanDay>{};
     final templateDaysByWeekId = <int, List<WorkoutPlanDay>>{};
