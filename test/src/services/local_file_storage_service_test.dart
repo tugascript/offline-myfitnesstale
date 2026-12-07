@@ -430,6 +430,17 @@ void main() {
       );
       expect(await cancellingStorage.pickImportBackupFile(), isNull);
       expect(await importsDir.list().isEmpty, isTrue);
+
+      final legacyBoolStorage = LocalFileStorageService.create(
+        directoryProvider: () async => tempDir,
+        fileImportHandler: (destinationFile) async {
+          await destinationFile.writeAsString('{"ok":true}');
+          return true;
+        },
+      );
+      final legacyStaged = await legacyBoolStorage.pickImportBackupFile();
+      expect(legacyStaged, isNotNull);
+      expect(legacyStaged!.originalFileName, endsWith('.json'));
     },
   );
 }

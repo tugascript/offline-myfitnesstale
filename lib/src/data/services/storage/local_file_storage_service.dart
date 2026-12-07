@@ -192,7 +192,10 @@ final class LocalFileStorageService {
       } else if (legacyHandler != null) {
         final picked = await legacyHandler(stagedFile);
         if (picked) {
-          originalFileName = p.basename(stagedFile.path);
+          originalFileName = p.setExtension(
+            p.basename(stagedFile.path),
+            '.json',
+          );
         }
       } else if (Platform.isAndroid || Platform.isIOS) {
         final Object? result = await _fileImportChannel.invokeMethod<Object?>(
@@ -202,7 +205,10 @@ final class LocalFileStorageService {
         if (result is String && result.trim().isNotEmpty) {
           originalFileName = result.trim();
         } else if (result == true) {
-          originalFileName = p.basename(stagedFile.path);
+          originalFileName = p.setExtension(
+            p.basename(stagedFile.path),
+            '.json',
+          );
         }
       } else {
         throw UnsupportedError(
