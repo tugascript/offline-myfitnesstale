@@ -57,7 +57,9 @@ final class BackupState extends Equatable {
     return const BackupState(isExporting: false);
   }
 
-  bool get isBusy => isExporting || isImporting;
+  bool get isOperationRunning => isExporting || isImporting;
+
+  bool get isBusy => isOperationRunning || pendingEncryptedImport != null;
 
   bool get isExportingJson =>
       isExporting && activeExportKind != BackupExportKind.snapshot;
