@@ -416,16 +416,12 @@ final class WorkoutPlanRepository implements Repository {
             );
           }
         }
-        if (!isMovingPlan &&
-            week.scheduleMode == WorkoutPlanWeekScheduleMode.moving) {
-          return err(
-            const ServiceError(
-              type: SingleErrorTypes.invalidInput,
-              description:
-                  'Moving schedule mode requires a moving-days workout plan',
-            ),
-          );
-        }
+        final modeResult = _resolveWeekScheduleMode(
+          planScheduleType: existingPlan.scheduleType,
+          requestedMode: week.scheduleMode,
+          invalidInputType: SingleErrorTypes.invalidInput,
+        );
+        if (modeResult.isErr()) return err(modeResult.error);
         if (isMovingPlan && week.days.isEmpty) {
           return err(
             const ServiceError(
@@ -707,16 +703,12 @@ final class WorkoutPlanRepository implements Repository {
             int totalDays = 0;
             final List<({int totalDays, int totalWorkouts})> weekTotals = [];
             for (final weekInput in planInput.weeks) {
-              if (!isMovingPlan &&
-                  weekInput.scheduleMode ==
-                      WorkoutPlanWeekScheduleMode.moving) {
-                return err(
-                  const ServiceError(
-                    type: OperationErrorTypes.invalidInput,
-                    description: 'Moving schedule mode requires a moving-days workout plan',
-                  ),
-                );
-              }
+              final modeResult = _resolveWeekScheduleMode(
+                planScheduleType: planInput.scheduleType,
+                requestedMode: weekInput.scheduleMode,
+                invalidInputType: OperationErrorTypes.invalidInput,
+              );
+              if (modeResult.isErr()) return err(modeResult.error);
               if (isMovingPlan && weekInput.days.isEmpty) {
                 return err(
                   const ServiceError(
@@ -1077,21 +1069,13 @@ final class WorkoutPlanRepository implements Repository {
         );
       }
 
-      if (workoutPlan.scheduleType != WorkoutPlanScheduleType.moving &&
-          input.scheduleMode == WorkoutPlanWeekScheduleMode.moving) {
-        return err(
-          const ServiceError(
-            type: SingleErrorTypes.invalidInput,
-            description:
-                'Moving schedule mode requires a moving-days workout plan',
-          ),
-        );
-      }
-
-      final effectiveScheduleMode =
-          workoutPlan.scheduleType == WorkoutPlanScheduleType.moving
-          ? WorkoutPlanWeekScheduleMode.moving
-          : input.scheduleMode;
+      final modeResult = _resolveWeekScheduleMode(
+        planScheduleType: workoutPlan.scheduleType,
+        requestedMode: input.scheduleMode,
+        invalidInputType: SingleErrorTypes.invalidInput,
+      );
+      if (modeResult.isErr()) return err(modeResult.error);
+      final effectiveScheduleMode = modeResult.value;
 
       final WorkoutPlanWeek week = WorkoutPlanWeek.create(
         workoutPlanId: workoutPlanId,
@@ -1145,21 +1129,18 @@ final class WorkoutPlanRepository implements Repository {
           week.workoutPlanId,
           txn,
         );
-        if (plan != null &&
-            plan.scheduleType != WorkoutPlanScheduleType.moving &&
-            input.scheduleMode == WorkoutPlanWeekScheduleMode.moving) {
-          return err(
-            const ServiceError(
-              type: SingleErrorTypes.invalidInput,
-              description:
-                  'Moving schedule mode requires a moving-days workout plan',
-            ),
+        final WorkoutPlanWeekScheduleMode effectiveScheduleMode;
+        if (plan != null) {
+          final modeResult = _resolveWeekScheduleMode(
+            planScheduleType: plan.scheduleType,
+            requestedMode: input.scheduleMode,
+            invalidInputType: SingleErrorTypes.invalidInput,
           );
+          if (modeResult.isErr()) return err(modeResult.error);
+          effectiveScheduleMode = modeResult.value;
+        } else {
+          effectiveScheduleMode = input.scheduleMode;
         }
-        final effectiveScheduleMode =
-            plan?.scheduleType == WorkoutPlanScheduleType.moving
-            ? WorkoutPlanWeekScheduleMode.moving
-            : input.scheduleMode;
 
         final WorkoutPlanWeek updatedWeek = week.copyWith(
           startWeek: input.startWeek,
@@ -2281,17 +2262,13 @@ final class WorkoutPlanRepository implements Repository {
         if (optionalChanged) {
           await _planWorkoutDao.startTransaction((txn) async {
             await _planWorkoutDao.update(updatedPlanWorkout, txn);
-            final weekTotals = await _refreshWeekScheduleTotals(
+            final totalsResult = await _refreshWeekAndPlanScheduleTotals(
               txn,
               workoutPlanWeekId: planWorkout.workoutPlanWeekId,
-            );
-            if (weekTotals.isErr()) throw weekTotals.error;
-            final planTotals = await _refreshPlanScheduleTotals(
-              txn,
               workoutPlanId: planWorkout.workoutPlanId,
               planVersion: planWorkout.planVersion,
             );
-            if (planTotals.isErr()) throw planTotals.error;
+            if (totalsResult.isErr()) throw totalsResult.error;
           });
         } else {
           await _planWorkoutDao.update(updatedPlanWorkout);
@@ -2365,17 +2342,13 @@ final class WorkoutPlanRepository implements Repository {
           );
         }
         if (optionalChanged) {
-          final weekTotals = await _refreshWeekScheduleTotals(
+          final totalsResult = await _refreshWeekAndPlanScheduleTotals(
             txn,
             workoutPlanWeekId: planWorkout.workoutPlanWeekId,
-          );
-          if (weekTotals.isErr()) throw weekTotals.error;
-          final planTotals = await _refreshPlanScheduleTotals(
-            txn,
             workoutPlanId: planWorkout.workoutPlanId,
             planVersion: planWorkout.planVersion,
           );
-          if (planTotals.isErr()) throw planTotals.error;
+          if (totalsResult.isErr()) throw totalsResult.error;
         }
       });
       _logger.info(
@@ -2576,6 +2549,46 @@ final class WorkoutPlanRepository implements Repository {
             ),
           )
           .toList(),
+    );
+  }
+
+  Result<WorkoutPlanWeekScheduleMode, ServiceError<E>>
+  _resolveWeekScheduleMode<E extends ErrorTypes>({
+    required WorkoutPlanScheduleType planScheduleType,
+    required WorkoutPlanWeekScheduleMode requestedMode,
+    required E invalidInputType,
+  }) {
+    if (planScheduleType == WorkoutPlanScheduleType.moving) {
+      return ok(WorkoutPlanWeekScheduleMode.moving);
+    }
+    if (requestedMode == WorkoutPlanWeekScheduleMode.moving) {
+      return err(
+        ServiceError(
+          type: invalidInputType,
+          description:
+              'Moving schedule mode requires a moving-days workout plan',
+        ),
+      );
+    }
+    return ok(requestedMode);
+  }
+
+  Future<Result<void, ServiceError<SingleErrorTypes>>>
+  _refreshWeekAndPlanScheduleTotals(
+    Transaction txn, {
+    required int workoutPlanWeekId,
+    required int workoutPlanId,
+    required int planVersion,
+  }) async {
+    final weekTotals = await _refreshWeekScheduleTotals(
+      txn,
+      workoutPlanWeekId: workoutPlanWeekId,
+    );
+    if (weekTotals.isErr()) return err(weekTotals.error);
+    return _refreshPlanScheduleTotals(
+      txn,
+      workoutPlanId: workoutPlanId,
+      planVersion: planVersion,
     );
   }
 
