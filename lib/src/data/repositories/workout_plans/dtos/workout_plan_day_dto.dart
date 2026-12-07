@@ -30,6 +30,7 @@ final class WorkoutPlanDayDto extends Equatable
   final int day;
   final int totalWorkouts;
   final bool isRestDay;
+  final bool isOptional;
 
   // Related data
   final List<WorkoutPlanWorkoutDto>? planWorkouts;
@@ -40,6 +41,7 @@ final class WorkoutPlanDayDto extends Equatable
     required this.day,
     required this.totalWorkouts,
     required this.isRestDay,
+    this.isOptional = false,
     this.planWorkouts,
   });
 
@@ -53,6 +55,7 @@ final class WorkoutPlanDayDto extends Equatable
       day: model.day,
       totalWorkouts: model.totalWorkouts,
       isRestDay: model.isRestDay,
+      isOptional: model.isOptional,
       planWorkouts: planWorkouts,
     );
   }
@@ -63,6 +66,7 @@ final class WorkoutPlanDayDto extends Equatable
     int? planVersion,
     int? day,
     bool? isRestDay,
+    bool? isOptional,
     int? totalWorkouts,
     Nullable<List<WorkoutPlanWorkoutDto>>? planWorkouts,
   }) {
@@ -71,6 +75,7 @@ final class WorkoutPlanDayDto extends Equatable
       planVersion: planVersion ?? this.planVersion,
       day: day ?? this.day,
       isRestDay: isRestDay ?? this.isRestDay,
+      isOptional: isOptional ?? this.isOptional,
       totalWorkouts: totalWorkouts ?? this.totalWorkouts,
       planWorkouts: planWorkouts != null
           ? planWorkouts.value
@@ -85,6 +90,7 @@ final class WorkoutPlanDayDto extends Equatable
       day: day,
       totalWorkouts: 0,
       isRestDay: true,
+      isOptional: false,
     );
   }
 
@@ -95,6 +101,7 @@ final class WorkoutPlanDayDto extends Equatable
     day,
     totalWorkouts,
     isRestDay,
+    isOptional,
     planWorkouts,
   ];
 }

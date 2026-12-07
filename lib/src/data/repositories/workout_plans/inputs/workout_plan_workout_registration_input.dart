@@ -25,12 +25,14 @@ final class WorkoutPlanWorkoutRegistrationInput extends Equatable
     implements Input {
   final WorkoutDto workout;
   final WorkoutTimeOfDay timeOfDay;
+  final bool isOptional;
 
   const WorkoutPlanWorkoutRegistrationInput({
     required this.workout,
     required this.timeOfDay,
+    this.isOptional = false,
   });
 
   @override
-  List<Object?> get props => [workout, timeOfDay];
+  List<Object?> get props => [workout, timeOfDay, isOptional];
 }

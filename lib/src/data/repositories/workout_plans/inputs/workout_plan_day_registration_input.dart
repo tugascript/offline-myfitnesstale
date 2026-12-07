@@ -22,13 +22,15 @@ import 'workout_plan_workout_registration_input.dart';
 
 final class WorkoutPlanDayRegistrationInput extends Equatable implements Input {
   final bool isRestDay;
+  final bool isOptional;
   final List<WorkoutPlanWorkoutRegistrationInput> workouts;
 
   const WorkoutPlanDayRegistrationInput({
     this.isRestDay = false,
+    this.isOptional = false,
     required this.workouts,
   });
 
   @override
-  List<Object?> get props => [isRestDay, workouts];
+  List<Object?> get props => [isRestDay, isOptional, workouts];
 }

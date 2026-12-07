@@ -639,6 +639,7 @@ void main() {
         totalWeeks: 4,
         totalDays: 12,
         totalWorkouts: 12,
+        scheduleType: WorkoutPlanScheduleType.moving,
         isFavorite: false,
         picture: picture,
         video: video,
@@ -650,8 +651,18 @@ void main() {
       final planMap = plan.toMap();
       expect(planMap[WorkoutPlanColumns.picture.value], isA<String>());
       expect(planMap[WorkoutPlanColumns.video.value], isA<String>());
+      expect(
+        planMap[WorkoutPlanColumns.scheduleType.value],
+        WorkoutPlanScheduleType.moving.value,
+      );
       expect(WorkoutPlan.fromMap(planMap), plan);
       expect(WorkoutPlan.fromJson(_encodeDecode(plan.toJson())), plan);
+      final legacyPlanJson = Map<String, dynamic>.from(plan.toJson())
+        ..remove(WorkoutPlanColumns.scheduleType.value);
+      expect(
+        WorkoutPlan.fromJson(legacyPlanJson).scheduleType,
+        WorkoutPlanScheduleType.fixed,
+      );
 
       const week = WorkoutPlanWeek(
         id: 1,
@@ -662,7 +673,7 @@ void main() {
         phase: WorkoutPhase.hypertrophy,
         totalDays: 3,
         totalWorkouts: 3,
-        scheduleMode: WorkoutPlanWeekScheduleMode.automatic,
+        scheduleMode: WorkoutPlanWeekScheduleMode.moving,
         createdBy: CreatedBy.system,
         createdAt: now,
         updatedAt: now,
@@ -677,13 +688,18 @@ void main() {
         day: 1,
         totalWorkouts: 1,
         isRestDay: false,
+        isOptional: true,
         createdBy: CreatedBy.system,
         createdAt: now,
         updatedAt: now,
       );
       final dayJson = day.toJson();
       expect(dayJson[WorkoutPlanDayColumns.isRestDay.value], isFalse);
+      expect(dayJson[WorkoutPlanDayColumns.isOptional.value], isTrue);
       expect(WorkoutPlanDay.fromJson(_encodeDecode(dayJson)), day);
+      final legacyDayJson = Map<String, dynamic>.from(dayJson)
+        ..remove(WorkoutPlanDayColumns.isOptional.value);
+      expect(WorkoutPlanDay.fromJson(legacyDayJson).isOptional, isFalse);
 
       const planWorkout = WorkoutPlanWorkout(
         id: 1,
@@ -694,13 +710,25 @@ void main() {
         workoutPlanDayId: 1,
         planVersion: 1,
         workoutId: 1,
+        isOptional: true,
         createdBy: CreatedBy.system,
         createdAt: now,
         updatedAt: now,
       );
+      final planWorkoutJson = planWorkout.toJson();
       expect(
-        WorkoutPlanWorkout.fromJson(_encodeDecode(planWorkout.toJson())),
+        planWorkoutJson[WorkoutPlanWorkoutColumns.isOptional.value],
+        isTrue,
+      );
+      expect(
+        WorkoutPlanWorkout.fromJson(_encodeDecode(planWorkoutJson)),
         planWorkout,
+      );
+      final legacyPlanWorkoutJson = Map<String, dynamic>.from(planWorkoutJson)
+        ..remove(WorkoutPlanWorkoutColumns.isOptional.value);
+      expect(
+        WorkoutPlanWorkout.fromJson(legacyPlanWorkoutJson).isOptional,
+        isFalse,
       );
 
       const planRecord = WorkoutPlanRecord(

@@ -383,10 +383,26 @@ enum WorkoutSetType {
   );
 }
 
+enum WorkoutPlanScheduleType {
+  fixed("fixed"),
+  moving("moving");
+
+  final String value;
+
+  const WorkoutPlanScheduleType(this.value);
+
+  static WorkoutPlanScheduleType fromValue(String v) =>
+      WorkoutPlanScheduleType.values.firstWhere(
+        (t) => t.value == v,
+        orElse: () => WorkoutPlanScheduleType.fixed,
+      );
+}
+
 enum WorkoutPlanWeekScheduleMode {
   automatic("automatic"),
   hybrid("hybrid"),
-  manual("manual");
+  manual("manual"),
+  moving("moving");
 
   final String value;
 

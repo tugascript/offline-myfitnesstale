@@ -23,14 +23,16 @@ import 'workout_plan_workout_batch_create_input.dart';
 final class WorkoutPlanDayBatchCreateInput extends Equatable implements Input {
   final int day;
   final bool isRestDay;
+  final bool isOptional;
   final List<WorkoutPlanWorkoutBatchCreateInput> workouts;
 
   const WorkoutPlanDayBatchCreateInput({
     required this.day,
     this.isRestDay = false,
+    this.isOptional = false,
     required this.workouts,
   });
 
   @override
-  List<Object?> get props => [day, isRestDay, workouts];
+  List<Object?> get props => [day, isRestDay, isOptional, workouts];
 }

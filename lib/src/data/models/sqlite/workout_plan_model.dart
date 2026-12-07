@@ -36,6 +36,7 @@ enum WorkoutPlanColumns with Columns {
   totalWeeks("total_weeks"),
   totalDays("total_days"),
   totalWorkouts("total_workouts"),
+  scheduleType("schedule_type"),
   isFavorite("is_favorite"),
   createdBy("created_by"),
   createdAt("created_at"),
@@ -56,6 +57,7 @@ final class WorkoutPlan extends Equatable implements Model {
   final int totalWeeks;
   final int totalDays;
   final int totalWorkouts;
+  final WorkoutPlanScheduleType scheduleType;
   final bool isFavorite;
   final PictureData? picture;
   final VideoData? video;
@@ -74,6 +76,7 @@ final class WorkoutPlan extends Equatable implements Model {
     required this.totalWeeks,
     required this.totalDays,
     required this.totalWorkouts,
+    this.scheduleType = WorkoutPlanScheduleType.fixed,
     required this.isFavorite,
     this.picture,
     this.video,
@@ -96,6 +99,7 @@ final class WorkoutPlan extends Equatable implements Model {
     ${WorkoutPlanColumns.totalWeeks.value} INTEGER NOT NULL,
     ${WorkoutPlanColumns.totalDays.value} INTEGER NOT NULL,
     ${WorkoutPlanColumns.totalWorkouts.value} INTEGER NOT NULL,
+    ${WorkoutPlanColumns.scheduleType.value} TEXT NOT NULL DEFAULT '${WorkoutPlanScheduleType.fixed.value}',
     ${WorkoutPlanColumns.isFavorite.value} INTEGER NOT NULL,
     ${WorkoutPlanColumns.difficulty.value} INTEGER NOT NULL,
     ${WorkoutPlanColumns.createdBy.value} TEXT NOT NULL,
@@ -116,6 +120,7 @@ final class WorkoutPlan extends Equatable implements Model {
       WorkoutPlanColumns.totalWeeks.value: totalWeeks,
       WorkoutPlanColumns.totalDays.value: totalDays,
       WorkoutPlanColumns.totalWorkouts.value: totalWorkouts,
+      WorkoutPlanColumns.scheduleType.value: scheduleType.value,
       WorkoutPlanColumns.isFavorite.value: isFavorite ? 1 : 0,
       WorkoutPlanColumns.picture.value: picture?.toJson(),
       WorkoutPlanColumns.video.value: video?.toJson(),
@@ -136,6 +141,7 @@ final class WorkoutPlan extends Equatable implements Model {
       WorkoutPlanColumns.totalWeeks.value: totalWeeks,
       WorkoutPlanColumns.totalDays.value: totalDays,
       WorkoutPlanColumns.totalWorkouts.value: totalWorkouts,
+      WorkoutPlanColumns.scheduleType.value: scheduleType.value,
       WorkoutPlanColumns.isFavorite.value: isFavorite,
       WorkoutPlanColumns.picture.value: picture?.toMap(),
       WorkoutPlanColumns.video.value: video?.toMap(),
@@ -155,6 +161,11 @@ final class WorkoutPlan extends Equatable implements Model {
       totalWeeks: map[WorkoutPlanColumns.totalWeeks.value] as int,
       totalDays: map[WorkoutPlanColumns.totalDays.value] as int,
       totalWorkouts: map[WorkoutPlanColumns.totalWorkouts.value] as int,
+      scheduleType: map[WorkoutPlanColumns.scheduleType.value] != null
+          ? WorkoutPlanScheduleType.fromValue(
+              map[WorkoutPlanColumns.scheduleType.value] as String,
+            )
+          : WorkoutPlanScheduleType.fixed,
       isFavorite: map[WorkoutPlanColumns.isFavorite.value] as int == 1,
       picture: map[WorkoutPlanColumns.picture.value] != null
           ? PictureData.fromJson(
@@ -187,6 +198,11 @@ final class WorkoutPlan extends Equatable implements Model {
       totalWeeks: json[WorkoutPlanColumns.totalWeeks.value] as int,
       totalDays: json[WorkoutPlanColumns.totalDays.value] as int,
       totalWorkouts: json[WorkoutPlanColumns.totalWorkouts.value] as int,
+      scheduleType: json[WorkoutPlanColumns.scheduleType.value] != null
+          ? WorkoutPlanScheduleType.fromValue(
+              json[WorkoutPlanColumns.scheduleType.value] as String,
+            )
+          : WorkoutPlanScheduleType.fixed,
       isFavorite: rawIsFavorite is bool
           ? rawIsFavorite
           : rawIsFavorite as int == 1,
@@ -221,6 +237,7 @@ final class WorkoutPlan extends Equatable implements Model {
     int totalWeeks = 0,
     int totalDays = 0,
     int totalWorkouts = 0,
+    WorkoutPlanScheduleType scheduleType = WorkoutPlanScheduleType.fixed,
     CreatedBy createdBy = CreatedBy.user,
     bool isFavorite = false,
   }) {
@@ -231,6 +248,7 @@ final class WorkoutPlan extends Equatable implements Model {
       totalWeeks: totalWeeks,
       totalDays: totalDays,
       totalWorkouts: totalWorkouts,
+      scheduleType: scheduleType,
       difficulty: difficulty,
       description: description,
       picture: picture,
@@ -251,6 +269,7 @@ final class WorkoutPlan extends Equatable implements Model {
     int? totalWeeks,
     int? totalDays,
     int? totalWorkouts,
+    WorkoutPlanScheduleType? scheduleType,
     Nullable<PictureData>? picture,
     Nullable<VideoData>? video,
     Difficulty? difficulty,
@@ -267,6 +286,7 @@ final class WorkoutPlan extends Equatable implements Model {
       totalWeeks: totalWeeks ?? this.totalWeeks,
       totalDays: totalDays ?? this.totalDays,
       totalWorkouts: totalWorkouts ?? this.totalWorkouts,
+      scheduleType: scheduleType ?? this.scheduleType,
       picture: picture != null ? picture.value : this.picture,
       video: video != null ? video.value : this.video,
       difficulty: difficulty ?? this.difficulty,
@@ -286,6 +306,7 @@ final class WorkoutPlan extends Equatable implements Model {
     totalWeeks,
     totalDays,
     totalWorkouts,
+    scheduleType,
     picture,
     video,
     difficulty,

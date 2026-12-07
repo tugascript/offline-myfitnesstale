@@ -37,6 +37,7 @@ enum WorkoutPlanWorkoutColumns with Columns {
   workoutPlanDayId("workout_plan_day_id"),
   planVersion("plan_version"),
   workoutId("workout_id"),
+  isOptional("is_optional"),
   createdBy("created_by"),
   createdAt("created_at"),
   updatedAt("updated_at");
@@ -57,6 +58,7 @@ final class WorkoutPlanWorkout extends Equatable implements Model {
   final int workoutPlanDayId;
   final int planVersion;
   final int workoutId;
+  final bool isOptional;
   final CreatedBy createdBy;
   @override
   final int createdAt;
@@ -72,6 +74,7 @@ final class WorkoutPlanWorkout extends Equatable implements Model {
     required this.workoutPlanDayId,
     required this.planVersion,
     required this.workoutId,
+    this.isOptional = false,
     required this.createdBy,
     required this.createdAt,
     required this.updatedAt,
@@ -89,6 +92,7 @@ final class WorkoutPlanWorkout extends Equatable implements Model {
     ${WorkoutPlanWorkoutColumns.workoutPlanDayId.value} INTEGER NOT NULL,
     ${WorkoutPlanWorkoutColumns.planVersion.value} INTEGER NOT NULL DEFAULT 1,
     ${WorkoutPlanWorkoutColumns.workoutId.value} INTEGER NOT NULL,
+    ${WorkoutPlanWorkoutColumns.isOptional.value} INTEGER NOT NULL DEFAULT 0,
     ${WorkoutPlanWorkoutColumns.createdBy.value} TEXT NOT NULL,
     ${WorkoutPlanWorkoutColumns.createdAt.value} INTEGER NOT NULL,
     ${WorkoutPlanWorkoutColumns.updatedAt.value} INTEGER NOT NULL,
@@ -121,6 +125,7 @@ final class WorkoutPlanWorkout extends Equatable implements Model {
       WorkoutPlanWorkoutColumns.workoutPlanDayId.value: workoutPlanDayId,
       WorkoutPlanWorkoutColumns.planVersion.value: planVersion,
       WorkoutPlanWorkoutColumns.workoutId.value: workoutId,
+      WorkoutPlanWorkoutColumns.isOptional.value: isOptional ? 1 : 0,
       WorkoutPlanWorkoutColumns.createdBy.value: createdBy.value,
       WorkoutPlanWorkoutColumns.createdAt.value: createdAt,
       WorkoutPlanWorkoutColumns.updatedAt.value: updatedAt,
@@ -128,7 +133,22 @@ final class WorkoutPlanWorkout extends Equatable implements Model {
   }
 
   @override
-  Map<String, dynamic> toJson() => toMap();
+  Map<String, dynamic> toJson() {
+    return {
+      WorkoutPlanWorkoutColumns.id.value: id,
+      WorkoutPlanWorkoutColumns.position.value: position,
+      WorkoutPlanWorkoutColumns.timeOfDay.value: timeOfDay?.value,
+      WorkoutPlanWorkoutColumns.workoutPlanId.value: workoutPlanId,
+      WorkoutPlanWorkoutColumns.workoutPlanWeekId.value: workoutPlanWeekId,
+      WorkoutPlanWorkoutColumns.workoutPlanDayId.value: workoutPlanDayId,
+      WorkoutPlanWorkoutColumns.planVersion.value: planVersion,
+      WorkoutPlanWorkoutColumns.workoutId.value: workoutId,
+      WorkoutPlanWorkoutColumns.isOptional.value: isOptional,
+      WorkoutPlanWorkoutColumns.createdBy.value: createdBy.value,
+      WorkoutPlanWorkoutColumns.createdAt.value: createdAt,
+      WorkoutPlanWorkoutColumns.updatedAt.value: updatedAt,
+    };
+  }
 
   factory WorkoutPlanWorkout.fromMap(Map<String, Object?> map) {
     return WorkoutPlanWorkout(
@@ -147,6 +167,8 @@ final class WorkoutPlanWorkout extends Equatable implements Model {
       planVersion:
           map[WorkoutPlanWorkoutColumns.planVersion.value] as int? ?? 1,
       workoutId: map[WorkoutPlanWorkoutColumns.workoutId.value] as int,
+      isOptional:
+          (map[WorkoutPlanWorkoutColumns.isOptional.value] as int? ?? 0) == 1,
       createdBy: CreatedBy.fromValue(
         map[WorkoutPlanWorkoutColumns.createdBy.value] as String,
       ),
@@ -155,8 +177,32 @@ final class WorkoutPlanWorkout extends Equatable implements Model {
     );
   }
 
-  factory WorkoutPlanWorkout.fromJson(Map<String, dynamic> json) =>
-      WorkoutPlanWorkout.fromMap(json);
+  factory WorkoutPlanWorkout.fromJson(Map<String, dynamic> json) {
+    final rawIsOptional = json[WorkoutPlanWorkoutColumns.isOptional.value];
+    return WorkoutPlanWorkout(
+      id: json[WorkoutPlanWorkoutColumns.id.value] as int?,
+      position: json[WorkoutPlanWorkoutColumns.position.value] as int,
+      timeOfDay: json[WorkoutPlanWorkoutColumns.timeOfDay.value] != null
+          ? WorkoutTimeOfDay.fromValue(
+              json[WorkoutPlanWorkoutColumns.timeOfDay.value] as String,
+            )
+          : null,
+      workoutPlanId: json[WorkoutPlanWorkoutColumns.workoutPlanId.value] as int,
+      workoutPlanWeekId:
+          json[WorkoutPlanWorkoutColumns.workoutPlanWeekId.value] as int,
+      workoutPlanDayId:
+          json[WorkoutPlanWorkoutColumns.workoutPlanDayId.value] as int,
+      planVersion:
+          json[WorkoutPlanWorkoutColumns.planVersion.value] as int? ?? 1,
+      workoutId: json[WorkoutPlanWorkoutColumns.workoutId.value] as int,
+      isOptional: rawIsOptional == true || rawIsOptional == 1,
+      createdBy: CreatedBy.fromValue(
+        json[WorkoutPlanWorkoutColumns.createdBy.value] as String,
+      ),
+      createdAt: json[WorkoutPlanWorkoutColumns.createdAt.value] as int,
+      updatedAt: json[WorkoutPlanWorkoutColumns.updatedAt.value] as int,
+    );
+  }
 
   factory WorkoutPlanWorkout.create({
     required int position,
@@ -165,6 +211,7 @@ final class WorkoutPlanWorkout extends Equatable implements Model {
     required int workoutPlanDayId,
     int planVersion = 1,
     required int workoutId,
+    bool isOptional = false,
     WorkoutTimeOfDay? timeOfDay,
     CreatedBy createdBy = CreatedBy.user,
   }) {
@@ -177,6 +224,7 @@ final class WorkoutPlanWorkout extends Equatable implements Model {
       workoutPlanDayId: workoutPlanDayId,
       planVersion: planVersion,
       workoutId: workoutId,
+      isOptional: isOptional,
       createdBy: createdBy,
       createdAt: now,
       updatedAt: now,
@@ -193,6 +241,7 @@ final class WorkoutPlanWorkout extends Equatable implements Model {
     int? workoutPlanDayId,
     int? planVersion,
     int? workoutId,
+    bool? isOptional,
     CreatedBy? createdBy,
     int? createdAt,
     int? updatedAt,
@@ -206,6 +255,7 @@ final class WorkoutPlanWorkout extends Equatable implements Model {
       workoutPlanDayId: workoutPlanDayId ?? this.workoutPlanDayId,
       planVersion: planVersion ?? this.planVersion,
       workoutId: workoutId ?? this.workoutId,
+      isOptional: isOptional ?? this.isOptional,
       createdBy: createdBy ?? this.createdBy,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -222,6 +272,7 @@ final class WorkoutPlanWorkout extends Equatable implements Model {
     workoutPlanDayId,
     planVersion,
     workoutId,
+    isOptional,
     createdBy,
     createdAt,
     updatedAt,

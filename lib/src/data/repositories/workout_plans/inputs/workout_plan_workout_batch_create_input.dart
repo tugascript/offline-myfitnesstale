@@ -24,12 +24,14 @@ final class WorkoutPlanWorkoutBatchCreateInput extends Equatable
     implements Input {
   final int workoutId;
   final WorkoutTimeOfDay? timeOfDay;
+  final bool isOptional;
 
   const WorkoutPlanWorkoutBatchCreateInput({
     required this.workoutId,
     this.timeOfDay,
+    this.isOptional = false,
   });
 
   @override
-  List<Object?> get props => [workoutId, timeOfDay];
+  List<Object?> get props => [workoutId, timeOfDay, isOptional];
 }

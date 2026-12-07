@@ -568,4 +568,445 @@ void main() {
       expect(progress.relativeDayIndex, 1);
     });
   });
+
+  group('Moving days & optionality in WorkoutPlanScheduleUtils', () {
+    WorkoutPlanDayDto cycleDay({
+      required int id,
+      required int day,
+      bool isRestDay = false,
+      bool isOptional = false,
+      List<WorkoutPlanWorkoutDto>? workouts,
+    }) {
+      final list = isRestDay
+          ? const <WorkoutPlanWorkoutDto>[]
+          : (workouts ??
+                [
+                  WorkoutPlanWorkoutDto(
+                    id: id * 10,
+                    planVersion: 1,
+                    position: 1,
+                    workoutId: id * 100,
+                    isOptional: isOptional,
+                  ),
+                ]);
+      return WorkoutPlanDayDto(
+        id: id,
+        planVersion: 1,
+        day: day,
+        totalWorkouts: list.length,
+        isRestDay: isRestDay,
+        isOptional: isOptional,
+        planWorkouts: list,
+      );
+    }
+
+    test('addRestDays returns moving cycle days unpadded and sorted', () {
+      final days = [for (int i = 10; i >= 1; i--) cycleDay(id: i, day: i)];
+      final result = WorkoutPlanScheduleUtils.addRestDays(
+        WorkoutPlanWeekScheduleMode.moving,
+        days,
+      );
+
+      expect(result.length, 10);
+      expect(result.map((d) => d.day).toList(), [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+      ]);
+    });
+
+    test('resolveDaysForWeek projects 6-day cycle across Weeks 1-4 (3/2/2/3 strength)', () {
+      // S1(1), C1(2), R(3), S2(4), C2(5), R(6)
+      final weekBlock = WorkoutPlanWeekDto(
+        id: 1,
+        planVersion: 1,
+        startWeek: 1,
+        endWeek: 4,
+        totalDays: 4,
+        totalWorkouts: 4,
+        scheduleMode: WorkoutPlanWeekScheduleMode.moving,
+        days: [
+          cycleDay(id: 1, day: 1), // S1
+          cycleDay(id: 2, day: 2), // C1
+          cycleDay(id: 3, day: 3, isRestDay: true), // R
+          cycleDay(id: 4, day: 4), // S2
+          cycleDay(id: 5, day: 5), // C2
+          cycleDay(id: 6, day: 6, isRestDay: true), // R
+        ],
+      );
+
+      final w1 = WorkoutPlanScheduleUtils.resolveDaysForWeek(
+        week: weekBlock,
+        weekNum: 1,
+      );
+      final w2 = WorkoutPlanScheduleUtils.resolveDaysForWeek(
+        week: weekBlock,
+        weekNum: 2,
+      );
+      final w3 = WorkoutPlanScheduleUtils.resolveDaysForWeek(
+        week: weekBlock,
+        weekNum: 3,
+      );
+      final w4 = WorkoutPlanScheduleUtils.resolveDaysForWeek(
+        week: weekBlock,
+        weekNum: 4,
+      );
+
+      expect(w1.map((d) => d.id).toList(), [1, 2, 3, 4, 5, 6, 1]);
+      expect(w1.map((d) => d.day).toList(), [1, 2, 3, 4, 5, 6, 7]);
+      expect(w2.map((d) => d.id).toList(), [2, 3, 4, 5, 6, 1, 2]);
+      expect(w3.map((d) => d.id).toList(), [3, 4, 5, 6, 1, 2, 3]);
+      expect(w4.map((d) => d.id).toList(), [4, 5, 6, 1, 2, 3, 4]);
+
+      int strengthCount(List<WorkoutPlanDayDto> days) =>
+          days.where((d) => d.id == 1 || d.id == 4).length;
+      expect(strengthCount(w1), 3);
+      expect(strengthCount(w2), 2);
+      expect(strengthCount(w3), 2);
+      expect(strengthCount(w4), 3);
+    });
+
+    test('resolveTemplateDay resolves moving day by (weekNum, weekDay)', () {
+      final days = [
+        for (int i = 1; i <= 6; i++)
+          WorkoutPlanDay.create(
+            workoutPlanId: 1,
+            workoutPlanWeekId: 10,
+            planVersion: 1,
+            day: i,
+            totalWorkouts: i % 3 == 0 ? 0 : 1,
+            isRestDay: i % 3 == 0,
+          ).copyWith(id: Nullable(100 + i)),
+      ];
+
+      // Week 2, Day 6 => offset = 7 + 5 = 12 => 12 % 6 = 0 => day 1 (id 101)
+      final resolved = WorkoutPlanScheduleUtils.resolveTemplateDay(
+        scheduleMode: WorkoutPlanWeekScheduleMode.moving,
+        days: days,
+        weekDay: 6,
+        weekNum: 2,
+        startWeek: 1,
+      );
+      expect(resolved?.id, 101);
+    });
+
+    test('computeBlockRequiredTotals counts projected moving days and excludes optionals', () {
+      // 6-day cycle over 4 weeks = 28 days => 4 full cycles (16 workout days) +
+      // first 4 days [S1, C1, R, S2] (3 workout days) = 19 required days/workouts.
+      final totals = WorkoutPlanScheduleUtils.computeBlockRequiredTotals(
+        scheduleMode: WorkoutPlanWeekScheduleMode.moving,
+        startWeek: 1,
+        endWeek: 4,
+        days: const [
+          (
+            day: 1,
+            isRestDay: false,
+            isOptional: false,
+            requiredWorkoutsCount: 1,
+          ),
+          (
+            day: 2,
+            isRestDay: false,
+            isOptional: false,
+            requiredWorkoutsCount: 1,
+          ),
+          (
+            day: 3,
+            isRestDay: true,
+            isOptional: false,
+            requiredWorkoutsCount: 0,
+          ),
+          (
+            day: 4,
+            isRestDay: false,
+            isOptional: false,
+            requiredWorkoutsCount: 1,
+          ),
+          (
+            day: 5,
+            isRestDay: false,
+            isOptional: false,
+            requiredWorkoutsCount: 1,
+          ),
+          (
+            day: 6,
+            isRestDay: true,
+            isOptional: false,
+            requiredWorkoutsCount: 0,
+          ),
+        ],
+      );
+      expect(totals.totalDays, 19);
+      expect(totals.totalWorkouts, 19);
+
+      // Same cycle with day 5 marked optional (appears 4 times in 28 days -> 15)
+      final withOptional = WorkoutPlanScheduleUtils.computeBlockRequiredTotals(
+        scheduleMode: WorkoutPlanWeekScheduleMode.moving,
+        startWeek: 1,
+        endWeek: 4,
+        days: const [
+          (
+            day: 1,
+            isRestDay: false,
+            isOptional: false,
+            requiredWorkoutsCount: 1,
+          ),
+          (
+            day: 2,
+            isRestDay: false,
+            isOptional: false,
+            requiredWorkoutsCount: 1,
+          ),
+          (
+            day: 3,
+            isRestDay: true,
+            isOptional: false,
+            requiredWorkoutsCount: 0,
+          ),
+          (
+            day: 4,
+            isRestDay: false,
+            isOptional: false,
+            requiredWorkoutsCount: 1,
+          ),
+          (
+            day: 5,
+            isRestDay: false,
+            isOptional: true,
+            requiredWorkoutsCount: 0,
+          ),
+          (
+            day: 6,
+            isRestDay: true,
+            isOptional: false,
+            requiredWorkoutsCount: 0,
+          ),
+        ],
+      );
+      expect(withOptional.totalDays, 15);
+      expect(withOptional.totalWorkouts, 15);
+    });
+
+    test(
+      'optional days and optional workouts do not block day or week completion',
+      () {
+        final requiredPlusOptionalDay = cycleDay(
+          id: 1,
+          day: 1,
+          workouts: const [
+            WorkoutPlanWorkoutDto(
+              id: 11,
+              planVersion: 1,
+              position: 1,
+              workoutId: 100,
+              isOptional: false,
+            ),
+            WorkoutPlanWorkoutDto(
+              id: 12,
+              planVersion: 1,
+              position: 2,
+              workoutId: 101,
+              isOptional: true,
+            ),
+          ],
+        );
+        final optionalDay = cycleDay(id: 2, day: 2, isOptional: true);
+
+        expect(
+          WorkoutPlanScheduleUtils.isDayRequired(requiredPlusOptionalDay),
+          isTrue,
+        );
+        expect(WorkoutPlanScheduleUtils.isDayRequired(optionalDay), isFalse);
+        expect(WorkoutPlanScheduleUtils.isDayOptional(optionalDay), isTrue);
+
+        final week = WorkoutPlanWeekDto(
+          id: 1,
+          planVersion: 1,
+          startWeek: 1,
+          endWeek: 1,
+          totalDays: 1,
+          totalWorkouts: 1,
+          scheduleMode: WorkoutPlanWeekScheduleMode.manual,
+          days: [requiredPlusOptionalDay, optionalDay],
+        );
+
+        // Completing only position 1 (the required workout) finishes day 1 and week 1
+        final record = WorkoutPlanRecordDto.empty().copyWith(
+          id: 1,
+          weeks: [
+            WorkoutPlanWeekRecordDto(
+              id: 1,
+              workoutPlanRecordId: 1,
+              workoutPlanWeekId: 1,
+              week: 1,
+              status: ProgressStatus.inProgress,
+              days: [
+                WorkoutPlanDayRecordDto(
+                  id: 10,
+                  workoutPlanRecordId: 1,
+                  workoutPlanWeekRecordId: 1,
+                  workoutPlanDayId: 1,
+                  week: 1,
+                  day: 1,
+                  currentWorkoutPosition: 1,
+                  status: ProgressStatus.inProgress,
+                  workouts: [
+                    WorkoutPlanWorkoutRecordDto(
+                      id: 100,
+                      workoutPlanRecordId: 1,
+                      workoutPlanWeekRecordId: 1,
+                      workoutPlanDayRecordId: 10,
+                      workoutPlanWorkoutId: 11,
+                      workoutRecordId: 500,
+                      position: 1,
+                      startedAt: DateTime.utc(2026, 1, 1),
+                      status: ProgressStatus.completed,
+                      completedAt: DateTime.utc(2026, 1, 1),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        );
+
+        expect(
+          WorkoutPlanScheduleUtils.isDayFinished(
+            day: requiredPlusOptionalDay,
+            weekNum: 1,
+            workoutPlanRecord: record,
+          ),
+          isTrue,
+        );
+        expect(
+          WorkoutPlanScheduleUtils.isDayFinished(
+            day: optionalDay,
+            weekNum: 1,
+            workoutPlanRecord: record,
+          ),
+          isFalse,
+        );
+        expect(
+          WorkoutPlanScheduleUtils.isWeekFinished(
+            weeks: [week],
+            weekNum: 1,
+            workoutPlanRecord: record,
+          ),
+          isTrue,
+        );
+      },
+    );
+
+    test(
+      'isDayRequired handles unhydrated days consistently with isDayOptional',
+      () {
+        const requiredUnhydrated = WorkoutPlanDayDto(
+          id: 1,
+          planVersion: 1,
+          day: 1,
+          totalWorkouts: 2,
+          isRestDay: false,
+          isOptional: false,
+        );
+        const optionalUnhydrated = WorkoutPlanDayDto(
+          id: 2,
+          planVersion: 1,
+          day: 2,
+          totalWorkouts: 2,
+          isRestDay: false,
+          isOptional: true,
+        );
+        const restDay = WorkoutPlanDayDto(
+          id: 3,
+          planVersion: 1,
+          day: 3,
+          totalWorkouts: 0,
+          isRestDay: true,
+        );
+
+        expect(
+          WorkoutPlanScheduleUtils.isDayRequired(requiredUnhydrated),
+          isTrue,
+        );
+        expect(
+          WorkoutPlanScheduleUtils.isDayOptional(requiredUnhydrated),
+          isFalse,
+        );
+        expect(
+          WorkoutPlanScheduleUtils.isDayRequired(optionalUnhydrated),
+          isFalse,
+        );
+        expect(
+          WorkoutPlanScheduleUtils.isDayOptional(optionalUnhydrated),
+          isTrue,
+        );
+        expect(WorkoutPlanScheduleUtils.isDayRequired(restDay), isFalse);
+      },
+    );
+
+    test('moving cycle supports startWeek > 1 and boundary cycle lengths (1, 7, 35)', () {
+      // Block starting at week 3 with 5-day cycle
+      final blockStart3 = WorkoutPlanWeekDto(
+        id: 10,
+        planVersion: 1,
+        startWeek: 3,
+        endWeek: 4,
+        totalDays: 5,
+        totalWorkouts: 5,
+        scheduleMode: WorkoutPlanWeekScheduleMode.moving,
+        days: [for (int d = 1; d <= 5; d++) cycleDay(id: d, day: d)],
+      );
+      final w3 = WorkoutPlanScheduleUtils.resolveDaysForWeek(
+        week: blockStart3,
+        weekNum: 3,
+      );
+      final w4 = WorkoutPlanScheduleUtils.resolveDaysForWeek(
+        week: blockStart3,
+        weekNum: 4,
+      );
+      expect(w3.map((d) => d.id).toList(), [1, 2, 3, 4, 5, 1, 2]);
+      expect(w4.map((d) => d.id).toList(), [3, 4, 5, 1, 2, 3, 4]);
+
+      // Cycle length 1 repeats every day
+      final singleDayWeek = WorkoutPlanWeekDto(
+        id: 11,
+        planVersion: 1,
+        startWeek: 1,
+        endWeek: 2,
+        totalDays: 1,
+        totalWorkouts: 1,
+        scheduleMode: WorkoutPlanWeekScheduleMode.moving,
+        days: [cycleDay(id: 1, day: 1)],
+      );
+      final singleProjected = WorkoutPlanScheduleUtils.resolveDaysForWeek(
+        week: singleDayWeek,
+        weekNum: 2,
+      );
+      expect(singleProjected.map((d) => d.id).toList(), List.filled(7, 1));
+
+      // Cycle length 35 projects all 35 unique days across Weeks 1..5
+      final fiveWeekCycle = WorkoutPlanWeekDto(
+        id: 12,
+        planVersion: 1,
+        startWeek: 1,
+        endWeek: 5,
+        totalDays: 35,
+        totalWorkouts: 35,
+        scheduleMode: WorkoutPlanWeekScheduleMode.moving,
+        days: [for (int d = 1; d <= 35; d++) cycleDay(id: d, day: d)],
+      );
+      final w5 = WorkoutPlanScheduleUtils.resolveDaysForWeek(
+        week: fiveWeekCycle,
+        weekNum: 5,
+      );
+      expect(w5.map((d) => d.id).toList(), [29, 30, 31, 32, 33, 34, 35]);
+    });
+  });
 }

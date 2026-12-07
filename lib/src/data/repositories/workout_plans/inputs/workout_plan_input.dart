@@ -27,6 +27,7 @@ final class WorkoutPlanInput extends Equatable
     implements ModelInput<WorkoutPlan> {
   final String name;
   final Difficulty difficulty;
+  final WorkoutPlanScheduleType scheduleType;
   final bool isFavorite;
   final int totalWeeks;
   final Nullable<String> description;
@@ -36,6 +37,7 @@ final class WorkoutPlanInput extends Equatable
   const WorkoutPlanInput({
     required this.name,
     required this.difficulty,
+    this.scheduleType = WorkoutPlanScheduleType.fixed,
     this.isFavorite = false,
     this.totalWeeks = 0,
     this.description = const Nullable<String>(null),
@@ -47,6 +49,7 @@ final class WorkoutPlanInput extends Equatable
   List<Object?> get props => [
     name,
     difficulty,
+    scheduleType,
     isFavorite,
     totalWeeks,
     description,

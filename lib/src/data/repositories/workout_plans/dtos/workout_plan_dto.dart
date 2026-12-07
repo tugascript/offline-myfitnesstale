@@ -34,6 +34,7 @@ final class WorkoutPlanDto extends Equatable implements ModelDto<WorkoutPlan> {
   final int totalWeeks;
   final int totalDays;
   final int totalWorkouts;
+  final WorkoutPlanScheduleType scheduleType;
   final PictureDto? picture;
   final VideoDto? video;
   final Difficulty difficulty;
@@ -51,6 +52,7 @@ final class WorkoutPlanDto extends Equatable implements ModelDto<WorkoutPlan> {
     required this.totalWeeks,
     required this.totalDays,
     required this.totalWorkouts,
+    this.scheduleType = WorkoutPlanScheduleType.fixed,
     this.picture,
     this.video,
     required this.difficulty,
@@ -71,6 +73,7 @@ final class WorkoutPlanDto extends Equatable implements ModelDto<WorkoutPlan> {
       totalWeeks: model.totalWeeks,
       totalDays: model.totalDays,
       totalWorkouts: model.totalWorkouts,
+      scheduleType: model.scheduleType,
       picture: model.picture != null
           ? PictureDto.fromModel(model.picture!)
           : null,
@@ -91,6 +94,7 @@ final class WorkoutPlanDto extends Equatable implements ModelDto<WorkoutPlan> {
     int? totalWeeks,
     int? totalDays,
     int? totalWorkouts,
+    WorkoutPlanScheduleType? scheduleType,
     Nullable<PictureDto>? picture,
     Nullable<VideoDto>? video,
     Difficulty? difficulty,
@@ -106,6 +110,7 @@ final class WorkoutPlanDto extends Equatable implements ModelDto<WorkoutPlan> {
       totalWeeks: totalWeeks ?? this.totalWeeks,
       totalDays: totalDays ?? this.totalDays,
       totalWorkouts: totalWorkouts ?? this.totalWorkouts,
+      scheduleType: scheduleType ?? this.scheduleType,
       picture: picture != null ? picture.value : this.picture,
       video: video != null ? video.value : this.video,
       difficulty: difficulty ?? this.difficulty,
@@ -124,6 +129,7 @@ final class WorkoutPlanDto extends Equatable implements ModelDto<WorkoutPlan> {
     totalWeeks,
     totalDays,
     totalWorkouts,
+    scheduleType,
     picture,
     video,
     difficulty,
