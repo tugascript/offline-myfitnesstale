@@ -15,11 +15,16 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:io';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
 
 import '../../../data/repositories/backup/backup_repository.dart';
+import '../../../data/repositories/backup/dtos/json_export_dto.dart';
+import '../../../utils/errors.dart';
 import '../../../utils/nullable.dart';
+import '../../../utils/result.dart';
 import '../../core/view_models/states/common_state.dart';
 import 'states/backup_state.dart';
 
@@ -29,35 +34,40 @@ class BackupCubit extends Cubit<BackupState> {
 
   BackupCubit({required this._backupRepository}) : super(BackupState.initial());
 
-  Future<void> exportDataToJson() async {
+  Future<void> _runDataExport({
+    required BackupExportKind kind,
+    required Future<Result<JsonExportDto?, ServiceError<OperationErrorTypes>>>
+    Function()
+    runExport,
+  }) async {
     if (state.isBusy) {
       _logger.info(
-        'Backup operation already in progress, skipping JSON export',
+        'Backup operation already in progress, skipping ${kind.name} export',
       );
       return;
     }
 
-    _logger.info('Exporting database data to JSON');
+    _logger.info('Exporting database data (${kind.name})');
     emit(
       state.copyWith(
         isExporting: true,
-        activeExportKind: const Nullable(BackupExportKind.json),
+        activeExportKind: Nullable(kind),
         error: const Nullable(null),
         exportCancelled: false,
       ),
     );
 
-    final result = await _backupRepository.exportDataToJson();
+    final result = await runExport();
     if (isClosed) return;
 
     if (result.isErr()) {
       final error = result.error;
-      _logger.warning('Failed to export data to JSON', error);
+      _logger.warning('Failed to export data (${kind.name})', error);
       emit(
         state.copyWith(
           isExporting: false,
           activeExportKind: const Nullable(null),
-          lastCompletedExportKind: const Nullable(BackupExportKind.json),
+          lastCompletedExportKind: Nullable(kind),
           exportCancelled: false,
           error: Nullable(
             ErrorState(type: error.type.name, description: error.description),
@@ -69,12 +79,12 @@ class BackupCubit extends Cubit<BackupState> {
 
     final exported = result.value;
     if (exported == null) {
-      _logger.info('Data JSON export cancelled by user');
+      _logger.info('Data export (${kind.name}) cancelled by user');
       emit(
         state.copyWith(
           isExporting: false,
           activeExportKind: const Nullable(null),
-          lastCompletedExportKind: const Nullable(BackupExportKind.json),
+          lastCompletedExportKind: Nullable(kind),
           lastExport: const Nullable(null),
           exportCancelled: true,
           error: const Nullable(null),
@@ -83,18 +93,33 @@ class BackupCubit extends Cubit<BackupState> {
       return;
     }
 
-    _logger.info('Exported data to JSON: ${exported.fileName}');
+    _logger.info('Exported data (${kind.name}): ${exported.fileName}');
     emit(
       state.copyWith(
         isExporting: false,
         activeExportKind: const Nullable(null),
-        lastCompletedExportKind: const Nullable(BackupExportKind.json),
+        lastCompletedExportKind: Nullable(kind),
         lastExport: Nullable(exported),
         exportCancelled: false,
         error: const Nullable(null),
       ),
     );
   }
+
+  Future<void> exportDataToJson() => _runDataExport(
+    kind: BackupExportKind.json,
+    runExport: _backupRepository.exportDataToJson,
+  );
+
+  Future<void> exportCompressedBackup() => _runDataExport(
+    kind: BackupExportKind.compressed,
+    runExport: _backupRepository.exportCompressedBackup,
+  );
+
+  Future<void> exportEncryptedBackup(String password) => _runDataExport(
+    kind: BackupExportKind.encrypted,
+    runExport: () => _backupRepository.exportEncryptedBackup(password),
+  );
 
   Future<void> exportDatabaseSnapshot() async {
     if (state.isBusy) {
@@ -223,5 +248,199 @@ class BackupCubit extends Cubit<BackupState> {
         error: const Nullable(null),
       ),
     );
+  }
+
+  /// Picks a `.emftbackup`, `.umftbackup`, or `.json` file, validates its
+  /// extension and headers, and either imports immediately or pauses in
+  /// `pendingEncryptedImport` so the UI can prompt for the backup password.
+  Future<void> importBackupFromFile() async {
+    if (state.isBusy) {
+      _logger.info(
+        'Backup operation already in progress, skipping backup import',
+      );
+      return;
+    }
+
+    final previousPending = state.pendingEncryptedImport;
+    if (previousPending != null) {
+      await _backupRepository.cancelStagedImport(previousPending);
+    }
+
+    _logger.info('Picking backup file for import');
+    emit(
+      state.copyWith(
+        isImporting: true,
+        pendingEncryptedImport: const Nullable(null),
+        error: const Nullable(null),
+        importCancelled: false,
+      ),
+    );
+
+    final pickResult = await _backupRepository.pickImportBackup();
+    if (isClosed) {
+      if (pickResult.isOk() && pickResult.value != null) {
+        await _backupRepository.cancelStagedImport(pickResult.value!);
+      }
+      return;
+    }
+
+    if (pickResult.isErr()) {
+      final error = pickResult.error;
+      _logger.warning('Failed to pick backup file', error);
+      emit(
+        state.copyWith(
+          isImporting: false,
+          importCancelled: false,
+          pendingEncryptedImport: const Nullable(null),
+          error: Nullable(
+            ErrorState(type: error.type.name, description: error.description),
+          ),
+        ),
+      );
+      return;
+    }
+
+    final staged = pickResult.value;
+    if (staged == null) {
+      _logger.info('Backup import cancelled by user');
+      emit(
+        state.copyWith(
+          isImporting: false,
+          lastImport: const Nullable(null),
+          pendingEncryptedImport: const Nullable(null),
+          importCancelled: true,
+          error: const Nullable(null),
+        ),
+      );
+      return;
+    }
+
+    if (staged.requiresPassword) {
+      _logger.info('Encrypted backup staged; awaiting password');
+      emit(
+        state.copyWith(
+          isImporting: false,
+          pendingEncryptedImport: Nullable(staged),
+          importCancelled: false,
+          error: const Nullable(null),
+        ),
+      );
+      return;
+    }
+
+    final importResult = await _backupRepository.importBackupFromStagedFile(
+      staged: staged,
+    );
+    if (isClosed) return;
+
+    if (importResult.isErr()) {
+      final error = importResult.error;
+      _logger.warning('Failed to import backup file', error);
+      emit(
+        state.copyWith(
+          isImporting: false,
+          importCancelled: false,
+          pendingEncryptedImport: const Nullable(null),
+          error: Nullable(
+            ErrorState(type: error.type.name, description: error.description),
+          ),
+        ),
+      );
+      return;
+    }
+
+    final imported = importResult.value;
+    _logger.info(
+      'Imported ${imported.totalRows} rows (v${imported.migrationVersion})',
+    );
+    emit(
+      state.copyWith(
+        isImporting: false,
+        lastImport: Nullable(imported),
+        pendingEncryptedImport: const Nullable(null),
+        importCancelled: false,
+        error: const Nullable(null),
+      ),
+    );
+  }
+
+  Future<void> submitImportPassword(String password) async {
+    final staged = state.pendingEncryptedImport;
+    if (state.isBusy || staged == null) {
+      return;
+    }
+
+    _logger.info('Decrypting and importing staged encrypted backup');
+    emit(
+      state.copyWith(
+        isImporting: true,
+        error: const Nullable(null),
+        importCancelled: false,
+      ),
+    );
+
+    final result = await _backupRepository.importBackupFromStagedFile(
+      staged: staged,
+      password: password,
+    );
+    if (isClosed) return;
+
+    if (result.isErr()) {
+      final error = result.error;
+      final stillStaged = await File(staged.filePath).exists();
+      _logger.warning('Encrypted backup import failed', error);
+      emit(
+        state.copyWith(
+          isImporting: false,
+          importCancelled: false,
+          pendingEncryptedImport: stillStaged
+              ? Nullable(staged)
+              : const Nullable(null),
+          error: Nullable(
+            ErrorState(type: error.type.name, description: error.description),
+          ),
+        ),
+      );
+      return;
+    }
+
+    final imported = result.value;
+    _logger.info(
+      'Imported ${imported.totalRows} rows from encrypted backup (v${imported.migrationVersion})',
+    );
+    emit(
+      state.copyWith(
+        isImporting: false,
+        lastImport: Nullable(imported),
+        pendingEncryptedImport: const Nullable(null),
+        importCancelled: false,
+        error: const Nullable(null),
+      ),
+    );
+  }
+
+  Future<void> cancelPendingImport() async {
+    final staged = state.pendingEncryptedImport;
+    if (staged != null) {
+      await _backupRepository.cancelStagedImport(staged);
+    }
+    if (isClosed) return;
+    emit(
+      state.copyWith(
+        isImporting: false,
+        pendingEncryptedImport: const Nullable(null),
+        importCancelled: true,
+        error: const Nullable(null),
+      ),
+    );
+  }
+
+  @override
+  Future<void> close() async {
+    final staged = state.pendingEncryptedImport;
+    if (staged != null) {
+      await _backupRepository.cancelStagedImport(staged);
+    }
+    return super.close();
   }
 }

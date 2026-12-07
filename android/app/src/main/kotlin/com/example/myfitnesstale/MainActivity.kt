@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -208,15 +209,6 @@ class MainActivity : FlutterActivity() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
           addCategory(Intent.CATEGORY_OPENABLE)
           type = "*/*"
-          putExtra(
-            Intent.EXTRA_MIME_TYPES,
-            arrayOf(
-              "application/json",
-              "text/json",
-              "application/octet-stream",
-              "text/plain",
-            ),
-          )
         }
 
         try {
@@ -334,6 +326,26 @@ class MainActivity : FlutterActivity() {
 
     Thread {
       try {
+        var displayName: String? = null
+        contentResolver.query(
+          sourceUri,
+          arrayOf(OpenableColumns.DISPLAY_NAME),
+          null,
+          null,
+          null,
+        )?.use { cursor ->
+          if (cursor.moveToFirst()) {
+            val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (nameIdx >= 0) {
+              displayName = cursor.getString(nameIdx)
+            }
+          }
+        }
+        val resolvedName =
+          displayName?.trim()?.takeIf { it.isNotEmpty() }
+            ?: sourceUri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotEmpty() }
+            ?: destinationFile.name
+
         val inputStream = contentResolver.openInputStream(sourceUri)
           ?: throw IllegalStateException("Could not open selected import file.")
         inputStream.use { input ->
@@ -352,7 +364,7 @@ class MainActivity : FlutterActivity() {
             output.flush()
           }
         }
-        runOnUiThread { result.success(true) }
+        runOnUiThread { result.success(resolvedName) }
       } catch (e: Exception) {
         destinationFile.delete()
         runOnUiThread {

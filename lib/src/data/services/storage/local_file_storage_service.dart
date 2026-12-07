@@ -27,6 +27,16 @@ typedef DirectoryProvider = Future<Directory> Function();
 typedef BackupExclusionHandler = Future<void> Function(FileSystemEntity entity);
 typedef FileExportHandler = Future<bool> Function(File file);
 typedef FileImportHandler = Future<bool> Function(File destinationFile);
+typedef BackupFileImportHandler = Future<String?> Function(
+  File destinationFile,
+);
+
+final class StagedImportFile {
+  final File file;
+  final String originalFileName;
+
+  const StagedImportFile({required this.file, required this.originalFileName});
+}
 
 final class LocalFileStorageService {
   static const String picturesFolderName = 'pictures';
@@ -48,12 +58,14 @@ final class LocalFileStorageService {
   final BackupExclusionHandler? _backupExclusionHandler;
   final FileExportHandler? _fileExportHandler;
   final FileImportHandler? _fileImportHandler;
+  final BackupFileImportHandler? _backupFileImportHandler;
 
   const LocalFileStorageService({
     DirectoryProvider? directoryProvider,
     this._backupExclusionHandler,
     this._fileExportHandler,
     this._fileImportHandler,
+    this._backupFileImportHandler,
   }) : _directoryProvider =
            directoryProvider ?? getApplicationDocumentsDirectory;
 
@@ -62,11 +74,13 @@ final class LocalFileStorageService {
     BackupExclusionHandler? backupExclusionHandler,
     FileExportHandler? fileExportHandler,
     FileImportHandler? fileImportHandler,
+    BackupFileImportHandler? backupFileImportHandler,
   }) => LocalFileStorageService(
     directoryProvider: directoryProvider,
     backupExclusionHandler: backupExclusionHandler,
     fileExportHandler: fileExportHandler,
     fileImportHandler: fileImportHandler,
+    backupFileImportHandler: backupFileImportHandler,
   );
 
   Future<void> _excludeEntityFromBackup(FileSystemEntity entity) async {
@@ -145,33 +159,58 @@ final class LocalFileStorageService {
   Future<File?> pickImportJsonFile({
     String prefix = 'my_fitness_tale_import',
   }) async {
+    final staged = await pickImportBackupFile(
+      prefix: prefix,
+      defaultExtension: 'json',
+    );
+    return staged?.file;
+  }
+
+  /// Prompts the user to pick a backup file (`.emftbackup`, `.umftbackup`, or
+  /// `.json`), stages it under `<appDocs>/imports/` with OS backup exclusion,
+  /// and returns both the staged file and the original picked filename so
+  /// callers can strictly validate the original extension alongside headers.
+  Future<StagedImportFile?> pickImportBackupFile({
+    String prefix = 'my_fitness_tale_import',
+    String defaultExtension = 'import',
+  }) async {
     final fileName = _buildUniqueFileName(
       prefix: prefix,
       fallbackPrefix: 'my_fitness_tale_import',
-      extension: 'json',
+      extension: defaultExtension,
     );
 
     final importsDir = await getImportsDirectory();
     final stagedFile = File(p.join(importsDir.path, fileName));
 
     try {
-      final bool picked;
-      final handler = _fileImportHandler;
-      if (handler != null) {
-        picked = await handler(stagedFile);
+      String? originalFileName;
+      final backupHandler = _backupFileImportHandler;
+      final legacyHandler = _fileImportHandler;
+      if (backupHandler != null) {
+        originalFileName = await backupHandler(stagedFile);
+      } else if (legacyHandler != null) {
+        final picked = await legacyHandler(stagedFile);
+        if (picked) {
+          originalFileName = p.basename(stagedFile.path);
+        }
       } else if (Platform.isAndroid || Platform.isIOS) {
-        final result = await _fileImportChannel.invokeMethod<bool>(
+        final Object? result = await _fileImportChannel.invokeMethod<Object?>(
           'pickImportFile',
           <String, String>{'destinationPath': stagedFile.path},
         );
-        picked = result ?? false;
+        if (result is String && result.trim().isNotEmpty) {
+          originalFileName = result.trim();
+        } else if (result == true) {
+          originalFileName = p.basename(stagedFile.path);
+        }
       } else {
         throw UnsupportedError(
           'Interactive file import picker is only supported on Android and iOS.',
         );
       }
 
-      if (!picked) {
+      if (originalFileName == null) {
         if (await stagedFile.exists()) {
           await stagedFile.delete();
         }
@@ -184,9 +223,12 @@ final class LocalFileStorageService {
 
       await _excludeEntityFromBackup(stagedFile);
       _logger.info(
-        'Staged import JSON file $fileName (${await stagedFile.length()} bytes)',
+        'Staged import file $fileName (original: $originalFileName, ${await stagedFile.length()} bytes)',
       );
-      return stagedFile;
+      return StagedImportFile(
+        file: stagedFile,
+        originalFileName: originalFileName,
+      );
     } catch (_) {
       if (await stagedFile.exists()) {
         try {
@@ -216,6 +258,41 @@ final class LocalFileStorageService {
     } catch (e, st) {
       _logger.warning('Failed to clean up import files', e, st);
     }
+  }
+
+  Future<File> saveExportBytes(
+    Uint8List bytes, {
+    required String extension,
+    String prefix = 'my_fitness_tale_backup',
+  }) async {
+    final fileName = _buildUniqueFileName(
+      prefix: prefix,
+      fallbackPrefix: 'my_fitness_tale_backup',
+      extension: extension,
+      fallbackExtension: 'emftbackup',
+    );
+
+    final exportsDir = await getExportsDirectory();
+    final file = File(p.join(exportsDir.path, fileName));
+    try {
+      await file.writeAsBytes(bytes, flush: true);
+      await _excludeEntityFromBackup(file);
+    } catch (_) {
+      if (await file.exists()) {
+        try {
+          await file.delete();
+        } catch (deleteError, st) {
+          _logger.warning(
+            'Failed to clean up partial export file $fileName',
+            deleteError,
+            st,
+          );
+        }
+      }
+      rethrow;
+    }
+    _logger.info('Saved export backup to $fileName (${bytes.length} bytes)');
+    return file;
   }
 
   Future<File> saveExportJson(

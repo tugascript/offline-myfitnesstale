@@ -251,7 +251,7 @@ import UserNotifications
         }
 
         let picker = UIDocumentPickerViewController(
-          forOpeningContentTypes: [UTType.json],
+          forOpeningContentTypes: [UTType.json, UTType.data],
           asCopy: true
         )
         picker.allowsMultipleSelection = false
@@ -407,7 +407,8 @@ private final class ImportDocumentPickerDelegate: NSObject,
           try FileManager.default.removeItem(at: destinationURL)
         }
         try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
-        finish(true)
+        let originalFileName = sourceURL.lastPathComponent
+        finish(originalFileName.isEmpty ? destinationURL.lastPathComponent : originalFileName)
       } catch {
         try? FileManager.default.removeItem(at: destinationURL)
         finish(

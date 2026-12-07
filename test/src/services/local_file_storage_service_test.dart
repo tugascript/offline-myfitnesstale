@@ -375,4 +375,61 @@ void main() {
     );
     expect(await importsDir.list().isEmpty, isTrue);
   });
+
+  test('saveExportBytes saves binary backup with requested extension and backup exclusion', () async {
+    final excludedPaths = <String>[];
+    final guardedStorage = LocalFileStorageService.create(
+      directoryProvider: () async => tempDir,
+      backupExclusionHandler: (entity) async {
+        expect(await entity.exists(), isTrue);
+        excludedPaths.add(entity.path);
+      },
+    );
+
+    final bytes = Uint8List.fromList([0x4D, 0x46, 0x54, 0x42, 1, 3]);
+    final file = await guardedStorage.saveExportBytes(
+      bytes,
+      extension: 'emftbackup',
+      prefix: 'enc_backup',
+    );
+    final exportsDir = await guardedStorage.getExportsDirectory();
+
+    expect(p.dirname(file.path), exportsDir.path);
+    expect(p.basename(file.path), startsWith('enc_backup_'));
+    expect(p.basename(file.path), endsWith('.emftbackup'));
+    expect(await file.readAsBytes(), bytes);
+    expect(excludedPaths, containsAll([exportsDir.path, file.path]));
+  });
+
+  test(
+    'pickImportBackupFile preserves original filename and cleans up on cancel',
+    () async {
+      final pickingStorage = LocalFileStorageService.create(
+        directoryProvider: () async => tempDir,
+        backupFileImportHandler: (destinationFile) async {
+          await destinationFile.writeAsBytes([1, 2, 3, 4]);
+          return 'my_backup.emftbackup';
+        },
+      );
+
+      final staged = await pickingStorage.pickImportBackupFile();
+      expect(staged, isNotNull);
+      expect(staged!.originalFileName, 'my_backup.emftbackup');
+      expect(await staged.file.readAsBytes(), [1, 2, 3, 4]);
+
+      final importsDir = await pickingStorage.getImportsDirectory();
+      await pickingStorage.cleanupImportFiles(directory: importsDir);
+      expect(await staged.file.exists(), isFalse);
+
+      final cancellingStorage = LocalFileStorageService.create(
+        directoryProvider: () async => tempDir,
+        backupFileImportHandler: (destinationFile) async {
+          await destinationFile.writeAsBytes([9, 9]);
+          return null;
+        },
+      );
+      expect(await cancellingStorage.pickImportBackupFile(), isNull);
+      expect(await importsDir.list().isEmpty, isTrue);
+    },
+  );
 }

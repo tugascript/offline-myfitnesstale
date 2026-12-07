@@ -17,6 +17,7 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -65,7 +66,9 @@ import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_option
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_record_model.dart';
+import 'package:myfitnesstale/src/data/repositories/backup/backup_binary_codec.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/backup_repository.dart';
+import 'package:myfitnesstale/src/data/services/backup/backup_crypto.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/services/storage/local_file_storage_service.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
@@ -1777,5 +1780,281 @@ void main() {
     final profiles = await db.query(Profile.table);
     expect(profiles, hasLength(1));
     expect(profiles.single[ProfileColumns.name.value], 'Preserved User');
+  });
+
+  group('encrypted (.emftbackup) & compressed (.umftbackup) backups and passkeys', () {
+    const fastCrypto = BackupCrypto(
+      params: BackupCryptoParams(
+        formatVersion: 1,
+        memLimitBytes: 8 * 1024,
+        opsLimit: 1,
+        saltBytes: 16,
+        nonceBytes: 24,
+        keyBytes: 32,
+        authTagBytes: 16,
+      ),
+    );
+
+    test('exports and imports .emftbackup with password, leaves DB untouched on wrong password', () async {
+      final db = await database.db;
+      const now = 1764840000;
+      final profileId = await db.insert(
+        Profile.table,
+        const Profile(
+          name: 'Encrypted Owner',
+          height: 181,
+          gender: Gender.male,
+          birthdate: 19910304,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+      await db.insert(
+        System.table,
+        System(
+          theme: ThemeType.dark,
+          units: Units.metric,
+          initialSetup: SetUpStatus.completed,
+          notificationsOn: false,
+          profileId: profileId,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+      await db.insert(
+        RemindersConfig.table,
+        RemindersConfig(
+          workoutsOn: false,
+          workoutsReminderTime: 480,
+          weightRecordsOn: false,
+          weightRecordsReminderTime: 480,
+          macroTrackingOn: false,
+          macroTrackingReminderTime: 480,
+          profileId: profileId,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+
+      Uint8List? exportedBytes;
+      String? exportedFileName;
+      final exportingRepo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        backupCrypto: fastCrypto,
+        fileStorageService: LocalFileStorageService.create(
+          directoryProvider: () async => tempDir,
+          fileExportHandler: (file) async {
+            exportedBytes = await file.readAsBytes();
+            exportedFileName = file.uri.pathSegments.last;
+            return true;
+          },
+        ),
+      );
+
+      final exportResult = await exportingRepo.exportEncryptedBackup(
+        'my-secret-password',
+      );
+      expect(exportResult.isOk(), isTrue);
+      expect(exportResult.value!.fileName, endsWith('.emftbackup'));
+      expect(exportedBytes, isNotNull);
+      expect(exportedBytes!.sublist(0, 4), BackupBinaryCodec.magicBytes);
+      expect(exportedBytes![5], BackupBinaryCodec.flagsEncryptedCompressed);
+
+      // Mutate current DB so we can prove wrong password does NOT modify DB.
+      await db.update(
+        Profile.table,
+        {ProfileColumns.name.value: 'Current Local User'},
+        where: '${ProfileColumns.id.value} = ?',
+        whereArgs: [profileId],
+      );
+
+      final importingRepo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        backupCrypto: fastCrypto,
+        fileStorageService: LocalFileStorageService.create(
+          directoryProvider: () async => tempDir,
+          backupFileImportHandler: (dest) async {
+            await dest.writeAsBytes(exportedBytes!, flush: true);
+            return exportedFileName!;
+          },
+        ),
+      );
+
+      final stagedResult = await importingRepo.pickImportBackup();
+      expect(stagedResult.isOk(), isTrue);
+      final staged = stagedResult.value!;
+      expect(staged.requiresPassword, isTrue);
+      expect(staged.format, BackupFileFormat.encryptedBackup);
+
+      // Wrong password must fail, preserve DB, and keep staged file for retry.
+      final wrongPwdResult = await importingRepo.importBackupFromStagedFile(
+        staged: staged,
+        password: 'wrong-password',
+      );
+      expect(wrongPwdResult.isErr(), isTrue);
+      expect(
+        (await db.query(Profile.table)).single[ProfileColumns.name.value],
+        'Current Local User',
+      );
+      expect(await File(staged.filePath).exists(), isTrue);
+
+      // Correct password restores original profile and cleans up staging.
+      final rightPwdResult = await importingRepo.importBackupFromStagedFile(
+        staged: staged,
+        password: 'my-secret-password',
+      );
+      expect(rightPwdResult.isOk(), isTrue);
+      expect(
+        (await db.query(Profile.table)).single[ProfileColumns.name.value],
+        'Encrypted Owner',
+      );
+      expect(await File(staged.filePath).exists(), isFalse);
+    });
+
+    test('exports and imports .umftbackup without password and rejects header/extension mismatch', () async {
+      final db = await database.db;
+      const now = 1764840000;
+      final profileId = await db.insert(
+        Profile.table,
+        const Profile(
+          name: 'Compressed Owner',
+          height: 172,
+          gender: Gender.female,
+          birthdate: 19930710,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+      await db.insert(
+        System.table,
+        System(
+          theme: ThemeType.light,
+          units: Units.metric,
+          initialSetup: SetUpStatus.completed,
+          notificationsOn: false,
+          profileId: profileId,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+      await db.insert(
+        RemindersConfig.table,
+        RemindersConfig(
+          workoutsOn: false,
+          workoutsReminderTime: 480,
+          weightRecordsOn: false,
+          weightRecordsReminderTime: 480,
+          macroTrackingOn: false,
+          macroTrackingReminderTime: 480,
+          profileId: profileId,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+
+      Uint8List? exportedBytes;
+      String? exportedFileName;
+      final exportingRepo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        backupCrypto: fastCrypto,
+        fileStorageService: LocalFileStorageService.create(
+          directoryProvider: () async => tempDir,
+          fileExportHandler: (file) async {
+            exportedBytes = await file.readAsBytes();
+            exportedFileName = file.uri.pathSegments.last;
+            return true;
+          },
+        ),
+      );
+
+      final exportResult = await exportingRepo.exportCompressedBackup();
+      expect(exportResult.isOk(), isTrue);
+      expect(exportResult.value!.fileName, endsWith('.umftbackup'));
+      expect(exportedBytes![5], BackupBinaryCodec.flagsUnencryptedCompressed);
+      expect(exportedBytes![6], BackupBinaryCodec.gzipMagicByte0);
+      expect(exportedBytes![7], BackupBinaryCodec.gzipMagicByte1);
+
+      // Mismatched extension (.emftbackup for .umftbackup bytes) must be rejected & cleaned up.
+      final mismatchRepo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        backupCrypto: fastCrypto,
+        fileStorageService: LocalFileStorageService.create(
+          directoryProvider: () async => tempDir,
+          backupFileImportHandler: (dest) async {
+            await dest.writeAsBytes(exportedBytes!, flush: true);
+            return 'renamed.emftbackup';
+          },
+        ),
+      );
+      final mismatchResult = await mismatchRepo.pickImportBackup();
+      expect(mismatchResult.isErr(), isTrue);
+      final importsDir = await storage.getImportsDirectory();
+      expect(await importsDir.list().isEmpty, isTrue);
+
+      // Wipe and restore via .umftbackup.
+      await db.delete(RemindersConfig.table);
+      await db.delete(System.table);
+      await db.delete(Profile.table);
+
+      final importingRepo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        backupCrypto: fastCrypto,
+        fileStorageService: LocalFileStorageService.create(
+          directoryProvider: () async => tempDir,
+          backupFileImportHandler: (dest) async {
+            await dest.writeAsBytes(exportedBytes!, flush: true);
+            return exportedFileName!;
+          },
+        ),
+      );
+      final staged = (await importingRepo.pickImportBackup()).value!;
+      expect(staged.requiresPassword, isFalse);
+      final importResult = await importingRepo.importBackupFromStagedFile(
+        staged: staged,
+      );
+      expect(importResult.isOk(), isTrue);
+      expect(
+        (await db.query(Profile.table)).single[ProfileColumns.name.value],
+        'Compressed Owner',
+      );
+    });
+
+    test('saveBackupPasskey and verifyBackupPasskey store Argon2id hash and update lastUsedAt', () async {
+      final passkeyRepo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        backupCrypto: fastCrypto,
+        fileStorageService: storage,
+      );
+
+      expect((await passkeyRepo.hasBackupPasskey()).value, isFalse);
+
+      final saveResult = await passkeyRepo.saveBackupPasskey('my-passkey-123');
+      expect(saveResult.isOk(), isTrue);
+      expect((await passkeyRepo.hasBackupPasskey()).value, isTrue);
+
+      final db = await database.db;
+      final rowsBefore = await db.query(BackupPasskeys.table);
+      expect(rowsBefore, hasLength(1));
+      final storedHash =
+          rowsBefore.single[BackupPasskeysColumns.passkey.value]! as String;
+      expect(storedHash, startsWith(r'$argon2id$'));
+      expect(storedHash, isNot(contains('my-passkey-123')));
+      expect(rowsBefore.single[BackupPasskeysColumns.lastUsedAt.value], isNull);
+
+      expect(
+        (await passkeyRepo.verifyBackupPasskey('wrong-passkey')).value,
+        isFalse,
+      );
+      expect(
+        (await passkeyRepo.verifyBackupPasskey('my-passkey-123')).value,
+        isTrue,
+      );
+
+      final rowsAfter = await db.query(BackupPasskeys.table);
+      expect(
+        rowsAfter.single[BackupPasskeysColumns.lastUsedAt.value],
+        isNotNull,
+      );
+    });
   });
 }
