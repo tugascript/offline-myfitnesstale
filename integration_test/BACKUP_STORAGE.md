@@ -4,7 +4,7 @@
 
 The journey uses `integration_test.db`, an Android test key prefix in the
 default plugin preference files, and a separate iOS Keychain account. It never
-deletes production `app.db` or the application's cached AES key. Run on a
+deletes production `app.db` or application secure-storage entries. Run on a
 dedicated test installation; Android restore checks require replacing that
 installation's data. Always pass `--no-uninstall`: Flutter otherwise uninstalls
 the test app after each run, removing its SQLite data and secure storage before

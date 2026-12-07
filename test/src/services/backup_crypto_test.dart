@@ -486,6 +486,36 @@ void main() {
           ),
         ),
       );
+
+      // Export must also reject payloads that exceed the restore uncompressed limit.
+      await expectLater(
+        () => BackupBinaryCodec.encodeEncryptedExportInIsolate(
+          _buildSampleSnapshot(),
+          'my-password',
+          cryptoParamsOverride: fastTestParams,
+          maxUncompressedBytes: 32,
+        ),
+        throwsA(
+          isA<BackupImportValidationException>().having(
+            (e) => e.message,
+            'message',
+            contains('maximum supported uncompressed size'),
+          ),
+        ),
+      );
+      await expectLater(
+        () => BackupBinaryCodec.encodeUnencryptedExportInIsolate(
+          _buildSampleSnapshot(),
+          maxUncompressedBytes: 32,
+        ),
+        throwsA(
+          isA<BackupImportValidationException>().having(
+            (e) => e.message,
+            'message',
+            contains('maximum supported uncompressed size'),
+          ),
+        ),
+      );
     });
   });
 }

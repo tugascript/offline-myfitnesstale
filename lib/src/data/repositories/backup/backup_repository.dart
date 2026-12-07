@@ -854,16 +854,7 @@ final class BackupRepository implements Repository {
     required String cancelLogMessage,
     required String validationFailedPrefix,
     required String failureDescription,
-    required Future<
-      ({
-        File savedFile,
-        int migrationVersion,
-        int totalRows,
-        Map<String, int> tableCounts,
-      })
-    >
-    Function(BackupExportSnapshot snapshot)
-    encodeAndSave,
+    required Future<File> Function(BackupExportSnapshot snapshot) encodeAndSave,
   }) async {
     _logger.info(startLogMessage);
     try {
@@ -875,13 +866,24 @@ final class BackupRepository implements Repository {
         return err(snapshotResult.error);
       }
 
-      final result = await encodeAndSave(snapshotResult.value);
+      final snapshot = snapshotResult.value;
+      final savedFile = await encodeAndSave(snapshot);
+      final tableCounts = <String, int>{};
+      var totalRows = 0;
+      for (final table in snapshot.tables) {
+        final count = table.isJoinTable
+            ? table.joinModels.length
+            : table.models.length;
+        tableCounts[table.tableName] = count;
+        totalRows += count;
+      }
+
       return await _presentAndFinalizeExport(
-        savedFile: result.savedFile,
+        savedFile: savedFile,
         mimeType: mimeType,
-        migrationVersion: result.migrationVersion,
-        totalRows: result.totalRows,
-        tableCounts: result.tableCounts,
+        migrationVersion: snapshot.latestMigration.version,
+        totalRows: totalRows,
+        tableCounts: tableCounts,
         cancelLogMessage: cancelLogMessage,
       );
     } on BackupImportValidationException catch (e) {
@@ -913,15 +915,7 @@ final class BackupRepository implements Repository {
     failureDescription: 'Failed to export data to JSON',
     encodeAndSave: (snapshot) async {
       final encoded = await BackupJsonCodec.encodeExportInIsolate(snapshot);
-      final savedFile = await _fileStorageService.saveExportJson(
-        encoded.jsonContent,
-      );
-      return (
-        savedFile: savedFile,
-        migrationVersion: encoded.migrationVersion,
-        totalRows: encoded.totalRows,
-        tableCounts: encoded.tableCounts,
-      );
+      return _fileStorageService.saveExportJson(encoded.jsonContent);
     },
   );
 
@@ -949,15 +943,9 @@ final class BackupRepository implements Repository {
           password,
           cryptoParamsOverride: _backupCrypto.paramsOverride,
         );
-        final savedFile = await _fileStorageService.saveExportBytes(
+        return _fileStorageService.saveExportBytes(
           encoded.bytes,
           extension: BackupBinaryCodec.encryptedExtension,
-        );
-        return (
-          savedFile: savedFile,
-          migrationVersion: encoded.migrationVersion,
-          totalRows: encoded.totalRows,
-          tableCounts: encoded.tableCounts,
         );
       },
     );
@@ -976,15 +964,9 @@ final class BackupRepository implements Repository {
       final encoded = await BackupBinaryCodec.encodeUnencryptedExportInIsolate(
         snapshot,
       );
-      final savedFile = await _fileStorageService.saveExportBytes(
+      return _fileStorageService.saveExportBytes(
         encoded.bytes,
         extension: BackupBinaryCodec.unencryptedExtension,
-      );
-      return (
-        savedFile: savedFile,
-        migrationVersion: encoded.migrationVersion,
-        totalRows: encoded.totalRows,
-        tableCounts: encoded.tableCounts,
       );
     },
   );
