@@ -27,9 +27,12 @@ import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_week_model.dar
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_workout_model.dart';
 import 'package:myfitnesstale/src/utils/errors.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/workout_plan_day_batch_create_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/workout_plan_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/workout_plan_record_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/workout_plan_week_batch_create_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/workout_plan_week_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/workout_plan_workout_batch_create_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/workout_plan_workout_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_repository.dart';
 
@@ -690,5 +693,356 @@ void main() {
     expect(weekCount, 0);
     expect(dayCount, 0);
     expect(workoutCount, 0);
+  });
+
+  test('creates moving-days plan version with projected totals and unpadded cycle days', () async {
+    final db = await testDatabase.db;
+    final createdPlan = await workoutPlanService.createWorkoutPlan(
+      WorkoutPlanInput(
+        name: uniqueName('moving-plan'),
+        difficulty: Difficulty.intermediate,
+        scheduleType: WorkoutPlanScheduleType.moving,
+      ),
+    );
+    expect(createdPlan.isOk(), isTrue);
+    final workoutPlanId = createdPlan.value.id;
+    expect(createdPlan.value.scheduleType, WorkoutPlanScheduleType.moving);
+
+    final wStrength1 = await createWorkout(db);
+    final wCardio1 = await createWorkout(db);
+    final wStrength2 = await createWorkout(db);
+    final wCardio2 = await createWorkout(db);
+
+    // 6-day cycle over 4 weeks (28 days):
+    // [S1, C1, R, S2 (with 1 optional workout), C2 (optional day), R]
+    // In 28 days: S1 appears 5x, C1 appears 5x, R appears 5x, S2 appears 5x (1 req + 1 opt),
+    // C2 (optional day) appears 4x, R appears 4x => 15 required days, 15 required workouts.
+    final result = await workoutPlanService.createWorkoutPlanVersionWithWeeks(
+      workoutPlanId: workoutPlanId,
+      weeks: [
+        WorkoutPlanWeekBatchCreateInput(
+          startWeek: 1,
+          endWeek: 4,
+          phase: WorkoutPhase.hypertrophy,
+          scheduleMode: WorkoutPlanWeekScheduleMode.moving,
+          days: [
+            WorkoutPlanDayBatchCreateInput(
+              day: 1,
+              workouts: [
+                WorkoutPlanWorkoutBatchCreateInput(workoutId: wStrength1),
+              ],
+            ),
+            WorkoutPlanDayBatchCreateInput(
+              day: 2,
+              workouts: [
+                WorkoutPlanWorkoutBatchCreateInput(workoutId: wCardio1),
+              ],
+            ),
+            const WorkoutPlanDayBatchCreateInput(
+              day: 3,
+              isRestDay: true,
+              workouts: [],
+            ),
+            WorkoutPlanDayBatchCreateInput(
+              day: 4,
+              workouts: [
+                WorkoutPlanWorkoutBatchCreateInput(workoutId: wStrength2),
+                WorkoutPlanWorkoutBatchCreateInput(
+                  workoutId: wCardio2,
+                  isOptional: true,
+                ),
+              ],
+            ),
+            WorkoutPlanDayBatchCreateInput(
+              day: 5,
+              isOptional: true,
+              workouts: [
+                // Even if passed false, optional day cascades to optional workout
+                WorkoutPlanWorkoutBatchCreateInput(
+                  workoutId: wCardio2,
+                  isOptional: false,
+                ),
+              ],
+            ),
+            const WorkoutPlanDayBatchCreateInput(
+              day: 6,
+              isRestDay: true,
+              workouts: [],
+            ),
+          ],
+        ),
+      ],
+    );
+
+    expect(result.isOk(), isTrue);
+    final dto = result.value;
+    expect(dto.totalWeeks, 4);
+    expect(dto.totalDays, 15);
+    expect(dto.totalWorkouts, 15);
+    expect(dto.weeks!.single.scheduleMode, WorkoutPlanWeekScheduleMode.moving);
+    expect(dto.weeks!.single.days, hasLength(6));
+    expect(dto.weeks!.single.days[4].isOptional, isTrue);
+    expect(dto.weeks!.single.days[4].planWorkouts!.single.isOptional, isTrue);
+
+    // getWorkoutPlan returns unpadded 6 cycle days
+    final loaded = await workoutPlanService.getWorkoutPlan(workoutPlanId);
+    expect(loaded.isOk(), isTrue);
+    expect(loaded.value.scheduleType, WorkoutPlanScheduleType.moving);
+    expect(loaded.value.weeks!.single.days, hasLength(6));
+
+    // Changing scheduleType once weeks exist is rejected
+    final switchModeResult = await workoutPlanService.updateWorkoutPlan(
+      workoutPlanId,
+      WorkoutPlanInput(
+        name: loaded.value.name,
+        difficulty: loaded.value.difficulty,
+        scheduleType: WorkoutPlanScheduleType.fixed,
+        totalWeeks: loaded.value.totalWeeks,
+      ),
+    );
+    expect(switchModeResult.isErr(), isTrue);
+    expect(switchModeResult.error.type, SingleErrorTypes.invalidInput);
+  });
+
+  test('allows up to 35 moving cycle days and rejects 36 days or optional rest days', () async {
+    final db = await testDatabase.db;
+    final createdPlan = await workoutPlanService.createWorkoutPlan(
+      WorkoutPlanInput(
+        name: uniqueName('moving-35'),
+        difficulty: Difficulty.beginner,
+        scheduleType: WorkoutPlanScheduleType.moving,
+      ),
+    );
+    final workoutPlanId = createdPlan.value.id;
+    final workoutA = await createWorkout(db);
+
+    final optionalRest = await workoutPlanService
+        .createWorkoutPlanVersionWithWeeks(
+          workoutPlanId: workoutPlanId,
+          weeks: const [
+            WorkoutPlanWeekBatchCreateInput(
+              startWeek: 1,
+              endWeek: 1,
+              scheduleMode: WorkoutPlanWeekScheduleMode.moving,
+              days: [
+                WorkoutPlanDayBatchCreateInput(
+                  day: 1,
+                  isRestDay: true,
+                  isOptional: true,
+                  workouts: [],
+                ),
+              ],
+            ),
+          ],
+        );
+    expect(optionalRest.isErr(), isTrue);
+    expect(optionalRest.error.type, SingleErrorTypes.invalidInput);
+
+    final tooManyMovingDays = await workoutPlanService
+        .createWorkoutPlanVersionWithWeeks(
+          workoutPlanId: workoutPlanId,
+          weeks: [
+            WorkoutPlanWeekBatchCreateInput(
+              startWeek: 1,
+              endWeek: 5,
+              scheduleMode: WorkoutPlanWeekScheduleMode.moving,
+              days: [
+                for (int i = 1; i <= 36; i++)
+                  WorkoutPlanDayBatchCreateInput(
+                    day: i,
+                    workouts: [
+                      WorkoutPlanWorkoutBatchCreateInput(workoutId: workoutA),
+                    ],
+                  ),
+              ],
+            ),
+          ],
+        );
+    expect(tooManyMovingDays.isErr(), isTrue);
+    expect(tooManyMovingDays.error.type, SingleErrorTypes.invalidInput);
+
+    final maxMovingDays = await workoutPlanService
+        .createWorkoutPlanVersionWithWeeks(
+          workoutPlanId: workoutPlanId,
+          weeks: [
+            WorkoutPlanWeekBatchCreateInput(
+              startWeek: 1,
+              endWeek: 5,
+              scheduleMode: WorkoutPlanWeekScheduleMode.moving,
+              days: [
+                for (int i = 1; i <= 35; i++)
+                  WorkoutPlanDayBatchCreateInput(
+                    day: i,
+                    workouts: [
+                      WorkoutPlanWorkoutBatchCreateInput(workoutId: workoutA),
+                    ],
+                  ),
+              ],
+            ),
+          ],
+        );
+    expect(maxMovingDays.isOk(), isTrue);
+    expect(maxMovingDays.value.totalDays, 35);
+    expect(maxMovingDays.value.totalWorkouts, 35);
+  });
+
+  test('enforces scheduleType/mode invariants and refreshes moving totals on single-entity mutations', () async {
+    final db = await testDatabase.db;
+    final workoutA = await createWorkout(db);
+
+    // 1. Plan with 0 weeks can switch scheduleType from fixed -> moving
+    final plan = (await workoutPlanService.createWorkoutPlan(
+      WorkoutPlanInput(
+        name: uniqueName('switchable'),
+        difficulty: Difficulty.beginner,
+        scheduleType: WorkoutPlanScheduleType.fixed,
+      ),
+    )).value;
+
+    // Reject creating a moving week on a fixed plan
+    final badWeek = await workoutPlanService.createWorkoutPlanWeek(
+      plan.id,
+      const WorkoutPlanWeekInput(
+        startWeek: 1,
+        endWeek: 1,
+        scheduleMode: WorkoutPlanWeekScheduleMode.moving,
+      ),
+    );
+    expect(badWeek.isErr(), isTrue);
+    expect(badWeek.error.type, SingleErrorTypes.invalidInput);
+
+    final switched = await workoutPlanService.updateWorkoutPlan(
+      plan.id,
+      WorkoutPlanInput(
+        name: plan.name,
+        difficulty: plan.difficulty,
+        scheduleType: WorkoutPlanScheduleType.moving,
+        totalWeeks: 0,
+      ),
+    );
+    expect(switched.isOk(), isTrue);
+    expect(switched.value.scheduleType, WorkoutPlanScheduleType.moving);
+
+    // 2. Empty moving cycle is rejected
+    final emptyMoving = await workoutPlanService
+        .createWorkoutPlanVersionWithWeeks(
+          workoutPlanId: plan.id,
+          weeks: const [
+            WorkoutPlanWeekBatchCreateInput(
+              startWeek: 1,
+              endWeek: 1,
+              scheduleMode: WorkoutPlanWeekScheduleMode.moving,
+              days: [],
+            ),
+          ],
+        );
+    expect(emptyMoving.isErr(), isTrue);
+    expect(emptyMoving.error.type, SingleErrorTypes.invalidInput);
+
+    // 3. Create 1-week moving plan with 3-day cycle: [Workout, Rest, Rest]
+    // Offsets 0, 3, 6 -> 3 workout days / 3 workouts
+    final created = (await workoutPlanService.createWorkoutPlanVersionWithWeeks(
+      workoutPlanId: plan.id,
+      weeks: [
+        WorkoutPlanWeekBatchCreateInput(
+          startWeek: 1,
+          endWeek: 1,
+          scheduleMode: WorkoutPlanWeekScheduleMode.moving,
+          days: [
+            WorkoutPlanDayBatchCreateInput(
+              day: 1,
+              workouts: [
+                WorkoutPlanWorkoutBatchCreateInput(workoutId: workoutA),
+              ],
+            ),
+            const WorkoutPlanDayBatchCreateInput(
+              day: 2,
+              isRestDay: true,
+              workouts: [],
+            ),
+            const WorkoutPlanDayBatchCreateInput(
+              day: 3,
+              isRestDay: true,
+              workouts: [],
+            ),
+          ],
+        ),
+      ],
+    )).value;
+    expect(created.totalDays, 3);
+    expect(created.totalWorkouts, 3);
+
+    final days = created.weeks!.single.days;
+    final workoutDayId = days[0].id;
+    final restDay2Id = days[1].id;
+    final restDay3Id = days[2].id;
+    final planWorkoutId = days[0].planWorkouts!.single.id;
+
+    // 4. Reordering Day 1 -> Day 2 produces [Rest, Workout, Rest] -> offsets 1, 4 -> 2 days / 2 workouts
+    final reordered = await workoutPlanService.updateWorkoutPlanDay(
+      workoutPlanDayId: workoutDayId,
+      day: 2,
+    );
+    expect(reordered.isOk(), isTrue);
+    var loaded = (await workoutPlanService.getWorkoutPlan(plan.id)).value;
+    expect(loaded.totalDays, 2);
+    expect(loaded.totalWorkouts, 2);
+
+    // 5. Deleting a rest day shrinks cycle to 2 days [Rest, Workout] -> offsets 1, 3, 5 -> 3 days / 3 workouts
+    final deletedRest = await workoutPlanService.deleteWorkoutPlanDay(
+      restDay3Id,
+    );
+    expect(deletedRest.isOk(), isTrue);
+    loaded = (await workoutPlanService.getWorkoutPlan(plan.id)).value;
+    expect(loaded.totalDays, 3);
+    expect(loaded.totalWorkouts, 3);
+
+    // 6. Deleting the second rest day shrinks cycle to 1 day [Workout] -> 7 days / 7 workouts
+    final deletedRest2 = await workoutPlanService.deleteWorkoutPlanDay(
+      restDay2Id,
+    );
+    expect(deletedRest2.isOk(), isTrue);
+    loaded = (await workoutPlanService.getWorkoutPlan(plan.id)).value;
+    expect(loaded.totalDays, 7);
+    expect(loaded.totalWorkouts, 7);
+
+    // 7. Deleting the last remaining day in a moving cycle is rejected
+    final deleteLast = await workoutPlanService.deleteWorkoutPlanDay(
+      workoutDayId,
+    );
+    expect(deleteLast.isErr(), isTrue);
+    expect(deleteLast.error.type, SingleErrorTypes.invalidInput);
+
+    // 8. Toggling workout optionality updates totals to 0, toggling back restores 7
+    final markOpt = await workoutPlanService.updateWorkoutPlanWorkout(
+      planWorkoutId,
+      WorkoutPlanWorkoutInput(workoutId: workoutA, isOptional: true),
+    );
+    expect(markOpt.isOk(), isTrue);
+    loaded = (await workoutPlanService.getWorkoutPlan(plan.id)).value;
+    expect(loaded.totalDays, 0);
+    expect(loaded.totalWorkouts, 0);
+
+    final markReq = await workoutPlanService.updateWorkoutPlanWorkout(
+      planWorkoutId,
+      WorkoutPlanWorkoutInput(workoutId: workoutA, isOptional: false),
+    );
+    expect(markReq.isOk(), isTrue);
+    loaded = (await workoutPlanService.getWorkoutPlan(plan.id)).value;
+    expect(loaded.totalDays, 7);
+    expect(loaded.totalWorkouts, 7);
+
+    // 9. Toggling day optionality cascades to child workout and zeroes totals
+    final markDayOpt = await workoutPlanService.updateWorkoutPlanDay(
+      workoutPlanDayId: workoutDayId,
+      day: 1,
+      isOptional: true,
+    );
+    expect(markDayOpt.isOk(), isTrue);
+    expect(markDayOpt.value.isOptional, isTrue);
+    expect(markDayOpt.value.planWorkouts!.single.isOptional, isTrue);
+    loaded = (await workoutPlanService.getWorkoutPlan(plan.id)).value;
+    expect(loaded.totalDays, 0);
+    expect(loaded.totalWorkouts, 0);
   });
 }
