@@ -89,7 +89,17 @@ class AppModal extends StatelessWidget {
                               }
                             }
                           : null,
-                      child: Icon(Icons.close, size: sizes.titleIconSize),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minWidth: sizes.minTapTargetHeight,
+                          minHeight: sizes.minTapTargetHeight,
+                        ),
+                        child: Center(
+                          widthFactor: 1,
+                          heightFactor: 1,
+                          child: Icon(Icons.close, size: sizes.titleIconSize),
+                        ),
+                      ),
                     ),
                   ),
                 ],
