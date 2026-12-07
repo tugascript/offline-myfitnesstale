@@ -43,6 +43,7 @@ class CreateExerciseRecordModal extends StatelessWidget {
     return AppModal(
       sizes: sizes,
       title: 'Create Exercise Record',
+      icon: Icons.trending_up,
       child: BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
         builder: (context, state) {
           return ExerciseRecordForm(

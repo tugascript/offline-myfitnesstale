@@ -72,6 +72,7 @@ class _EditRecipeModalState extends State<EditRecipeModal> {
       child: AppModal(
         sizes: widget.sizes,
         title: 'Edit Recipe',
+        icon: Icons.menu_book,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

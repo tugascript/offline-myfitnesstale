@@ -291,6 +291,8 @@ class _WorkoutPlanDetailScreenState extends State<WorkoutPlanDetailScreen> {
                             context: this.context,
                             builder: (_) => ConfirmationDialog(
                               title: 'Delete Workout Plan',
+                              icon: Icons.delete,
+                              isDestructive: true,
                               content: 'Are you sure you want to delete this workout plan? This action cannot be undone.',
                               onConfirm: () async {
                                 _isDeleting = true;

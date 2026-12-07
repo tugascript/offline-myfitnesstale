@@ -44,6 +44,7 @@ class CreateExerciseModal extends StatelessWidget {
     return AppModal(
       sizes: sizes,
       title: 'Create Exercise',
+      icon: Icons.sports_gymnastics,
       child: BlocBuilder<ExerciseCubit, ExerciseState>(
         builder: (context, state) => ExerciseForm(
           sizes: sizes,

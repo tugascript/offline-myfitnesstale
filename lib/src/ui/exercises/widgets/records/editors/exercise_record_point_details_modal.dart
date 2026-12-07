@@ -73,6 +73,7 @@ class ExerciseRecordPointDetailsModal extends StatelessWidget {
     return AppModal(
       sizes: sizes,
       title: '${exercise.name} Record',
+      icon: Icons.trending_up,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -120,6 +121,7 @@ class ExerciseRecordPointDetailsModal extends StatelessWidget {
                 context: context,
                 builder: (context) => ConfirmationDialog(
                   title: "Delete Exercise Record",
+                  icon: Icons.delete,
                   content:
                       "Are you sure you want to delete this exercise record?",
                   confirmLabel: "Delete",

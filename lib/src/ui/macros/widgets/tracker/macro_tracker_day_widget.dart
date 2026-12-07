@@ -257,6 +257,8 @@ class MacroTrackerDayWidget extends StatelessWidget {
                 context: context,
                 builder: (_) => ConfirmationDialog(
                   title: 'Delete Item',
+                  icon: Icons.delete,
+                  isDestructive: true,
                   content: 'Are you sure you want to remove this logged food?',
                   onConfirm: () => context
                       .read<MacroTrackingCubit>()

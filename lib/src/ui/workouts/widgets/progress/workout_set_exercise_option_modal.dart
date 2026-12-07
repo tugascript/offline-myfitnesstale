@@ -55,6 +55,7 @@ class WorkoutSetExerciseOptionModal extends StatelessWidget {
     return AppModal(
       sizes: sizes,
       title: 'Change Exercise',
+      icon: Icons.swap_horiz,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

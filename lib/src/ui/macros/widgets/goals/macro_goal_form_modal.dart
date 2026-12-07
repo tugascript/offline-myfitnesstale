@@ -22,6 +22,7 @@ import '../../../../data/repositories/macros/dtos/macro_tracking_dto.dart';
 import '../../../../data/repositories/macros/inputs/week_macro_goal_input.dart';
 import '../../../core/sizes/data_display_sizes.dart';
 import '../../../core/widgets/layout/app_elevated_button.dart';
+import '../../../core/widgets/layout/app_modal.dart';
 import '../../../core/widgets/layout/app_text_button.dart';
 import '../../utils/macro_goal_form_defaults.dart';
 import '../../view_models/macro_tracking_cubit.dart';
@@ -125,115 +126,77 @@ class _MacroGoalFormModalState extends State<MacroGoalFormModal> {
 
     return PopScope(
       canPop: !_isSubmitting,
-      child: Dialog(
-        backgroundColor: Theme.of(context).cardColor,
-        shape: BeveledRectangleBorder(
-          side: BorderSide(
-            color: Theme.of(context).colorScheme.outlineVariant,
-            width: 0.5,
-          ),
-        ),
-        insetPadding: EdgeInsets.all(widget.sizes.margins),
+      child: AppModal(
+        sizes: widget.sizes,
+        title: widget.existingGoal != null
+            ? 'Edit Macro Goal'
+            : 'Create Macro Goal',
+        icon: Icons.pie_chart_outline,
+        closeButtonKey: const ValueKey('macro-goal-modal-close-btn'),
+        canClose: !_isSubmitting,
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: widget.sizes.modalMaxWidth),
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              vertical: widget.sizes.padding * 2,
-              horizontal: widget.sizes.padding,
-            ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: widget.sizes.spacing / 2,
-                    runSpacing: widget.sizes.spacing / 2,
-                    children: [
-                      Text(
-                        widget.existingGoal != null
-                            ? 'Edit Macro Goal'
-                            : 'Create Macro Goal',
-                        style: TextStyle(
-                          fontSize: widget.sizes.titleFontSize,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      IconButton(
-                        key: const ValueKey('macro-goal-modal-close-btn'),
-                        tooltip: 'Close',
-                        icon: Icon(
-                          Icons.close,
-                          size: widget.sizes.buttonIconSize,
-                        ),
-                        onPressed: _isSubmitting
-                            ? null
-                            : () => Navigator.of(context).pop(),
-                      ),
-                    ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (recommendedNote != null) ...[
+                Text(
+                  recommendedNote,
+                  key: const ValueKey('macro-goal-recommended-note'),
+                  style: TextStyle(
+                    fontSize: widget.sizes.smallFontSize,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
-                  if (recommendedNote != null) ...[
-                    SizedBox(height: widget.sizes.halfSpacing),
-                    Text(
-                      recommendedNote,
-                      key: const ValueKey('macro-goal-recommended-note'),
-                      style: TextStyle(
-                        fontSize: widget.sizes.smallFontSize,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                  if (_submitError != null) ...[
-                    SizedBox(height: widget.sizes.halfSpacing),
-                    Text(
-                      _submitError!,
-                      key: const ValueKey('macro-goal-submit-error'),
-                      style: TextStyle(
-                        fontSize: widget.sizes.smallFontSize,
-                        color: Theme.of(context).colorScheme.error,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                  SizedBox(height: widget.sizes.spacing),
-                  if (_savedPendingRefresh)
-                    Wrap(
-                      alignment: WrapAlignment.end,
-                      spacing: widget.sizes.spacing,
-                      runSpacing: widget.sizes.halfSpacing,
-                      children: [
-                        AppTextButton(
-                          key: const ValueKey('macro-goal-reload-close-btn'),
-                          isLoading: _isSubmitting,
-                          isSecondary: true,
-                          sizes: widget.sizes,
-                          onPressed: () => Navigator.of(context).pop(),
-                          label: 'Close',
-                          icon: Icons.close,
-                        ),
-                        AppElevatedButton(
-                          key: const ValueKey('macro-goal-reload-button'),
-                          isLoading: _isSubmitting,
-                          sizes: widget.sizes,
-                          onPressed: _handleReload,
-                          label: 'Reload',
-                          icon: Icons.refresh,
-                        ),
-                      ],
-                    )
-                  else
-                    MacroGoalForm(
-                      sizes: widget.sizes,
-                      existingGoal: widget.existingGoal,
-                      defaults: widget.defaults,
+                ),
+                SizedBox(height: widget.sizes.halfSpacing),
+              ],
+              if (_submitError != null) ...[
+                Text(
+                  _submitError!,
+                  key: const ValueKey('macro-goal-submit-error'),
+                  style: TextStyle(
+                    fontSize: widget.sizes.smallFontSize,
+                    color: Theme.of(context).colorScheme.error,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                SizedBox(height: widget.sizes.spacing),
+              ],
+              if (_savedPendingRefresh)
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: widget.sizes.spacing,
+                  runSpacing: widget.sizes.halfSpacing,
+                  children: [
+                    AppTextButton(
+                      key: const ValueKey('macro-goal-reload-close-btn'),
                       isLoading: _isSubmitting,
-                      onSubmit: _handleSubmit,
+                      isSecondary: true,
+                      sizes: widget.sizes,
+                      onPressed: () => Navigator.of(context).pop(),
+                      label: 'Close',
+                      icon: Icons.close,
                     ),
-                ],
-              ),
-            ),
+                    AppElevatedButton(
+                      key: const ValueKey('macro-goal-reload-button'),
+                      isLoading: _isSubmitting,
+                      sizes: widget.sizes,
+                      onPressed: _handleReload,
+                      label: 'Reload',
+                      icon: Icons.refresh,
+                    ),
+                  ],
+                )
+              else
+                MacroGoalForm(
+                  sizes: widget.sizes,
+                  existingGoal: widget.existingGoal,
+                  defaults: widget.defaults,
+                  isLoading: _isSubmitting,
+                  onSubmit: _handleSubmit,
+                ),
+            ],
           ),
         ),
       ),

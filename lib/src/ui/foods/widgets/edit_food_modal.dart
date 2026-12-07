@@ -72,6 +72,7 @@ class _EditFoodModalState extends State<EditFoodModal> {
       child: AppModal(
         sizes: widget.sizes,
         title: 'Edit Food',
+        icon: Icons.lunch_dining_outlined,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

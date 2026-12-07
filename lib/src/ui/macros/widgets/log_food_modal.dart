@@ -267,6 +267,7 @@ class _LogFoodModalState extends State<LogFoodModal>
       child: AppModal(
         sizes: widget.sizes,
         title: 'Log Nutrition',
+        icon: Icons.restaurant_menu,
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: widget.sizes.modalMaxWidth),
           child: Column(

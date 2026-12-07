@@ -317,6 +317,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
             context: context,
             builder: (context) => ConfirmationDialog(
               title: 'Delete Workout',
+              icon: Icons.delete,
               content: 'Are you sure you want to delete this workout? This action cannot be undone.',
               confirmLabel: 'Delete',
               isDestructive: true,

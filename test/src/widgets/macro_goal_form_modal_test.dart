@@ -716,7 +716,7 @@ void main() {
       final closeBtnFinder = find.byKey(
         const ValueKey('macro-goal-modal-close-btn'),
       );
-      expect(tester.widget<IconButton>(closeBtnFinder).onPressed, isNull);
+      expect(tester.widget<InkWell>(closeBtnFinder).onTap, isNull);
       await tester.tap(closeBtnFinder, warnIfMissed: false);
       await tester.pump();
       expect(find.byType(MacroGoalFormModal), findsOneWidget);

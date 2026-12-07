@@ -244,6 +244,8 @@ class _EquipmentDetailsScreenState extends State<EquipmentDetailsScreen> {
                             context: context,
                             builder: (context) => ConfirmationDialog(
                               title: 'Delete ${equipment.name}',
+                              icon: Icons.delete,
+                              isDestructive: true,
                               content: 'Are you sure you want to delete this equipment? This action cannot be undone.',
                               onConfirm: () {
                                 context.read<ExerciseCubit>().deleteEquipment(

@@ -38,6 +38,7 @@ class CreateWorkoutPlanModal extends StatelessWidget {
     return AppModal(
       sizes: sizes,
       title: 'Create Workout Plan',
+      icon: Icons.event_note,
       child: BlocBuilder<WorkoutPlanCubit, WorkoutPlanState>(
         builder: (context, state) {
           return WorkoutPlanBaseForm(

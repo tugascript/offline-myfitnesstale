@@ -155,6 +155,7 @@ class _WeightRecordCard extends StatelessWidget {
                       context: context,
                       builder: (context) => ConfirmationDialog(
                         title: "Delete Weight Record",
+                        icon: Icons.delete,
                         content: "Are you sure you want to delete this weight record?",
                         confirmLabel: "Delete",
                         isDestructive: true,

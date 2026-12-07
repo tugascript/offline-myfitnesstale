@@ -121,6 +121,7 @@ class _CreateStrengthGoalModalState extends State<CreateStrengthGoalModal> {
     return AppModal(
       sizes: widget.sizes,
       title: 'Create Strength Goal',
+      icon: Icons.emoji_events_outlined,
       child: BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
         builder: (context, state) => StrengthGoalForm(
           sizes: widget.sizes,

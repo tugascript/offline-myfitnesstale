@@ -70,6 +70,7 @@ class _CreateRecipeModalState extends State<CreateRecipeModal> {
       child: AppModal(
         sizes: widget.sizes,
         title: 'Create Recipe',
+        icon: Icons.menu_book,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

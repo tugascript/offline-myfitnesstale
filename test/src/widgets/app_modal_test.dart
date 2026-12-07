@@ -219,4 +219,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AppModal), findsNothing);
   });
+
+  testWidgets('closeButtonKey and canClose disable close InkWell tap', (
+    tester,
+  ) async {
+    const closeKey = ValueKey('custom-close-btn');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AppModal(
+            sizes: sizes,
+            title: 'Locked Modal',
+            icon: Icons.lock,
+            closeButtonKey: closeKey,
+            canClose: false,
+            child: const Text('Locked Body'),
+          ),
+        ),
+      ),
+    );
+
+    final closeFinder = find.byKey(closeKey);
+    expect(closeFinder, findsOneWidget);
+    expect(tester.widget<InkWell>(closeFinder).onTap, isNull);
+  });
 }

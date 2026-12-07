@@ -73,6 +73,7 @@ class WeightRecordPointDetailsModal extends StatelessWidget {
     return AppModal(
       sizes: sizes,
       title: 'Weight Log',
+      icon: Icons.monitor_weight_outlined,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -139,6 +140,7 @@ class WeightRecordPointDetailsModal extends StatelessWidget {
                 context: parentContext,
                 builder: (context) => ConfirmationDialog(
                   title: "Delete Weight Record",
+                  icon: Icons.delete,
                   content:
                       "Are you sure you want to delete this weight record?",
                   confirmLabel: "Delete",
