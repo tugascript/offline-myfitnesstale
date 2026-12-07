@@ -21,12 +21,40 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/sizes/data_display_sizes.dart';
 import '../../view_models/backup_cubit.dart';
 import '../../view_models/states/backup_state.dart';
+import 'backup_passkey_modal.dart';
+import 'export_data_modal.dart';
 
 class DataExport extends StatelessWidget {
   final DataDisplaySizesList sizes;
   final bool isLoading;
 
   const DataExport({super.key, required this.sizes, required this.isLoading});
+
+  Future<void> _onExportDataPressed(BuildContext context) async {
+    final format = await showDialog<ExportDataFormat>(
+      context: context,
+      builder: (_) => ExportDataModal(sizes: sizes),
+    );
+    if (!context.mounted || format == null) {
+      return;
+    }
+
+    switch (format) {
+      case ExportDataFormat.encrypted:
+        final password = await showDialog<String>(
+          context: context,
+          builder: (_) => BackupPasskeyModal(sizes: sizes),
+        );
+        if (!context.mounted || password == null || password.isEmpty) {
+          return;
+        }
+        await context.read<BackupCubit>().exportEncryptedBackup(password);
+      case ExportDataFormat.compressed:
+        await context.read<BackupCubit>().exportCompressedBackup();
+      case ExportDataFormat.json:
+        await context.read<BackupCubit>().exportDataToJson();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -121,7 +149,7 @@ class DataExport extends StatelessWidget {
                     key: const ValueKey('data-export-json'),
                     onPressed: isBusy
                         ? null
-                        : () => context.read<BackupCubit>().exportDataToJson(),
+                        : () => _onExportDataPressed(context),
                     icon: state.isExportingJson
                         ? SizedBox.square(
                             dimension: sizes.compactIconSize,

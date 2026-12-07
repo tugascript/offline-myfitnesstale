@@ -34,8 +34,6 @@ class BackupPasskeyModal extends StatefulWidget {
 }
 
 class _BackupPasskeyModalState extends State<BackupPasskeyModal> {
-  static const int _minPasskeyLength = 8;
-
   final _formKey = GlobalKey<FormState>();
   final _passkeyController = TextEditingController();
   final _confirmPasskeyController = TextEditingController();
@@ -112,8 +110,8 @@ class _BackupPasskeyModalState extends State<BackupPasskeyModal> {
                   if (value == null || value.isEmpty) {
                     return "Please enter a passkey";
                   }
-                  if (value.length < _minPasskeyLength) {
-                    return "Passkey must be at least $_minPasskeyLength characters";
+                  if (isBackupPasskeyTooShort(value)) {
+                    return "Passkey must be at least $backupPasskeyMinLength characters";
                   }
                   if (isBackupPasskeyTooLong(value)) {
                     return "Passkey must be at most $backupPasskeyMaxBytes bytes";

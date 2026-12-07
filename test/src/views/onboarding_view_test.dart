@@ -606,6 +606,9 @@ final class _TestImportBackupCubit extends BackupCubit {
     : super(backupRepository: BackupRepository.create());
 
   @override
+  Future<void> importBackupFromFile() => importDataFromJson();
+
+  @override
   Future<void> importDataFromJson() async {
     importCalls++;
     emit(
