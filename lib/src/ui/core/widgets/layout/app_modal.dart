@@ -74,7 +74,7 @@ class AppModal extends StatelessWidget {
                   InkWell(
                     onTap: () {
                       if (context.mounted) {
-                        Navigator.of(context).pop();
+                        Navigator.of(context).maybePop();
                       }
                     },
                     child: Icon(Icons.close, size: sizes.titleIconSize),
