@@ -172,4 +172,51 @@ void main() {
     final dialog = tester.widget<Dialog>(find.byType(Dialog));
     expect(dialog.backgroundColor, Colors.white);
   });
+
+  testWidgets('tapping close button respects PopScope canPop', (tester) async {
+    var canPop = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: ElevatedButton(
+              onPressed: () {
+                showDialog<void>(
+                  context: context,
+                  builder: (_) => StatefulBuilder(
+                    builder: (context, setModalState) => PopScope(
+                      canPop: canPop,
+                      child: AppModal(
+                        sizes: sizes,
+                        title: 'Guarded Modal',
+                        child: TextButton(
+                          onPressed: () => setModalState(() => canPop = true),
+                          child: const Text('Unlock'),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppModal), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppModal), findsOneWidget);
+
+    await tester.tap(find.text('Unlock'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.close));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppModal), findsNothing);
+  });
 }

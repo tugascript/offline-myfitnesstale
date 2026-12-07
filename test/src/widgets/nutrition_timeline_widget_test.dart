@@ -735,6 +735,10 @@ void main() {
       await tester.pump();
       expect(find.byType(LogFoodModal), findsOneWidget);
 
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pump();
+      expect(find.byType(LogFoodModal), findsOneWidget);
+
       final timeBtn = tester.widget<AppOutlinedButton>(
         find.byKey(const ValueKey('log-food-time-btn')),
       );
