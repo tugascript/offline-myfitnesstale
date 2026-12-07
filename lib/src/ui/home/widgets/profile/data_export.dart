@@ -116,7 +116,7 @@ class DataExport extends StatelessWidget {
         }
       },
       builder: (context, state) {
-        final isBusy = isLoading || state.isExporting;
+        final isBusy = isLoading || state.isBusy;
 
         return Column(
           key: const ValueKey('profile-data-export'),

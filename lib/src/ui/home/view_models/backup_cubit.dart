@@ -21,6 +21,8 @@ import 'package:logging/logging.dart';
 import '../../../data/repositories/backup/backup_repository.dart';
 import '../../../data/repositories/backup/dtos/db_snapshot_export_dto.dart';
 import '../../../data/repositories/backup/dtos/json_export_dto.dart';
+import '../../../data/repositories/backup/dtos/json_import_dto.dart';
+import '../../../data/repositories/backup/dtos/staged_import_dto.dart';
 import '../../../utils/errors.dart';
 import '../../../utils/nullable.dart';
 import '../../../utils/result.dart';
@@ -293,34 +295,12 @@ class BackupCubit extends Cubit<BackupState> {
     );
     if (isClosed) return;
 
-    if (importResult.isErr()) {
-      final error = importResult.error;
-      _logger.warning('Failed to import backup file', error);
-      emit(
-        state.copyWith(
-          isImporting: false,
-          importCancelled: false,
-          pendingEncryptedImport: const Nullable(null),
-          error: Nullable(
-            ErrorState(type: error.type.name, description: error.description),
-          ),
-        ),
-      );
-      return;
-    }
-
-    final imported = importResult.value;
-    _logger.info(
-      'Imported ${imported.totalRows} rows (v${imported.migrationVersion})',
-    );
-    emit(
-      state.copyWith(
-        isImporting: false,
-        lastImport: Nullable(imported),
-        pendingEncryptedImport: const Nullable(null),
-        importCancelled: false,
-        error: const Nullable(null),
-      ),
+    _applyStagedImportResult(
+      result: importResult,
+      staged: staged,
+      allowPasswordRetry: false,
+      failureLogMessage: 'Failed to import backup file',
+      successLogSuffix: '',
     );
   }
 
@@ -345,12 +325,29 @@ class BackupCubit extends Cubit<BackupState> {
     );
     if (isClosed) return;
 
+    _applyStagedImportResult(
+      result: result,
+      staged: staged,
+      allowPasswordRetry: true,
+      failureLogMessage: 'Encrypted backup import failed',
+      successLogSuffix: ' from encrypted backup',
+    );
+  }
+
+  void _applyStagedImportResult({
+    required Result<JsonImportDto, ServiceError<BackupImportErrorTypes>> result,
+    required StagedImportDto staged,
+    required bool allowPasswordRetry,
+    required String failureLogMessage,
+    required String successLogSuffix,
+  }) {
     if (result.isErr()) {
       final error = result.error;
       final canRetryPassword =
-          error.type == BackupImportErrorTypes.incorrectPassword ||
-          error.type == BackupImportErrorTypes.invalidInput;
-      _logger.warning('Encrypted backup import failed', error);
+          allowPasswordRetry &&
+          (error.type == BackupImportErrorTypes.incorrectPassword ||
+              error.type == BackupImportErrorTypes.invalidInput);
+      _logger.warning(failureLogMessage, error);
       emit(
         state.copyWith(
           isImporting: false,
@@ -368,7 +365,7 @@ class BackupCubit extends Cubit<BackupState> {
 
     final imported = result.value;
     _logger.info(
-      'Imported ${imported.totalRows} rows from encrypted backup (v${imported.migrationVersion})',
+      'Imported ${imported.totalRows} rows$successLogSuffix (v${imported.migrationVersion})',
     );
     emit(
       state.copyWith(
@@ -383,9 +380,17 @@ class BackupCubit extends Cubit<BackupState> {
 
   Future<void> cancelPendingImport() async {
     final staged = state.pendingEncryptedImport;
-    if (staged != null) {
-      await _backupRepository.cancelStagedImport(staged);
+    if (state.isBusy || staged == null) {
+      return;
     }
+    emit(
+      state.copyWith(
+        isImporting: true,
+        pendingEncryptedImport: const Nullable(null),
+        error: const Nullable(null),
+      ),
+    );
+    await _backupRepository.cancelStagedImport(staged);
     if (isClosed) return;
     emit(
       state.copyWith(

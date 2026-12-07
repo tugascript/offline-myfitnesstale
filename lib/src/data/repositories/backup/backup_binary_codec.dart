@@ -391,23 +391,13 @@ sealed class BackupBinaryCodec {
     int maxDecompressedBytes = maxDecompressedPayloadBytes,
   }) {
     return Isolate.run(() async {
-      final bytes = _readFileWithLimitSync(filePath, maxFileBytes);
-      final format = validateFormatAndHeader(
-        extensionWithDot: p.extension(originalFileName),
-        prefixBytes: Uint8List.sublistView(
-          bytes,
-          0,
-          bytes.length < encryptedHeaderLength
-              ? bytes.length
-              : encryptedHeaderLength,
-        ),
-        totalLength: bytes.length,
+      final bytes = _readAndValidateBinaryFileSync(
+        filePath: filePath,
+        originalFileName: originalFileName,
+        maxFileBytes: maxFileBytes,
+        expectedFormat: BackupFileFormat.encryptedBackup,
+        mismatchMessage: 'Expected an encrypted .emftbackup file',
       );
-      if (format != BackupFileFormat.encryptedBackup) {
-        throw const BackupImportValidationException(
-          'Expected an encrypted .emftbackup file',
-        );
-      }
 
       final version = bytes[4];
       final params =
@@ -460,23 +450,13 @@ sealed class BackupBinaryCodec {
     int maxDecompressedBytes = maxDecompressedPayloadBytes,
   }) {
     return Isolate.run(() {
-      final bytes = _readFileWithLimitSync(filePath, maxFileBytes);
-      final format = validateFormatAndHeader(
-        extensionWithDot: p.extension(originalFileName),
-        prefixBytes: Uint8List.sublistView(
-          bytes,
-          0,
-          bytes.length < encryptedHeaderLength
-              ? bytes.length
-              : encryptedHeaderLength,
-        ),
-        totalLength: bytes.length,
+      final bytes = _readAndValidateBinaryFileSync(
+        filePath: filePath,
+        originalFileName: originalFileName,
+        maxFileBytes: maxFileBytes,
+        expectedFormat: BackupFileFormat.unencryptedBackup,
+        mismatchMessage: 'Expected an unencrypted .umftbackup file',
       );
-      if (format != BackupFileFormat.unencryptedBackup) {
-        throw const BackupImportValidationException(
-          'Expected an unencrypted .umftbackup file',
-        );
-      }
 
       return _decompressAndDecodeJson(
         compressed: Uint8List.sublistView(bytes, commonHeaderLength),
@@ -523,6 +503,31 @@ sealed class BackupBinaryCodec {
         'Corrupted GZIP backup payload',
       );
     }
+  }
+
+  static Uint8List _readAndValidateBinaryFileSync({
+    required String filePath,
+    required String originalFileName,
+    required int maxFileBytes,
+    required BackupFileFormat expectedFormat,
+    required String mismatchMessage,
+  }) {
+    final bytes = _readFileWithLimitSync(filePath, maxFileBytes);
+    final format = validateFormatAndHeader(
+      extensionWithDot: p.extension(originalFileName),
+      prefixBytes: Uint8List.sublistView(
+        bytes,
+        0,
+        bytes.length < encryptedHeaderLength
+            ? bytes.length
+            : encryptedHeaderLength,
+      ),
+      totalLength: bytes.length,
+    );
+    if (format != expectedFormat) {
+      throw BackupImportValidationException(mismatchMessage);
+    }
+    return bytes;
   }
 
   static Uint8List _readFileWithLimitSync(String filePath, int maxFileBytes) {
