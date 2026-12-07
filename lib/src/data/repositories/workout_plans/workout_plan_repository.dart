@@ -246,7 +246,11 @@ final class WorkoutPlanRepository implements Repository {
       final ({int totalWeeks, int totalDays, int totalWorkouts})?
       versionTotals = resolvedPlanVersion == plan.version
           ? null
-          : _buildVersionTotals(weeks, days, planWorkouts);
+          : WorkoutPlanScheduleUtils.computeVersionRequiredTotals(
+              weeks: weeks,
+              days: days,
+              planWorkouts: planWorkouts,
+            );
 
       WorkoutPlanDto buildPlanDto([List<WorkoutPlanWeekDto>? weekDtos]) {
         final dto = WorkoutPlanDto.fromModel(plan, weeks: weekDtos);
@@ -392,6 +396,7 @@ final class WorkoutPlanRepository implements Repository {
         existingPlan.scheduleType,
       );
 
+      final resolvedModes = <WorkoutPlanWeekScheduleMode>[];
       for (int i = 0; i < sortedWeeks.length; i++) {
         final week = sortedWeeks[i];
         if (week.startWeek < 1 ||
@@ -422,24 +427,17 @@ final class WorkoutPlanRepository implements Repository {
           invalidInputType: SingleErrorTypes.invalidInput,
         );
         if (modeResult.isErr()) return err(modeResult.error);
-        if (isMovingPlan && week.days.isEmpty) {
-          return err(
-            const ServiceError(
-              type: SingleErrorTypes.invalidInput,
-              description: 'A moving-days cycle must have at least 1 day',
-            ),
-          );
-        }
-        if (week.days.length > maxDays) {
-          return err(
-            ServiceError(
-              type: SingleErrorTypes.invalidInput,
-              description: isMovingPlan
-                  ? 'A moving-days cycle can have at most $maxDays days'
-                  : 'A week can have at most 7 days',
-            ),
-          );
-        }
+        resolvedModes.add(modeResult.value);
+
+        final dayValidation = _validateWeekDayCountAndOptionality(
+          isMovingPlan: isMovingPlan,
+          maxDays: maxDays,
+          days: week.days.map(
+            (d) => (isRestDay: d.isRestDay, isOptional: d.isOptional),
+          ),
+          invalidInputType: SingleErrorTypes.invalidInput,
+        );
+        if (dayValidation.isErr()) return err(dayValidation.error);
 
         final seenDays = <int>{};
         for (final day in week.days) {
@@ -460,14 +458,6 @@ final class WorkoutPlanRepository implements Repository {
             );
           }
 
-          if (day.isRestDay && day.isOptional) {
-            return err(
-              const ServiceError(
-                type: SingleErrorTypes.invalidInput,
-                description: 'Rest days cannot be optional',
-              ),
-            );
-          }
           if (day.isRestDay && day.workouts.isNotEmpty) {
             return err(
               const ServiceError(
@@ -543,15 +533,13 @@ final class WorkoutPlanRepository implements Repository {
         int totalDays = 0;
         int totalWorkouts = 0;
 
-        for (final weekInput in sortedWeeks) {
+        for (int wIdx = 0; wIdx < sortedWeeks.length; wIdx++) {
+          final weekInput = sortedWeeks[wIdx];
           final sortedDays = List<WorkoutPlanDayBatchCreateInput>.from(
             weekInput.days,
           )..sort((a, b) => a.day.compareTo(b.day));
 
-          final effectiveScheduleMode =
-              plan.scheduleType == WorkoutPlanScheduleType.moving
-              ? WorkoutPlanWeekScheduleMode.moving
-              : weekInput.scheduleMode;
+          final effectiveScheduleMode = resolvedModes[wIdx];
 
           final daySummaries = sortedDays
               .map<RequiredDaySummary>(
@@ -566,17 +554,12 @@ final class WorkoutPlanRepository implements Repository {
               )
               .toList();
 
-          final templateTotals =
-              WorkoutPlanScheduleUtils.computeTemplateRequiredTotals(
-                daySummaries,
-              );
-          final blockTotals =
-              WorkoutPlanScheduleUtils.computeBlockRequiredTotals(
-                scheduleMode: effectiveScheduleMode,
-                startWeek: weekInput.startWeek,
-                endWeek: weekInput.endWeek,
-                days: daySummaries,
-              );
+          final (:templateTotals, :blockTotals) = _computeWeekTotals(
+            scheduleMode: effectiveScheduleMode,
+            startWeek: weekInput.startWeek,
+            endWeek: weekInput.endWeek,
+            daySummaries: daySummaries,
+          );
 
           final week = WorkoutPlanWeek.create(
             workoutPlanId: workoutPlanId,
@@ -702,6 +685,7 @@ final class WorkoutPlanRepository implements Repository {
             int totalWorkouts = 0;
             int totalDays = 0;
             final List<({int totalDays, int totalWorkouts})> weekTotals = [];
+            final resolvedModes = <WorkoutPlanWeekScheduleMode>[];
             for (final weekInput in planInput.weeks) {
               final modeResult = _resolveWeekScheduleMode(
                 planScheduleType: planInput.scheduleType,
@@ -709,40 +693,21 @@ final class WorkoutPlanRepository implements Repository {
                 invalidInputType: OperationErrorTypes.invalidInput,
               );
               if (modeResult.isErr()) return err(modeResult.error);
-              if (isMovingPlan && weekInput.days.isEmpty) {
-                return err(
-                  const ServiceError(
-                    type: OperationErrorTypes.invalidInput,
-                    description: 'A moving-days cycle must have at least 1 day',
-                  ),
-                );
-              }
-              if (weekInput.days.length > maxDays) {
-                return err(
-                  ServiceError(
-                    type: OperationErrorTypes.invalidInput,
-                    description: isMovingPlan
-                        ? 'A moving-days cycle can have at most $maxDays days'
-                        : 'A week can have at most 7 days',
-                  ),
-                );
-              }
-              for (final dayInput in weekInput.days) {
-                if (dayInput.isRestDay && dayInput.isOptional) {
-                  return err(
-                    const ServiceError(
-                      type: OperationErrorTypes.invalidInput,
-                      description: 'Rest days cannot be optional',
-                    ),
-                  );
-                }
-              }
+              final effectiveScheduleMode = modeResult.value;
+              resolvedModes.add(effectiveScheduleMode);
+
+              final dayValidation = _validateWeekDayCountAndOptionality(
+                isMovingPlan: isMovingPlan,
+                maxDays: maxDays,
+                days: weekInput.days.map(
+                  (d) => (isRestDay: d.isRestDay, isOptional: d.isOptional),
+                ),
+                invalidInputType: OperationErrorTypes.invalidInput,
+              );
+              if (dayValidation.isErr()) return err(dayValidation.error);
 
               final int weekCount = weekInput.endWeek - weekInput.startWeek + 1;
               totalWeeks += weekCount;
-              final effectiveScheduleMode = isMovingPlan
-                  ? WorkoutPlanWeekScheduleMode.moving
-                  : weekInput.scheduleMode;
               final daySummaries = <RequiredDaySummary>[
                 for (int i = 0; i < weekInput.days.length; i++)
                   (
@@ -758,17 +723,12 @@ final class WorkoutPlanRepository implements Repository {
                               .length,
                   ),
               ];
-              final templateTotals =
-                  WorkoutPlanScheduleUtils.computeTemplateRequiredTotals(
-                    daySummaries,
-                  );
-              final blockTotals =
-                  WorkoutPlanScheduleUtils.computeBlockRequiredTotals(
-                    scheduleMode: effectiveScheduleMode,
-                    startWeek: weekInput.startWeek,
-                    endWeek: weekInput.endWeek,
-                    days: daySummaries,
-                  );
+              final (:templateTotals, :blockTotals) = _computeWeekTotals(
+                scheduleMode: effectiveScheduleMode,
+                startWeek: weekInput.startWeek,
+                endWeek: weekInput.endWeek,
+                daySummaries: daySummaries,
+              );
               totalDays += blockTotals.totalDays;
               totalWorkouts += blockTotals.totalWorkouts;
               weekTotals.add(templateTotals);
@@ -793,10 +753,7 @@ final class WorkoutPlanRepository implements Repository {
             for (int wIdx = 0; wIdx < planInput.weeks.length; wIdx++) {
               final weekInput = planInput.weeks[wIdx];
               final weekMetric = weekTotals[wIdx];
-              final effectiveScheduleMode =
-                  planInput.scheduleType == WorkoutPlanScheduleType.moving
-                  ? WorkoutPlanWeekScheduleMode.moving
-                  : weekInput.scheduleMode;
+              final effectiveScheduleMode = resolvedModes[wIdx];
               final week = WorkoutPlanWeek.create(
                 workoutPlanId: planId,
                 planVersion: plan.version,
@@ -1419,18 +1376,6 @@ final class WorkoutPlanRepository implements Repository {
       'Creating workout plan day for workout week with id $workoutPlanWeekId',
     );
 
-    if (day != null &&
-        (day < 1 || day > WorkoutPlanScheduleUtils.maxMovingCycleDays)) {
-      _logger.warning(
-        'Day must be between 1 and ${WorkoutPlanScheduleUtils.maxMovingCycleDays}',
-      );
-      return err(
-        const ServiceError(
-          type: SingleErrorTypes.invalidInput,
-          description: 'Day must be between 1 and 35',
-        ),
-      );
-    }
     if (workouts.isEmpty) {
       _logger.warning('Workouts cannot be empty');
       return err(
@@ -1460,9 +1405,9 @@ final class WorkoutPlanRepository implements Repository {
           );
         }
 
-        final maxDays = week.scheduleMode == WorkoutPlanWeekScheduleMode.moving
-            ? WorkoutPlanScheduleUtils.maxMovingCycleDays
-            : WorkoutPlanScheduleUtils.maxFixedDaysPerWeek;
+        final maxDays = WorkoutPlanScheduleUtils.maxDaysForScheduleMode(
+          week.scheduleMode,
+        );
         if (day != null && (day < 1 || day > maxDays)) {
           return err(
             ServiceError(
@@ -1629,18 +1574,6 @@ final class WorkoutPlanRepository implements Repository {
       'Updating workout plan day with id $workoutPlanDayId and day $day',
     );
 
-    if (day < 1 || day > WorkoutPlanScheduleUtils.maxMovingCycleDays) {
-      _logger.warning(
-        'Day must be between 1 and ${WorkoutPlanScheduleUtils.maxMovingCycleDays}',
-      );
-      return err(
-        const ServiceError(
-          type: SingleErrorTypes.invalidInput,
-          description: 'Day must be between 1 and 35',
-        ),
-      );
-    }
-
     try {
       return await _dayDao.startTransaction((txn) async {
         final WorkoutPlanDay? planDay = await _dayDao.selectOne(
@@ -1661,8 +1594,8 @@ final class WorkoutPlanRepository implements Repository {
         }
 
         final week = await _weekDao.selectOne(planDay.workoutPlanWeekId, txn);
-        final maxDays = week?.scheduleMode == WorkoutPlanWeekScheduleMode.moving
-            ? WorkoutPlanScheduleUtils.maxMovingCycleDays
+        final maxDays = week != null
+            ? WorkoutPlanScheduleUtils.maxDaysForScheduleMode(week.scheduleMode)
             : WorkoutPlanScheduleUtils.maxFixedDaysPerWeek;
         if (day < 1 || day > maxDays) {
           return err(
@@ -1867,14 +1800,14 @@ final class WorkoutPlanRepository implements Repository {
 
         final isMovingWeek =
             parentWeek?.scheduleMode == WorkoutPlanWeekScheduleMode.moving;
+        if (!planDay.isRestDay) {
+          final weekTotals = await _refreshWeekScheduleTotals(
+            txn,
+            workoutPlanWeekId: planDay.workoutPlanWeekId,
+          );
+          if (weekTotals.isErr()) throw weekTotals.error;
+        }
         if (!planDay.isRestDay || isMovingWeek) {
-          if (!planDay.isRestDay) {
-            final weekTotals = await _refreshWeekScheduleTotals(
-              txn,
-              workoutPlanWeekId: planDay.workoutPlanWeekId,
-            );
-            if (weekTotals.isErr()) throw weekTotals.error;
-          }
           final planTotals = await _refreshPlanScheduleTotals(
             txn,
             workoutPlanId: planDay.workoutPlanId,
@@ -2260,9 +2193,9 @@ final class WorkoutPlanRepository implements Repository {
           isOptional: effectiveOptional,
           updatedAt: DateUtilities.getNowUtcUnix(),
         );
-        if (optionalChanged) {
-          await _planWorkoutDao.startTransaction((txn) async {
-            await _planWorkoutDao.update(updatedPlanWorkout, txn);
+        await _planWorkoutDao.startTransaction((txn) async {
+          await _planWorkoutDao.update(updatedPlanWorkout, txn);
+          if (optionalChanged) {
             final totalsResult = await _refreshWeekAndPlanScheduleTotals(
               txn,
               workoutPlanWeekId: planWorkout.workoutPlanWeekId,
@@ -2270,10 +2203,8 @@ final class WorkoutPlanRepository implements Repository {
               planVersion: planWorkout.planVersion,
             );
             if (totalsResult.isErr()) throw totalsResult.error;
-          });
-        } else {
-          await _planWorkoutDao.update(updatedPlanWorkout);
-        }
+          }
+        });
         _logger.info(
           'Updated workout plan workout with id $workoutPlanWorkoutId',
         );
@@ -2574,6 +2505,67 @@ final class WorkoutPlanRepository implements Repository {
     return ok(requestedMode);
   }
 
+  Result<void, ServiceError<E>>
+  _validateWeekDayCountAndOptionality<E extends ErrorTypes>({
+    required bool isMovingPlan,
+    required int maxDays,
+    required Iterable<({bool isRestDay, bool isOptional})> days,
+    required E invalidInputType,
+  }) {
+    if (isMovingPlan && days.isEmpty) {
+      return err(
+        ServiceError(
+          type: invalidInputType,
+          description: 'A moving-days cycle must have at least 1 day',
+        ),
+      );
+    }
+    if (days.length > maxDays) {
+      return err(
+        ServiceError(
+          type: invalidInputType,
+          description: isMovingPlan
+              ? 'A moving-days cycle can have at most $maxDays days'
+              : 'A week can have at most 7 days',
+        ),
+      );
+    }
+    for (final day in days) {
+      if (day.isRestDay && day.isOptional) {
+        return err(
+          ServiceError(
+            type: invalidInputType,
+            description: 'Rest days cannot be optional',
+          ),
+        );
+      }
+    }
+    return ok(null);
+  }
+
+  ({
+    ({int totalDays, int totalWorkouts}) templateTotals,
+    ({int totalDays, int totalWorkouts}) blockTotals,
+  })
+  _computeWeekTotals({
+    required WorkoutPlanWeekScheduleMode scheduleMode,
+    required int startWeek,
+    required int endWeek,
+    required List<RequiredDaySummary> daySummaries,
+  }) {
+    return (
+      templateTotals: WorkoutPlanScheduleUtils.computeTemplateRequiredTotals(
+        daySummaries,
+      ),
+      blockTotals: WorkoutPlanScheduleUtils.computeBlockRequiredTotals(
+        scheduleMode: scheduleMode,
+        startWeek: startWeek,
+        endWeek: endWeek,
+        days: daySummaries,
+      ),
+    );
+  }
+
   Future<Result<void, ServiceError<SingleErrorTypes>>>
   _refreshWeekAndPlanScheduleTotals(
     Transaction txn, {
@@ -2590,18 +2582,6 @@ final class WorkoutPlanRepository implements Repository {
       txn,
       workoutPlanId: workoutPlanId,
       planVersion: planVersion,
-    );
-  }
-
-  ({int totalWeeks, int totalDays, int totalWorkouts}) _buildVersionTotals(
-    List<WorkoutPlanWeek> weeks,
-    List<WorkoutPlanDay> days,
-    List<WorkoutPlanWorkout> planWorkouts,
-  ) {
-    return WorkoutPlanScheduleUtils.computeVersionRequiredTotals(
-      weeks: weeks,
-      days: days,
-      planWorkouts: planWorkouts,
     );
   }
 
@@ -2638,7 +2618,11 @@ final class WorkoutPlanRepository implements Repository {
           whereArgs: workoutWhere.args,
           trx: txn,
         );
-        final totals = _buildVersionTotals(weeks, days, planWorkouts);
+        final totals = WorkoutPlanScheduleUtils.computeVersionRequiredTotals(
+          weeks: weeks,
+          days: days,
+          planWorkouts: planWorkouts,
+        );
 
         await txn.rawUpdate(
           '''

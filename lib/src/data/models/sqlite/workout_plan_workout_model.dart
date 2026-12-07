@@ -179,29 +179,13 @@ final class WorkoutPlanWorkout extends Equatable implements Model {
 
   factory WorkoutPlanWorkout.fromJson(Map<String, dynamic> json) {
     final rawIsOptional = json[WorkoutPlanWorkoutColumns.isOptional.value];
-    return WorkoutPlanWorkout(
-      id: json[WorkoutPlanWorkoutColumns.id.value] as int?,
-      position: json[WorkoutPlanWorkoutColumns.position.value] as int,
-      timeOfDay: json[WorkoutPlanWorkoutColumns.timeOfDay.value] != null
-          ? WorkoutTimeOfDay.fromValue(
-              json[WorkoutPlanWorkoutColumns.timeOfDay.value] as String,
-            )
-          : null,
-      workoutPlanId: json[WorkoutPlanWorkoutColumns.workoutPlanId.value] as int,
-      workoutPlanWeekId:
-          json[WorkoutPlanWorkoutColumns.workoutPlanWeekId.value] as int,
-      workoutPlanDayId:
-          json[WorkoutPlanWorkoutColumns.workoutPlanDayId.value] as int,
-      planVersion:
-          json[WorkoutPlanWorkoutColumns.planVersion.value] as int? ?? 1,
-      workoutId: json[WorkoutPlanWorkoutColumns.workoutId.value] as int,
-      isOptional: rawIsOptional == true || rawIsOptional == 1,
-      createdBy: CreatedBy.fromValue(
-        json[WorkoutPlanWorkoutColumns.createdBy.value] as String,
-      ),
-      createdAt: json[WorkoutPlanWorkoutColumns.createdAt.value] as int,
-      updatedAt: json[WorkoutPlanWorkoutColumns.updatedAt.value] as int,
-    );
+    final normalizedIsOptional = rawIsOptional == true || rawIsOptional == 1
+        ? 1
+        : 0;
+    return WorkoutPlanWorkout.fromMap({
+      ...json,
+      WorkoutPlanWorkoutColumns.isOptional.value: normalizedIsOptional,
+    });
   }
 
   factory WorkoutPlanWorkout.create({

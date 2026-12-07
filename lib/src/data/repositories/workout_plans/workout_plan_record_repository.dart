@@ -1161,15 +1161,10 @@ final class WorkoutPlanRecordRepository implements Repository {
             final byPosition = {
               for (final record in existingRecords) record.position: record,
             };
-            final workoutsToSkip = [
-              for (final planWorkout in planWorkouts)
-                if (!planWorkout.isOptional &&
-                    byPosition[planWorkout.position]?.status !=
-                        ProgressStatus.completed &&
-                    byPosition[planWorkout.position]?.status !=
-                        ProgressStatus.skipped)
-                  planWorkout,
-            ];
+            final workoutsToSkip = _pendingRequiredWorkouts(
+              planWorkouts,
+              byPosition,
+            );
             WorkoutPlanRecord? latestRecord;
             for (int i = 0; i < workoutsToSkip.length; i++) {
               final planWorkout = workoutsToSkip[i];
@@ -1226,15 +1221,10 @@ final class WorkoutPlanRecordRepository implements Repository {
                         const <WorkoutPlanWorkoutRecordDto>[])
                   record.position: record,
               };
-              final workoutsToSkip = [
-                for (final planWorkout in entry.value)
-                  if (!planWorkout.isOptional &&
-                      byPosition[planWorkout.position]?.status !=
-                          ProgressStatus.completed &&
-                      byPosition[planWorkout.position]?.status !=
-                          ProgressStatus.skipped)
-                    planWorkout,
-              ];
+              final workoutsToSkip = _pendingRequiredWorkouts(
+                entry.value,
+                byPosition,
+              );
               for (int i = 0; i < workoutsToSkip.length; i++) {
                 final planWorkout = workoutsToSkip[i];
                 final existing = byPosition[planWorkout.position];
@@ -1268,6 +1258,20 @@ final class WorkoutPlanRecordRepository implements Repository {
         ),
       );
     }
+  }
+
+  List<WorkoutPlanWorkoutDto> _pendingRequiredWorkouts(
+    List<WorkoutPlanWorkoutDto> planWorkouts,
+    Map<int, WorkoutPlanWorkoutRecordDto> byPosition,
+  ) {
+    return [
+      for (final planWorkout in planWorkouts)
+        if (!planWorkout.isOptional &&
+            byPosition[planWorkout.position]?.status !=
+                ProgressStatus.completed &&
+            byPosition[planWorkout.position]?.status != ProgressStatus.skipped)
+          planWorkout,
+    ];
   }
 
   Future<Result<WorkoutPlanRecord, ServiceError<SingleErrorTypes>>>

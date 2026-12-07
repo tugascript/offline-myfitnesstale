@@ -292,13 +292,9 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
     final recordsByPosition = {
       for (final record in workoutRecords) record.position: record,
     };
-    final planWorkouts = day.planWorkouts ?? const <WorkoutPlanWorkoutDto>[];
-    final requiredWorkouts = WorkoutPlanScheduleUtils.requiredWorkoutsForDay(
+    final targetWorkouts = WorkoutPlanScheduleUtils.completionTargetWorkouts(
       day,
     );
-    final targetWorkouts = requiredWorkouts.isNotEmpty
-        ? requiredWorkouts
-        : planWorkouts;
 
     var hasInProgress = false;
     var finishedCount = 0;
