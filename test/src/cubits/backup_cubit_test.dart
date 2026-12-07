@@ -18,12 +18,15 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/migration_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/profile_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/system_model.dart';
+import 'package:myfitnesstale/src/data/repositories/backup/backup_binary_codec.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/backup_repository.dart';
+import 'package:myfitnesstale/src/data/services/backup/backup_crypto.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/services/storage/local_file_storage_service.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
@@ -577,5 +580,227 @@ void main() {
     expect(cubit.state.importCancelled, isTrue);
     expect(importRequests, 1);
     expect(exportRequests, 0);
+  });
+
+  group('encrypted and compressed backup cubit flows', () {
+    const fastCrypto = BackupCrypto(
+      params: BackupCryptoParams(
+        formatVersion: 1,
+        memLimitBytes: 8 * 1024,
+        opsLimit: 1,
+        saltBytes: 16,
+        nonceBytes: 24,
+        keyBytes: 32,
+        authTagBytes: 16,
+      ),
+    );
+
+    test('exportEncryptedBackup, importBackupFromFile, wrong password retry, and success', () async {
+      final db = await database.db;
+      const now = 1764840000;
+      final profileId = await db.insert(
+        Profile.table,
+        const Profile(
+          name: 'Cubit Encrypted User',
+          height: 175,
+          gender: Gender.other,
+          birthdate: 19900101,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+      await db.insert(
+        System.table,
+        System(
+          theme: ThemeType.system,
+          units: Units.metric,
+          initialSetup: SetUpStatus.completed,
+          notificationsOn: false,
+          profileId: profileId,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+
+      Uint8List? exportedBytes;
+      String? exportedName;
+      final exportCubit = BackupCubit(
+        backupRepository: BackupRepository.create(
+          databaseHelper: DatabaseHelper(),
+          backupCrypto: fastCrypto,
+          fileStorageService: LocalFileStorageService.create(
+            directoryProvider: () async => tempDir,
+            fileExportHandler: (file) async {
+              exportedBytes = await file.readAsBytes();
+              exportedName = file.uri.pathSegments.last;
+              return true;
+            },
+          ),
+        ),
+      );
+      addTearDown(exportCubit.close);
+
+      await exportCubit.exportEncryptedBackup('super-secret-pass');
+      expect(
+        exportCubit.state.lastCompletedExportKind,
+        BackupExportKind.encrypted,
+      );
+      expect(exportCubit.state.lastExport?.fileName, endsWith('.emftbackup'));
+      expect(exportedBytes, isNotNull);
+
+      final importCubit = BackupCubit(
+        backupRepository: BackupRepository.create(
+          databaseHelper: DatabaseHelper(),
+          backupCrypto: fastCrypto,
+          fileStorageService: LocalFileStorageService.create(
+            directoryProvider: () async => tempDir,
+            backupFileImportHandler: (dest) async {
+              await dest.writeAsBytes(exportedBytes!, flush: true);
+              return exportedName!;
+            },
+          ),
+        ),
+      );
+      addTearDown(importCubit.close);
+
+      await importCubit.importBackupFromFile();
+      expect(importCubit.state.isImporting, isFalse);
+      expect(importCubit.state.pendingEncryptedImport, isNotNull);
+      expect(
+        importCubit.state.pendingEncryptedImport!.format,
+        BackupFileFormat.encryptedBackup,
+      );
+
+      // Wrong password keeps pendingEncryptedImport staged for retry.
+      await importCubit.submitImportPassword('wrong-password');
+      expect(importCubit.state.error, isNotNull);
+      expect(importCubit.state.pendingEncryptedImport, isNotNull);
+
+      // Correct password completes import and clears staged state.
+      await importCubit.submitImportPassword('super-secret-pass');
+      expect(importCubit.state.error, isNull);
+      expect(importCubit.state.pendingEncryptedImport, isNull);
+      expect(importCubit.state.lastImport, isNotNull);
+    });
+
+    test('exportCompressedBackup and importBackupFromFile round-trip without password', () async {
+      final db = await database.db;
+      const now = 1764840000;
+      final profileId = await db.insert(
+        Profile.table,
+        const Profile(
+          name: 'Cubit Compressed User',
+          height: 175,
+          gender: Gender.other,
+          birthdate: 19900101,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+      await db.insert(
+        System.table,
+        System(
+          theme: ThemeType.system,
+          units: Units.metric,
+          initialSetup: SetUpStatus.completed,
+          notificationsOn: false,
+          profileId: profileId,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+
+      Uint8List? exportedBytes;
+      String? exportedName;
+      final cubit = BackupCubit(
+        backupRepository: BackupRepository.create(
+          databaseHelper: DatabaseHelper(),
+          backupCrypto: fastCrypto,
+          fileStorageService: LocalFileStorageService.create(
+            directoryProvider: () async => tempDir,
+            fileExportHandler: (file) async {
+              exportedBytes = await file.readAsBytes();
+              exportedName = file.uri.pathSegments.last;
+              return true;
+            },
+            backupFileImportHandler: (dest) async {
+              await dest.writeAsBytes(exportedBytes!, flush: true);
+              return exportedName!;
+            },
+          ),
+        ),
+      );
+      addTearDown(cubit.close);
+
+      await cubit.exportCompressedBackup();
+      expect(cubit.state.lastCompletedExportKind, BackupExportKind.compressed);
+      expect(cubit.state.lastExport?.fileName, endsWith('.umftbackup'));
+
+      await cubit.importBackupFromFile();
+      expect(cubit.state.pendingEncryptedImport, isNull);
+      expect(cubit.state.lastImport, isNotNull);
+      expect(cubit.state.error, isNull);
+    });
+
+    test(
+      'cancelPendingImport deletes staged file and sets importCancelled',
+      () async {
+        final db = await database.db;
+        const now = 1764840000;
+        final profileId = await db.insert(
+          Profile.table,
+          const Profile(
+            name: 'Cancel User',
+            height: 175,
+            gender: Gender.other,
+            birthdate: 19900101,
+            createdAt: now,
+            updatedAt: now,
+          ).toMap(),
+        );
+        await db.insert(
+          System.table,
+          System(
+            theme: ThemeType.system,
+            units: Units.metric,
+            initialSetup: SetUpStatus.completed,
+            notificationsOn: false,
+            profileId: profileId,
+            createdAt: now,
+            updatedAt: now,
+          ).toMap(),
+        );
+
+        Uint8List? exportedBytes;
+        final cubit = BackupCubit(
+          backupRepository: BackupRepository.create(
+            databaseHelper: DatabaseHelper(),
+            backupCrypto: fastCrypto,
+            fileStorageService: LocalFileStorageService.create(
+              directoryProvider: () async => tempDir,
+              fileExportHandler: (file) async {
+                exportedBytes = await file.readAsBytes();
+                return true;
+              },
+              backupFileImportHandler: (dest) async {
+                await dest.writeAsBytes(exportedBytes!, flush: true);
+                return 'cancelled.emftbackup';
+              },
+            ),
+          ),
+        );
+        addTearDown(cubit.close);
+
+        await cubit.exportEncryptedBackup('super-secret-pass');
+        await cubit.importBackupFromFile();
+        final stagedPath = cubit.state.pendingEncryptedImport!.filePath;
+        expect(await File(stagedPath).exists(), isTrue);
+
+        await cubit.cancelPendingImport();
+        expect(cubit.state.pendingEncryptedImport, isNull);
+        expect(cubit.state.importCancelled, isTrue);
+        expect(await File(stagedPath).exists(), isFalse);
+      },
+    );
   });
 }

@@ -20,10 +20,11 @@ import 'package:equatable/equatable.dart';
 import '../../../../data/repositories/backup/dtos/db_snapshot_export_dto.dart';
 import '../../../../data/repositories/backup/dtos/json_export_dto.dart';
 import '../../../../data/repositories/backup/dtos/json_import_dto.dart';
+import '../../../../data/repositories/backup/dtos/staged_import_dto.dart';
 import '../../../../utils/nullable.dart';
 import '../../../core/view_models/states/common_state.dart';
 
-enum BackupExportKind { json, snapshot }
+enum BackupExportKind { json, compressed, encrypted, snapshot }
 
 final class BackupState extends Equatable {
   final bool isExporting;
@@ -33,6 +34,7 @@ final class BackupState extends Equatable {
   final JsonExportDto? lastExport;
   final DbSnapshotExportDto? lastSnapshotExport;
   final JsonImportDto? lastImport;
+  final StagedImportDto? pendingEncryptedImport;
   final ErrorState? error;
   final bool exportCancelled;
   final bool importCancelled;
@@ -45,6 +47,7 @@ final class BackupState extends Equatable {
     this.lastExport,
     this.lastSnapshotExport,
     this.lastImport,
+    this.pendingEncryptedImport,
     this.error,
     this.exportCancelled = false,
     this.importCancelled = false,
@@ -70,6 +73,7 @@ final class BackupState extends Equatable {
     Nullable<JsonExportDto?>? lastExport,
     Nullable<DbSnapshotExportDto?>? lastSnapshotExport,
     Nullable<JsonImportDto?>? lastImport,
+    Nullable<StagedImportDto?>? pendingEncryptedImport,
     Nullable<ErrorState?>? error,
     bool? exportCancelled,
     bool? importCancelled,
@@ -88,6 +92,9 @@ final class BackupState extends Equatable {
           ? lastSnapshotExport.value
           : this.lastSnapshotExport,
       lastImport: lastImport != null ? lastImport.value : this.lastImport,
+      pendingEncryptedImport: pendingEncryptedImport != null
+          ? pendingEncryptedImport.value
+          : this.pendingEncryptedImport,
       error: error != null ? error.value : this.error,
       exportCancelled: exportCancelled ?? this.exportCancelled,
       importCancelled: importCancelled ?? this.importCancelled,
@@ -103,6 +110,7 @@ final class BackupState extends Equatable {
     lastExport,
     lastSnapshotExport,
     lastImport,
+    pendingEncryptedImport,
     error,
     exportCancelled,
     importCancelled,
