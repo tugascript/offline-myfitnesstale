@@ -263,6 +263,13 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(exportButton);
+    await tester.pumpAndSettle();
+
+    final plainJsonOption = find.byKey(
+      const ValueKey('export-data-plain-json'),
+    );
+    await harness.pumpUntilFound(tester, plainJsonOption);
+    await tester.tap(plainJsonOption);
     await tester.pump();
 
     final expectedSnackBar = nativeFlow == 'save'
