@@ -803,72 +803,78 @@ void main() {
       },
     );
 
-    test(
-      'importBackupFromFile marks busy before clearing pendingEncryptedImport',
-      () async {
-        final db = await database.db;
-        const now = 1764840000;
-        final profileId = await db.insert(
-          Profile.table,
-          const Profile(
-            name: 'Race User',
-            height: 175,
-            gender: Gender.other,
-            birthdate: 19900101,
-            createdAt: now,
-            updatedAt: now,
-          ).toMap(),
-        );
-        await db.insert(
-          System.table,
-          System(
-            theme: ThemeType.system,
-            units: Units.metric,
-            initialSetup: SetUpStatus.completed,
-            notificationsOn: false,
-            profileId: profileId,
-            createdAt: now,
-            updatedAt: now,
-          ).toMap(),
-        );
+    test('isBusy blocks re-entrant importBackupFromFile while pendingEncryptedImport awaits password', () async {
+      final db = await database.db;
+      const now = 1764840000;
+      final profileId = await db.insert(
+        Profile.table,
+        const Profile(
+          name: 'Race User',
+          height: 175,
+          gender: Gender.other,
+          birthdate: 19900101,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+      await db.insert(
+        System.table,
+        System(
+          theme: ThemeType.system,
+          units: Units.metric,
+          initialSetup: SetUpStatus.completed,
+          notificationsOn: false,
+          profileId: profileId,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
 
-        Uint8List? exportedBytes;
-        var pickCalls = 0;
-        final cubit = BackupCubit(
-          backupRepository: BackupRepository.create(
-            databaseHelper: DatabaseHelper(),
-            backupCrypto: fastCrypto,
-            fileStorageService: LocalFileStorageService.create(
-              directoryProvider: () async => tempDir,
-              fileExportHandler: (file) async {
-                exportedBytes = await file.readAsBytes();
-                return true;
-              },
-              backupFileImportHandler: (dest) async {
-                pickCalls++;
-                if (pickCalls == 1) {
-                  await dest.writeAsBytes(exportedBytes!, flush: true);
-                  return 'first.emftbackup';
-                }
-                return null;
-              },
-            ),
+      Uint8List? exportedBytes;
+      var pickCalls = 0;
+      final cubit = BackupCubit(
+        backupRepository: BackupRepository.create(
+          databaseHelper: DatabaseHelper(),
+          backupCrypto: fastCrypto,
+          fileStorageService: LocalFileStorageService.create(
+            directoryProvider: () async => tempDir,
+            fileExportHandler: (file) async {
+              exportedBytes = await file.readAsBytes();
+              return true;
+            },
+            backupFileImportHandler: (dest) async {
+              pickCalls++;
+              if (pickCalls == 1) {
+                await dest.writeAsBytes(exportedBytes!, flush: true);
+                return 'first.emftbackup';
+              }
+              return null;
+            },
           ),
-        );
-        addTearDown(cubit.close);
+        ),
+      );
+      addTearDown(cubit.close);
 
-        await cubit.exportEncryptedBackup('super-secret-pass');
-        await cubit.importBackupFromFile();
-        expect(cubit.state.pendingEncryptedImport, isNotNull);
+      await cubit.exportEncryptedBackup('super-secret-pass');
+      await cubit.importBackupFromFile();
+      expect(cubit.state.pendingEncryptedImport, isNotNull);
+      expect(cubit.state.isBusy, isTrue);
+      final stagedPath = cubit.state.pendingEncryptedImport!.filePath;
 
-        final secondCall = cubit.importBackupFromFile();
-        expect(cubit.state.isImporting, isTrue);
-        expect(cubit.state.pendingEncryptedImport, isNull);
-        await cubit.importBackupFromFile();
-        await secondCall;
-        expect(pickCalls, 2);
-      },
-    );
+      // Re-entrant import must be blocked while password prompt is active,
+      // preserving the staged encrypted file until cancel or success.
+      await cubit.importBackupFromFile();
+      expect(pickCalls, 1);
+      expect(cubit.state.pendingEncryptedImport, isNotNull);
+      expect(await File(stagedPath).exists(), isTrue);
+
+      // After cancelling pending import, a new import is allowed.
+      await cubit.cancelPendingImport();
+      expect(cubit.state.isBusy, isFalse);
+      expect(cubit.state.pendingEncryptedImport, isNull);
+      await cubit.importBackupFromFile();
+      expect(pickCalls, 2);
+    });
 
     test('submitImportPassword retains staged import on invalidInput and clears on non-retryable operationFailure', () async {
       final db = await database.db;

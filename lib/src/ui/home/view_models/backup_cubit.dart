@@ -222,7 +222,6 @@ class BackupCubit extends Cubit<BackupState> {
       return;
     }
 
-    final previousPending = state.pendingEncryptedImport;
     _logger.info('Picking backup file for import');
     emit(
       state.copyWith(
@@ -232,11 +231,6 @@ class BackupCubit extends Cubit<BackupState> {
         importCancelled: false,
       ),
     );
-
-    if (previousPending != null) {
-      await _backupRepository.cancelStagedImport(previousPending);
-      if (isClosed) return;
-    }
 
     final pickResult = await _backupRepository.pickImportBackup();
     if (isClosed) {
@@ -306,7 +300,7 @@ class BackupCubit extends Cubit<BackupState> {
 
   Future<void> submitImportPassword(String password) async {
     final staged = state.pendingEncryptedImport;
-    if (state.isBusy || staged == null) {
+    if (state.isOperationRunning || staged == null) {
       return;
     }
 
@@ -380,7 +374,7 @@ class BackupCubit extends Cubit<BackupState> {
 
   Future<void> cancelPendingImport() async {
     final staged = state.pendingEncryptedImport;
-    if (state.isBusy || staged == null) {
+    if (state.isOperationRunning || staged == null) {
       return;
     }
     emit(
