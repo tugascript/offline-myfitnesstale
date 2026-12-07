@@ -40,6 +40,17 @@ enum OperationErrorTypes implements ErrorTypes {
   const OperationErrorTypes(this.name);
 }
 
+enum BackupImportErrorTypes implements ErrorTypes {
+  invalidInput("Invalid Input"),
+  incorrectPassword("Incorrect Password"),
+  operationFailure("Operation Failure");
+
+  @override
+  final String name;
+
+  const BackupImportErrorTypes(this.name);
+}
+
 final class ServiceError<T extends ErrorTypes> {
   final T type;
   final String description;
