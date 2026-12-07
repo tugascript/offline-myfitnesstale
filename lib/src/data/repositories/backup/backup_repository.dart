@@ -522,6 +522,14 @@ final class BackupRepository implements Repository {
           description: e.message,
         ),
       );
+    } on ImportFileStorageException catch (e) {
+      _logger.warning('Invalid backup file selected: ${e.message}');
+      return err(
+        ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: e.message,
+        ),
+      );
     } catch (e, st) {
       _logger.severe('Failed to pick backup file', e, st);
       return err(
@@ -704,6 +712,14 @@ final class BackupRepository implements Repository {
       );
     } on BackupImportValidationException catch (e) {
       _logger.warning('Invalid JSON import payload: ${e.message}');
+      return err(
+        ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: e.message,
+        ),
+      );
+    } on ImportFileStorageException catch (e) {
+      _logger.warning('Invalid JSON import file: ${e.message}');
       return err(
         ServiceError(
           type: OperationErrorTypes.operationFailure,

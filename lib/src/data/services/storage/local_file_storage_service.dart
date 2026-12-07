@@ -31,6 +31,18 @@ typedef BackupFileImportHandler = Future<String?> Function(
   File destinationFile,
 );
 
+enum ImportFileStorageError { empty, tooLarge }
+
+final class ImportFileStorageException implements Exception {
+  final ImportFileStorageError type;
+  final String message;
+
+  const ImportFileStorageException(this.type, this.message);
+
+  @override
+  String toString() => 'ImportFileStorageException($type): $message';
+}
+
 final class StagedImportFile {
   final File file;
   final String originalFileName;
@@ -257,8 +269,14 @@ final class LocalFileStorageService {
         return null;
       }
 
-      if (!await stagedFile.exists() || await stagedFile.length() == 0) {
-        throw StateError('Selected import file is missing or empty.');
+      if (!await stagedFile.exists()) {
+        throw StateError('Selected import file is missing.');
+      }
+      if (await stagedFile.length() == 0) {
+        throw const ImportFileStorageException(
+          ImportFileStorageError.empty,
+          'Selected backup file is empty',
+        );
       }
 
       await _excludeEntityFromBackup(stagedFile);
@@ -269,6 +287,17 @@ final class LocalFileStorageService {
         file: stagedFile,
         originalFileName: originalFileName,
       );
+    } on PlatformException catch (e) {
+      await _deleteFileQuietly(stagedFile, 'staged import file $fileName');
+      if (e.code == 'IMPORT_FILE_TOO_LARGE' ||
+          (e.message?.toLowerCase().contains('maximum supported size') ??
+              false)) {
+        throw const ImportFileStorageException(
+          ImportFileStorageError.tooLarge,
+          'Backup file exceeds maximum supported size',
+        );
+      }
+      rethrow;
     } catch (_) {
       await _deleteFileQuietly(stagedFile, 'staged import file $fileName');
       rethrow;

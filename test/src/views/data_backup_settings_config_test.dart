@@ -529,10 +529,20 @@ void main() {
       expect(find.byType(BackupPasskeyModal), findsNothing);
       expect(result, isNull);
 
-      // Re-open modal and test validation + saving valid passkey
+      // Re-open modal and test visibility tooltips, validation, and saving
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
       expect(find.byType(BackupPasskeyModal), findsOneWidget);
+
+      expect(find.byTooltip('Show passkey'), findsOneWidget);
+      expect(find.byTooltip('Show confirm passkey'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('backup-passkey-visibility')));
+      await tester.tap(
+        find.byKey(const ValueKey('backup-passkey-confirm-visibility')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Hide passkey'), findsOneWidget);
+      expect(find.byTooltip('Hide confirm passkey'), findsOneWidget);
 
       await tester.enterText(
         find.byKey(const ValueKey('backup-passkey-input')),
