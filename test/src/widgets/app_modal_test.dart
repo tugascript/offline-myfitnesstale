@@ -220,27 +220,71 @@ void main() {
     expect(find.byType(AppModal), findsNothing);
   });
 
-  testWidgets('closeButtonKey and canClose disable close InkWell tap', (
+  testWidgets('closeButtonKey and canClose control InkWell and semantics', (
     tester,
   ) async {
     const closeKey = ValueKey('custom-close-btn');
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: AppModal(
-            sizes: sizes,
-            title: 'Locked Modal',
-            icon: Icons.lock,
-            closeButtonKey: closeKey,
-            canClose: false,
-            child: const Text('Locked Body'),
+    final semanticsHandle = tester.ensureSemantics();
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AppModal(
+              sizes: sizes,
+              title: 'Unlocked Modal',
+              icon: Icons.lock_open,
+              closeButtonKey: closeKey,
+              canClose: true,
+              child: const Text('Unlocked Body'),
+            ),
           ),
         ),
-      ),
-    );
+      );
 
-    final closeFinder = find.byKey(closeKey);
-    expect(closeFinder, findsOneWidget);
-    expect(tester.widget<InkWell>(closeFinder).onTap, isNull);
+      final closeFinder = find.byKey(closeKey);
+      expect(closeFinder, findsOneWidget);
+      expect(tester.widget<InkWell>(closeFinder).onTap, isNotNull);
+      expect(
+        tester.getSemantics(closeFinder),
+        matchesSemantics(
+          label: 'Close',
+          isButton: true,
+          hasEnabledState: true,
+          isEnabled: true,
+          isFocusable: true,
+          hasFocusAction: true,
+          hasTapAction: true,
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AppModal(
+              sizes: sizes,
+              title: 'Locked Modal',
+              icon: Icons.lock,
+              closeButtonKey: closeKey,
+              canClose: false,
+              child: const Text('Locked Body'),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(tester.widget<InkWell>(closeFinder).onTap, isNull);
+      expect(
+        tester.getSemantics(closeFinder),
+        matchesSemantics(
+          label: 'Close',
+          isButton: true,
+          hasEnabledState: true,
+          isEnabled: false,
+        ),
+      );
+    } finally {
+      semanticsHandle.dispose();
+    }
   });
 }

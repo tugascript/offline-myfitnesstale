@@ -136,27 +136,27 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: ThemeData.dark(),
-          home: MediaQuery(
-            data: const MediaQueryData(
-              size: phoneSize,
-              textScaler: TextScaler.linear(2),
-            ),
-            child: Builder(
-              builder: (context) => Scaffold(
-                body: TextButton(
-                  onPressed: () => showDialog<void>(
-                    context: context,
-                    builder: (_) => ConfirmationDialog(
-                      title: 'Delete Item',
-                      icon: Icons.delete,
-                      content: 'Are you sure you want to delete this item?',
-                      confirmLabel: 'Delete',
-                      isDestructive: true,
-                      onConfirm: () => confirmed = true,
-                    ),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(size: phoneSize, textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => ConfirmationDialog(
+                    title: 'Delete Item',
+                    icon: Icons.delete,
+                    content: 'Are you sure you want to delete this item?',
+                    confirmLabel: 'Delete',
+                    isDestructive: true,
+                    onConfirm: () => confirmed = true,
                   ),
-                  child: const Text('Open'),
                 ),
+                child: const Text('Open'),
               ),
             ),
           ),
@@ -165,6 +165,12 @@ void main() {
 
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
+      expect(
+        MediaQuery.textScalerOf(
+          tester.element(find.byType(ConfirmationDialog)),
+        ),
+        const TextScaler.linear(2),
+      );
       expect(find.byType(AppModal), findsOneWidget);
       expect(find.text('DELETE ITEM'), findsOneWidget);
       expect(find.byIcon(Icons.delete), findsOneWidget);
