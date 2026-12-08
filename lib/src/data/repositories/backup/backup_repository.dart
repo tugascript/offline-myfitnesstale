@@ -254,24 +254,28 @@ final class BackupRepository implements Repository {
     );
   }
 
-  ServiceError<OperationErrorTypes>? _validateNewPasskey(
+  Result<void, ServiceError<OperationErrorTypes>> _validateNewPasskey(
     String password, {
     required String label,
   }) {
     if (password.isEmpty || isBackupPasskeyTooShort(password)) {
-      return ServiceError(
-        type: OperationErrorTypes.operationFailure,
-        description:
-            '$label must be at least $backupPasskeyMinLength characters',
+      return err(
+        ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description:
+              '$label must be at least $backupPasskeyMinLength characters',
+        ),
       );
     }
     if (isBackupPasskeyTooLong(password)) {
-      return ServiceError(
-        type: OperationErrorTypes.operationFailure,
-        description: '$label must be at most $backupPasskeyMaxBytes bytes',
+      return err(
+        ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: '$label must be at most $backupPasskeyMaxBytes bytes',
+        ),
       );
     }
-    return null;
+    return ok(null);
   }
 
   Future<Result<JsonExportDto?, ServiceError<OperationErrorTypes>>>
@@ -350,12 +354,12 @@ final class BackupRepository implements Repository {
 
   Future<Result<JsonExportDto?, ServiceError<OperationErrorTypes>>>
   exportEncryptedBackup(String password) async {
-    final validationError = _validateNewPasskey(
+    final validationResult = _validateNewPasskey(
       password,
       label: 'Backup password',
     );
-    if (validationError != null) {
-      return err(validationError);
+    if (validationResult.isErr()) {
+      return err(validationResult.error);
     }
     return _runSnapshotExport(
       startLogMessage:
@@ -829,12 +833,12 @@ final class BackupRepository implements Repository {
   Future<Result<int, ServiceError<OperationErrorTypes>>> saveBackupPasskey(
     String password,
   ) async {
-    final validationError = _validateNewPasskey(
+    final validationResult = _validateNewPasskey(
       password,
       label: 'Backup passkey',
     );
-    if (validationError != null) {
-      return err(validationError);
+    if (validationResult.isErr()) {
+      return err(validationResult.error);
     }
 
     try {

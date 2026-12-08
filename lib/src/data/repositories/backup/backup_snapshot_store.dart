@@ -664,40 +664,62 @@ final class BackupSnapshotStore {
     }
   }
 
-  Future<bool> _hasInvalidExerciseReference(
+  Future<Result<bool, ServiceError<OperationErrorTypes>>>
+  _hasInvalidExerciseReference(
     Transaction txn, {
     required String tableName,
     required String exerciseIdColumn,
     required ExerciseType expectedType,
   }) async {
-    final rows = await txn.rawQuery(
-      'SELECT 1 FROM $tableName t '
-      'LEFT JOIN ${Exercise.table} e '
-      'ON e.${ExerciseColumns.id.value} = t.$exerciseIdColumn '
-      'WHERE e.${ExerciseColumns.id.value} IS NULL '
-      'OR e.${ExerciseColumns.type.value} != ? '
-      'LIMIT 1',
-      [expectedType.value],
-    );
-    return rows.isNotEmpty;
+    try {
+      final rows = await txn.rawQuery(
+        'SELECT 1 FROM $tableName t '
+        'LEFT JOIN ${Exercise.table} e '
+        'ON e.${ExerciseColumns.id.value} = t.$exerciseIdColumn '
+        'WHERE e.${ExerciseColumns.id.value} IS NULL '
+        'OR e.${ExerciseColumns.type.value} != ? '
+        'LIMIT 1',
+        [expectedType.value],
+      );
+      return ok(rows.isNotEmpty);
+    } catch (e, st) {
+      _logger.severe('Failed to validate imported exercise integrity', e, st);
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to validate imported exercise references',
+        ),
+      );
+    }
   }
 
-  Future<bool> _hasMissingExerciseSubtype(
+  Future<Result<bool, ServiceError<OperationErrorTypes>>>
+  _hasMissingExerciseSubtype(
     Transaction txn, {
     required String subtypeTable,
     required String exerciseIdColumn,
     required ExerciseType exerciseType,
   }) async {
-    final rows = await txn.rawQuery(
-      'SELECT 1 FROM ${Exercise.table} e '
-      'LEFT JOIN $subtypeTable s '
-      'ON s.$exerciseIdColumn = e.${ExerciseColumns.id.value} '
-      'WHERE e.${ExerciseColumns.type.value} = ? '
-      'AND s.$exerciseIdColumn IS NULL '
-      'LIMIT 1',
-      [exerciseType.value],
-    );
-    return rows.isNotEmpty;
+    try {
+      final rows = await txn.rawQuery(
+        'SELECT 1 FROM ${Exercise.table} e '
+        'LEFT JOIN $subtypeTable s '
+        'ON s.$exerciseIdColumn = e.${ExerciseColumns.id.value} '
+        'WHERE e.${ExerciseColumns.type.value} = ? '
+        'AND s.$exerciseIdColumn IS NULL '
+        'LIMIT 1',
+        [exerciseType.value],
+      );
+      return ok(rows.isNotEmpty);
+    } catch (e, st) {
+      _logger.severe('Failed to validate imported exercise integrity', e, st);
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to validate imported exercise references',
+        ),
+      );
+    }
   }
 
   Future<Result<void, ServiceError<OperationErrorTypes>>>
@@ -721,13 +743,17 @@ final class BackupSnapshotStore {
 
       for (final (tableName, exerciseIdCol, expectedType)
           in subtypeDetailChecks) {
-        if ((tableCounts[tableName] ?? 0) > 0 &&
-            await _hasInvalidExerciseReference(
-              txn,
-              tableName: tableName,
-              exerciseIdColumn: exerciseIdCol,
-              expectedType: expectedType,
-            )) {
+        if ((tableCounts[tableName] ?? 0) == 0) continue;
+        final checkResult = await _hasInvalidExerciseReference(
+          txn,
+          tableName: tableName,
+          exerciseIdColumn: exerciseIdCol,
+          expectedType: expectedType,
+        );
+        if (checkResult.isErr()) {
+          return err(checkResult.error);
+        }
+        if (checkResult.value) {
           return err(
             const ServiceError(
               type: OperationErrorTypes.operationFailure,
@@ -741,12 +767,16 @@ final class BackupSnapshotStore {
       if ((tableCounts[Exercise.table] ?? 0) > 0) {
         for (final (tableName, exerciseIdCol, exerciseType)
             in subtypeDetailChecks) {
-          if (await _hasMissingExerciseSubtype(
+          final checkResult = await _hasMissingExerciseSubtype(
             txn,
             subtypeTable: tableName,
             exerciseIdColumn: exerciseIdCol,
             exerciseType: exerciseType,
-          )) {
+          );
+          if (checkResult.isErr()) {
+            return err(checkResult.error);
+          }
+          if (checkResult.value) {
             return err(
               const ServiceError(
                 type: OperationErrorTypes.operationFailure,
@@ -798,12 +828,16 @@ final class BackupSnapshotStore {
 
       for (final (tableName, exerciseIdCol, expectedType) in referenceChecks) {
         if ((tableCounts[tableName] ?? 0) == 0) continue;
-        if (await _hasInvalidExerciseReference(
+        final checkResult = await _hasInvalidExerciseReference(
           txn,
           tableName: tableName,
           exerciseIdColumn: exerciseIdCol,
           expectedType: expectedType,
-        )) {
+        );
+        if (checkResult.isErr()) {
+          return err(checkResult.error);
+        }
+        if (checkResult.value) {
           return err(
             const ServiceError(
               type: OperationErrorTypes.operationFailure,
