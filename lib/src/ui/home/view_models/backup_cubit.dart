@@ -235,7 +235,15 @@ class BackupCubit extends Cubit<BackupState> {
     final pickResult = await _backupRepository.pickImportBackup();
     if (isClosed) {
       if (pickResult.isOk() && pickResult.value != null) {
-        await _backupRepository.cancelStagedImport(pickResult.value!);
+        final cancelResult = await _backupRepository.cancelStagedImport(
+          pickResult.value!,
+        );
+        if (cancelResult.isErr()) {
+          _logger.warning(
+            'Failed to clean up staged import after cubit closed',
+            cancelResult.error,
+          );
+        }
       }
       return;
     }
@@ -384,8 +392,23 @@ class BackupCubit extends Cubit<BackupState> {
         error: const Nullable(null),
       ),
     );
-    await _backupRepository.cancelStagedImport(staged);
+    final cancelResult = await _backupRepository.cancelStagedImport(staged);
     if (isClosed) return;
+    if (cancelResult.isErr()) {
+      final error = cancelResult.error;
+      _logger.warning('Failed to cancel pending import', error);
+      emit(
+        state.copyWith(
+          isImporting: false,
+          pendingEncryptedImport: const Nullable(null),
+          importCancelled: false,
+          error: Nullable(
+            ErrorState(type: error.type.name, description: error.description),
+          ),
+        ),
+      );
+      return;
+    }
     emit(
       state.copyWith(
         isImporting: false,
@@ -400,7 +423,13 @@ class BackupCubit extends Cubit<BackupState> {
   Future<void> close() async {
     final staged = state.pendingEncryptedImport;
     if (staged != null) {
-      await _backupRepository.cancelStagedImport(staged);
+      final cancelResult = await _backupRepository.cancelStagedImport(staged);
+      if (cancelResult.isErr()) {
+        _logger.warning(
+          'Failed to clean up staged import on close',
+          cancelResult.error,
+        );
+      }
     }
     return super.close();
   }

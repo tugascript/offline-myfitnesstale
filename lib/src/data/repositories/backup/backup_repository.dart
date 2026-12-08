@@ -727,10 +727,23 @@ final class BackupRepository implements Repository {
     }
   }
 
-  Future<void> cancelStagedImport(StagedImportDto staged) async {
-    await _fileStorageService.cleanupImportFiles(
-      directory: File(staged.filePath).parent,
-    );
+  Future<Result<void, ServiceError<OperationErrorTypes>>> cancelStagedImport(
+    StagedImportDto staged,
+  ) async {
+    try {
+      await _fileStorageService.cleanupImportFiles(
+        directory: File(staged.filePath).parent,
+      );
+      return ok(null);
+    } catch (e, st) {
+      _logger.severe('Failed to cancel staged import', e, st);
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to clean up staged backup import',
+        ),
+      );
+    }
   }
 
   Future<Result<JsonImportDto?, ServiceError<OperationErrorTypes>>>
