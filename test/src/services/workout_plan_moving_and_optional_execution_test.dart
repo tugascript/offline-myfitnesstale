@@ -937,4 +937,80 @@ void main() {
       expect(afterSecond.value.weeks.single.status, ProgressStatus.completed);
     },
   );
+
+  test('skipped plan with remaining optional workouts stays active in getLatestActivePlanRecord until bonus workouts finish', () async {
+    final db = await testDatabase.db;
+    final wReq = await insertWorkout(db, 'skip-bonus-req');
+    final wOpt = await insertWorkout(db, 'skip-bonus-opt');
+
+    final planId = (await planRepo.createWorkoutPlan(
+      WorkoutPlanInput(
+        name: uniqueName('skip-bonus-plan'),
+        difficulty: Difficulty.beginner,
+      ),
+    )).value.id;
+
+    await planRepo.createWorkoutPlanVersionWithWeeks(
+      workoutPlanId: planId,
+      weeks: [
+        WorkoutPlanWeekBatchCreateInput(
+          startWeek: 1,
+          endWeek: 1,
+          scheduleMode: WorkoutPlanWeekScheduleMode.manual,
+          days: [
+            WorkoutPlanDayBatchCreateInput(
+              day: 1,
+              workouts: [WorkoutPlanWorkoutBatchCreateInput(workoutId: wReq)],
+            ),
+            WorkoutPlanDayBatchCreateInput(
+              day: 2,
+              isOptional: true,
+              workouts: [
+                WorkoutPlanWorkoutBatchCreateInput(
+                  workoutId: wOpt,
+                  isOptional: true,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+
+    final planRecord = (await recordRepo.createWorkoutPlanRecord(
+      WorkoutPlanRecordInput(workoutPlanId: planId),
+    )).value;
+
+    final afterSkip = await recordRepo.skipPlanWorkout(
+      workoutPlanRecordId: planRecord.id,
+      week: 1,
+      day: 1,
+      workoutPosition: 1,
+      workoutId: wReq,
+    );
+    expect(afterSkip.isOk(), isTrue);
+    expect(afterSkip.value.status, ProgressStatus.skipped);
+
+    final activeWithBonus = await recordRepo.getLatestActivePlanRecord();
+    expect(activeWithBonus.isOk(), isTrue);
+    expect(activeWithBonus.value.id, planRecord.id);
+    expect(activeWithBonus.value.status, ProgressStatus.skipped);
+
+    final bonusRec = await insertWorkoutRecord(db, wOpt);
+    final afterBonus = await recordRepo.upsertWorkoutPlanWorkoutRecord(
+      WorkoutPlanWorkoutRecordInput(
+        workoutPlanRecordId: planRecord.id,
+        workoutRecordId: bonusRec,
+        week: 1,
+        weekDay: 2,
+        workoutPosition: 1,
+        status: ProgressStatus.completed,
+      ),
+    );
+    expect(afterBonus.isOk(), isTrue);
+
+    final activeAfterBonus = await recordRepo.getLatestActivePlanRecord();
+    expect(activeAfterBonus.isErr(), isTrue);
+    expect(activeAfterBonus.error.type, SingleErrorTypes.notFound);
+  });
 }

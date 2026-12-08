@@ -575,6 +575,7 @@ abstract final class WorkoutPlanScheduleUtils {
     required List<WorkoutPlanWeekDto> weeks,
     required int weekNum,
     required WorkoutPlanRecordDto? workoutPlanRecord,
+    bool treatOptionalOnlyAsFinished = false,
   }) {
     final hasFinishedRecord =
         workoutPlanRecord?.weeks
@@ -596,6 +597,9 @@ abstract final class WorkoutPlanScheduleUtils {
 
     final projectedDays = resolveDaysForWeek(week: group, weekNum: weekNum);
     final requiredDays = projectedDays.where(isDayRequired).toList();
+    if (requiredDays.isEmpty && treatOptionalOnlyAsFinished) {
+      return true;
+    }
     final targetDays = requiredDays.isNotEmpty
         ? requiredDays
         : projectedDays
@@ -614,6 +618,34 @@ abstract final class WorkoutPlanScheduleUtils {
         workoutPlanRecord: workoutPlanRecord,
       ),
     );
+  }
+
+  /// Counts how many calendar weeks from week `1` through the last week in
+  /// [weeks] are finished in [workoutPlanRecord].
+  static int countFinishedWeeks({
+    required List<WorkoutPlanWeekDto> weeks,
+    required WorkoutPlanRecordDto? workoutPlanRecord,
+  }) {
+    if (weeks.isEmpty || workoutPlanRecord == null) {
+      return 0;
+    }
+    int maxWeek = 0;
+    for (final group in weeks) {
+      if (group.endWeek > maxWeek) {
+        maxWeek = group.endWeek;
+      }
+    }
+    int finished = 0;
+    for (int w = 1; w <= maxWeek; w++) {
+      if (isWeekFinished(
+        weeks: weeks,
+        weekNum: w,
+        workoutPlanRecord: workoutPlanRecord,
+      )) {
+        finished++;
+      }
+    }
+    return finished;
   }
 
   /// Returns `true` when [workoutPlanRecord] still has at least one scheduled
@@ -676,9 +708,13 @@ abstract final class WorkoutPlanScheduleUtils {
     }
 
     int maxWeek = 0;
+    bool hasAnyRequiredDays = false;
     for (final group in weeks) {
       if (group.endWeek > maxWeek) {
         maxWeek = group.endWeek;
+      }
+      if (!hasAnyRequiredDays && group.days.any(isDayRequired)) {
+        hasAnyRequiredDays = true;
       }
     }
     if (maxWeek == 0 || calendarWeekNum > maxWeek) {
@@ -695,6 +731,7 @@ abstract final class WorkoutPlanScheduleUtils {
         weeks: weeks,
         weekNum: w,
         workoutPlanRecord: workoutPlanRecord,
+        treatOptionalOnlyAsFinished: hasAnyRequiredDays,
       )) {
         effectiveWeek = w;
         foundUnfinishedWeek = true;

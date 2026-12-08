@@ -1008,5 +1008,97 @@ void main() {
       );
       expect(w5.map((d) => d.id).toList(), [29, 30, 31, 32, 33, 34, 35]);
     });
+
+    test('resolveEffectiveProgress advances past optional-only week to later required week and countFinishedWeeks counts finished weeks', () {
+      final week1 = WorkoutPlanWeekDto(
+        id: 21,
+        planVersion: 1,
+        startWeek: 1,
+        endWeek: 1,
+        totalDays: 1,
+        totalWorkouts: 1,
+        scheduleMode: WorkoutPlanWeekScheduleMode.manual,
+        days: [cycleDay(id: 1, day: 1)],
+      );
+      final week2Optional = WorkoutPlanWeekDto(
+        id: 22,
+        planVersion: 1,
+        startWeek: 2,
+        endWeek: 2,
+        totalDays: 0,
+        totalWorkouts: 0,
+        scheduleMode: WorkoutPlanWeekScheduleMode.manual,
+        days: [cycleDay(id: 2, day: 1, isOptional: true)],
+      );
+      final week3Required = WorkoutPlanWeekDto(
+        id: 23,
+        planVersion: 1,
+        startWeek: 3,
+        endWeek: 3,
+        totalDays: 1,
+        totalWorkouts: 1,
+        scheduleMode: WorkoutPlanWeekScheduleMode.manual,
+        days: [cycleDay(id: 3, day: 1)],
+      );
+
+      final afterWeek1Record = WorkoutPlanRecordDto.empty().copyWith(
+        id: 1,
+        weeks: [
+          WorkoutPlanWeekRecordDto(
+            id: 1,
+            workoutPlanRecordId: 1,
+            workoutPlanWeekId: 21,
+            week: 1,
+            status: ProgressStatus.completed,
+            completedAt: DateTime.utc(2026, 1, 1),
+          ),
+        ],
+      );
+
+      final progress = WorkoutPlanScheduleUtils.resolveEffectiveProgress(
+        weeks: [week1, week2Optional, week3Required],
+        calendarWeekNum: 1,
+        calendarDayNum: 1,
+        workoutPlanRecord: afterWeek1Record,
+      );
+      expect(progress.currentWeekNum, 3);
+      expect(progress.relativeDayIndex, 1);
+
+      final oneWeekCompletedWithBonus = WorkoutPlanWeekDto(
+        id: 24,
+        planVersion: 1,
+        startWeek: 1,
+        endWeek: 1,
+        totalDays: 1,
+        totalWorkouts: 1,
+        scheduleMode: WorkoutPlanWeekScheduleMode.manual,
+        days: [
+          cycleDay(id: 4, day: 1),
+          cycleDay(id: 5, day: 2, isOptional: true),
+        ],
+      );
+      final completedDay1Record = WorkoutPlanRecordDto.empty().copyWith(
+        id: 2,
+        status: ProgressStatus.completed,
+        completedAt: Nullable(DateTime.utc(2026, 1, 1)),
+        weeks: [
+          WorkoutPlanWeekRecordDto(
+            id: 2,
+            workoutPlanRecordId: 2,
+            workoutPlanWeekId: 24,
+            week: 1,
+            status: ProgressStatus.completed,
+            completedAt: DateTime.utc(2026, 1, 1),
+          ),
+        ],
+      );
+      expect(
+        WorkoutPlanScheduleUtils.countFinishedWeeks(
+          weeks: [oneWeekCompletedWithBonus],
+          workoutPlanRecord: completedDay1Record,
+        ),
+        1,
+      );
+    });
   });
 }

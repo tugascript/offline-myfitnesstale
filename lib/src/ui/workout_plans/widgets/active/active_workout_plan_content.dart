@@ -136,10 +136,10 @@ class ActiveWorkoutPlanContent extends StatelessWidget {
                   completedWorkouts: displayState.completedWorkouts,
                   totalWorkouts: displayState.totalWorkouts,
                   progressPercentage: progressPercentage,
-                  completedWeeks: (currentWeekNum - 1).clamp(
-                    0,
-                    plan.totalWeeks,
-                  ),
+                  completedWeeks: WorkoutPlanScheduleUtils.countFinishedWeeks(
+                    weeks: plan.weeks ?? const [],
+                    workoutPlanRecord: record,
+                  ).clamp(0, plan.totalWeeks),
                   totalWeeks: plan.totalWeeks,
                 ),
                 SizedBox(height: sizes.spacing * 2),

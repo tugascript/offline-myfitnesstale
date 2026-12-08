@@ -167,9 +167,6 @@ class _ActiveWorkoutPlanScheduleCardState
   }
 
   DayProgressStatus _getDayProgressStatus(int dayNum, int weekNum) {
-    if (widget.workoutPlanRecord?.status == ProgressStatus.completed) {
-      return DayProgressStatus.current;
-    }
     final effective = _effectiveProgress;
     if (effective.currentWeekNum > weekNum) {
       return DayProgressStatus.past;
@@ -511,6 +508,9 @@ class _ActiveWorkoutPlanScheduleCardState
       status: status,
       week: weekNum,
       workoutPlanRecordId: planRecordId,
+      allowBonusRecording:
+          widget.workoutPlanRecord?.status == ProgressStatus.completed ||
+          widget.workoutPlanRecord?.status == ProgressStatus.skipped,
       workoutRecords: workoutRecords,
       onSkipWorkout: planRecordId == 0
           ? null

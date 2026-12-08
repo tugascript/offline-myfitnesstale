@@ -112,6 +112,8 @@ class WorkoutPlanCard extends StatelessWidget {
                             plan.scheduleType,
                           ),
                       sizes: sizes,
+                      spacing: sizes.padding / 2,
+                      fontSize: sizes.fontSize,
                     ),
                 ],
               ),

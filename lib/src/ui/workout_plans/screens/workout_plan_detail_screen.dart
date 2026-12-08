@@ -272,7 +272,12 @@ class _WorkoutPlanDetailScreenState extends State<WorkoutPlanDetailScreen> {
                     builder: (context, recordState) {
                       final isActive =
                           recordState.currentPlanRecord.workoutPlan?.id ==
-                          plan.id;
+                              plan.id &&
+                          recordState
+                                  .currentPlanRecord
+                                  .currentPlanRecord
+                                  ?.status ==
+                              ProgressStatus.inProgress;
                       return ActionButtons(
                         isLoading: state.isLoading || recordState.isLoading,
                         showMutationBtns: plan.createdBy == CreatedBy.user,
