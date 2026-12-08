@@ -353,7 +353,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(find.text('OPTIONAL'), findsWidgets);
+      expect(find.text('Optional'), findsWidgets);
       expect(find.text('MISSED'), findsNothing);
       expect(find.text('LOG'), findsOneWidget);
       expect(find.text('START'), findsOneWidget);
@@ -418,7 +418,7 @@ void main() {
         ),
       );
 
-      expect(find.text('OPTIONAL'), findsOneWidget);
+      expect(find.text('Optional'), findsOneWidget);
       expect(find.text('SKIP'), findsOneWidget);
       expect(find.text('SKIP DAY'), findsOneWidget);
 
@@ -519,7 +519,7 @@ void main() {
       );
 
       expect(find.text('TODAY'), findsNothing);
-      expect(find.text('OPTIONAL'), findsNWidgets(2));
+      expect(find.text('Optional'), findsNWidgets(2));
       expect(find.text('START'), findsOneWidget);
       expect(find.text('LOG'), findsOneWidget);
     },

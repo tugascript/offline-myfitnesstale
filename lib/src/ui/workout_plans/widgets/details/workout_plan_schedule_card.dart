@@ -21,7 +21,7 @@ import '../../../../data/repositories/workout_plans/dtos/workout_plan_day_dto.da
 import '../../../../data/repositories/workout_plans/dtos/workout_plan_week_dto.dart';
 import '../../../../data/repositories/workout_plans/utils/workout_plan_schedule_utils.dart';
 import '../../../core/sizes/data_display_sizes.dart';
-import '../workout_plan_tag_badge.dart';
+import '../../../core/widgets/optional_badge.dart';
 import '../workout_plan_week_group_selector.dart';
 import '../workout_plan_week_strip.dart';
 import '../workout_plan_weeks_strip.dart';
@@ -408,10 +408,7 @@ class _WorkoutPlanScheduleCardState extends State<WorkoutPlanScheduleCard> {
             padding: EdgeInsets.only(bottom: widget.sizes.halfSpacing),
             child: Align(
               alignment: Alignment.centerLeft,
-              child: WorkoutPlanTagBadge(
-                label: 'OPTIONAL DAY',
-                sizes: widget.sizes,
-              ),
+              child: OptionalBadge(sizes: widget.sizes),
             ),
           ),
         ...(day.planWorkouts?.map(

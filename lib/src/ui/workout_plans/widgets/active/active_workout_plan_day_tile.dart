@@ -28,7 +28,7 @@ import '../../../core/utils/progress_status_presentation.dart';
 import '../../../core/widgets/confirmation_dialog.dart';
 import '../../../core/widgets/layout/app_elevated_button.dart';
 import '../../../core/widgets/layout/app_outlined_button.dart';
-import '../workout_plan_tag_badge.dart';
+import '../../../core/widgets/optional_badge.dart';
 
 enum DayProgressStatus { past, current, future }
 
@@ -163,8 +163,7 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
                             ),
                           ),
                         ),
-                      if (isDayOptional)
-                        WorkoutPlanTagBadge(label: 'OPTIONAL', sizes: sizes),
+                      if (isDayOptional) OptionalBadge(sizes: sizes),
                       if (isPast && isDayRequired && !isDayCompleted)
                         Container(
                           padding: EdgeInsets.symmetric(
@@ -384,11 +383,7 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
                     ),
                   ),
                   if (isOptionalWorkout)
-                    WorkoutPlanTagBadge(
-                      label: 'OPTIONAL',
-                      sizes: sizes,
-                      isCompact: true,
-                    ),
+                    OptionalBadge(sizes: sizes, isCompact: true),
                 ],
               ),
               Text(
