@@ -17,25 +17,19 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/widgets/base_badge.dart';
+import '../sizes/data_display_sizes.dart';
+import './base_badge.dart';
 
-class WorkoutPlanTagBadge extends StatelessWidget {
-  final String label;
+class OptionalBadge extends StatelessWidget {
   final DataDisplaySizesList sizes;
   final bool isCompact;
 
-  const WorkoutPlanTagBadge({
-    super.key,
-    required this.label,
-    required this.sizes,
-    this.isCompact = false,
-  });
+  const OptionalBadge({super.key, required this.sizes, this.isCompact = false});
 
   @override
   Widget build(BuildContext context) {
     return BaseBadge(
-      label: label,
+      label: 'Optional',
       color: Theme.of(context).colorScheme.secondary,
       sizes: sizes,
       isCompact: isCompact,

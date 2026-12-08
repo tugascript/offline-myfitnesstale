@@ -23,8 +23,9 @@ import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
 import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
 import 'package:myfitnesstale/src/ui/core/widgets/base_badge.dart';
 import 'package:myfitnesstale/src/ui/core/widgets/difficulty_badge.dart';
+import 'package:myfitnesstale/src/ui/core/widgets/optional_badge.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/workout_phase_badge.dart';
-import 'package:myfitnesstale/src/ui/workout_plans/widgets/workout_plan_tag_badge.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/widgets/workout_plan_schedule_type_badge.dart';
 
 void main() {
   final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
@@ -252,7 +253,86 @@ void main() {
     });
   });
 
-  group('WorkoutPlanTagBadge', () {
+  group('WorkoutPlanScheduleTypeBadge', () {
+    testWidgets(
+      'renders fixed, moving, and null schedule types via BaseBadge',
+      (tester) async {
+        const primaryColor = Colors.blue;
+        const secondaryColor = Colors.deepPurple;
+        final colorScheme = ColorScheme.fromSeed(seedColor: Colors.blue)
+            .copyWith(primary: primaryColor, secondary: secondaryColor);
+
+        final cases = <(WorkoutPlanScheduleType?, Color)>[
+          (WorkoutPlanScheduleType.fixed, primaryColor),
+          (WorkoutPlanScheduleType.moving, secondaryColor),
+          (null, Colors.grey),
+        ];
+
+        for (final (scheduleType, expectedColor) in cases) {
+          await tester.pumpWidget(
+            wrapWithMaterialApp(
+              WorkoutPlanScheduleTypeBadge(
+                scheduleType: scheduleType,
+                sizes: sizes,
+              ),
+              colorScheme: colorScheme,
+            ),
+          );
+
+          final baseBadge = tester.widget<BaseBadge>(find.byType(BaseBadge));
+          expect(
+            baseBadge.label,
+            EnumDisplayNames.getWorkoutPlanScheduleTypeDisplayName(
+              scheduleType,
+            ),
+          );
+          expect(baseBadge.color, expectedColor);
+          expect(baseBadge.sizes, sizes);
+          expect(baseBadge.isCompact, isFalse);
+
+          final container = tester.widget<Container>(
+            find.byType(Container).last,
+          );
+          expect(
+            container.padding,
+            EdgeInsets.symmetric(
+              horizontal: sizes.halfPadding,
+              vertical: sizes.quarterPadding,
+            ),
+          );
+        }
+      },
+    );
+
+    testWidgets('supports compact mode via BaseBadge', (tester) async {
+      await tester.pumpWidget(
+        wrapWithMaterialApp(
+          WorkoutPlanScheduleTypeBadge(
+            scheduleType: WorkoutPlanScheduleType.fixed,
+            sizes: sizes,
+            isCompact: true,
+          ),
+        ),
+      );
+
+      final baseBadge = tester.widget<BaseBadge>(find.byType(BaseBadge));
+      expect(baseBadge.isCompact, isTrue);
+
+      final container = tester.widget<Container>(find.byType(Container).last);
+      expect(
+        container.padding,
+        EdgeInsets.symmetric(
+          horizontal: sizes.quarterPadding,
+          vertical: sizes.eighthPadding,
+        ),
+      );
+      final text = tester.widget<Text>(find.text('Fixed Weekly'));
+      expect(text.style?.fontSize, sizes.smallFontSize);
+      expect(text.style?.fontWeight, FontWeight.w400);
+    });
+  });
+
+  group('OptionalBadge', () {
     testWidgets('renders default layout via BaseBadge using theme secondary', (
       tester,
     ) async {
@@ -262,13 +342,13 @@ void main() {
 
       await tester.pumpWidget(
         wrapWithMaterialApp(
-          WorkoutPlanTagBadge(label: 'Strength', sizes: sizes),
+          OptionalBadge(sizes: sizes),
           colorScheme: colorScheme,
         ),
       );
 
       final baseBadge = tester.widget<BaseBadge>(find.byType(BaseBadge));
-      expect(baseBadge.label, 'Strength');
+      expect(baseBadge.label, 'Optional');
       expect(baseBadge.color, secondaryColor);
       expect(baseBadge.sizes, sizes);
       expect(baseBadge.isCompact, isFalse);
@@ -281,16 +361,14 @@ void main() {
           vertical: sizes.quarterPadding,
         ),
       );
-      final text = tester.widget<Text>(find.text('Strength'));
+      final text = tester.widget<Text>(find.text('Optional'));
       expect(text.style?.fontSize, sizes.fontSize);
       expect(text.style?.fontWeight, FontWeight.w600);
     });
 
     testWidgets('renders compact layout via BaseBadge', (tester) async {
       await tester.pumpWidget(
-        wrapWithMaterialApp(
-          WorkoutPlanTagBadge(label: 'Optional', sizes: sizes, isCompact: true),
-        ),
+        wrapWithMaterialApp(OptionalBadge(sizes: sizes, isCompact: true)),
       );
 
       final baseBadge = tester.widget<BaseBadge>(find.byType(BaseBadge));

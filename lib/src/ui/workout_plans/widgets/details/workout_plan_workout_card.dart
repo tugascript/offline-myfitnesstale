@@ -23,7 +23,7 @@ import '../../../../data/utils/display_names.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../routing/routes.dart';
 import '../../../core/sizes/data_display_sizes.dart';
-import '../workout_plan_tag_badge.dart';
+import '../../../core/widgets/optional_badge.dart';
 
 class WorkoutPlanWorkoutCard extends StatelessWidget {
   final bool isDarkTheme;
@@ -64,12 +64,7 @@ class WorkoutPlanWorkoutCard extends StatelessWidget {
               color: lightGrey,
             ),
           ),
-          if (isOptional)
-            WorkoutPlanTagBadge(
-              label: 'OPTIONAL',
-              sizes: sizes,
-              isCompact: true,
-            ),
+          if (isOptional) OptionalBadge(sizes: sizes, isCompact: true),
         ],
       ),
       subtitle: Padding(

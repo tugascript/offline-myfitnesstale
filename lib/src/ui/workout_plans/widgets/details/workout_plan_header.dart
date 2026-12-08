@@ -18,12 +18,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/workout_plans/dtos/workout_plan_dto.dart';
-import '../../../../data/utils/display_names.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../core/sizes/data_display_sizes.dart';
 import '../../../core/widgets/base_details_header.dart';
 import '../../../core/widgets/difficulty_badge.dart';
-import '../workout_plan_tag_badge.dart';
+import '../workout_plan_schedule_type_badge.dart';
 
 class WorkoutPlanHeader extends StatelessWidget {
   final DataDisplaySizesList sizes;
@@ -63,14 +62,10 @@ class WorkoutPlanHeader extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   DifficultyBadge(difficulty: plan.difficulty, sizes: sizes),
-                  if (plan.scheduleType == WorkoutPlanScheduleType.moving)
-                    WorkoutPlanTagBadge(
-                      label:
-                          EnumDisplayNames.getWorkoutPlanScheduleTypeDisplayName(
-                            plan.scheduleType,
-                          ),
-                      sizes: sizes,
-                    ),
+                  WorkoutPlanScheduleTypeBadge(
+                    scheduleType: plan.scheduleType,
+                    sizes: sizes,
+                  ),
                 ],
               ),
             ),
