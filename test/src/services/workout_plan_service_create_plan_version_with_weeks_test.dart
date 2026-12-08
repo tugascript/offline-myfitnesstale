@@ -26,6 +26,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_record_model.d
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_week_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_workout_model.dart';
 import 'package:myfitnesstale/src/utils/errors.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/week_workout_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/workout_plan_day_batch_create_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/workout_plan_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/workout_plan_record_input.dart';
@@ -1076,5 +1077,109 @@ void main() {
     loaded = (await workoutPlanService.getWorkoutPlan(plan.id)).value;
     expect(loaded.totalDays, 7);
     expect(loaded.totalWorkouts, 7);
+  });
+
+  test('rejects moving cycles that exceed the block duration on create, day add, and week shrink', () async {
+    final db = await testDatabase.db;
+    final workoutA = await createWorkout(db);
+
+    final plan = (await workoutPlanService.createWorkoutPlan(
+      WorkoutPlanInput(
+        name: uniqueName('moving-block-cap'),
+        difficulty: Difficulty.beginner,
+        scheduleType: WorkoutPlanScheduleType.moving,
+      ),
+    )).value;
+
+    // 1. 1-week block (7 calendar days) rejects an 8-day moving cycle
+    final tooLongCycle = await workoutPlanService
+        .createWorkoutPlanVersionWithWeeks(
+          workoutPlanId: plan.id,
+          weeks: [
+            WorkoutPlanWeekBatchCreateInput(
+              startWeek: 1,
+              endWeek: 1,
+              scheduleMode: WorkoutPlanWeekScheduleMode.moving,
+              days: [
+                for (int d = 1; d <= 8; d++)
+                  WorkoutPlanDayBatchCreateInput(
+                    day: d,
+                    workouts: [
+                      WorkoutPlanWorkoutBatchCreateInput(workoutId: workoutA),
+                    ],
+                  ),
+              ],
+            ),
+          ],
+        );
+    expect(tooLongCycle.isErr(), isTrue);
+    expect(tooLongCycle.error.type, SingleErrorTypes.invalidInput);
+
+    // 2. 1-week block with 7 days rejects adding day 8 via createWorkoutPlanDay
+    final sevenDayVersion = await workoutPlanService
+        .createWorkoutPlanVersionWithWeeks(
+          workoutPlanId: plan.id,
+          weeks: [
+            WorkoutPlanWeekBatchCreateInput(
+              startWeek: 1,
+              endWeek: 1,
+              scheduleMode: WorkoutPlanWeekScheduleMode.moving,
+              days: [
+                for (int d = 1; d <= 7; d++)
+                  WorkoutPlanDayBatchCreateInput(
+                    day: d,
+                    workouts: [
+                      WorkoutPlanWorkoutBatchCreateInput(workoutId: workoutA),
+                    ],
+                  ),
+              ],
+            ),
+          ],
+        );
+    expect(sevenDayVersion.isOk(), isTrue);
+    final weekId = sevenDayVersion.value.weeks!.single.id;
+
+    final eighthDay = await workoutPlanService.createWorkoutPlanDay(
+      workoutPlanWeekId: weekId,
+      day: 8,
+      workouts: [WeekWorkoutInput(workoutId: workoutA)],
+    );
+    expect(eighthDay.isErr(), isTrue);
+    expect(eighthDay.error.type, SingleErrorTypes.invalidInput);
+
+    // 3. 2-week block with 8 days succeeds, but shrinking to 1 week is rejected
+    final twoWeekVersion = await workoutPlanService
+        .createWorkoutPlanVersionWithWeeks(
+          workoutPlanId: plan.id,
+          weeks: [
+            WorkoutPlanWeekBatchCreateInput(
+              startWeek: 1,
+              endWeek: 2,
+              scheduleMode: WorkoutPlanWeekScheduleMode.moving,
+              days: [
+                for (int d = 1; d <= 8; d++)
+                  WorkoutPlanDayBatchCreateInput(
+                    day: d,
+                    workouts: [
+                      WorkoutPlanWorkoutBatchCreateInput(workoutId: workoutA),
+                    ],
+                  ),
+              ],
+            ),
+          ],
+        );
+    expect(twoWeekVersion.isOk(), isTrue);
+    final twoWeekId = twoWeekVersion.value.weeks!.single.id;
+
+    final shrinkWeek = await workoutPlanService.updateWorkoutPlanWeek(
+      twoWeekId,
+      WorkoutPlanWeekInput(
+        startWeek: 1,
+        endWeek: 1,
+        scheduleMode: WorkoutPlanWeekScheduleMode.moving,
+      ),
+    );
+    expect(shrinkWeek.isErr(), isTrue);
+    expect(shrinkWeek.error.type, SingleErrorTypes.invalidInput);
   });
 }

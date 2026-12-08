@@ -50,8 +50,12 @@ class WorkoutPlanWeekEditor extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isMoving = scheduleType == WorkoutPlanScheduleType.moving;
-    final maxDays = WorkoutPlanScheduleUtils.maxDaysForScheduleType(
-      scheduleType,
+    final maxDays = WorkoutPlanScheduleUtils.maxDaysForWeekBlock(
+      scheduleMode: isMoving
+          ? WorkoutPlanWeekScheduleMode.moving
+          : WorkoutPlanWeekScheduleMode.manual,
+      startWeek: week.startWeek,
+      endWeek: week.endWeek,
     );
     return Card(
       margin: EdgeInsets.zero,

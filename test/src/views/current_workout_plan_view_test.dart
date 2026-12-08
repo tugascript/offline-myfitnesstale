@@ -34,6 +34,9 @@ import 'package:myfitnesstale/src/ui/workout_plans/screens/current_workout_plan_
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/active/active_workout_plan_content.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/active/active_workout_plan_dummy_data.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/active/current_workout_plan_placeholder.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_day_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_week_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_workout_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_record_repository.dart';
@@ -437,6 +440,68 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(SnackBar), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'displays completed execution when unfinished optional workouts remain',
+    (tester) async {
+      final cubit = _Cubit();
+      await pumpView(tester, cubit);
+      await tester.pumpAndSettle();
+
+      final base = activeState().currentPlanRecord;
+      final completedWithBonus = base.copyWith(
+        currentPlanRecord: Nullable(
+          base.currentPlanRecord!.copyWith(
+            status: ProgressStatus.completed,
+            weeks: const [],
+          ),
+        ),
+        workoutPlan: Nullable(
+          base.workoutPlan!.copyWith(
+            weeks: Nullable([
+              WorkoutPlanWeekDto(
+                id: 1,
+                planVersion: 1,
+                startWeek: 1,
+                endWeek: 1,
+                phase: WorkoutPhase.hypertrophy,
+                totalDays: 1,
+                totalWorkouts: 1,
+                scheduleMode: WorkoutPlanWeekScheduleMode.manual,
+                days: const [
+                  WorkoutPlanDayDto(
+                    id: 1,
+                    planVersion: 1,
+                    day: 1,
+                    totalWorkouts: 1,
+                    isRestDay: false,
+                    isOptional: true,
+                    planWorkouts: [
+                      WorkoutPlanWorkoutDto(
+                        id: 1,
+                        planVersion: 1,
+                        position: 1,
+                        workoutId: 1,
+                        isOptional: true,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ]),
+          ),
+        ),
+      );
+
+      cubit.publish(
+        activeState().copyWith(currentPlanRecord: completedWithBonus),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ActiveWorkoutPlanContent), findsOneWidget);
+      expect(find.byType(CurrentWorkoutPlanPlaceholder), findsNothing);
     },
   );
 }

@@ -155,8 +155,12 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
       }
 
       final isMoving = widget.scheduleType == WorkoutPlanScheduleType.moving;
-      final maxDays = WorkoutPlanScheduleUtils.maxDaysForScheduleType(
-        widget.scheduleType,
+      final maxDays = WorkoutPlanScheduleUtils.maxDaysForWeekBlock(
+        scheduleMode: isMoving
+            ? WorkoutPlanWeekScheduleMode.moving
+            : WorkoutPlanWeekScheduleMode.manual,
+        startWeek: week.startWeek,
+        endWeek: week.endWeek,
       );
 
       if (isMoving && week.days.isEmpty) {

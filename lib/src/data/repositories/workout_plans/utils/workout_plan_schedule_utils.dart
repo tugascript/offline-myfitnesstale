@@ -47,6 +47,21 @@ abstract final class WorkoutPlanScheduleUtils {
         : maxFixedDaysPerWeek;
   }
 
+  static int maxDaysForWeekBlock({
+    required WorkoutPlanWeekScheduleMode scheduleMode,
+    required int startWeek,
+    required int endWeek,
+  }) {
+    if (scheduleMode != WorkoutPlanWeekScheduleMode.moving) {
+      return maxFixedDaysPerWeek;
+    }
+    final weekCount = endWeek >= startWeek ? (endWeek - startWeek + 1) : 1;
+    final blockCalendarDays = weekCount * maxFixedDaysPerWeek;
+    return blockCalendarDays < maxMovingCycleDays
+        ? blockCalendarDays
+        : maxMovingCycleDays;
+  }
+
   /// Distributes and pads [days] with rest days according to the week's [scheduleMode].
   ///
   /// For [WorkoutPlanWeekScheduleMode.moving], returns the raw sorted cycle days
@@ -581,17 +596,68 @@ abstract final class WorkoutPlanScheduleUtils {
 
     final projectedDays = resolveDaysForWeek(week: group, weekNum: weekNum);
     final requiredDays = projectedDays.where(isDayRequired).toList();
-    if (requiredDays.isEmpty) {
+    final targetDays = requiredDays.isNotEmpty
+        ? requiredDays
+        : projectedDays
+              .where(
+                (d) => !d.isRestDay && (d.planWorkouts?.isNotEmpty ?? false),
+              )
+              .toList();
+    if (targetDays.isEmpty) {
       return false;
     }
 
-    return requiredDays.every(
+    return targetDays.every(
       (day) => isDayFinished(
         day: day,
         weekNum: weekNum,
         workoutPlanRecord: workoutPlanRecord,
       ),
     );
+  }
+
+  /// Returns `true` when [workoutPlanRecord] still has at least one scheduled
+  /// optional workout across [weeks] without a terminal workout-record status.
+  static bool hasUnfinishedOptionalWorkouts({
+    required List<WorkoutPlanWeekDto>? weeks,
+    required WorkoutPlanRecordDto? workoutPlanRecord,
+  }) {
+    if (weeks == null || weeks.isEmpty || workoutPlanRecord == null) {
+      return false;
+    }
+
+    final terminalSlots = <(int, int, int)>{};
+    for (final weekRecord in workoutPlanRecord.weeks) {
+      for (final dayRecord in weekRecord.days) {
+        for (final workoutRecord in dayRecord.workouts) {
+          if (isTerminalStatus(workoutRecord.status)) {
+            terminalSlots.add((
+              weekRecord.week,
+              dayRecord.day,
+              workoutRecord.position,
+            ));
+          }
+        }
+      }
+    }
+
+    for (final group in weeks) {
+      for (int weekNum = group.startWeek; weekNum <= group.endWeek; weekNum++) {
+        final projectedDays = resolveDaysForWeek(week: group, weekNum: weekNum);
+        for (final day in projectedDays) {
+          if (day.isRestDay) continue;
+          final workouts = day.planWorkouts;
+          if (workouts == null || workouts.isEmpty) continue;
+          for (final pw in workouts) {
+            if (isWorkoutOptional(day, pw) &&
+                !terminalSlots.contains((weekNum, day.day, pw.position))) {
+              return true;
+            }
+          }
+        }
+      }
+    }
+    return false;
   }
 
   /// Computes the effective current week and day numbers by advancing past
