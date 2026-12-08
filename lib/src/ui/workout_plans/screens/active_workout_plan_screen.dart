@@ -19,6 +19,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../data/utils/enums.dart';
 import '../../../routing/routes.dart';
 import '../../core/screens/entity_error_screen.dart';
 import '../../core/sizes/data_display_sizes.dart';
@@ -49,8 +50,10 @@ class _ActiveWorkoutPlanScreenState extends State<ActiveWorkoutPlanScreen> {
       if (mounted) {
         final cubit = context.read<WorkoutPlanRecordCubit>();
         if (!cubit.state.isLoading &&
-            cubit.state.currentPlanRecord.workoutPlan?.id !=
-                widget.workoutPlanId) {
+            (cubit.state.currentPlanRecord.workoutPlan?.id !=
+                    widget.workoutPlanId ||
+                cubit.state.currentPlanRecord.currentPlanRecord?.status !=
+                    ProgressStatus.inProgress)) {
           cubit.getOrCreateActivePlanRecord(widget.workoutPlanId);
         }
       }

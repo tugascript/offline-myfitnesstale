@@ -53,7 +53,8 @@ class _CurrentWorkoutPlanScreenState extends State<CurrentWorkoutPlanScreen> {
     final record = current.currentPlanRecord;
     if (plan == null || record == null) return false;
     if (record.status == ProgressStatus.inProgress) return true;
-    return record.status == ProgressStatus.completed &&
+    return (record.status == ProgressStatus.completed ||
+            record.status == ProgressStatus.skipped) &&
         WorkoutPlanScheduleUtils.hasUnfinishedOptionalWorkouts(
           weeks: plan.weeks,
           workoutPlanRecord: record,

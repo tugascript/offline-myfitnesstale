@@ -464,4 +464,64 @@ void main() {
       expect(find.text('LOG'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'future day with allowBonusRecording enables Start and Log for optional workout without TODAY badge',
+    (tester) async {
+      final optWorkoutDto = WorkoutDto(
+        id: 202,
+        name: 'Bonus Core',
+        muscleGroups: const {},
+        muscles: const TargetMuscles(primary: {}, secondary: {}),
+        difficulty: Difficulty.beginner,
+        version: 1,
+        isFavorite: false,
+        totalSets: 2,
+        totalReps: 20,
+        editorType: EditorType.advanced,
+        createdBy: CreatedBy.user,
+      );
+      final futureBonusDay = WorkoutPlanDayDto(
+        id: 34,
+        planVersion: 1,
+        day: 3,
+        totalWorkouts: 1,
+        isRestDay: false,
+        isOptional: true,
+        planWorkouts: [
+          WorkoutPlanWorkoutDto(
+            id: 23,
+            planVersion: 1,
+            position: 1,
+            workoutId: optWorkoutDto.id,
+            isOptional: true,
+            workout: optWorkoutDto,
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ActiveWorkoutPlanDayTile(
+                sizes: sizes,
+                isDarkTheme: false,
+                day: futureBonusDay,
+                status: DayProgressStatus.future,
+                week: 1,
+                workoutPlanRecordId: 40,
+                allowBonusRecording: true,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('TODAY'), findsNothing);
+      expect(find.text('OPTIONAL'), findsNWidgets(2));
+      expect(find.text('START'), findsOneWidget);
+      expect(find.text('LOG'), findsOneWidget);
+    },
+  );
 }

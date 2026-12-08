@@ -831,7 +831,7 @@ final class WorkoutPlanRecordRepository implements Repository {
         where:
             '${WorkoutPlanRecordColumns.status.equal} OR ('
             '${WorkoutPlanRecordColumns.id.value} = (SELECT MAX(${WorkoutPlanRecordColumns.id.value}) FROM ${WorkoutPlanRecord.table}) '
-            'AND ${WorkoutPlanRecordColumns.status.equal} '
+            'AND (${WorkoutPlanRecordColumns.status.equal} OR ${WorkoutPlanRecordColumns.status.equal}) '
             'AND EXISTS ('
             'SELECT 1 FROM ${WorkoutPlanWorkout.table} w '
             'INNER JOIN ${WorkoutPlanDay.table} d '
@@ -845,6 +845,7 @@ final class WorkoutPlanRecordRepository implements Repository {
         whereArgs: [
           ProgressStatus.inProgress.value,
           ProgressStatus.completed.value,
+          ProgressStatus.skipped.value,
         ],
         orderBy: [
           "CASE WHEN ${WorkoutPlanRecordColumns.status.value} = '${ProgressStatus.inProgress.value}' THEN 0 ELSE 1 END",
@@ -862,7 +863,8 @@ final class WorkoutPlanRecordRepository implements Repository {
         );
       }
       final candidate = records.first;
-      if (candidate.status == ProgressStatus.completed) {
+      if (candidate.status == ProgressStatus.completed ||
+          candidate.status == ProgressStatus.skipped) {
         final bonusResult = await _hasUnfinishedOptionalWorkouts(candidate);
         if (bonusResult.isErr()) return err(bonusResult.error);
         if (!bonusResult.value) {

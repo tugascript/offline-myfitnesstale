@@ -23,6 +23,8 @@ class WorkoutPlanTagBadge extends StatelessWidget {
   final String label;
   final DataDisplaySizesList sizes;
   final bool isCompact;
+  final double? spacing;
+  final double? fontSize;
   final FontWeight fontWeight;
 
   const WorkoutPlanTagBadge({
@@ -30,27 +32,38 @@ class WorkoutPlanTagBadge extends StatelessWidget {
     required this.label,
     required this.sizes,
     this.isCompact = false,
+    this.spacing,
+    this.fontSize,
     this.fontWeight = FontWeight.w600,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final badgeColor = Theme.of(context).colorScheme.secondary;
+    final effectiveSpacing = spacing ?? sizes.spacing;
     return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: isCompact ? sizes.padding / 3 : sizes.padding / 2,
-        vertical: isCompact ? sizes.padding / 6 : sizes.padding / 4,
-      ),
+      padding: isCompact
+          ? EdgeInsets.symmetric(
+              horizontal: sizes.padding / 3,
+              vertical: sizes.padding / 6,
+            )
+          : EdgeInsets.symmetric(
+              horizontal: effectiveSpacing,
+              vertical: effectiveSpacing / 2,
+            ),
       decoration: BoxDecoration(
-        color: theme.colorScheme.secondaryContainer,
-        borderRadius: BorderRadius.zero,
+        color: badgeColor.withValues(alpha: 0.2),
+        border: Border.all(color: badgeColor, width: 1),
       ),
       child: Text(
         label,
+        textAlign: TextAlign.center,
         style: TextStyle(
-          fontSize: isCompact ? sizes.smallFontSize * 0.9 : sizes.smallFontSize,
+          fontSize:
+              fontSize ??
+              (isCompact ? sizes.smallFontSize * 0.9 : sizes.smallFontSize),
           fontWeight: fontWeight,
-          color: theme.colorScheme.onSecondaryContainer,
+          color: badgeColor,
         ),
       ),
     );

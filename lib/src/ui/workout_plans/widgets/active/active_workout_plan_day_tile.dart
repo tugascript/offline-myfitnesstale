@@ -39,6 +39,7 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
   final DayProgressStatus status;
   final int week;
   final int workoutPlanRecordId;
+  final bool allowBonusRecording;
   final List<WorkoutPlanWorkoutRecordDto> workoutRecords;
   final ValueChanged<WorkoutPlanWorkoutDto>? onSkipWorkout;
   final VoidCallback? onSkipDay;
@@ -51,6 +52,7 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
     required this.status,
     required this.week,
     required this.workoutPlanRecordId,
+    this.allowBonusRecording = false,
     this.workoutRecords = const [],
     this.onSkipWorkout,
     this.onSkipDay,
@@ -346,7 +348,12 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
       planWorkout,
     );
     final canRecord =
-        !isCompleted && (isPast || isCurrent || isSkipped || isAbandoned);
+        !isCompleted &&
+        (isPast ||
+            isCurrent ||
+            isSkipped ||
+            isAbandoned ||
+            (allowBonusRecording && isOptionalWorkout));
 
     return Padding(
       padding: EdgeInsets.only(top: sizes.halfSpacing, left: sizes.padding * 2),
