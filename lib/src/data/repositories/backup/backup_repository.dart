@@ -141,21 +141,29 @@ final class BackupRepository implements Repository {
   }
 
   Future<Result<BackupExportSnapshot, ServiceError<OperationErrorTypes>>>
-  _captureExportSnapshot() async {
-    return _migrationDao.startTransaction<
-      Result<BackupExportSnapshot, ServiceError<OperationErrorTypes>>
-    >((txn) async {
-      final migrationResult = await _selectLatestAppliedMigration(
-        missingDescription: 'No applied migration metadata found for export',
-        trx: txn,
+  _captureExportSnapshot({required String failureDescription}) async {
+    try {
+      return await _migrationDao.startTransaction<
+        Result<BackupExportSnapshot, ServiceError<OperationErrorTypes>>
+      >((txn) async {
+        final migrationResult = await _selectLatestAppliedMigration(
+          missingDescription: 'No applied migration metadata found for export',
+          trx: txn,
+        );
+        if (migrationResult.isErr()) {
+          return err(migrationResult.error);
+        }
+        return _snapshotStore.captureSnapshot(txn, migrationResult.value);
+      });
+    } catch (e, st) {
+      _logger.severe(failureDescription, e, st);
+      return err(
+        ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: failureDescription,
+        ),
       );
-      if (migrationResult.isErr()) {
-        return err(migrationResult.error);
-      }
-      return ok(
-        await _snapshotStore.captureSnapshot(txn, migrationResult.value),
-      );
-    });
+    }
   }
 
   Future<Result<_PresentedExportFile?, ServiceError<OperationErrorTypes>>>
@@ -279,7 +287,9 @@ final class BackupRepository implements Repository {
   }) async {
     _logger.info(startLogMessage);
     try {
-      final snapshotResult = await _captureExportSnapshot();
+      final snapshotResult = await _captureExportSnapshot(
+        failureDescription: failureDescription,
+      );
       if (snapshotResult.isErr()) {
         _logger.warning(
           '$transactionFailedPrefix: ${snapshotResult.error.description}',

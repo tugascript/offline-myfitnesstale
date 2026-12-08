@@ -567,5 +567,59 @@ void main() {
         ),
       );
     });
+
+    test(
+      'rejects .umftbackup with missing or corrupted 8-byte GZIP trailer',
+      () async {
+        final encoded =
+            await BackupBinaryCodec.encodeUnencryptedExportInIsolate(
+              _buildSampleSnapshot(),
+            );
+        final truncatedGzip = Uint8List.sublistView(
+          encoded.bytes,
+          BackupBinaryCodec.commonHeaderLength,
+          encoded.bytes.length - 8,
+        );
+        expect(
+          () => BackupBinaryCodec.decompressGzipWithLimitSync(truncatedGzip),
+          throwsA(
+            isA<BackupImportValidationException>().having(
+              (e) => e.message,
+              'message',
+              contains('GZIP'),
+            ),
+          ),
+        );
+
+        final truncatedFile = Uint8List.sublistView(
+          encoded.bytes,
+          0,
+          encoded.bytes.length - 8,
+        );
+        final truncatedPath = p.join(tempDir.path, 'truncated.umftbackup');
+        await File(truncatedPath).writeAsBytes(truncatedFile, flush: true);
+        await expectLater(
+          () => BackupBinaryCodec.decodeUnencryptedImportFileInIsolate(
+            filePath: truncatedPath,
+            originalFileName: 'truncated.umftbackup',
+            expectedMigrationVersion: 1,
+          ),
+          throwsA(isA<BackupImportValidationException>()),
+        );
+
+        final corruptedTrailer = Uint8List.fromList(encoded.bytes);
+        corruptedTrailer[corruptedTrailer.length - 1] ^= 0x01;
+        final badTrailerPath = p.join(tempDir.path, 'bad_trailer.umftbackup');
+        await File(badTrailerPath).writeAsBytes(corruptedTrailer, flush: true);
+        await expectLater(
+          () => BackupBinaryCodec.decodeUnencryptedImportFileInIsolate(
+            filePath: badTrailerPath,
+            originalFileName: 'bad_trailer.umftbackup',
+            expectedMigrationVersion: 1,
+          ),
+          throwsA(isA<BackupImportValidationException>()),
+        );
+      },
+    );
   });
 }

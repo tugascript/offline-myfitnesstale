@@ -55,10 +55,14 @@ inside a SQLite transaction to:
   XChaCha20-Poly1305 IETF AEAD with full 46-byte header as AAD, `SecureKey.dispose()`,
   executed in a worker isolate);
 - `.umftbackup` (v1 binary `MFTB` header, flags `0x02`, GZIP level 6, executed
-  in a worker isolate);
-- plain `.json` (`exportDataToJson()`); and
-- standalone SQLite `.db` snapshots (`exportDatabaseSnapshot()` via `VACUUM INTO`
-  with WAL checkpoint fallback).
+  in a worker isolate); and
+- plain `.json` (`exportDataToJson()`).
+Separately, `BackupRepository.exportDatabaseSnapshot()` exports a standalone
+SQLite `.db` snapshot (via `VACUUM INTO` with a WAL checkpoint fallback) that
+scrubs `backup_passkeys` (with `PRAGMA foreign_keys = ON` so
+`backups.backup_passkey_id` is set to `NULL`, followed by `VACUUM`) while
+retaining all 41 user/app tables plus `migrations`, `backup_configs`, and
+`backups` metadata.
 Exports stage files under `<appDocs>/exports/` via `LocalFileStorageService`,
 invoke `presentExportFile` (Android SAF `ACTION_CREATE_DOCUMENT` / iOS
 `UIActivityViewController`), and clean up staging files afterward. `BackupCubit`
