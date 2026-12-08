@@ -20,6 +20,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../data/utils/display_names.dart';
 import '../../../data/utils/enums.dart';
 import '../../core/sizes/data_display_sizes.dart';
+import '../../core/widgets/base_badge.dart';
 
 class WorkoutPhaseBadge extends StatelessWidget {
   final DataDisplaySizesList sizes;
@@ -48,21 +49,11 @@ class WorkoutPhaseBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = _getPhaseColor(phase);
-
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: sizes.padding / 4,
-        vertical: sizes.padding / 8,
-      ),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.2),
-        border: Border.all(color: color, width: 1),
-      ),
-      child: Text(
-        EnumDisplayNames.getWorkoutPhaseDisplayName(phase),
-        style: TextStyle(color: color, fontSize: sizes.smallFontSize),
-      ),
+    return BaseBadge(
+      label: EnumDisplayNames.getWorkoutPhaseDisplayName(phase),
+      color: _getPhaseColor(phase),
+      sizes: sizes,
+      isCompact: true,
     );
   }
 }

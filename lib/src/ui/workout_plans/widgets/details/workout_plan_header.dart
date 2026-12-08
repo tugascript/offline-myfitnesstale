@@ -62,12 +62,7 @@ class WorkoutPlanHeader extends StatelessWidget {
                 runSpacing: sizes.halfSpacing,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  DifficultyBadge(
-                    spacing: sizes.spacing,
-                    difficulty: plan.difficulty,
-                    fontSize: sizes.smallFontSize,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  DifficultyBadge(difficulty: plan.difficulty, sizes: sizes),
                   if (plan.scheduleType == WorkoutPlanScheduleType.moving)
                     WorkoutPlanTagBadge(
                       label:

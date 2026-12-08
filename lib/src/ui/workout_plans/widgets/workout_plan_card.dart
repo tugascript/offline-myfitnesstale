@@ -99,12 +99,7 @@ class WorkoutPlanCard extends StatelessWidget {
                 runSpacing: sizes.halfSpacing,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  DifficultyBadge(
-                    difficulty: plan.difficulty,
-                    spacing: sizes.padding / 2,
-                    fontSize: sizes.fontSize,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  DifficultyBadge(difficulty: plan.difficulty, sizes: sizes),
                   if (plan.scheduleType == WorkoutPlanScheduleType.moving)
                     WorkoutPlanTagBadge(
                       label:
@@ -112,8 +107,6 @@ class WorkoutPlanCard extends StatelessWidget {
                             plan.scheduleType,
                           ),
                       sizes: sizes,
-                      spacing: sizes.padding / 2,
-                      fontSize: sizes.fontSize,
                     ),
                 ],
               ),

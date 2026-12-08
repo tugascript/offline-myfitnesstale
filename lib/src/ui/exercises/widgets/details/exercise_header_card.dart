@@ -61,10 +61,8 @@ class ExerciseHeaderCard extends StatelessWidget {
           children: [
             Expanded(
               child: DifficultyBadge(
-                spacing: sizes.spacing,
                 difficulty: exerciseDto.difficulty,
-                fontSize: sizes.smallFontSize,
-                fontWeight: FontWeight.w600,
+                sizes: sizes,
               ),
             ),
             IconButton(

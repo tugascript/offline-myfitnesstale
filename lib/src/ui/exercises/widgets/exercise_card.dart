@@ -74,9 +74,7 @@ class ExerciseCard extends StatelessWidget {
                 children: [
                   DifficultyBadge(
                     difficulty: exercise.difficulty,
-                    spacing: sizes.padding / 2,
-                    fontSize: sizes.fontSize,
-                    fontWeight: FontWeight.w600,
+                    sizes: sizes,
                   ),
                   detailBadge,
                 ],
