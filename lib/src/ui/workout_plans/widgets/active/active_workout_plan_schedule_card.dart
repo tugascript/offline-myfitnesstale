@@ -24,6 +24,7 @@ import '../../../../data/repositories/workout_plans/dtos/workout_plan_week_dto.d
 import '../../../../data/repositories/workout_plans/dtos/workout_plan_workout_dto.dart';
 import '../../../../data/repositories/workout_plans/dtos/workout_plan_workout_record_dto.dart';
 import '../../../../data/repositories/workout_plans/utils/workout_plan_schedule_utils.dart';
+import '../../../../data/utils/enums.dart';
 import '../../../core/sizes/data_display_sizes.dart';
 import '../../../core/widgets/confirmation_dialog.dart';
 import '../../../core/widgets/layout/app_outlined_button.dart';
@@ -166,6 +167,9 @@ class _ActiveWorkoutPlanScheduleCardState
   }
 
   DayProgressStatus _getDayProgressStatus(int dayNum, int weekNum) {
+    if (widget.workoutPlanRecord?.status == ProgressStatus.completed) {
+      return DayProgressStatus.current;
+    }
     final effective = _effectiveProgress;
     if (effective.currentWeekNum > weekNum) {
       return DayProgressStatus.past;

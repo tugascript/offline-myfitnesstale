@@ -773,4 +773,168 @@ void main() {
     expect(dayRecordRows, isEmpty);
     expect(workoutRecordRows, isEmpty);
   });
+
+  test('completed plan with remaining optional workouts stays active in getLatestActivePlanRecord until bonus workouts finish', () async {
+    final db = await testDatabase.db;
+    final wReq = await insertWorkout(db, 'bonus-stay-req');
+    final wOpt = await insertWorkout(db, 'bonus-stay-opt');
+
+    final planId = (await planRepo.createWorkoutPlan(
+      WorkoutPlanInput(
+        name: uniqueName('bonus-stay-plan'),
+        difficulty: Difficulty.beginner,
+      ),
+    )).value.id;
+
+    await planRepo.createWorkoutPlanVersionWithWeeks(
+      workoutPlanId: planId,
+      weeks: [
+        WorkoutPlanWeekBatchCreateInput(
+          startWeek: 1,
+          endWeek: 1,
+          scheduleMode: WorkoutPlanWeekScheduleMode.manual,
+          days: [
+            WorkoutPlanDayBatchCreateInput(
+              day: 1,
+              workouts: [WorkoutPlanWorkoutBatchCreateInput(workoutId: wReq)],
+            ),
+            WorkoutPlanDayBatchCreateInput(
+              day: 2,
+              isOptional: true,
+              workouts: [
+                WorkoutPlanWorkoutBatchCreateInput(
+                  workoutId: wOpt,
+                  isOptional: true,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+
+    final planRecord = (await recordRepo.createWorkoutPlanRecord(
+      WorkoutPlanRecordInput(workoutPlanId: planId),
+    )).value;
+
+    final reqRec = await insertWorkoutRecord(db, wReq);
+    final afterReq = await recordRepo.upsertWorkoutPlanWorkoutRecord(
+      WorkoutPlanWorkoutRecordInput(
+        workoutPlanRecordId: planRecord.id,
+        workoutRecordId: reqRec,
+        week: 1,
+        weekDay: 1,
+        workoutPosition: 1,
+        status: ProgressStatus.completed,
+      ),
+    );
+    expect(afterReq.isOk(), isTrue);
+    expect(afterReq.value.status, ProgressStatus.completed);
+
+    // Bonus workout on Day 2 is still unfinished -> getLatestActivePlanRecord returns it
+    final activeWithBonus = await recordRepo.getLatestActivePlanRecord();
+    expect(activeWithBonus.isOk(), isTrue);
+    expect(activeWithBonus.value.id, planRecord.id);
+    expect(activeWithBonus.value.status, ProgressStatus.completed);
+
+    // Complete the bonus workout -> getLatestActivePlanRecord now returns notFound
+    final bonusRec = await insertWorkoutRecord(db, wOpt);
+    final afterBonus = await recordRepo.upsertWorkoutPlanWorkoutRecord(
+      WorkoutPlanWorkoutRecordInput(
+        workoutPlanRecordId: planRecord.id,
+        workoutRecordId: bonusRec,
+        week: 1,
+        weekDay: 2,
+        workoutPosition: 1,
+        status: ProgressStatus.completed,
+      ),
+    );
+    expect(afterBonus.isOk(), isTrue);
+
+    final activeAfterBonus = await recordRepo.getLatestActivePlanRecord();
+    expect(activeAfterBonus.isErr(), isTrue);
+    expect(activeAfterBonus.error.type, SingleErrorTypes.notFound);
+  });
+
+  test(
+    'all-optional plan completes once all optional workouts are finished',
+    () async {
+      final db = await testDatabase.db;
+      final wOpt1 = await insertWorkout(db, 'all-opt-1');
+      final wOpt2 = await insertWorkout(db, 'all-opt-2');
+
+      final planId = (await planRepo.createWorkoutPlan(
+        WorkoutPlanInput(
+          name: uniqueName('all-opt-plan'),
+          difficulty: Difficulty.beginner,
+        ),
+      )).value.id;
+
+      await planRepo.createWorkoutPlanVersionWithWeeks(
+        workoutPlanId: planId,
+        weeks: [
+          WorkoutPlanWeekBatchCreateInput(
+            startWeek: 1,
+            endWeek: 1,
+            scheduleMode: WorkoutPlanWeekScheduleMode.manual,
+            days: [
+              WorkoutPlanDayBatchCreateInput(
+                day: 1,
+                isOptional: true,
+                workouts: [
+                  WorkoutPlanWorkoutBatchCreateInput(
+                    workoutId: wOpt1,
+                    isOptional: true,
+                  ),
+                ],
+              ),
+              WorkoutPlanDayBatchCreateInput(
+                day: 2,
+                workouts: [
+                  WorkoutPlanWorkoutBatchCreateInput(
+                    workoutId: wOpt2,
+                    isOptional: true,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+
+      final planRecord = (await recordRepo.createWorkoutPlanRecord(
+        WorkoutPlanRecordInput(workoutPlanId: planId),
+      )).value;
+
+      final rec1 = await insertWorkoutRecord(db, wOpt1);
+      final afterFirst = await recordRepo.upsertWorkoutPlanWorkoutRecord(
+        WorkoutPlanWorkoutRecordInput(
+          workoutPlanRecordId: planRecord.id,
+          workoutRecordId: rec1,
+          week: 1,
+          weekDay: 1,
+          workoutPosition: 1,
+          status: ProgressStatus.completed,
+        ),
+      );
+      expect(afterFirst.isOk(), isTrue);
+      expect(afterFirst.value.status, ProgressStatus.inProgress);
+
+      final rec2 = await insertWorkoutRecord(db, wOpt2);
+      final afterSecond = await recordRepo.upsertWorkoutPlanWorkoutRecord(
+        WorkoutPlanWorkoutRecordInput(
+          workoutPlanRecordId: planRecord.id,
+          workoutRecordId: rec2,
+          week: 1,
+          weekDay: 2,
+          workoutPosition: 1,
+          status: ProgressStatus.completed,
+        ),
+      );
+      expect(afterSecond.isOk(), isTrue);
+      expect(afterSecond.value.status, ProgressStatus.completed);
+      expect(afterSecond.value.completedAt, isNotNull);
+      expect(afterSecond.value.weeks.single.status, ProgressStatus.completed);
+    },
+  );
 }
