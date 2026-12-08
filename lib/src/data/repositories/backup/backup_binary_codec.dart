@@ -507,13 +507,63 @@ sealed class BackupBinaryCodec {
     });
   }
 
+  static final Uint32List _crc32Table = _buildCrc32Table();
+
+  static Uint32List _buildCrc32Table() {
+    final table = Uint32List(256);
+    for (var i = 0; i < 256; i++) {
+      var c = i;
+      for (var bit = 0; bit < 8; bit++) {
+        c = (c & 1) != 0 ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      }
+      table[i] = c;
+    }
+    return table;
+  }
+
+  static int _computeCrc32(Uint8List bytes) {
+    final table = _crc32Table;
+    var crc = 0xFFFFFFFF;
+    for (var i = 0; i < bytes.length; i++) {
+      crc = table[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+    }
+    return (crc ^ 0xFFFFFFFF) & 0xFFFFFFFF;
+  }
+
+  static void _verifyGzipTrailer(
+    Uint8List compressedBytes,
+    Uint8List decompressedBytes,
+  ) {
+    if (compressedBytes.length < minGzipStreamLength) {
+      throw const BackupImportValidationException(
+        'Corrupted or truncated GZIP backup payload',
+      );
+    }
+    final trailer = ByteData.sublistView(
+      compressedBytes,
+      compressedBytes.length - 8,
+    );
+    final expectedCrc32 = trailer.getUint32(0, Endian.little);
+    final expectedIsize = trailer.getUint32(4, Endian.little);
+    final actualIsize = decompressedBytes.length & 0xFFFFFFFF;
+    if (expectedIsize != actualIsize ||
+        _computeCrc32(decompressedBytes) != expectedCrc32) {
+      throw const BackupImportValidationException(
+        'Corrupted or truncated GZIP backup payload',
+      );
+    }
+  }
+
   /// Decompresses GZIP [compressedBytes] incrementally, aborting immediately if
-  /// the decompressed output exceeds [maxOutputBytes] (zip-bomb defense).
+  /// the decompressed output exceeds [maxOutputBytes] (zip-bomb defense), and
+  /// verifies the 8-byte RFC 1952 CRC32 + ISIZE trailer so truncated streams
+  /// are rejected before restore.
   static Uint8List decompressGzipWithLimitSync(
     Uint8List compressedBytes, {
     int maxOutputBytes = maxDecompressedPayloadBytes,
   }) {
-    if (!hasGzipMagic(compressedBytes)) {
+    if (compressedBytes.length < minGzipStreamLength ||
+        !hasGzipMagic(compressedBytes)) {
       throw const BackupImportValidationException(
         'Backup payload is not a valid GZIP archive',
       );
@@ -532,7 +582,9 @@ sealed class BackupBinaryCodec {
         conversionSink.add(Uint8List.sublistView(compressedBytes, offset, end));
       }
       conversionSink.close();
-      return sink.takeBytes();
+      final decompressed = sink.takeBytes();
+      _verifyGzipTrailer(compressedBytes, decompressed);
+      return decompressed;
     } on BackupImportValidationException {
       rethrow;
     } catch (_) {

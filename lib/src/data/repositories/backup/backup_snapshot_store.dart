@@ -374,268 +374,294 @@ final class BackupSnapshotStore {
     );
   }
 
-  Future<BackupExportSnapshot> captureSnapshot(
-    Transaction txn,
-    Migration latestMigration,
-  ) async {
-    final profiles = await _profileDao.selectMany(
-      orderBy: [ProfileColumns.id.orderAsc],
-      trx: txn,
-    );
-    final systems = await _systemDao.selectMany(
-      orderBy: [SystemColumns.id.orderAsc],
-      trx: txn,
-    );
-    final remindersConfigs = await _remindersConfigDao.selectMany(
-      orderBy: [RemindersConfigColumns.id.orderAsc],
-      trx: txn,
-    );
-    final weightRecords = await _weightRecordDao.selectMany(
-      orderBy: [WeightRecordColumns.id.orderAsc],
-      trx: txn,
-    );
-    final weightGoals = await _weightGoalDao.selectMany(
-      orderBy: [WeightGoalColumns.id.orderAsc],
-      trx: txn,
-    );
-    final equipment = await _equipmentDao.selectMany(
-      orderBy: [EquipmentColumns.id.orderAsc],
-      trx: txn,
-    );
-    final exercises = await _exerciseDao.selectMany(
-      orderBy: [ExerciseColumns.id.orderAsc],
-      trx: txn,
-    );
-    final strengthExercises = await _strengthExerciseDao.selectMany(
-      orderBy: [StrengthExerciseColumns.id.orderAsc],
-      trx: txn,
-    );
-    final cardioExercises = await _cardioExerciseDao.selectMany(
-      orderBy: [CardioExerciseColumns.id.orderAsc],
-      trx: txn,
-    );
-    final exerciseEquipment = await _exerciseEquipmentDao.selectMany(
-      orderBy: [
-        ExerciseEquipmentColumns.exerciseId.orderAsc,
-        ExerciseEquipmentColumns.equipmentId.orderAsc,
-      ],
-      trx: txn,
-    );
-    final exerciseRecords = await _exerciseRecordDao.selectMany(
-      orderBy: [ExerciseRecordColumns.id.orderAsc],
-      trx: txn,
-    );
-    final strengthGoals = await _strengthGoalDao.selectMany(
-      orderBy: [StrengthGoalColumns.id.orderAsc],
-      trx: txn,
-    );
-    final cardioGoals = await _cardioGoalDao.selectMany(
-      orderBy: [CardioGoalColumns.id.orderAsc],
-      trx: txn,
-    );
-    final workouts = await _workoutDao.selectMany(
-      orderBy: [WorkoutColumns.id.orderAsc],
-      trx: txn,
-    );
-    final workoutSets = await _workoutSetDao.selectMany(
-      orderBy: [WorkoutSetColumns.id.orderAsc],
-      trx: txn,
-    );
-    final workoutSetExercises = await _workoutSetExerciseDao.selectMany(
-      orderBy: [WorkoutSetExerciseColumns.id.orderAsc],
-      trx: txn,
-    );
-    final workoutSetExerciseOptions = await _workoutSetExerciseOptionDao
-        .selectMany(
-          orderBy: [WorkoutSetExerciseOptionColumns.id.orderAsc],
-          trx: txn,
-        );
-    final workoutCardioSets = await _workoutCardioSetDao.selectMany(
-      orderBy: [WorkoutCardioSetColumns.id.orderAsc],
-      trx: txn,
-    );
-    final workoutCardioSetExercises = await _workoutCardioSetExerciseDao
-        .selectMany(
-          orderBy: [WorkoutCardioSetExerciseColumns.id.orderAsc],
-          trx: txn,
-        );
-    final workoutRecords = await _workoutRecordDao.selectMany(
-      orderBy: [WorkoutRecordColumns.id.orderAsc],
-      trx: txn,
-    );
-    final workoutSetRecords = await _workoutSetRecordDao.selectMany(
-      orderBy: [WorkoutSetRecordColumns.id.orderAsc],
-      trx: txn,
-    );
-    final workoutSetExerciseRecords = await _workoutSetExerciseRecordDao
-        .selectMany(
-          orderBy: [WorkoutSetExerciseRecordColumns.id.orderAsc],
-          trx: txn,
-        );
-    final workoutCardioSetRecords = await _workoutCardioSetRecordDao.selectMany(
-      orderBy: [WorkoutCardioSetRecordColumns.id.orderAsc],
-      trx: txn,
-    );
-    final workoutCardioSetExerciseRecords =
-        await _workoutCardioSetExerciseRecordDao.selectMany(
-          orderBy: [WorkoutCardioSetExerciseRecordColumns.id.orderAsc],
-          trx: txn,
-        );
-    final workoutPlans = await _workoutPlanDao.selectMany(
-      orderBy: [WorkoutPlanColumns.id.orderAsc],
-      trx: txn,
-    );
-    final workoutPlanWeeks = await _workoutPlanWeekDao.selectMany(
-      orderBy: [WorkoutPlanWeekColumns.id.orderAsc],
-      trx: txn,
-    );
-    final workoutPlanDays = await _workoutPlanDayDao.selectMany(
-      orderBy: [WorkoutPlanDayColumns.id.orderAsc],
-      trx: txn,
-    );
-    final workoutPlanWorkouts = await _workoutPlanWorkoutDao.selectMany(
-      orderBy: [WorkoutPlanWorkoutColumns.id.orderAsc],
-      trx: txn,
-    );
-    final workoutPlanRecords = await _workoutPlanRecordDao.selectMany(
-      orderBy: [WorkoutPlanRecordColumns.id.orderAsc],
-      trx: txn,
-    );
-    final workoutPlanWeekRecords = await _workoutPlanWeekRecordDao.selectMany(
-      orderBy: [WorkoutPlanWeekRecordColumns.id.orderAsc],
-      trx: txn,
-    );
-    final workoutPlanDayRecords = await _workoutPlanDayRecordDao.selectMany(
-      orderBy: [WorkoutPlanDayRecordColumns.id.orderAsc],
-      trx: txn,
-    );
-    final workoutPlanWorkoutRecords = await _workoutPlanWorkoutRecordDao
-        .selectMany(
-          orderBy: [WorkoutPlanWorkoutRecordColumns.id.orderAsc],
-          trx: txn,
-        );
-    final foods = await _foodDao.selectMany(
-      orderBy: [FoodColumns.id.orderAsc],
-      trx: txn,
-    );
-    final foodPortions = await _foodPortionDao.selectMany(
-      orderBy: [FoodPortionColumns.id.orderAsc],
-      trx: txn,
-    );
-    final recipes = await _recipeDao.selectMany(
-      orderBy: [RecipeColumns.id.orderAsc],
-      trx: txn,
-    );
-    final recipeItems = await _recipeItemDao.selectMany(
-      orderBy: [RecipeItemColumns.id.orderAsc],
-      trx: txn,
-    );
-    final weekMacroGoals = await _weekMacroGoalDao.selectMany(
-      orderBy: [WeekMacroGoalColumns.id.orderAsc],
-      trx: txn,
-    );
-    final dayMacroGoals = await _dayMacroGoalDao.selectMany(
-      orderBy: [DayMacroGoalColumns.id.orderAsc],
-      trx: txn,
-    );
-    final dailyNutritionLogs = await _dailyNutritionLogDao.selectMany(
-      orderBy: [DailyNutritionLogColumns.id.orderAsc],
-      trx: txn,
-    );
-    final mealLogs = await _mealLogDao.selectMany(
-      orderBy: [MealLogColumns.id.orderAsc],
-      trx: txn,
-    );
-    final mealLogItems = await _mealLogItemDao.selectMany(
-      orderBy: [MealLogItemColumns.id.orderAsc],
-      trx: txn,
-    );
+  Future<Result<BackupExportSnapshot, ServiceError<OperationErrorTypes>>>
+  captureSnapshot(Transaction txn, Migration latestMigration) async {
+    try {
+      final profiles = await _profileDao.selectMany(
+        orderBy: [ProfileColumns.id.orderAsc],
+        trx: txn,
+      );
+      final systems = await _systemDao.selectMany(
+        orderBy: [SystemColumns.id.orderAsc],
+        trx: txn,
+      );
+      final remindersConfigs = await _remindersConfigDao.selectMany(
+        orderBy: [RemindersConfigColumns.id.orderAsc],
+        trx: txn,
+      );
+      final weightRecords = await _weightRecordDao.selectMany(
+        orderBy: [WeightRecordColumns.id.orderAsc],
+        trx: txn,
+      );
+      final weightGoals = await _weightGoalDao.selectMany(
+        orderBy: [WeightGoalColumns.id.orderAsc],
+        trx: txn,
+      );
+      final equipment = await _equipmentDao.selectMany(
+        orderBy: [EquipmentColumns.id.orderAsc],
+        trx: txn,
+      );
+      final exercises = await _exerciseDao.selectMany(
+        orderBy: [ExerciseColumns.id.orderAsc],
+        trx: txn,
+      );
+      final strengthExercises = await _strengthExerciseDao.selectMany(
+        orderBy: [StrengthExerciseColumns.id.orderAsc],
+        trx: txn,
+      );
+      final cardioExercises = await _cardioExerciseDao.selectMany(
+        orderBy: [CardioExerciseColumns.id.orderAsc],
+        trx: txn,
+      );
+      final exerciseEquipment = await _exerciseEquipmentDao.selectMany(
+        orderBy: [
+          ExerciseEquipmentColumns.exerciseId.orderAsc,
+          ExerciseEquipmentColumns.equipmentId.orderAsc,
+        ],
+        trx: txn,
+      );
+      final exerciseRecords = await _exerciseRecordDao.selectMany(
+        orderBy: [ExerciseRecordColumns.id.orderAsc],
+        trx: txn,
+      );
+      final strengthGoals = await _strengthGoalDao.selectMany(
+        orderBy: [StrengthGoalColumns.id.orderAsc],
+        trx: txn,
+      );
+      final cardioGoals = await _cardioGoalDao.selectMany(
+        orderBy: [CardioGoalColumns.id.orderAsc],
+        trx: txn,
+      );
+      final workouts = await _workoutDao.selectMany(
+        orderBy: [WorkoutColumns.id.orderAsc],
+        trx: txn,
+      );
+      final workoutSets = await _workoutSetDao.selectMany(
+        orderBy: [WorkoutSetColumns.id.orderAsc],
+        trx: txn,
+      );
+      final workoutSetExercises = await _workoutSetExerciseDao.selectMany(
+        orderBy: [WorkoutSetExerciseColumns.id.orderAsc],
+        trx: txn,
+      );
+      final workoutSetExerciseOptions = await _workoutSetExerciseOptionDao
+          .selectMany(
+            orderBy: [WorkoutSetExerciseOptionColumns.id.orderAsc],
+            trx: txn,
+          );
+      final workoutCardioSets = await _workoutCardioSetDao.selectMany(
+        orderBy: [WorkoutCardioSetColumns.id.orderAsc],
+        trx: txn,
+      );
+      final workoutCardioSetExercises = await _workoutCardioSetExerciseDao
+          .selectMany(
+            orderBy: [WorkoutCardioSetExerciseColumns.id.orderAsc],
+            trx: txn,
+          );
+      final workoutRecords = await _workoutRecordDao.selectMany(
+        orderBy: [WorkoutRecordColumns.id.orderAsc],
+        trx: txn,
+      );
+      final workoutSetRecords = await _workoutSetRecordDao.selectMany(
+        orderBy: [WorkoutSetRecordColumns.id.orderAsc],
+        trx: txn,
+      );
+      final workoutSetExerciseRecords = await _workoutSetExerciseRecordDao
+          .selectMany(
+            orderBy: [WorkoutSetExerciseRecordColumns.id.orderAsc],
+            trx: txn,
+          );
+      final workoutCardioSetRecords = await _workoutCardioSetRecordDao
+          .selectMany(
+            orderBy: [WorkoutCardioSetRecordColumns.id.orderAsc],
+            trx: txn,
+          );
+      final workoutCardioSetExerciseRecords =
+          await _workoutCardioSetExerciseRecordDao.selectMany(
+            orderBy: [WorkoutCardioSetExerciseRecordColumns.id.orderAsc],
+            trx: txn,
+          );
+      final workoutPlans = await _workoutPlanDao.selectMany(
+        orderBy: [WorkoutPlanColumns.id.orderAsc],
+        trx: txn,
+      );
+      final workoutPlanWeeks = await _workoutPlanWeekDao.selectMany(
+        orderBy: [WorkoutPlanWeekColumns.id.orderAsc],
+        trx: txn,
+      );
+      final workoutPlanDays = await _workoutPlanDayDao.selectMany(
+        orderBy: [WorkoutPlanDayColumns.id.orderAsc],
+        trx: txn,
+      );
+      final workoutPlanWorkouts = await _workoutPlanWorkoutDao.selectMany(
+        orderBy: [WorkoutPlanWorkoutColumns.id.orderAsc],
+        trx: txn,
+      );
+      final workoutPlanRecords = await _workoutPlanRecordDao.selectMany(
+        orderBy: [WorkoutPlanRecordColumns.id.orderAsc],
+        trx: txn,
+      );
+      final workoutPlanWeekRecords = await _workoutPlanWeekRecordDao.selectMany(
+        orderBy: [WorkoutPlanWeekRecordColumns.id.orderAsc],
+        trx: txn,
+      );
+      final workoutPlanDayRecords = await _workoutPlanDayRecordDao.selectMany(
+        orderBy: [WorkoutPlanDayRecordColumns.id.orderAsc],
+        trx: txn,
+      );
+      final workoutPlanWorkoutRecords = await _workoutPlanWorkoutRecordDao
+          .selectMany(
+            orderBy: [WorkoutPlanWorkoutRecordColumns.id.orderAsc],
+            trx: txn,
+          );
+      final foods = await _foodDao.selectMany(
+        orderBy: [FoodColumns.id.orderAsc],
+        trx: txn,
+      );
+      final foodPortions = await _foodPortionDao.selectMany(
+        orderBy: [FoodPortionColumns.id.orderAsc],
+        trx: txn,
+      );
+      final recipes = await _recipeDao.selectMany(
+        orderBy: [RecipeColumns.id.orderAsc],
+        trx: txn,
+      );
+      final recipeItems = await _recipeItemDao.selectMany(
+        orderBy: [RecipeItemColumns.id.orderAsc],
+        trx: txn,
+      );
+      final weekMacroGoals = await _weekMacroGoalDao.selectMany(
+        orderBy: [WeekMacroGoalColumns.id.orderAsc],
+        trx: txn,
+      );
+      final dayMacroGoals = await _dayMacroGoalDao.selectMany(
+        orderBy: [DayMacroGoalColumns.id.orderAsc],
+        trx: txn,
+      );
+      final dailyNutritionLogs = await _dailyNutritionLogDao.selectMany(
+        orderBy: [DailyNutritionLogColumns.id.orderAsc],
+        trx: txn,
+      );
+      final mealLogs = await _mealLogDao.selectMany(
+        orderBy: [MealLogColumns.id.orderAsc],
+        trx: txn,
+      );
+      final mealLogItems = await _mealLogItemDao.selectMany(
+        orderBy: [MealLogItemColumns.id.orderAsc],
+        trx: txn,
+      );
 
-    return BackupExportSnapshot(
-      latestMigration: latestMigration,
-      tables: [
-        BackupExportTableRows.models(Profile.table, profiles),
-        BackupExportTableRows.models(System.table, systems),
-        BackupExportTableRows.models(RemindersConfig.table, remindersConfigs),
-        BackupExportTableRows.models(WeightRecord.table, weightRecords),
-        BackupExportTableRows.models(WeightGoal.table, weightGoals),
-        BackupExportTableRows.models(Equipment.table, equipment),
-        BackupExportTableRows.models(Exercise.table, exercises),
-        BackupExportTableRows.models(StrengthExercise.table, strengthExercises),
-        BackupExportTableRows.models(CardioExercise.table, cardioExercises),
-        BackupExportTableRows.joinModels(
-          ExerciseEquipment.table,
-          exerciseEquipment,
+      return ok(
+        BackupExportSnapshot(
+          latestMigration: latestMigration,
+          tables: [
+            BackupExportTableRows.models(Profile.table, profiles),
+            BackupExportTableRows.models(System.table, systems),
+            BackupExportTableRows.models(
+              RemindersConfig.table,
+              remindersConfigs,
+            ),
+            BackupExportTableRows.models(WeightRecord.table, weightRecords),
+            BackupExportTableRows.models(WeightGoal.table, weightGoals),
+            BackupExportTableRows.models(Equipment.table, equipment),
+            BackupExportTableRows.models(Exercise.table, exercises),
+            BackupExportTableRows.models(
+              StrengthExercise.table,
+              strengthExercises,
+            ),
+            BackupExportTableRows.models(CardioExercise.table, cardioExercises),
+            BackupExportTableRows.joinModels(
+              ExerciseEquipment.table,
+              exerciseEquipment,
+            ),
+            BackupExportTableRows.models(ExerciseRecord.table, exerciseRecords),
+            BackupExportTableRows.models(StrengthGoal.table, strengthGoals),
+            BackupExportTableRows.models(CardioGoal.table, cardioGoals),
+            BackupExportTableRows.models(Workout.table, workouts),
+            BackupExportTableRows.models(WorkoutSet.table, workoutSets),
+            BackupExportTableRows.models(
+              WorkoutSetExercise.table,
+              workoutSetExercises,
+            ),
+            BackupExportTableRows.models(
+              WorkoutSetExerciseOption.table,
+              workoutSetExerciseOptions,
+            ),
+            BackupExportTableRows.models(
+              WorkoutCardioSet.table,
+              workoutCardioSets,
+            ),
+            BackupExportTableRows.models(
+              WorkoutCardioSetExercise.table,
+              workoutCardioSetExercises,
+            ),
+            BackupExportTableRows.models(WorkoutRecord.table, workoutRecords),
+            BackupExportTableRows.models(
+              WorkoutSetRecord.table,
+              workoutSetRecords,
+            ),
+            BackupExportTableRows.models(
+              WorkoutSetExerciseRecord.table,
+              workoutSetExerciseRecords,
+            ),
+            BackupExportTableRows.models(
+              WorkoutCardioSetRecord.table,
+              workoutCardioSetRecords,
+            ),
+            BackupExportTableRows.models(
+              WorkoutCardioSetExerciseRecord.table,
+              workoutCardioSetExerciseRecords,
+            ),
+            BackupExportTableRows.models(WorkoutPlan.table, workoutPlans),
+            BackupExportTableRows.models(
+              WorkoutPlanWeek.table,
+              workoutPlanWeeks,
+            ),
+            BackupExportTableRows.models(WorkoutPlanDay.table, workoutPlanDays),
+            BackupExportTableRows.models(
+              WorkoutPlanWorkout.table,
+              workoutPlanWorkouts,
+            ),
+            BackupExportTableRows.models(
+              WorkoutPlanRecord.table,
+              workoutPlanRecords,
+            ),
+            BackupExportTableRows.models(
+              WorkoutPlanWeekRecord.table,
+              workoutPlanWeekRecords,
+            ),
+            BackupExportTableRows.models(
+              WorkoutPlanDayRecord.table,
+              workoutPlanDayRecords,
+            ),
+            BackupExportTableRows.models(
+              WorkoutPlanWorkoutRecord.table,
+              workoutPlanWorkoutRecords,
+            ),
+            BackupExportTableRows.models(Food.table, foods),
+            BackupExportTableRows.models(FoodPortion.table, foodPortions),
+            BackupExportTableRows.models(Recipe.table, recipes),
+            BackupExportTableRows.models(RecipeItem.table, recipeItems),
+            BackupExportTableRows.models(WeekMacroGoal.table, weekMacroGoals),
+            BackupExportTableRows.models(DayMacroGoal.table, dayMacroGoals),
+            BackupExportTableRows.models(
+              DailyNutritionLog.table,
+              dailyNutritionLogs,
+            ),
+            BackupExportTableRows.models(MealLog.table, mealLogs),
+            BackupExportTableRows.models(MealLogItem.table, mealLogItems),
+          ],
         ),
-        BackupExportTableRows.models(ExerciseRecord.table, exerciseRecords),
-        BackupExportTableRows.models(StrengthGoal.table, strengthGoals),
-        BackupExportTableRows.models(CardioGoal.table, cardioGoals),
-        BackupExportTableRows.models(Workout.table, workouts),
-        BackupExportTableRows.models(WorkoutSet.table, workoutSets),
-        BackupExportTableRows.models(
-          WorkoutSetExercise.table,
-          workoutSetExercises,
+      );
+    } catch (e, st) {
+      _logger.severe('Failed to capture export snapshot', e, st);
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to capture export snapshot',
         ),
-        BackupExportTableRows.models(
-          WorkoutSetExerciseOption.table,
-          workoutSetExerciseOptions,
-        ),
-        BackupExportTableRows.models(WorkoutCardioSet.table, workoutCardioSets),
-        BackupExportTableRows.models(
-          WorkoutCardioSetExercise.table,
-          workoutCardioSetExercises,
-        ),
-        BackupExportTableRows.models(WorkoutRecord.table, workoutRecords),
-        BackupExportTableRows.models(WorkoutSetRecord.table, workoutSetRecords),
-        BackupExportTableRows.models(
-          WorkoutSetExerciseRecord.table,
-          workoutSetExerciseRecords,
-        ),
-        BackupExportTableRows.models(
-          WorkoutCardioSetRecord.table,
-          workoutCardioSetRecords,
-        ),
-        BackupExportTableRows.models(
-          WorkoutCardioSetExerciseRecord.table,
-          workoutCardioSetExerciseRecords,
-        ),
-        BackupExportTableRows.models(WorkoutPlan.table, workoutPlans),
-        BackupExportTableRows.models(WorkoutPlanWeek.table, workoutPlanWeeks),
-        BackupExportTableRows.models(WorkoutPlanDay.table, workoutPlanDays),
-        BackupExportTableRows.models(
-          WorkoutPlanWorkout.table,
-          workoutPlanWorkouts,
-        ),
-        BackupExportTableRows.models(
-          WorkoutPlanRecord.table,
-          workoutPlanRecords,
-        ),
-        BackupExportTableRows.models(
-          WorkoutPlanWeekRecord.table,
-          workoutPlanWeekRecords,
-        ),
-        BackupExportTableRows.models(
-          WorkoutPlanDayRecord.table,
-          workoutPlanDayRecords,
-        ),
-        BackupExportTableRows.models(
-          WorkoutPlanWorkoutRecord.table,
-          workoutPlanWorkoutRecords,
-        ),
-        BackupExportTableRows.models(Food.table, foods),
-        BackupExportTableRows.models(FoodPortion.table, foodPortions),
-        BackupExportTableRows.models(Recipe.table, recipes),
-        BackupExportTableRows.models(RecipeItem.table, recipeItems),
-        BackupExportTableRows.models(WeekMacroGoal.table, weekMacroGoals),
-        BackupExportTableRows.models(DayMacroGoal.table, dayMacroGoals),
-        BackupExportTableRows.models(
-          DailyNutritionLog.table,
-          dailyNutritionLogs,
-        ),
-        BackupExportTableRows.models(MealLog.table, mealLogs),
-        BackupExportTableRows.models(MealLogItem.table, mealLogItems),
-      ],
-    );
+      );
+    }
   }
 
   Future<bool> _hasInvalidExerciseReference(

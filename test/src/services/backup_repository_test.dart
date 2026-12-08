@@ -2162,5 +2162,87 @@ void main() {
       final importsDir = await storage.getImportsDirectory();
       expect(await importsDir.list().isEmpty, isTrue);
     });
+
+    test('rejects .umftbackup with stripped 8-byte GZIP trailer and preserves existing rows', () async {
+      final db = await database.db;
+      const now = 1764840000;
+      final profileId = await db.insert(
+        Profile.table,
+        const Profile(
+          name: 'Exported User',
+          height: 175,
+          gender: Gender.other,
+          birthdate: 19920101,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+      await db.insert(
+        System.table,
+        System(
+          theme: ThemeType.light,
+          units: Units.metric,
+          initialSetup: SetUpStatus.completed,
+          notificationsOn: false,
+          profileId: profileId,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+
+      Uint8List? exportedBytes;
+      final exportingRepo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        backupCrypto: fastCrypto,
+        fileStorageService: LocalFileStorageService.create(
+          directoryProvider: () async => tempDir,
+          fileExportHandler: (file) async {
+            exportedBytes = await file.readAsBytes();
+            return true;
+          },
+        ),
+      );
+      final exportResult = await exportingRepo.exportCompressedBackup();
+      expect(exportResult.isOk(), isTrue);
+      expect(exportedBytes, isNotNull);
+
+      await db.update(
+        Profile.table,
+        {ProfileColumns.name.value: 'Preserved Local User'},
+        where: '${ProfileColumns.id.value} = ?',
+        whereArgs: [profileId],
+      );
+
+      final truncatedBytes = Uint8List.sublistView(
+        exportedBytes!,
+        0,
+        exportedBytes!.length - 8,
+      );
+      final importingRepo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        backupCrypto: fastCrypto,
+        fileStorageService: LocalFileStorageService.create(
+          directoryProvider: () async => tempDir,
+          backupFileImportHandler: (dest) async {
+            await dest.writeAsBytes(truncatedBytes, flush: true);
+            return 'truncated.umftbackup';
+          },
+        ),
+      );
+
+      final stagedResult = await importingRepo.pickImportBackup();
+      expect(stagedResult.isOk(), isTrue);
+      final importResult = await importingRepo.importBackupFromStagedFile(
+        staged: stagedResult.value!,
+      );
+      expect(importResult.isErr(), isTrue);
+      expect(importResult.error.type, BackupImportErrorTypes.operationFailure);
+      expect(
+        (await db.query(Profile.table)).single[ProfileColumns.name.value],
+        'Preserved Local User',
+      );
+      final importsDir = await storage.getImportsDirectory();
+      expect(await importsDir.list().isEmpty, isTrue);
+    });
   });
 }
