@@ -20,7 +20,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/sizes/data_display_sizes.dart';
 import '../../../../core/widgets/editors/expanding_dynamic_input_wrapper.dart';
 import '../../../../core/widgets/layout/dynamic_list_input.dart';
-import '../../../../core/widgets/layout/sharp_switch.dart';
+import '../../../../core/widgets/layout/sharp_switch_title.dart';
 import './workout_plan_editor_data.dart';
 import './workout_plan_workout_row_editor.dart';
 
@@ -57,56 +57,85 @@ class WorkoutPlanDayEditor extends StatelessWidget {
           size: sizes.fontSize * 1.2,
         ),
         children: [
-          _DayToggleSwitch(
-            sizes: sizes,
-            isLoading: isLoading,
-            value: day.isRestDay,
-            icon: Icons.snooze,
-            label: 'REST DAY',
-            onChanged: (value) {
-              if (isLoading) {
-                return;
-              }
-
-              final updated = day.copy()
-                ..isRestDay = value
-                ..isOptional = value ? false : day.isOptional
-                ..workouts = value ? [] : day.workouts;
-              onChanged(updated);
-            },
-          ),
-          if (!day.isRestDay)
-            _DayToggleSwitch(
-              sizes: sizes,
-              isLoading: isLoading,
-              value: day.isOptional,
-              icon: Icons.event_available_outlined,
-              label: 'OPTIONAL DAY',
+          Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: sizes.halfPadding,
+              vertical: sizes.quarterPadding,
+            ),
+            child: SharpSwitchTitle(
+              title: 'REST DAY',
+              value: day.isRestDay,
+              enabled: !isLoading,
+              leading: Icon(
+                Icons.snooze,
+                color: theme.colorScheme.onSurface,
+                size: sizes.fontSize * 1.2,
+              ),
+              leadingSpacing: sizes.halfSpacing,
+              contentPadding: EdgeInsets.symmetric(vertical: sizes.halfPadding),
+              titleStyle: TextStyle(
+                fontSize: sizes.fontSize,
+                fontWeight: FontWeight.w500,
+                color: theme.colorScheme.onSurface,
+              ),
+              switchPadding: EdgeInsets.all(sizes.spacing / 3),
+              thumbSize: sizes.fontSize * 1.75,
               onChanged: (value) {
-                if (isLoading) {
-                  return;
-                }
-
                 final updated = day.copy()
-                  ..isOptional = value
-                  ..workouts = day.workouts
-                      .map((w) => w.copy()..isOptional = value)
-                      .toList();
+                  ..isRestDay = value
+                  ..isOptional = value ? false : day.isOptional
+                  ..workouts = value ? [] : day.workouts;
                 onChanged(updated);
               },
             ),
-          if (!day.isRestDay)
+          ),
+          if (!day.isRestDay) ...[
             Padding(
               padding: EdgeInsets.symmetric(
-                horizontal: sizes.padding / 2,
-                vertical: sizes.padding / 4,
+                horizontal: sizes.halfPadding,
+                vertical: sizes.quarterPadding,
+              ),
+              child: SharpSwitchTitle(
+                title: 'OPTIONAL DAY',
+                value: day.isOptional,
+                enabled: !isLoading,
+                leading: Icon(
+                  Icons.event_available_outlined,
+                  color: theme.colorScheme.onSurface,
+                  size: sizes.fontSize * 1.2,
+                ),
+                leadingSpacing: sizes.halfSpacing,
+                contentPadding: EdgeInsets.symmetric(
+                  vertical: sizes.halfPadding,
+                ),
+                titleStyle: TextStyle(
+                  fontSize: sizes.fontSize,
+                  fontWeight: FontWeight.w500,
+                  color: theme.colorScheme.onSurface,
+                ),
+                switchPadding: EdgeInsets.all(sizes.spacing / 3),
+                thumbSize: sizes.fontSize * 1.75,
+                onChanged: (value) {
+                  final updated = day.copy()
+                    ..isOptional = value
+                    ..workouts = day.workouts
+                        .map((w) => w.copy()..isOptional = value)
+                        .toList();
+                  onChanged(updated);
+                },
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: sizes.halfPadding,
+                vertical: sizes.quarterPadding,
               ),
               child: DynamicListInput<WorkoutPlanWorkoutEditorData>(
                 filled: true,
                 items: day.workouts,
                 fontSize: sizes.smallFontSize,
-                padding: sizes.padding / 2,
-                spacing: sizes.spacing / 4,
+                padding: sizes.halfPadding,
+                spacing: sizes.quarterSpacing,
                 handlesPadding: sizes.padding / 6,
                 addButtonHeight: sizes.fontSize * 3,
                 isLoading: isLoading,
@@ -143,79 +172,8 @@ class WorkoutPlanDayEditor extends StatelessWidget {
                 },
               ),
             ),
+          ],
         ],
-      ),
-    );
-  }
-}
-
-class _DayToggleSwitch extends StatelessWidget {
-  final DataDisplaySizesList sizes;
-  final bool isLoading;
-  final bool value;
-  final IconData icon;
-  final String label;
-  final ValueChanged<bool> onChanged;
-
-  const _DayToggleSwitch({
-    required this.sizes,
-    required this.isLoading,
-    required this.value,
-    required this.icon,
-    required this.label,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: sizes.padding / 2,
-        vertical: sizes.padding / 4,
-      ),
-      child: InkWell(
-        onTap: isLoading ? null : () => onChanged(!value),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: 0,
-            vertical: sizes.padding / 2,
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.start,
-                  children: [
-                    Icon(
-                      icon,
-                      color: theme.colorScheme.onSurface,
-                      size: sizes.fontSize * 1.2,
-                    ),
-                    SizedBox(width: sizes.halfSpacing),
-                    Flexible(
-                      child: Text(
-                        label,
-                        style: TextStyle(
-                          fontSize: sizes.fontSize,
-                          fontWeight: FontWeight.w500,
-                          color: theme.colorScheme.onSurface,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              SharpSwitch(
-                value: value,
-                onChanged: onChanged,
-                enabled: !isLoading,
-                padding: EdgeInsets.all(sizes.spacing / 3),
-                thumbSize: sizes.fontSize * 1.75,
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

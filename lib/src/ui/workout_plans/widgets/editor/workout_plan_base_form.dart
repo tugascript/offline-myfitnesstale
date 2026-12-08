@@ -17,6 +17,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../data/repositories/workout_plans/utils/workout_plan_schedule_utils.dart';
 import '../../../../data/utils/display_names.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../core/sizes/data_display_sizes.dart';
@@ -103,10 +104,10 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
     if (!widget.canChangeScheduleType) {
       return 'Schedule type is locked once weeks have been added.';
     }
-    if (_data.scheduleType == WorkoutPlanScheduleType.moving) {
-      return 'Cycle days repeat continuously across weeks (up to 35 days per block).';
+    if (_data.scheduleType.isMoving) {
+      return 'Cycle days repeat continuously across weeks (up to ${WorkoutPlanScheduleUtils.maxMovingCycleDays} days per block).';
     }
-    return 'Workouts stay on the same days each week (up to 7 days per week).';
+    return 'Workouts stay on the same days each week (up to ${WorkoutPlanScheduleUtils.maxFixedDaysPerWeek} days per week).';
   }
 
   void _submit() {
@@ -116,9 +117,7 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
         name: _data.name,
         isFavorite: _data.isFavorite,
         difficulty: _data.difficulty,
-        scheduleType: widget.canChangeScheduleType
-            ? _data.scheduleType
-            : widget.initialScheduleType,
+        scheduleType: _data.scheduleType,
         description: _data.description,
       );
     }
@@ -226,6 +225,10 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
           ),
           SizedBox(height: widget.sizes.spacing),
           AppDropdown<WorkoutPlanScheduleType>(
+            key: ValueKey((
+              widget.canChangeScheduleType,
+              widget.initialScheduleType,
+            )),
             isLoading: widget.isLoading,
             enabled: widget.canChangeScheduleType,
             value: _data.scheduleType,
@@ -246,7 +249,7 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
               }
             },
             onSaved: (value) {
-              if (value != null) {
+              if (widget.canChangeScheduleType && value != null) {
                 _data.scheduleType = value;
               }
             },

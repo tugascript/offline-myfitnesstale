@@ -1013,4 +1013,82 @@ void main() {
     expect(activeAfterBonus.isErr(), isTrue);
     expect(activeAfterBonus.error.type, SingleErrorTypes.notFound);
   });
+
+  test(
+    'getLatestActivePlanRecord treats abandoned optional workout as finished',
+    () async {
+      final db = await testDatabase.db;
+      final wReq = await insertWorkout(db, 'abandoned-opt-req');
+      final wOpt = await insertWorkout(db, 'abandoned-opt-bonus');
+
+      final planId = (await planRepo.createWorkoutPlan(
+        WorkoutPlanInput(
+          name: uniqueName('abandoned-opt-plan'),
+          difficulty: Difficulty.beginner,
+        ),
+      )).value.id;
+
+      await planRepo.createWorkoutPlanVersionWithWeeks(
+        workoutPlanId: planId,
+        weeks: [
+          WorkoutPlanWeekBatchCreateInput(
+            startWeek: 1,
+            endWeek: 1,
+            scheduleMode: WorkoutPlanWeekScheduleMode.manual,
+            days: [
+              WorkoutPlanDayBatchCreateInput(
+                day: 1,
+                workouts: [WorkoutPlanWorkoutBatchCreateInput(workoutId: wReq)],
+              ),
+              WorkoutPlanDayBatchCreateInput(
+                day: 2,
+                isOptional: true,
+                workouts: [
+                  WorkoutPlanWorkoutBatchCreateInput(
+                    workoutId: wOpt,
+                    isOptional: true,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+
+      final planRecord = (await recordRepo.createWorkoutPlanRecord(
+        WorkoutPlanRecordInput(workoutPlanId: planId),
+      )).value;
+
+      final reqRec = await insertWorkoutRecord(db, wReq);
+      final afterReq = await recordRepo.upsertWorkoutPlanWorkoutRecord(
+        WorkoutPlanWorkoutRecordInput(
+          workoutPlanRecordId: planRecord.id,
+          workoutRecordId: reqRec,
+          week: 1,
+          weekDay: 1,
+          workoutPosition: 1,
+          status: ProgressStatus.completed,
+        ),
+      );
+      expect(afterReq.isOk(), isTrue);
+      expect(afterReq.value.status, ProgressStatus.completed);
+
+      final optRec = await insertWorkoutRecord(db, wOpt);
+      final afterAbandonedOpt = await recordRepo.upsertWorkoutPlanWorkoutRecord(
+        WorkoutPlanWorkoutRecordInput(
+          workoutPlanRecordId: planRecord.id,
+          workoutRecordId: optRec,
+          week: 1,
+          weekDay: 2,
+          workoutPosition: 1,
+          status: ProgressStatus.abandoned,
+        ),
+      );
+      expect(afterAbandonedOpt.isOk(), isTrue);
+
+      final active = await recordRepo.getLatestActivePlanRecord();
+      expect(active.isErr(), isTrue);
+      expect(active.error.type, SingleErrorTypes.notFound);
+    },
+  );
 }

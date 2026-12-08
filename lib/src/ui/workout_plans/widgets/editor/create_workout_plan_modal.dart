@@ -48,8 +48,6 @@ class CreateWorkoutPlanModal extends StatelessWidget {
             initialName: "",
             initialIsFavorite: false,
             initialDifficulty: Difficulty.beginner,
-            initialScheduleType: WorkoutPlanScheduleType.fixed,
-            canChangeScheduleType: true,
             initialDescription: null,
             onSubmit:
                 ({

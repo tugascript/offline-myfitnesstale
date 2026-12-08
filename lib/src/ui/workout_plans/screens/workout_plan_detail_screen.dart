@@ -270,14 +270,8 @@ class _WorkoutPlanDetailScreenState extends State<WorkoutPlanDetailScreen> {
                   SizedBox(height: sizes.spacing),
                   BlocBuilder<WorkoutPlanRecordCubit, WorkoutPlanRecordState>(
                     builder: (context, recordState) {
-                      final isActive =
-                          recordState.currentPlanRecord.workoutPlan?.id ==
-                              plan.id &&
-                          recordState
-                                  .currentPlanRecord
-                                  .currentPlanRecord
-                                  ?.status ==
-                              ProgressStatus.inProgress;
+                      final isActive = recordState.currentPlanRecord
+                          .isActiveInProgressPlan(plan.id);
                       return ActionButtons(
                         isLoading: state.isLoading || recordState.isLoading,
                         showMutationBtns: plan.createdBy == CreatedBy.user,

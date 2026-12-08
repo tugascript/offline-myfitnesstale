@@ -1099,6 +1099,77 @@ void main() {
         ),
         1,
       );
+
+      // Completed 2-week plan with an untouched optional-only Week 2 counts both weeks.
+      final completedTwoWeekWithOptional = WorkoutPlanRecordDto.empty()
+          .copyWith(
+            id: 3,
+            status: ProgressStatus.completed,
+            completedAt: Nullable(DateTime.utc(2026, 1, 2)),
+            weeks: [
+              WorkoutPlanWeekRecordDto(
+                id: 3,
+                workoutPlanRecordId: 3,
+                workoutPlanWeekId: 21,
+                week: 1,
+                status: ProgressStatus.completed,
+                completedAt: DateTime.utc(2026, 1, 1),
+              ),
+            ],
+          );
+      expect(
+        WorkoutPlanScheduleUtils.countFinishedWeeks(
+          weeks: [week1, week2Optional],
+          workoutPlanRecord: completedTwoWeekWithOptional,
+        ),
+        2,
+      );
+
+      // In-progress 3-week plan does NOT count future unreached optional-only Week 2.
+      final inProgressPlanRecord = WorkoutPlanRecordDto.empty().copyWith(
+        id: 4,
+        status: ProgressStatus.inProgress,
+      );
+      expect(
+        WorkoutPlanScheduleUtils.countFinishedWeeks(
+          weeks: [week1, week2Optional, week3Required],
+          workoutPlanRecord: inProgressPlanRecord,
+        ),
+        0,
+      );
+
+      // Completed 3-week plan with untouched optional-only Week 2 counts all 3 weeks.
+      final completedThreeWeekWithOptional = WorkoutPlanRecordDto.empty()
+          .copyWith(
+            id: 5,
+            status: ProgressStatus.completed,
+            completedAt: Nullable(DateTime.utc(2026, 1, 3)),
+            weeks: [
+              WorkoutPlanWeekRecordDto(
+                id: 5,
+                workoutPlanRecordId: 5,
+                workoutPlanWeekId: 21,
+                week: 1,
+                status: ProgressStatus.completed,
+                completedAt: DateTime.utc(2026, 1, 1),
+              ),
+              WorkoutPlanWeekRecordDto(
+                id: 6,
+                workoutPlanRecordId: 5,
+                workoutPlanWeekId: 23,
+                week: 3,
+                status: ProgressStatus.completed,
+                completedAt: DateTime.utc(2026, 1, 3),
+              ),
+            ],
+          );
+      expect(
+        WorkoutPlanScheduleUtils.countFinishedWeeks(
+          weeks: [week1, week2Optional, week3Required],
+          workoutPlanRecord: completedThreeWeekWithOptional,
+        ),
+        3,
+      );
     });
   });
 }

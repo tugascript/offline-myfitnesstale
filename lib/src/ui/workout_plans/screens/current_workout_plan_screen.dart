@@ -19,8 +19,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../data/repositories/workout_plans/utils/workout_plan_schedule_utils.dart';
-import '../../../data/utils/enums.dart';
 import '../../../routing/routes.dart';
 import '../../core/sizes/data_display_sizes.dart';
 import '../../core/sizes/screen_size.dart';
@@ -47,19 +45,6 @@ class _CurrentWorkoutPlanScreenState extends State<CurrentWorkoutPlanScreen> {
 
   bool _canReuseLoadedState(WorkoutPlanRecordState state) =>
       state.hasLoadedActivePlan && !state.isLoading && state.error == null;
-
-  bool _canDisplayCurrentExecution(CurrentWorkoutPlanRecordState current) {
-    final plan = current.workoutPlan;
-    final record = current.currentPlanRecord;
-    if (plan == null || record == null) return false;
-    if (record.status == ProgressStatus.inProgress) return true;
-    return (record.status == ProgressStatus.completed ||
-            record.status == ProgressStatus.skipped) &&
-        WorkoutPlanScheduleUtils.hasUnfinishedOptionalWorkouts(
-          weeks: plan.weeks,
-          workoutPlanRecord: record,
-        );
-  }
 
   @override
   void initState() {
@@ -155,7 +140,7 @@ class _CurrentWorkoutPlanScreenState extends State<CurrentWorkoutPlanScreen> {
               current.error != null &&
               current.error != previous.error &&
               current.hasLoadedActivePlan &&
-              _canDisplayCurrentExecution(current.currentPlanRecord),
+              current.currentPlanRecord.canDisplayCurrentExecution,
           listener: (context, state) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
@@ -181,7 +166,7 @@ class _CurrentWorkoutPlanScreenState extends State<CurrentWorkoutPlanScreen> {
             }
             final current = state.currentPlanRecord;
             final activeRecord = current.currentPlanRecord;
-            if (activeRecord == null || !_canDisplayCurrentExecution(current)) {
+            if (activeRecord == null || !current.canDisplayCurrentExecution) {
               return CurrentWorkoutPlanPlaceholder(
                 sizes: sizes,
                 onRetry: () => _refresh(force: true),

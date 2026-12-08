@@ -18,6 +18,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/workout_plans/dtos/workout_plan_day_dto.dart';
+import '../../../../data/repositories/workout_plans/utils/workout_plan_schedule_utils.dart';
 import '../../../core/sizes/data_display_sizes.dart';
 import './workout_plan_workout_card.dart';
 
@@ -160,6 +161,10 @@ class _WorkoutPlanWorkoutDay extends StatelessWidget {
                   isDarkTheme: isDarkTheme,
                   sizes: sizes,
                   workoutPlanWorkout: planWorkout,
+                  isOptional: WorkoutPlanScheduleUtils.isWorkoutOptional(
+                    day,
+                    planWorkout,
+                  ),
                 ),
               )
               .toList() ??

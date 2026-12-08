@@ -281,6 +281,14 @@ enum ProgressStatus {
 
   const ProgressStatus(this.value);
 
+  /// Whether this status resolves completion of a parent day, week, or plan
+  /// and allows bonus optional workouts on finished plans.
+  bool get isResolved => this == completed || this == skipped;
+
+  /// Whether this status is a terminal outcome for advancing schedule progress
+  /// and detecting finished workout slots.
+  bool get isFinished => isResolved || this == abandoned;
+
   static ProgressStatus fromValue(String v) => ProgressStatus.values.firstWhere(
     (p) => p.value == v,
     orElse: () => ProgressStatus.inProgress,
@@ -391,7 +399,9 @@ enum WorkoutPlanScheduleType {
 
   const WorkoutPlanScheduleType(this.value);
 
-  static WorkoutPlanScheduleType fromValue(String v) =>
+  bool get isMoving => this == moving;
+
+  static WorkoutPlanScheduleType fromValue(String? v) =>
       WorkoutPlanScheduleType.values.firstWhere(
         (t) => t.value == v,
         orElse: () => WorkoutPlanScheduleType.fixed,
@@ -407,6 +417,8 @@ enum WorkoutPlanWeekScheduleMode {
   final String value;
 
   const WorkoutPlanWeekScheduleMode(this.value);
+
+  bool get isMoving => this == moving;
 
   static WorkoutPlanWeekScheduleMode fromValue(String v) =>
       WorkoutPlanWeekScheduleMode.values.firstWhere(

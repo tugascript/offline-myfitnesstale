@@ -154,11 +154,9 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
         }
       }
 
-      final isMoving = widget.scheduleType == WorkoutPlanScheduleType.moving;
-      final maxDays = WorkoutPlanScheduleUtils.maxDaysForWeekBlock(
-        scheduleMode: isMoving
-            ? WorkoutPlanWeekScheduleMode.moving
-            : WorkoutPlanWeekScheduleMode.manual,
+      final isMoving = widget.scheduleType.isMoving;
+      final maxDays = WorkoutPlanScheduleUtils.maxDaysForPlanBlock(
+        scheduleType: widget.scheduleType,
         startWeek: week.startWeek,
         endWeek: week.endWeek,
       );
@@ -168,9 +166,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
       }
 
       if (week.days.length > maxDays) {
-        return isMoving
-            ? 'A moving-days cycle can have at most $maxDays days'
-            : 'A week can have at most 7 days';
+        return 'A ${isMoving ? 'moving-days cycle' : 'week'} can have at most $maxDays days';
       }
 
       final seenDays = <int>{};
@@ -207,7 +203,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
   WorkoutPlanWeekScheduleMode _resolveScheduleMode(
     WorkoutPlanWeekEditorData week,
   ) {
-    if (widget.scheduleType == WorkoutPlanScheduleType.moving) {
+    if (widget.scheduleType.isMoving) {
       return WorkoutPlanWeekScheduleMode.moving;
     }
     if (week.days.length == WorkoutPlanScheduleUtils.maxFixedDaysPerWeek) {
@@ -244,7 +240,10 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
                   (workout) => WorkoutPlanWorkoutBatchCreateInput(
                     workoutId: workout.workoutId!,
                     timeOfDay: workout.timeOfDay,
-                    isOptional: day.isOptional || workout.isOptional,
+                    isOptional: WorkoutPlanScheduleUtils.effectiveOptional(
+                      isDayOptional: day.isOptional,
+                      isWorkoutOptional: workout.isOptional,
+                    ),
                   ),
                 )
                 .toList(),

@@ -25,7 +25,7 @@ import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/active/active_workout_plan_day_tile.dart';
-import 'package:myfitnesstale/src/ui/workout_plans/widgets/active/active_workout_plan_week_card.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/widgets/active/active_workout_plan_schedule_card.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/workout_plan_week_strip.dart';
 
 void main() {
@@ -177,7 +177,7 @@ void main() {
     });
   });
 
-  group('ActiveWorkoutPlanWeekCard', () {
+  group('ActiveWorkoutPlanScheduleCard', () {
     final week = WorkoutPlanWeekDto(
       id: 1,
       planVersion: 1,
@@ -196,11 +196,10 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: ActiveWorkoutPlanWeekCard(
+            body: ActiveWorkoutPlanScheduleCard(
               sizes: sizes,
               isDarkTheme: false,
-              week: week,
-              weekNumber: 1,
+              weeks: [week],
               currentWeekNum: 1,
               relativeDayIndex: 2,
               workoutPlanRecord: null,
@@ -209,7 +208,7 @@ void main() {
         ),
       );
 
-      // Week 1 is auto-expanded because currentWeekNum == weekNumber
+      // Week 1 is auto-selected because currentWeekNum == 1
       expect(find.byType(WorkoutPlanWeekStrip), findsOneWidget);
       // Selected day 2 is Rest Day
       expect(find.text('Day 2'), findsWidgets);
@@ -222,11 +221,10 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: ActiveWorkoutPlanWeekCard(
+            body: ActiveWorkoutPlanScheduleCard(
               sizes: sizes,
               isDarkTheme: false,
-              week: week,
-              weekNumber: 1,
+              weeks: [week],
               currentWeekNum: 1,
               relativeDayIndex: 1,
               workoutPlanRecord: null,
@@ -254,7 +252,7 @@ void main() {
     });
 
     testWidgets(
-      'ActiveWorkoutPlanWeekCard projects moving-days cycle differently for Week 2',
+      'ActiveWorkoutPlanScheduleCard projects moving-days cycle differently for Week 2',
       (tester) async {
         // 3-day cycle [Workout, Workout, Rest] over Weeks 1-2:
         // Week 2 offsets 7..13 % 3 => [1(W), 2(R), 0(W), 1(W), 2(R), 0(W), 1(W)]
@@ -277,11 +275,10 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             home: Scaffold(
-              body: ActiveWorkoutPlanWeekCard(
+              body: ActiveWorkoutPlanScheduleCard(
                 sizes: sizes,
                 isDarkTheme: false,
-                week: movingWeek,
-                weekNumber: 2,
+                weeks: [movingWeek],
                 currentWeekNum: 2,
                 relativeDayIndex: 2,
                 workoutPlanRecord: null,
@@ -289,13 +286,14 @@ void main() {
             ),
           ),
         );
+        await tester.pumpAndSettle();
 
         // In Week 2, D2 (offset 8 % 3 = 2) is Rest Day
-        expect(find.text('Rest Day'), findsOneWidget);
-        // Tap D3 (offset 9 % 3 = 0) -> Workout Day!
-        await tester.tap(find.text('D3'));
+        expect(find.text('Rest Day'), findsWidgets);
+        // Tap D3 on Week 2 strip (offset 9 % 3 = 0) -> Workout Day!
+        await tester.tap(find.text('D3').last);
         await tester.pumpAndSettle();
-        expect(find.text('Upper Body Blast'), findsOneWidget);
+        expect(find.text('Upper Body Blast'), findsWidgets);
       },
     );
   });

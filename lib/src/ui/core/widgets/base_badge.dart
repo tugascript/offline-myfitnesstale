@@ -24,10 +24,6 @@ class BaseBadge extends StatelessWidget {
   final Color color;
   final DataDisplaySizesList sizes;
   final bool isCompact;
-  final EdgeInsetsGeometry? padding;
-  final double? fontSize;
-  final FontWeight? fontWeight;
-  final TextAlign textAlign;
 
   const BaseBadge({
     super.key,
@@ -35,10 +31,6 @@ class BaseBadge extends StatelessWidget {
     required this.color,
     required this.sizes,
     this.isCompact = false,
-    this.padding,
-    this.fontSize,
-    this.fontWeight,
-    this.textAlign = TextAlign.center,
   });
 
   @override
@@ -46,18 +38,18 @@ class BaseBadge extends StatelessWidget {
     final data = _BadgeData.fromSizes(sizes, isCompact);
 
     return Container(
-      padding: padding ?? data.padding,
+      padding: data.padding,
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.2),
         border: Border.all(color: color, width: 1),
       ),
       child: Text(
         label,
-        textAlign: textAlign,
+        textAlign: TextAlign.center,
         style: TextStyle(
           color: color,
-          fontSize: fontSize ?? data.fontSize,
-          fontWeight: fontWeight ?? data.fontWeight,
+          fontSize: data.fontSize,
+          fontWeight: data.fontWeight,
         ),
       ),
     );

@@ -1195,26 +1195,23 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
             continue;
           }
 
-          final unfinishedRequired = dayDto.isOptional
-              ? const <WorkoutPlanWorkoutDto>[]
-              : unfinished.where((pw) => !pw.isOptional).toList();
-          final requiredWorkouts = unfinishedRequired
-              .map((pw) => pw.workout)
-              .whereType<WorkoutDto>()
-              .toList();
+          List<WorkoutDto> workoutsOf(Iterable<WorkoutPlanWorkoutDto> pws) =>
+              pws.map((pw) => pw.workout).whereType<WorkoutDto>().toList();
+
+          final requiredWorkouts = workoutsOf(
+            WorkoutPlanScheduleUtils.requiredWorkoutsForDay(dayDto)
+                .where((pw) => !finished.contains(pw.position)),
+          );
           if (requiredWorkouts.isNotEmpty) {
             return requiredWorkouts;
           }
 
-          final optionalWorkouts = unfinished
-              .map((pw) => pw.workout)
-              .whereType<WorkoutDto>()
-              .toList();
-          if (optionalWorkouts.isNotEmpty) {
+          final remainingWorkouts = workoutsOf(unfinished);
+          if (remainingWorkouts.isNotEmpty) {
             if (weekNum == startWeek && dayNum == startDay) {
-              return optionalWorkouts;
+              return remainingWorkouts;
             }
-            fallbackOptional ??= optionalWorkouts;
+            fallbackOptional ??= remainingWorkouts;
           }
         }
       }

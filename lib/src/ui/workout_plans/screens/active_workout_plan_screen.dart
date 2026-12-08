@@ -19,7 +19,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../data/utils/enums.dart';
 import '../../../routing/routes.dart';
 import '../../core/screens/entity_error_screen.dart';
 import '../../core/sizes/data_display_sizes.dart';
@@ -32,8 +31,13 @@ import '../widgets/active/active_workout_plan_content.dart';
 
 class ActiveWorkoutPlanScreen extends StatefulWidget {
   final int workoutPlanId;
+  final bool preserveBonusExecution;
 
-  const ActiveWorkoutPlanScreen({super.key, required this.workoutPlanId});
+  const ActiveWorkoutPlanScreen({
+    super.key,
+    required this.workoutPlanId,
+    this.preserveBonusExecution = false,
+  });
 
   @override
   State<ActiveWorkoutPlanScreen> createState() =>
@@ -49,11 +53,11 @@ class _ActiveWorkoutPlanScreenState extends State<ActiveWorkoutPlanScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         final cubit = context.read<WorkoutPlanRecordCubit>();
-        if (!cubit.state.isLoading &&
-            (cubit.state.currentPlanRecord.workoutPlan?.id !=
-                    widget.workoutPlanId ||
-                cubit.state.currentPlanRecord.currentPlanRecord?.status !=
-                    ProgressStatus.inProgress)) {
+        final current = cubit.state.currentPlanRecord;
+        final canReuseLoaded = widget.preserveBonusExecution
+            ? current.canDisplayExecutionForPlan(widget.workoutPlanId)
+            : current.isActiveInProgressPlan(widget.workoutPlanId);
+        if (!cubit.state.isLoading && !canReuseLoaded) {
           cubit.getOrCreateActivePlanRecord(widget.workoutPlanId);
         }
       }

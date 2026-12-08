@@ -324,7 +324,11 @@ sealed class AppRouter {
         if (id == null) {
           return const NotFoundScreen();
         }
-        return ActiveWorkoutPlanScreen(workoutPlanId: id);
+        return ActiveWorkoutPlanScreen(
+          workoutPlanId: id,
+          preserveBonusExecution:
+              state.uri.queryParameters['preserveBonus'] == 'true',
+        );
       },
     ),
     GoRoute(
