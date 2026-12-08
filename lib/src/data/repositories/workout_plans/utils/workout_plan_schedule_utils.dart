@@ -34,6 +34,12 @@ typedef RequiredDaySummary = ({
   int requiredWorkoutsCount,
 });
 
+typedef TemplateTreeIndex = ({
+  Map<int, WorkoutPlanDay> dayById,
+  Map<int, List<WorkoutPlanDay>> daysByWeekId,
+  Map<int, List<WorkoutPlanWorkout>> workoutsByDayId,
+});
+
 abstract final class WorkoutPlanScheduleUtils {
   static const int maxFixedDaysPerWeek = 7;
   static const int maxMovingCycleDays = 35;
@@ -191,17 +197,6 @@ abstract final class WorkoutPlanScheduleUtils {
       return const [];
     }
     return requiredOrAll(requiredWorkoutsForDay(day), day.planWorkouts!);
-  }
-
-  /// Returns the target workout days used to evaluate week completion:
-  /// required days if any exist, otherwise all non-rest days with workouts.
-  static List<WorkoutPlanDayDto> completionTargetDays(
-    List<WorkoutPlanDayDto> days,
-  ) {
-    return requiredOrAll(
-      days.where(isDayRequired).toList(),
-      days.where(_hasScheduledWorkouts).toList(),
-    );
   }
 
   static bool _countsAsRequired(RequiredDaySummary day) {
@@ -404,6 +399,18 @@ abstract final class WorkoutPlanScheduleUtils {
     );
   }
 
+  static int _dayWorkoutCount(WorkoutPlanDayDto day) =>
+      day.isRestDay ? 0 : (day.planWorkouts?.length ?? day.totalWorkouts);
+
+  /// Returns the total scheduled workouts across [days].
+  static int countScheduledWorkouts(Iterable<WorkoutPlanDayDto> days) {
+    int total = 0;
+    for (final day in days) {
+      total += _dayWorkoutCount(day);
+    }
+    return total;
+  }
+
   /// Returns the total scheduled workouts (required + optional) in calendar
   /// [weekNum] for [week].
   static int getScheduledWorkoutsCountForWeek({
@@ -414,13 +421,7 @@ abstract final class WorkoutPlanScheduleUtils {
       return 0;
     }
     if (!week.scheduleMode.isMoving) {
-      int total = 0;
-      for (final day in week.days) {
-        if (!day.isRestDay) {
-          total += day.planWorkouts?.length ?? day.totalWorkouts;
-        }
-      }
-      return total;
+      return countScheduledWorkouts(week.days);
     }
 
     final sortedCycle = _sortedByDay(week.days, (d) => d.day);
@@ -433,9 +434,7 @@ abstract final class WorkoutPlanScheduleUtils {
         effectiveWeek,
         weekDay,
       );
-      if (!day.isRestDay) {
-        total += day.planWorkouts?.length ?? day.totalWorkouts;
-      }
+      total += _dayWorkoutCount(day);
     }
     return total;
   }
@@ -638,12 +637,7 @@ abstract final class WorkoutPlanScheduleUtils {
   }
 
   /// Indexes template [days] and [workouts] by ID, week ID, and day ID.
-  static ({
-    Map<int, WorkoutPlanDay> dayById,
-    Map<int, List<WorkoutPlanDay>> daysByWeekId,
-    Map<int, List<WorkoutPlanWorkout>> workoutsByDayId,
-  })
-  indexTemplateTree({
+  static TemplateTreeIndex indexTemplateTree({
     required Iterable<WorkoutPlanDay> days,
     required Iterable<WorkoutPlanWorkout> workouts,
   }) {
@@ -756,6 +750,15 @@ abstract final class WorkoutPlanScheduleUtils {
     return null;
   }
 
+  static Set<(int, int, int)> _finishedSlotKeys(WorkoutPlanRecordDto record) =>
+      {
+        for (final weekRecord in record.weeks)
+          for (final dayRecord in weekRecord.days)
+            for (final workoutRecord in dayRecord.workouts)
+              if (isTerminalStatus(workoutRecord.status))
+                (weekRecord.week, dayRecord.day, workoutRecord.position),
+      };
+
   /// Returns `true` when [recordDto] still has at least one scheduled optional
   /// workout across the SQLite template [weeks], [days], and [workouts] without
   /// a finished workout-record status.
@@ -765,20 +768,7 @@ abstract final class WorkoutPlanScheduleUtils {
     required Iterable<WorkoutPlanWorkout> workouts,
     required WorkoutPlanRecordDto recordDto,
   }) {
-    final finishedSlots = <(int, int, int)>{};
-    for (final weekRecord in recordDto.weeks) {
-      for (final dayRecord in weekRecord.days) {
-        for (final workoutRecord in dayRecord.workouts) {
-          if (isTerminalStatus(workoutRecord.status)) {
-            finishedSlots.add((
-              weekRecord.week,
-              dayRecord.day,
-              workoutRecord.position,
-            ));
-          }
-        }
-      }
-    }
+    final finishedSlots = _finishedSlotKeys(recordDto);
 
     final index = indexTemplateTree(days: days, workouts: workouts);
     for (final block in weeks) {
@@ -919,20 +909,7 @@ abstract final class WorkoutPlanScheduleUtils {
       return false;
     }
 
-    final terminalSlots = <(int, int, int)>{};
-    for (final weekRecord in workoutPlanRecord.weeks) {
-      for (final dayRecord in weekRecord.days) {
-        for (final workoutRecord in dayRecord.workouts) {
-          if (isTerminalStatus(workoutRecord.status)) {
-            terminalSlots.add((
-              weekRecord.week,
-              dayRecord.day,
-              workoutRecord.position,
-            ));
-          }
-        }
-      }
-    }
+    final terminalSlots = _finishedSlotKeys(workoutPlanRecord);
 
     for (final group in weeks) {
       for (int weekNum = group.startWeek; weekNum <= group.endWeek; weekNum++) {

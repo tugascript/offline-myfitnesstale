@@ -332,13 +332,7 @@ class _ActiveWorkoutPlanScheduleCardState
               getWeekWorkoutCount: (weekNum) {
                 final days = projectedDaysByWeek[weekNum];
                 if (days != null) {
-                  int total = 0;
-                  for (final day in days) {
-                    if (!day.isRestDay) {
-                      total += day.planWorkouts?.length ?? day.totalWorkouts;
-                    }
-                  }
-                  return total;
+                  return WorkoutPlanScheduleUtils.countScheduledWorkouts(days);
                 }
                 return WorkoutPlanScheduleUtils.getScheduledWorkoutsCountForWeek(
                   week: currentGroup,
