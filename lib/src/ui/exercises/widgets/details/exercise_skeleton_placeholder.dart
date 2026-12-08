@@ -41,10 +41,8 @@ class ExerciseSkeletonPlaceholder extends StatelessWidget {
                 children: [
                   Expanded(
                     child: DifficultyBadge(
-                      spacing: sizes.spacing,
                       difficulty: Difficulty.beginner,
-                      fontSize: sizes.smallFontSize,
-                      fontWeight: FontWeight.w600,
+                      sizes: sizes,
                     ),
                   ),
                   const IconButton(

@@ -50,6 +50,10 @@ final class DataDisplaySizesList {
 
   double get halfPadding => padding / 2;
 
+  double get quarterPadding => padding / 4;
+
+  double get eighthPadding => padding / 8;
+
   double get thirdPadding => padding / 3;
 
   double get doublePadding => padding * 2;

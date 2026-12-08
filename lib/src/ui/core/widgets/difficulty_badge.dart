@@ -19,40 +19,28 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/display_names.dart';
 import '../../../data/utils/enums.dart';
+import '../sizes/data_display_sizes.dart';
+import './base_badge.dart';
 
 class DifficultyBadge extends StatelessWidget {
   final Difficulty? difficulty;
-  final double spacing;
-  final double fontSize;
-  final FontWeight fontWeight;
+  final DataDisplaySizesList sizes;
+  final bool isCompact;
 
   const DifficultyBadge({
     super.key,
     required this.difficulty,
-    required this.spacing,
-    required this.fontSize,
-    required this.fontWeight,
+    required this.sizes,
+    this.isCompact = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final difficultyColor = _difficultyColor(difficulty);
-
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: spacing, vertical: spacing / 2),
-      decoration: BoxDecoration(
-        color: difficultyColor.withValues(alpha: 0.2),
-        border: Border.all(color: difficultyColor, width: 1),
-      ),
-      child: Text(
-        EnumDisplayNames.getDifficultyDisplayName(difficulty),
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          fontSize: fontSize,
-          fontWeight: fontWeight,
-          color: difficultyColor,
-        ),
-      ),
+    return BaseBadge(
+      label: EnumDisplayNames.getDifficultyDisplayName(difficulty),
+      color: _difficultyColor(difficulty),
+      sizes: sizes,
+      isCompact: isCompact,
     );
   }
 

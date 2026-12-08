@@ -164,11 +164,7 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
                           ),
                         ),
                       if (isDayOptional)
-                        WorkoutPlanTagBadge(
-                          label: 'OPTIONAL',
-                          sizes: sizes,
-                          fontWeight: FontWeight.bold,
-                        ),
+                        WorkoutPlanTagBadge(label: 'OPTIONAL', sizes: sizes),
                       if (isPast && isDayRequired && !isDayCompleted)
                         Container(
                           padding: EdgeInsets.symmetric(

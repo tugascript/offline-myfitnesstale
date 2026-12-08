@@ -115,9 +115,7 @@ class WorkoutCard extends StatelessWidget {
             Flexible(
               child: DifficultyBadge(
                 difficulty: workout.difficulty,
-                spacing: sizes.padding / 2,
-                fontSize: sizes.fontSize,
-                fontWeight: FontWeight.w600,
+                sizes: sizes,
               ),
             ),
             Icon(

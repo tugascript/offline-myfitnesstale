@@ -83,9 +83,7 @@ class ActivePlanWidget extends StatelessWidget {
                       SizedBox(height: sizes.halfSpacing),
                       DifficultyBadge(
                         difficulty: plan.difficulty,
-                        spacing: sizes.spacing,
-                        fontSize: sizes.fontSize,
-                        fontWeight: FontWeight.w600,
+                        sizes: sizes,
                       ),
                     ],
                   ),

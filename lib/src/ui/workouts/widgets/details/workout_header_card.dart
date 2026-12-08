@@ -65,10 +65,8 @@ class WorkoutHeaderCard extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   DifficultyBadge(
-                    spacing: sizes.spacing,
                     difficulty: workoutDto.difficulty,
-                    fontSize: sizes.smallFontSize,
-                    fontWeight: FontWeight.w600,
+                    sizes: sizes,
                   ),
                   Text(
                     'Version ${workoutDto.version}',
