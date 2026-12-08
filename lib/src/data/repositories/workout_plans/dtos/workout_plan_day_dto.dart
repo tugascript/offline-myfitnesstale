@@ -90,7 +90,6 @@ final class WorkoutPlanDayDto extends Equatable
       day: day,
       totalWorkouts: 0,
       isRestDay: true,
-      isOptional: false,
     );
   }
 

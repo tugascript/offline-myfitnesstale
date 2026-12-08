@@ -19,9 +19,13 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_day_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_week_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_workout_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_record_repository.dart';
+import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/ui/core/screens/entity_error_screen.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/screens/active_workout_plan_screen.dart';
@@ -39,6 +43,7 @@ class _FakeWorkoutPlanRecordCubit extends WorkoutPlanRecordCubit {
       );
 
   final List<int> deletedRecordIds = [];
+  final List<int> getOrCreateCalls = [];
   bool failNextDelete = false;
   WorkoutPlanRecordState? loadedState;
 
@@ -46,6 +51,7 @@ class _FakeWorkoutPlanRecordCubit extends WorkoutPlanRecordCubit {
 
   @override
   Future<void> getOrCreateActivePlanRecord(int workoutPlanId) async {
+    getOrCreateCalls.add(workoutPlanId);
     emit(state.copyWith(isLoading: true, error: const Nullable(null)));
     if (loadedState != null) {
       emit(loadedState!);
@@ -138,6 +144,8 @@ void main() {
           path: '/workout-plans/:id/active',
           builder: (context, state) => ActiveWorkoutPlanScreen(
             workoutPlanId: int.parse(state.pathParameters['id']!),
+            preserveBonusExecution:
+                state.uri.queryParameters['preserveBonus'] == 'true',
           ),
         ),
       ],
@@ -277,4 +285,105 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  WorkoutPlanRecordState completedBonusState() {
+    final dummy = ActiveWorkoutPlanDummyData.dummyState;
+    final week = WorkoutPlanWeekDto(
+      id: 1,
+      planVersion: 1,
+      startWeek: 1,
+      endWeek: 1,
+      totalDays: 1,
+      totalWorkouts: 1,
+      scheduleMode: WorkoutPlanWeekScheduleMode.manual,
+      days: [
+        WorkoutPlanDayDto(
+          id: 1,
+          planVersion: 1,
+          day: 1,
+          totalWorkouts: 1,
+          isRestDay: false,
+          planWorkouts: [
+            WorkoutPlanWorkoutDto(
+              id: 1,
+              position: 1,
+              planVersion: 1,
+              workoutId: 1,
+            ),
+          ],
+        ),
+        WorkoutPlanDayDto(
+          id: 2,
+          planVersion: 1,
+          day: 2,
+          totalWorkouts: 1,
+          isRestDay: false,
+          isOptional: true,
+          planWorkouts: [
+            WorkoutPlanWorkoutDto(
+              id: 2,
+              position: 1,
+              planVersion: 1,
+              workoutId: 2,
+              isOptional: true,
+            ),
+          ],
+        ),
+      ],
+    );
+    return WorkoutPlanRecordState.initial().copyWith(
+      hasLoadedActivePlan: true,
+      currentPlanRecord: dummy.copyWith(
+        workoutPlan: Nullable(
+          dummy.workoutPlan!.copyWith(
+            id: planId,
+            name: 'Completed Bonus Plan',
+            weeks: Nullable([week]),
+          ),
+        ),
+        currentPlanRecord: Nullable(
+          dummy.currentPlanRecord!.copyWith(
+            id: recordId,
+            workoutPlanId: planId,
+            status: ProgressStatus.completed,
+            completedAt: Nullable(DateTime.utc(2026, 1, 1)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  testWidgets('preserves completed bonus execution when preserveBonus=true', (
+    tester,
+  ) async {
+    final cubit = _FakeWorkoutPlanRecordCubit()..publish(completedBonusState());
+    await pumpRouter(
+      tester,
+      cubit,
+      initialLocation: '/workout-plans/$planId/active?preserveBonus=true',
+    );
+    await tester.pumpAndSettle();
+
+    expect(cubit.getOrCreateCalls, isEmpty);
+    expect(find.text('Completed Bonus Plan'), findsOneWidget);
+  });
+
+  testWidgets(
+    'starts a fresh execution for completed plan when preserveBonus is absent',
+    (tester) async {
+      final freshState = activeState();
+      final cubit = _FakeWorkoutPlanRecordCubit()
+        ..loadedState = freshState
+        ..publish(completedBonusState());
+      await pumpRouter(
+        tester,
+        cubit,
+        initialLocation: '/workout-plans/$planId/active',
+      );
+      await tester.pumpAndSettle();
+
+      expect(cubit.getOrCreateCalls, [planId]);
+      expect(find.text('Active Plan'), findsOneWidget);
+    },
+  );
 }

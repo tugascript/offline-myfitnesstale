@@ -19,6 +19,7 @@ import 'package:equatable/equatable.dart';
 
 import '../../../../data/repositories/workout_plans/dtos/workout_plan_dto.dart';
 import '../../../../data/repositories/workout_plans/dtos/workout_plan_record_dto.dart';
+import '../../../../data/repositories/workout_plans/utils/workout_plan_schedule_utils.dart';
 import '../../../../data/repositories/workouts/dtos/workout_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../utils/nullable.dart';
@@ -133,6 +134,27 @@ final class CurrentWorkoutPlanRecordState extends Equatable {
       totalWorkouts: totalWorkouts ?? this.totalWorkouts,
     );
   }
+
+  bool isActiveInProgressPlan(int planId) =>
+      workoutPlan?.id == planId &&
+      currentPlanRecord?.status == ProgressStatus.inProgress;
+
+  bool get canDisplayCurrentExecution {
+    final plan = workoutPlan;
+    final record = currentPlanRecord;
+    if (plan == null || record == null) return false;
+    if (record.status == ProgressStatus.inProgress) return true;
+    return WorkoutPlanScheduleUtils.allowsBonusOptionalWorkouts(
+          record.status,
+        ) &&
+        WorkoutPlanScheduleUtils.hasUnfinishedOptionalWorkouts(
+          weeks: plan.weeks,
+          workoutPlanRecord: record,
+        );
+  }
+
+  bool canDisplayExecutionForPlan(int planId) =>
+      workoutPlan?.id == planId && canDisplayCurrentExecution;
 
   @override
   List<Object?> get props => [

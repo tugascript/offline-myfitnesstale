@@ -17,12 +17,13 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../data/repositories/workout_plans/utils/workout_plan_schedule_utils.dart';
 import '../../../../../data/repositories/workouts/dtos/workout_dto.dart';
 import '../../../../../data/utils/display_names.dart';
 import '../../../../../data/utils/enums.dart';
 import '../../../../core/sizes/data_display_sizes.dart';
 import '../../../../core/widgets/layout/app_dropdown.dart';
-import '../../../../core/widgets/layout/sharp_switch.dart';
+import '../../../../core/widgets/layout/sharp_switch_title.dart';
 import '../workout_search/workout_plan_workout_search_modal.dart';
 import '../workout_selection_button.dart';
 import './workout_plan_editor_data.dart';
@@ -94,7 +95,10 @@ class _WorkoutPlanWorkoutRowEditorState
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final effectiveOptional = widget.isDayOptional || widget.workout.isOptional;
+    final effectiveOptional = WorkoutPlanScheduleUtils.effectiveOptional(
+      isDayOptional: widget.isDayOptional,
+      isWorkoutOptional: widget.workout.isOptional,
+    );
     final canToggleOptional = !widget.isLoading && !widget.isDayOptional;
 
     return Padding(
@@ -134,46 +138,28 @@ class _WorkoutPlanWorkoutRowEditorState
             onSaved: (_) {},
           ),
           SizedBox(height: widget.sizes.spacing / 2),
-          InkWell(
-            onTap: canToggleOptional
-                ? () {
-                    final updated = widget.workout.copy()
-                      ..isOptional = !widget.workout.isOptional;
-                    widget.onChanged(updated);
-                  }
-                : null,
-            child: Padding(
-              padding: EdgeInsets.symmetric(vertical: widget.sizes.padding / 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      widget.isDayOptional
-                          ? 'Optional (inherited from day)'
-                          : 'Optional Workout',
-                      style: TextStyle(
-                        fontSize: widget.sizes.smallFontSize,
-                        fontWeight: FontWeight.w500,
-                        color: canToggleOptional
-                            ? theme.colorScheme.onSurface
-                            : theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  SharpSwitch(
-                    value: effectiveOptional,
-                    enabled: canToggleOptional,
-                    onChanged: (value) {
-                      if (!canToggleOptional) return;
-                      final updated = widget.workout.copy()..isOptional = value;
-                      widget.onChanged(updated);
-                    },
-                    padding: EdgeInsets.all(widget.sizes.spacing / 4),
-                    thumbSize: widget.sizes.fontSize * 1.4,
-                  ),
-                ],
-              ),
+          SharpSwitchTitle(
+            title: widget.isDayOptional
+                ? 'Optional (inherited from day)'
+                : 'Optional Workout',
+            titleStyle: TextStyle(
+              fontSize: widget.sizes.smallFontSize,
+              fontWeight: FontWeight.w500,
+              color: canToggleOptional
+                  ? theme.colorScheme.onSurface
+                  : theme.colorScheme.onSurfaceVariant,
             ),
+            value: effectiveOptional,
+            enabled: canToggleOptional,
+            contentPadding: EdgeInsets.symmetric(
+              vertical: widget.sizes.quarterPadding,
+            ),
+            switchPadding: EdgeInsets.all(widget.sizes.quarterSpacing),
+            thumbSize: widget.sizes.fontSize * 1.4,
+            onChanged: (value) {
+              final updated = widget.workout.copy()..isOptional = value;
+              widget.onChanged(updated);
+            },
           ),
         ],
       ),

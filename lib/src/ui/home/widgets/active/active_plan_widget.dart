@@ -61,7 +61,9 @@ class ActivePlanWidget extends StatelessWidget {
           showTitle: showTitle,
           child: InkWell(
             onTap: () {
-              context.push('/workout-plans/${plan.id}/active');
+              context.push(
+                '/workout-plans/${plan.id}/active?preserveBonus=true',
+              );
             },
             child: Padding(
               padding: EdgeInsets.all(sizes.padding),
@@ -181,7 +183,9 @@ class ActivePlanWidget extends StatelessWidget {
                               size: sizes.fontSize * 2,
                             ),
                             onPressed: () {
-                              context.push('/workout-plans/${plan.id}/active');
+                              context.push(
+                                '/workout-plans/${plan.id}/active?preserveBonus=true',
+                              );
                             },
                             tooltip: 'Start Workout',
                           ),

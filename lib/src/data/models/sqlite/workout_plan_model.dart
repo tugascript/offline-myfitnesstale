@@ -161,11 +161,9 @@ final class WorkoutPlan extends Equatable implements Model {
       totalWeeks: map[WorkoutPlanColumns.totalWeeks.value] as int,
       totalDays: map[WorkoutPlanColumns.totalDays.value] as int,
       totalWorkouts: map[WorkoutPlanColumns.totalWorkouts.value] as int,
-      scheduleType: map[WorkoutPlanColumns.scheduleType.value] != null
-          ? WorkoutPlanScheduleType.fromValue(
-              map[WorkoutPlanColumns.scheduleType.value] as String,
-            )
-          : WorkoutPlanScheduleType.fixed,
+      scheduleType: WorkoutPlanScheduleType.fromValue(
+        map[WorkoutPlanColumns.scheduleType.value] as String?,
+      ),
       isFavorite: map[WorkoutPlanColumns.isFavorite.value] as int == 1,
       picture: map[WorkoutPlanColumns.picture.value] != null
           ? PictureData.fromJson(
@@ -198,11 +196,9 @@ final class WorkoutPlan extends Equatable implements Model {
       totalWeeks: json[WorkoutPlanColumns.totalWeeks.value] as int,
       totalDays: json[WorkoutPlanColumns.totalDays.value] as int,
       totalWorkouts: json[WorkoutPlanColumns.totalWorkouts.value] as int,
-      scheduleType: json[WorkoutPlanColumns.scheduleType.value] != null
-          ? WorkoutPlanScheduleType.fromValue(
-              json[WorkoutPlanColumns.scheduleType.value] as String,
-            )
-          : WorkoutPlanScheduleType.fixed,
+      scheduleType: WorkoutPlanScheduleType.fromValue(
+        json[WorkoutPlanColumns.scheduleType.value] as String?,
+      ),
       isFavorite: rawIsFavorite is bool
           ? rawIsFavorite
           : rawIsFavorite as int == 1,

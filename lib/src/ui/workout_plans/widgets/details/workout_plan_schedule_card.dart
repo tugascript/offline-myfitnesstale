@@ -416,7 +416,10 @@ class _WorkoutPlanScheduleCardState extends State<WorkoutPlanScheduleCard> {
                 isDarkTheme: widget.isDarkTheme,
                 sizes: widget.sizes,
                 workoutPlanWorkout: planWorkout,
-                isDayOptional: day.isOptional,
+                isOptional: WorkoutPlanScheduleUtils.isWorkoutOptional(
+                  day,
+                  planWorkout,
+                ),
               ),
             ) ??
             []),

@@ -133,22 +133,10 @@ final class WorkoutPlanWorkout extends Equatable implements Model {
   }
 
   @override
-  Map<String, dynamic> toJson() {
-    return {
-      WorkoutPlanWorkoutColumns.id.value: id,
-      WorkoutPlanWorkoutColumns.position.value: position,
-      WorkoutPlanWorkoutColumns.timeOfDay.value: timeOfDay?.value,
-      WorkoutPlanWorkoutColumns.workoutPlanId.value: workoutPlanId,
-      WorkoutPlanWorkoutColumns.workoutPlanWeekId.value: workoutPlanWeekId,
-      WorkoutPlanWorkoutColumns.workoutPlanDayId.value: workoutPlanDayId,
-      WorkoutPlanWorkoutColumns.planVersion.value: planVersion,
-      WorkoutPlanWorkoutColumns.workoutId.value: workoutId,
-      WorkoutPlanWorkoutColumns.isOptional.value: isOptional,
-      WorkoutPlanWorkoutColumns.createdBy.value: createdBy.value,
-      WorkoutPlanWorkoutColumns.createdAt.value: createdAt,
-      WorkoutPlanWorkoutColumns.updatedAt.value: updatedAt,
-    };
-  }
+  Map<String, dynamic> toJson() => {
+    ...toMap(),
+    WorkoutPlanWorkoutColumns.isOptional.value: isOptional,
+  };
 
   factory WorkoutPlanWorkout.fromMap(Map<String, Object?> map) {
     return WorkoutPlanWorkout(

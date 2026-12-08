@@ -29,21 +29,21 @@ class WorkoutPlanWorkoutCard extends StatelessWidget {
   final bool isDarkTheme;
   final DataDisplaySizesList sizes;
   final WorkoutPlanWorkoutDto workoutPlanWorkout;
-  final bool isDayOptional;
+  final bool? isOptional;
 
   const WorkoutPlanWorkoutCard({
     super.key,
     required this.isDarkTheme,
     required this.sizes,
     required this.workoutPlanWorkout,
-    this.isDayOptional = false,
+    this.isOptional,
   });
 
   @override
   Widget build(BuildContext context) {
     final lightGrey = isDarkTheme ? Colors.grey[200] : Colors.grey[800];
     final grey = isDarkTheme ? Colors.grey[400] : Colors.grey[600];
-    final isOptional = isDayOptional || workoutPlanWorkout.isOptional;
+    final showOptional = isOptional ?? workoutPlanWorkout.isOptional;
     return ListTile(
       leading: Icon(
         workoutPlanWorkout.workout?.isCardio == true
@@ -64,7 +64,7 @@ class WorkoutPlanWorkoutCard extends StatelessWidget {
               color: lightGrey,
             ),
           ),
-          if (isOptional) OptionalBadge(sizes: sizes, isCompact: true),
+          if (showOptional) OptionalBadge(sizes: sizes, isCompact: true),
         ],
       ),
       subtitle: Padding(

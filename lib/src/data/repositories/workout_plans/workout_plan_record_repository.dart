@@ -65,6 +65,23 @@ final class WorkoutPlanRecordRepository implements Repository {
 
   final Logger _logger = Logger('Workout Plan Record Repository');
 
+  static const _noActivePlanRecordError = ServiceError(
+    type: SingleErrorTypes.notFound,
+    description: 'No active plan record found',
+  );
+  static const _inactivePlanRecordError = ServiceError(
+    type: SingleErrorTypes.invalidInput,
+    description: 'The selected workout plan is no longer active',
+  );
+  static const _optionalSkipError = ServiceError(
+    type: SingleErrorTypes.invalidInput,
+    description: 'Optional workouts cannot be skipped',
+  );
+  static const _restDaySkipError = ServiceError(
+    type: SingleErrorTypes.invalidInput,
+    description: 'Rest days cannot be skipped',
+  );
+
   WorkoutPlanRecordRepository({
     required this._workoutPlanRecordDao,
     required this._workoutPlanWeekRecordDao,
@@ -605,11 +622,14 @@ final class WorkoutPlanRecordRepository implements Repository {
     int workoutPlanId, {
     int? workoutPlanVersion,
   }) async {
-    return _countScheduledWorkouts(
+    final totalsResult = await _computeVersionTotals(
       workoutPlanId,
       workoutPlanVersion,
       OperationErrorTypes.operationFailure,
+      'Failed to get total workouts count',
     );
+    if (totalsResult.isErr()) return err(totalsResult.error);
+    return ok(totalsResult.value.totalWorkouts);
   }
 
   Future<
@@ -627,6 +647,7 @@ final class WorkoutPlanRecordRepository implements Repository {
     int? workoutPlanVersion, {
     required E failureType,
     required String failureDescription,
+    List<WorkoutPlanWeek>? preloadedWeeks,
     Transaction? txn,
   }) async {
     final failure = ServiceError(
@@ -652,12 +673,14 @@ final class WorkoutPlanRecordRepository implements Repository {
     }
 
     try {
-      final weeks = await _workoutPlanWeekDao.selectMany(
-        where: weekWhere.where,
-        whereArgs: weekWhere.args,
-        orderBy: [WorkoutPlanWeekColumns.startWeek.orderAsc],
-        trx: txn,
-      );
+      final weeks =
+          preloadedWeeks ??
+          await _workoutPlanWeekDao.selectMany(
+            where: weekWhere.where,
+            whereArgs: weekWhere.args,
+            orderBy: [WorkoutPlanWeekColumns.startWeek.orderAsc],
+            trx: txn,
+          );
       if (weeks.isEmpty) {
         return ok((
           weeks: const <WorkoutPlanWeek>[],
@@ -707,49 +730,58 @@ final class WorkoutPlanRecordRepository implements Repository {
       type: failureType,
       description: failureDescription,
     );
-    try {
-      final treeResult = await _loadVersionTemplateTree(
-        workoutPlanId,
+    final weekWhere = WhereBuilder()
+      ..and(WorkoutPlanWeekColumns.workoutPlanId.equal, workoutPlanId);
+    if (workoutPlanVersion != null) {
+      weekWhere.and(
+        WorkoutPlanWeekColumns.planVersion.equal,
         workoutPlanVersion,
-        failureType: failureType,
-        failureDescription: failureDescription,
-        txn: txn,
       );
-      if (treeResult.isErr()) return err(treeResult.error);
-      final tree = treeResult.value;
-      if (tree.weeks.isEmpty) {
-        return ok((totalWeeks: 0, totalDays: 0, totalWorkouts: 0));
-      }
+    }
 
-      return ok(
-        WorkoutPlanScheduleUtils.computeVersionRequiredTotals(
-          weeks: tree.weeks,
-          days: tree.days,
-          planWorkouts: tree.workouts,
-        ),
+    final List<WorkoutPlanWeek> weeks;
+    try {
+      weeks = await _workoutPlanWeekDao.selectMany(
+        where: weekWhere.where,
+        whereArgs: weekWhere.args,
+        orderBy: [WorkoutPlanWeekColumns.startWeek.orderAsc],
+        trx: txn,
       );
     } catch (error, stackTrace) {
       _logger.severe(failure.description, error, stackTrace);
       return err(failure);
     }
-  }
 
-  Future<Result<int, ServiceError<E>>>
-  _countScheduledWorkouts<E extends ErrorTypes>(
-    int workoutPlanId,
-    int? workoutPlanVersion,
-    E failureType, [
-    Transaction? txn,
-  ]) async {
-    final totalsResult = await _computeVersionTotals(
+    if (weeks.isEmpty) {
+      return ok((totalWeeks: 0, totalDays: 0, totalWorkouts: 0));
+    }
+    if (!weeks.any((w) => w.scheduleMode.isMoving)) {
+      return ok(
+        WorkoutPlanScheduleUtils.computeVersionRequiredTotals(
+          weeks: weeks,
+          days: const [],
+          planWorkouts: const [],
+        ),
+      );
+    }
+
+    final treeResult = await _loadVersionTemplateTree(
       workoutPlanId,
       workoutPlanVersion,
-      failureType,
-      'Failed to get total workouts count',
-      txn,
+      failureType: failureType,
+      failureDescription: failureDescription,
+      preloadedWeeks: weeks,
+      txn: txn,
     );
-    if (totalsResult.isErr()) return err(totalsResult.error);
-    return ok(totalsResult.value.totalWorkouts);
+    if (treeResult.isErr()) return err(treeResult.error);
+    final tree = treeResult.value;
+    return ok(
+      WorkoutPlanScheduleUtils.computeVersionRequiredTotals(
+        weeks: tree.weeks,
+        days: tree.days,
+        planWorkouts: tree.workouts,
+      ),
+    );
   }
 
   Future<Result<double, ServiceError<OperationErrorTypes>>>
@@ -826,59 +858,70 @@ final class WorkoutPlanRecordRepository implements Repository {
   getLatestActivePlanRecord() async {
     _logger.info('Getting latest active plan record');
     try {
-      final List<WorkoutPlanRecord>
-      records = await _workoutPlanRecordDao.selectMany(
+      final records = await _workoutPlanRecordDao.selectMany(
         where:
-            '${WorkoutPlanRecordColumns.status.equal} OR ('
-            '${WorkoutPlanRecordColumns.id.value} = (SELECT MAX(${WorkoutPlanRecordColumns.id.value}) FROM ${WorkoutPlanRecord.table}) '
-            'AND (${WorkoutPlanRecordColumns.status.equal} OR ${WorkoutPlanRecordColumns.status.equal}) '
+            '${WorkoutPlanRecordColumns.id.value} = COALESCE('
+            '(SELECT ${WorkoutPlanRecordColumns.id.value} FROM ${WorkoutPlanRecord.table} '
+            'WHERE ${WorkoutPlanRecordColumns.status.equal} '
+            'ORDER BY ${WorkoutPlanRecordColumns.id.orderDesc} LIMIT 1), '
+            '(SELECT r.${WorkoutPlanRecordColumns.id.value} FROM ${WorkoutPlanRecord.table} r '
+            'WHERE r.${WorkoutPlanRecordColumns.id.value} = (SELECT MAX(${WorkoutPlanRecordColumns.id.value}) FROM ${WorkoutPlanRecord.table}) '
+            'AND (r.${WorkoutPlanRecordColumns.status.equal} OR r.${WorkoutPlanRecordColumns.status.equal}) '
             'AND EXISTS ('
             'SELECT 1 FROM ${WorkoutPlanWorkout.table} w '
             'INNER JOIN ${WorkoutPlanDay.table} d '
             'ON d.${WorkoutPlanDayColumns.id.value} = w.${WorkoutPlanWorkoutColumns.workoutPlanDayId.value} '
-            'WHERE w.${WorkoutPlanWorkoutColumns.workoutPlanId.value} = ${WorkoutPlanRecord.table}.${WorkoutPlanRecordColumns.workoutPlanId.value} '
-            'AND w.${WorkoutPlanWorkoutColumns.planVersion.value} = ${WorkoutPlanRecord.table}.${WorkoutPlanRecordColumns.workoutPlanVersion.value} '
+            'WHERE w.${WorkoutPlanWorkoutColumns.workoutPlanId.value} = r.${WorkoutPlanRecordColumns.workoutPlanId.value} '
+            'AND w.${WorkoutPlanWorkoutColumns.planVersion.value} = r.${WorkoutPlanRecordColumns.workoutPlanVersion.value} '
             'AND d.${WorkoutPlanDayColumns.isRestDay.value} = 0 '
             'AND (w.${WorkoutPlanWorkoutColumns.isOptional.value} = 1 OR d.${WorkoutPlanDayColumns.isOptional.value} = 1)'
-            ')'
+            '))'
             ')',
         whereArgs: [
           ProgressStatus.inProgress.value,
           ProgressStatus.completed.value,
           ProgressStatus.skipped.value,
         ],
-        orderBy: [
-          "CASE WHEN ${WorkoutPlanRecordColumns.status.value} = '${ProgressStatus.inProgress.value}' THEN 0 ELSE 1 END",
-          WorkoutPlanRecordColumns.id.orderDesc,
-        ],
         limit: 1,
       );
       if (records.isEmpty) {
         _logger.info('No active plan record found');
-        return err(
-          const ServiceError(
-            type: SingleErrorTypes.notFound,
-            description: 'No active plan record found',
-          ),
-        );
+        return err(_noActivePlanRecordError);
       }
+
       final candidate = records.first;
-      if (candidate.status == ProgressStatus.completed ||
-          candidate.status == ProgressStatus.skipped) {
-        final bonusResult = await _hasUnfinishedOptionalWorkouts(candidate);
-        if (bonusResult.isErr()) return err(bonusResult.error);
-        if (!bonusResult.value) {
-          _logger.info('No active plan record found');
-          return err(
-            const ServiceError(
-              type: SingleErrorTypes.notFound,
-              description: 'No active plan record found',
-            ),
-          );
-        }
+      if (candidate.status == ProgressStatus.inProgress) {
+        _logger.info('Got latest active plan record');
+        return await _toRecordDtoWithTree(candidate);
       }
+
+      final treeResult = await _loadVersionTemplateTree(
+        candidate.workoutPlanId,
+        candidate.workoutPlanVersion,
+        failureType: SingleErrorTypes.operationFailure,
+        failureDescription: 'Failed to load workout plan template tree',
+      );
+      if (treeResult.isErr()) return err(treeResult.error);
+      final tree = treeResult.value;
+      if (tree.weeks.isEmpty) {
+        _logger.info('No active plan record found');
+        return err(_noActivePlanRecordError);
+      }
+
+      final recordDtoResult = await _toRecordDtoWithTree(candidate);
+      if (recordDtoResult.isErr()) return err(recordDtoResult.error);
+      if (!WorkoutPlanScheduleUtils.hasUnfinishedOptionalTemplateSlots(
+        weeks: tree.weeks,
+        days: tree.days,
+        workouts: tree.workouts,
+        recordDto: recordDtoResult.value,
+      )) {
+        _logger.info('No active plan record found');
+        return err(_noActivePlanRecordError);
+      }
+
       _logger.info('Got latest active plan record');
-      return await _toRecordDtoWithTree(candidate);
+      return ok(recordDtoResult.value);
     } catch (e) {
       _logger.severe('Failed to get latest active plan record', e);
       return err(
@@ -1155,8 +1198,8 @@ final class WorkoutPlanRecordRepository implements Repository {
       final result = await _workoutPlanRecordDao
           .startTransaction<
             Result<WorkoutPlanRecord, ServiceError<SingleErrorTypes>>
-          >(
-            (txn) => _skipPlanWorkoutInTransaction(
+          >((txn) async {
+            final skipped = await _skipPlanWorkoutInTransaction(
               workoutPlanRecordId: workoutPlanRecordId,
               week: week,
               day: day,
@@ -1164,8 +1207,10 @@ final class WorkoutPlanRecordRepository implements Repository {
               workoutId: workoutId,
               existingWorkoutRecordId: existingWorkoutRecordId,
               txn: txn,
-            ),
-          );
+            );
+            if (skipped.isErr()) return err(skipped.error);
+            return ok(skipped.value.record);
+          });
       if (result.isErr()) return err(result.error);
       return await _toRecordDtoWithTree(result.value);
     } catch (e) {
@@ -1186,53 +1231,15 @@ final class WorkoutPlanRecordRepository implements Repository {
     required int day,
     required List<WorkoutPlanWorkoutDto> planWorkouts,
     List<WorkoutPlanWorkoutRecordDto> existingRecords = const [],
-  }) async {
+  }) {
     _logger.info('Skipping plan day week=$week day=$day');
-    try {
-      final result = await _workoutPlanRecordDao
-          .startTransaction<
-            Result<WorkoutPlanRecord?, ServiceError<SingleErrorTypes>>
-          >((txn) async {
-            final byPosition = {
-              for (final record in existingRecords) record.position: record,
-            };
-            final workoutsToSkip = _pendingRequiredWorkouts(
-              planWorkouts,
-              byPosition,
-            );
-            WorkoutPlanRecord? latestRecord;
-            for (int i = 0; i < workoutsToSkip.length; i++) {
-              final planWorkout = workoutsToSkip[i];
-              final existing = byPosition[planWorkout.position];
-              final skipped = await _skipPlanWorkoutInTransaction(
-                workoutPlanRecordId: workoutPlanRecordId,
-                week: week,
-                day: day,
-                workoutPosition: planWorkout.position,
-                workoutId: planWorkout.workoutId,
-                existingWorkoutRecordId: existing?.workoutRecordId,
-                syncHierarchy: i == workoutsToSkip.length - 1,
-                txn: txn,
-              );
-              if (skipped.isErr()) return err(skipped.error);
-              latestRecord = skipped.value;
-            }
-            return ok(latestRecord);
-          });
-      if (result.isErr()) return err(result.error);
-      final latestRecord = result.value;
-      if (latestRecord == null) return ok(null);
-      final dtoResult = await _toRecordDtoWithTree(latestRecord);
-      return dtoResult.isOk() ? ok(dtoResult.value) : err(dtoResult.error);
-    } catch (e) {
-      _logger.severe('Failed to skip plan day', e);
-      return err(
-        const ServiceError(
-          type: SingleErrorTypes.operationFailure,
-          description: 'Failed to skip plan day',
-        ),
-      );
-    }
+    return _skipDaysInTransaction(
+      workoutPlanRecordId: workoutPlanRecordId,
+      week: week,
+      workoutsByDay: {day: planWorkouts},
+      existingRecordsByDay: {day: existingRecords},
+      failureDescription: 'Failed to skip plan day',
+    );
   }
 
   Future<Result<WorkoutPlanRecordDto?, ServiceError<SingleErrorTypes>>>
@@ -1241,14 +1248,48 @@ final class WorkoutPlanRecordRepository implements Repository {
     required int week,
     required Map<int, List<WorkoutPlanWorkoutDto>> workoutsByDay,
     Map<int, List<WorkoutPlanWorkoutRecordDto>> existingRecordsByDay = const {},
-  }) async {
+  }) {
     _logger.info('Skipping plan week=$week');
+    return _skipDaysInTransaction(
+      workoutPlanRecordId: workoutPlanRecordId,
+      week: week,
+      workoutsByDay: workoutsByDay,
+      existingRecordsByDay: existingRecordsByDay,
+      failureDescription: 'Failed to skip plan week',
+    );
+  }
+
+  Future<Result<WorkoutPlanRecordDto?, ServiceError<SingleErrorTypes>>>
+  _skipDaysInTransaction({
+    required int workoutPlanRecordId,
+    required int week,
+    required Map<int, List<WorkoutPlanWorkoutDto>> workoutsByDay,
+    required Map<int, List<WorkoutPlanWorkoutRecordDto>> existingRecordsByDay,
+    required String failureDescription,
+  }) async {
     try {
       final result = await _workoutPlanRecordDao
           .startTransaction<
             Result<WorkoutPlanRecord?, ServiceError<SingleErrorTypes>>
           >((txn) async {
-            WorkoutPlanRecord? latestRecord;
+            final planRecord = await _workoutPlanRecordDao.selectOne(
+              workoutPlanRecordId,
+              txn,
+            );
+            if (planRecord == null ||
+                (planRecord.status != ProgressStatus.inProgress &&
+                    planRecord.status != ProgressStatus.skipped)) {
+              return err(_inactivePlanRecordError);
+            }
+
+            final pendingByDay =
+                <
+                  (
+                    int day,
+                    List<WorkoutPlanWorkoutDto> workouts,
+                    Map<int, WorkoutPlanWorkoutRecordDto> byPosition,
+                  )
+                >[];
             for (final entry in workoutsByDay.entries) {
               final byPosition = {
                 for (final record
@@ -1256,28 +1297,114 @@ final class WorkoutPlanRecordRepository implements Repository {
                         const <WorkoutPlanWorkoutRecordDto>[])
                   record.position: record,
               };
-              final workoutsToSkip = _pendingRequiredWorkouts(
-                entry.value,
-                byPosition,
-              );
-              for (int i = 0; i < workoutsToSkip.length; i++) {
-                final planWorkout = workoutsToSkip[i];
+              final workoutsToSkip =
+                  WorkoutPlanScheduleUtils.pendingRequiredWorkouts(
+                    entry.value,
+                    byPosition,
+                  );
+              if (workoutsToSkip.isNotEmpty) {
+                pendingByDay.add((entry.key, workoutsToSkip, byPosition));
+              }
+            }
+            if (pendingByDay.isEmpty) {
+              return ok(null);
+            }
+
+            final treeResult = await _loadVersionTemplateTree(
+              planRecord.workoutPlanId,
+              planRecord.workoutPlanVersion,
+              failureType: SingleErrorTypes.operationFailure,
+              failureDescription: 'Failed to load workout plan template tree',
+              txn: txn,
+            );
+            if (treeResult.isErr()) return err(treeResult.error);
+            final tree = treeResult.value;
+            final treeIndex = WorkoutPlanScheduleUtils.indexTemplateTree(
+              days: tree.days,
+              workouts: tree.workouts,
+            );
+            final templateWeek = tree.weeks
+                .where((w) => w.startWeek <= week && w.endWeek >= week)
+                .firstOrNull;
+
+            WorkoutPlanRecord currentRecord = planRecord;
+            WorkoutPlanWeekRecord? lastWeekRecord;
+            final modifiedDaysById = <int, WorkoutPlanDayRecord>{};
+
+            for (final (dayNum, workoutsToSkip, byPosition) in pendingByDay) {
+              WorkoutPlanDay? templateDay;
+              List<WorkoutPlanWorkout> dayTemplateWorkouts = const [];
+              if (templateWeek case WorkoutPlanWeek(id: final int weekId)) {
+                final blockDays = treeIndex.daysByWeekId[weekId] ?? const [];
+                templateDay = WorkoutPlanScheduleUtils.resolveTemplateDay(
+                  scheduleMode: templateWeek.scheduleMode,
+                  days: blockDays,
+                  weekDay: dayNum,
+                  weekNum: week,
+                  startWeek: templateWeek.startWeek,
+                );
+                if (templateDay == null) {
+                  return err(
+                    const ServiceError(
+                      type: SingleErrorTypes.notFound,
+                      description: 'No workout plan day found for workout plan week and day',
+                    ),
+                  );
+                }
+                if (templateDay.isRestDay) {
+                  return err(_restDaySkipError);
+                }
+                if (templateDay.isOptional) {
+                  return err(_optionalSkipError);
+                }
+                dayTemplateWorkouts =
+                    treeIndex.workoutsByDayId[templateDay.id] ?? const [];
+              }
+
+              for (final planWorkout in workoutsToSkip) {
+                final templateWorkout = dayTemplateWorkouts
+                    .where((tw) => tw.position == planWorkout.position)
+                    .firstOrNull;
+                if (templateWorkout != null && templateWorkout.isOptional) {
+                  return err(_optionalSkipError);
+                }
                 final existing = byPosition[planWorkout.position];
                 final skipped = await _skipPlanWorkoutInTransaction(
                   workoutPlanRecordId: workoutPlanRecordId,
                   week: week,
-                  day: entry.key,
+                  day: dayNum,
                   workoutPosition: planWorkout.position,
                   workoutId: planWorkout.workoutId,
                   existingWorkoutRecordId: existing?.workoutRecordId,
-                  syncHierarchy: i == workoutsToSkip.length - 1,
+                  preloadedPlanRecord: currentRecord,
+                  preloadedTemplateWeek: templateWeek,
+                  preloadedTemplateDay: templateDay,
+                  preloadedTemplateWorkout: templateWorkout,
+                  syncHierarchy: false,
                   txn: txn,
                 );
                 if (skipped.isErr()) return err(skipped.error);
-                latestRecord = skipped.value;
+                currentRecord = skipped.value.record;
+                lastWeekRecord = skipped.value.weekRecord;
+                final dayRecord = skipped.value.dayRecord;
+                if (dayRecord.id != null) {
+                  modifiedDaysById[dayRecord.id!] = dayRecord;
+                }
               }
             }
-            return ok(latestRecord);
+
+            if (lastWeekRecord != null && modifiedDaysById.isNotEmpty) {
+              return _syncCompletionHierarchyInTransaction(
+                currentRecord: currentRecord,
+                weekRecord: lastWeekRecord,
+                dayRecords: modifiedDaysById.values.toList(),
+                now: DateUtilities.getNowUtcUnix(),
+                preloadedTree: tree,
+                preloadedIndex: treeIndex,
+                txn: txn,
+              );
+            }
+            return ok(null);
           });
       if (result.isErr()) return err(result.error);
       final latestRecord = result.value;
@@ -1285,31 +1412,26 @@ final class WorkoutPlanRecordRepository implements Repository {
       final dtoResult = await _toRecordDtoWithTree(latestRecord);
       return dtoResult.isOk() ? ok(dtoResult.value) : err(dtoResult.error);
     } catch (e) {
-      _logger.severe('Failed to skip plan week', e);
+      _logger.severe(failureDescription, e);
       return err(
-        const ServiceError(
+        ServiceError(
           type: SingleErrorTypes.operationFailure,
-          description: 'Failed to skip plan week',
+          description: failureDescription,
         ),
       );
     }
   }
 
-  List<WorkoutPlanWorkoutDto> _pendingRequiredWorkouts(
-    List<WorkoutPlanWorkoutDto> planWorkouts,
-    Map<int, WorkoutPlanWorkoutRecordDto> byPosition,
-  ) {
-    return [
-      for (final planWorkout in planWorkouts)
-        if (!planWorkout.isOptional &&
-            byPosition[planWorkout.position]?.status !=
-                ProgressStatus.completed &&
-            byPosition[planWorkout.position]?.status != ProgressStatus.skipped)
-          planWorkout,
-    ];
-  }
-
-  Future<Result<WorkoutPlanRecord, ServiceError<SingleErrorTypes>>>
+  Future<
+    Result<
+      ({
+        WorkoutPlanRecord record,
+        WorkoutPlanWeekRecord weekRecord,
+        WorkoutPlanDayRecord dayRecord,
+      }),
+      ServiceError<SingleErrorTypes>
+    >
+  >
   _skipPlanWorkoutInTransaction({
     required int workoutPlanRecordId,
     required int week,
@@ -1317,73 +1439,66 @@ final class WorkoutPlanRecordRepository implements Repository {
     required int workoutPosition,
     required int workoutId,
     int? existingWorkoutRecordId,
+    WorkoutPlanRecord? preloadedPlanRecord,
+    WorkoutPlanWeek? preloadedTemplateWeek,
+    WorkoutPlanDay? preloadedTemplateDay,
+    WorkoutPlanWorkout? preloadedTemplateWorkout,
     bool syncHierarchy = true,
     required Transaction txn,
   }) async {
-    final planRecord = await _workoutPlanRecordDao.selectOne(
-      workoutPlanRecordId,
-      txn,
-    );
+    final planRecord =
+        preloadedPlanRecord ??
+        await _workoutPlanRecordDao.selectOne(workoutPlanRecordId, txn);
     if (planRecord == null ||
         (planRecord.status != ProgressStatus.inProgress &&
             planRecord.status != ProgressStatus.skipped)) {
-      return err(
-        const ServiceError(
-          type: SingleErrorTypes.invalidInput,
-          description: 'The selected workout plan is no longer active',
-        ),
-      );
+      return err(_inactivePlanRecordError);
     }
 
-    final templateWeekResult = await _findTemplateWeek(
-      planRecord.workoutPlanId,
-      week,
-      planVersion: planRecord.workoutPlanVersion,
-      txn: txn,
-    );
-    if (templateWeekResult.isErr()) return err(templateWeekResult.error);
-    final templateWeek = templateWeekResult.value;
-    if (templateWeek?.id != null) {
-      final templateDayResult = await _findTemplateDay(
-        workoutPlanWeekId: templateWeek!.id!,
-        week: week,
-        weekDay: day,
+    var templateWeek = preloadedTemplateWeek;
+    var templateDay = preloadedTemplateDay;
+    var templateWorkout = preloadedTemplateWorkout;
+
+    if (templateDay == null && templateWeek == null) {
+      final templateWeekResult = await _findTemplateWeek(
+        planRecord.workoutPlanId,
+        week,
+        planVersion: planRecord.workoutPlanVersion,
         txn: txn,
       );
-      if (templateDayResult.isErr()) return err(templateDayResult.error);
-      final templateDay = templateDayResult.value;
-      if (templateDay.isRestDay) {
-        return err(
-          const ServiceError(
-            type: SingleErrorTypes.invalidInput,
-            description: 'Rest days cannot be skipped',
-          ),
+      if (templateWeekResult.isErr()) return err(templateWeekResult.error);
+      templateWeek = templateWeekResult.value;
+      if (templateWeek case WorkoutPlanWeek(id: final int weekId)) {
+        final templateDayResult = await _findTemplateDay(
+          workoutPlanWeekId: weekId,
+          week: week,
+          weekDay: day,
+          txn: txn,
         );
-      }
-      if (templateDay.isOptional) {
-        return err(
-          const ServiceError(
-            type: SingleErrorTypes.invalidInput,
-            description: 'Optional workouts cannot be skipped',
-          ),
+        if (templateDayResult.isErr()) return err(templateDayResult.error);
+        templateDay = templateDayResult.value;
+        if (templateDay.isRestDay) {
+          return err(_restDaySkipError);
+        }
+        if (templateDay.id case final int dayId) {
+          final workoutTemplateWhere = WhereBuilder()
+            ..and(WorkoutPlanWorkoutColumns.workoutPlanDayId.equal, dayId)
+            ..and(WorkoutPlanWorkoutColumns.position.equal, workoutPosition);
+          final templateWorkouts = await _workoutPlanWorkoutDao.selectMany(
+            where: workoutTemplateWhere.where,
+            whereArgs: workoutTemplateWhere.args,
+            limit: 1,
+            trx: txn,
+          );
+          templateWorkout = templateWorkouts.firstOrNull;
+        }
+        final isOptional = WorkoutPlanScheduleUtils.effectiveOptional(
+          isDayOptional: templateDay.isOptional,
+          isWorkoutOptional: templateWorkout?.isOptional ?? false,
         );
-      }
-      final workoutTemplateWhere = WhereBuilder()
-        ..and(WorkoutPlanWorkoutColumns.workoutPlanDayId.equal, templateDay.id!)
-        ..and(WorkoutPlanWorkoutColumns.position.equal, workoutPosition);
-      final templateWorkouts = await _workoutPlanWorkoutDao.selectMany(
-        where: workoutTemplateWhere.where,
-        whereArgs: workoutTemplateWhere.args,
-        limit: 1,
-        trx: txn,
-      );
-      if (templateWorkouts.isNotEmpty && templateWorkouts.first.isOptional) {
-        return err(
-          const ServiceError(
-            type: SingleErrorTypes.invalidInput,
-            description: 'Optional workouts cannot be skipped',
-          ),
-        );
+        if (isOptional) {
+          return err(_optionalSkipError);
+        }
       }
     }
 
@@ -1423,7 +1538,7 @@ final class WorkoutPlanRecordRepository implements Repository {
       workoutRecordId = await _workoutRecordDao.insert(newWorkoutRecord, txn);
     }
 
-    return _upsertWorkoutPlanWorkoutRecordInTransaction(
+    return _upsertWorkoutPlanWorkoutRecordCore(
       WorkoutPlanWorkoutRecordInput(
         workoutPlanRecordId: planRecord.id!,
         workoutRecordId: workoutRecordId,
@@ -1433,6 +1548,10 @@ final class WorkoutPlanRecordRepository implements Repository {
         status: ProgressStatus.skipped,
       ),
       txn,
+      preloadedPlanRecord: planRecord,
+      preloadedTemplateWeek: templateWeek,
+      preloadedTemplateDay: templateDay,
+      preloadedTemplateWorkout: templateWorkout,
       syncHierarchy: syncHierarchy,
     );
   }
@@ -1443,12 +1562,39 @@ final class WorkoutPlanRecordRepository implements Repository {
     Transaction txn, {
     bool syncHierarchy = true,
   }) async {
+    final result = await _upsertWorkoutPlanWorkoutRecordCore(
+      input,
+      txn,
+      syncHierarchy: syncHierarchy,
+    );
+    if (result.isErr()) return err(result.error);
+    return ok(result.value.record);
+  }
+
+  Future<
+    Result<
+      ({
+        WorkoutPlanRecord record,
+        WorkoutPlanWeekRecord weekRecord,
+        WorkoutPlanDayRecord dayRecord,
+      }),
+      ServiceError<SingleErrorTypes>
+    >
+  >
+  _upsertWorkoutPlanWorkoutRecordCore(
+    WorkoutPlanWorkoutRecordInput input,
+    Transaction txn, {
+    WorkoutPlanRecord? preloadedPlanRecord,
+    WorkoutPlanWeek? preloadedTemplateWeek,
+    WorkoutPlanDay? preloadedTemplateDay,
+    WorkoutPlanWorkout? preloadedTemplateWorkout,
+    bool syncHierarchy = true,
+  }) async {
     final workoutPlanRecordId = input.workoutPlanRecordId;
     final status = input.status;
-    final WorkoutPlanRecord? record = await _workoutPlanRecordDao.selectOne(
-      workoutPlanRecordId,
-      txn,
-    );
+    final WorkoutPlanRecord? record =
+        preloadedPlanRecord ??
+        await _workoutPlanRecordDao.selectOne(workoutPlanRecordId, txn);
     if (record == null) {
       return err(
         const ServiceError(
@@ -1480,8 +1626,8 @@ final class WorkoutPlanRecordRepository implements Repository {
         ? weekRecords.first
         : null;
 
-    WorkoutPlanWeek? templateWeek;
-    if (existingWeekRecord == null) {
+    WorkoutPlanWeek? templateWeek = preloadedTemplateWeek;
+    if (existingWeekRecord == null && templateWeek == null) {
       final weekResult = await _findTemplateWeek(
         record.workoutPlanId,
         week,
@@ -1522,8 +1668,8 @@ final class WorkoutPlanRecordRepository implements Repository {
       }
     }
 
-    WorkoutPlanDay? templateDay;
-    if (existingDayRecord == null) {
+    WorkoutPlanDay? templateDay = preloadedTemplateDay;
+    if (existingDayRecord == null && templateDay == null) {
       final templateDayResult = await _findTemplateDay(
         workoutPlanWeekId: workoutPlanWeekId,
         week: week,
@@ -1561,8 +1707,8 @@ final class WorkoutPlanRecordRepository implements Repository {
       }
     }
 
-    WorkoutPlanWorkout? templateWorkout;
-    if (existingWorkoutRecord == null) {
+    WorkoutPlanWorkout? templateWorkout = preloadedTemplateWorkout;
+    if (existingWorkoutRecord == null && templateWorkout == null) {
       final workoutTemplateWhere = WhereBuilder();
       workoutTemplateWhere.and(
         WorkoutPlanWorkoutColumns.workoutPlanDayId.equal,
@@ -1680,305 +1826,42 @@ final class WorkoutPlanRecordRepository implements Repository {
     }
 
     if (!syncHierarchy) {
-      return ok(currentRecord);
+      return ok((
+        record: currentRecord,
+        weekRecord: weekRecord,
+        dayRecord: dayRecord,
+      ));
     }
 
-    return _syncCompletionHierarchyInTransaction(
+    final syncedResult = await _syncCompletionHierarchyInTransaction(
       currentRecord: currentRecord,
       weekRecord: weekRecord,
-      dayRecord: dayRecord,
-      week: week,
-      weekDay: weekDay,
+      dayRecords: [dayRecord],
       now: now,
       txn: txn,
     );
+    if (syncedResult.isErr()) return err(syncedResult.error);
+    return ok((
+      record: syncedResult.value,
+      weekRecord: weekRecord,
+      dayRecord: dayRecord,
+    ));
   }
 
-  Future<Result<WorkoutPlanRecord, ServiceError<SingleErrorTypes>>>
-  _syncCompletionHierarchyInTransaction({
-    required WorkoutPlanRecord currentRecord,
-    required WorkoutPlanWeekRecord weekRecord,
-    required WorkoutPlanDayRecord dayRecord,
-    required int week,
-    required int weekDay,
-    required int now,
-    required Transaction txn,
-  }) async {
-    final workoutPlanRecordId = currentRecord.id!;
-    final planWorkouts = await _workoutPlanWorkoutRecordDao.selectMany(
-      where: WorkoutPlanWorkoutRecordColumns.workoutPlanRecordId.equal,
-      whereArgs: [workoutPlanRecordId],
-      trx: txn,
-    );
-    final planDayRecords = await _workoutPlanDayRecordDao.selectMany(
-      where: WorkoutPlanDayRecordColumns.workoutPlanRecordId.equal,
-      whereArgs: [workoutPlanRecordId],
-      trx: txn,
-    );
-    final dayRecordById = <int, WorkoutPlanDayRecord>{
-      for (final dr in planDayRecords)
-        if (dr.id != null) dr.id!: dr,
-    };
-    final statusBySlot = <(int, int, int), ProgressStatus>{};
-    for (final wr in planWorkouts) {
-      final dr = dayRecordById[wr.workoutPlanDayRecordId];
-      if (dr != null) {
-        statusBySlot[(dr.week, dr.day, wr.position)] = wr.status;
-      }
-    }
-
-    // Load the version template tree once to evaluate day, week, and plan
-    // completion accurately across moving-days projections and optionality.
-    final treeResult = await _loadVersionTemplateTree(
-      currentRecord.workoutPlanId,
-      currentRecord.workoutPlanVersion,
-      failureType: SingleErrorTypes.operationFailure,
-      failureDescription: 'Failed to load workout plan template tree',
-      txn: txn,
-    );
-    if (treeResult.isErr()) return err(treeResult.error);
-    final tree = treeResult.value;
-
-    final templateDayById = <int, WorkoutPlanDay>{};
-    final templateDaysByWeekId = <int, List<WorkoutPlanDay>>{};
-    for (final td in tree.days) {
-      if (td.id != null) {
-        templateDayById[td.id!] = td;
-      }
-      templateDaysByWeekId.putIfAbsent(td.workoutPlanWeekId, () => []).add(td);
-    }
-    final templateWorkoutsByDayId = <int, List<WorkoutPlanWorkout>>{};
-    for (final tw in tree.workouts) {
-      templateWorkoutsByDayId
-          .putIfAbsent(tw.workoutPlanDayId, () => [])
-          .add(tw);
-    }
-
-    final scheduledDay = templateDayById[dayRecord.workoutPlanDayId];
-    final templateDayWorkouts =
-        templateWorkoutsByDayId[dayRecord.workoutPlanDayId] ??
-        const <WorkoutPlanWorkout>[];
-    final requiredDaySlots =
-        (scheduledDay == null ||
-            scheduledDay.isRestDay ||
-            scheduledDay.isOptional)
-        ? const <(int, int, int)>[]
-        : templateDayWorkouts
-              .where((w) => !w.isOptional)
-              .map((w) => (week, weekDay, w.position))
-              .toList();
-    final dayTargetSlots = requiredDaySlots.isNotEmpty
-        ? requiredDaySlots
-        : templateDayWorkouts.map((w) => (week, weekDay, w.position)).toList();
-    final dayTerminalStatus = _resolveTerminalStatus(
-      dayTargetSlots,
-      statusBySlot,
-    );
-
-    if (dayTerminalStatus != null) {
-      if (dayRecord.status != dayTerminalStatus ||
-          dayRecord.completedAt == null) {
-        final updatedDayRecord = dayRecord.copyWith(
-          status: dayTerminalStatus,
-          completedAt: Nullable(dayRecord.completedAt ?? now),
-          updatedAt: now,
-        );
-        await _workoutPlanDayRecordDao.update(updatedDayRecord, txn);
-      }
-    } else if (dayRecord.status != ProgressStatus.inProgress ||
-        dayRecord.completedAt != null) {
-      final updatedDayRecord = dayRecord.copyWith(
-        status: ProgressStatus.inProgress,
-        completedAt: const Nullable(null),
-        updatedAt: now,
-      );
-      await _workoutPlanDayRecordDao.update(updatedDayRecord, txn);
-    }
-
-    final currentTemplateWeek = tree.weeks
-        .where((w) => w.id == weekRecord.workoutPlanWeekId)
-        .firstOrNull;
-    final requiredWeekSlots = currentTemplateWeek != null
-        ? _scheduledSlotsForWeek(
-            block: currentTemplateWeek,
-            calendarWeek: week,
-            templateDaysByWeekId: templateDaysByWeekId,
-            templateWorkoutsByDayId: templateWorkoutsByDayId,
-            requiredOnly: true,
-          )
-        : const <(int, int, int)>[];
-    final weekTargetSlots =
-        requiredWeekSlots.isNotEmpty || currentTemplateWeek == null
-        ? requiredWeekSlots
-        : _scheduledSlotsForWeek(
-            block: currentTemplateWeek,
-            calendarWeek: week,
-            templateDaysByWeekId: templateDaysByWeekId,
-            templateWorkoutsByDayId: templateWorkoutsByDayId,
-          );
-    final weekTerminalStatus = _resolveTerminalStatus(
-      weekTargetSlots,
-      statusBySlot,
-    );
-
-    if (weekTerminalStatus != null) {
-      if (weekRecord.status != weekTerminalStatus ||
-          weekRecord.completedAt == null) {
-        weekRecord = weekRecord.copyWith(
-          status: weekTerminalStatus,
-          completedAt: Nullable(weekRecord.completedAt ?? now),
-          updatedAt: now,
-        );
-        await _workoutPlanWeekRecordDao.update(weekRecord, txn);
-      }
-    } else if (_isTerminalProgress(weekRecord.status) ||
-        weekRecord.completedAt != null) {
-      weekRecord = weekRecord.copyWith(
-        status: ProgressStatus.inProgress,
-        completedAt: const Nullable(null),
-        updatedAt: now,
-      );
-      await _workoutPlanWeekRecordDao.update(weekRecord, txn);
-    }
-
-    final requiredPlanSlots = <(int, int, int)>[];
-    final allPlanSlots = <(int, int, int)>[];
-    for (final block in tree.weeks) {
-      for (int w = block.startWeek; w <= block.endWeek; w++) {
-        requiredPlanSlots.addAll(
-          _scheduledSlotsForWeek(
-            block: block,
-            calendarWeek: w,
-            templateDaysByWeekId: templateDaysByWeekId,
-            templateWorkoutsByDayId: templateWorkoutsByDayId,
-            requiredOnly: true,
-          ),
-        );
-        allPlanSlots.addAll(
-          _scheduledSlotsForWeek(
-            block: block,
-            calendarWeek: w,
-            templateDaysByWeekId: templateDaysByWeekId,
-            templateWorkoutsByDayId: templateWorkoutsByDayId,
-          ),
-        );
-      }
-    }
-    final planTargetSlots = requiredPlanSlots.isNotEmpty
-        ? requiredPlanSlots
-        : allPlanSlots;
-    final planTerminalStatus = _resolveTerminalStatus(
-      planTargetSlots,
-      statusBySlot,
-    );
-
-    if (planTerminalStatus != null) {
-      if (currentRecord.status != planTerminalStatus ||
-          currentRecord.completedAt == null) {
-        currentRecord = currentRecord.copyWith(
-          status: planTerminalStatus,
-          completedAt: Nullable(currentRecord.completedAt ?? now),
-          updatedAt: now,
-        );
-        await _workoutPlanRecordDao.update(currentRecord, txn);
-      }
-    } else if (_isTerminalProgress(currentRecord.status) ||
-        currentRecord.completedAt != null) {
-      currentRecord = currentRecord.copyWith(
-        status: ProgressStatus.inProgress,
-        completedAt: const Nullable(null),
-        updatedAt: now,
-      );
-      await _workoutPlanRecordDao.update(currentRecord, txn);
-    }
-    if (currentRecord.status == ProgressStatus.inProgress) {
-      final abandoned = await _abandonOtherActiveRecords(
-        txn,
-        now,
-        exceptId: workoutPlanRecordId,
-      );
-      if (abandoned.isErr()) return err(abandoned.error);
-    }
-    return ok(currentRecord);
-  }
-
-  ProgressStatus? _resolveTerminalStatus(
-    List<(int, int, int)> targetSlots,
-    Map<(int, int, int), ProgressStatus> statusBySlot,
-  ) {
-    if (targetSlots.isEmpty) return null;
-    final statuses = <ProgressStatus>[];
-    for (final slot in targetSlots) {
-      final st = statusBySlot[slot];
-      if (st == null || !_isTerminalProgress(st)) {
-        return null;
-      }
-      statuses.add(st);
-    }
-    return _terminalStatusFromChildren(statuses);
-  }
-
-  List<(int, int, int)> _scheduledSlotsForWeek({
-    required WorkoutPlanWeek block,
-    required int calendarWeek,
-    required Map<int, List<WorkoutPlanDay>> templateDaysByWeekId,
-    required Map<int, List<WorkoutPlanWorkout>> templateWorkoutsByDayId,
-    bool requiredOnly = false,
-    bool optionalOnly = false,
-  }) {
-    final blockDays = templateDaysByWeekId[block.id] ?? const [];
-    if (blockDays.isEmpty) return const [];
-    final slots = <(int, int, int)>[];
-    for (int calendarDay = 1; calendarDay <= 7; calendarDay++) {
-      final resolvedDay = WorkoutPlanScheduleUtils.resolveTemplateDay(
-        scheduleMode: block.scheduleMode,
-        days: blockDays,
-        weekDay: calendarDay,
-        weekNum: calendarWeek,
-        startWeek: block.startWeek,
-      );
-      if (resolvedDay == null ||
-          resolvedDay.isRestDay ||
-          resolvedDay.id == null) {
-        continue;
-      }
-      if (requiredOnly && resolvedDay.isOptional) {
-        continue;
-      }
-      final dayWorkouts = templateWorkoutsByDayId[resolvedDay.id!] ?? const [];
-      for (final tw in dayWorkouts) {
-        final isWorkoutOptional = resolvedDay.isOptional || tw.isOptional;
-        if (requiredOnly && isWorkoutOptional) continue;
-        if (optionalOnly && !isWorkoutOptional) continue;
-        slots.add((calendarWeek, calendarDay, tw.position));
-      }
-    }
-    return slots;
-  }
-
-  Future<Result<bool, ServiceError<SingleErrorTypes>>>
-  _hasUnfinishedOptionalWorkouts(WorkoutPlanRecord record) async {
-    final workoutPlanRecordId = record.id;
-    if (workoutPlanRecordId == null) return ok(false);
-
+  Future<
+    Result<Map<(int, int, int), ProgressStatus>, ServiceError<SingleErrorTypes>>
+  >
+  _loadStatusBySlot(int workoutPlanRecordId, {Transaction? txn}) async {
     try {
-      final treeResult = await _loadVersionTemplateTree(
-        record.workoutPlanId,
-        record.workoutPlanVersion,
-        failureType: SingleErrorTypes.operationFailure,
-        failureDescription: 'Failed to load workout plan template tree',
-      );
-      if (treeResult.isErr()) return err(treeResult.error);
-      final tree = treeResult.value;
-      if (tree.weeks.isEmpty) return ok(false);
-
       final planWorkouts = await _workoutPlanWorkoutRecordDao.selectMany(
         where: WorkoutPlanWorkoutRecordColumns.workoutPlanRecordId.equal,
         whereArgs: [workoutPlanRecordId],
+        trx: txn,
       );
       final planDayRecords = await _workoutPlanDayRecordDao.selectMany(
         where: WorkoutPlanDayRecordColumns.workoutPlanRecordId.equal,
         whereArgs: [workoutPlanRecordId],
+        trx: txn,
       );
       final dayRecordById = <int, WorkoutPlanDayRecord>{
         for (final dr in planDayRecords)
@@ -1991,41 +1874,10 @@ final class WorkoutPlanRecordRepository implements Repository {
           statusBySlot[(dr.week, dr.day, wr.position)] = wr.status;
         }
       }
-
-      final templateDaysByWeekId = <int, List<WorkoutPlanDay>>{};
-      for (final td in tree.days) {
-        templateDaysByWeekId
-            .putIfAbsent(td.workoutPlanWeekId, () => [])
-            .add(td);
-      }
-      final templateWorkoutsByDayId = <int, List<WorkoutPlanWorkout>>{};
-      for (final tw in tree.workouts) {
-        templateWorkoutsByDayId
-            .putIfAbsent(tw.workoutPlanDayId, () => [])
-            .add(tw);
-      }
-
-      for (final block in tree.weeks) {
-        for (int w = block.startWeek; w <= block.endWeek; w++) {
-          final optionalSlots = _scheduledSlotsForWeek(
-            block: block,
-            calendarWeek: w,
-            templateDaysByWeekId: templateDaysByWeekId,
-            templateWorkoutsByDayId: templateWorkoutsByDayId,
-            optionalOnly: true,
-          );
-          for (final slot in optionalSlots) {
-            final st = statusBySlot[slot];
-            if (st == null || !_isTerminalProgress(st)) {
-              return ok(true);
-            }
-          }
-        }
-      }
-      return ok(false);
+      return ok(statusBySlot);
     } catch (error, stackTrace) {
       _logger.severe(
-        'Failed to check unfinished optional workouts for record $workoutPlanRecordId',
+        'Failed to load workout plan slot statuses for record $workoutPlanRecordId',
         error,
         stackTrace,
       );
@@ -2036,6 +1888,189 @@ final class WorkoutPlanRecordRepository implements Repository {
         ),
       );
     }
+  }
+
+  Future<Result<WorkoutPlanRecord, ServiceError<SingleErrorTypes>>>
+  _syncCompletionHierarchyInTransaction({
+    required WorkoutPlanRecord currentRecord,
+    required WorkoutPlanWeekRecord weekRecord,
+    required List<WorkoutPlanDayRecord> dayRecords,
+    required int now,
+    ({
+      List<WorkoutPlanWeek> weeks,
+      List<WorkoutPlanDay> days,
+      List<WorkoutPlanWorkout> workouts,
+    })?
+    preloadedTree,
+    ({
+      Map<int, WorkoutPlanDay> dayById,
+      Map<int, List<WorkoutPlanDay>> daysByWeekId,
+      Map<int, List<WorkoutPlanWorkout>> workoutsByDayId,
+    })?
+    preloadedIndex,
+    required Transaction txn,
+  }) async {
+    final workoutPlanRecordId = currentRecord.id!;
+    final statusBySlotResult = await _loadStatusBySlot(
+      workoutPlanRecordId,
+      txn: txn,
+    );
+    if (statusBySlotResult.isErr()) return err(statusBySlotResult.error);
+    final statusBySlot = statusBySlotResult.value;
+
+    // Load the version template tree once to evaluate day, week, and plan
+    // completion accurately across moving-days projections and optionality.
+    late final ({
+      List<WorkoutPlanWeek> weeks,
+      List<WorkoutPlanDay> days,
+      List<WorkoutPlanWorkout> workouts,
+    })
+    tree;
+    if (preloadedTree != null) {
+      tree = preloadedTree;
+    } else {
+      final treeResult = await _loadVersionTemplateTree(
+        currentRecord.workoutPlanId,
+        currentRecord.workoutPlanVersion,
+        failureType: SingleErrorTypes.operationFailure,
+        failureDescription: 'Failed to load workout plan template tree',
+        txn: txn,
+      );
+      if (treeResult.isErr()) return err(treeResult.error);
+      tree = treeResult.value;
+    }
+
+    final index =
+        preloadedIndex ??
+        WorkoutPlanScheduleUtils.indexTemplateTree(
+          days: tree.days,
+          workouts: tree.workouts,
+        );
+
+    for (final dayRecord in dayRecords) {
+      final scheduledDay = index.dayById[dayRecord.workoutPlanDayId];
+      final templateDayWorkouts =
+          index.workoutsByDayId[dayRecord.workoutPlanDayId] ??
+          const <WorkoutPlanWorkout>[];
+      final requiredDaySlots =
+          (scheduledDay == null ||
+              scheduledDay.isRestDay ||
+              scheduledDay.isOptional)
+          ? const <(int, int, int)>[]
+          : templateDayWorkouts
+                .where((w) => !w.isOptional)
+                .map((w) => (dayRecord.week, dayRecord.day, w.position))
+                .toList();
+      final dayTargetSlots = WorkoutPlanScheduleUtils.requiredOrAll(
+        requiredDaySlots,
+        templateDayWorkouts
+            .map((w) => (dayRecord.week, dayRecord.day, w.position))
+            .toList(),
+      );
+      final dayTerminalStatus = WorkoutPlanScheduleUtils.resolveTerminalStatus(
+        dayTargetSlots,
+        statusBySlot,
+      );
+      final nextDayState = WorkoutPlanScheduleUtils.nextCompletionState(
+        terminalStatus: dayTerminalStatus,
+        currentStatus: dayRecord.status,
+        completedAt: dayRecord.completedAt,
+        now: now,
+      );
+      if (nextDayState != null) {
+        final updatedDayRecord = dayRecord.copyWith(
+          status: nextDayState.status,
+          completedAt: Nullable(nextDayState.completedAt),
+          updatedAt: now,
+        );
+        await _workoutPlanDayRecordDao.update(updatedDayRecord, txn);
+      }
+    }
+
+    final currentTemplateWeek = tree.weeks
+        .where((w) => w.id == weekRecord.workoutPlanWeekId)
+        .firstOrNull;
+    final weekTargetSlots = currentTemplateWeek != null
+        ? () {
+            final weekSlots = WorkoutPlanScheduleUtils.scheduledSlotsForWeek(
+              block: currentTemplateWeek,
+              calendarWeek: weekRecord.week,
+              templateDaysByWeekId: index.daysByWeekId,
+              templateWorkoutsByDayId: index.workoutsByDayId,
+            );
+            return WorkoutPlanScheduleUtils.requiredOrAll(weekSlots.required, [
+              ...weekSlots.required,
+              ...weekSlots.optional,
+            ]);
+          }()
+        : const <(int, int, int)>[];
+    final weekTerminalStatus = WorkoutPlanScheduleUtils.resolveTerminalStatus(
+      weekTargetSlots,
+      statusBySlot,
+    );
+    final nextWeekState = WorkoutPlanScheduleUtils.nextCompletionState(
+      terminalStatus: weekTerminalStatus,
+      currentStatus: weekRecord.status,
+      completedAt: weekRecord.completedAt,
+      now: now,
+    );
+    if (nextWeekState != null) {
+      weekRecord = weekRecord.copyWith(
+        status: nextWeekState.status,
+        completedAt: Nullable(nextWeekState.completedAt),
+        updatedAt: now,
+      );
+      await _workoutPlanWeekRecordDao.update(weekRecord, txn);
+    }
+
+    final requiredPlanSlots = <(int, int, int)>[];
+    final optionalPlanSlots = <(int, int, int)>[];
+    for (final block in tree.weeks) {
+      for (int w = block.startWeek; w <= block.endWeek; w++) {
+        final weekSlots = WorkoutPlanScheduleUtils.scheduledSlotsForWeek(
+          block: block,
+          calendarWeek: w,
+          templateDaysByWeekId: index.daysByWeekId,
+          templateWorkoutsByDayId: index.workoutsByDayId,
+        );
+        requiredPlanSlots.addAll(weekSlots.required);
+        if (requiredPlanSlots.isEmpty) {
+          optionalPlanSlots.addAll(weekSlots.optional);
+        }
+      }
+    }
+    final planTargetSlots = WorkoutPlanScheduleUtils.requiredOrAll(
+      requiredPlanSlots,
+      optionalPlanSlots,
+    );
+    final planTerminalStatus = WorkoutPlanScheduleUtils.resolveTerminalStatus(
+      planTargetSlots,
+      statusBySlot,
+    );
+    final nextPlanState = WorkoutPlanScheduleUtils.nextCompletionState(
+      terminalStatus: planTerminalStatus,
+      currentStatus: currentRecord.status,
+      completedAt: currentRecord.completedAt,
+      now: now,
+    );
+    if (nextPlanState != null) {
+      currentRecord = currentRecord.copyWith(
+        status: nextPlanState.status,
+        completedAt: Nullable(nextPlanState.completedAt),
+        updatedAt: now,
+      );
+      await _workoutPlanRecordDao.update(currentRecord, txn);
+    }
+
+    if (currentRecord.status == ProgressStatus.inProgress) {
+      final abandoned = await _abandonOtherActiveRecords(
+        txn,
+        now,
+        exceptId: workoutPlanRecordId,
+      );
+      if (abandoned.isErr()) return err(abandoned.error);
+    }
+    return ok(currentRecord);
   }
 
   Future<Result<WorkoutPlanWeek?, ServiceError<SingleErrorTypes>>>
@@ -2462,21 +2497,5 @@ final class WorkoutPlanRecordRepository implements Repository {
     final weeks = await _loadWeeksTree(record.id!);
     if (weeks.isErr()) return err(weeks.error);
     return ok(WorkoutPlanRecordDto.fromModel(record, weeks: weeks.value));
-  }
-
-  ProgressStatus _terminalStatusFromChildren(
-    Iterable<ProgressStatus> statuses,
-  ) {
-    final list = statuses.toList();
-    if (list.isNotEmpty &&
-        list.every((status) => status == ProgressStatus.skipped)) {
-      return ProgressStatus.skipped;
-    }
-    return ProgressStatus.completed;
-  }
-
-  bool _isTerminalProgress(ProgressStatus status) {
-    return status == ProgressStatus.completed ||
-        status == ProgressStatus.skipped;
   }
 }

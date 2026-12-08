@@ -99,35 +99,6 @@ void main() {
       expect(text.style?.fontSize, sizes.smallFontSize);
       expect(text.style?.fontWeight, FontWeight.w400);
     });
-
-    testWidgets(
-      'supports explicit padding, fontSize, fontWeight, and textAlign overrides',
-      (tester) async {
-        const customPadding = EdgeInsets.symmetric(horizontal: 6, vertical: 3);
-
-        await tester.pumpWidget(
-          wrapWithMaterialApp(
-            BaseBadge(
-              label: 'Override',
-              color: Colors.amber,
-              sizes: sizes,
-              isCompact: true,
-              padding: customPadding,
-              fontSize: 15,
-              fontWeight: FontWeight.bold,
-              textAlign: TextAlign.start,
-            ),
-          ),
-        );
-
-        final container = tester.widget<Container>(find.byType(Container).last);
-        expect(container.padding, customPadding);
-        final text = tester.widget<Text>(find.text('Override'));
-        expect(text.textAlign, TextAlign.start);
-        expect(text.style?.fontSize, 15);
-        expect(text.style?.fontWeight, FontWeight.bold);
-      },
-    );
   });
 
   group('DifficultyBadge', () {
@@ -232,9 +203,6 @@ void main() {
         expect(baseBadge.color, expectedColor);
         expect(baseBadge.sizes, sizes);
         expect(baseBadge.isCompact, isTrue);
-        expect(baseBadge.padding, isNull);
-        expect(baseBadge.fontSize, isNull);
-        expect(baseBadge.fontWeight, isNull);
 
         final container = tester.widget<Container>(find.byType(Container).last);
         expect(

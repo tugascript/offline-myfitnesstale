@@ -24,6 +24,8 @@ class SharpSwitchTitle extends StatelessWidget {
   final bool value;
   final ValueChanged<bool> onChanged;
   final bool enabled;
+  final Widget? leading;
+  final double leadingSpacing;
   final EdgeInsetsGeometry? contentPadding;
   final TextStyle? titleStyle;
   final EdgeInsetsGeometry? switchPadding;
@@ -35,6 +37,8 @@ class SharpSwitchTitle extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.enabled = true,
+    this.leading,
+    this.leadingSpacing = 8.0,
     this.contentPadding,
     this.switchPadding,
     this.titleStyle,
@@ -51,6 +55,7 @@ class SharpSwitchTitle extends StatelessWidget {
             const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
         child: Row(
           children: [
+            if (leading != null) ...[leading!, SizedBox(width: leadingSpacing)],
             Expanded(
               child: Text(
                 title,

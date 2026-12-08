@@ -140,6 +140,7 @@ class WorkoutPlanWeekStrip extends StatelessWidget {
                       status: status,
                       isCompleted: completed,
                       isMissed: missed,
+                      isOptional: isOptional,
                       sizes: sizes,
                       isDarkTheme: isDarkTheme,
                     ),
@@ -161,6 +162,7 @@ class _WeekDayCell extends StatelessWidget {
   final DayProgressStatus? status;
   final bool isCompleted;
   final bool isMissed;
+  final bool isOptional;
   final DataDisplaySizesList sizes;
   final bool isDarkTheme;
 
@@ -171,6 +173,7 @@ class _WeekDayCell extends StatelessWidget {
     required this.status,
     required this.isCompleted,
     required this.isMissed,
+    required this.isOptional,
     required this.sizes,
     required this.isDarkTheme,
   });
@@ -181,8 +184,6 @@ class _WeekDayCell extends StatelessWidget {
     final isToday = status == DayProgressStatus.current;
     final isWorkoutDay = day != null && !day!.isRestDay;
     final isRestDay = day != null && day!.isRestDay;
-    final isOptional =
-        day != null && WorkoutPlanScheduleUtils.isDayOptional(day!);
     final isEmpty = day == null;
 
     Color backgroundColor;
@@ -206,7 +207,7 @@ class _WeekDayCell extends StatelessWidget {
         color: Colors.orange.withValues(alpha: 0.7),
         width: 1.5,
       );
-    } else if (isWorkoutDay && isOptional) {
+    } else if (isOptional) {
       backgroundColor = theme.colorScheme.secondary.withValues(alpha: 0.08);
       border = Border.all(
         color: theme.colorScheme.secondary.withValues(alpha: 0.45),
@@ -262,11 +263,16 @@ class _WeekDayCell extends StatelessWidget {
       );
     } else {
       final totalWorkouts = day?.totalWorkouts ?? 0;
-      final contentColor = isSelected || isToday
-          ? theme.primaryColor
-          : isOptional
-          ? theme.colorScheme.secondary
-          : (isDarkTheme ? Colors.grey.shade200 : Colors.grey.shade800);
+      final Color contentColor;
+      if (isSelected || isToday) {
+        contentColor = theme.primaryColor;
+      } else if (isOptional) {
+        contentColor = theme.colorScheme.secondary;
+      } else {
+        contentColor = isDarkTheme
+            ? Colors.grey.shade200
+            : Colors.grey.shade800;
+      }
 
       cellContent = FittedBox(
         fit: BoxFit.scaleDown,
