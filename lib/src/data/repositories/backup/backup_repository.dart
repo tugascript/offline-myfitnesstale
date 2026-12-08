@@ -50,6 +50,8 @@ typedef _SavedEncodedExport = ({
   Map<String, int> tableCounts,
 });
 
+typedef _PresentedExportFile = ({String fileName, String? filePath});
+
 final class BackupRepository implements Repository {
   static const String _sqliteMimeType = 'application/vnd.sqlite3';
   static const String _binaryBackupMimeType = 'application/octet-stream';
@@ -156,43 +158,53 @@ final class BackupRepository implements Repository {
     });
   }
 
-  Future<({String fileName, String? filePath})?> _presentExportFileWithCleanup({
+  Future<Result<_PresentedExportFile?, ServiceError<OperationErrorTypes>>>
+  _presentExportFileWithCleanup({
     required File savedFile,
     required String mimeType,
     required String cancelLogMessage,
+    required String failureDescription,
   }) async {
-    final bool delivered;
     try {
-      delivered = await _fileStorageService.presentExportFile(
+      final delivered = await _fileStorageService.presentExportFile(
         savedFile,
         mimeType: mimeType,
       );
-    } catch (_) {
-      await _fileStorageService.cleanupExportFiles(directory: savedFile.parent);
-      rethrow;
-    }
+      if (!delivered) {
+        await _fileStorageService.cleanupExportFiles(
+          directory: savedFile.parent,
+        );
+        _logger.info(cancelLogMessage);
+        return ok(null);
+      }
 
-    if (!delivered) {
-      await _fileStorageService.cleanupExportFiles(directory: savedFile.parent);
-      _logger.info(cancelLogMessage);
-      return null;
-    }
+      final fileName = p.basename(savedFile.path);
+      final usesExternalFlow = _fileStorageService.usesExternalExportFlow;
+      if (usesExternalFlow) {
+        await _fileStorageService.cleanupExportFiles(
+          directory: savedFile.parent,
+        );
+      } else {
+        await _fileStorageService.cleanupExportFiles(
+          keepFile: savedFile,
+          directory: savedFile.parent,
+        );
+      }
 
-    final fileName = p.basename(savedFile.path);
-    final usesExternalFlow = _fileStorageService.usesExternalExportFlow;
-    if (usesExternalFlow) {
+      return ok((
+        fileName: fileName,
+        filePath: usesExternalFlow ? null : savedFile.path,
+      ));
+    } catch (e, st) {
       await _fileStorageService.cleanupExportFiles(directory: savedFile.parent);
-    } else {
-      await _fileStorageService.cleanupExportFiles(
-        keepFile: savedFile,
-        directory: savedFile.parent,
+      _logger.severe(failureDescription, e, st);
+      return err(
+        ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: failureDescription,
+        ),
       );
     }
-
-    return (
-      fileName: fileName,
-      filePath: usesExternalFlow ? null : savedFile.path,
-    );
   }
 
   Future<Result<JsonExportDto?, ServiceError<OperationErrorTypes>>>
@@ -203,12 +215,18 @@ final class BackupRepository implements Repository {
     required int totalRows,
     required Map<String, int> tableCounts,
     required String cancelLogMessage,
+    required String failureDescription,
   }) async {
-    final presented = await _presentExportFileWithCleanup(
+    final presentedResult = await _presentExportFileWithCleanup(
       savedFile: savedFile,
       mimeType: mimeType,
       cancelLogMessage: cancelLogMessage,
+      failureDescription: failureDescription,
     );
+    if (presentedResult.isErr()) {
+      return err(presentedResult.error);
+    }
+    final presented = presentedResult.value;
     if (presented == null) {
       return ok(null);
     }
@@ -277,6 +295,7 @@ final class BackupRepository implements Repository {
         totalRows: encoded.totalRows,
         tableCounts: encoded.tableCounts,
         cancelLogMessage: cancelLogMessage,
+        failureDescription: failureDescription,
       );
     } on BackupImportValidationException catch (e) {
       _logger.warning('$validationFailedPrefix: ${e.message}');
@@ -414,12 +433,17 @@ final class BackupRepository implements Repository {
         }
       });
       final sizeBytes = await savedFile.length();
-      final presented = await _presentExportFileWithCleanup(
+      final presentedResult = await _presentExportFileWithCleanup(
         savedFile: savedFile,
         mimeType: _sqliteMimeType,
         cancelLogMessage:
             'Database snapshot export cancelled before external save',
+        failureDescription: 'Failed to export database snapshot',
       );
+      if (presentedResult.isErr()) {
+        return err(presentedResult.error);
+      }
+      final presented = presentedResult.value;
       if (presented == null) {
         return ok(null);
       }
