@@ -42,7 +42,7 @@ class WorkoutPlanDayEditor extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: EdgeInsets.all(sizes.padding / 2),
+      padding: EdgeInsets.all(sizes.halfPadding),
       child: ExpandingDynamicInputWrapper(
         sizes: sizes,
         isLoading: isLoading,
@@ -57,73 +57,33 @@ class WorkoutPlanDayEditor extends StatelessWidget {
           size: sizes.fontSize * 1.2,
         ),
         children: [
-          Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: sizes.halfPadding,
-              vertical: sizes.quarterPadding,
-            ),
-            child: SharpSwitchTitle(
-              title: 'REST DAY',
-              value: day.isRestDay,
-              enabled: !isLoading,
-              leading: Icon(
-                Icons.snooze,
-                color: theme.colorScheme.onSurface,
-                size: sizes.fontSize * 1.2,
-              ),
-              leadingSpacing: sizes.halfSpacing,
-              contentPadding: EdgeInsets.symmetric(vertical: sizes.halfPadding),
-              titleStyle: TextStyle(
-                fontSize: sizes.fontSize,
-                fontWeight: FontWeight.w500,
-                color: theme.colorScheme.onSurface,
-              ),
-              switchPadding: EdgeInsets.all(sizes.spacing / 3),
-              thumbSize: sizes.fontSize * 1.75,
-              onChanged: (value) {
-                final updated = day.copy()
-                  ..isRestDay = value
-                  ..isOptional = value ? false : day.isOptional
-                  ..workouts = value ? [] : day.workouts;
-                onChanged(updated);
-              },
-            ),
+          _buildDayToggle(
+            theme: theme,
+            icon: Icons.snooze,
+            title: 'REST DAY',
+            value: day.isRestDay,
+            onChanged: (value) {
+              final updated = day.copy()
+                ..isRestDay = value
+                ..isOptional = value ? false : day.isOptional
+                ..workouts = value ? [] : day.workouts;
+              onChanged(updated);
+            },
           ),
           if (!day.isRestDay) ...[
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: sizes.halfPadding,
-                vertical: sizes.quarterPadding,
-              ),
-              child: SharpSwitchTitle(
-                title: 'OPTIONAL DAY',
-                value: day.isOptional,
-                enabled: !isLoading,
-                leading: Icon(
-                  Icons.event_available_outlined,
-                  color: theme.colorScheme.onSurface,
-                  size: sizes.fontSize * 1.2,
-                ),
-                leadingSpacing: sizes.halfSpacing,
-                contentPadding: EdgeInsets.symmetric(
-                  vertical: sizes.halfPadding,
-                ),
-                titleStyle: TextStyle(
-                  fontSize: sizes.fontSize,
-                  fontWeight: FontWeight.w500,
-                  color: theme.colorScheme.onSurface,
-                ),
-                switchPadding: EdgeInsets.all(sizes.spacing / 3),
-                thumbSize: sizes.fontSize * 1.75,
-                onChanged: (value) {
-                  final updated = day.copy()
-                    ..isOptional = value
-                    ..workouts = day.workouts
-                        .map((w) => w.copy()..isOptional = value)
-                        .toList();
-                  onChanged(updated);
-                },
-              ),
+            _buildDayToggle(
+              theme: theme,
+              icon: Icons.event_available_outlined,
+              title: 'OPTIONAL DAY',
+              value: day.isOptional,
+              onChanged: (value) {
+                final updated = day.copy()
+                  ..isOptional = value
+                  ..workouts = day.workouts
+                      .map((w) => w.copy()..isOptional = value)
+                      .toList();
+                onChanged(updated);
+              },
             ),
             Padding(
               padding: EdgeInsets.symmetric(
@@ -174,6 +134,41 @@ class WorkoutPlanDayEditor extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+
+  Widget _buildDayToggle({
+    required ThemeData theme,
+    required IconData icon,
+    required String title,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) {
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: sizes.halfPadding,
+        vertical: sizes.quarterPadding,
+      ),
+      child: SharpSwitchTitle(
+        title: title,
+        value: value,
+        enabled: !isLoading,
+        leading: Icon(
+          icon,
+          color: theme.colorScheme.onSurface,
+          size: sizes.fontSize * 1.2,
+        ),
+        leadingSpacing: sizes.halfSpacing,
+        contentPadding: EdgeInsets.symmetric(vertical: sizes.halfPadding),
+        titleStyle: TextStyle(
+          fontSize: sizes.fontSize,
+          fontWeight: FontWeight.w500,
+          color: theme.colorScheme.onSurface,
+        ),
+        switchPadding: EdgeInsets.all(sizes.spacing / 3),
+        thumbSize: sizes.fontSize * 1.75,
+        onChanged: onChanged,
       ),
     );
   }

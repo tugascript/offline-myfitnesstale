@@ -611,19 +611,16 @@ final class WorkoutPlanRepository implements Repository {
 
               final int weekCount = weekInput.endWeek - weekInput.startWeek + 1;
               totalWeeks += weekCount;
-              final daySummaries = <RequiredDaySummary>[
-                for (int i = 0; i < weekInput.days.length; i++)
-                  () {
-                    final dayInput = weekInput.days[i];
-                    return WorkoutPlanScheduleUtils.summarizeDay(
-                      day: i + 1,
-                      isRestDay: dayInput.isRestDay,
-                      isOptional: dayInput.isOptional,
-                      workoutOptionalFlags: dayInput.workouts.map(
-                        (w) => w.isOptional,
-                      ),
-                    );
-                  }(),
+              final daySummaries = [
+                for (final (i, dayInput) in weekInput.days.indexed)
+                  WorkoutPlanScheduleUtils.summarizeDay(
+                    day: i + 1,
+                    isRestDay: dayInput.isRestDay,
+                    isOptional: dayInput.isOptional,
+                    workoutOptionalFlags: dayInput.workouts.map(
+                      (w) => w.isOptional,
+                    ),
+                  ),
               ];
               final (
                 :templateTotals,
