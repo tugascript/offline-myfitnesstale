@@ -1115,13 +1115,6 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
       }
 
       final calendarDayIndex = (daysSinceStart % 7) + 1;
-      final startWeek = math.max(calendarWeekNum, record.currentWeek);
-      final startDay = calendarWeekNum > record.currentWeek
-          ? calendarDayIndex
-          : (record.currentWeek > calendarWeekNum
-                ? record.currentDay
-                : math.max(calendarDayIndex, record.currentDay));
-
       var weeks = plan.weeks;
       if (weeks == null) {
         final weeksResult = await _workoutPlanService.getWorkoutPlanWeeks(
@@ -1130,6 +1123,26 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
         );
         if (weeksResult.isErr()) return null;
         weeks = weeksResult.value;
+      }
+
+      final int startWeek;
+      final int startDay;
+      if (weeks.any((w) => w.days.isNotEmpty)) {
+        final effective = WorkoutPlanScheduleUtils.resolveEffectiveProgress(
+          weeks: weeks,
+          calendarWeekNum: calendarWeekNum,
+          calendarDayNum: calendarDayIndex,
+          workoutPlanRecord: record,
+        );
+        startWeek = effective.currentWeekNum;
+        startDay = effective.relativeDayIndex;
+      } else {
+        startWeek = math.max(calendarWeekNum, record.currentWeek);
+        startDay = calendarWeekNum > record.currentWeek
+            ? calendarDayIndex
+            : (record.currentWeek > calendarWeekNum
+                  ? record.currentDay
+                  : math.max(calendarDayIndex, record.currentDay));
       }
 
       final finishedPositions = <(int, int), Set<int>>{};
@@ -1208,7 +1221,13 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
 
           final remainingWorkouts = workoutsOf(unfinished);
           if (remainingWorkouts.isNotEmpty) {
-            if (weekNum == startWeek && dayNum == startDay) {
+            if (weekNum == startWeek &&
+                dayNum == startDay &&
+                !WorkoutPlanScheduleUtils.isDayFinished(
+                  day: dayDto,
+                  weekNum: weekNum,
+                  workoutPlanRecord: record,
+                )) {
               return remainingWorkouts;
             }
             fallbackOptional ??= remainingWorkouts;

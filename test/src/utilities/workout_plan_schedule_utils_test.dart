@@ -1170,6 +1170,34 @@ void main() {
         ),
         3,
       );
+
+      // In-progress 3-week plan after Week 1 is finished counts passed optional-only Week 2.
+      expect(
+        WorkoutPlanScheduleUtils.countFinishedWeeks(
+          weeks: [week1, week2Optional, week3Required],
+          workoutPlanRecord: afterWeek1Record,
+        ),
+        2,
+      );
+
+      // Passed optional-only Week 2 counts while future unreached optional-only Week 4 does not.
+      final week4Optional = WorkoutPlanWeekDto(
+        id: 25,
+        planVersion: 1,
+        startWeek: 4,
+        endWeek: 4,
+        totalDays: 0,
+        totalWorkouts: 0,
+        scheduleMode: WorkoutPlanWeekScheduleMode.manual,
+        days: [cycleDay(id: 6, day: 1, isOptional: true)],
+      );
+      expect(
+        WorkoutPlanScheduleUtils.countFinishedWeeks(
+          weeks: [week1, week2Optional, week3Required, week4Optional],
+          workoutPlanRecord: afterWeek1Record,
+        ),
+        2,
+      );
     });
   });
 }
