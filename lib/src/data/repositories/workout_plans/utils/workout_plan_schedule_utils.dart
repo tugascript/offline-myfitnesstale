@@ -883,18 +883,51 @@ abstract final class WorkoutPlanScheduleUtils {
       return 0;
     }
     final maxWeek = _lastWeek(weeks);
-    final treatOptionalOnlyAsFinished =
-        workoutPlanRecord.status.isFinished && _hasAnyRequiredDays(weeks);
-    int finished = 0;
-    for (int w = 1; w <= maxWeek; w++) {
-      if (isWeekFinished(
-        weeks: weeks,
-        weekNum: w,
-        workoutPlanRecord: workoutPlanRecord,
-        treatOptionalOnlyAsFinished: treatOptionalOnlyAsFinished,
-      )) {
-        finished++;
+    final hasAnyRequiredDays = _hasAnyRequiredDays(weeks);
+    final explicitlyFinished = List<bool>.generate(
+      maxWeek + 1,
+      (w) =>
+          w > 0 &&
+          isWeekFinished(
+            weeks: weeks,
+            weekNum: w,
+            workoutPlanRecord: workoutPlanRecord,
+          ),
+    );
+    int lastExplicitlyFinishedWeek = 0;
+    for (int w = maxWeek; w >= 1; w--) {
+      if (explicitlyFinished[w]) {
+        lastExplicitlyFinishedWeek = w;
+        break;
       }
+    }
+
+    int finished = 0;
+    var passedPrefix = true;
+    var hasExplicitlyFinished = false;
+    for (int w = 1; w <= maxWeek; w++) {
+      if (explicitlyFinished[w]) {
+        finished++;
+        hasExplicitlyFinished = true;
+        continue;
+      }
+      if (hasAnyRequiredDays &&
+          isWeekFinished(
+            weeks: weeks,
+            weekNum: w,
+            workoutPlanRecord: workoutPlanRecord,
+            treatOptionalOnlyAsFinished: true,
+          )) {
+        final isPassed =
+            workoutPlanRecord.status.isFinished ||
+            w < lastExplicitlyFinishedWeek ||
+            (passedPrefix && hasExplicitlyFinished);
+        if (isPassed) {
+          finished++;
+          continue;
+        }
+      }
+      passedPrefix = false;
     }
     return finished;
   }

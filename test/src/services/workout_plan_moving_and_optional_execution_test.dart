@@ -1091,4 +1091,81 @@ void main() {
       expect(active.error.type, SingleErrorTypes.notFound);
     },
   );
+
+  test('todaysWorkouts advances to next required day when D1 required is done and D1 bonus remains', () async {
+    final db = await testDatabase.db;
+    final wReqD1 = await insertWorkout(db, 'cursor-req-d1');
+    final wBonusD1 = await insertWorkout(db, 'cursor-bonus-d1');
+    final wReqD3 = await insertWorkout(db, 'cursor-req-d3');
+
+    final planId = (await planRepo.createWorkoutPlan(
+      WorkoutPlanInput(
+        name: uniqueName('cursor-alignment-plan'),
+        difficulty: Difficulty.beginner,
+      ),
+    )).value.id;
+
+    await planRepo.createWorkoutPlanVersionWithWeeks(
+      workoutPlanId: planId,
+      weeks: [
+        WorkoutPlanWeekBatchCreateInput(
+          startWeek: 1,
+          endWeek: 1,
+          scheduleMode: WorkoutPlanWeekScheduleMode.manual,
+          days: [
+            WorkoutPlanDayBatchCreateInput(
+              day: 1,
+              workouts: [
+                WorkoutPlanWorkoutBatchCreateInput(workoutId: wReqD1),
+                WorkoutPlanWorkoutBatchCreateInput(
+                  workoutId: wBonusD1,
+                  isOptional: true,
+                ),
+              ],
+            ),
+            WorkoutPlanDayBatchCreateInput(
+              day: 2,
+              isRestDay: true,
+              workouts: const [],
+            ),
+            WorkoutPlanDayBatchCreateInput(
+              day: 3,
+              workouts: [WorkoutPlanWorkoutBatchCreateInput(workoutId: wReqD3)],
+            ),
+          ],
+        ),
+      ],
+    );
+
+    final planRecord = (await recordRepo.createWorkoutPlanRecord(
+      WorkoutPlanRecordInput(workoutPlanId: planId),
+    )).value;
+
+    final reqRec = await insertWorkoutRecord(db, wReqD1);
+    final afterD1Req = await recordRepo.upsertWorkoutPlanWorkoutRecord(
+      WorkoutPlanWorkoutRecordInput(
+        workoutPlanRecordId: planRecord.id,
+        workoutRecordId: reqRec,
+        week: 1,
+        weekDay: 1,
+        workoutPosition: 1,
+        status: ProgressStatus.completed,
+      ),
+    );
+    expect(afterD1Req.isOk(), isTrue);
+    expect(afterD1Req.value.status, ProgressStatus.inProgress);
+
+    final cubit = WorkoutPlanRecordCubit(
+      workoutPlanRecordRepository: recordRepo,
+      workoutPlanRepository: planRepo,
+    );
+    await cubit.getLatestActivePlanRecord();
+
+    expect(
+      cubit.state.currentPlanRecord.todaysWorkouts.map((w) => w.id).toList(),
+      [wReqD3],
+    );
+
+    await cubit.close();
+  });
 }
