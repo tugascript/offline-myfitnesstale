@@ -131,7 +131,6 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
 
     return RecordHistorySection(
       title: 'Records History',
-      wrapInCard: false,
       showChart: _showChart,
       onShowChartChanged: (value) {
         setState(() {

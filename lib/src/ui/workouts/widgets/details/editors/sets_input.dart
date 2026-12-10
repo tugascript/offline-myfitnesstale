@@ -25,16 +25,12 @@ const int _setsMax = 50;
 class SetsInput extends StatelessWidget {
   final int initialMinSets;
   final int? initialMaxSets;
-  final TextEditingController? minSetsController;
   final ValueChanged<String>? minSetsOnChanged;
-  final TextEditingController? maxSetsController;
   final ValueChanged<String>? maxSetsOnChanged;
 
   const SetsInput({
     super.key,
-    this.minSetsController,
     this.minSetsOnChanged,
-    this.maxSetsController,
     this.maxSetsOnChanged,
     required this.initialMinSets,
     this.initialMaxSets,

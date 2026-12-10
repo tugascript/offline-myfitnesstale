@@ -248,7 +248,6 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
                   );
                 });
               },
-              onReorder: (oldIndex, newIndex) {},
               itemBuilder: (context, index, setData) {
                 return AdvancedSetEditor(
                   setData: setData,

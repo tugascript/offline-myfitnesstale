@@ -32,9 +32,6 @@ class _BackupPasskeyModalState extends State<BackupPasskeyModal> {
   final _passkeyController = TextEditingController();
   final _confirmPasskeyController = TextEditingController();
 
-  bool _obscurePasskey = true;
-  bool _obscureConfirmPasskey = true;
-
   @override
   void dispose() {
     _passkeyController.dispose();
@@ -78,22 +75,14 @@ class _BackupPasskeyModalState extends State<BackupPasskeyModal> {
               hintText: "Enter passkey",
               isLoading: false,
               filled: true,
-              obscureText: _obscurePasskey,
+              obscureText: true,
+              showObscureToggle: true,
+              obscureToggleKey: const ValueKey('backup-passkey-visibility'),
+              showObscureTooltip: 'Show passkey',
+              hideObscureTooltip: 'Hide passkey',
+              obscureToggleIconSize: sizes.bodyIconSize,
               textInputAction: TextInputAction.next,
               prefixIcon: Icon(Icons.key, size: sizes.bodyIconSize),
-              suffixIcon: AppIconButton(
-                key: const ValueKey('backup-passkey-visibility'),
-                tooltip: _obscurePasskey ? 'Show passkey' : 'Hide passkey',
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                icon: _obscurePasskey ? Icons.visibility : Icons.visibility_off,
-                iconSize: sizes.bodyIconSize,
-                onPressed: () {
-                  setState(() {
-                    _obscurePasskey = !_obscurePasskey;
-                  });
-                },
-              ),
               validator: (value) {
                 if (value == null || value.isEmpty) {
                   return "Please enter a passkey";
@@ -115,27 +104,17 @@ class _BackupPasskeyModalState extends State<BackupPasskeyModal> {
               hintText: "Re-enter passkey",
               isLoading: false,
               filled: true,
-              obscureText: _obscureConfirmPasskey,
+              obscureText: true,
+              showObscureToggle: true,
+              obscureToggleKey: const ValueKey(
+                'backup-passkey-confirm-visibility',
+              ),
+              showObscureTooltip: 'Show confirm passkey',
+              hideObscureTooltip: 'Hide confirm passkey',
+              obscureToggleIconSize: sizes.bodyIconSize,
               textInputAction: TextInputAction.done,
               onFieldSubmitted: (_) => _onSave(),
               prefixIcon: Icon(Icons.key, size: sizes.bodyIconSize),
-              suffixIcon: AppIconButton(
-                key: const ValueKey('backup-passkey-confirm-visibility'),
-                tooltip: _obscureConfirmPasskey
-                    ? 'Show confirm passkey'
-                    : 'Hide confirm passkey',
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                icon: _obscureConfirmPasskey
-                    ? Icons.visibility
-                    : Icons.visibility_off,
-                iconSize: sizes.bodyIconSize,
-                onPressed: () {
-                  setState(() {
-                    _obscureConfirmPasskey = !_obscureConfirmPasskey;
-                  });
-                },
-              ),
               validator: (value) {
                 if (value == null || value.isEmpty) {
                   return "Please confirm your passkey";

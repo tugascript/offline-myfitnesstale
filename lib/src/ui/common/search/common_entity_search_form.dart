@@ -79,49 +79,52 @@ class CommonEntitySearchForm extends StatefulWidget {
 class _CommonEntitySearchFormState extends State<CommonEntitySearchForm> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
-  late final _CommonSearchData _data;
+  late String _name;
+  Difficulty? _difficulty;
+  MuscleGroup? _muscleGroup;
+  int? _equipmentId;
+  late bool _isFavourite;
+  CreatedBy? _createdBy;
 
   @override
   void initState() {
     super.initState();
-    _data = _CommonSearchData(
-      name: widget.initialName,
-      difficulty: widget.initialDifficulty,
-      muscleGroup: widget.initialMuscleGroup,
-      equipmentId: widget.initialEquipmentId,
-      isFavourite: widget.initialIsFavorite,
-      createdBy: widget.initialCreatedBy,
-    );
-    _nameController.text = _data.name;
+    _name = widget.initialName;
+    _difficulty = widget.initialDifficulty;
+    _muscleGroup = widget.initialMuscleGroup;
+    _equipmentId = widget.initialEquipmentId;
+    _isFavourite = widget.initialIsFavorite;
+    _createdBy = widget.initialCreatedBy;
+    _nameController.text = _name;
   }
 
   @override
   void didUpdateWidget(CommonEntitySearchForm oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialName != widget.initialName &&
-        widget.initialName != _data.name) {
-      _data.name = widget.initialName;
+        widget.initialName != _name) {
+      _name = widget.initialName;
       _nameController.text = widget.initialName;
     }
     if (oldWidget.initialDifficulty != widget.initialDifficulty &&
-        widget.initialDifficulty != _data.difficulty) {
-      _data.difficulty = widget.initialDifficulty;
+        widget.initialDifficulty != _difficulty) {
+      _difficulty = widget.initialDifficulty;
     }
     if (oldWidget.initialMuscleGroup != widget.initialMuscleGroup &&
-        widget.initialMuscleGroup != _data.muscleGroup) {
-      _data.muscleGroup = widget.initialMuscleGroup;
+        widget.initialMuscleGroup != _muscleGroup) {
+      _muscleGroup = widget.initialMuscleGroup;
     }
     if (oldWidget.initialEquipmentId != widget.initialEquipmentId &&
-        widget.initialEquipmentId != _data.equipmentId) {
-      _data.equipmentId = widget.initialEquipmentId;
+        widget.initialEquipmentId != _equipmentId) {
+      _equipmentId = widget.initialEquipmentId;
     }
     if (oldWidget.initialIsFavorite != widget.initialIsFavorite &&
-        widget.initialIsFavorite != _data.isFavourite) {
-      _data.isFavourite = widget.initialIsFavorite;
+        widget.initialIsFavorite != _isFavourite) {
+      _isFavourite = widget.initialIsFavorite;
     }
     if (oldWidget.initialCreatedBy != widget.initialCreatedBy &&
-        widget.initialCreatedBy != _data.createdBy) {
-      _data.createdBy = widget.initialCreatedBy;
+        widget.initialCreatedBy != _createdBy) {
+      _createdBy = widget.initialCreatedBy;
     }
   }
 
@@ -143,19 +146,23 @@ class _CommonEntitySearchFormState extends State<CommonEntitySearchForm> {
             isLoading: widget.isLoading,
             controller: _nameController,
             hintText: 'Search ${widget.nameLabel}...',
-            showClearButton: _data.name.isNotEmpty,
+            showClearButton: _name.isNotEmpty,
             onClear: () {
-              setState(() => _data.name = '');
+              setState(() => _name = '');
               _nameController.clear();
               _notifySharedFiltersChanged();
             },
             onChanged: (value) {
-              setState(() => _data.name = value);
+              final wasEmpty = _name.isEmpty;
+              _name = value;
+              if (wasEmpty != value.isEmpty) {
+                setState(() {});
+              }
               _notifySharedFiltersChanged();
             },
             onSaved: (value) {
               if (value != null) {
-                setState(() => _data.name = value);
+                _name = value;
               }
             },
             onFieldSubmitted: (_) => _submit(),
@@ -165,18 +172,18 @@ class _CommonEntitySearchFormState extends State<CommonEntitySearchForm> {
           Row(
             children: [
               FavoriteCheckbox(
-                value: _data.isFavourite,
+                value: _isFavourite,
                 onChanged: (value) {
-                  setState(() => _data.isFavourite = value);
+                  setState(() => _isFavourite = value);
                   _notifySharedFiltersChanged();
                 },
               ),
               if (widget.showCreatedBy) ...[
                 SizedBox(width: sizes.halfSpacing),
                 CreatedByCheckbox(
-                  value: _data.createdBy,
+                  value: _createdBy,
                   onChanged: (value) {
-                    setState(() => _data.createdBy = value);
+                    setState(() => _createdBy = value);
                     _notifySharedFiltersChanged();
                   },
                 ),
@@ -185,15 +192,15 @@ class _CommonEntitySearchFormState extends State<CommonEntitySearchForm> {
               Expanded(
                 child: AppDropdown<Difficulty>(
                   isLoading: widget.isLoading,
-                  value: _data.difficulty,
+                  value: _difficulty,
                   emptyLabel: 'All Difficulties',
                   items: Difficulty.values,
                   labelBuilder: EnumDisplayNames.getDifficultyDisplayName,
                   onChanged: (value) {
-                    setState(() => _data.difficulty = value);
+                    setState(() => _difficulty = value);
                     _notifySharedFiltersChanged();
                   },
-                  onSaved: (value) => setState(() => _data.difficulty = value),
+                  onSaved: (value) => _difficulty = value,
                   prefixIcon: Icon(Icons.bolt, size: sizes.bodyIconSize),
                 ),
               ),
@@ -202,14 +209,12 @@ class _CommonEntitySearchFormState extends State<CommonEntitySearchForm> {
                 Expanded(
                   child: AppDropdown<MuscleGroup>(
                     isLoading: widget.isLoading,
-                    value: _data.muscleGroup,
+                    value: _muscleGroup,
                     emptyLabel: 'All Muscle Groups',
                     items: MuscleGroup.values,
                     labelBuilder: EnumDisplayNames.getMuscleGroupDisplayName,
-                    onChanged: (value) =>
-                        setState(() => _data.muscleGroup = value),
-                    onSaved: (value) =>
-                        setState(() => _data.muscleGroup = value),
+                    onChanged: (value) => setState(() => _muscleGroup = value),
+                    onSaved: (value) => _muscleGroup = value,
                     prefixIcon: Icon(
                       Icons.accessibility_new,
                       size: sizes.bodyIconSize,
@@ -233,16 +238,15 @@ class _CommonEntitySearchFormState extends State<CommonEntitySearchForm> {
                 Expanded(
                   child: AppDropdown<int>(
                     isLoading: widget.isLoading,
-                    value: _data.equipmentId,
+                    value: _equipmentId,
                     emptyLabel: 'All Equipment',
                     items: widget.equipmentSelection!.keys.toList(),
                     labelBuilder: (id) => widget.equipmentSelection![id]!,
                     onChanged: (value) {
-                      setState(() => _data.equipmentId = value);
+                      setState(() => _equipmentId = value);
                       _notifySharedFiltersChanged();
                     },
-                    onSaved: (value) =>
-                        setState(() => _data.equipmentId = value),
+                    onSaved: (value) => _equipmentId = value,
                     prefixIcon: Icon(
                       Icons.build_outlined,
                       size: sizes.bodyIconSize,
@@ -264,11 +268,11 @@ class _CommonEntitySearchFormState extends State<CommonEntitySearchForm> {
 
   void _notifySharedFiltersChanged() {
     widget.onSharedFiltersChanged?.call(
-      name: _data.name,
-      difficulty: _data.difficulty,
-      equipmentId: _data.equipmentId,
-      isFavourite: _data.isFavourite,
-      createdBy: _data.createdBy,
+      name: _name,
+      difficulty: _difficulty,
+      equipmentId: _equipmentId,
+      isFavourite: _isFavourite,
+      createdBy: _createdBy,
     );
   }
 
@@ -278,30 +282,12 @@ class _CommonEntitySearchFormState extends State<CommonEntitySearchForm> {
     }
     _formKey.currentState!.save();
     widget.onSubmit(
-      name: _data.name,
-      difficulty: _data.difficulty,
-      muscleGroup: _data.muscleGroup,
-      equipmentId: _data.equipmentId,
-      isFavourite: _data.isFavourite,
-      createdBy: _data.createdBy,
+      name: _name,
+      difficulty: _difficulty,
+      muscleGroup: _muscleGroup,
+      equipmentId: _equipmentId,
+      isFavourite: _isFavourite,
+      createdBy: _createdBy,
     );
   }
-}
-
-final class _CommonSearchData {
-  String name;
-  Difficulty? difficulty;
-  MuscleGroup? muscleGroup;
-  int? equipmentId;
-  bool isFavourite;
-  CreatedBy? createdBy;
-
-  _CommonSearchData({
-    required this.name,
-    required this.difficulty,
-    required this.muscleGroup,
-    required this.equipmentId,
-    required this.isFavourite,
-    required this.createdBy,
-  });
 }

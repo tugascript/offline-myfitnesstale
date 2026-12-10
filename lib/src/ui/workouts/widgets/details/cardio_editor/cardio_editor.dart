@@ -271,7 +271,6 @@ class _CardioEditorState extends State<CardioEditor> {
                   );
                 });
               },
-              onReorder: (oldIndex, newIndex) {},
               itemBuilder: (context, index, setData) {
                 return CardioSetEditor(
                   setData: setData,

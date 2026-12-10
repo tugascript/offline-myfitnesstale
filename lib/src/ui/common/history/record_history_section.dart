@@ -38,7 +38,7 @@ class RecordHistorySection extends StatelessWidget {
     this.filterBar,
     this.showChart,
     this.onShowChartChanged,
-    this.wrapInCard = true,
+    this.wrapInCard = false,
   });
 
   @override

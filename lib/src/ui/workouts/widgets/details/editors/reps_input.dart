@@ -25,9 +25,7 @@ const int _repsMax = 99;
 class RepsInput extends StatelessWidget {
   final int initialMinReps;
   final int? initialMaxReps;
-  final TextEditingController? minRepsController;
   final ValueChanged<String>? minRepsOnChanged;
-  final TextEditingController? maxRepsController;
   final ValueChanged<String>? maxRepsOnChanged;
   final bool toMaxReps;
   final ValueChanged<bool?>? onToMaxRepsChanged;
@@ -36,9 +34,7 @@ class RepsInput extends StatelessWidget {
     super.key,
     required this.initialMinReps,
     this.initialMaxReps,
-    this.minRepsController,
     this.minRepsOnChanged,
-    this.maxRepsController,
     this.maxRepsOnChanged,
     required this.toMaxReps,
     this.onToMaxRepsChanged,

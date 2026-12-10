@@ -159,7 +159,6 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
                       });
                     }
                   },
-                  onSaved: (_) {},
                 ),
               ),
             ),
@@ -206,7 +205,6 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
                       });
                     }
                   },
-                  onSaved: (_) {},
                 ),
               ),
             ),

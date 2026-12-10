@@ -25,18 +25,14 @@ const int _restSecsMax = 600;
 class RestInput extends StatelessWidget {
   final int initialRest;
   final int? initialMaxRest;
-  final TextEditingController? restController;
   final ValueChanged<String>? restOnChanged;
-  final TextEditingController? maxRestController;
   final ValueChanged<String>? maxRestOnChanged;
 
   const RestInput({
     super.key,
     required this.initialRest,
     this.initialMaxRest,
-    this.restController,
     this.restOnChanged,
-    this.maxRestController,
     this.maxRestOnChanged,
   });
 

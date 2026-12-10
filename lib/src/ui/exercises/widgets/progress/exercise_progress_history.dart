@@ -126,7 +126,6 @@ class _ExerciseProgressHistoryState extends State<ExerciseProgressHistory> {
 
     return RecordHistorySection(
       title: 'Exercise Records',
-      wrapInCard: false,
       filterBar: AppDateRangeFilterBar(
         selectedRange: widget.dateRange,
         formattedRange: dateRangeText,

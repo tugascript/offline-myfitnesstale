@@ -111,43 +111,34 @@ class ActiveCardioGoalCard extends StatelessWidget {
         return ActiveGoalCard(
           title: 'Latest Active Goal',
           isLoading: isSkeleton,
-          trailing: !isSkeleton && goal != null
-              ? Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    AppEditIconButton(
-                      key: const ValueKey('active-cardio-goal-edit-btn'),
-                      isLoading: state.isLoading,
-                      onEdit: () {
-                        showAppModal(
-                          context: context,
-                          builder: (_) =>
-                              EditCardioGoalModal(existingGoal: goal),
-                        );
-                      },
-                    ),
-                    SizedBox(width: sizes.quarterSpacing),
-                    AppDeleteIconButton(
-                      key: const ValueKey('active-cardio-goal-delete-btn'),
-                      isLoading: state.isLoading,
-                      onDelete: () {
-                        showAppConfirmationDialog(
-                          context: context,
-                          title: 'Delete Cardio Goal',
-                          icon: Icons.delete,
-                          content: 'Are you sure you want to delete this cardio goal?',
-                          confirmLabel: 'Delete',
-                          isDestructive: true,
-                          onConfirm: () {
-                            context
-                                .read<ExerciseRecordCubit>()
-                                .deleteCardioGoal(goal.id);
-                          },
-                        );
-                      },
-                    ),
-                  ],
-                )
+          isActionLoading: state.isLoading,
+          editButtonKey: const ValueKey('active-cardio-goal-edit-btn'),
+          deleteButtonKey: const ValueKey('active-cardio-goal-delete-btn'),
+          onEdit: !isSkeleton && goal != null
+              ? () {
+                  showAppModal(
+                    context: context,
+                    builder: (_) => EditCardioGoalModal(existingGoal: goal),
+                  );
+                }
+              : null,
+          onDelete: !isSkeleton && goal != null
+              ? () {
+                  showAppConfirmationDialog(
+                    context: context,
+                    title: 'Delete Cardio Goal',
+                    icon: Icons.delete,
+                    content:
+                        'Are you sure you want to delete this cardio goal?',
+                    confirmLabel: 'Delete',
+                    isDestructive: true,
+                    onConfirm: () {
+                      context.read<ExerciseRecordCubit>().deleteCardioGoal(
+                        goal.id,
+                      );
+                    },
+                  );
+                }
               : null,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

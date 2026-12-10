@@ -16,12 +16,12 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
 import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
+import '../../../core/utils/formatters.dart';
 import '../../view_models/states/weight_record_state.dart';
 import '../../view_models/weight_record_cubit.dart';
 import './weight_records_chart.dart';
@@ -89,15 +89,6 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
     );
   }
 
-  String _formatDate(DateTime date) {
-    switch (widget.units) {
-      case Units.metric:
-        return DateFormat('dd/MM/yyyy').format(date);
-      case Units.imperial:
-        return DateFormat('MM/dd/yyyy').format(date);
-    }
-  }
-
   Future<void> _handleRangeSelected(DateTimeRange picked) async {
     final clamped = _clampDateRange(picked);
     if (clamped == _dateRange) {
@@ -122,11 +113,10 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
     final colors = context.appColors;
     final breakPoint = AppBreakPoint.fromContext(context);
     final dateRangeText =
-        '${_formatDate(_dateRange.start)} - ${_formatDate(_dateRange.end)}';
+        '${Formatters.formatDate(widget.units, _dateRange.start)} - ${Formatters.formatDate(widget.units, _dateRange.end)}';
 
     return RecordHistorySection(
       title: 'Weight Logs History',
-      wrapInCard: false,
       showChart: _showChart,
       onShowChartChanged: (value) {
         setState(() {

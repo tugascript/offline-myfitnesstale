@@ -239,7 +239,6 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
                     );
                   });
                 },
-                onReorder: (oldIndex, newIndex) {},
                 itemBuilder: (context, index, exerciseData) {
                   return SetExerciseEditor(
                     exerciseData: exerciseData,
@@ -374,6 +373,10 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
   }
 
   void _addExerciseLogic(BuildContext context, ComplexSetEditorData setData) {
+    if (!_addExerciseButtonEnabled(setData)) {
+      return;
+    }
+
     final setType = setData.setType;
     final lastExercise = setData.exercises.lastOrNull;
     if (lastExercise == null) {
@@ -385,10 +388,6 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
       case WorkoutSetType.standard:
         return;
       case WorkoutSetType.drop:
-        if (setData.exercises.length >= 5) {
-          return;
-        }
-
         _emitSetChange((setData) {
           final minReps = lastExercise.minReps - 2;
           final maxReps = lastExercise.maxReps != null
@@ -415,31 +414,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
           );
         });
         return;
-      case WorkoutSetType.superSet:
-        if (setData.exercises.length >= 3) {
-          return;
-        }
-        _openExercisePicker(
-          context,
-          lastExercise: lastExercise,
-          setType: setType,
-        );
-        return;
-      case WorkoutSetType.giant:
-        if (setData.exercises.length >= 6) {
-          return;
-        }
-        _openExercisePicker(
-          context,
-          lastExercise: lastExercise,
-          setType: setType,
-        );
-        return;
       case WorkoutSetType.pyramid:
-        if (setData.exercises.length >= 6) {
-          return;
-        }
-
         _emitSetChange((setData) {
           final minReps = lastExercise.minReps + 2;
           final maxReps = lastExercise.maxReps != null
@@ -464,10 +439,9 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
           );
         });
         return;
+      case WorkoutSetType.superSet:
+      case WorkoutSetType.giant:
       case WorkoutSetType.circuit:
-        if (setData.exercises.length >= 10) {
-          return;
-        }
         _openExercisePicker(
           context,
           lastExercise: lastExercise,
@@ -485,87 +459,40 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
       return null;
     }
 
-    switch (setType) {
-      case WorkoutSetType.standard:
-        return null;
-      case WorkoutSetType.drop:
-        return WorkoutSetExerciseDifficulty(
-          type: prevDifficulty.type,
-          value: _calculateDropSetDifficultyValue(
-            prevDifficulty.type,
-            prevDifficulty.value,
-          ),
-        );
-      case WorkoutSetType.pyramid:
-        return WorkoutSetExerciseDifficulty(
-          type: prevDifficulty.type,
-          value: _calculatePyramidDifficultyValue(
-            prevDifficulty.type,
-            prevDifficulty.value,
-          ),
-        );
-      case WorkoutSetType.superSet:
-      case WorkoutSetType.giant:
-      case WorkoutSetType.circuit:
-        return prevDifficulty;
-    }
+    return switch (setType) {
+      WorkoutSetType.standard => null,
+      WorkoutSetType.drop => WorkoutSetExerciseDifficulty(
+        type: prevDifficulty.type,
+        value: _stepDifficultyValue(
+          prevDifficulty.type,
+          prevDifficulty.value,
+          isDrop: true,
+        ),
+      ),
+      WorkoutSetType.pyramid => WorkoutSetExerciseDifficulty(
+        type: prevDifficulty.type,
+        value: _stepDifficultyValue(
+          prevDifficulty.type,
+          prevDifficulty.value,
+          isDrop: false,
+        ),
+      ),
+      WorkoutSetType.superSet ||
+      WorkoutSetType.giant ||
+      WorkoutSetType.circuit => prevDifficulty,
+    };
   }
 
-  int _calculateDropSetDifficultyValue(
-    WorkoutSetExerciseDifficultyType prevType,
-    int prevVal,
-  ) {
-    switch (prevType) {
-      case WorkoutSetExerciseDifficultyType.rir:
-        {
-          final val = prevVal - 1;
-          return val > WorkoutSetExerciseDifficultyType.rir.minValue
-              ? val
-              : WorkoutSetExerciseDifficultyType.rir.minValue;
-        }
-      case WorkoutSetExerciseDifficultyType.rpe:
-        {
-          final val = prevVal + 1;
-          return val > WorkoutSetExerciseDifficultyType.rpe.maxValue
-              ? WorkoutSetExerciseDifficultyType.rpe.maxValue
-              : val;
-        }
-      case WorkoutSetExerciseDifficultyType.rmp:
-        {
-          final val = prevVal - 10;
-          return val > WorkoutSetExerciseDifficultyType.rmp.minValue
-              ? val
-              : WorkoutSetExerciseDifficultyType.rmp.minValue;
-        }
-    }
-  }
-
-  int _calculatePyramidDifficultyValue(
-    WorkoutSetExerciseDifficultyType prevType,
-    int prevVal,
-  ) {
-    switch (prevType) {
-      case WorkoutSetExerciseDifficultyType.rir:
-        {
-          final val = prevVal - 1;
-          return val > WorkoutSetExerciseDifficultyType.rir.minValue
-              ? val
-              : WorkoutSetExerciseDifficultyType.rir.minValue;
-        }
-      case WorkoutSetExerciseDifficultyType.rpe:
-        {
-          final val = prevVal + 1;
-          return val > WorkoutSetExerciseDifficultyType.rpe.maxValue
-              ? WorkoutSetExerciseDifficultyType.rpe.maxValue
-              : val;
-        }
-      case WorkoutSetExerciseDifficultyType.rmp:
-        {
-          final val = prevVal + 10;
-          return val < WorkoutSetExerciseDifficultyType.rmp.maxValue
-              ? val
-              : WorkoutSetExerciseDifficultyType.rmp.maxValue;
-        }
-    }
+  int _stepDifficultyValue(
+    WorkoutSetExerciseDifficultyType type,
+    int prevVal, {
+    required bool isDrop,
+  }) {
+    final delta = switch (type) {
+      WorkoutSetExerciseDifficultyType.rir => -1,
+      WorkoutSetExerciseDifficultyType.rpe => 1,
+      WorkoutSetExerciseDifficultyType.rmp => isDrop ? -10 : 10,
+    };
+    return (prevVal + delta).clamp(type.minValue, type.maxValue);
   }
 }

@@ -16,12 +16,12 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
 import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
+import '../../../core/utils/formatters.dart';
 import '../../view_models/states/workout_plan_record_state.dart';
 import '../../view_models/workout_plan_record_cubit.dart';
 import './single_workout_plan_record_list.dart';
@@ -81,15 +81,6 @@ class _WorkoutPlanRecordHistoryState extends State<WorkoutPlanRecordHistory> {
     }
   }
 
-  String _formatDate(DateTime date) {
-    switch (widget.units) {
-      case Units.metric:
-        return DateFormat('dd/MM/yyyy').format(date);
-      case Units.imperial:
-        return DateFormat('MM/dd/yyyy').format(date);
-    }
-  }
-
   Future<void> _handleRangeSelected(DateTimeRange picked) async {
     if (picked == _dateRange) {
       return;
@@ -125,11 +116,10 @@ class _WorkoutPlanRecordHistoryState extends State<WorkoutPlanRecordHistory> {
   Widget build(BuildContext context) {
     final breakPoint = AppBreakPoint.fromContext(context);
     final dateRangeText =
-        '${_formatDate(_dateRange.start)} - ${_formatDate(_dateRange.end)}';
+        '${Formatters.formatDate(widget.units, _dateRange.start)} - ${Formatters.formatDate(widget.units, _dateRange.end)}';
 
     return RecordHistorySection(
       title: 'Plan Records',
-      wrapInCard: false,
       filterBar: AppDateRangeFilterBar(
         selectedRange: _dateRange,
         formattedRange: dateRangeText,

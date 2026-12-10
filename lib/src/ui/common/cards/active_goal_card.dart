@@ -31,6 +31,7 @@ class ActiveGoalCard extends StatelessWidget {
   final Key? editButtonKey;
   final Key? deleteButtonKey;
   final bool isLoading;
+  final bool isActionLoading;
   final VoidCallback? onTap;
 
   const ActiveGoalCard({
@@ -44,6 +45,7 @@ class ActiveGoalCard extends StatelessWidget {
     this.editButtonKey,
     this.deleteButtonKey,
     this.isLoading = false,
+    this.isActionLoading = false,
     this.onTap,
   });
 
@@ -77,13 +79,15 @@ class ActiveGoalCard extends StatelessWidget {
                   AppEditIconButton(
                     key: editButtonKey,
                     onEdit: onEdit,
-                    isLoading: isLoading,
+                    isLoading: isLoading || isActionLoading,
                   ),
+                if (onEdit != null && onDelete != null)
+                  SizedBox(width: sizes.quarterSpacing),
                 if (onDelete != null)
                   AppDeleteIconButton(
                     key: deleteButtonKey,
                     onDelete: onDelete,
-                    isLoading: isLoading,
+                    isLoading: isLoading || isActionLoading,
                   ),
               ],
             ),
