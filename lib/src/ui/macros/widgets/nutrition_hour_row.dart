@@ -18,14 +18,13 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/macros/dtos/macro_tracking_dto.dart';
-import '../../core/sizes/data_display_sizes.dart';
+import '../../core/design_system/design_system.dart';
 import './nutrition_log_entry.dart';
 
 class NutritionHourRow extends StatelessWidget {
   final int hour;
   final List<MealLogDto> meals;
   final bool isCurrentHour;
-  final DataDisplaySizesList sizes;
   final VoidCallback? onAdd;
   final ValueChanged<MealLogItemDto> onDelete;
 
@@ -34,23 +33,21 @@ class NutritionHourRow extends StatelessWidget {
     required this.hour,
     required this.meals,
     required this.isCurrentHour,
-    required this.sizes,
     this.onAdd,
     required this.onDelete,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final sizes = context.appSizes;
+    final colors = context.appColors;
     final label = '${hour.toString().padLeft(2, '0')}:00';
-    final color = isCurrentHour
-        ? theme.colorScheme.primary
-        : theme.colorScheme.outlineVariant;
+    final accentColor = isCurrentHour ? colors.primary : colors.borderSubtle;
     final calories = meals.fold(0, (sum, meal) => sum + meal.totalCalories);
     return Container(
       decoration: BoxDecoration(
         border: Border(
-          left: BorderSide(color: color, width: sizes.quarterSpacing),
+          left: BorderSide(color: accentColor, width: sizes.quarterSpacing),
         ),
       ),
       padding: EdgeInsets.only(left: sizes.padding, bottom: sizes.spacing),
@@ -65,27 +62,13 @@ class NutritionHourRow extends StatelessWidget {
                   runSpacing: sizes.halfSpacing,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Container(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: sizes.halfPadding,
-                        vertical: sizes.halfSpacing,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isCurrentHour
-                            ? theme.colorScheme.primaryContainer
-                            : theme.colorScheme.surfaceContainerHighest,
-                        border: Border.all(color: color),
-                      ),
-                      child: Text(
-                        label,
-                        style: TextStyle(
-                          fontSize: sizes.fontSize,
-                          fontWeight: FontWeight.bold,
-                          color: isCurrentHour
-                              ? theme.colorScheme.onPrimaryContainer
-                              : theme.colorScheme.onSurface,
-                        ),
-                      ),
+                    AppBadge(
+                      label: label,
+                      color: isCurrentHour ? colors.primary : colors.border,
+                      textColor: isCurrentHour
+                          ? colors.primaryEmphasis
+                          : colors.textPrimary,
+                      fontWeight: FontWeight.bold,
                     ),
                     if (meals.isNotEmpty)
                       Text(
@@ -96,15 +79,17 @@ class NutritionHourRow extends StatelessWidget {
                 ),
               ),
               SizedBox(width: sizes.halfSpacing),
-              IconButton.outlined(
-                key: ValueKey('nutrition-add-$hour'),
-                tooltip: 'Log food at $label',
-                style: IconButton.styleFrom(
-                  shape: const BeveledRectangleBorder(),
-                  side: BorderSide(color: color),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border.all(color: accentColor),
                 ),
-                icon: Icon(Icons.add, size: sizes.buttonIconSize),
-                onPressed: onAdd,
+                child: AppIconButton(
+                  key: ValueKey('nutrition-add-$hour'),
+                  tooltip: 'Log food at $label',
+                  icon: Icons.add,
+                  color: isCurrentHour ? colors.primary : colors.textMuted,
+                  onPressed: onAdd,
+                ),
               ),
             ],
           ),
@@ -114,7 +99,6 @@ class NutritionHourRow extends StatelessWidget {
                 key: ValueKey('nutrition-item-${item.id}'),
                 item: item,
                 logTime: meal.logTime,
-                sizes: sizes,
                 onDelete: () => onDelete(item),
               ),
         ],

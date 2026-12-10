@@ -17,7 +17,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 
 class MacroProgressBar extends StatelessWidget {
   final String label;
@@ -25,7 +25,6 @@ class MacroProgressBar extends StatelessWidget {
   final int target;
   final String unit;
   final Color color;
-  final DataDisplaySizesList sizes;
 
   const MacroProgressBar({
     super.key,
@@ -34,12 +33,12 @@ class MacroProgressBar extends StatelessWidget {
     required this.target,
     required this.unit,
     required this.color,
-    required this.sizes,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final sizes = context.appSizes;
+    final colors = context.appColors;
     final progress = target > 0 ? (current / target).clamp(0.0, 1.0) : 0.0;
 
     return Column(
@@ -57,15 +56,14 @@ class MacroProgressBar extends StatelessWidget {
           '$current/$target$unit',
           style: TextStyle(
             fontSize: sizes.smallFontSize,
-            color: theme.colorScheme.onSurfaceVariant,
+            color: colors.textSubtle,
           ),
         ),
         SizedBox(height: sizes.halfSpacing),
-        LinearProgressIndicator(
+        AppLinearProgressBar(
           value: progress,
           color: color,
           backgroundColor: color.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.zero,
         ),
       ],
     );

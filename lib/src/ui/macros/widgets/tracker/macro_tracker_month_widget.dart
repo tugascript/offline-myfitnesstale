@@ -21,7 +21,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/dates.dart';
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/macro_tracking_cubit.dart';
 import '../../view_models/states/macro_tracking_state.dart';
 import 'macro_tracker_date_navigator.dart';
@@ -29,20 +29,19 @@ import 'macro_tracker_date_navigator.dart';
 class MacroTrackerMonthWidget extends StatelessWidget {
   static final _dayFormat = DateFormat('EEE, MMM d');
 
-  final DataDisplaySizesList sizes;
   final DateTime selectedDate;
   final ValueChanged<DateTime> onSelectDate;
 
   const MacroTrackerMonthWidget({
     super.key,
-    required this.sizes,
     required this.selectedDate,
     required this.onSelectDate,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final sizes = context.appSizes;
+    final colors = context.appColors;
 
     return BlocBuilder<MacroTrackingCubit, MacroTrackingState>(
       buildWhen: (previous, current) =>
@@ -79,11 +78,11 @@ class MacroTrackerMonthWidget extends StatelessWidget {
                 ?.effectiveGoalForDate(dayDate)
                 .targetCalories;
 
-            return Card(
+            return AppCard(
               color: isSelectedDay
-                  ? theme.primaryColor.withValues(alpha: 0.1)
+                  ? colors.primary.withValues(alpha: 0.1)
                   : null,
-              margin: EdgeInsets.zero,
+              padding: EdgeInsets.zero,
               child: Opacity(
                 opacity: isOutOfRange ? 0.5 : 1,
                 child: ListTile(
@@ -92,7 +91,7 @@ class MacroTrackerMonthWidget extends StatelessWidget {
                     _dayFormat.format(dayDate),
                     style: TextStyle(
                       fontSize: sizes.fontSize,
-                      color: isOutOfRange ? theme.disabledColor : null,
+                      color: isOutOfRange ? colors.disabled : null,
                     ),
                   ),
                   subtitle: targetCal != null
@@ -101,8 +100,8 @@ class MacroTrackerMonthWidget extends StatelessWidget {
                           style: TextStyle(
                             fontSize: sizes.smallFontSize,
                             color: isOutOfRange
-                                ? theme.disabledColor
-                                : theme.colorScheme.onSurfaceVariant,
+                                ? colors.disabled
+                                : colors.textSubtle,
                           ),
                         )
                       : null,
@@ -112,10 +111,10 @@ class MacroTrackerMonthWidget extends StatelessWidget {
                       fontSize: sizes.fontSize,
                       fontWeight: FontWeight.bold,
                       color: isOutOfRange
-                          ? theme.disabledColor
+                          ? colors.disabled
                           : log != null
-                          ? theme.primaryColor
-                          : theme.colorScheme.onSurfaceVariant,
+                          ? colors.primary
+                          : colors.textSubtle,
                     ),
                   ),
                   onTap: isOutOfRange

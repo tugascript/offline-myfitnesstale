@@ -28,7 +28,7 @@ import 'package:myfitnesstale/src/ui/foods/view_models/food_cubit.dart';
 import 'package:myfitnesstale/src/ui/foods/widgets/food_form_widget.dart';
 import 'package:myfitnesstale/src/data/repositories/macros/dtos/macro_tracking_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/macros/macro_tracking_repository.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/goal_phase_badge.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
 import 'package:myfitnesstale/src/ui/macros/view_models/macro_tracking_cubit.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/goals/active_macro_goal.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/goals/macro_goal_card.dart';
@@ -128,7 +128,6 @@ void main() {
     await pumpNarrow(
       tester,
       FoodDetailsWidget(
-        sizes: sizes,
         onToggleFavorite: () {},
         food: const FoodDto(
           id: 1,
@@ -161,7 +160,6 @@ void main() {
         home: Scaffold(
           body: SingleChildScrollView(
             child: FoodFormWidget(
-              sizes: sizes,
               initialFood: const FoodDto(
                 id: 1,
                 name: 'Oats',
@@ -205,7 +203,6 @@ void main() {
           home: Scaffold(
             body: SingleChildScrollView(
               child: FoodFormWidget(
-                sizes: sizes,
                 initialFood: const FoodDto(
                   id: 1,
                   name: 'Oats',
@@ -278,7 +275,6 @@ void main() {
           home: Scaffold(
             body: SingleChildScrollView(
               child: FoodFormWidget(
-                sizes: sizes,
                 initialFood: const FoodDto(
                   id: 1,
                   name: 'Oats',
@@ -351,7 +347,6 @@ void main() {
       await pumpNarrow(
         tester,
         FoodDetailsWidget(
-          sizes: sizes,
           onToggleFavorite: () {},
           food: const FoodDto(
             id: 2,
@@ -398,7 +393,6 @@ void main() {
     await pumpNarrow(
       tester,
       RecipeDetailsWidget(
-        sizes: sizes,
         recipe: const RecipeDto(
           id: 1,
           name: 'Porridge',
@@ -418,7 +412,6 @@ void main() {
     await pumpNarrow(
       tester,
       ActiveMacroGoal(
-        sizes: sizes,
         activeGoal: const MacroGoalDto(
           id: 1,
           name: 'Daily target',
@@ -448,7 +441,6 @@ void main() {
     await pumpNarrow(
       tester,
       ActiveMacroGoal(
-        sizes: sizes,
         activeGoal: const MacroGoalDto(
           id: 2,
           name: 'Weekend Refeed',
@@ -514,7 +506,6 @@ void main() {
           child: Column(
             children: [
               MacroGoalCard(
-                sizes: sizes,
                 macroGoal: const MacroGoalDto(
                   id: 10,
                   name: 'Winter Bulk',
@@ -529,7 +520,6 @@ void main() {
                 ),
               ),
               MacroGoalCard(
-                sizes: sizes,
                 macroGoal: const MacroGoalDto(
                   id: 11,
                   name: 'Summer Cut Cycling',
@@ -579,7 +569,6 @@ void main() {
         home: Scaffold(
           body: SingleChildScrollView(
             child: FoodFormWidget(
-              sizes: sizes,
               initialFood: const FoodDto(
                 id: 1,
                 name: 'Oats',
@@ -758,10 +747,7 @@ void main() {
           child: MaterialApp(
             home: Scaffold(
               body: SingleChildScrollView(
-                child: RecipeFormWidget(
-                  sizes: sizes,
-                  onSubmit: (input) => submitted = input,
-                ),
+                child: RecipeFormWidget(onSubmit: (input) => submitted = input),
               ),
             ),
           ),
@@ -929,7 +915,7 @@ void main() {
               body: SingleChildScrollView(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
-                  child: RecipeFormWidget(sizes: sizes, onSubmit: (_) {}),
+                  child: RecipeFormWidget(onSubmit: (_) {}),
                 ),
               ),
             ),
@@ -1014,7 +1000,6 @@ void main() {
       BlocProvider<FoodCubit>.value(
         value: foodCubit,
         child: RecipeFormWidget(
-          sizes: sizes,
           initialRecipe: const RecipeDto(
             id: 1,
             name: 'Porridge',
@@ -1096,7 +1081,6 @@ void main() {
             home: Scaffold(
               body: SingleChildScrollView(
                 child: RecipeFormWidget(
-                  sizes: sizes,
                   initialRecipe: const RecipeDto(
                     id: 5,
                     name: 'Oat Smoothie',
@@ -1175,7 +1159,6 @@ void main() {
             home: Scaffold(
               body: SingleChildScrollView(
                 child: RecipeFormWidget(
-                  sizes: sizes,
                   initialRecipe: const RecipeDto(
                     id: 6,
                     name: 'Legacy Oats',
@@ -1287,7 +1270,6 @@ void main() {
             home: Scaffold(
               body: SingleChildScrollView(
                 child: RecipeFormWidget(
-                  sizes: sizes,
                   initialRecipe: const RecipeDto(
                     id: 7,
                     name: 'Oatmeal',

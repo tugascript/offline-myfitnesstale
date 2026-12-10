@@ -17,7 +17,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../utils/tacker_scope.dart';
 import '../../utils/tracker_body_states.dart';
 import '../../view_models/states/macro_tracking_state.dart';
@@ -27,7 +27,6 @@ import 'macro_tracker_placeholder.dart';
 class MacroTrackerBody extends StatelessWidget {
   final MacroTrackingState state;
   final TrackerBodyStates bodyStates;
-  final DataDisplaySizesList sizes;
   final TrackerScope scope;
   final DateTime selectedDate;
   final DateTime firstDate;
@@ -44,7 +43,6 @@ class MacroTrackerBody extends StatelessWidget {
   MacroTrackerBody({
     super.key,
     required this.state,
-    required this.sizes,
     required this.scope,
     required this.selectedDate,
     required this.firstDate,
@@ -59,53 +57,53 @@ class MacroTrackerBody extends StatelessWidget {
   }) : bodyStates = TrackerBodyStates.fromState(state);
 
   @override
-  Widget build(BuildContext context) => switch (bodyStates) {
-    TrackerBodyStates.activeGoal ||
-    TrackerBodyStates.waitingForGoal => MacroTrackerContent(
-      sizes: sizes,
-      scope: scope,
-      selectedDate: selectedDate,
-      firstDate: firstDate,
-      lastDate: lastDate,
-      isLoading: bodyStates == TrackerBodyStates.waitingForGoal,
-      onScopeChanged: onScopeChanged,
-      onLoadRange: onLoadRange,
-      onPrevious: () {
-        final prev = scope.previousDate(selectedDate, firstDate);
-        onDateSelected(prev, isCustom: !DateUtils.isSameDay(prev, lastDate));
-      },
-      onNext: () {
-        final next = scope.nextDate(selectedDate, firstDate, lastDate);
-        onDateSelected(next, isCustom: !DateUtils.isSameDay(next, lastDate));
-      },
-      onDatePicked: (picked) {
-        final date = DateUtils.dateOnly(picked);
-        if (date.isAfter(lastDate) || date.isBefore(firstDate)) return;
-        onDateSelected(date, isCustom: !DateUtils.isSameDay(date, lastDate));
-      },
-      onGoToToday: onGoToToday,
-      onSelectDay: (date) => onDateSelected(
-        date,
-        isCustom: !DateUtils.isSameDay(date, lastDate),
-        resetToDay: true,
+  Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    return switch (bodyStates) {
+      TrackerBodyStates.activeGoal ||
+      TrackerBodyStates.waitingForGoal => MacroTrackerContent(
+        scope: scope,
+        selectedDate: selectedDate,
+        firstDate: firstDate,
+        lastDate: lastDate,
+        isLoading: bodyStates == TrackerBodyStates.waitingForGoal,
+        onScopeChanged: onScopeChanged,
+        onLoadRange: onLoadRange,
+        onPrevious: () {
+          final prev = scope.previousDate(selectedDate, firstDate);
+          onDateSelected(prev, isCustom: !DateUtils.isSameDay(prev, lastDate));
+        },
+        onNext: () {
+          final next = scope.nextDate(selectedDate, firstDate, lastDate);
+          onDateSelected(next, isCustom: !DateUtils.isSameDay(next, lastDate));
+        },
+        onDatePicked: (picked) {
+          final date = DateUtils.dateOnly(picked);
+          if (date.isAfter(lastDate) || date.isBefore(firstDate)) return;
+          onDateSelected(date, isCustom: !DateUtils.isSameDay(date, lastDate));
+        },
+        onGoToToday: onGoToToday,
+        onSelectDay: (date) => onDateSelected(
+          date,
+          isCustom: !DateUtils.isSameDay(date, lastDate),
+          resetToDay: true,
+        ),
+        onAddHour: onAddHour,
       ),
-      onAddHour: onAddHour,
-    ),
-    TrackerBodyStates.initialGoalError => Padding(
-      padding: EdgeInsets.all(sizes.viewPadding),
-      child: MacroTrackerPlaceholder(
-        sizes: sizes,
-        errorDescription: (state.activeGoalError ?? state.error)!.description,
-        onRetry: onRetry,
+      TrackerBodyStates.initialGoalError => Padding(
+        padding: EdgeInsets.all(sizes.viewPadding),
+        child: MacroTrackerPlaceholder(
+          errorDescription: (state.activeGoalError ?? state.error)!.description,
+          onRetry: onRetry,
+        ),
       ),
-    ),
-    TrackerBodyStates.noGoal => Padding(
-      padding: EdgeInsets.all(sizes.viewPadding),
-      child: MacroTrackerPlaceholder(
-        sizes: sizes,
-        isLoading: state.isLoadingActiveGoal,
-        onCreateGoal: onCreateGoal,
+      TrackerBodyStates.noGoal => Padding(
+        padding: EdgeInsets.all(sizes.viewPadding),
+        child: MacroTrackerPlaceholder(
+          isLoading: state.isLoadingActiveGoal,
+          onCreateGoal: onCreateGoal,
+        ),
       ),
-    ),
-  };
+    };
+  }
 }

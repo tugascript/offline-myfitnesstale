@@ -17,32 +17,22 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_text_button.dart';
-import '../../../core/widgets/layout/empty_card.dart';
+import '../../../core/design_system/design_system.dart';
 import './macro_goal_form_modal.dart';
 
 class EmptyActiveMacroGoal extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final VoidCallback? onCreateGoal;
 
-  const EmptyActiveMacroGoal({
-    super.key,
-    required this.sizes,
-    this.onCreateGoal,
-  });
+  const EmptyActiveMacroGoal({super.key, this.onCreateGoal});
 
   @override
   Widget build(BuildContext context) {
-    return EmptyCard(
-      sizes: sizes,
+    return AppEmptyState(
       emoji: '🥗',
-      emptyText: 'No active macro goal',
+      title: 'No active macro goal',
       actions: [
         AppTextButton(
           key: const ValueKey('macro-goal-set-button'),
-          isLoading: false,
-          sizes: sizes,
           isDense: true,
           label: 'Create a macro goal',
           icon: Icons.add,
@@ -51,9 +41,9 @@ class EmptyActiveMacroGoal extends StatelessWidget {
               onCreateGoal!();
               return;
             }
-            showDialog<void>(
+            showAppModal<void>(
               context: context,
-              builder: (_) => MacroGoalFormModal(sizes: sizes),
+              builder: (_) => const MacroGoalFormModal(),
             );
           },
         ),

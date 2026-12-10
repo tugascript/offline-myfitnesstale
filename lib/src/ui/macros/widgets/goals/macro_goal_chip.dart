@@ -17,54 +17,26 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 
 class MacroGoalChip extends StatelessWidget {
   final String label;
   final String value;
   final Color color;
-  final DataDisplaySizesList sizes;
 
   const MacroGoalChip({
     super.key,
     required this.label,
     required this.value,
     required this.color,
-    required this.sizes,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: EdgeInsets.symmetric(
-        vertical: sizes.halfPadding,
-        horizontal: sizes.padding,
-      ),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        border: Border.all(color: color.withValues(alpha: 0.5), width: 1),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: sizes.smallFontSize,
-              color: color,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          SizedBox(height: sizes.quarterSpacing),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: sizes.fontSize,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ],
-      ),
+    return AppChip(
+      label: '$label: $value',
+      color: color,
+      backgroundColor: color.withValues(alpha: 0.12),
     );
   }
 }

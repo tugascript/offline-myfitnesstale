@@ -19,84 +19,78 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/macros/dtos/macro_tracking_dto.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/themes/colors.dart';
-import '../../core/widgets/layout/app_icon_button.dart';
+import '../../core/design_system/design_system.dart';
 
 class NutritionLogEntry extends StatelessWidget {
   final MealLogItemDto item;
   final DateTime logTime;
-  final DataDisplaySizesList sizes;
   final VoidCallback onDelete;
 
   const NutritionLogEntry({
     super.key,
     required this.item,
     required this.logTime,
-    required this.sizes,
     required this.onDelete,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final sizes = context.appSizes;
+    final colors = context.appColors;
     final quantity = item.foodId == null
         ? '${item.amount} serving${item.amount == 1 ? '' : 's'}'
         : item.portionName != null
         ? '${item.amount} × ${item.portionName}'
         : '${item.amount}g';
-    return Container(
-      margin: EdgeInsets.only(top: sizes.halfSpacing),
-      padding: EdgeInsets.all(sizes.halfPadding),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLow,
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  DateFormat('HH:mm').format(logTime.toLocal()),
-                  style: TextStyle(
-                    fontSize: sizes.smallFontSize,
-                    color: theme.colorScheme.onSurfaceVariant,
+    return Padding(
+      padding: EdgeInsets.only(top: sizes.halfSpacing),
+      child: AppCallout(
+        tone: AppCalloutTone.neutral,
+        padding: EdgeInsets.all(sizes.halfPadding),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    DateFormat('HH:mm').format(logTime.toLocal()),
+                    style: TextStyle(
+                      fontSize: sizes.smallFontSize,
+                      color: colors.textSubtle,
+                    ),
                   ),
-                ),
-                Text(
-                  item.loggedFoodName,
-                  style: TextStyle(
-                    fontSize: sizes.fontSize,
-                    fontWeight: FontWeight.bold,
+                  Text(
+                    item.loggedFoodName,
+                    style: TextStyle(
+                      fontSize: sizes.fontSize,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ),
-                Text(
-                  '$quantity · ${item.loggedCalories} kcal',
-                  style: TextStyle(fontSize: sizes.smallFontSize),
-                ),
-                Text(
-                  'P ${item.loggedProtein}g · C ${item.loggedCarbs}g · F ${item.loggedFat}g',
-                  style: TextStyle(
-                    fontSize: sizes.smallFontSize,
-                    color: theme.colorScheme.onSurfaceVariant,
+                  Text(
+                    '$quantity · ${item.loggedCalories} kcal',
+                    style: TextStyle(fontSize: sizes.smallFontSize),
                   ),
-                ),
-              ],
+                  Text(
+                    'P ${item.loggedProtein}g · C ${item.loggedCarbs}g · F ${item.loggedFat}g',
+                    style: TextStyle(
+                      fontSize: sizes.smallFontSize,
+                      color: colors.textSubtle,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          AppIconButton(
-            sizes: sizes,
-            isLoading: false,
-            small: true,
-            color: ThemedColors.themedRed.fromBrightness(theme.brightness),
-            icon: Icons.delete_outline,
-            tooltip: 'Delete ${item.loggedFoodName}',
-            onPressed: onDelete,
-          ),
-        ],
+            AppIconButton(
+              size: AppIconButtonSize.small,
+              color: colors.danger,
+              icon: Icons.delete_outline,
+              tooltip: 'Delete ${item.loggedFoodName}',
+              onPressed: onDelete,
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -19,10 +19,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/dates.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/sizes/screen_size.dart';
+import '../../core/design_system/design_system.dart';
 import '../../core/view_models/states/common_state.dart';
-import '../../core/widgets/layout/app_scaffold.dart';
 import '../utils/macro_goal_form_defaults.dart';
 import '../utils/tacker_scope.dart';
 import '../view_models/macro_tracking_cubit.dart';
@@ -119,14 +117,10 @@ class _MacroTrackerScreenState extends State<MacroTrackerScreen> {
   Future<void> _openCreateMacroGoalModal() async {
     if (!mounted || _isGoalModalOpen) return;
     _isGoalModalOpen = true;
-    final sizes = DataDisplaySizes.getDataDisplaySizes(
-      BreakPoint.fromContext(context).screenSize,
-    );
     try {
-      await showDialog<void>(
+      await showAppModal<void>(
         context: context,
-        builder: (_) => MacroGoalFormModal(
-          sizes: sizes,
+        builder: (_) => const MacroGoalFormModal(
           defaults: MacroGoalFormDefaults.recommended2000Kcal,
         ),
       );
@@ -135,20 +129,14 @@ class _MacroTrackerScreenState extends State<MacroTrackerScreen> {
     }
   }
 
-  Future<void> _openLogFoodModal(
-    DataDisplaySizesList sizes, {
-    TimeOfDay? initialTime,
-  }) async {
+  Future<void> _openLogFoodModal({TimeOfDay? initialTime}) async {
     if (!mounted || _isLogModalOpen) return;
     _isLogModalOpen = true;
     try {
-      await showDialog<void>(
+      await showAppModal<void>(
         context: context,
-        builder: (_) => LogFoodModal(
-          sizes: sizes,
-          selectedDate: _selectedDate,
-          initialTime: initialTime,
-        ),
+        builder: (_) =>
+            LogFoodModal(selectedDate: _selectedDate, initialTime: initialTime),
       );
     } finally {
       _isLogModalOpen = false;
@@ -294,11 +282,7 @@ class _MacroTrackerScreenState extends State<MacroTrackerScreen> {
     );
   }
 
-  void _onStateChanged(
-    BuildContext context,
-    MacroTrackingState state,
-    DataDisplaySizesList sizes,
-  ) {
+  void _onStateChanged(BuildContext context, MacroTrackingState state) {
     final justLoaded = !_hadLoadedActiveGoal && state.hasLoadedActiveGoal;
     final activeChanged = _hadActiveGoal != (state.activeGoal != null);
     _hadLoadedActiveGoal = state.hasLoadedActiveGoal;
@@ -309,15 +293,7 @@ class _MacroTrackerScreenState extends State<MacroTrackerScreen> {
     } else if (state.error != _lastShownError && state.hasLoadedActiveGoal) {
       _lastShownError = state.error;
       if (widget.isVisible && !_isGoalModalOpen && !_isLogModalOpen) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              state.error!.description,
-              style: TextStyle(fontSize: sizes.fontSize),
-            ),
-            backgroundColor: Theme.of(context).colorScheme.error,
-          ),
-        );
+        AppSnackBar.showError(context, state.error!.description);
       }
     }
 
@@ -364,9 +340,6 @@ class _MacroTrackerScreenState extends State<MacroTrackerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final sizes = DataDisplaySizes.getDataDisplaySizes(
-      BreakPoint.fromContext(context).screenSize,
-    );
     final today = _today;
     final minDate = _minDate(today);
 
@@ -378,7 +351,7 @@ class _MacroTrackerScreenState extends State<MacroTrackerScreen> {
           previous.isLoading != current.isLoading ||
           (previous.isLoadingActiveGoal && !current.isLoadingActiveGoal) ||
           previous.error != current.error,
-      listener: (context, state) => _onStateChanged(context, state, sizes),
+      listener: _onStateChanged,
       buildWhen: (previous, current) =>
           (previous.activeGoal == null) != (current.activeGoal == null) ||
           previous.hasLoadedActiveGoal != current.hasLoadedActiveGoal ||
@@ -391,7 +364,6 @@ class _MacroTrackerScreenState extends State<MacroTrackerScreen> {
           title: 'Macro Tracker',
           body: MacroTrackerBody(
             state: state,
-            sizes: sizes,
             scope: _scope,
             selectedDate: _selectedDate,
             firstDate: minDate,
@@ -411,17 +383,14 @@ class _MacroTrackerScreenState extends State<MacroTrackerScreen> {
             ),
             onCreateGoal: _openCreateMacroGoalModal,
             onAddHour: (hour) => _openLogFoodModal(
-              sizes,
               initialTime: TimeOfDay(hour: hour, minute: 0),
             ),
           ),
           floatingActionButton: hasActiveGoal
-              ? FloatingActionButton(
+              ? AppFab(
                   key: const ValueKey('macro-tracker-log-food-fab'),
                   tooltip: 'Log Food',
-                  shape: const BeveledRectangleBorder(),
-                  child: Icon(Icons.add, size: sizes.buttonIconSize),
-                  onPressed: () => _openLogFoodModal(sizes),
+                  onPressed: _openLogFoodModal,
                 )
               : null,
         );

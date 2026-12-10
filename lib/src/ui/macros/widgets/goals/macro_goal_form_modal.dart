@@ -20,25 +20,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/macros/dtos/macro_tracking_dto.dart';
 import '../../../../data/repositories/macros/inputs/week_macro_goal_input.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_elevated_button.dart';
-import '../../../core/widgets/layout/app_modal.dart';
-import '../../../core/widgets/layout/app_text_button.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../utils/macro_goal_form_defaults.dart';
 import '../../view_models/macro_tracking_cubit.dart';
 import './macro_goal_form.dart';
 
 class MacroGoalFormModal extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final MacroGoalDto? existingGoal;
   final MacroGoalFormDefaults? defaults;
 
-  const MacroGoalFormModal({
-    super.key,
-    required this.sizes,
-    this.existingGoal,
-    this.defaults,
-  });
+  const MacroGoalFormModal({super.key, this.existingGoal, this.defaults});
 
   @override
   State<MacroGoalFormModal> createState() => _MacroGoalFormModalState();
@@ -120,6 +111,8 @@ class _MacroGoalFormModalState extends State<MacroGoalFormModal> {
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    final colors = context.appColors;
     final recommendedNote = !_savedPendingRefresh && widget.existingGoal == null
         ? widget.defaults?.recommendedNote
         : null;
@@ -127,77 +120,71 @@ class _MacroGoalFormModalState extends State<MacroGoalFormModal> {
     return PopScope(
       canPop: !_isSubmitting,
       child: AppModal(
-        sizes: widget.sizes,
         title: widget.existingGoal != null
             ? 'Edit Macro Goal'
             : 'Create Macro Goal',
         icon: Icons.pie_chart_outline,
         closeButtonKey: const ValueKey('macro-goal-modal-close-btn'),
         canClose: !_isSubmitting,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: widget.sizes.modalMaxWidth),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (recommendedNote != null) ...[
-                Text(
-                  recommendedNote,
-                  key: const ValueKey('macro-goal-recommended-note'),
-                  style: TextStyle(
-                    fontSize: widget.sizes.smallFontSize,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+        maxWidth: sizes.modalMaxWidth,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (recommendedNote != null) ...[
+              Text(
+                recommendedNote,
+                key: const ValueKey('macro-goal-recommended-note'),
+                style: TextStyle(
+                  fontSize: sizes.smallFontSize,
+                  color: colors.textSubtle,
                 ),
-                SizedBox(height: widget.sizes.halfSpacing),
-              ],
-              if (_submitError != null) ...[
-                Text(
-                  _submitError!,
-                  key: const ValueKey('macro-goal-submit-error'),
-                  style: TextStyle(
-                    fontSize: widget.sizes.smallFontSize,
-                    color: Theme.of(context).colorScheme.error,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                SizedBox(height: widget.sizes.spacing),
-              ],
-              if (_savedPendingRefresh)
-                Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: widget.sizes.spacing,
-                  runSpacing: widget.sizes.halfSpacing,
-                  children: [
-                    AppTextButton(
-                      key: const ValueKey('macro-goal-reload-close-btn'),
-                      isLoading: _isSubmitting,
-                      isSecondary: true,
-                      sizes: widget.sizes,
-                      onPressed: () => Navigator.of(context).pop(),
-                      label: 'Close',
-                      icon: Icons.close,
-                    ),
-                    AppElevatedButton(
-                      key: const ValueKey('macro-goal-reload-button'),
-                      isLoading: _isSubmitting,
-                      sizes: widget.sizes,
-                      onPressed: _handleReload,
-                      label: 'Reload',
-                      icon: Icons.refresh,
-                    ),
-                  ],
-                )
-              else
-                MacroGoalForm(
-                  sizes: widget.sizes,
-                  existingGoal: widget.existingGoal,
-                  defaults: widget.defaults,
-                  isLoading: _isSubmitting,
-                  onSubmit: _handleSubmit,
-                ),
+              ),
+              SizedBox(height: sizes.halfSpacing),
             ],
-          ),
+            if (_submitError != null) ...[
+              Text(
+                _submitError!,
+                key: const ValueKey('macro-goal-submit-error'),
+                style: TextStyle(
+                  fontSize: sizes.smallFontSize,
+                  color: colors.danger,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              SizedBox(height: sizes.spacing),
+            ],
+            if (_savedPendingRefresh)
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: sizes.spacing,
+                runSpacing: sizes.halfSpacing,
+                children: [
+                  AppTextButton(
+                    key: const ValueKey('macro-goal-reload-close-btn'),
+                    isLoading: _isSubmitting,
+                    isSecondary: true,
+                    onPressed: () => Navigator.of(context).pop(),
+                    label: 'Close',
+                    icon: Icons.close,
+                  ),
+                  AppElevatedButton(
+                    key: const ValueKey('macro-goal-reload-button'),
+                    isLoading: _isSubmitting,
+                    onPressed: _handleReload,
+                    label: 'Reload',
+                    icon: Icons.refresh,
+                  ),
+                ],
+              )
+            else
+              MacroGoalForm(
+                existingGoal: widget.existingGoal,
+                defaults: widget.defaults,
+                isLoading: _isSubmitting,
+                onSubmit: _handleSubmit,
+              ),
+          ],
         ),
       ),
     );

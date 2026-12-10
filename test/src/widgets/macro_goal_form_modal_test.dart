@@ -26,8 +26,7 @@ import 'package:myfitnesstale/src/ui/macros/view_models/macro_tracking_cubit.dar
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/repositories/macros/dtos/macro_tracking_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/macros/inputs/week_macro_goal_input.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/macros/utils/macro_goal_form_defaults.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/goals/macro_goal_form_modal.dart';
 import 'package:myfitnesstale/src/data/repositories/macros/macro_tracking_repository.dart';
@@ -110,7 +109,6 @@ class _Macros extends MacroTrackingCubit {
 }
 
 void main() {
-  final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
   final checkbox = find.byKey(
     const ValueKey('macro-goal-calculate-calories-checkbox'),
   );
@@ -146,7 +144,6 @@ void main() {
                     builder: (_) => BlocProvider<MacroTrackingCubit>.value(
                       value: macros,
                       child: MacroGoalFormModal(
-                        sizes: sizes,
                         existingGoal: goal,
                         defaults: defaults,
                       ),
@@ -174,7 +171,7 @@ void main() {
         dialog.backgroundColor,
         Theme.of(tester.element(find.byType(Dialog))).cardColor,
       );
-      expect(tester.widget<CheckboxListTile>(checkbox).value, isTrue);
+      expect(tester.widget<AppCheckboxTile>(checkbox).value, isTrue);
       expect(
         tester
             .widget<TextField>(
@@ -523,7 +520,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('2000 kcal'), findsOneWidget);
-      expect(tester.widget<CheckboxListTile>(checkbox).value, isTrue);
+      expect(tester.widget<AppCheckboxTile>(checkbox).value, isTrue);
       expect(calories(tester), '2000');
       expect(
         tester.widget<TextFormField>(field('protein')).controller!.text,

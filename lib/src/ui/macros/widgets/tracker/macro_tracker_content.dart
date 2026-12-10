@@ -16,9 +16,8 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../utils/tacker_scope.dart';
 import 'macro_tacker_scope_widget.dart';
 import 'macro_tracker_date_navigator.dart';
@@ -26,7 +25,6 @@ import 'macro_tracker_day_widget.dart';
 import 'macro_tracker_scope_selection.dart';
 
 class MacroTrackerContent extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final TrackerScope scope;
   final DateTime selectedDate;
   final DateTime firstDate;
@@ -43,7 +41,6 @@ class MacroTrackerContent extends StatefulWidget {
 
   const MacroTrackerContent({
     super.key,
-    required this.sizes,
     required this.scope,
     required this.selectedDate,
     required this.firstDate,
@@ -174,8 +171,9 @@ class _MacroTrackerContentState extends State<MacroTrackerContent> {
 
   @override
   Widget build(BuildContext context) {
-    final sizes = widget.sizes;
-    return Skeletonizer(
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+    return AppSkeleton(
       enabled: widget.isLoading,
       child: Column(
         children: [
@@ -189,7 +187,6 @@ class _MacroTrackerContentState extends State<MacroTrackerContent> {
             child: Column(
               children: [
                 MacroTrackerScopeSelection(
-                  sizes: sizes,
                   scope: widget.scope,
                   onScopeChanged: _onScopeSelected,
                   onGoToToday: () => _handlePeriodAction(widget.onGoToToday),
@@ -197,7 +194,6 @@ class _MacroTrackerContentState extends State<MacroTrackerContent> {
                 ),
                 SizedBox(height: sizes.halfSpacing),
                 MacroTrackerDateNavigator(
-                  sizes: sizes,
                   scope: widget.scope,
                   selectedDate: widget.selectedDate,
                   firstDate: widget.firstDate,
@@ -224,7 +220,7 @@ class _MacroTrackerContentState extends State<MacroTrackerContent> {
           ),
           SizedBox(height: sizes.spacing),
           ColoredBox(
-            color: Theme.of(context).colorScheme.surface,
+            color: colors.surface,
             child: SizedBox(
               height: sizes.quarterSpacing,
               width: double.infinity,
@@ -237,14 +233,12 @@ class _MacroTrackerContentState extends State<MacroTrackerContent> {
                       horizontal: sizes.viewPadding,
                     ),
                     child: MacroTrackerDayWidget(
-                      sizes: sizes,
                       selectedDate: widget.selectedDate,
                       isLoading: true,
                       onAddHour: widget.onAddHour,
                     ),
                   )
                 : MacroTackerScopeWidget(
-                    sizes: sizes,
                     selectedDate: widget.selectedDate,
                     onSelectDate: _handleSelectDay,
                     pageController: _pageController,
