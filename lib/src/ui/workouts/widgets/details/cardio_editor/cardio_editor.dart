@@ -25,10 +25,7 @@ import '../../../../../data/repositories/workouts/inputs/workout_cardio_set_exer
 import '../../../../../data/repositories/workouts/inputs/workout_cardio_set_upsert_input.dart';
 import '../../../../../data/utils/enums.dart';
 import '../../../../../data/utils/exercise_details.dart';
-import '../../../../core/sizes/data_display_sizes.dart';
-import '../../../../core/sizes/screen_size.dart';
-import '../../../../core/widgets/editors/save_buttons.dart';
-import '../../../../core/widgets/layout/dynamic_list_input.dart';
+import '../../../../core/design_system/design_system.dart';
 import '../../../../exercises/view_models/exercise_cubit.dart';
 import '../../../view_models/states/workout_state.dart';
 import '../../../view_models/workout_cubit.dart';
@@ -118,9 +115,7 @@ class _CardioEditorState extends State<CardioEditor> {
   }
 
   void _showValidationError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: Colors.red),
-    );
+    AppSnackBar.showError(context, message);
   }
 
   Future<void> _onComplete() async {
@@ -210,8 +205,7 @@ class _CardioEditorState extends State<CardioEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final screenSize = BreakPoint.fromContext(context).screenSize;
-    final sizes = DataDisplaySizes.getDataDisplaySizes(screenSize);
+    final sizes = context.appSizes;
 
     return BlocConsumer<WorkoutCubit, WorkoutState>(
       listenWhen: (previous, current) =>
@@ -247,13 +241,9 @@ class _CardioEditorState extends State<CardioEditor> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DynamicListInput<CardioSetEditorData>(
+            AppDynamicListInput<CardioSetEditorData>(
               filled: true,
               items: _displayedSets,
-              fontSize: sizes.fontSize,
-              padding: sizes.padding,
-              spacing: sizes.spacing,
-              handlesPadding: sizes.padding / 2,
               isLoading: state.isLoading || _isCompleting,
               addLabel: 'Add Set',
               keyBuilder: (item) => ValueKey(item.id ?? item.internalId),
@@ -285,7 +275,6 @@ class _CardioEditorState extends State<CardioEditor> {
               itemBuilder: (context, index, setData) {
                 return CardioSetEditor(
                   setData: setData,
-                  sizes: sizes,
                   isLoading: state.isLoading || _isCompleting,
                   onChanged: (updatedSet) {
                     setState(() {
@@ -295,9 +284,8 @@ class _CardioEditorState extends State<CardioEditor> {
                 );
               },
             ),
-            SizedBox(height: sizes.spacing / 2),
-            SaveButtons(
-              sizes: sizes,
+            SizedBox(height: sizes.halfSpacing),
+            AppSaveButtons(
               isLoading: _isCompleting || state.isLoading,
               onCancel: _isCompleting
                   ? null

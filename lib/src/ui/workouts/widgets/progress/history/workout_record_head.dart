@@ -16,19 +16,15 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../../../data/repositories/workouts/dtos/workout_record_dto.dart';
 import '../../../../../data/utils/enums.dart';
-import '../../../../core/sizes/data_display_sizes.dart';
+import '../../../../common/common.dart';
+import '../../../../core/design_system/design_system.dart';
 import '../../../../core/utils/converters.dart';
 import '../../../../core/utils/formatters.dart';
-import '../../../../core/widgets/muscles_carousel.dart';
-import '../../../../core/widgets/total_numeric_string.dart';
-import '../../../../core/widgets/total_string.dart';
 
 class WorkoutRecordHead extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
 
   final bool isLoading;
@@ -37,7 +33,6 @@ class WorkoutRecordHead extends StatelessWidget {
 
   const WorkoutRecordHead({
     super.key,
-    required this.sizes,
     required this.units,
     required this.isLoading,
     required this.workoutRecord,
@@ -46,9 +41,11 @@ class WorkoutRecordHead extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
     final isCardioWorkout =
         isCardio ?? workoutRecord?.workout?.isCardio ?? false;
-    return Skeletonizer(
+
+    return AppSkeleton(
       enabled: isLoading || workoutRecord == null,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -61,7 +58,7 @@ class WorkoutRecordHead extends StatelessWidget {
               children: [
                 Icon(
                   isCardioWorkout ? Icons.directions_run : Icons.fitness_center,
-                  size: sizes.subtitleFontSize * 1.2,
+                  size: sizes.subtitleIconSize,
                 ),
                 Flexible(
                   child: Text(
@@ -85,7 +82,7 @@ class WorkoutRecordHead extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.calendar_today, size: sizes.fontSize * 1.2),
+                    Icon(Icons.calendar_today, size: sizes.iconSm),
                     Flexible(
                       child: Text(
                         " ${Formatters.formatDateTimeRange(units, workoutRecord?.startedAt ?? DateTime.now(), workoutRecord?.completedAt)}",
@@ -103,7 +100,7 @@ class WorkoutRecordHead extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.schedule, size: sizes.fontSize * 1.2),
+                    Icon(Icons.schedule, size: sizes.iconSm),
                     Text(
                       " ${Formatters.formatDuration(workoutRecord!.completedAt!.difference(workoutRecord!.startedAt).inSeconds)}",
                       style: TextStyle(
@@ -122,21 +119,19 @@ class WorkoutRecordHead extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.start,
               children: [
                 Expanded(
-                  child: TotalNumericString(
-                    leading: Icon(Icons.repeat, size: sizes.fontSize * 1.2),
-                    name: 'Rounds',
-                    total: workoutRecord?.totalSets ?? 0,
-                    fontSize: sizes.fontSize,
+                  child: AppMetricTile(
+                    leading: Icon(Icons.repeat, size: sizes.iconSm),
+                    label: 'Total Rounds',
+                    value: (workoutRecord?.totalSets ?? 0).toString(),
                   ),
                 ),
                 Expanded(
-                  child: TotalString(
-                    leading: Icon(Icons.timer, size: sizes.fontSize * 1.2),
-                    name: 'Rest',
-                    total: Formatters.formatDuration(
+                  child: AppMetricTile(
+                    leading: Icon(Icons.timer, size: sizes.iconSm),
+                    label: 'Total Rest',
+                    value: Formatters.formatDuration(
                       workoutRecord?.totalRestSecs ?? 0,
                     ),
-                    fontSize: sizes.fontSize,
                   ),
                 ),
               ],
@@ -146,25 +141,27 @@ class WorkoutRecordHead extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.start,
               children: [
                 Expanded(
-                  child: TotalNumericString(
-                    leading: Icon(Icons.scale, size: sizes.fontSize * 1.2),
-                    name: 'Volume',
-                    total: units == Units.metric
-                        ? Converters.gramsToKg(workoutRecord?.totalVolume ?? 0)
-                              .round()
-                        : Converters.gramsToLbs(workoutRecord?.totalVolume ?? 0)
-                              .round(),
-                    fontSize: sizes.fontSize,
+                  child: AppMetricTile(
+                    leading: Icon(Icons.scale, size: sizes.iconSm),
+                    label: 'Total Volume',
+                    value:
+                        (units == Units.metric
+                                ? Converters.gramsToKg(
+                                    workoutRecord?.totalVolume ?? 0,
+                                  ).round()
+                                : Converters.gramsToLbs(
+                                    workoutRecord?.totalVolume ?? 0,
+                                  ).round())
+                            .toString(),
                   ),
                 ),
                 Expanded(
-                  child: TotalString(
-                    leading: Icon(Icons.timer, size: sizes.fontSize * 1.2),
-                    name: 'Rest',
-                    total: Formatters.formatDuration(
+                  child: AppMetricTile(
+                    leading: Icon(Icons.timer, size: sizes.iconSm),
+                    label: 'Total Rest',
+                    value: Formatters.formatDuration(
                       workoutRecord?.totalRestSecs ?? 0,
                     ),
-                    fontSize: sizes.fontSize,
                   ),
                 ),
               ],
@@ -174,26 +171,24 @@ class WorkoutRecordHead extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.start,
               children: [
                 Expanded(
-                  child: TotalNumericString(
-                    leading: Icon(Icons.repeat, size: sizes.fontSize * 1.2),
-                    name: 'Sets',
-                    total: workoutRecord?.totalSets ?? 0,
-                    fontSize: sizes.fontSize,
+                  child: AppMetricTile(
+                    leading: Icon(Icons.repeat, size: sizes.iconSm),
+                    label: 'Total Sets',
+                    value: (workoutRecord?.totalSets ?? 0).toString(),
                   ),
                 ),
                 Expanded(
-                  child: TotalNumericString(
-                    leading: Icon(Icons.repeat_one, size: sizes.fontSize * 1.2),
-                    name: 'Reps',
-                    total: workoutRecord?.totalReps ?? 0,
-                    fontSize: sizes.fontSize,
+                  child: AppMetricTile(
+                    leading: Icon(Icons.repeat_one, size: sizes.iconSm),
+                    label: 'Total Reps',
+                    value: (workoutRecord?.totalReps ?? 0).toString(),
                   ),
                 ),
               ],
             ),
             if (workoutRecord != null) ...[
               SizedBox(height: sizes.spacing),
-              MusclesCarousel(sizes: sizes, muscles: workoutRecord!.muscles),
+              MusclesCarousel(muscles: workoutRecord!.muscles),
             ],
           ],
         ],

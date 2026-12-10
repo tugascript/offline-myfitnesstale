@@ -18,157 +18,129 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/workouts/dtos/workout_dto.dart';
-import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/base_details_header.dart';
-import '../../../core/widgets/difficulty_badge.dart';
-import '../../../core/widgets/muscles_carousel.dart';
-import '../../../core/widgets/total_numeric_string.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 
 class WorkoutHeaderCard extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final WorkoutDto workoutDto;
-  final Widget? actionButtonIcon;
+  final IconData? actionButtonIcon;
+  final String? actionButtonTooltip;
   final VoidCallback actionButtonPress;
 
   const WorkoutHeaderCard({
     super.key,
-    required this.sizes,
     required this.workoutDto,
     this.actionButtonIcon,
+    this.actionButtonTooltip,
     required this.actionButtonPress,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return BaseDetailsHeader(
-      padding: sizes.padding,
-      children: [
-        Row(
-          children: [
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: sizes.spacing),
-              child: Icon(
-                workoutDto.createdBy == CreatedBy.user
-                    ? Icons.person
-                    : Icons.public,
-                color: workoutDto.createdBy == CreatedBy.user
-                    ? Colors.blue
-                    : Colors.grey,
-              ),
-            ),
-            Expanded(
-              child: Wrap(
-                spacing: sizes.spacing,
-                runSpacing: sizes.spacing / 2,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  DifficultyBadge(
-                    difficulty: workoutDto.difficulty,
-                    sizes: sizes,
-                  ),
-                  Text(
-                    'Version ${workoutDto.version}',
-                    style: TextStyle(
-                      fontSize: sizes.smallFontSize,
-                      color: theme.colorScheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            IconButton(
-              key: ValueKey(
-                actionButtonIcon == null
-                    ? 'workout-favorite'
-                    : 'workout-header-edit',
-              ),
-              icon:
-                  actionButtonIcon ??
-                  Icon(
-                    workoutDto.isFavorite
-                        ? Icons.favorite
-                        : Icons.favorite_border,
-                    color: workoutDto.isFavorite ? Colors.red : null,
-                  ),
-              onPressed: actionButtonPress,
-              tooltip: workoutDto.isFavorite
-                  ? 'Remove from favorites'
-                  : 'Add to favorites',
-            ),
-          ],
-        ),
-        Wrap(
-          spacing: sizes.spacing,
-          runSpacing: sizes.spacing / 2,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            if (workoutDto.isCardio)
-              Chip(
-                shape: const BeveledRectangleBorder(),
-                side: BorderSide.none,
-                backgroundColor: theme.colorScheme.secondary.withValues(
-                  alpha: 0.2,
-                ),
-                visualDensity: VisualDensity.compact,
-                avatar: Icon(
-                  Icons.directions_run,
-                  size: sizes.fontSize,
-                  color: theme.colorScheme.onSurface,
-                ),
-                label: Text(
-                  'Cardio',
-                  style: TextStyle(fontSize: sizes.smallFontSize),
-                ),
-              ),
-            TotalNumericString(
-              leading: Icon(Icons.repeat, size: sizes.fontSize * 1.2),
-              name: workoutDto.isCardio ? 'Rounds' : 'Sets',
-              total: workoutDto.totalSets,
-              fontSize: sizes.fontSize,
-            ),
-            if (!workoutDto.isCardio)
-              TotalNumericString(
-                leading: Icon(Icons.repeat_one, size: sizes.fontSize * 1.2),
-                name: 'Reps',
-                total: workoutDto.totalReps,
-                fontSize: sizes.fontSize,
-              ),
-          ],
-        ),
-        if (!workoutDto.isCardio) ...[
-          SizedBox(height: sizes.spacing),
-          MusclesCarousel(
-            sizes: sizes,
-            muscleGroups: workoutDto.muscleGroups,
-            muscles: workoutDto.muscles,
-          ),
-        ],
-        if (workoutDto.description != null &&
-            workoutDto.description!.isNotEmpty) ...[
-          SizedBox(height: sizes.spacing),
-          Text(
-            'Description',
-            style: TextStyle(
-              fontSize: sizes.subtitleFontSize,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          SizedBox(height: sizes.spacing / 2),
-          Wrap(
-            spacing: sizes.spacing / 2,
-            runSpacing: sizes.spacing / 2,
+    final theme = context.appTheme;
+    final sizes = context.appSizes;
+
+    return AppCard(
+      fullWidth: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             children: [
-              Text(
-                workoutDto.description!,
-                style: TextStyle(fontSize: sizes.fontSize),
+              CreatedByIcon(createdBy: workoutDto.createdBy),
+              Expanded(
+                child: Wrap(
+                  spacing: sizes.spacing,
+                  runSpacing: sizes.halfSpacing,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    DifficultyBadge(difficulty: workoutDto.difficulty),
+                    Text(
+                      'Version ${workoutDto.version}',
+                      style: TextStyle(
+                        fontSize: sizes.smallFontSize,
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
               ),
+              if (actionButtonIcon == null)
+                FavoriteIconButton(
+                  key: const ValueKey('workout-favorite'),
+                  isFavorite: workoutDto.isFavorite,
+                  onFavoriteToggle: actionButtonPress,
+                )
+              else
+                AppIconButton(
+                  key: const ValueKey('workout-header-edit'),
+                  icon: actionButtonIcon!,
+                  color: theme.colorScheme.onSurface,
+                  tooltip: actionButtonTooltip ?? 'Edit workout',
+                  onPressed: actionButtonPress,
+                ),
             ],
           ),
+          Wrap(
+            spacing: sizes.spacing,
+            runSpacing: sizes.halfSpacing,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (workoutDto.isCardio)
+                AppChip(
+                  label: 'Cardio',
+                  icon: Icons.directions_run,
+                  color: theme.colorScheme.onSurface,
+                  backgroundColor: theme.colorScheme.secondary.withValues(
+                    alpha: 0.2,
+                  ),
+                  isCompact: true,
+                ),
+              AppMetricTile(
+                leading: Icon(Icons.repeat, size: sizes.iconSm),
+                label: workoutDto.isCardio ? 'Total Rounds' : 'Total Sets',
+                value: workoutDto.totalSets.toString(),
+              ),
+              if (!workoutDto.isCardio)
+                AppMetricTile(
+                  leading: Icon(Icons.repeat_one, size: sizes.iconSm),
+                  label: 'Total Reps',
+                  value: workoutDto.totalReps.toString(),
+                ),
+            ],
+          ),
+          if (!workoutDto.isCardio) ...[
+            SizedBox(height: sizes.spacing),
+            MusclesCarousel(
+              muscleGroups: workoutDto.muscleGroups,
+              muscles: workoutDto.muscles,
+            ),
+          ],
+          if (workoutDto.description != null &&
+              workoutDto.description!.isNotEmpty) ...[
+            SizedBox(height: sizes.spacing),
+            Text(
+              'Description',
+              style: TextStyle(
+                fontSize: sizes.subtitleFontSize,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            SizedBox(height: sizes.halfSpacing),
+            Wrap(
+              spacing: sizes.halfSpacing,
+              runSpacing: sizes.halfSpacing,
+              children: [
+                Text(
+                  workoutDto.description!,
+                  style: TextStyle(fontSize: sizes.fontSize),
+                ),
+              ],
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }

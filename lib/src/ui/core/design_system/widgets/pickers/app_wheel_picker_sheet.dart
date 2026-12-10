@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../tokens/build_context_tokens.dart';
@@ -125,26 +127,26 @@ class _AppWheelPickerSheetState extends State<AppWheelPickerSheet> {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final colors = context.appColors;
+    final textScaler = MediaQuery.textScalerOf(context);
+    final wheelItemExtent = math.max(
+      sizes.fontSize * 2.5,
+      textScaler.scale(sizes.subtitleFontSize) * 1.4,
+    );
 
     return AppBottomSheet(
       title: widget.title,
       showCloseButton: false,
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppTextButton(
-            label: widget.cancelLabel,
-            isDense: true,
-            color: colors.textMuted,
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-          AppTextButton(
-            label: widget.confirmLabel,
-            isDense: true,
-            fontWeight: FontWeight.bold,
-            onPressed: _confirm,
-          ),
-        ],
+      leading: AppTextButton(
+        label: widget.cancelLabel,
+        isDense: true,
+        color: colors.textMuted,
+        onPressed: () => Navigator.of(context).pop(),
+      ),
+      trailing: AppTextButton(
+        label: widget.confirmLabel,
+        isDense: true,
+        fontWeight: FontWeight.bold,
+        onPressed: _confirm,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -171,6 +173,8 @@ class _AppWheelPickerSheetState extends State<AppWheelPickerSheet> {
                     child: Text(
                       col.header ?? '',
                       textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: sizes.smallFontSize,
                         fontWeight: FontWeight.w600,
@@ -182,26 +186,29 @@ class _AppWheelPickerSheetState extends State<AppWheelPickerSheet> {
             ),
             SizedBox(height: sizes.quarterSpacing),
           ],
-          SizedBox(
-            height: sizes.buttonSize * 3,
-            child: Row(
-              children: [
-                for (var i = 0; i < widget.columns.length; i++)
-                  Expanded(
-                    child: AppNumberWheel(
-                      minValue: widget.columns[i].minValue,
-                      maxValue: widget.columns[i].maxValue,
-                      labelBuilder: widget.columns[i].labelBuilder,
-                      scrollController: _controllers[i],
-                      onSelectedItemChanged: (index) {
-                        setState(() {
-                          _values[i] = widget.columns[i].minValue + index;
-                          _errorText = null;
-                        });
-                      },
+          Flexible(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: wheelItemExtent * 5),
+              child: Row(
+                children: [
+                  for (var i = 0; i < widget.columns.length; i++)
+                    Expanded(
+                      child: AppNumberWheel(
+                        minValue: widget.columns[i].minValue,
+                        maxValue: widget.columns[i].maxValue,
+                        itemExtent: wheelItemExtent,
+                        labelBuilder: widget.columns[i].labelBuilder,
+                        scrollController: _controllers[i],
+                        onSelectedItemChanged: (index) {
+                          setState(() {
+                            _values[i] = widget.columns[i].minValue + index;
+                            _errorText = null;
+                          });
+                        },
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ],

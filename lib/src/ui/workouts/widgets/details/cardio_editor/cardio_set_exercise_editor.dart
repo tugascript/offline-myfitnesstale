@@ -21,10 +21,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../../data/utils/display_names.dart';
 import '../../../../../data/utils/enums.dart';
-import '../../../../core/sizes/data_display_sizes.dart';
-import '../../../../core/widgets/layout/app_dropdown.dart';
-import '../../../../core/widgets/layout/app_text_form_field.dart';
-import '../../../../core/widgets/layout/cardio_duration_input.dart';
+import '../../../../common/common.dart';
+import '../../../../core/design_system/design_system.dart';
 import '../editors/exercise_selection_button.dart';
 import './cardio_exercise_search_modal.dart';
 import './cardio_set_editor_data.dart';
@@ -32,7 +30,6 @@ import './cardio_set_editor_data.dart';
 class CardioSetExerciseEditor extends StatefulWidget {
   final CardioSetExerciseEditorData exerciseData;
   final CardioSetType setType;
-  final DataDisplaySizesList sizes;
   final bool isLoading;
   final ValueChanged<ExerciseDto>? onExerciseChanged;
   final ValueChanged<CardioBaseMode>? onModeChanged;
@@ -43,7 +40,6 @@ class CardioSetExerciseEditor extends StatefulWidget {
     super.key,
     required this.exerciseData,
     required this.setType,
-    required this.sizes,
     required this.isLoading,
     this.onExerciseChanged,
     this.onModeChanged,
@@ -92,8 +88,8 @@ class _CardioSetExerciseEditorState extends State<CardioSetExerciseEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final sizes = widget.sizes;
+    final theme = context.appTheme;
+    final sizes = context.appSizes;
     final exerciseData = widget.exerciseData;
     final unitLabel =
         exerciseData.exerciseUnit != null &&
@@ -111,16 +107,14 @@ class _CardioSetExerciseEditorState extends State<CardioSetExerciseEditor> {
             ExerciseSelectionButton(
               icon: Icons.directions_run,
               exerciseName: exerciseData.exerciseName,
-              sizes: sizes,
               onPressed: () {
                 if (widget.isLoading || widget.onExerciseChanged == null) {
                   return;
                 }
-                showDialog<void>(
+                showAppModal<void>(
                   context: context,
                   builder: (dialogContext) {
                     return CardioExerciseSearchModal(
-                      sizes: sizes,
                       isLoading: widget.isLoading,
                       onExerciseSelected: (exercise) {
                         widget.onExerciseChanged!(exercise);
@@ -131,7 +125,7 @@ class _CardioSetExerciseEditorState extends State<CardioSetExerciseEditor> {
                 );
               },
             ),
-            SizedBox(height: sizes.spacing / 2),
+            SizedBox(height: sizes.halfSpacing),
             Row(
               children: [
                 Expanded(
@@ -152,17 +146,14 @@ class _CardioSetExerciseEditorState extends State<CardioSetExerciseEditor> {
                       if (value == null || widget.isLoading) return;
                       widget.onModeChanged?.call(value);
                     },
-                    fontSize: sizes.fontSize,
-                    padding: sizes.padding * 0.4,
                     filled: true,
                   ),
                 ),
-                SizedBox(width: sizes.spacing / 2),
+                SizedBox(width: sizes.halfSpacing),
                 Expanded(
                   flex: 3,
                   child: exerciseData.mode == CardioBaseMode.time
                       ? CardioDurationInput(
-                          sizes: sizes,
                           seconds: exerciseData.quantity,
                           labelText: 'Duration',
                           sheetTitle: 'Duration',
@@ -177,8 +168,6 @@ class _CardioSetExerciseEditorState extends State<CardioSetExerciseEditor> {
                           isLoading: widget.isLoading,
                           labelText: unitLabel,
                           hintText: 'Enter $unitLabel',
-                          fontSize: sizes.fontSize,
-                          padding: sizes.padding,
                           filled: true,
                           maxLines: 1,
                           keyboardType: TextInputType.number,
@@ -187,7 +176,7 @@ class _CardioSetExerciseEditorState extends State<CardioSetExerciseEditor> {
                           ],
                           prefixIcon: Icon(
                             Icons.straighten,
-                            size: sizes.fontSize * 1.2,
+                            size: sizes.iconSm,
                           ),
                           onChanged: (value) {
                             final parsed = int.tryParse(value) ?? 0;
@@ -198,9 +187,8 @@ class _CardioSetExerciseEditorState extends State<CardioSetExerciseEditor> {
               ],
             ),
             if (widget.setType == CardioSetType.interval) ...[
-              SizedBox(height: sizes.spacing / 2),
+              SizedBox(height: sizes.halfSpacing),
               CardioDurationInput(
-                sizes: sizes,
                 seconds: exerciseData.restSecs,
                 labelText: 'Exercise Rest',
                 sheetTitle: 'Exercise Rest',

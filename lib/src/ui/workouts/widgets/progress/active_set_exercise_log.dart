@@ -15,18 +15,14 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
-import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/json_data.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_outlined_button.dart';
-import '../../../core/widgets/layout/app_text_form_field.dart';
+import '../../../core/design_system/design_system.dart';
 import '../workout_set_exercise_difficulty_input.dart';
 
 class ActiveSetExerciseLog extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
   final bool isLoading;
 
@@ -49,7 +45,6 @@ class ActiveSetExerciseLog extends StatefulWidget {
 
   const ActiveSetExerciseLog({
     super.key,
-    required this.sizes,
     required this.units,
     required this.initialDifficultyType,
     required this.initialDifficultyValue,
@@ -69,6 +64,9 @@ class ActiveSetExerciseLog extends StatefulWidget {
 }
 
 class _ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
+  static const List<double> _decimalValues = [0.0, 0.25, 0.5, 0.75];
+  static const List<String> _decimalLabels = ['.00', '.25', '.50', '.75'];
+
   int _weightHundreds = 0;
   int _weightTens = 0;
   double _weightDecimals = 0.0;
@@ -77,27 +75,12 @@ class _ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
   late WorkoutSetExerciseDifficultyType _difficultyType;
   late int _difficultyValue;
 
-  late final TextEditingController _weightController;
-  late final TextEditingController _repsController;
-
-  final List<double> _decimalValues = [0.0, 0.25, 0.5, 0.75];
-  final List<String> _decimalLabels = ['.00', '.25', '.50', '.75'];
-
   @override
   void initState() {
     super.initState();
     _difficultyType = widget.initialDifficultyType;
     _difficultyValue = widget.initialDifficultyValue;
     _applyInitialValues();
-    _weightController = TextEditingController(text: _formatWeight());
-    _repsController = TextEditingController(text: '$_reps');
-  }
-
-  @override
-  void dispose() {
-    _weightController.dispose();
-    _repsController.dispose();
-    super.dispose();
   }
 
   @override
@@ -111,8 +94,6 @@ class _ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
       _applyInitialValues();
       _difficultyType = widget.initialDifficultyType;
       _difficultyValue = widget.initialDifficultyValue;
-      _weightController.text = _formatWeight();
-      _repsController.text = '$_reps';
     }
   }
 
@@ -130,295 +111,129 @@ class _ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
     return total.toStringAsFixed(2).replaceAll(RegExp(r'\.00$'), '');
   }
 
-  void _openWeightWheel() {
-    int tempHundreds = _weightHundreds;
-    int tempTens = _weightTens;
-    double tempDecimals = _weightDecimals;
-
-    final hundredsController = FixedExtentScrollController(
-      initialItem: tempHundreds,
-    );
-    final tensController = FixedExtentScrollController(initialItem: tempTens);
-    final decimalsController = FixedExtentScrollController(
-      initialItem: _decimalValues.indexOf(tempDecimals).clamp(0, 3),
-    );
-
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: EdgeInsets.all(widget.sizes.padding),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  TextButton(
-                    onPressed: () => Navigator.of(sheetContext).pop(),
-                    child: const Text('Cancel'),
-                  ),
-                  Text(
-                    'Weight (${widget.units == Units.metric ? "KG" : "LBS"})',
-                    style: TextStyle(
-                      fontSize: widget.sizes.subtitleFontSize,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      setState(() {
-                        _weightHundreds = hundredsController.selectedItem;
-                        _weightTens = tensController.selectedItem;
-                        _weightDecimals =
-                            _decimalValues[decimalsController.selectedItem
-                                .clamp(0, 3)];
-
-                        _weightController.text = _formatWeight();
-                      });
-                      Navigator.of(sheetContext).pop();
-                    },
-                    child: const Text('Confirm'),
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(
-              height: widget.sizes.subtitleFontSize * 3 * 5,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: CupertinoPicker(
-                      itemExtent: widget.sizes.subtitleFontSize * 3,
-                      scrollController: hundredsController,
-                      onSelectedItemChanged: (_) {},
-                      children: List.generate(
-                        widget.units == Units.metric ? 6 : 11,
-                        (index) => Center(
-                          child: Text(
-                            '$index',
-                            style: TextStyle(
-                              fontSize: widget.sizes.subtitleFontSize,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: CupertinoPicker(
-                      itemExtent: widget.sizes.subtitleFontSize * 3,
-                      scrollController: tensController,
-                      onSelectedItemChanged: (_) {},
-                      children: List.generate(
-                        100,
-                        (index) => Center(
-                          child: Text(
-                            index.toString().padLeft(2, '0'),
-                            style: TextStyle(
-                              fontSize: widget.sizes.subtitleFontSize,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: CupertinoPicker(
-                      itemExtent: widget.sizes.subtitleFontSize * 3,
-                      scrollController: decimalsController,
-                      onSelectedItemChanged: (_) {},
-                      children: List.generate(
-                        4,
-                        (index) => Center(
-                          child: Text(
-                            _decimalLabels[index],
-                            style: TextStyle(
-                              fontSize: widget.sizes.subtitleFontSize,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    ).then((_) {
-      hundredsController.dispose();
-      tensController.dispose();
-      decimalsController.dispose();
-    });
-  }
-
-  void _openRepsWheel() {
-    int tempReps = _reps;
-    final controller = FixedExtentScrollController(initialItem: tempReps);
-
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: EdgeInsets.all(widget.sizes.padding),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  TextButton(
-                    onPressed: () => Navigator.of(sheetContext).pop(),
-                    child: const Text('Cancel'),
-                  ),
-                  Text(
-                    'Reps',
-                    style: TextStyle(
-                      fontSize: widget.sizes.subtitleFontSize,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      setState(() {
-                        _reps = controller.selectedItem;
-                        _repsController.text = '$_reps';
-                      });
-                      Navigator.of(sheetContext).pop();
-                    },
-                    child: const Text('Confirm'),
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(
-              height: widget.sizes.subtitleFontSize * 3 * 5,
-              child: CupertinoPicker(
-                itemExtent: widget.sizes.subtitleFontSize * 3,
-                scrollController: controller,
-                onSelectedItemChanged: (_) {},
-                children: List.generate(
-                  100,
-                  (index) => Center(
-                    child: Text(
-                      index.toString(),
-                      style: TextStyle(fontSize: widget.sizes.subtitleFontSize),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    ).then((_) => controller.dispose());
-  }
-
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: EdgeInsets.all(widget.sizes.padding),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: AppTextFormField(
-                    controller: _weightController,
-                    readOnly: true,
-                    onTap: _openWeightWheel,
-                    labelText: 'Weight',
-                    hintText: '0',
-                    fontSize: widget.sizes.fontSize,
-                    padding: widget.sizes.padding,
-                    isLoading: false,
-                    filled: true,
-                    prefixIcon: Icon(
-                      Icons.scale,
-                      size: widget.sizes.fontSize * 1.2,
+    final theme = context.appTheme;
+    final sizes = context.appSizes;
+    final maxHundreds = widget.units == Units.metric ? 5 : 10;
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: AppWheelPickerField(
+                  labelText: 'Weight',
+                  displayValue: _formatWeight(),
+                  sheetTitle:
+                      'Weight (${widget.units == Units.metric ? "KG" : "LBS"})',
+                  prefixIcon: Icons.scale,
+                  filled: true,
+                  columnsBuilder: () => [
+                    AppWheelColumn(
+                      minValue: 0,
+                      maxValue: maxHundreds,
+                      initialValue: _weightHundreds.clamp(0, maxHundreds),
                     ),
-                  ),
+                    AppWheelColumn(
+                      minValue: 0,
+                      maxValue: 99,
+                      initialValue: _weightTens.clamp(0, 99),
+                      labelBuilder: (value) => value.toString().padLeft(2, '0'),
+                    ),
+                    AppWheelColumn(
+                      minValue: 0,
+                      maxValue: _decimalLabels.length - 1,
+                      initialValue: _decimalValues
+                          .indexOf(_weightDecimals)
+                          .clamp(0, _decimalLabels.length - 1),
+                      labelBuilder: (index) => _decimalLabels[index],
+                    ),
+                  ],
+                  onSelected: (values) {
+                    setState(() {
+                      _weightHundreds = values[0];
+                      _weightTens = values[1];
+                      _weightDecimals =
+                          _decimalValues[values[2].clamp(
+                            0,
+                            _decimalValues.length - 1,
+                          )];
+                    });
+                  },
                 ),
-                SizedBox(width: widget.sizes.inputSpacing),
-                Expanded(
-                  child: AppTextFormField(
-                    controller: _repsController,
-                    readOnly: true,
-                    onTap: _openRepsWheel,
-                    labelText: 'Reps',
-                    hintText: '0',
-                    fontSize: widget.sizes.fontSize,
-                    padding: widget.sizes.padding,
-                    isLoading: false,
-                    filled: true,
-                    prefixIcon: Icon(
-                      Icons.repeat_one,
-                      size: widget.sizes.fontSize * 1.2,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: widget.sizes.inputSpacing),
-            WorkoutSetExerciseDifficultyInput(
-              key: ValueKey((
-                widget.workoutSetExerciseId,
-                widget.exerciseId,
-                widget.setNumber,
-              )),
-              initialDifficultyType: widget.initialDifficultyType,
-              initialDifficultyValue: widget.initialDifficultyValue,
-              sizes: widget.sizes,
-              onChanged: (type, value) {
-                _difficultyType = type;
-                _difficultyValue = value;
-              },
-            ),
-            SizedBox(height: widget.sizes.inputSpacing),
-            SizedBox(
-              width: double.infinity,
-              child: AppOutlinedButton(
-                isLoading: widget.isLoading,
-                sizes: widget.sizes,
-                isDense: true,
-                onPressed: () {
-                  final double weight =
-                      (_weightHundreds * 100) + _weightTens + _weightDecimals;
-                  widget.onLogSet(
-                    weight: weight,
-                    reps: _reps,
-                    difficulty: WorkoutSetExerciseDifficulty.create(
-                      value: _difficultyValue,
-                      type: _difficultyType,
-                    ),
-                  );
-                },
-                label: "Log Set",
-                icon: Icons.add,
               ),
-            ),
-            if (widget.isOptional) ...[
-              SizedBox(height: widget.sizes.inputSpacing),
-              SizedBox(
-                width: double.infinity,
-                child: AppOutlinedButton(
-                  sizes: widget.sizes,
-                  isLoading: widget.isLoading,
-                  icon: Icons.skip_next,
-                  color: Theme.of(context).colorScheme.secondary,
-                  isDense: true,
-                  label: "Skip to next group",
-                  onPressed: widget.onSkip,
+              SizedBox(width: sizes.inputSpacing),
+              Expanded(
+                child: AppWheelPickerField(
+                  labelText: 'Reps',
+                  displayValue: '$_reps',
+                  sheetTitle: 'Reps',
+                  prefixIcon: Icons.repeat_one,
+                  filled: true,
+                  columnsBuilder: () => [
+                    AppWheelColumn(
+                      minValue: 0,
+                      maxValue: 99,
+                      initialValue: _reps.clamp(0, 99),
+                    ),
+                  ],
+                  onSelected: (values) {
+                    setState(() => _reps = values.first);
+                  },
                 ),
               ),
             ],
+          ),
+          SizedBox(height: sizes.inputSpacing),
+          WorkoutSetExerciseDifficultyInput(
+            key: ValueKey((
+              widget.workoutSetExerciseId,
+              widget.exerciseId,
+              widget.setNumber,
+            )),
+            initialDifficultyType: widget.initialDifficultyType,
+            initialDifficultyValue: widget.initialDifficultyValue,
+            onChanged: (type, value) {
+              _difficultyType = type;
+              _difficultyValue = value;
+            },
+          ),
+          SizedBox(height: sizes.inputSpacing),
+          AppOutlinedButton(
+            isLoading: widget.isLoading,
+            isDense: true,
+            fullWidth: true,
+            onPressed: () {
+              final double weight =
+                  (_weightHundreds * 100) + _weightTens + _weightDecimals;
+              widget.onLogSet(
+                weight: weight,
+                reps: _reps,
+                difficulty: WorkoutSetExerciseDifficulty.create(
+                  value: _difficultyValue,
+                  type: _difficultyType,
+                ),
+              );
+            },
+            label: "Log Set",
+            icon: Icons.add,
+          ),
+          if (widget.isOptional) ...[
+            SizedBox(height: sizes.inputSpacing),
+            AppOutlinedButton(
+              isLoading: widget.isLoading,
+              icon: Icons.skip_next,
+              color: theme.colorScheme.secondary,
+              isDense: true,
+              fullWidth: true,
+              label: "Skip to next group",
+              onPressed: widget.onSkip,
+            ),
           ],
-        ),
+        ],
       ),
     );
   }

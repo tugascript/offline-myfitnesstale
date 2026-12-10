@@ -17,7 +17,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../core/sizes/data_display_sizes.dart';
+import '../../../../core/design_system/design_system.dart';
 import '../editors/exercise_selection_button.dart';
 import '../editors/reps_input.dart';
 import '../editors/rest_input.dart';
@@ -27,7 +27,6 @@ import './set_editor_data.dart';
 
 class BasicSetEditor extends StatelessWidget {
   final SetEditorData setData;
-  final DataDisplaySizesList sizes;
   final TextEditingController? minSetsController;
   final TextEditingController? maxSetsController;
   final TextEditingController? minRepsController;
@@ -46,7 +45,6 @@ class BasicSetEditor extends StatelessWidget {
   const BasicSetEditor({
     super.key,
     required this.setData,
-    required this.sizes,
     this.minSetsController,
     this.maxSetsController,
     this.minRepsController,
@@ -65,79 +63,72 @@ class BasicSetEditor extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: EdgeInsets.all(sizes.padding),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: SetsInput(
-                    initialMinSets: setData.minSets,
-                    initialMaxSets: setData.maxSets,
-                    minSetsController: minSetsController,
-                    minSetsOnChanged: onMinSetsChanged,
-                    maxSetsController: maxSetsController,
-                    maxSetsOnChanged: onMaxSetsChanged,
-                    sizes: sizes,
-                  ),
-                ),
-                SizedBox(width: sizes.spacing / 2),
-                Expanded(
-                  child: RepsInput(
-                    initialMinReps: setData.minReps,
-                    initialMaxReps: setData.maxReps,
-                    minRepsController: minRepsController,
-                    minRepsOnChanged: onMinRepsChanged,
-                    maxRepsController: maxRepsController,
-                    maxRepsOnChanged: onMaxRepsChanged,
-                    sizes: sizes,
-                    toMaxReps: setData.toMaxReps,
-                    onToMaxRepsChanged: onToMaxRepsChanged,
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: sizes.spacing),
-            ExerciseSelectionButton(
-              exerciseName: setData.exerciseName,
-              sizes: sizes,
-              onPressed: () {
-                if (onExerciseChanged == null) {
-                  return;
-                }
+    final sizes = context.appSizes;
 
-                showDialog(
-                  context: context,
-                  builder: (context) {
-                    return SetExerciseSearchModal(
-                      sizes: sizes,
-                      isLoading: false,
-                      onExerciseSelected: (exercise) {
-                        onExerciseChanged!((exercise.id, exercise.name));
-                        Navigator.of(context).pop();
-                      },
-                    );
-                  },
-                );
-              },
-            ),
-            SizedBox(height: sizes.spacing),
-            RestInput(
-              initialRest: setData.recommendedRestSecs,
-              initialMaxRest: setData.maxRestSecs,
-              restController: restController,
-              restOnChanged: onRestChanged,
-              maxRestController: maxRestController,
-              maxRestOnChanged: onMaxRestChanged,
-              sizes: sizes,
-            ),
-          ],
-        ),
+    return AppCard(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: SetsInput(
+                  initialMinSets: setData.minSets,
+                  initialMaxSets: setData.maxSets,
+                  minSetsController: minSetsController,
+                  minSetsOnChanged: onMinSetsChanged,
+                  maxSetsController: maxSetsController,
+                  maxSetsOnChanged: onMaxSetsChanged,
+                ),
+              ),
+              SizedBox(width: sizes.halfSpacing),
+              Expanded(
+                child: RepsInput(
+                  initialMinReps: setData.minReps,
+                  initialMaxReps: setData.maxReps,
+                  minRepsController: minRepsController,
+                  minRepsOnChanged: onMinRepsChanged,
+                  maxRepsController: maxRepsController,
+                  maxRepsOnChanged: onMaxRepsChanged,
+                  toMaxReps: setData.toMaxReps,
+                  onToMaxRepsChanged: onToMaxRepsChanged,
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: sizes.spacing),
+          ExerciseSelectionButton(
+            exerciseName: setData.exerciseName,
+            onPressed: () {
+              if (onExerciseChanged == null) {
+                return;
+              }
+
+              showAppModal<void>(
+                context: context,
+                builder: (dialogContext) {
+                  return SetExerciseSearchModal(
+                    isLoading: false,
+                    onExerciseSelected: (exercise) {
+                      onExerciseChanged!((exercise.id, exercise.name));
+                      Navigator.of(dialogContext).pop();
+                    },
+                  );
+                },
+              );
+            },
+          ),
+          SizedBox(height: sizes.spacing),
+          RestInput(
+            initialRest: setData.recommendedRestSecs,
+            initialMaxRest: setData.maxRestSecs,
+            restController: restController,
+            restOnChanged: onRestChanged,
+            maxRestController: maxRestController,
+            maxRestOnChanged: onMaxRestChanged,
+          ),
+        ],
       ),
     );
   }

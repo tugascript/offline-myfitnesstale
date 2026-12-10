@@ -27,13 +27,9 @@ import '../../../../data/repositories/workouts/inputs/workout_set_exercise_recor
 import '../../../../data/repositories/workouts/inputs/workout_set_record_batch_input.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/json_data.dart';
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/converters.dart';
 import '../../../core/utils/formatters.dart';
-import '../../../core/widgets/detail_number.dart';
-import '../../../core/widgets/layout/app_outlined_button.dart';
-import '../../../core/widgets/layout/app_text_button.dart';
-import '../../../core/widgets/layout/app_text_form_field.dart';
 import '../../../workout_plans/view_models/workout_plan_record_cubit.dart';
 import '../../view_models/states/workout_record_state.dart';
 import '../../view_models/workout_record_cubit.dart';
@@ -42,7 +38,6 @@ import './workout_set_exercise_option_modal.dart';
 import './workout_set_exercise_record_form.dart';
 
 class CreateWorkoutRecordEditor extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
 
   final int workoutId;
@@ -55,7 +50,6 @@ class CreateWorkoutRecordEditor extends StatefulWidget {
 
   const CreateWorkoutRecordEditor({
     super.key,
-    required this.sizes,
     required this.units,
     required this.workoutId,
     required this.version,
@@ -80,8 +74,6 @@ class _CreateWorkoutRecordEditorState extends State<CreateWorkoutRecordEditor> {
   final Map<int, int> _selectedExerciseIds = {};
 
   final _formKey = GlobalKey<FormState>();
-  final _startTimeController = TextEditingController();
-  final _endTimeController = TextEditingController();
 
   List<WorkoutSetRecordBatchInput> _sets = [];
   DateTime _startedAt = DateTime.now().subtract(const Duration(hours: 1));
@@ -97,8 +89,6 @@ class _CreateWorkoutRecordEditorState extends State<CreateWorkoutRecordEditor> {
   @override
   void initState() {
     super.initState();
-    _startTimeController.text = _formatDateTime(widget.units, _startedAt);
-    _endTimeController.text = _formatDateTime(widget.units, _completedAt);
     for (final set in widget.sets) {
       _setExercises[set.id] = {};
       _iterationRestSecs[set.id] = {};
@@ -113,25 +103,14 @@ class _CreateWorkoutRecordEditorState extends State<CreateWorkoutRecordEditor> {
     }
   }
 
-  @override
-  void dispose() {
-    _startTimeController.dispose();
-    _endTimeController.dispose();
-    super.dispose();
-  }
-
   Future<void> _onSave() async {
     if (_isSubmitting) return;
     if (_completedAt.isBefore(_startedAt)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('End time must be after start time.')),
-      );
+      AppSnackBar.showError(context, 'End time must be after start time.');
       return;
     }
     if (_sets.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please log at least one set.')),
-      );
+      AppSnackBar.showError(context, 'Please log at least one set.');
       return;
     }
 
@@ -155,8 +134,7 @@ class _CreateWorkoutRecordEditorState extends State<CreateWorkoutRecordEditor> {
       if (!mounted) return;
       final err = context.read<WorkoutRecordCubit>().state.error;
       if (err != null) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(err.description)));
+        AppSnackBar.showError(context, err.description);
         return;
       }
 
@@ -186,13 +164,10 @@ class _CreateWorkoutRecordEditorState extends State<CreateWorkoutRecordEditor> {
               .state
               .error
               ?.description;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                planError ??
-                    'Workout saved, but it could not be added to the plan.',
-              ),
-            ),
+          AppSnackBar.showError(
+            context,
+            planError ??
+                'Workout saved, but it could not be added to the plan.',
           );
           if (context.canPop()) {
             shouldResetSubmitting = false;
@@ -201,14 +176,11 @@ class _CreateWorkoutRecordEditorState extends State<CreateWorkoutRecordEditor> {
           return;
         }
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            planRecordId == null
-                ? 'Workout record saved.'
-                : 'Workout record saved and added to the plan.',
-          ),
-        ),
+      AppSnackBar.showSuccess(
+        context,
+        planRecordId == null
+            ? 'Workout record saved.'
+            : 'Workout record saved and added to the plan.',
       );
       if (context.canPop()) {
         shouldResetSubmitting = false;
@@ -325,7 +297,6 @@ class _CreateWorkoutRecordEditorState extends State<CreateWorkoutRecordEditor> {
         _selectedExerciseIds[exercise.id] ?? exercise.exerciseId;
     final pickedId = await WorkoutSetExerciseOptionModal.show(
       context: context,
-      sizes: widget.sizes,
       choices: choices,
       selectedExerciseId: currentSelectedId,
     );
@@ -343,137 +314,148 @@ class _CreateWorkoutRecordEditorState extends State<CreateWorkoutRecordEditor> {
       return const Text('No sets found for this workout.');
     }
 
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+    final theme = context.appTheme;
+
     return BlocBuilder<WorkoutRecordCubit, WorkoutRecordState>(
       builder: (context, state) {
         final isLoading = state.isLoading || _isSubmitting;
-        final repsGrey =
-            Theme.of(context).colorScheme.brightness == Brightness.dark
-            ? Colors.grey.shade400
-            : Colors.grey.shade600;
+        final now = DateTime.now();
+        final firstDate = DateTime(now.year - 1);
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Card(
-              margin: EdgeInsets.zero,
-              child: Padding(
-                padding: EdgeInsets.all(widget.sizes.padding),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisAlignment: MainAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Duration',
-                      style: TextStyle(
-                        fontSize: widget.sizes.subtitleFontSize,
-                        fontWeight: FontWeight.bold,
-                      ),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisAlignment: MainAxisAlignment.start,
+                children: [
+                  Text(
+                    'Duration',
+                    style: TextStyle(
+                      fontSize: sizes.subtitleFontSize,
+                      fontWeight: FontWeight.bold,
                     ),
-                    SizedBox(height: widget.sizes.spacing),
-                    Form(
-                      key: _formKey,
-                      child: Column(
-                        children: [
-                          AppTextFormField(
-                            fontSize: widget.sizes.fontSize,
-                            padding: widget.sizes.padding,
-                            labelText: "Start Time",
-                            controller: _startTimeController,
-                            readOnly: true,
-                            filled: true,
-                            isLoading: isLoading,
-                            onTap: () async {
-                              final now = DateTime.now();
-                              final date = await showDatePicker(
-                                context: context,
-                                initialDate: _startedAt,
-                                firstDate: DateTime(now.year - 1),
-                                lastDate: now,
-                              );
-                              if (date != null && context.mounted) {
-                                final time = await showTimePicker(
-                                  context: context,
-                                  initialTime: TimeOfDay.fromDateTime(
-                                    _startedAt,
-                                  ),
-                                );
-                                if (time != null) {
-                                  setState(() {
-                                    _startedAt = DateTime(
-                                      date.year,
-                                      date.month,
-                                      date.day,
-                                      time.hour,
-                                      time.minute,
-                                    );
-                                    _startTimeController.text = _formatDateTime(
-                                      widget.units,
-                                      _startedAt,
-                                    );
-                                  });
-                                  _updateChanges();
-                                }
-                              }
-                            },
-                            prefixIcon: Icon(
-                              Icons.calendar_today,
-                              size: widget.sizes.fontSize * 1.2,
+                  ),
+                  SizedBox(height: sizes.spacing),
+                  Form(
+                    key: _formKey,
+                    child: Column(
+                      children: [
+                        AppResponsiveFields(
+                          children: [
+                            AppDatePickerField(
+                              labelText: 'Start Date',
+                              displayValue: Formatters.formatDate(
+                                widget.units,
+                                _startedAt,
+                              ),
+                              initialDate: _startedAt,
+                              firstDate: firstDate,
+                              lastDate: now,
+                              prefixIcon: Icons.calendar_today,
+                              filled: true,
+                              isLoading: isLoading,
+                              onDateSelected: (date) {
+                                setState(() {
+                                  _startedAt = DateTime(
+                                    date.year,
+                                    date.month,
+                                    date.day,
+                                    _startedAt.hour,
+                                    _startedAt.minute,
+                                  );
+                                });
+                                _updateChanges();
+                              },
                             ),
-                          ),
-                          SizedBox(height: widget.sizes.inputSpacing),
-                          AppTextFormField(
-                            fontSize: widget.sizes.fontSize,
-                            padding: widget.sizes.padding,
-                            labelText: "End Time",
-                            controller: _endTimeController,
-                            filled: true,
-                            readOnly: true,
-                            isLoading: isLoading,
-                            onTap: () async {
-                              final now = DateTime.now();
-                              final date = await showDatePicker(
-                                context: context,
-                                initialDate: _completedAt,
-                                firstDate: DateTime(now.year - 1),
-                                lastDate: now,
-                              );
-                              if (date != null && context.mounted) {
-                                final time = await showTimePicker(
-                                  context: context,
-                                  initialTime: TimeOfDay.fromDateTime(
-                                    _completedAt,
-                                  ),
-                                );
-                                if (time != null) {
-                                  setState(() {
-                                    _completedAt = DateTime(
-                                      date.year,
-                                      date.month,
-                                      date.day,
-                                      time.hour,
-                                      time.minute,
-                                    );
-                                    _endTimeController.text = _formatDateTime(
-                                      widget.units,
-                                      _completedAt,
-                                    );
-                                  });
-                                  _updateChanges();
-                                }
-                              }
-                            },
-                            prefixIcon: Icon(
-                              Icons.event_available,
-                              size: widget.sizes.fontSize * 1.2,
+                            AppTimePickerField(
+                              labelText: 'Start Time',
+                              displayValue: _formatTime(
+                                widget.units,
+                                _startedAt,
+                              ),
+                              initialTime: TimeOfDay.fromDateTime(_startedAt),
+                              prefixIcon: Icons.access_time,
+                              filled: true,
+                              isLoading: isLoading,
+                              onTimeSelected: (time) {
+                                setState(() {
+                                  _startedAt = DateTime(
+                                    _startedAt.year,
+                                    _startedAt.month,
+                                    _startedAt.day,
+                                    time.hour,
+                                    time.minute,
+                                  );
+                                });
+                                _updateChanges();
+                              },
                             ),
-                          ),
-                        ],
-                      ),
+                          ],
+                        ),
+                        SizedBox(height: sizes.inputSpacing),
+                        AppResponsiveFields(
+                          children: [
+                            AppDatePickerField(
+                              labelText: 'End Date',
+                              displayValue: Formatters.formatDate(
+                                widget.units,
+                                _completedAt,
+                              ),
+                              initialDate: _completedAt,
+                              firstDate: firstDate,
+                              lastDate: now,
+                              prefixIcon: Icons.event_available,
+                              filled: true,
+                              isLoading: isLoading,
+                              onDateSelected: (date) {
+                                setState(() {
+                                  _completedAt = DateTime(
+                                    date.year,
+                                    date.month,
+                                    date.day,
+                                    _completedAt.hour,
+                                    _completedAt.minute,
+                                  );
+                                });
+                                _updateChanges();
+                              },
+                            ),
+                            AppTimePickerField(
+                              labelText: 'End Time',
+                              displayValue: _formatTime(
+                                widget.units,
+                                _completedAt,
+                              ),
+                              initialTime: TimeOfDay.fromDateTime(_completedAt),
+                              prefixIcon: Icons.access_time,
+                              filled: true,
+                              isLoading: isLoading,
+                              onTimeSelected: (time) {
+                                setState(() {
+                                  _completedAt = DateTime(
+                                    _completedAt.year,
+                                    _completedAt.month,
+                                    _completedAt.day,
+                                    time.hour,
+                                    time.minute,
+                                  );
+                                });
+                                _updateChanges();
+                              },
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
-            SizedBox(height: widget.sizes.spacing),
+            SizedBox(height: sizes.spacing),
             ...widget.sets.map<Widget>((set) {
               final exercises = set.exercises;
               if (exercises == null || exercises.isEmpty) {
@@ -492,21 +474,22 @@ class _CreateWorkoutRecordEditorState extends State<CreateWorkoutRecordEditor> {
                 children: [
                   Row(
                     children: [
-                      Icon(Icons.repeat, size: widget.sizes.fontSize * 1.2),
+                      Icon(Icons.repeat, size: sizes.iconSm),
                       Flexible(
                         child: Text(
                           ' Sets ${prevTotalSets + 1} - ${prevTotalSets + totalSets}',
                           style: TextStyle(
-                            fontSize: widget.sizes.subtitleFontSize,
+                            fontSize: sizes.subtitleFontSize,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
                       ),
                     ],
                   ),
-                  SizedBox(height: widget.sizes.spacing),
-                  Card(
-                    margin: EdgeInsets.only(bottom: widget.sizes.spacing),
+                  SizedBox(height: sizes.spacing),
+                  AppCard(
+                    margin: EdgeInsets.only(bottom: sizes.spacing),
+                    padding: EdgeInsets.zero,
                     child: Column(
                       children: List<Widget>.generate(iterations, (
                         iterationIndex,
@@ -523,7 +506,7 @@ class _CreateWorkoutRecordEditorState extends State<CreateWorkoutRecordEditor> {
                             false;
 
                         return Padding(
-                          padding: EdgeInsets.all(widget.sizes.padding),
+                          padding: EdgeInsets.all(sizes.padding),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisAlignment: MainAxisAlignment.start,
@@ -537,54 +520,45 @@ class _CreateWorkoutRecordEditorState extends State<CreateWorkoutRecordEditor> {
                                           ? 'Set $iterationNumber (optional)'
                                           : 'Set $iterationNumber',
                                       style: TextStyle(
-                                        fontSize: widget.sizes.fontSize,
+                                        fontSize: sizes.fontSize,
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
                                   ),
                                   if (optional && !skipped)
-                                    TextButton(
-                                      onPressed: isLoading
-                                          ? null
-                                          : () => _skipOptionalIteration(
-                                              set,
-                                              iterationNumber,
-                                            ),
-                                      child: Text(
-                                        'Skip',
-                                        style: TextStyle(
-                                          fontSize: widget.sizes.fontSize,
-                                          fontWeight: FontWeight.w600,
-                                        ),
+                                    AppTextButton(
+                                      label: 'Skip',
+                                      uppercase: false,
+                                      isDense: true,
+                                      fontWeight: FontWeight.w600,
+                                      isLoading: isLoading,
+                                      onPressed: () => _skipOptionalIteration(
+                                        set,
+                                        iterationNumber,
                                       ),
                                     ),
                                   if (optional && skipped)
-                                    TextButton(
-                                      onPressed: isLoading
-                                          ? null
-                                          : () => _includeOptionalIteration(
-                                              set,
-                                              iterationNumber,
-                                            ),
-                                      child: Text(
-                                        'Log this set',
-                                        style: TextStyle(
-                                          fontSize: widget.sizes.fontSize,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
+                                    AppTextButton(
+                                      label: 'Log this set',
+                                      uppercase: false,
+                                      isDense: true,
+                                      fontWeight: FontWeight.w600,
+                                      isLoading: isLoading,
+                                      onPressed: () =>
+                                          _includeOptionalIteration(
+                                            set,
+                                            iterationNumber,
+                                          ),
                                     ),
                                 ],
                               ),
-                              SizedBox(height: widget.sizes.spacing),
+                              SizedBox(height: sizes.spacing),
                               if (optional && skipped) ...[
                                 Text(
                                   'This set will not be saved.',
                                   style: TextStyle(
-                                    fontSize: widget.sizes.fontSize * 0.95,
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
+                                    fontSize: sizes.fontSize * 0.95,
+                                    color: theme.colorScheme.onSurfaceVariant,
                                   ),
                                 ),
                               ] else
@@ -614,11 +588,8 @@ class _CreateWorkoutRecordEditorState extends State<CreateWorkoutRecordEditor> {
                                         crossAxisAlignment:
                                             CrossAxisAlignment.center,
                                         children: [
-                                          DetailNumber(
-                                            number: index + 1,
-                                            fontSize: widget.sizes.fontSize,
-                                          ),
-                                          SizedBox(width: widget.sizes.spacing),
+                                          AppDetailNumber(number: index + 1),
+                                          SizedBox(width: sizes.spacing),
                                           Text(
                                             Formatters.formatReps(
                                               minReps: exercise.minReps,
@@ -626,20 +597,20 @@ class _CreateWorkoutRecordEditorState extends State<CreateWorkoutRecordEditor> {
                                               maxReps: exercise.maxReps,
                                             ),
                                             style: TextStyle(
-                                              fontSize: widget.sizes.fontSize,
-                                              color: repsGrey,
+                                              fontSize: sizes.fontSize,
+                                              color: colors.textSubtle,
                                             ),
                                           ),
                                           Icon(
                                             Icons.close,
-                                            size: widget.sizes.fontSize * 0.9,
-                                            color: repsGrey,
+                                            size: sizes.fontSize * 0.9,
+                                            color: colors.textSubtle,
                                           ),
                                           Flexible(
                                             child: Text(
                                               ' ${selectedChoice.name}',
                                               style: TextStyle(
-                                                fontSize: widget.sizes.fontSize,
+                                                fontSize: sizes.fontSize,
                                                 fontWeight: FontWeight.w600,
                                               ),
                                               softWrap: true,
@@ -650,13 +621,10 @@ class _CreateWorkoutRecordEditorState extends State<CreateWorkoutRecordEditor> {
                                         ],
                                       ),
                                       if (canChangeExercise) ...[
-                                        SizedBox(
-                                          height: widget.sizes.quarterSpacing,
-                                        ),
+                                        SizedBox(height: sizes.quarterSpacing),
                                         Align(
                                           alignment: Alignment.centerLeft,
                                           child: AppTextButton(
-                                            sizes: widget.sizes,
                                             isLoading: isLoading,
                                             isDense: true,
                                             isSecondary: true,
@@ -670,14 +638,11 @@ class _CreateWorkoutRecordEditorState extends State<CreateWorkoutRecordEditor> {
                                           ),
                                         ),
                                       ],
-                                      SizedBox(
-                                        height: widget.sizes.inputSpacing,
-                                      ),
+                                      SizedBox(height: sizes.inputSpacing),
                                       WorkoutSetExerciseRecordForm(
                                         key: ValueKey(
                                           '${set.id}_${iterationNumber}_${exercise.id}',
                                         ),
-                                        sizes: widget.sizes,
                                         units: widget.units,
                                         isLoading: isLoading,
                                         initialWeight: loggedEx?.weight ?? 0,
@@ -741,7 +706,7 @@ class _CreateWorkoutRecordEditorState extends State<CreateWorkoutRecordEditor> {
                                             },
                                       ),
                                       if (index < exercises.length - 1)
-                                        SizedBox(height: widget.sizes.spacing),
+                                        SizedBox(height: sizes.spacing),
                                     ],
                                   );
                                 }),
@@ -754,13 +719,13 @@ class _CreateWorkoutRecordEditorState extends State<CreateWorkoutRecordEditor> {
                 ],
               );
             }),
-            SizedBox(height: widget.sizes.spacing),
+            SizedBox(height: sizes.spacing),
             AppOutlinedButton(
-              sizes: widget.sizes,
               isLoading: isLoading,
               onPressed: _onSave,
               label: 'Save workout record',
               icon: Icons.save,
+              fullWidth: true,
             ),
           ],
         );
@@ -769,11 +734,11 @@ class _CreateWorkoutRecordEditorState extends State<CreateWorkoutRecordEditor> {
   }
 }
 
-String _formatDateTime(Units unit, DateTime dateTime) {
+String _formatTime(Units unit, DateTime dateTime) {
   switch (unit) {
     case Units.metric:
-      return DateFormat("dd/MM/yyyy HH:mm").format(dateTime);
+      return DateFormat('HH:mm').format(dateTime);
     case Units.imperial:
-      return DateFormat("MM/dd/yyyy hh:mm a").format(dateTime);
+      return DateFormat('hh:mm a').format(dateTime);
   }
 }

@@ -17,13 +17,9 @@
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../data/utils/enums.dart';
-import '../../core/screens/not_found_screen.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/sizes/screen_size.dart';
-import '../../core/widgets/layout/responsive_scaffold.dart';
+import '../../core/design_system/design_system.dart';
 import '../../home/view_models/profile_cubit.dart';
 import '../../home/view_models/states/profile_state.dart';
 import '../view_models/states/workout_state.dart';
@@ -68,19 +64,18 @@ class _UpdateWorkoutRecordScreenState extends State<UpdateWorkoutRecordScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final breakpoints = BreakPoint.fromContext(context);
-    final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
+    final sizes = context.appSizes;
 
     return BlocBuilder<WorkoutCubit, WorkoutState>(
       builder: (context, workoutState) {
         if (workoutState.isLoading) {
-          return ResponsiveScaffold(
+          return const AppScaffold(
             title: 'Update Workout Record',
             isEntity: false,
-            body: Skeletonizer(
+            scrollable: true,
+            body: AppSkeleton(
               enabled: true,
               child: WorkoutSkeletonPlaceholder(
-                sizes: sizes,
                 sectionTitle: 'Update Workout Record',
               ),
             ),
@@ -91,15 +86,16 @@ class _UpdateWorkoutRecordScreenState extends State<UpdateWorkoutRecordScreen> {
         if (workout == null ||
             workout.id != widget.workoutId ||
             workout.version != widget.version) {
-          return NotFoundScreen();
+          return const AppNotFoundScreen();
         }
         final hasNoSets = workout.isCardio
             ? (workout.cardioSets == null || workout.cardioSets!.isEmpty)
             : (workout.sets == null || workout.sets!.isEmpty);
         if (hasNoSets) {
-          return ResponsiveScaffold(
+          return AppScaffold(
             title: workout.name,
             isEntity: true,
+            scrollable: true,
             body: Padding(
               padding: EdgeInsets.all(sizes.viewPadding),
               child: Center(
@@ -113,9 +109,10 @@ class _UpdateWorkoutRecordScreenState extends State<UpdateWorkoutRecordScreen> {
           );
         }
 
-        return ResponsiveScaffold(
+        return AppScaffold(
           title: workout.name,
           isEntity: true,
+          scrollable: true,
           body: Padding(
             padding: EdgeInsets.all(sizes.viewPadding),
             child: Column(
@@ -140,7 +137,6 @@ class _UpdateWorkoutRecordScreenState extends State<UpdateWorkoutRecordScreen> {
                     if (workout.isCardio) {
                       return UpdateCardioWorkoutRecordEditor(
                         key: editorKey,
-                        sizes: sizes,
                         units: units,
                         workoutId: widget.workoutId,
                         version: widget.version,
@@ -150,7 +146,6 @@ class _UpdateWorkoutRecordScreenState extends State<UpdateWorkoutRecordScreen> {
                     }
                     return UpdateWorkoutRecordEditor(
                       key: editorKey,
-                      sizes: sizes,
                       units: units,
                       workoutId: widget.workoutId,
                       version: widget.version,

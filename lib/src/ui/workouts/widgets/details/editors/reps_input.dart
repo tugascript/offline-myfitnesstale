@@ -17,16 +17,12 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../core/sizes/data_display_sizes.dart';
-import '../../../../core/widgets/layout/app_number_wheel.dart';
-import '../../../../core/widgets/layout/app_text_form_field.dart';
-import '../../../../core/widgets/layout/sharp_switch.dart';
+import '../../../../core/design_system/design_system.dart';
 
 const int _repsMin = 1;
 const int _repsMax = 99;
 
-class RepsInput extends StatefulWidget {
-  final DataDisplaySizesList sizes;
+class RepsInput extends StatelessWidget {
   final int initialMinReps;
   final int? initialMaxReps;
   final TextEditingController? minRepsController;
@@ -44,88 +40,49 @@ class RepsInput extends StatefulWidget {
     this.minRepsOnChanged,
     this.maxRepsController,
     this.maxRepsOnChanged,
-    required this.sizes,
     required this.toMaxReps,
     this.onToMaxRepsChanged,
   });
 
   @override
-  State<RepsInput> createState() => _RepsInputState();
-}
-
-class _RepsInputState extends State<RepsInput> {
-  late final TextEditingController _controller;
-
-  void _updateControllerText() {
-    final min = widget.initialMinReps.clamp(_repsMin, _repsMax);
-    final max = (widget.initialMaxReps ?? min).clamp(_repsMin, _repsMax);
+  Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    final min = initialMinReps.clamp(_repsMin, _repsMax);
+    final max = (initialMaxReps ?? min).clamp(_repsMin, _repsMax);
     final displayMax = max >= min ? max : min;
-    _controller.text = widget.toMaxReps
+    final displayValue = toMaxReps
         ? '$min - MAX'
         : (min == displayMax ? '$min' : '$min - $displayMax');
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController();
-    _updateControllerText();
-  }
-
-  @override
-  void didUpdateWidget(covariant RepsInput oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.initialMinReps != widget.initialMinReps ||
-        oldWidget.initialMaxReps != widget.initialMaxReps ||
-        oldWidget.toMaxReps != widget.toMaxReps) {
-      _updateControllerText();
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final min = widget.initialMinReps.clamp(_repsMin, _repsMax);
-    final max = (widget.initialMaxReps ?? min).clamp(_repsMin, _repsMax);
-    final displayMax = max >= min ? max : min;
 
     return AppTextFormField(
-      controller: _controller,
+      key: ValueKey('Reps:$displayValue'),
+      initialValue: displayValue,
       readOnly: true,
-      onTap: widget.minRepsOnChanged == null
+      onTap: minRepsOnChanged == null
           ? null
           : () {
-              showModalBottomSheet<void>(
+              showAppBottomSheet<void>(
                 context: context,
-                builder: (sheetContext) => _RepsWheelSheetContent(
-                  sizes: widget.sizes,
+                builder: (_) => _RepsWheelSheetContent(
                   initialMin: min,
-                  initialMax: widget.toMaxReps ? null : displayMax,
-                  toMaxReps: widget.toMaxReps,
-                  onMinChanged: widget.minRepsOnChanged!,
-                  onMaxChanged: widget.maxRepsOnChanged,
-                  onToMaxRepsChanged: widget.onToMaxRepsChanged,
+                  initialMax: toMaxReps ? null : displayMax,
+                  toMaxReps: toMaxReps,
+                  onMinChanged: minRepsOnChanged!,
+                  onMaxChanged: maxRepsOnChanged,
+                  onToMaxRepsChanged: onToMaxRepsChanged,
                 ),
               );
             },
       labelText: 'Reps',
       hintText: 'Min - Max',
-      fontSize: widget.sizes.fontSize,
-      padding: widget.sizes.padding,
       filled: true,
-      isLoading: false,
-      prefixIcon: Icon(Icons.repeat_one, size: widget.sizes.fontSize * 1.2),
+      prefixIcon: Icon(Icons.repeat_one, size: sizes.iconSm),
+      suffixIcon: Icon(Icons.unfold_more, size: sizes.iconSm),
     );
   }
 }
 
 class _RepsWheelSheetContent extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final int initialMin;
   final int? initialMax;
   final bool toMaxReps;
@@ -134,7 +91,6 @@ class _RepsWheelSheetContent extends StatefulWidget {
   final ValueChanged<bool?>? onToMaxRepsChanged;
 
   const _RepsWheelSheetContent({
-    required this.sizes,
     required this.initialMin,
     this.initialMax,
     required this.toMaxReps,
@@ -191,18 +147,16 @@ class _RepsWheelSheetContentState extends State<_RepsWheelSheetContent> {
   void _createMaxController() {
     final minIndex = _minController.selectedItem;
     final minVal = _repsMin + minIndex;
-    // Restore previous max when available, otherwise use current min
     final maxVal = (widget.initialMax ?? minVal).clamp(_repsMin, _repsMax);
     final clampedMax = maxVal >= minVal ? maxVal : minVal;
     final initialItem = (clampedMax - _repsMin).clamp(0, _repsMax - _repsMin);
     _maxController = FixedExtentScrollController(initialItem: initialItem);
   }
 
-  void _onToMaxRepsChanged(bool? value) {
-    final newToMaxReps = value ?? false;
-    if (newToMaxReps == _toMaxReps) return;
+  void _onToMaxRepsChanged(bool value) {
+    if (value == _toMaxReps) return;
     setState(() {
-      _toMaxReps = newToMaxReps;
+      _toMaxReps = value;
       if (_toMaxReps) {
         _maxController?.dispose();
         _maxController = null;
@@ -228,76 +182,66 @@ class _RepsWheelSheetContentState extends State<_RepsWheelSheetContent> {
 
   @override
   Widget build(BuildContext context) {
-    final wheelItemExtent = widget.sizes.subtitleFontSize * 3;
-    return SafeArea(
-      child: Column(
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+
+    return AppBottomSheet(
+      title: 'Reps',
+      showCloseButton: false,
+      trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Padding(
-            padding: EdgeInsets.all(widget.sizes.padding),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Cancel'),
-                ),
-                Text(
-                  'Reps',
-                  style: TextStyle(
-                    fontSize: widget.sizes.subtitleFontSize,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                TextButton(onPressed: _onConfirm, child: const Text('Confirm')),
-              ],
-            ),
+          AppTextButton(
+            label: 'Cancel',
+            isDense: true,
+            color: colors.textMuted,
+            onPressed: () => Navigator.of(context).pop(),
           ),
-          SizedBox(
-            height: wheelItemExtent * 5,
-            child: Row(
-              children: [
-                Expanded(
-                  child: AppNumberWheel(
-                    minValue: _repsMin,
-                    maxValue: _repsMax,
-                    scrollController: _minController,
-                    itemExtent: wheelItemExtent,
-                    fontSize: widget.sizes.subtitleFontSize,
-                  ),
-                ),
-                if (!_toMaxReps && _maxController != null) ...[
-                  Text('-', style: TextStyle(fontSize: widget.sizes.fontSize)),
-                  Expanded(
-                    child: AppNumberWheel(
-                      key: ObjectKey(_maxController!),
-                      minValue: _repsMin,
-                      maxValue: _repsMax,
-                      scrollController: _maxController!,
-                      itemExtent: wheelItemExtent,
-                      fontSize: widget.sizes.subtitleFontSize,
-                    ),
-                  ),
-                ],
-                Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Text(
-                      "to MAX",
-                      style: TextStyle(fontSize: widget.sizes.fontSize),
-                    ),
-                    SharpSwitch(
-                      value: _toMaxReps,
-                      onChanged: _onToMaxRepsChanged,
-                      thumbSize: widget.sizes.subtitleFontSize * 1.15,
-                    ),
-                  ],
-                ),
-              ],
-            ),
+          AppTextButton(
+            label: 'Confirm',
+            isDense: true,
+            fontWeight: FontWeight.bold,
+            onPressed: _onConfirm,
           ),
         ],
+      ),
+      child: SizedBox(
+        height: sizes.buttonSize * 3,
+        child: Row(
+          children: [
+            Expanded(
+              child: AppNumberWheel(
+                minValue: _repsMin,
+                maxValue: _repsMax,
+                scrollController: _minController,
+              ),
+            ),
+            if (!_toMaxReps && _maxController != null) ...[
+              Text('-', style: TextStyle(fontSize: sizes.fontSize)),
+              Expanded(
+                child: AppNumberWheel(
+                  key: ObjectKey(_maxController!),
+                  minValue: _repsMin,
+                  maxValue: _repsMax,
+                  scrollController: _maxController!,
+                ),
+              ),
+            ],
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Text('to MAX', style: TextStyle(fontSize: sizes.fontSize)),
+                AppSwitch(
+                  value: _toMaxReps,
+                  onChanged: _onToMaxRepsChanged,
+                  thumbSize: sizes.subtitleFontSize * 1.15,
+                  semanticLabel: 'to MAX',
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

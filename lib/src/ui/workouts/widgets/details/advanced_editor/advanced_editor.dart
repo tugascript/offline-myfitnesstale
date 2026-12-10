@@ -24,10 +24,7 @@ import '../../../../../data/repositories/workouts/inputs/complex_set_exercise_in
 import '../../../../../data/repositories/workouts/inputs/complex_set_input.dart';
 import '../../../../../data/utils/enums.dart';
 import '../../../../../data/utils/exercise_details.dart';
-import '../../../../core/sizes/data_display_sizes.dart';
-import '../../../../core/sizes/screen_size.dart';
-import '../../../../core/widgets/editors/save_buttons.dart';
-import '../../../../core/widgets/layout/dynamic_list_input.dart';
+import '../../../../core/design_system/design_system.dart';
 import '../../../../exercises/view_models/exercise_cubit.dart';
 import '../../../view_models/states/workout_state.dart';
 import '../../../view_models/workout_cubit.dart';
@@ -116,21 +113,14 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
     }
 
     if (_displayedSets.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Add at least one set before completing."),
-          backgroundColor: Colors.red,
-        ),
-      );
+      AppSnackBar.showError(context, 'Add at least one set before completing.');
       return;
     }
 
     if (_displayedSets.any((set) => set.exercises.isEmpty)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("All sets must include at least one exercise."),
-          backgroundColor: Colors.red,
-        ),
+      AppSnackBar.showError(
+        context,
+        'All sets must include at least one exercise.',
       );
       return;
     }
@@ -138,11 +128,9 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
     if (_displayedSets.any(
       (set) => set.exercises.any((exercise) => exercise.exerciseId == null),
     )) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Select a primary exercise for all set exercises."),
-          backgroundColor: Colors.red,
-        ),
+      AppSnackBar.showError(
+        context,
+        'Select a primary exercise for all set exercises.',
       );
       return;
     }
@@ -198,8 +186,7 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final screenSize = BreakPoint.fromContext(context).screenSize;
-    final sizes = DataDisplaySizes.getDataDisplaySizes(screenSize);
+    final sizes = context.appSizes;
 
     return BlocConsumer<WorkoutCubit, WorkoutState>(
       listenWhen: (previous, current) =>
@@ -211,11 +198,9 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
         }
 
         if (state.error != null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(state.error?.description ?? "Something went wrong"),
-              backgroundColor: Colors.red,
-            ),
+          AppSnackBar.showError(
+            context,
+            state.error?.description ?? 'Something went wrong',
           );
           return;
         }
@@ -233,13 +218,9 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DynamicListInput<ComplexSetEditorData>(
+            AppDynamicListInput<ComplexSetEditorData>(
               filled: true,
               items: _displayedSets,
-              fontSize: sizes.fontSize,
-              padding: sizes.padding,
-              spacing: sizes.spacing,
-              handlesPadding: sizes.padding / 2,
               isLoading: state.isLoading || _isCompleting,
               addLabel: "Add Set",
               keyBuilder: (item) => ValueKey(item.id ?? item.internalId),
@@ -271,7 +252,6 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
               itemBuilder: (context, index, setData) {
                 return AdvancedSetEditor(
                   setData: setData,
-                  sizes: sizes,
                   isLoading: state.isLoading || _isCompleting,
                   onChanged: (updatedSet) {
                     setState(() {
@@ -281,9 +261,8 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
                 );
               },
             ),
-            SizedBox(height: sizes.spacing / 2),
-            SaveButtons(
-              sizes: sizes,
+            SizedBox(height: sizes.halfSpacing),
+            AppSaveButtons(
               isLoading: _isCompleting || state.isLoading,
               onCancel: _isCompleting
                   ? null

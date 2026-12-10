@@ -30,8 +30,6 @@ import 'package:myfitnesstale/src/data/repositories/workouts/workout_record_repo
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
 import 'package:myfitnesstale/src/ui/workouts/view_models/workout_record_cubit.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/create_workout_record_editor.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/workout_set_exercise_option_modal.dart';
@@ -100,13 +98,8 @@ void main() {
           builder: (context, state) => Scaffold(
             body: Builder(
               builder: (context) {
-                final bp = BreakPoint.fromContext(context);
-                final sizes = DataDisplaySizes.getDataDisplaySizes(
-                  bp.screenSize,
-                );
                 return SingleChildScrollView(
                   child: CreateWorkoutRecordEditor(
-                    sizes: sizes,
                     units: Units.metric,
                     workoutId: 1,
                     version: 1,

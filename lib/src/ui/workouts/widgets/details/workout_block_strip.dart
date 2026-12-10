@@ -19,20 +19,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/workouts/dtos/workout_set_dto.dart';
 import '../../../../data/utils/display_names.dart';
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 
 class WorkoutBlockStrip extends StatelessWidget {
   final List<WorkoutSetDto> sets;
   final int? selectedBlockIndex;
   final ValueChanged<int> onSelectBlock;
-  final DataDisplaySizesList sizes;
 
   const WorkoutBlockStrip({
     super.key,
     required this.sets,
     required this.selectedBlockIndex,
     required this.onSelectBlock,
-    required this.sizes,
   });
 
   String _formatRounds(WorkoutSetDto set) {
@@ -44,10 +42,11 @@ class WorkoutBlockStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     if (sets.isEmpty) return const SizedBox.shrink();
 
+    final theme = context.appTheme;
     final colors = theme.colorScheme;
+    final sizes = context.appSizes;
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,

@@ -20,14 +20,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/json_data.dart';
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/converters.dart';
-import '../../../core/widgets/layout/app_text_form_field.dart';
 import '../workout_set_exercise_difficulty_input.dart';
 import './workout_rest_duration_input.dart';
 
 class WorkoutSetExerciseRecordForm extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
 
   final bool isLoading;
@@ -49,7 +47,6 @@ class WorkoutSetExerciseRecordForm extends StatefulWidget {
 
   const WorkoutSetExerciseRecordForm({
     super.key,
-    required this.sizes,
     required this.units,
     required this.isLoading,
     required this.initialWeight,
@@ -149,6 +146,8 @@ class _WorkoutSetExerciseRecordFormState
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+
     return Form(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -169,24 +168,19 @@ class _WorkoutSetExerciseRecordFormState
                   },
                   labelText: 'Weight',
                   hintText: '0',
-                  fontSize: widget.sizes.fontSize,
-                  padding: widget.sizes.padding,
                   isLoading: widget.isLoading,
                   filled: true,
                   suffixIcon: Text(
                     widget.units == Units.metric ? 'KG' : 'LB',
                     style: TextStyle(
-                      fontSize: widget.sizes.fontSize,
+                      fontSize: sizes.fontSize,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  prefixIcon: Icon(
-                    Icons.scale,
-                    size: widget.sizes.fontSize * 1.2,
-                  ),
+                  prefixIcon: Icon(Icons.scale, size: sizes.iconSm),
                 ),
               ),
-              SizedBox(width: widget.sizes.inputSpacing),
+              SizedBox(width: sizes.inputSpacing),
               Expanded(
                 child: AppTextFormField(
                   key: const ValueKey('manual-reps-input'),
@@ -199,23 +193,17 @@ class _WorkoutSetExerciseRecordFormState
                   },
                   labelText: 'Reps',
                   hintText: '0',
-                  fontSize: widget.sizes.fontSize,
-                  padding: widget.sizes.padding,
                   isLoading: widget.isLoading,
                   filled: true,
-                  prefixIcon: Icon(
-                    Icons.repeat_one,
-                    size: widget.sizes.fontSize * 1.2,
-                  ),
+                  prefixIcon: Icon(Icons.repeat_one, size: sizes.iconSm),
                 ),
               ),
             ],
           ),
-          SizedBox(height: widget.sizes.inputSpacing),
+          SizedBox(height: sizes.inputSpacing),
           WorkoutSetExerciseDifficultyInput(
             initialDifficultyType: widget.initialDifficultyType,
             initialDifficultyValue: widget.initialDifficulty,
-            sizes: widget.sizes,
             onChanged: (type, value) {
               _difficultyType = type;
               _difficultyValue = value;
@@ -223,9 +211,8 @@ class _WorkoutSetExerciseRecordFormState
             },
           ),
           if (widget.showIterationRest) ...[
-            SizedBox(height: widget.sizes.inputSpacing),
+            SizedBox(height: sizes.inputSpacing),
             WorkoutRestDurationInput(
-              sizes: widget.sizes,
               initialTotalSecs: widget.initialRestSecs,
               onChanged: widget.onRestSecsChanged ?? (_) {},
             ),

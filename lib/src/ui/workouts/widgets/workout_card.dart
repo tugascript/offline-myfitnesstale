@@ -18,30 +18,24 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/workouts/dtos/workout_dto.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/widgets/difficulty_badge.dart';
-import '../../core/widgets/layout/list_card.dart';
-import '../../core/widgets/muscle_group_badge.dart';
-import '../../core/widgets/total_numeric_string.dart';
+import '../../common/common.dart';
+import '../../core/design_system/design_system.dart';
 
 class WorkoutCard extends StatelessWidget {
   final WorkoutDto workout;
   final VoidCallback onTap;
-  final DataDisplaySizesList sizes;
 
-  const WorkoutCard({
-    super.key,
-    required this.workout,
-    required this.sizes,
-    required this.onTap,
-  });
+  const WorkoutCard({super.key, required this.workout, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return ListCard(
-      margin: sizes.margins / 2,
-      padding: sizes.padding,
+    final theme = context.appTheme;
+    final colors = context.appColors;
+    final sizes = context.appSizes;
+
+    return AppCard.listItem(
+      margin: EdgeInsets.symmetric(vertical: sizes.margins / 2),
+      padding: EdgeInsets.all(sizes.padding),
       onTap: onTap,
       children: [
         Text(
@@ -58,18 +52,16 @@ class WorkoutCard extends StatelessWidget {
             spacing: sizes.spacing,
             runSpacing: sizes.spacing,
             children: [
-              TotalNumericString(
-                leading: Icon(Icons.repeat, size: sizes.fontSize * 1.2),
-                name: workout.isCardio ? "Rounds" : "Sets",
-                total: workout.totalSets,
-                fontSize: sizes.fontSize,
+              AppMetricTile(
+                leading: Icon(Icons.repeat, size: sizes.iconSm),
+                label: workout.isCardio ? 'Total Rounds' : 'Total Sets',
+                value: workout.totalSets.toString(),
               ),
               if (!workout.isCardio)
-                TotalNumericString(
-                  leading: Icon(Icons.repeat_one, size: sizes.fontSize * 1.2),
-                  name: "Reps",
-                  total: workout.totalReps,
-                  fontSize: sizes.fontSize,
+                AppMetricTile(
+                  leading: Icon(Icons.repeat_one, size: sizes.iconSm),
+                  label: 'Total Reps',
+                  value: workout.totalReps.toString(),
                 ),
             ],
           ),
@@ -77,51 +69,35 @@ class WorkoutCard extends StatelessWidget {
         SizedBox(height: sizes.spacing),
         if (workout.isCardio)
           Wrap(
-            spacing: sizes.spacing / 3,
+            spacing: sizes.thirdPadding,
             children: [
-              Chip(
-                shape: const BeveledRectangleBorder(),
-                side: BorderSide.none,
+              AppChip(
+                label: 'Cardio',
+                icon: Icons.directions_run,
+                color: theme.colorScheme.onSurface,
                 backgroundColor: theme.colorScheme.secondary.withValues(
                   alpha: 0.2,
                 ),
-                visualDensity: VisualDensity.compact,
-                avatar: Icon(
-                  Icons.directions_run,
-                  size: sizes.fontSize,
-                  color: theme.colorScheme.onSurface,
-                ),
-                label: Text(
-                  'Cardio',
-                  style: TextStyle(fontSize: sizes.fontSize * 0.8),
-                ),
+                isCompact: true,
               ),
             ],
           )
         else
           Wrap(
-            spacing: sizes.spacing / 3,
-            children: workout.muscleGroups.map((mg) {
-              return MuscleGroupBadge(
-                muscleGroup: mg,
-                fontSize: sizes.fontSize * 0.8,
-              );
-            }).toList(),
+            spacing: sizes.thirdPadding,
+            children: workout.muscleGroups
+                .map((mg) => MuscleGroupBadge(muscleGroup: mg))
+                .toList(),
           ),
         SizedBox(height: sizes.spacing),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Flexible(
-              child: DifficultyBadge(
-                difficulty: workout.difficulty,
-                sizes: sizes,
-              ),
-            ),
+            Flexible(child: DifficultyBadge(difficulty: workout.difficulty)),
             Icon(
               Icons.arrow_forward_ios,
-              size: sizes.fontSize * 1.2,
-              color: Colors.grey,
+              size: sizes.iconSm,
+              color: colors.textSubtle,
             ),
           ],
         ),

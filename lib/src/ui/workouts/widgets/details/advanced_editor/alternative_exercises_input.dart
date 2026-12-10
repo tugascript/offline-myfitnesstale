@@ -18,9 +18,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../core/sizes/data_display_sizes.dart';
-import '../../../../core/widgets/layout/dynamic_list_input.dart';
-import '../../../../core/widgets/layout/expanding_section.dart';
+import '../../../../core/design_system/design_system.dart';
 import '../../../../exercises/view_models/exercise_cubit.dart';
 import '../../../../exercises/view_models/states/exercise_state.dart';
 import '../editors/set_exercise_search_modal.dart';
@@ -29,46 +27,41 @@ import './complex_set_editor_data.dart';
 class AlternativeExercisesInput extends StatelessWidget {
   const AlternativeExercisesInput({
     super.key,
-    required this.sizes,
     required this.exerciseData,
     required this.isLoading,
     required this.onAlternativesChanged,
   });
 
-  final DataDisplaySizesList sizes;
   final ComplexSetExerciseEditorData exerciseData;
   final bool isLoading;
   final ValueChanged<Set<AlternativeExerciseData>>? onAlternativesChanged;
 
   @override
   Widget build(BuildContext context) {
-    return ExpandingSection(
+    final sizes = context.appSizes;
+
+    return AppExpandingSection(
       icon: Icons.swap_horiz,
       title:
           "${exerciseData.alternativeExercises.length} alternative${exerciseData.alternativeExercises.length == 1 ? '' : 's'}",
-      titleFountSize: sizes.fontSize,
+      titleFontSize: sizes.fontSize,
       titleFontWeight: FontWeight.w300,
-      padding: 0,
+      contentPadding: EdgeInsets.zero,
       dense: true,
       initiallyExpanded: false,
       children: [
-        DynamicListInput<AlternativeExerciseData>(
-          handlesPadding: sizes.padding / 4,
+        AppDynamicListInput<AlternativeExerciseData>(
           addButtonHeight: sizes.smallFontSize * 3,
           filled: true,
           items: exerciseData.alternativeExercises.toList(),
-          fontSize: sizes.smallFontSize,
-          padding: sizes.padding,
-          spacing: sizes.spacing,
           isLoading: isLoading,
           addLabel: "Add Alternative",
           keyBuilder: (id) => ValueKey(id),
           onAdd: () {
-            showDialog<void>(
+            showAppModal<void>(
               context: context,
               builder: (dialogContext) {
                 return SetExerciseSearchModal(
-                  sizes: sizes,
                   isLoading: isLoading,
                   initialMuscleGroup: exerciseData.exerciseMuscleGroup,
                   onExerciseSelected: (exercise) {
@@ -96,17 +89,18 @@ class AlternativeExercisesInput extends StatelessWidget {
           itemBuilder: (context, index, exerciseId) {
             return BlocBuilder<ExerciseCubit, ExerciseState>(
               builder: (context, state) {
-                return _SmallButton(
-                  exerciseName: exerciseData.alternativeExercises
+                return AppSelectionButton(
+                  label: exerciseData.alternativeExercises
                       .elementAt(index)
                       .name,
-                  sizes: sizes,
+                  icon: Icons.fitness_center,
+                  isSelected: true,
+                  color: context.appTheme.colorScheme.primary,
                   onPressed: () {
-                    showDialog<void>(
+                    showAppModal<void>(
                       context: context,
                       builder: (dialogContext) {
                         return SetExerciseSearchModal(
-                          sizes: sizes,
                           isLoading: isLoading,
                           initialMuscleGroup: exerciseData.exerciseMuscleGroup,
                           onExerciseSelected: (exercise) {
@@ -133,44 +127,6 @@ class AlternativeExercisesInput extends StatelessWidget {
           },
         ),
       ],
-    );
-  }
-}
-
-class _SmallButton extends StatelessWidget {
-  const _SmallButton({
-    required this.sizes,
-    required this.onPressed,
-    required this.exerciseName,
-  });
-
-  final DataDisplaySizesList sizes;
-  final VoidCallback onPressed;
-  final String exerciseName;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return SizedBox(
-      height: sizes.smallFontSize * 3,
-      child: OutlinedButton.icon(
-        icon: Icon(Icons.fitness_center, size: sizes.smallFontSize * 1.2),
-        label: Text(
-          exerciseName,
-          softWrap: true,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: sizes.smallFontSize,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        style: OutlinedButton.styleFrom(
-          backgroundColor: theme.scaffoldBackgroundColor,
-          foregroundColor: theme.colorScheme.primary,
-          side: BorderSide(color: theme.colorScheme.primary, width: 0.5),
-        ),
-        onPressed: onPressed,
-      ),
     );
   }
 }

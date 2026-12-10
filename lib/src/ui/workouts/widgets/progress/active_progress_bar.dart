@@ -19,12 +19,10 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/formatters.dart';
 
 class ActiveProgressBar extends StatefulWidget {
-  final DataDisplaySizesList sizes;
-
   final double progress;
   final int totalSets;
   final int currentSet;
@@ -32,7 +30,6 @@ class ActiveProgressBar extends StatefulWidget {
 
   const ActiveProgressBar({
     super.key,
-    required this.sizes,
     required this.progress,
     required this.totalSets,
     required this.currentSet,
@@ -67,105 +64,96 @@ class _ActiveProgressBarState extends State<ActiveProgressBar> {
 
   @override
   Widget build(BuildContext context) {
-    final halfSpacing = widget.sizes.spacing / 2;
-    final greyColor =
-        Theme.of(context).colorScheme.brightness == Brightness.dark
-        ? Colors.grey.shade400
-        : Colors.grey.shade600;
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: EdgeInsets.all(widget.sizes.padding),
-        child: Column(
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Flexible(
-                  child: Text(
-                    'Progress',
-                    style: TextStyle(
-                      fontSize: widget.sizes.subtitleFontSize,
-                      fontWeight: FontWeight.bold,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
+    final theme = context.appTheme;
+    final colors = context.appColors;
+    final sizes = context.appSizes;
+
+    return AppCard(
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Flexible(
+                child: Text(
+                  'Progress',
+                  style: TextStyle(
+                    fontSize: sizes.subtitleFontSize,
+                    fontWeight: FontWeight.bold,
+                    color: theme.colorScheme.onSurface,
                   ),
                 ),
-                SizedBox(width: widget.sizes.halfSpacing),
-                Text(
-                  '${(widget.progress * 100).toStringAsFixed(0)}%',
-                  style: TextStyle(
-                    fontSize: widget.sizes.subtitleFontSize,
-                    fontWeight: FontWeight.w600,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
+              ),
+              SizedBox(width: sizes.halfSpacing),
+              Text(
+                '${(widget.progress * 100).toStringAsFixed(0)}%',
+                style: TextStyle(
+                  fontSize: sizes.subtitleFontSize,
+                  fontWeight: FontWeight.w600,
+                  color: theme.colorScheme.primary,
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: sizes.halfSpacing),
+          AppLinearProgressBar(
+            value: widget.progress,
+            backgroundColor: theme.colorScheme.surfaceContainerHighest,
+            minHeight: sizes.fontSize / 2,
+          ),
+          SizedBox(height: sizes.halfSpacing),
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: sizes.halfSpacing,
+              runSpacing: sizes.quarterSpacing,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.repeat,
+                      size: sizes.iconSm,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    Flexible(
+                      child: Text(
+                        ' ${widget.unitLabel} ${widget.currentSet} of ${widget.totalSets}',
+                        style: TextStyle(
+                          fontSize: sizes.fontSize,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      _elapsedSeconds % 2 == 0
+                          ? Icons.hourglass_top_outlined
+                          : Icons.hourglass_bottom_outlined,
+                      size: sizes.iconSm,
+                      color: colors.textSubtle,
+                    ),
+                    Flexible(
+                      child: Text(
+                        ' ${Formatters.formatTimer(_elapsedSeconds)}',
+                        style: TextStyle(
+                          fontSize: sizes.fontSize,
+                          color: colors.textSubtle,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
-            SizedBox(height: halfSpacing),
-            LinearProgressIndicator(
-              value: widget.progress,
-              backgroundColor: Theme.of(context)
-                  .colorScheme
-                  .surfaceContainerHighest,
-              minHeight: widget.sizes.fontSize / 2,
-            ),
-            SizedBox(height: halfSpacing),
-            SizedBox(
-              width: double.infinity,
-              child: Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: widget.sizes.halfSpacing,
-                runSpacing: widget.sizes.quarterSpacing,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.repeat,
-                        size: widget.sizes.fontSize * 1.2,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                      Flexible(
-                        child: Text(
-                          ' ${widget.unitLabel} ${widget.currentSet} of ${widget.totalSets}',
-                          style: TextStyle(
-                            fontSize: widget.sizes.fontSize,
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        _elapsedSeconds % 2 == 0
-                            ? Icons.hourglass_top_outlined
-                            : Icons.hourglass_bottom_outlined,
-                        size: widget.sizes.fontSize * 1.2,
-                        color: greyColor,
-                      ),
-                      Flexible(
-                        child: Text(
-                          ' ${Formatters.formatTimer(_elapsedSeconds)}',
-                          style: TextStyle(
-                            fontSize: widget.sizes.fontSize,
-                            color: greyColor,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

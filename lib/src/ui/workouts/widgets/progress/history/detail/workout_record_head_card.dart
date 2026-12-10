@@ -19,11 +19,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../data/repositories/workouts/dtos/workout_record_dto.dart';
 import '../../../../../../data/utils/enums.dart';
-import '../../../../../core/sizes/data_display_sizes.dart';
+import '../../../../../core/design_system/design_system.dart';
 import '../workout_record_head.dart';
 
 class WorkoutRecordHeadCard extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
   final bool isLoading;
   final WorkoutRecordDto? workoutRecord;
@@ -31,7 +30,6 @@ class WorkoutRecordHeadCard extends StatelessWidget {
 
   const WorkoutRecordHeadCard({
     super.key,
-    required this.sizes,
     required this.units,
     required this.isLoading,
     required this.workoutRecord,
@@ -40,23 +38,19 @@ class WorkoutRecordHeadCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: EdgeInsets.zero,
-      child: SizedBox(
-        width: double.infinity,
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: sizes.padding,
-            vertical: sizes.padding * 2,
-          ),
-          child: WorkoutRecordHead(
-            sizes: sizes,
-            units: units,
-            isLoading: isLoading,
-            workoutRecord: workoutRecord,
-            isCardio: isCardio,
-          ),
-        ),
+    final sizes = context.appSizes;
+
+    return AppCard(
+      fullWidth: true,
+      padding: EdgeInsets.symmetric(
+        horizontal: sizes.padding,
+        vertical: sizes.doublePadding,
+      ),
+      child: WorkoutRecordHead(
+        units: units,
+        isLoading: isLoading,
+        workoutRecord: workoutRecord,
+        isCardio: isCardio,
       ),
     );
   }

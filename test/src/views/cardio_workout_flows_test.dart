@@ -32,13 +32,9 @@ import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
 import 'package:myfitnesstale/src/ui/core/utils/converters.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/cardio_set_type_badge.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/created_by_checkbox.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/layout/cardio_duration_input.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_cubit.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/workout_search/workout_plan_workout_search_modal.dart';
 import 'package:myfitnesstale/src/ui/workouts/screens/workout_detail_screen.dart';
@@ -444,11 +440,7 @@ void main() {
                     onPressed: () {
                       showDialog<void>(
                         context: context,
-                        builder: (_) => CreateWorkoutDialog(
-                          sizes: DataDisplaySizes.getDataDisplaySizes(
-                            ScreenSize.sm,
-                          ),
-                        ),
+                        builder: (_) => const CreateWorkoutDialog(),
                       );
                     },
                     child: const Text('Open Create'),
@@ -511,8 +503,6 @@ void main() {
     testWidgets(
       'edit mode locks Cardio and Advanced and restricts Basic to Basic/Advanced',
       (tester) async {
-        final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.sm);
-
         // Cardio edit mode -> locked
         await tester.pumpWidget(
           MaterialApp(
@@ -521,7 +511,6 @@ void main() {
                 child: Builder(
                   builder: (context) => WorkoutBaseForm(
                     key: const ValueKey('edit-cardio'),
-                    sizes: sizes,
                     isLoading: false,
                     isEditing: true,
                     submitLabel: 'SAVE',
@@ -557,7 +546,6 @@ void main() {
                 child: Builder(
                   builder: (context) => WorkoutBaseForm(
                     key: const ValueKey('edit-advanced'),
-                    sizes: sizes,
                     isLoading: false,
                     isEditing: true,
                     submitLabel: 'SAVE',
@@ -595,7 +583,6 @@ void main() {
                 child: Builder(
                   builder: (context) => WorkoutBaseForm(
                     key: const ValueKey('edit-basic'),
-                    sizes: sizes,
                     isLoading: false,
                     isEditing: true,
                     submitLabel: 'SAVE',
@@ -1161,8 +1148,6 @@ void main() {
         tester.view.devicePixelRatio = 1.0;
         addTearDown(tester.view.reset);
 
-        final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
-
         for (final scale in [1.0, 2.0]) {
           int durationValue = 3665;
           int restValue = 90;
@@ -1181,7 +1166,6 @@ void main() {
                     builder: (context) => Column(
                       children: [
                         CardioDurationInput(
-                          sizes: sizes,
                           seconds: durationValue,
                           labelText: 'Duration',
                           sheetTitle: 'Duration',
@@ -1190,7 +1174,6 @@ void main() {
                           onChanged: (v) => durationValue = v,
                         ),
                         CardioDurationInput(
-                          sizes: sizes,
                           seconds: restValue,
                           labelText: 'Rest',
                           sheetTitle: 'Rest Between Sets',
@@ -1199,7 +1182,6 @@ void main() {
                           onChanged: (v) => restValue = v,
                         ),
                         CardioRoundsInput(
-                          sizes: sizes,
                           initialRounds: roundsValue,
                           onChanged: (v) => roundsValue = v,
                         ),
@@ -1217,7 +1199,7 @@ void main() {
           await tester.tap(find.text('1h 1m 5s'));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
-          await tester.tap(find.text('Confirm'));
+          await tester.tap(find.text('CONFIRM'));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
 
@@ -1225,7 +1207,7 @@ void main() {
           await tester.tap(find.text('1m 30s'));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
-          await tester.tap(find.text('Confirm'));
+          await tester.tap(find.text('CONFIRM'));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
 
@@ -1233,7 +1215,7 @@ void main() {
           await tester.tap(find.text('4'));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
-          await tester.tap(find.text('Confirm'));
+          await tester.tap(find.text('CONFIRM'));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
         }
@@ -1269,7 +1251,6 @@ void main() {
             child: MaterialApp(
               home: Scaffold(
                 body: CardioExerciseSearchModal(
-                  sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.sm),
                   isLoading: false,
                   onExerciseSelected: selected.add,
                 ),
@@ -1307,23 +1288,15 @@ void main() {
     testWidgets(
       'CardioSetTypeBadge uses contrasting theme onSurface foreground on light and dark themes',
       (tester) async {
-        final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.sm);
-
         for (final theme in [ThemeData.light(), ThemeData.dark()]) {
           await tester.pumpWidget(
             MaterialApp(
               theme: theme,
-              home: Scaffold(
+              home: const Scaffold(
                 body: Row(
                   children: [
-                    CardioSetTypeBadge(
-                      sizes: sizes,
-                      setType: CardioSetType.constant,
-                    ),
-                    CardioSetTypeBadge(
-                      sizes: sizes,
-                      setType: CardioSetType.interval,
-                    ),
+                    CardioSetTypeBadge(setType: CardioSetType.constant),
+                    CardioSetTypeBadge(setType: CardioSetType.interval),
                   ],
                 ),
               ),
@@ -1603,7 +1576,6 @@ void main() {
             child: MaterialApp(
               home: Scaffold(
                 body: WorkoutPlanWorkoutSearchModal(
-                  sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.sm),
                   isLoading: false,
                   onWorkoutSelected: (workout) => selectedWorkout = workout,
                 ),
@@ -1679,7 +1651,6 @@ void main() {
                 ),
                 child: Scaffold(
                   body: WorkoutPlanWorkoutSearchModal(
-                    sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs),
                     isLoading: false,
                     initialType: ExerciseType.cardio,
                     onWorkoutSelected: (_) {},
@@ -1699,7 +1670,6 @@ void main() {
     testWidgets(
       'CardioDurationInput displays stored rest durations beyond picker limit without clamping',
       (tester) async {
-        final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.sm);
         int restSeconds = 3600;
 
         await tester.pumpWidget(
@@ -1707,7 +1677,6 @@ void main() {
             home: Scaffold(
               body: Builder(
                 builder: (context) => CardioDurationInput(
-                  sizes: sizes,
                   seconds: restSeconds,
                   labelText: 'Rest',
                   sheetTitle: 'Rest Between Sets',
@@ -1727,7 +1696,7 @@ void main() {
         // Opening and cancelling the picker preserves the unclamped value
         await tester.tap(find.text('1h'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Cancel'));
+        await tester.tap(find.text('CANCEL'));
         await tester.pumpAndSettle();
 
         expect(restSeconds, 3600);
@@ -1738,7 +1707,6 @@ void main() {
     testWidgets(
       'CardioRoundsInput displays stored interval rounds beyond picker limit without clamping',
       (tester) async {
-        final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.sm);
         int rounds = 60;
 
         await tester.pumpWidget(
@@ -1746,7 +1714,6 @@ void main() {
             home: Scaffold(
               body: Builder(
                 builder: (context) => CardioRoundsInput(
-                  sizes: sizes,
                   initialRounds: rounds,
                   onChanged: (v) => rounds = v,
                 ),
@@ -1762,7 +1729,7 @@ void main() {
         // Opening and cancelling the picker preserves the unclamped rounds
         await tester.tap(find.text('60'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Cancel'));
+        await tester.tap(find.text('CANCEL'));
         await tester.pumpAndSettle();
 
         expect(rounds, 60);
@@ -1936,7 +1903,6 @@ void main() {
             child: MaterialApp(
               home: Scaffold(
                 body: SetExerciseSearchModal(
-                  sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.sm),
                   isLoading: false,
                   onExerciseSelected: selected.add,
                 ),

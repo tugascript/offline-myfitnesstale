@@ -18,13 +18,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/json_data.dart';
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/formatters.dart';
-import '../../../core/widgets/layout/app_text_button.dart';
 
 class ActiveExerciseCard extends StatelessWidget {
-  final DataDisplaySizesList sizes;
-
   final int minSets;
   final int? maxSets;
   final int currentSet;
@@ -43,7 +40,6 @@ class ActiveExerciseCard extends StatelessWidget {
 
   const ActiveExerciseCard({
     super.key,
-    required this.sizes,
     required this.minSets,
     required this.maxSets,
     required this.currentSet,
@@ -63,123 +59,135 @@ class ActiveExerciseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final greyColor = theme.colorScheme.brightness == Brightness.dark
-        ? Colors.grey.shade400
-        : Colors.grey.shade600;
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: EdgeInsets.all(sizes.padding),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: double.infinity,
-              child: Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: sizes.spacing,
-                runSpacing: sizes.quarterSpacing,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.repeat, size: sizes.fontSize * 1.2),
-                      Flexible(
-                        child: Text(
-                          ' Set $currentSet of $minSets${maxSets != null ? '-$maxSets' : ''}',
-                          style: TextStyle(
-                            fontSize: sizes.fontSize,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.fitness_center, size: sizes.fontSize * 1.2),
-                      Flexible(
-                        child: Text(
-                          ' Exercise $currentExercise of $exercises',
-                          style: TextStyle(
-                            fontSize: sizes.fontSize,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(height: sizes.spacing),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+    final theme = context.appTheme;
+    final colors = context.appColors;
+    final sizes = context.appSizes;
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: sizes.spacing,
+              runSpacing: sizes.quarterSpacing,
               children: [
-                Text(
-                  '$minReps${toMaxReps
-                      ? '-MAX '
-                      : maxReps != null
-                      ? '-$maxReps '
-                      : ' '}x ',
-                  style: TextStyle(
-                    fontSize: sizes.subtitleFontSize,
-                    fontWeight: FontWeight.w600,
-                    color: greyColor,
-                  ),
-                ),
-                Flexible(
-                  child: Text(
-                    exerciseName,
-                    style: TextStyle(
-                      fontSize: sizes.subtitleFontSize,
-                      color: theme.colorScheme.onSurface,
-                      fontWeight: FontWeight.bold,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.repeat, size: sizes.iconSm),
+                    Flexible(
+                      child: Text(
+                        ' Set $currentSet of $minSets${maxSets != null ? '-$maxSets' : ''}',
+                        style: TextStyle(
+                          fontSize: sizes.fontSize,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
                     ),
-                    softWrap: true,
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 2,
-                  ),
+                  ],
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.fitness_center, size: sizes.iconSm),
+                    Flexible(
+                      child: Text(
+                        ' Exercise $currentExercise of $exercises',
+                        style: TextStyle(
+                          fontSize: sizes.fontSize,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
-            if (canChangeExercise && onChangeExercise != null) ...[
-              SizedBox(height: sizes.halfSpacing),
-              Center(
-                child: AppTextButton(
-                  sizes: sizes,
-                  isLoading: isLoading,
-                  isDense: true,
-                  isSecondary: true,
-                  icon: Icons.swap_horiz,
-                  label: 'Change exercise',
-                  onPressed: onChangeExercise,
+          ),
+          SizedBox(height: sizes.spacing),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                '$minReps${toMaxReps
+                    ? '-MAX '
+                    : maxReps != null
+                    ? '-$maxReps '
+                    : ' '}x ',
+                style: TextStyle(
+                  fontSize: sizes.subtitleFontSize,
+                  fontWeight: FontWeight.w600,
+                  color: colors.textSubtle,
+                ),
+              ),
+              Flexible(
+                child: Text(
+                  exerciseName,
+                  style: TextStyle(
+                    fontSize: sizes.subtitleFontSize,
+                    color: theme.colorScheme.onSurface,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  softWrap: true,
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 2,
                 ),
               ),
             ],
-            SizedBox(height: sizes.spacing),
-            SizedBox(
-              width: double.infinity,
-              child: Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: sizes.spacing,
-                runSpacing: sizes.quarterSpacing,
-                children: [
+          ),
+          if (canChangeExercise && onChangeExercise != null) ...[
+            SizedBox(height: sizes.halfSpacing),
+            Center(
+              child: AppTextButton(
+                isLoading: isLoading,
+                isDense: true,
+                isSecondary: true,
+                icon: Icons.swap_horiz,
+                label: 'Change exercise',
+                onPressed: onChangeExercise,
+              ),
+            ),
+          ],
+          SizedBox(height: sizes.spacing),
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: sizes.spacing,
+              runSpacing: sizes.quarterSpacing,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.timer,
+                      size: sizes.iconSm,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                    Flexible(
+                      child: Text(
+                        ' Rest: ${Formatters.formatDuration(recommendedRestSecs)}${maxRestSecs != null ? '-${Formatters.formatDuration(maxRestSecs!)}' : ''}',
+                        style: TextStyle(
+                          fontSize: sizes.fontSize,
+                          color: theme.colorScheme.onSurface,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (difficulty != null)
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
-                        Icons.timer,
-                        size: sizes.fontSize * 1.2,
-                        color: theme.colorScheme.onSurface,
-                      ),
+                      Icon(Icons.bolt, size: sizes.iconSm),
                       Flexible(
                         child: Text(
-                          ' Rest: ${Formatters.formatDuration(recommendedRestSecs)}${maxRestSecs != null ? '-${Formatters.formatDuration(maxRestSecs!)}' : ''}',
+                          ' Difficulty: ${difficulty!.value} ${difficulty!.type.value}',
                           style: TextStyle(
                             fontSize: sizes.fontSize,
                             color: theme.colorScheme.onSurface,
@@ -188,27 +196,10 @@ class ActiveExerciseCard extends StatelessWidget {
                       ),
                     ],
                   ),
-                  if (difficulty != null)
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.bolt, size: sizes.fontSize * 1.2),
-                        Flexible(
-                          child: Text(
-                            ' Difficulty: ${difficulty!.value} ${difficulty!.type.value}',
-                            style: TextStyle(
-                              fontSize: sizes.fontSize,
-                              color: theme.colorScheme.onSurface,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                ],
-              ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

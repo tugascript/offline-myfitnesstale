@@ -21,9 +21,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/enums.dart';
 import '../../../routing/routes.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/sizes/screen_size.dart';
-import '../../core/widgets/layout/responsive_scaffold.dart';
+import '../../core/design_system/design_system.dart';
 import '../../home/view_models/profile_cubit.dart';
 import '../../home/view_models/states/profile_state.dart';
 import '../view_models/states/workout_record_state.dart';
@@ -82,9 +80,7 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final breakpoints = BreakPoint.fromContext(context);
-    final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
+    final sizes = context.appSizes;
     final isSingleWorkout = widget.workoutId != null;
 
     return BlocBuilder<WorkoutCubit, WorkoutState>(
@@ -98,11 +94,12 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
             ? (widget.version ?? selectedWorkout?.version ?? 1)
             : null;
 
-        return ResponsiveScaffold(
+        return AppScaffold(
           title: isSingleWorkout
               ? (selectedWorkout?.name ?? 'Workout History')
               : 'Workout History',
           isEntity: isSingleWorkout,
+          scrollable: true,
           body: BlocBuilder<ProfileCubit, ProfileState>(
             builder: (context, profileState) {
               final units = profileState.system?.units ?? Units.metric;
@@ -111,12 +108,7 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
                 child: BlocConsumer<WorkoutRecordCubit, WorkoutRecordState>(
                   listener: (context, state) {
                     if (state.error != null) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(state.error!.description),
-                          backgroundColor: theme.colorScheme.error,
-                        ),
-                      );
+                      AppSnackBar.showError(context, state.error!.description);
                     }
                   },
                   builder: (context, state) {
@@ -125,7 +117,6 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         LatestWorkoutRecord(
-                          sizes: sizes,
                           units: units,
                           workoutId: widget.workoutId,
                           workoutVersion: workoutVersion,
@@ -133,8 +124,6 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
                         ),
                         SizedBox(height: sizes.spacing),
                         WorkoutRecordHistory(
-                          breakPoint: breakpoints,
-                          sizes: sizes,
                           units: units,
                           workoutId: widget.workoutId,
                           workoutVersion: workoutVersion,
@@ -148,9 +137,9 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
             },
           ),
           floatingActionButton: isSingleWorkout
-              ? FloatingActionButton(
+              ? AppFab(
                   key: const ValueKey('workout-record-add'),
-                  elevation: sizes.elevation,
+                  tooltip: 'Log past workout',
                   onPressed: () {
                     context.push(
                       Routes.createWorkoutRecord.name
@@ -161,7 +150,6 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
                           ),
                     );
                   },
-                  child: const Icon(Icons.add),
                 )
               : null,
         );

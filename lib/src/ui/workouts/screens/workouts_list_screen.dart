@@ -19,14 +19,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/enums.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/sizes/screen_size.dart';
-import '../../core/widgets/base_common_search_form.dart';
-import '../../core/widgets/layout/app_scaffold.dart';
+import '../../common/common.dart';
+import '../../core/design_system/design_system.dart';
 import '../view_models/states/workout_state.dart';
 import '../view_models/workout_cubit.dart';
 import '../widgets/details/create_workout_modal.dart';
-import '../widgets/workout_type_toggle.dart';
 import '../widgets/workouts_list.dart';
 
 class WorkoutsScreen extends StatefulWidget {
@@ -132,8 +129,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final breakPoints = BreakPoint.fromContext(context);
-    final sizes = DataDisplaySizes.getDataDisplaySizes(breakPoints.screenSize);
+    final sizes = context.appSizes;
     final route = ModalRoute.of(context);
 
     return AppScaffold(
@@ -149,9 +145,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
             if (state.error == null) {
               return;
             }
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(SnackBar(content: Text(state.error!.description)));
+            AppSnackBar.showError(context, state.error!.description);
           },
           builder: (context, state) {
             final pagination = state.pagination;
@@ -164,21 +158,17 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
             return Column(
               mainAxisAlignment: MainAxisAlignment.start,
               children: [
-                WorkoutTypeToggle(
+                ExerciseTypeToggle(
                   key: const ValueKey('workout-search-type-toggle'),
                   selectedType: activeType,
-                  sizes: sizes,
                   enabled: !state.isLoading,
                   onChanged: _onTypeChanged,
                 ),
                 SizedBox(height: sizes.inputSpacing),
-                BaseCommonSearchForm(
+                CommonEntitySearchForm(
                   key: ValueKey('workout-search-form-${activeType.value}'),
                   isLoading: state.isLoading,
                   nameLabel: "Workouts",
-                  padding: sizes.padding,
-                  fontSize: sizes.fontSize,
-                  spacing: sizes.inputSpacing,
                   initialName: _draft.name,
                   initialDifficulty: _draft.difficulty,
                   initialMuscleGroup: isCardio
@@ -222,7 +212,6 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
                 SizedBox(height: sizes.inputSpacing),
                 Expanded(
                   child: WorkoutsList(
-                    sizes: sizes,
                     isLoading: state.isLoading,
                     isReloading: isReloading,
                     skeletonType: activeType,
@@ -236,9 +225,9 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
           },
         ),
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: AppFab(
         key: const ValueKey('workout-add'),
-        elevation: sizes.elevation,
+        tooltip: 'Create workout',
         onPressed: () {
           final state = context.read<WorkoutCubit>().state;
           final activeType =
@@ -246,16 +235,12 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
           final initialEditorType = activeType == ExerciseType.cardio
               ? EditorType.cardio
               : EditorType.basic;
-          showDialog(
+          showAppModal(
             context: context,
-            builder: (context) => CreateWorkoutDialog(
-              sizes: sizes,
-              initialEditorType: initialEditorType,
-            ),
+            builder: (_) =>
+                CreateWorkoutDialog(initialEditorType: initialEditorType),
           );
         },
-        shape: const BeveledRectangleBorder(),
-        child: Icon(Icons.add, size: sizes.buttonIconSize),
       ),
     );
   }

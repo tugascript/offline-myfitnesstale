@@ -19,16 +19,13 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../data/utils/enums.dart';
-import '../../../../core/sizes/data_display_sizes.dart';
-import '../../../../core/widgets/layout/app_text_button.dart';
-import '../../../../core/widgets/layout/empty_card.dart';
+import '../../../../core/design_system/design_system.dart';
 import '../../../view_models/states/workout_record_state.dart';
 import '../../../view_models/workout_record_cubit.dart';
 import './empty_workout_record.dart';
 import './latest_workout_record_card.dart';
 
 class LatestWorkoutRecord extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
   final int? workoutId;
   final int? workoutVersion;
@@ -36,7 +33,6 @@ class LatestWorkoutRecord extends StatefulWidget {
 
   const LatestWorkoutRecord({
     super.key,
-    required this.sizes,
     required this.units,
     this.workoutId,
     this.workoutVersion,
@@ -79,15 +75,13 @@ class _LatestWorkoutRecordState extends State<LatestWorkoutRecord> {
             : record;
 
         if (!state.isLoadingLatest && state.latestError != null) {
-          return EmptyCard(
-            sizes: widget.sizes,
+          return AppEmptyState(
             emoji: '⚠️',
-            emptyText: 'Could not load latest workout record',
+            title: 'Could not load latest workout record',
             actions: [
               AppTextButton(
                 key: const ValueKey('latest-workout-record-retry'),
                 isLoading: false,
-                sizes: widget.sizes,
                 isDense: true,
                 label: 'Retry',
                 icon: Icons.refresh,
@@ -104,7 +98,6 @@ class _LatestWorkoutRecordState extends State<LatestWorkoutRecord> {
 
         if (!state.isLoadingLatest && matchingRecord == null) {
           return EmptyWorkoutRecord(
-            sizes: widget.sizes,
             isLoading: false,
             workoutId: widget.workoutId,
             workoutVersion: widget.workoutVersion,
@@ -112,7 +105,6 @@ class _LatestWorkoutRecordState extends State<LatestWorkoutRecord> {
         }
 
         return LatestWorkoutRecordCard(
-          sizes: widget.sizes,
           units: widget.units,
           isLoading: state.isLoadingLatest,
           workoutId: widget.workoutId,

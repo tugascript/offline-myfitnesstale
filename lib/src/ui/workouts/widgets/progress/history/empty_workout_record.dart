@@ -18,19 +18,15 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../core/sizes/data_display_sizes.dart';
-import '../../../../core/widgets/layout/app_text_button.dart';
-import '../../../../core/widgets/layout/empty_card.dart';
+import '../../../../core/design_system/design_system.dart';
 
 class EmptyWorkoutRecord extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final bool isLoading;
   final int? workoutId;
   final int? workoutVersion;
 
   const EmptyWorkoutRecord({
     super.key,
-    required this.sizes,
     required this.isLoading,
     required this.workoutId,
     required this.workoutVersion,
@@ -38,10 +34,11 @@ class EmptyWorkoutRecord extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return EmptyCard(
-      sizes: sizes,
+    final sizes = context.appSizes;
+
+    return AppEmptyState(
       emoji: '🏋️',
-      emptyText: 'No workout records',
+      title: 'No workout records',
       actions: [
         if (workoutId != null)
           Wrap(
@@ -51,7 +48,6 @@ class EmptyWorkoutRecord extends StatelessWidget {
             children: [
               AppTextButton(
                 isLoading: isLoading,
-                sizes: sizes,
                 isDense: true,
                 onPressed: () => context.push('/workouts/$workoutId/active'),
                 label: 'Start Workout',
@@ -59,7 +55,6 @@ class EmptyWorkoutRecord extends StatelessWidget {
               ),
               AppTextButton(
                 isLoading: isLoading,
-                sizes: sizes,
                 isDense: true,
                 isSecondary: true,
                 onPressed: () => context.push(
@@ -75,7 +70,6 @@ class EmptyWorkoutRecord extends StatelessWidget {
             width: double.infinity,
             child: AppTextButton(
               isLoading: isLoading,
-              sizes: sizes,
               isDense: true,
               onPressed: () => context.push('/workouts'),
               label: 'Browse Workouts',

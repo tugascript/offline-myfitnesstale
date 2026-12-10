@@ -22,32 +22,27 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../data/repositories/workouts/inputs/workout_input.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../utils/nullable.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_modal.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/states/workout_state.dart';
 import '../../view_models/workout_cubit.dart';
 import './workout_base_form.dart';
 
 class CreateWorkoutDialog extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final EditorType initialEditorType;
 
   const CreateWorkoutDialog({
     super.key,
-    required this.sizes,
     this.initialEditorType = EditorType.basic,
   });
 
   @override
   Widget build(BuildContext context) {
     return AppModal(
-      sizes: sizes,
       title: 'Create Workout',
       icon: Icons.fitness_center,
       child: BlocBuilder<WorkoutCubit, WorkoutState>(
         builder: (context, state) {
           return WorkoutBaseForm(
-            sizes: sizes,
             isLoading: state.isLoading,
             isEditing: false,
             submitLabel: "CREATE WORKOUT",
@@ -64,7 +59,6 @@ class CreateWorkoutDialog extends StatelessWidget {
                   String? description,
                 }) async {
                   final workoutCubit = context.read<WorkoutCubit>();
-                  final messenger = ScaffoldMessenger.maybeOf(context);
                   await workoutCubit.createWorkout(
                     WorkoutInput(
                       name: name,
@@ -78,15 +72,19 @@ class CreateWorkoutDialog extends StatelessWidget {
 
                   if (context.mounted) {
                     final cubitState = workoutCubit.state;
-                    Navigator.of(context).pop();
                     if (cubitState.error != null) {
-                      messenger?.showSnackBar(
-                        SnackBar(content: Text(cubitState.error!.description)),
+                      AppSnackBar.showError(
+                        context,
+                        cubitState.error!.description,
                       );
-                    } else if (cubitState.selectedWorkout != null) {
-                      context.push(
-                        "/workouts/${cubitState.selectedWorkout!.id}/edit",
-                      );
+                      Navigator.of(context).pop();
+                    } else {
+                      Navigator.of(context).pop();
+                      if (cubitState.selectedWorkout != null) {
+                        context.push(
+                          "/workouts/${cubitState.selectedWorkout!.id}/edit",
+                        );
+                      }
                     }
                   }
                 },

@@ -17,24 +17,22 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 
 class WorkoutSkeletonPlaceholder extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final String sectionTitle;
   final Widget? header;
 
   const WorkoutSkeletonPlaceholder({
     super.key,
-    required this.sizes,
     required this.sectionTitle,
     this.header,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDarkTheme = theme.brightness == Brightness.dark;
+    final sizes = context.appSizes;
+    final colors = context.appColors;
 
     return Padding(
       padding: EdgeInsets.all(sizes.viewPadding),
@@ -42,33 +40,29 @@ class WorkoutSkeletonPlaceholder extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           header ??
-              Card(
-                margin: EdgeInsets.zero,
-                shape: const BeveledRectangleBorder(),
-                child: Padding(
-                  padding: EdgeInsets.all(sizes.padding),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Loading Workout Name',
-                        style: TextStyle(
-                          fontSize: sizes.titleFontSize,
-                          fontWeight: FontWeight.bold,
-                        ),
+              AppCard(
+                fullWidth: true,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Loading Workout Name',
+                      style: TextStyle(
+                        fontSize: sizes.titleFontSize,
+                        fontWeight: FontWeight.bold,
                       ),
-                      SizedBox(height: sizes.halfSpacing),
-                      Text(
-                        'Loading workout description placeholder...',
-                        style: TextStyle(fontSize: sizes.fontSize),
-                      ),
-                      SizedBox(height: sizes.halfSpacing),
-                      Text(
-                        'Loading workout summary',
-                        style: TextStyle(fontSize: sizes.smallFontSize),
-                      ),
-                    ],
-                  ),
+                    ),
+                    SizedBox(height: sizes.halfSpacing),
+                    Text(
+                      'Loading workout description placeholder...',
+                      style: TextStyle(fontSize: sizes.fontSize),
+                    ),
+                    SizedBox(height: sizes.halfSpacing),
+                    Text(
+                      'Loading workout summary',
+                      style: TextStyle(fontSize: sizes.smallFontSize),
+                    ),
+                  ],
                 ),
               ),
           SizedBox(height: sizes.betweenSpacing),
@@ -77,33 +71,29 @@ class WorkoutSkeletonPlaceholder extends StatelessWidget {
             style: TextStyle(
               fontSize: sizes.titleFontSize,
               fontWeight: FontWeight.bold,
-              color: isDarkTheme ? Colors.grey[200] : Colors.grey[800],
+              color: colors.textMuted,
             ),
           ),
           SizedBox(height: sizes.spacing),
           for (int i = 0; i < 2; i++) ...[
-            Card(
-              margin: EdgeInsets.zero,
-              shape: const BeveledRectangleBorder(),
-              child: Padding(
-                padding: EdgeInsets.all(sizes.padding),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Loading Set Placeholder',
-                      style: TextStyle(
-                        fontSize: sizes.subtitleFontSize,
-                        fontWeight: FontWeight.w600,
-                      ),
+            AppCard(
+              fullWidth: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Loading Set Placeholder',
+                    style: TextStyle(
+                      fontSize: sizes.subtitleFontSize,
+                      fontWeight: FontWeight.w600,
                     ),
-                    SizedBox(height: sizes.halfSpacing),
-                    Text(
-                      'Loading exercise details placeholder...',
-                      style: TextStyle(fontSize: sizes.fontSize),
-                    ),
-                  ],
-                ),
+                  ),
+                  SizedBox(height: sizes.halfSpacing),
+                  Text(
+                    'Loading exercise details placeholder...',
+                    style: TextStyle(fontSize: sizes.fontSize),
+                  ),
+                ],
               ),
             ),
             if (i == 0) SizedBox(height: sizes.spacing),

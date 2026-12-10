@@ -22,13 +22,10 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_outlined_button.dart';
-import '../../../core/widgets/layout/app_text_form_field.dart';
+import '../../../core/design_system/design_system.dart';
 import './cardio_rpe_input.dart';
 
 class ActiveCardioUnitsExercise extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final int workoutCardioSetExerciseId;
   final int roundNumber;
   final int initialQuantity;
@@ -46,7 +43,6 @@ class ActiveCardioUnitsExercise extends StatefulWidget {
 
   const ActiveCardioUnitsExercise({
     super.key,
-    required this.sizes,
     required this.workoutCardioSetExerciseId,
     required this.roundNumber,
     required this.initialQuantity,
@@ -170,12 +166,7 @@ class _ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
     if (_isSubmitting || widget.isLoading) return;
     final parsed = int.tryParse(_quantityController.text.trim());
     if (parsed == null || parsed <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Please enter a valid completed amount'),
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
-      );
+      AppSnackBar.showError(context, 'Please enter a valid completed amount');
       return;
     }
     final elapsedSecs = _elapsedSeconds;
@@ -199,108 +190,92 @@ class _ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final colors = context.appTheme.colorScheme;
+    final sizes = context.appSizes;
     final trimmedUnit = widget.unit?.trim();
     final quantityLabel = trimmedUnit != null && trimmedUnit.isNotEmpty
         ? 'Completed ($trimmedUnit)'
         : 'Completed Units';
 
-    return Card(
-      margin: EdgeInsets.zero,
-      shape: const BeveledRectangleBorder(),
-      child: Padding(
-        padding: EdgeInsets.all(widget.sizes.padding),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              padding: EdgeInsets.all(widget.sizes.padding),
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerHighest.withValues(alpha: 0.45),
-                border: Border.all(color: colors.outlineVariant),
-              ),
-              child: Column(
-                children: [
-                  Text(
-                    _isPaused ? 'Elapsed Time (Paused)' : 'Elapsed Time',
-                    textAlign: TextAlign.center,
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: EdgeInsets.all(sizes.padding),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerHighest.withValues(alpha: 0.45),
+              border: Border.all(color: colors.outlineVariant),
+            ),
+            child: Column(
+              children: [
+                Text(
+                  _isPaused ? 'Elapsed Time (Paused)' : 'Elapsed Time',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: sizes.fontSize,
+                    fontWeight: FontWeight.w600,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                SizedBox(height: sizes.quarterSpacing),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    _formatElapsed(_elapsedSeconds),
                     style: TextStyle(
-                      fontSize: widget.sizes.fontSize,
-                      fontWeight: FontWeight.w600,
-                      color: colors.onSurfaceVariant,
+                      fontSize: sizes.mainTitleFontSize,
+                      fontWeight: FontWeight.bold,
+                      color: colors.primary,
                     ),
                   ),
-                  SizedBox(height: widget.sizes.quarterSpacing),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      _formatElapsed(_elapsedSeconds),
-                      style: TextStyle(
-                        fontSize: widget.sizes.titleFontSize * 1.25,
-                        fontWeight: FontWeight.bold,
-                        color: colors.primary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-            SizedBox(height: widget.sizes.inputSpacing),
-            AppTextFormField(
-              controller: _quantityController,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              labelText: quantityLabel,
-              hintText: '${widget.initialQuantity}',
-              fontSize: widget.sizes.fontSize,
-              padding: widget.sizes.padding,
-              isLoading: widget.isLoading || _isSubmitting,
-              filled: true,
-              prefixIcon: Icon(
-                Icons.straighten,
-                size: widget.sizes.fontSize * 1.2,
-              ),
-            ),
-            SizedBox(height: widget.sizes.inputSpacing),
-            CardioRpeInput(
-              key: ValueKey((
-                widget.workoutCardioSetExerciseId,
-                widget.roundNumber,
-              )),
-              initialRpe: _rpe,
-              sizes: widget.sizes,
-              isLoading: widget.isLoading || _isSubmitting,
-              onChanged: (value) {
-                _rpe = value;
-              },
-            ),
-            SizedBox(height: widget.sizes.inputSpacing),
-            SizedBox(
-              width: double.infinity,
-              child: AppOutlinedButton(
-                sizes: widget.sizes,
-                isLoading: widget.isLoading || _isSubmitting,
-                isDense: true,
-                color: colors.secondary,
-                icon: _isPaused ? Icons.play_arrow : Icons.pause,
-                label: _isPaused ? 'Resume' : 'Pause',
-                onPressed: _togglePause,
-              ),
-            ),
-            SizedBox(height: widget.sizes.inputSpacing),
-            SizedBox(
-              width: double.infinity,
-              child: AppOutlinedButton(
-                sizes: widget.sizes,
-                isLoading: widget.isLoading || _isSubmitting,
-                isDense: true,
-                icon: Icons.check,
-                label: widget.completeLabel,
-                onPressed: _submit,
-              ),
-            ),
-          ],
-        ),
+          ),
+          SizedBox(height: sizes.inputSpacing),
+          AppTextFormField(
+            controller: _quantityController,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            labelText: quantityLabel,
+            hintText: '${widget.initialQuantity}',
+            isLoading: widget.isLoading || _isSubmitting,
+            filled: true,
+            prefixIcon: Icon(Icons.straighten, size: sizes.iconSm),
+          ),
+          SizedBox(height: sizes.inputSpacing),
+          CardioRpeInput(
+            key: ValueKey((
+              widget.workoutCardioSetExerciseId,
+              widget.roundNumber,
+            )),
+            initialRpe: _rpe,
+            isLoading: widget.isLoading || _isSubmitting,
+            onChanged: (value) {
+              _rpe = value;
+            },
+          ),
+          SizedBox(height: sizes.inputSpacing),
+          AppOutlinedButton(
+            isLoading: widget.isLoading || _isSubmitting,
+            isDense: true,
+            fullWidth: true,
+            color: colors.secondary,
+            icon: _isPaused ? Icons.play_arrow : Icons.pause,
+            label: _isPaused ? 'Resume' : 'Pause',
+            onPressed: _togglePause,
+          ),
+          SizedBox(height: sizes.inputSpacing),
+          AppOutlinedButton(
+            isLoading: widget.isLoading || _isSubmitting,
+            isDense: true,
+            fullWidth: true,
+            icon: Icons.check,
+            label: widget.completeLabel,
+            onPressed: _submit,
+          ),
+        ],
       ),
     );
   }

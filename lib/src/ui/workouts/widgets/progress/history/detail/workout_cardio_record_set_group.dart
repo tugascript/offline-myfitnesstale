@@ -22,15 +22,12 @@ import '../../../../../../data/repositories/workouts/dtos/workout_cardio_set_exe
 import '../../../../../../data/repositories/workouts/dtos/workout_cardio_set_record_dto.dart';
 import '../../../../../../data/utils/enums.dart';
 import '../../../../../../data/utils/exercise_details.dart';
-import '../../../../../core/sizes/data_display_sizes.dart';
+import '../../../../../common/common.dart';
+import '../../../../../core/design_system/design_system.dart';
 import '../../../../../core/utils/converters.dart';
 import '../../../../../core/utils/formatters.dart';
-import '../../../../../core/widgets/cardio_set_type_badge.dart';
-import '../../../../../core/widgets/detail_number.dart';
 
 class WorkoutCardioRecordSetGroup extends StatelessWidget {
-  final DataDisplaySizesList sizes;
-  final bool isDarkTheme;
   final bool initiallyExpanded;
 
   final WorkoutCardioSetDto workoutCardioSet;
@@ -38,8 +35,6 @@ class WorkoutCardioRecordSetGroup extends StatelessWidget {
 
   const WorkoutCardioRecordSetGroup({
     super.key,
-    required this.sizes,
-    required this.isDarkTheme,
     required this.initiallyExpanded,
     required this.workoutCardioSet,
     required this.cardioSetRecords,
@@ -47,16 +42,12 @@ class WorkoutCardioRecordSetGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final mutedColor = isDarkTheme
-        ? Colors.grey.shade400
-        : Colors.grey.shade600;
-    final strongColor = isDarkTheme
-        ? Colors.grey.shade200
-        : Colors.grey.shade800;
+    final sizes = context.appSizes;
+    final colors = context.appColors;
 
-    return Card(
+    return AppCard(
       margin: EdgeInsets.symmetric(vertical: sizes.margins / 2),
-      shape: const BeveledRectangleBorder(),
+      padding: EdgeInsets.zero,
       child: ExpansionTile(
         dense: true,
         initiallyExpanded: initiallyExpanded,
@@ -66,14 +57,14 @@ class WorkoutCardioRecordSetGroup extends StatelessWidget {
           spacing: sizes.halfSpacing,
           runSpacing: sizes.quarterSpacing,
           children: [
-            CardioSetTypeBadge(sizes: sizes, setType: workoutCardioSet.setType),
+            CardioSetTypeBadge(setType: workoutCardioSet.setType),
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
                   Icons.repeat,
-                  size: sizes.fontSize * 1.1,
-                  color: strongColor,
+                  size: sizes.bodyIconSize,
+                  color: colors.textMuted,
                 ),
                 Flexible(
                   child: Text(
@@ -81,7 +72,7 @@ class WorkoutCardioRecordSetGroup extends StatelessWidget {
                     style: TextStyle(
                       fontSize: sizes.fontSize,
                       fontWeight: FontWeight.w600,
-                      color: strongColor,
+                      color: colors.textMuted,
                     ),
                   ),
                 ),
@@ -93,15 +84,15 @@ class WorkoutCardioRecordSetGroup extends StatelessWidget {
                 children: [
                   Icon(
                     Icons.timer_outlined,
-                    size: sizes.fontSize * 1.1,
-                    color: mutedColor,
+                    size: sizes.bodyIconSize,
+                    color: colors.textSubtle,
                   ),
                   Flexible(
                     child: Text(
                       ' ${Converters.formatDuration(workoutCardioSet.restSecs)}',
                       style: TextStyle(
                         fontSize: sizes.fontSize,
-                        color: mutedColor,
+                        color: colors.textSubtle,
                       ),
                     ),
                   ),
@@ -111,12 +102,7 @@ class WorkoutCardioRecordSetGroup extends StatelessWidget {
         ),
         children: [
           for (final setRecord in cardioSetRecords)
-            _WorkoutCardioRecordRound(
-              sizes: sizes,
-              isDarkTheme: isDarkTheme,
-              mutedColor: mutedColor,
-              setRecord: setRecord,
-            ),
+            _WorkoutCardioRecordRound(setRecord: setRecord),
         ],
       ),
     );
@@ -124,43 +110,29 @@ class WorkoutCardioRecordSetGroup extends StatelessWidget {
 }
 
 class _WorkoutCardioRecordRound extends StatelessWidget {
-  final DataDisplaySizesList sizes;
-  final bool isDarkTheme;
-  final Color mutedColor;
   final WorkoutCardioSetRecordDto setRecord;
 
-  const _WorkoutCardioRecordRound({
-    required this.sizes,
-    required this.isDarkTheme,
-    required this.mutedColor,
-    required this.setRecord,
-  });
+  const _WorkoutCardioRecordRound({required this.setRecord});
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    final colors = context.appColors;
     final exercises =
         setRecord.exerciseRecords ??
         const <WorkoutCardioSetExerciseRecordDto>[];
 
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: sizes.spacing / 2),
+      padding: EdgeInsets.symmetric(vertical: sizes.halfSpacing),
       child: ListTile(
         dense: true,
         visualDensity: VisualDensity.compact,
-        leading: DetailNumber(
-          number: setRecord.roundNumber,
-          fontSize: sizes.subtitleFontSize,
-        ),
+        leading: AppDetailNumber(number: setRecord.roundNumber, large: true),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             for (var i = 0; i < exercises.length; i++) ...[
-              _WorkoutCardioRecordExerciseRow(
-                sizes: sizes,
-                isDarkTheme: isDarkTheme,
-                mutedColor: mutedColor,
-                exerciseRecord: exercises[i],
-              ),
+              _WorkoutCardioRecordExerciseRow(exerciseRecord: exercises[i]),
               if (i < exercises.length - 1) SizedBox(height: sizes.halfSpacing),
             ],
             if (setRecord.totalRestSecs != null &&
@@ -171,15 +143,15 @@ class _WorkoutCardioRecordRound extends StatelessWidget {
                 children: [
                   Icon(
                     Icons.timer,
-                    size: sizes.fontSize * 1.1,
-                    color: mutedColor,
+                    size: sizes.bodyIconSize,
+                    color: colors.textSubtle,
                   ),
                   Flexible(
                     child: Text(
                       ' Round rest: ${Formatters.formatDuration(setRecord.totalRestSecs!)}',
                       style: TextStyle(
                         fontSize: sizes.fontSize,
-                        color: mutedColor,
+                        color: colors.textSubtle,
                       ),
                     ),
                   ),
@@ -194,17 +166,9 @@ class _WorkoutCardioRecordRound extends StatelessWidget {
 }
 
 class _WorkoutCardioRecordExerciseRow extends StatelessWidget {
-  final DataDisplaySizesList sizes;
-  final bool isDarkTheme;
-  final Color mutedColor;
   final WorkoutCardioSetExerciseRecordDto exerciseRecord;
 
-  const _WorkoutCardioRecordExerciseRow({
-    required this.sizes,
-    required this.isDarkTheme,
-    required this.mutedColor,
-    required this.exerciseRecord,
-  });
+  const _WorkoutCardioRecordExerciseRow({required this.exerciseRecord});
 
   String _formatLoggedAmount() {
     if (exerciseRecord.mode == CardioBaseMode.time) {
@@ -222,8 +186,9 @@ class _WorkoutCardioRecordExerciseRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final rpeColor = isDarkTheme ? Colors.red.shade400 : Colors.red.shade600;
+    final theme = context.appTheme;
+    final colors = context.appColors;
+    final sizes = context.appSizes;
     final amountText = _formatLoggedAmount();
 
     return Column(
@@ -239,7 +204,7 @@ class _WorkoutCardioRecordExerciseRow extends StatelessWidget {
               style: TextStyle(
                 fontSize: sizes.fontSize,
                 fontWeight: FontWeight.w600,
-                color: mutedColor,
+                color: colors.textSubtle,
               ),
             ),
             Text(
@@ -253,11 +218,18 @@ class _WorkoutCardioRecordExerciseRow extends StatelessWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.bolt, size: sizes.fontSize * 1.1, color: rpeColor),
+                Icon(
+                  Icons.bolt,
+                  size: sizes.bodyIconSize,
+                  color: colors.danger,
+                ),
                 Flexible(
                   child: Text(
                     '${exerciseRecord.rpe} RPE',
-                    style: TextStyle(fontSize: sizes.fontSize, color: rpeColor),
+                    style: TextStyle(
+                      fontSize: sizes.fontSize,
+                      color: colors.danger,
+                    ),
                   ),
                 ),
               ],
@@ -278,15 +250,15 @@ class _WorkoutCardioRecordExerciseRow extends StatelessWidget {
                   children: [
                     Icon(
                       Icons.schedule,
-                      size: sizes.fontSize * 1.1,
-                      color: mutedColor,
+                      size: sizes.bodyIconSize,
+                      color: colors.textSubtle,
                     ),
                     Flexible(
                       child: Text(
                         ' ${Converters.formatDuration(exerciseRecord.durationSecs)}',
                         style: TextStyle(
                           fontSize: sizes.fontSize,
-                          color: mutedColor,
+                          color: colors.textSubtle,
                         ),
                       ),
                     ),
@@ -298,15 +270,15 @@ class _WorkoutCardioRecordExerciseRow extends StatelessWidget {
                   children: [
                     Icon(
                       Icons.timer_outlined,
-                      size: sizes.fontSize * 1.1,
-                      color: mutedColor,
+                      size: sizes.bodyIconSize,
+                      color: colors.textSubtle,
                     ),
                     Flexible(
                       child: Text(
                         ' Rest ${Formatters.formatDuration(exerciseRecord.restSecs)}',
                         style: TextStyle(
                           fontSize: sizes.fontSize,
-                          color: mutedColor,
+                          color: colors.textSubtle,
                         ),
                       ),
                     ),

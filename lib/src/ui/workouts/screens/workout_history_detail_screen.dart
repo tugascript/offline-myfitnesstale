@@ -23,11 +23,7 @@ import '../../../data/repositories/workouts/dtos/workout_cardio_set_record_dto.d
 import '../../../data/repositories/workouts/dtos/workout_set_record_dto.dart';
 import '../../../data/utils/enums.dart';
 import '../../../routing/routes.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/sizes/screen_size.dart';
-import '../../core/widgets/confirmation_dialog.dart';
-import '../../core/widgets/layout/responsive_scaffold.dart';
-import '../../core/widgets/mutation_buttons.dart';
+import '../../core/design_system/design_system.dart';
 import '../../home/view_models/profile_cubit.dart';
 import '../../home/view_models/states/profile_state.dart';
 import '../view_models/states/workout_record_state.dart';
@@ -76,16 +72,16 @@ class _WorkoutHistoryDetailScreenState
 
   @override
   Widget build(BuildContext context) {
-    final breakpoints = BreakPoint.fromContext(context);
-    final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
+    final sizes = context.appSizes;
 
     return BlocBuilder<ProfileCubit, ProfileState>(
       builder: (context, profileState) {
         return BlocBuilder<WorkoutCubit, WorkoutState>(
           builder: (context, workoutState) {
             final isCardio = workoutState.selectedWorkout?.isCardio ?? false;
-            return ResponsiveScaffold(
+            return AppScaffold(
               title: workoutState.selectedWorkout?.name ?? 'Workout Details',
+              scrollable: true,
               body: Padding(
                 padding: EdgeInsets.all(sizes.viewPadding),
                 child: BlocBuilder<WorkoutRecordCubit, WorkoutRecordState>(
@@ -131,7 +127,6 @@ class _WorkoutHistoryDetailScreenState
                         ),
                         SizedBox(height: sizes.spacing),
                         WorkoutRecordHeadCard(
-                          sizes: sizes,
                           units: profileState.system?.units ?? Units.metric,
                           isLoading: workoutRecordState.isLoading,
                           workoutRecord:
@@ -141,7 +136,6 @@ class _WorkoutHistoryDetailScreenState
                         SizedBox(height: sizes.spacing),
                         if (isCardio)
                           WorkoutCardioRecordSets(
-                            sizes: sizes,
                             data:
                                 workoutState.selectedWorkout?.cardioSets
                                     ?.where(
@@ -160,7 +154,6 @@ class _WorkoutHistoryDetailScreenState
                           )
                         else
                           WorkoutRecordSets(
-                            sizes: sizes,
                             units: profileState.system?.units ?? Units.metric,
                             data:
                                 workoutState.selectedWorkout?.sets
@@ -177,9 +170,8 @@ class _WorkoutHistoryDetailScreenState
                                 [],
                           ),
                         SizedBox(height: sizes.spacing),
-                        MutationButtons(
-                          padding: 0,
-                          sizes: sizes,
+                        AppMutationButtons(
+                          horizontalPadding: 0,
                           isLoading: workoutRecordState.isLoading,
                           onEdit: () {
                             context.push(
@@ -199,22 +191,20 @@ class _WorkoutHistoryDetailScreenState
                             );
                           },
                           onDelete: () {
-                            showDialog(
+                            showAppConfirmationDialog(
                               context: context,
-                              builder: (context) => ConfirmationDialog(
-                                title: 'Delete workout record',
-                                icon: Icons.delete,
-                                isDestructive: true,
-                                content: 'Are you sure you want to delete this workout record? This action cannot be undone.',
-                                onConfirm: () {
-                                  context
-                                      .read<WorkoutRecordCubit>()
-                                      .deleteWorkoutRecord(
-                                        widget.workoutRecordId,
-                                      );
-                                  context.pop();
-                                },
-                              ),
+                              title: 'Delete workout record',
+                              icon: Icons.delete,
+                              isDestructive: true,
+                              content: 'Are you sure you want to delete this workout record? This action cannot be undone.',
+                              onConfirm: () {
+                                context
+                                    .read<WorkoutRecordCubit>()
+                                    .deleteWorkoutRecord(
+                                      widget.workoutRecordId,
+                                    );
+                                context.pop();
+                              },
                             );
                           },
                         ),

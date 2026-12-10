@@ -18,7 +18,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../data/repositories/workouts/dtos/workout_cardio_set_dto.dart';
 import '../../../data/repositories/workouts/dtos/workout_cardio_set_exercise_dto.dart';
@@ -27,13 +26,8 @@ import '../../../data/utils/enums.dart';
 import '../../../data/utils/exercise_details.dart';
 import '../../../data/utils/json_data.dart';
 import '../../../routing/routes.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/sizes/screen_size.dart';
+import '../../core/design_system/design_system.dart';
 import '../../core/utils/converters.dart';
-import '../../core/widgets/layout/app_elevated_button.dart';
-import '../../core/widgets/layout/app_outlined_button.dart';
-import '../../core/widgets/layout/app_text_button.dart';
-import '../../core/widgets/layout/responsive_scaffold.dart';
 import '../../home/view_models/profile_cubit.dart';
 import '../../home/view_models/states/profile_state.dart';
 import '../../workout_plans/view_models/workout_plan_record_cubit.dart';
@@ -98,7 +92,6 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
   }
 
   Future<void> _openExerciseOptionPicker({
-    required DataDisplaySizesList sizes,
     required WorkoutSetExerciseDto workoutSetExercise,
     required int selectedExerciseId,
   }) async {
@@ -109,7 +102,6 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
 
     final pickedExerciseId = await WorkoutSetExerciseOptionModal.show(
       context: context,
-      sizes: sizes,
       choices: choices,
       selectedExerciseId: selectedExerciseId,
     );
@@ -204,15 +196,8 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
   }
 
   @override
-  void dispose() {
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final breakpoints = BreakPoint.fromContext(context);
-    final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
+    final sizes = context.appSizes;
 
     return BlocConsumer<ActiveWorkoutCubit, ActiveWorkoutState>(
       listenWhen: (previous, current) {
@@ -223,13 +208,9 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
       listener: (context, state) async {
         if (!state.isLoading) {
           if (state.error != null) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  'Error: ${state.error?.toString() ?? 'Unknown error'}',
-                ),
-                backgroundColor: theme.colorScheme.error,
-              ),
+            AppSnackBar.showError(
+              context,
+              'Error: ${state.error?.toString() ?? 'Unknown error'}',
             );
           }
           if (state.isCompleted) {
@@ -244,12 +225,13 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
         }
       },
       builder: (context, activeState) {
-        return ResponsiveScaffold(
+        return AppScaffold(
           title: activeState.isLoading && activeState.workout == null
               ? "Loading..."
               : activeState.workout?.name ?? "Active Workout",
           showBackButton: false,
           isEntity: true,
+          scrollable: true,
           body: BlocBuilder<ProfileCubit, ProfileState>(
             builder: (context, profileState) {
               final isCardio = activeState.isCardio;
@@ -288,12 +270,11 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
 
               return Padding(
                 padding: EdgeInsets.all(sizes.viewPadding),
-                child: Skeletonizer(
+                child: AppSkeleton(
                   enabled: activeState.isLoading && isMissingStep,
                   child: Column(
                     children: [
                       ActiveProgressBar(
-                        sizes: sizes,
                         progress: activeState.progress,
                         totalSets: activeState.totalSets,
                         currentSet: activeState.totalCurrentSet,
@@ -301,13 +282,9 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                       ),
                       SizedBox(height: sizes.spacing),
                       if (activeState.isCompleted)
-                        ActiveCompletedWorkout(
-                          breakPoint: breakpoints,
-                          sizes: sizes,
-                        )
+                        const ActiveCompletedWorkout()
                       else if (activeState.isPendingCompletion)
                         ActivePendingCompletionCard(
-                          sizes: sizes,
                           isLoading: activeState.isLoading,
                           onFinishWorkout: () {
                             context
@@ -316,13 +293,9 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                           },
                         )
                       else if (isMissingStep)
-                        NotFoundActiveWorkout(
-                          breakPoint: breakpoints,
-                          sizes: sizes,
-                        )
+                        const NotFoundActiveWorkout()
                       else if (isCardio) ...[
                         ActiveCardioExerciseCard(
-                          sizes: sizes,
                           setType: currentCardioSet!.setType,
                           currentBlock: activeState.currentSetPosition + 1,
                           totalBlocks: totalBlocks,
@@ -343,8 +316,6 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                         SizedBox(height: sizes.spacing),
                         if (activeState.isResting) ...[
                           ActiveRestTimer(
-                            breakPoint: breakpoints,
-                            sizes: sizes,
                             recommendedSecs:
                                 (activeState.pendingRestSecs ??
                                         currentCardioSet.restSecs) >
@@ -378,7 +349,6 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                           if (activeState.error != null) ...[
                             SizedBox(height: sizes.inputSpacing),
                             AppTextButton(
-                              sizes: sizes,
                               isLoading: activeState.isLoading,
                               isDense: true,
                               icon: Icons.skip_next,
@@ -393,7 +363,6 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                         ] else if (currentCardioExercise.mode ==
                             CardioBaseMode.time)
                           ActiveCardioTimeExercise(
-                            sizes: sizes,
                             workoutCardioSetExerciseId:
                                 currentCardioExercise.id,
                             roundNumber: activeState.currentSetNumber,
@@ -421,7 +390,6 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                           )
                         else
                           ActiveCardioUnitsExercise(
-                            sizes: sizes,
                             workoutCardioSetExerciseId:
                                 currentCardioExercise.id,
                             roundNumber: activeState.currentSetNumber,
@@ -458,7 +426,6 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                           ),
                       ] else ...[
                         ActiveExerciseCard(
-                          sizes: sizes,
                           minSets: currentSet!.minSets,
                           maxSets: currentSet.maxSets,
                           currentSet: activeState.currentSetNumber,
@@ -477,7 +444,6 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                           isLoading: activeState.isLoading,
                           onChangeExercise: activeState.canChangeCurrentExercise
                               ? () => _openExerciseOptionPicker(
-                                  sizes: sizes,
                                   workoutSetExercise: workoutSetExercise,
                                   selectedExerciseId: selectedExerciseId!,
                                 )
@@ -486,8 +452,6 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                         SizedBox(height: sizes.spacing),
                         if (activeState.isResting)
                           ActiveRestTimer(
-                            breakPoint: breakpoints,
-                            sizes: sizes,
                             recommendedSecs: currentSet.recommendedRestSecs,
                             maxSecs: currentSet.maxRestSecs,
                             isLoading: activeState.isLoading,
@@ -515,9 +479,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                             },
                           )
                         else
-                          // Log Set inputs
                           ActiveSetExerciseLog(
-                            sizes: sizes,
                             units: profileState.system?.units ?? Units.metric,
                             initialDifficultyType:
                                 workoutSetExercise.difficulty?.type ??
@@ -544,14 +506,9 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                                   required difficulty,
                                 }) async {
                                   if (reps <= 0) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: const Text(
-                                          'Please enter valid reps',
-                                        ),
-                                        backgroundColor:
-                                            theme.colorScheme.error,
-                                      ),
+                                    AppSnackBar.showError(
+                                      context,
+                                      'Please enter valid reps',
                                     );
                                     return;
                                   }
@@ -616,12 +573,10 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                           ),
                       ],
                       SizedBox(height: sizes.spacing),
-                      // Action Buttons
                       Row(
                         children: [
                           Expanded(
                             child: AppOutlinedButton(
-                              sizes: sizes,
                               label: "CANCEL",
                               icon: Icons.close,
                               isLoading: activeState.isLoading,
@@ -629,31 +584,16 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                                 if (!mounted) return;
                                 final cubit = context
                                     .read<ActiveWorkoutCubit>();
-                                final confirmed = await showDialog<bool>(
-                                  context: context,
-                                  builder: (dialogContext) => AlertDialog(
-                                    title: const Text('Cancel Workout'),
-                                    content: const Text(
-                                      'Are you sure you want to cancel this workout? All progress will be lost.',
-                                    ),
-                                    actions: [
-                                      TextButton(
-                                        onPressed: () =>
-                                            Navigator.pop(dialogContext, false),
-                                        child: const Text('No'),
-                                      ),
-                                      TextButton(
-                                        onPressed: () =>
-                                            Navigator.pop(dialogContext, true),
-                                        style: TextButton.styleFrom(
-                                          foregroundColor:
-                                              theme.colorScheme.error,
-                                        ),
-                                        child: const Text('Yes, Cancel'),
-                                      ),
-                                    ],
-                                  ),
-                                );
+                                final confirmed =
+                                    await showAppConfirmationDialog(
+                                      context: context,
+                                      title: 'Cancel Workout',
+                                      content: 'Are you sure you want to cancel this workout? All progress will be lost.',
+                                      cancelLabel: 'No',
+                                      confirmLabel: 'Yes, Cancel',
+                                      isDestructive: true,
+                                      onConfirm: () {},
+                                    );
 
                                 if (confirmed == true) {
                                   await cubit.cancelWorkout();
@@ -673,9 +613,8 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                           Expanded(
                             child: AppElevatedButton(
                               isLoading: activeState.isLoading,
-                              sizes: sizes,
                               onPressed: () {
-                                showDialog<void>(
+                                showAppModal<void>(
                                   context: context,
                                   builder: (_) => CompleteWorkoutDialog(
                                     workoutName: activeState.workout != null
