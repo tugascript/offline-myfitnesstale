@@ -28,8 +28,7 @@ import 'package:myfitnesstale/src/data/repositories/recipes/inputs/recipe_input.
 import 'package:myfitnesstale/src/data/repositories/recipes/recipe_repository.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/layout/app_modal.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/mutation_buttons.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/foods/view_models/food_cubit.dart';
 import 'package:myfitnesstale/src/ui/recipes/screens/recipe_details_screen.dart';
 import 'package:myfitnesstale/src/ui/recipes/screens/recipes_screen.dart';
@@ -423,7 +422,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final mutationButtons = find.byType(MutationButtons);
+      final mutationButtons = find.byType(AppMutationButtons);
       await tester.ensureVisible(mutationButtons);
       await tester.pumpAndSettle();
       final editButton = find.descendant(
@@ -484,7 +483,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final mutationButtons = find.byType(MutationButtons);
+      final mutationButtons = find.byType(AppMutationButtons);
       await tester.ensureVisible(mutationButtons);
       await tester.pumpAndSettle();
       final editButton = find.descendant(
@@ -526,7 +525,7 @@ void main() {
   );
 
   testWidgets(
-    'RecipeDetailsScreen hides MutationButtons for system-authored recipe',
+    'RecipeDetailsScreen hides AppMutationButtons for system-authored recipe',
     (tester) async {
       final foodCubit = _FakeFoodCubit([_buildFood()]);
       final recipe = _buildRecipe(
@@ -547,7 +546,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byType(MutationButtons), findsNothing);
+      expect(find.byType(AppMutationButtons), findsNothing);
       expect(
         find.text(
           'This is a system-provided recipe. It cannot be edited or deleted.',
@@ -653,7 +652,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final mutationButtons = find.byType(MutationButtons);
+      final mutationButtons = find.byType(AppMutationButtons);
       await tester.ensureVisible(mutationButtons);
       await tester.pumpAndSettle();
       final editButton = find.descendant(
@@ -792,7 +791,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final mutationButtons = find.byType(MutationButtons);
+      final mutationButtons = find.byType(AppMutationButtons);
       await tester.ensureVisible(mutationButtons);
       await tester.pumpAndSettle();
       final editButton = find.descendant(

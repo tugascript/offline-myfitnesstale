@@ -25,21 +25,17 @@ import '../../../data/repositories/recipes/dtos/recipe_dto.dart';
 import '../../../data/repositories/recipes/inputs/recipe_input.dart';
 import '../../../data/repositories/recipes/inputs/recipe_item_input.dart';
 import '../../../utils/nullable.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/widgets/layout/app_elevated_button.dart';
-import '../../core/widgets/layout/app_text_form_field.dart';
+import '../../core/design_system/design_system.dart';
 import '../../foods/view_models/food_cubit.dart';
 import './recipe_ingredients_input.dart';
 
 class RecipeFormWidget extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final RecipeDto? initialRecipe;
   final bool isLoading;
   final ValueChanged<RecipeInput> onSubmit;
 
   const RecipeFormWidget({
     super.key,
-    required this.sizes,
     this.initialRecipe,
     this.isLoading = false,
     required this.onSubmit,
@@ -218,10 +214,10 @@ class _RecipeFormWidgetState extends State<RecipeFormWidget> {
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
     final cubitFoods = context.watch<FoodCubit>().state.foods;
     final foods = _mergeFoods(cubitFoods);
     final effectiveLoading = widget.isLoading || _isLoadingFoods;
-    final fontSize = widget.sizes.subtitleFontSize;
 
     return Form(
       key: _formKey,
@@ -232,32 +228,26 @@ class _RecipeFormWidgetState extends State<RecipeFormWidget> {
             key: const ValueKey('recipe-form-name-input'),
             filled: true,
             maxLines: 1,
-            fontSize: fontSize,
-            padding: widget.sizes.padding,
             isLoading: widget.isLoading,
             controller: _nameController,
             labelText: 'Recipe Name *',
             hintText: 'Enter recipe name',
             validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppTextFormField(
             key: const ValueKey('recipe-form-desc-input'),
             filled: true,
-            fontSize: fontSize,
-            padding: widget.sizes.padding,
             isLoading: widget.isLoading,
             controller: _descriptionController,
             maxLines: 2,
             labelText: 'Description (optional)',
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppTextFormField(
             key: const ValueKey('recipe-form-servings-input'),
             filled: true,
             maxLines: 1,
-            fontSize: fontSize,
-            padding: widget.sizes.padding,
             isLoading: widget.isLoading,
             controller: _servingsYieldController,
             keyboardType: TextInputType.number,
@@ -269,9 +259,8 @@ class _RecipeFormWidgetState extends State<RecipeFormWidget> {
               return null;
             },
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           RecipeIngredientsInput(
-            sizes: widget.sizes,
             foods: foods,
             initialItems: widget.initialRecipe?.items ?? const [],
             isLoading: effectiveLoading,
@@ -286,11 +275,10 @@ class _RecipeFormWidgetState extends State<RecipeFormWidget> {
               }
             },
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppElevatedButton(
             key: const ValueKey('recipe-form-save-btn'),
             isLoading: effectiveLoading,
-            sizes: widget.sizes,
             onPressed: _submit,
             label: widget.initialRecipe != null
                 ? 'Update Recipe'

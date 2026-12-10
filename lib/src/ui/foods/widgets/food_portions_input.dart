@@ -19,12 +19,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/foods/dtos/food_dto.dart';
 import '../../../data/repositories/foods/inputs/food_portion_input.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/widgets/layout/app_text_form_field.dart';
-import '../../core/widgets/layout/responsive_fields.dart';
+import '../../core/design_system/design_system.dart';
 
 class FoodPortionsInput extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final List<FoodPortionDto> initialPortions;
   final String defaultServingGrams;
   final bool isLoading;
@@ -32,7 +29,6 @@ class FoodPortionsInput extends StatefulWidget {
 
   const FoodPortionsInput({
     super.key,
-    required this.sizes,
     this.initialPortions = const [],
     required this.defaultServingGrams,
     this.isLoading = false,
@@ -121,7 +117,8 @@ class _FoodPortionsInputState extends State<FoodPortionsInput> {
 
   @override
   Widget build(BuildContext context) {
-    final fontSize = widget.sizes.subtitleFontSize;
+    final sizes = context.appSizes;
+    final colors = context.appColors;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -129,27 +126,36 @@ class _FoodPortionsInputState extends State<FoodPortionsInput> {
         Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: widget.sizes.halfSpacing,
-          runSpacing: widget.sizes.halfSpacing,
+          spacing: sizes.halfSpacing,
+          runSpacing: sizes.halfSpacing,
           children: [
             Text(
               'Portions',
-              style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w600),
+              style: TextStyle(
+                fontSize: sizes.subtitleFontSize,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-            TextButton.icon(
+            AppTextButton(
               key: const ValueKey('food-form-add-portion-btn'),
-              icon: Icon(Icons.add, size: widget.sizes.buttonIconSize),
-              label: Text('Add Portion', style: TextStyle(fontSize: fontSize)),
-              onPressed: widget.isLoading ? null : _addPortion,
+              icon: Icons.add,
+              label: 'Add Portion',
+              isDense: true,
+              uppercase: false,
+              isLoading: widget.isLoading,
+              onPressed: _addPortion,
             ),
           ],
         ),
         if (_portionRows.isEmpty)
           Padding(
-            padding: EdgeInsets.symmetric(vertical: widget.sizes.padding),
+            padding: EdgeInsets.symmetric(vertical: sizes.padding),
             child: Text(
               'No additional portions defined. Default serving size will be used.',
-              style: TextStyle(fontSize: fontSize * 0.9, color: Colors.grey),
+              style: TextStyle(
+                fontSize: sizes.fontSize,
+                color: colors.textSubtle,
+              ),
             ),
           ),
         ..._portionRows.asMap().entries.map((entry) {
@@ -157,30 +163,21 @@ class _FoodPortionsInputState extends State<FoodPortionsInput> {
           final row = entry.value;
           return Padding(
             key: ObjectKey(row),
-            padding: EdgeInsets.only(bottom: widget.sizes.halfPadding),
-            child: ResponsiveFields(
-              sizes: widget.sizes,
-              trailing: InkWell(
+            padding: EdgeInsets.only(bottom: sizes.halfPadding),
+            child: AppResponsiveFields(
+              trailing: AppIconButton(
                 key: ValueKey('food-form-remove-portion-$idx'),
-                customBorder: const CircleBorder(),
-                onTap: widget.isLoading ? null : () => _removePortion(idx),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: widget.sizes.thirdPadding,
-                  ),
-                  child: Icon(
-                    Icons.close,
-                    color: Colors.red,
-                    size: widget.sizes.btnMediumIconSize,
-                  ),
-                ),
+                icon: Icons.close,
+                tooltip: 'Remove portion',
+                color: colors.danger,
+                size: AppIconButtonSize.small,
+                isLoading: widget.isLoading,
+                onPressed: () => _removePortion(idx),
               ),
               children: [
                 AppTextFormField(
                   filled: true,
                   maxLines: 1,
-                  fontSize: fontSize,
-                  padding: widget.sizes.padding,
                   isLoading: widget.isLoading,
                   controller: row.nameController,
                   labelText: 'Portion Name',
@@ -191,8 +188,6 @@ class _FoodPortionsInputState extends State<FoodPortionsInput> {
                 AppTextFormField(
                   filled: true,
                   maxLines: 1,
-                  fontSize: fontSize,
-                  padding: widget.sizes.padding,
                   isLoading: widget.isLoading,
                   controller: row.gramsController,
                   keyboardType: TextInputType.number,

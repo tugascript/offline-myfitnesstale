@@ -20,17 +20,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/recipes/dtos/recipe_dto.dart';
 import '../../../data/repositories/recipes/inputs/recipe_input.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/widgets/layout/app_modal.dart';
+import '../../core/design_system/design_system.dart';
 import '../view_models/recipe_cubit.dart';
 import '../view_models/states/recipe_state.dart';
 import './recipe_form_widget.dart';
 
 class EditRecipeModal extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final RecipeDto recipe;
 
-  const EditRecipeModal({super.key, required this.sizes, required this.recipe});
+  const EditRecipeModal({super.key, required this.recipe});
 
   @override
   State<EditRecipeModal> createState() => _EditRecipeModalState();
@@ -67,12 +65,15 @@ class _EditRecipeModalState extends State<EditRecipeModal> {
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+
     return PopScope(
       canPop: !_isSubmitting,
       child: AppModal(
-        sizes: widget.sizes,
         title: 'Edit Recipe',
         icon: Icons.menu_book,
+        canClose: !_isSubmitting,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -82,12 +83,12 @@ class _EditRecipeModalState extends State<EditRecipeModal> {
                 _submitError!,
                 key: const ValueKey('edit-recipe-submit-error'),
                 style: TextStyle(
-                  fontSize: widget.sizes.smallFontSize,
-                  color: Theme.of(context).colorScheme.error,
+                  fontSize: sizes.smallFontSize,
+                  color: colors.danger,
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              SizedBox(height: widget.sizes.spacing),
+              SizedBox(height: sizes.spacing),
             ],
             BlocBuilder<RecipeCubit, RecipeState>(
               builder: (context, state) {
@@ -97,7 +98,6 @@ class _EditRecipeModalState extends State<EditRecipeModal> {
                     : widget.recipe;
 
                 return RecipeFormWidget(
-                  sizes: widget.sizes,
                   initialRecipe: currentRecipe,
                   isLoading: _isSubmitting || state.isLoading,
                   onSubmit: (input) => _submit(currentRecipe.id, input),

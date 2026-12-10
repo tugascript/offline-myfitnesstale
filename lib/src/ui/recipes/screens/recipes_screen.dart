@@ -19,11 +19,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../data/repositories/recipes/dtos/recipe_dto.dart';
 import '../../../routing/routes.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/sizes/screen_size.dart';
-import '../../core/widgets/layout/app_scaffold.dart';
-import '../../core/widgets/search_favorite_form.dart';
+import '../../common/common.dart';
+import '../../core/design_system/design_system.dart';
 import '../view_models/recipe_cubit.dart';
 import '../view_models/states/recipe_state.dart';
 import '../widgets/create_recipe_modal.dart';
@@ -39,13 +38,10 @@ class RecipesScreen extends StatefulWidget {
 }
 
 class _RecipesScreenState extends State<RecipesScreen> {
-  final ScrollController _scrollController = ScrollController();
-
   @override
   void initState() {
     super.initState();
     _loadRecipes(reset: true);
-    _scrollController.addListener(_onScroll);
   }
 
   void _loadRecipes({bool reset = false}) {
@@ -59,29 +55,9 @@ class _RecipesScreenState extends State<RecipesScreen> {
     );
   }
 
-  void _onScroll() {
-    if (!_scrollController.hasClients) return;
-    final maxScroll = _scrollController.position.maxScrollExtent;
-    final currentScroll = _scrollController.offset;
-    if (currentScroll >= (maxScroll * 0.9)) {
-      final cubit = context.read<RecipeCubit>();
-      if (!cubit.state.isLoading &&
-          cubit.state.recipePagination.total > cubit.state.recipes.length) {
-        _loadRecipes();
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
-    final breakpoints = BreakPoint.fromContext(context);
-    final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
+    final sizes = context.appSizes;
 
     return AppScaffold(
       title: 'Recipes',
@@ -92,14 +68,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
               previous.error != current.error && current.error != null,
           listener: (context, state) {
             if (state.error != null) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    state.error!.description,
-                    style: TextStyle(fontSize: sizes.fontSize),
-                  ),
-                ),
-              );
+              AppSnackBar.showError(context, state.error!.description);
             }
           },
           builder: (context, state) {
@@ -107,9 +76,6 @@ class _RecipesScreenState extends State<RecipesScreen> {
               children: [
                 SearchFavoriteForm(
                   nameLabel: 'recipes',
-                  padding: sizes.padding,
-                  fontSize: sizes.fontSize,
-                  spacing: sizes.inputSpacing,
                   isLoading: state.isLoading,
                   initialName: state.recipePagination.search ?? '',
                   initialIsFavorite: state.recipePagination.isFavorite,
@@ -124,73 +90,51 @@ class _RecipesScreenState extends State<RecipesScreen> {
                 ),
                 SizedBox(height: sizes.spacing),
                 Expanded(
-                  child: state.isLoading && state.recipes.isEmpty
-                      ? const Center(
-                          child: CircularProgressIndicator.adaptive(),
-                        )
-                      : state.recipes.isEmpty
-                      ? Center(
-                          child: Text(
-                            'No recipes found.',
-                            style: TextStyle(
-                              fontSize: sizes.fontSize,
-                              color: Colors.grey,
+                  child: AppPaginatedList<RecipeDto>(
+                    items: state.recipes,
+                    isLoading: state.isLoading,
+                    isLoadingMore: state.isLoading && state.recipes.isNotEmpty,
+                    hasMore:
+                        state.recipePagination.total > state.recipes.length,
+                    onLoadMore: _loadRecipes,
+                    padding: EdgeInsets.zero,
+                    separatorSpacing: sizes.halfSpacing,
+                    emptyState: AppEmptyState.list(
+                      message: 'No recipes found.',
+                    ),
+                    itemBuilder: (context, recipe, index) {
+                      return RecipeListItemWidget(
+                        key: ValueKey('recipe-item-${recipe.id}'),
+                        recipe: recipe,
+                        onTap: () {
+                          context.push(
+                            Routes.recipeDetails.name.replaceFirst(
+                              ':id',
+                              recipe.id.toString(),
                             ),
-                          ),
-                        )
-                      : ListView.separated(
-                          controller: _scrollController,
-                          itemCount:
-                              state.recipes.length + (state.isLoading ? 1 : 0),
-                          separatorBuilder: (_, _) =>
-                              SizedBox(height: sizes.spacing / 2),
-                          itemBuilder: (context, index) {
-                            if (index >= state.recipes.length) {
-                              return Center(
-                                child: Padding(
-                                  padding: EdgeInsets.all(sizes.padding / 2),
-                                  child:
-                                      const CircularProgressIndicator.adaptive(),
-                                ),
-                              );
-                            }
-
-                            final recipe = state.recipes[index];
-                            return RecipeListItemWidget(
-                              key: ValueKey('recipe-item-${recipe.id}'),
-                              recipe: recipe,
-                              sizes: sizes,
-                              onTap: () {
-                                context.push(
-                                  Routes.recipeDetails.name.replaceFirst(
-                                    ':id',
-                                    recipe.id.toString(),
-                                  ),
-                                );
-                              },
-                              onToggleFavorite: () {
-                                context.read<RecipeCubit>().toggleFavorite(
-                                  recipe.id,
-                                );
-                              },
-                            );
-                          },
-                        ),
+                          );
+                        },
+                        onToggleFavorite: () {
+                          context.read<RecipeCubit>().toggleFavorite(recipe.id);
+                        },
+                      );
+                    },
+                  ),
                 ),
               ],
             );
           },
         ),
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: AppFab(
         key: const ValueKey('recipes-add-fab'),
+        tooltip: 'Add recipe',
         onPressed: () {
-          showDialog(
+          showAppModal<void>(
             context: context,
-            builder: (context) => CreateRecipeModal(sizes: sizes),
+            builder: (context) => const CreateRecipeModal(),
           );
         },
-        child: Icon(Icons.add, size: sizes.buttonIconSize),
       ),
     );
   }

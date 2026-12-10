@@ -20,17 +20,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/foods/dtos/food_dto.dart';
 import '../../../data/repositories/foods/inputs/food_input.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/widgets/layout/app_modal.dart';
+import '../../core/design_system/design_system.dart';
 import '../view_models/food_cubit.dart';
 import '../view_models/states/food_state.dart';
 import './food_form_widget.dart';
 
 class EditFoodModal extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final FoodDto food;
 
-  const EditFoodModal({super.key, required this.sizes, required this.food});
+  const EditFoodModal({super.key, required this.food});
 
   @override
   State<EditFoodModal> createState() => _EditFoodModalState();
@@ -67,12 +65,15 @@ class _EditFoodModalState extends State<EditFoodModal> {
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+
     return PopScope(
       canPop: !_isSubmitting,
       child: AppModal(
-        sizes: widget.sizes,
         title: 'Edit Food',
         icon: Icons.lunch_dining_outlined,
+        canClose: !_isSubmitting,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -82,12 +83,12 @@ class _EditFoodModalState extends State<EditFoodModal> {
                 _submitError!,
                 key: const ValueKey('edit-food-submit-error'),
                 style: TextStyle(
-                  fontSize: widget.sizes.smallFontSize,
-                  color: Theme.of(context).colorScheme.error,
+                  fontSize: sizes.smallFontSize,
+                  color: colors.danger,
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              SizedBox(height: widget.sizes.spacing),
+              SizedBox(height: sizes.spacing),
             ],
             BlocBuilder<FoodCubit, FoodState>(
               builder: (context, state) {
@@ -96,7 +97,6 @@ class _EditFoodModalState extends State<EditFoodModal> {
                     : widget.food;
 
                 return FoodFormWidget(
-                  sizes: widget.sizes,
                   initialFood: currentFood,
                   isLoading: _isSubmitting || state.isLoading,
                   onSubmit: (input) => _submit(currentFood.id, input),

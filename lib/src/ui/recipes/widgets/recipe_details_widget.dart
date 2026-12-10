@@ -18,63 +18,60 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/recipes/dtos/recipe_dto.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import './recipe_macro_item.dart';
+import '../../common/common.dart';
+import '../../core/design_system/design_system.dart';
 
 class RecipeDetailsWidget extends StatelessWidget {
   final RecipeDto recipe;
-  final DataDisplaySizesList sizes;
   final VoidCallback? onToggleFavorite;
 
   const RecipeDetailsWidget({
     super.key,
     required this.recipe,
-    required this.sizes,
     this.onToggleFavorite,
   });
+
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: sizes.spacing,
-        runSpacing: sizes.spacing,
-        children: [
+  Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: sizes.spacing,
+          runSpacing: sizes.spacing,
+          children: [
+            Text(
+              'Servings: ${recipe.servingsYield}',
+              style: TextStyle(
+                fontSize: sizes.subtitleFontSize,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            FavoriteIconButton(
+              isFavorite: recipe.isFavorite,
+              onFavoriteToggle: onToggleFavorite,
+            ),
+          ],
+        ),
+        if (recipe.description != null && recipe.description!.isNotEmpty) ...[
+          SizedBox(height: sizes.halfSpacing),
           Text(
-            'Servings: ${recipe.servingsYield}',
+            recipe.description!,
             style: TextStyle(
-              fontSize: sizes.subtitleFontSize,
-              fontWeight: FontWeight.bold,
+              fontSize: sizes.fontSize,
+              color: colors.textSubtle,
             ),
-          ),
-          IconButton(
-            tooltip: recipe.isFavorite
-                ? 'Remove from favorites'
-                : 'Add to favorites',
-            icon: Icon(
-              recipe.isFavorite ? Icons.favorite : Icons.favorite_border,
-              color: recipe.isFavorite ? Colors.red : Colors.grey,
-              size: sizes.buttonIconSize,
-            ),
-            onPressed: onToggleFavorite,
           ),
         ],
-      ),
-      if (recipe.description != null && recipe.description!.isNotEmpty) ...[
-        SizedBox(height: sizes.spacing / 2),
-        Text(
-          recipe.description!,
-          style: TextStyle(fontSize: sizes.fontSize, color: Colors.grey[700]),
-        ),
-      ],
-      SizedBox(height: sizes.spacing),
-      // Nutrition Card (Per Serving)
-      Card(
-        margin: EdgeInsets.zero,
-        child: Padding(
-          padding: EdgeInsets.all(sizes.padding),
+        SizedBox(height: sizes.spacing),
+        // Nutrition Card (Per Serving)
+        AppCard(
+          fullWidth: true,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -91,76 +88,84 @@ class RecipeDetailsWidget extends StatelessWidget {
                 spacing: sizes.spacing,
                 runSpacing: sizes.spacing,
                 children: [
-                  RecipeMacroItem(
+                  AppMetricTile(
                     label: 'Calories',
                     value: '${recipe.servingCalories} kcal',
-                    color: Colors.orange,
-                    sizes: sizes,
+                    layout: AppMetricLayout.stacked,
+                    emphasizeValue: true,
+                    valueColor: colors.primary,
                   ),
-                  RecipeMacroItem(
+                  AppMetricTile(
                     label: 'Protein',
                     value: '${recipe.servingProtein}g',
-                    color: Colors.blue,
-                    sizes: sizes,
+                    layout: AppMetricLayout.stacked,
+                    emphasizeValue: true,
+                    valueColor: colors.info,
                   ),
-                  RecipeMacroItem(
+                  AppMetricTile(
                     label: 'Carbs',
                     value: '${recipe.servingCarbs}g',
-                    color: Colors.amber,
-                    sizes: sizes,
+                    layout: AppMetricLayout.stacked,
+                    emphasizeValue: true,
+                    valueColor: colors.warning,
                   ),
-                  RecipeMacroItem(
+                  AppMetricTile(
                     label: 'Fat',
                     value: '${recipe.servingFat}g',
-                    color: Colors.red,
-                    sizes: sizes,
+                    layout: AppMetricLayout.stacked,
+                    emphasizeValue: true,
+                    valueColor: colors.danger,
                   ),
                 ],
               ),
             ],
           ),
         ),
-      ),
-      SizedBox(height: sizes.spacing),
-      // Ingredients List
-      Text(
-        'Ingredients (${recipe.items.length})',
-        style: TextStyle(
-          fontSize: sizes.subtitleFontSize,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-      SizedBox(height: sizes.spacing / 2),
-      if (recipe.items.isEmpty)
+        SizedBox(height: sizes.spacing),
+        // Ingredients List
         Text(
-          'No ingredients listed.',
-          style: TextStyle(fontSize: sizes.fontSize, color: Colors.grey),
-        )
-      else
-        ...recipe.items.map((item) {
-          final portionLabel = item.portionName != null
-              ? '${item.amount} × ${item.portionName}'
-              : '${item.amount}g';
-          return Card(
-            margin: EdgeInsets.only(bottom: sizes.padding / 2),
-            child: ListTile(
-              leading: Icon(
-                Icons.restaurant,
-                color: Colors.teal,
-                size: sizes.buttonIconSize,
-              ),
-              title: Text(
-                item.foodName ?? 'Food #${item.foodId}',
-                style: TextStyle(fontSize: sizes.fontSize),
-              ),
-              subtitle: Text(
-                portionLabel,
-                style: TextStyle(fontSize: sizes.fontSize),
-              ),
+          'Ingredients (${recipe.items.length})',
+          style: TextStyle(
+            fontSize: sizes.subtitleFontSize,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        SizedBox(height: sizes.halfSpacing),
+        if (recipe.items.isEmpty)
+          Text(
+            'No ingredients listed.',
+            style: TextStyle(
+              fontSize: sizes.fontSize,
+              color: colors.textSubtle,
             ),
-          );
-        }),
-      SizedBox(height: sizes.spacing * 1.5),
-    ],
-  );
+          )
+        else
+          ...recipe.items.map((item) {
+            final portionLabel = item.portionName != null
+                ? '${item.amount} × ${item.portionName}'
+                : '${item.amount}g';
+            return AppCard(
+              padding: EdgeInsets.zero,
+              margin: EdgeInsets.only(bottom: sizes.halfPadding),
+              child: ListTile(
+                leading: Icon(
+                  Icons.restaurant,
+                  color: colors.primary,
+                  size: sizes.iconMd,
+                ),
+                title: Text(
+                  item.foodName ?? 'Food #${item.foodId}',
+                  style: TextStyle(fontSize: sizes.fontSize),
+                ),
+                subtitle: Text(
+                  portionLabel,
+                  style: TextStyle(fontSize: sizes.fontSize),
+                ),
+              ),
+            );
+          }),
+        SizedBox(height: sizes.betweenSpacing),
+      ],
+    );
+  }
 }

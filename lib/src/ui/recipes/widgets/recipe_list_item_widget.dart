@@ -18,59 +18,59 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/recipes/dtos/recipe_dto.dart';
-import '../../core/sizes/data_display_sizes.dart';
+import '../../common/common.dart';
+import '../../core/design_system/design_system.dart';
 
 class RecipeListItemWidget extends StatelessWidget {
   final RecipeDto recipe;
-  final DataDisplaySizesList sizes;
   final VoidCallback onTap;
   final VoidCallback onToggleFavorite;
 
   const RecipeListItemWidget({
     super.key,
     required this.recipe,
-    required this.sizes,
     required this.onTap,
     required this.onToggleFavorite,
   });
 
   @override
-  Widget build(BuildContext context) => Card(
-    margin: EdgeInsets.zero,
-    child: ListTile(
-      title: Text(
-        recipe.name,
-        style: TextStyle(fontSize: sizes.fontSize, fontWeight: FontWeight.w600),
-      ),
-      subtitle: Text(
-        'Serving: ${recipe.servingCalories} kcal • P: ${recipe.servingProtein}g C: ${recipe.servingCarbs}g F: ${recipe.servingFat}g'
-        '\nServings: ${recipe.servingsYield}',
-        style: TextStyle(
-          fontSize: sizes.fontSize * 0.9,
-          color: Colors.grey[600],
-        ),
-      ),
-      trailing: Wrap(
-        alignment: WrapAlignment.start,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: sizes.spacing / 2,
-        runSpacing: sizes.spacing / 2,
-        children: [
-          IconButton(
-            tooltip: recipe.isFavorite
-                ? 'Remove from favorites'
-                : 'Add to favorites',
-            icon: Icon(
-              recipe.isFavorite ? Icons.favorite : Icons.favorite_border,
-              color: recipe.isFavorite ? Colors.red : Colors.grey,
-              size: sizes.buttonIconSize,
-            ),
-            onPressed: onToggleFavorite,
+  Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+
+    return AppCard(
+      padding: EdgeInsets.zero,
+      child: ListTile(
+        title: Text(
+          recipe.name,
+          style: TextStyle(
+            fontSize: sizes.fontSize,
+            fontWeight: FontWeight.w600,
           ),
-          Icon(Icons.chevron_right, size: sizes.buttonIconSize),
-        ],
+        ),
+        subtitle: Text(
+          'Serving: ${recipe.servingCalories} kcal • P: ${recipe.servingProtein}g C: ${recipe.servingCarbs}g F: ${recipe.servingFat}g'
+          '\nServings: ${recipe.servingsYield}',
+          style: TextStyle(
+            fontSize: sizes.smallFontSize,
+            color: colors.textSubtle,
+          ),
+        ),
+        trailing: Wrap(
+          alignment: WrapAlignment.start,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: sizes.halfSpacing,
+          runSpacing: sizes.halfSpacing,
+          children: [
+            FavoriteIconButton(
+              isFavorite: recipe.isFavorite,
+              onFavoriteToggle: onToggleFavorite,
+            ),
+            Icon(Icons.chevron_right, size: sizes.iconMd),
+          ],
+        ),
+        onTap: onTap,
       ),
-      onTap: onTap,
-    ),
-  );
+    );
+  }
 }

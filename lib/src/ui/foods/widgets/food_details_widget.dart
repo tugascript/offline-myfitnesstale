@@ -18,24 +18,24 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/foods/dtos/food_dto.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/widgets/layout/expanding_section.dart';
+import '../../common/common.dart';
+import '../../core/design_system/design_system.dart';
 import '../utils/micronutrient_fields.dart';
-import './food_macro_column.dart';
 
 class FoodDetailsWidget extends StatelessWidget {
   final FoodDto food;
-  final DataDisplaySizesList sizes;
   final VoidCallback onToggleFavorite;
+
   const FoodDetailsWidget({
     super.key,
     required this.food,
-    required this.sizes,
     required this.onToggleFavorite,
   });
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    final colors = context.appColors;
     final micros = food.micros;
     final populatedMicros = micros == null
         ? const <(MicronutrientFieldSpec, int)>[]
@@ -54,20 +54,14 @@ class FoodDetailsWidget extends StatelessWidget {
           spacing: sizes.spacing,
           runSpacing: sizes.spacing,
           children: [
-            Chip(
-              label: Text(
-                food.category.value[0].toUpperCase() +
-                    food.category.value.substring(1),
-                style: TextStyle(fontSize: sizes.fontSize),
-              ),
+            AppChip(
+              label:
+                  food.category.value[0].toUpperCase() +
+                  food.category.value.substring(1),
             ),
-            IconButton(
-              icon: Icon(
-                food.isFavorite ? Icons.favorite : Icons.favorite_border,
-                color: food.isFavorite ? Colors.red : Colors.grey,
-                size: sizes.buttonIconSize,
-              ),
-              onPressed: onToggleFavorite,
+            FavoriteIconButton(
+              isFavorite: food.isFavorite,
+              onFavoriteToggle: onToggleFavorite,
             ),
           ],
         ),
@@ -76,10 +70,10 @@ class FoodDetailsWidget extends StatelessWidget {
             'Brand: ${food.brand}',
             style: TextStyle(
               fontSize: sizes.subtitleFontSize,
-              color: Colors.grey[600],
+              color: colors.textSubtle,
             ),
           ),
-          SizedBox(height: sizes.spacing / 2),
+          SizedBox(height: sizes.halfSpacing),
         ],
         Text(
           'Serving Size: ${food.servingSizeBaseGrams}g',
@@ -87,88 +81,86 @@ class FoodDetailsWidget extends StatelessWidget {
         ),
         SizedBox(height: sizes.spacing),
         // Macro summary card
-        Card(
-          margin: EdgeInsets.zero,
-          child: Padding(
-            padding: EdgeInsets.all(sizes.padding),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Nutrition per Serving',
-                  style: TextStyle(
-                    fontSize: sizes.subtitleFontSize,
-                    fontWeight: FontWeight.bold,
-                  ),
+        AppCard(
+          fullWidth: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Nutrition per Serving',
+                style: TextStyle(
+                  fontSize: sizes.subtitleFontSize,
+                  fontWeight: FontWeight.bold,
                 ),
-                SizedBox(height: sizes.spacing),
+              ),
+              SizedBox(height: sizes.spacing),
+              Wrap(
+                alignment: WrapAlignment.spaceAround,
+                spacing: sizes.spacing,
+                runSpacing: sizes.spacing,
+                children: [
+                  AppMetricTile(
+                    label: 'Calories',
+                    value: '${food.caloriesBase} kcal',
+                    layout: AppMetricLayout.stacked,
+                    emphasizeValue: true,
+                    valueColor: colors.primary,
+                  ),
+                  AppMetricTile(
+                    label: 'Protein',
+                    value: '${food.proteinBase}g',
+                    layout: AppMetricLayout.stacked,
+                    emphasizeValue: true,
+                    valueColor: colors.info,
+                  ),
+                  AppMetricTile(
+                    label: 'Carbs',
+                    value: '${food.carbsBase}g',
+                    layout: AppMetricLayout.stacked,
+                    emphasizeValue: true,
+                    valueColor: colors.warning,
+                  ),
+                  AppMetricTile(
+                    label: 'Fat',
+                    value: '${food.fatBase}g',
+                    layout: AppMetricLayout.stacked,
+                    emphasizeValue: true,
+                    valueColor: colors.danger,
+                  ),
+                ],
+              ),
+              if (food.fiberBase != null || food.sodiumBase != null) ...[
+                AppDivider(height: sizes.doubleSpacing),
                 Wrap(
-                  alignment: WrapAlignment.spaceAround,
                   spacing: sizes.spacing,
                   runSpacing: sizes.spacing,
                   children: [
-                    FoodMacroColumn(
-                      label: 'Calories',
-                      value: '${food.caloriesBase} kcal',
-                      sizes: sizes,
-                      color: Colors.orange,
-                    ),
-                    FoodMacroColumn(
-                      label: 'Protein',
-                      value: '${food.proteinBase}g',
-                      sizes: sizes,
-                      color: Colors.blue,
-                    ),
-                    FoodMacroColumn(
-                      label: 'Carbs',
-                      value: '${food.carbsBase}g',
-                      sizes: sizes,
-                      color: Colors.amber,
-                    ),
-                    FoodMacroColumn(
-                      label: 'Fat',
-                      value: '${food.fatBase}g',
-                      sizes: sizes,
-                      color: Colors.red,
-                    ),
+                    if (food.fiberBase != null)
+                      Text(
+                        'Fiber: ${food.fiberBase}g',
+                        style: TextStyle(fontSize: sizes.fontSize),
+                      ),
+                    if (food.sodiumBase != null)
+                      Text(
+                        'Sodium: ${food.sodiumBase}mg',
+                        style: TextStyle(fontSize: sizes.fontSize),
+                      ),
                   ],
                 ),
-                if (food.fiberBase != null || food.sodiumBase != null) ...[
-                  Divider(height: sizes.spacing * 2),
-                  Wrap(
-                    spacing: sizes.spacing,
-                    runSpacing: sizes.spacing,
-                    children: [
-                      if (food.fiberBase != null)
-                        Text(
-                          'Fiber: ${food.fiberBase}g',
-                          style: TextStyle(fontSize: sizes.fontSize),
-                        ),
-                      if (food.sodiumBase != null)
-                        Text(
-                          'Sodium: ${food.sodiumBase}mg',
-                          style: TextStyle(fontSize: sizes.fontSize),
-                        ),
-                    ],
-                  ),
-                ],
               ],
-            ),
+            ],
           ),
         ),
         SizedBox(height: sizes.spacing),
         if (populatedMicros.isNotEmpty) ...[
-          Card(
-            margin: EdgeInsets.zero,
-            child: ExpandingSection(
+          AppCard(
+            padding: EdgeInsets.zero,
+            child: AppExpandingSection(
               key: const ValueKey('food-details-micros-section'),
               icon: Icons.science_outlined,
               title: 'Micronutrients',
               subtitle:
                   '${populatedMicros.length} nutrient${populatedMicros.length == 1 ? '' : 's'}',
-              titleFountSize: sizes.subtitleFontSize,
-              subtitleFontSize: sizes.smallFontSize,
-              padding: sizes.padding,
               dense: true,
               children: [
                 for (var i = 0; i < populatedMicros.length; i++) ...[
@@ -205,16 +197,20 @@ class FoodDetailsWidget extends StatelessWidget {
             fontWeight: FontWeight.bold,
           ),
         ),
-        SizedBox(height: sizes.spacing / 2),
+        SizedBox(height: sizes.halfSpacing),
         if (food.portions.isEmpty)
           Text(
             'No portions defined. Serving size: ${food.servingSizeBaseGrams}g.',
-            style: TextStyle(fontSize: sizes.fontSize, color: Colors.grey),
+            style: TextStyle(
+              fontSize: sizes.fontSize,
+              color: colors.textSubtle,
+            ),
           )
         else
           ...food.portions.map((p) {
-            return Card(
-              margin: EdgeInsets.only(bottom: sizes.padding / 2),
+            return AppCard(
+              padding: EdgeInsets.zero,
+              margin: EdgeInsets.only(bottom: sizes.halfPadding),
               child: ListTile(
                 title: Text(
                   p.portionName,
@@ -227,7 +223,7 @@ class FoodDetailsWidget extends StatelessWidget {
               ),
             );
           }),
-        SizedBox(height: sizes.spacing * 1.5),
+        SizedBox(height: sizes.betweenSpacing),
       ],
     );
   }

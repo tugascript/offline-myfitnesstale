@@ -21,12 +21,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/enums.dart';
 import '../../../routing/routes.dart';
-import '../../core/screens/loading_screen.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/sizes/screen_size.dart';
-import '../../core/widgets/confirmation_dialog.dart';
-import '../../core/widgets/layout/app_scaffold.dart';
-import '../../core/widgets/mutation_buttons.dart';
+import '../../core/design_system/design_system.dart';
 import '../view_models/food_cubit.dart';
 import '../view_models/states/food_state.dart';
 import '../widgets/edit_food_modal.dart';
@@ -52,61 +47,30 @@ class _FoodDetailsScreenState extends State<FoodDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final breakpoints = BreakPoint.fromContext(context);
-    final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
+    final sizes = context.appSizes;
 
     return BlocConsumer<FoodCubit, FoodState>(
       listenWhen: (previous, current) =>
           previous.error != current.error && current.error != null,
       listener: (context, state) {
         if (!state.isLoading && state.error != null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                state.error!.description,
-                style: TextStyle(fontSize: sizes.fontSize),
-              ),
-            ),
-          );
+          AppSnackBar.showError(context, state.error!.description);
         }
       },
       builder: (context, state) {
         if (state.isLoading && state.selectedFood == null) {
-          return const LoadingScreen(
+          return AppScaffold(
             title: 'Food Details',
-            message: 'Loading food details...',
+            body: AppSkeleton.detailPlaceholder(),
           );
         }
 
         final food = state.selectedFood;
         if (food == null) {
-          return AppScaffold(
+          return AppEntityErrorScreen(
+            entityName: 'Food',
             title: 'Food Not Found',
-            body: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.error_outline,
-                    size: sizes.largeIconSize,
-                    color: Colors.grey,
-                  ),
-                  SizedBox(height: sizes.spacing),
-                  Text(
-                    state.error?.description ?? 'Food not found',
-                    style: TextStyle(fontSize: sizes.fontSize),
-                  ),
-                  SizedBox(height: sizes.spacing),
-                  ElevatedButton(
-                    onPressed: () => context.pop(),
-                    child: Text(
-                      'Go Back',
-                      style: TextStyle(fontSize: sizes.fontSize),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            errorDescription: state.error?.description ?? 'Food not found',
           );
         }
 
@@ -121,65 +85,40 @@ class _FoodDetailsScreenState extends State<FoodDetailsScreen> {
               children: [
                 FoodDetailsWidget(
                   food: food,
-                  sizes: sizes,
                   onToggleFavorite: () =>
                       context.read<FoodCubit>().toggleFavorite(food.id),
                 ),
                 // Screen check: Machine-authored vs User-authored
                 if (!isUserAuthored)
-                  Card(
-                    color: Colors.blue.withValues(alpha: 0.1),
-                    child: Padding(
-                      padding: EdgeInsets.all(sizes.padding),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.lock_outline,
-                            color: Colors.blue,
-                            size: sizes.buttonIconSize,
-                          ),
-                          SizedBox(width: sizes.spacing),
-                          Expanded(
-                            child: Text(
-                              'This is a system-provided food. It cannot be edited or deleted.',
-                              style: TextStyle(
-                                fontSize: sizes.fontSize * 0.9,
-                                color: Colors.blue[900],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                  const AppCallout(
+                    icon: Icons.lock_outline,
+                    tone: AppCalloutTone.info,
+                    message: 'This is a system-provided food. It cannot be edited or deleted.',
                   )
                 else
-                  MutationButtons(
+                  AppMutationButtons(
                     isLoading: state.isLoading,
-                    sizes: sizes,
                     onEdit: () {
-                      showDialog(
+                      showAppModal<void>(
                         context: context,
-                        builder: (context) =>
-                            EditFoodModal(sizes: sizes, food: food),
+                        builder: (context) => EditFoodModal(food: food),
                       );
                     },
                     onDelete: () {
-                      showDialog(
+                      showAppConfirmationDialog(
                         context: context,
-                        builder: (ctx) => ConfirmationDialog(
-                          title: 'Delete ${food.name}',
-                          icon: Icons.delete,
-                          isDestructive: true,
-                          content: 'Are you sure you want to delete this food item? This action cannot be undone.',
-                          onConfirm: () {
-                            context.read<FoodCubit>().deleteFood(food.id);
-                            if (context.canPop()) {
-                              context.pop();
-                            } else {
-                              context.go(Routes.foods.name);
-                            }
-                          },
-                        ),
+                        title: 'Delete ${food.name}',
+                        icon: Icons.delete,
+                        isDestructive: true,
+                        content: 'Are you sure you want to delete this food item? This action cannot be undone.',
+                        onConfirm: () {
+                          context.read<FoodCubit>().deleteFood(food.id);
+                          if (context.canPop()) {
+                            context.pop();
+                          } else {
+                            context.go(Routes.foods.name);
+                          }
+                        },
                       );
                     },
                   ),
