@@ -52,7 +52,7 @@ class AppSettingsSelector<T> extends StatelessWidget {
       mainAxisSize: MainAxisSize.max,
       children: [
         SizedBox(
-          width: sizes.profileLabelWidth,
+          width: sizes.settingsLabelWidth,
           child: Text(
             label,
             style: TextStyle(

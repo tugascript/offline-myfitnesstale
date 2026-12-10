@@ -142,7 +142,7 @@ class AppModal extends StatelessWidget {
     final maxDialogHeight = MediaQuery.sizeOf(context).height * 0.85;
     final constrainedBody = ConstrainedBox(
       constraints: BoxConstraints(
-        maxWidth: maxWidth ?? double.infinity,
+        maxWidth: maxWidth ?? sizes.modalMaxWidth,
         maxHeight: scrollable ? double.infinity : maxDialogHeight,
       ),
       child: body,

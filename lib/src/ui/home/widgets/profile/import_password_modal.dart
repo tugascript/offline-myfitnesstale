@@ -58,7 +58,6 @@ class _ImportPasswordModalState extends State<ImportPasswordModal> {
     return AppModal(
       title: 'Unlock Backup',
       icon: Icons.lock_open_outlined,
-      maxWidth: sizes.modalMaxWidth,
       child: Form(
         key: _formKey,
         child: Column(

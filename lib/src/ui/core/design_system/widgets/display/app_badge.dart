@@ -44,6 +44,7 @@ class AppBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
+    final colors = context.appColors;
     final padding = isCompact
         ? EdgeInsets.symmetric(
             horizontal: sizes.quarterPadding,
@@ -56,7 +57,7 @@ class AppBadge extends StatelessWidget {
     final resolvedFontSize = isCompact ? sizes.smallFontSize : sizes.fontSize;
     final resolvedWeight =
         fontWeight ?? (isCompact ? FontWeight.w400 : FontWeight.w600);
-    final resolvedTextColor = textColor ?? color;
+    final resolvedTextColor = textColor ?? colors.textPrimary;
 
     return Container(
       padding: padding,

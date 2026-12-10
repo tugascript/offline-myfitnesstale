@@ -278,4 +278,51 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'defaults maxWidth to sizes.modalMaxWidth and honors custom maxWidth',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: AppSizesScope(
+            sizes: AppSizes.md,
+            child: Scaffold(
+              body: AppModal(
+                title: 'Default Width',
+                child: SizedBox(width: 900, child: Text('Body')),
+              ),
+            ),
+          ),
+        ),
+      );
+      final defaultSurface = find
+          .descendant(of: find.byType(Dialog), matching: find.byType(Material))
+          .first;
+      expect(tester.getSize(defaultSurface).width, AppSizes.md.modalMaxWidth);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: AppSizesScope(
+            sizes: AppSizes.md,
+            child: Scaffold(
+              body: AppModal(
+                title: 'Custom Width',
+                maxWidth: 320,
+                child: SizedBox(width: 500, child: Text('Body')),
+              ),
+            ),
+          ),
+        ),
+      );
+      final customSurface = find
+          .descendant(of: find.byType(Dialog), matching: find.byType(Material))
+          .first;
+      expect(tester.getSize(customSurface).width, 320);
+    },
+  );
 }

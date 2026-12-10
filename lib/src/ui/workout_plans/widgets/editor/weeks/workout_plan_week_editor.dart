@@ -56,41 +56,36 @@ class WorkoutPlanWeekEditor extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          AppResponsiveFields(
             children: [
-              Expanded(
-                child: WeeksInput(
-                  currentWeek: week.startWeek,
-                  initialEndWeek: week.endWeek,
-                  startWeekOnChanged: (value) {
-                    final int parsed = int.tryParse(value) ?? week.startWeek;
-                    final updated = week.copy()..startWeek = parsed;
-                    onChanged(updated);
-                  },
-                  endWeekOnChanged: (value) {
-                    final int parsed = int.tryParse(value) ?? week.endWeek;
-                    final updated = week.copy()..endWeek = parsed;
-                    onChanged(updated);
-                  },
-                ),
+              WeeksInput(
+                currentWeek: week.startWeek,
+                initialEndWeek: week.endWeek,
+                startWeekOnChanged: (value) {
+                  final int parsed = int.tryParse(value) ?? week.startWeek;
+                  final updated = week.copy()..startWeek = parsed;
+                  onChanged(updated);
+                },
+                endWeekOnChanged: (value) {
+                  final int parsed = int.tryParse(value) ?? week.endWeek;
+                  final updated = week.copy()..endWeek = parsed;
+                  onChanged(updated);
+                },
               ),
-              SizedBox(width: sizes.halfSpacing),
-              Expanded(
-                child: AppDropdown<WorkoutPhase>(
-                  isLoading: isLoading,
-                  filled: true,
-                  value: week.phase,
-                  emptyLabel: 'No Phase',
-                  labelText: 'Phase',
-                  items: WorkoutPhase.values,
-                  labelBuilder: EnumDisplayNames.getWorkoutPhaseDisplayName,
-                  onChanged: isLoading
-                      ? (_) {}
-                      : (value) {
-                          final updated = week.copy()..phase = value;
-                          onChanged(updated);
-                        },
-                ),
+              AppDropdown<WorkoutPhase>(
+                isLoading: isLoading,
+                filled: true,
+                value: week.phase,
+                emptyLabel: 'No Phase',
+                labelText: 'Phase',
+                items: WorkoutPhase.values,
+                labelBuilder: EnumDisplayNames.getWorkoutPhaseDisplayName,
+                onChanged: isLoading
+                    ? (_) {}
+                    : (value) {
+                        final updated = week.copy()..phase = value;
+                        onChanged(updated);
+                      },
               ),
             ],
           ),
@@ -114,6 +109,7 @@ class WorkoutPlanWeekEditor extends StatelessWidget {
                 padding: EdgeInsets.all(sizes.spacing),
                 child: AppDynamicListInput<WorkoutPlanDayEditorData>(
                   filled: true,
+                  stackControlsOnCompact: true,
                   items: week.days,
                   addButtonHeight: sizes.fontSize * 3,
                   isLoading: isLoading,

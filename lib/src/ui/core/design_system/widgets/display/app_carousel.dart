@@ -126,6 +126,7 @@ class _AppCarouselState extends State<AppCarousel> {
 
     final theme = context.appTheme;
     final colors = theme.colorScheme;
+    final appColors = context.appColors;
     final sizes = context.appSizes;
     final prefix = widget.keyPrefix;
 
@@ -215,7 +216,7 @@ class _AppCarouselState extends State<AppCarousel> {
                                 vertical: sizes.halfSpacing,
                               ),
                               foregroundColor: activePage == index
-                                  ? colors.primary
+                                  ? appColors.primaryEmphasis
                                   : colors.onSurfaceVariant,
                               shape: const BeveledRectangleBorder(),
                             ),
@@ -229,7 +230,7 @@ class _AppCarouselState extends State<AppCarousel> {
                                       : null,
                                   height: sizes.quarterSpacing,
                                   color: activePage == index
-                                      ? colors.primary
+                                      ? appColors.primaryEmphasis
                                       : colors.outlineVariant,
                                 ),
                                 SizedBox(height: sizes.halfSpacing),

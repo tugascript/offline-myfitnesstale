@@ -42,7 +42,6 @@ class SetTypeBadge extends StatelessWidget {
     return AppBadge(
       label: EnumDisplayNames.getSetTypeDisplayName(setType),
       color: _getSetTypeColor(setType, context.appColors),
-      textColor: context.appTheme.colorScheme.onSurface,
       isCompact: isCompact,
     );
   }

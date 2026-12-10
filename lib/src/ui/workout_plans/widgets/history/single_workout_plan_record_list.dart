@@ -146,6 +146,8 @@ class SingleWorkoutPlanRecordList extends StatelessWidget {
 }
 
 class _SingleWorkoutPlanRecordCard extends StatelessWidget {
+  static final DateFormat _localDateFormat = DateFormat.yMMMd().add_jm();
+
   final Units units;
   final WorkoutPlanRecordDto record;
   final int? workoutPlanId;
@@ -170,7 +172,6 @@ class _SingleWorkoutPlanRecordCard extends StatelessWidget {
       record.status,
       theme.brightness,
     );
-    final localDateFormat = DateFormat.yMMMd().add_jm();
 
     return AppCard(
       fullWidth: true,
@@ -204,12 +205,12 @@ class _SingleWorkoutPlanRecordCard extends StatelessWidget {
           ),
           SizedBox(height: sizes.spacing),
           Text(
-            'Started: ${localDateFormat.format(record.startedAt.toLocal())}',
+            'Started: ${_localDateFormat.format(record.startedAt.toLocal())}',
           ),
           if (record.completedAt != null) ...[
             SizedBox(height: sizes.spacing / 3),
             Text(
-              'Completed: ${localDateFormat.format(record.completedAt!.toLocal())}',
+              'Completed: ${_localDateFormat.format(record.completedAt!.toLocal())}',
             ),
           ],
           SizedBox(height: sizes.halfSpacing),

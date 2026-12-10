@@ -18,20 +18,22 @@
 import 'package:material_ui/material_ui.dart';
 
 const int kPrimaryOrangeValue = 0xFFDB7B5B;
+const Color kPrimaryOrange200 = Color(0xFFEDB8A9);
+const Color kPrimaryOrange900 = Color(0xFFC14B23);
 
 const MaterialColor kPrimaryOrangeSwatch = MaterialColor(
   kPrimaryOrangeValue,
   <int, Color>{
     50: Color(0xFFF9E6E1),
     100: Color(0xFFF3CFC5),
-    200: Color(0xFFEDB8A9),
+    200: kPrimaryOrange200,
     300: Color(0xFFE7A08C),
     400: Color(0xFFE18970),
     500: Color(kPrimaryOrangeValue),
     600: Color(0xFFD86F4D),
     700: Color(0xFFD26441),
     800: Color(0xFFCC5935),
-    900: Color(0xFFC14B23),
+    900: kPrimaryOrange900,
   },
 );
 

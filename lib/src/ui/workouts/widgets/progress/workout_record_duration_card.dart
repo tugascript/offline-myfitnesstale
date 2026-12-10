@@ -25,6 +25,9 @@ import '../../../core/utils/formatters.dart';
 /// Shared Start/End date and time card used across all 4 workout record
 /// editors (strength/cardio create & update).
 class WorkoutRecordDurationCard extends StatelessWidget {
+  static final DateFormat _metricTimeFormat = DateFormat('HH:mm');
+  static final DateFormat _imperialTimeFormat = DateFormat('hh:mm a');
+
   final Units units;
   final DateTime startedAt;
   final DateTime completedAt;
@@ -45,9 +48,9 @@ class WorkoutRecordDurationCard extends StatelessWidget {
   static String formatTime(Units unit, DateTime dateTime) {
     switch (unit) {
       case Units.metric:
-        return DateFormat('HH:mm').format(dateTime);
+        return _metricTimeFormat.format(dateTime);
       case Units.imperial:
-        return DateFormat('hh:mm a').format(dateTime);
+        return _imperialTimeFormat.format(dateTime);
     }
   }
 

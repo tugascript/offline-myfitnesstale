@@ -47,7 +47,6 @@ class ChartPointDetailsModal extends StatelessWidget {
     return AppModal(
       title: title,
       icon: icon,
-      maxWidth: sizes.modalMaxWidth,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

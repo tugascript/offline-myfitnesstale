@@ -81,7 +81,6 @@ class _SystemFormState extends State<SystemForm> {
     return AppModal(
       title: 'System Settings',
       icon: Icons.settings,
-      maxWidth: sizes.modalMaxWidth,
       canClose: false,
       child: Form(
         key: _formKey,

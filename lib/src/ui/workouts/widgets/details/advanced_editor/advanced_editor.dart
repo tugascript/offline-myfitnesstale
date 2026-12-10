@@ -220,6 +220,7 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
           children: [
             AppDynamicListInput<ComplexSetEditorData>(
               filled: true,
+              stackControlsOnCompact: true,
               items: _displayedSets,
               isLoading: state.isLoading || _isCompleting,
               addLabel: "Add Set",

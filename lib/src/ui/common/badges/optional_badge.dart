@@ -29,7 +29,6 @@ class OptionalBadge extends StatelessWidget {
     return AppBadge(
       label: 'Optional',
       color: context.appTheme.colorScheme.secondary,
-      textColor: context.appTheme.colorScheme.onSurface,
       isCompact: isCompact,
     );
   }

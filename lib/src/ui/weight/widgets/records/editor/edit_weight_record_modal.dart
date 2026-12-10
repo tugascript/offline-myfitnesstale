@@ -39,12 +39,9 @@ class EditWeightRecordModal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sizes = context.appSizes;
-
     return AppModal(
       title: 'Edit Weight Log',
       icon: Icons.monitor_weight_outlined,
-      maxWidth: sizes.modalMaxWidth,
       child: BlocBuilder<WeightRecordCubit, WeightRecordState>(
         builder: (context, state) {
           return WeightRecordForm(

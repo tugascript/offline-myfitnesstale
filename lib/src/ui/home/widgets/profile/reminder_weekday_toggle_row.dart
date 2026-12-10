@@ -114,7 +114,7 @@ class ReminderWeekdayToggleRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final colors = context.appColors;
-    final labelWidth = sizes.profileLabelWidth;
+    final labelWidth = sizes.settingsLabelWidth;
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
     final switchWidth = math.max(
       sizes.minTapTarget,

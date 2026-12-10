@@ -46,7 +46,6 @@ class EntitySearchModal extends StatelessWidget {
       icon: icon,
       scrollable: false,
       compact: true,
-      maxWidth: sizes.modalMaxWidth,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

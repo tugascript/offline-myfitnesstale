@@ -243,6 +243,7 @@ class _CardioEditorState extends State<CardioEditor> {
           children: [
             AppDynamicListInput<CardioSetEditorData>(
               filled: true,
+              stackControlsOnCompact: true,
               items: _displayedSets,
               isLoading: state.isLoading || _isCompleting,
               addLabel: 'Add Set',

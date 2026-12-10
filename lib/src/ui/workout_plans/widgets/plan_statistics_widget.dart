@@ -97,7 +97,7 @@ class PlanStatisticsWidget extends StatelessWidget {
                 'Progress',
                 '${progressPercentage.clamp(0.0, 100.0).toStringAsFixed(1)}%',
                 Icons.trending_up,
-                context.appTheme.primaryColor,
+                colors.primaryEmphasis,
               ),
             ),
           ],

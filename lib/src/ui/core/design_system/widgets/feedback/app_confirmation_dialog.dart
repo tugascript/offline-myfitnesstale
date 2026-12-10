@@ -74,7 +74,6 @@ class AppConfirmationDialog extends StatelessWidget {
     return AppModal(
       title: title.toUpperCase(),
       icon: icon ?? (isDestructive ? Icons.delete : null),
-      maxWidth: sizes.modalMaxWidth,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

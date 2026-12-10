@@ -53,6 +53,10 @@ class AppLineChart<T> extends StatefulWidget {
   static const double _fallbackXAxisIntervalMs = 86400000; // 1 day
   static const double _fallbackYAxisInterval = 1.0;
   static const double _fallbackYBuffer = 1.0;
+  static const double _gridStrokeWidth = 1.0;
+  static const double _axisBorderWidth = 1.0;
+  static const double _dotStrokeWidth = 2.0;
+  static const double _lineBarWidth = 3.0;
   static final DateFormat _defaultDateFormat = DateFormat.MMMd();
 
   final List<AppLineChartPoint<T>> points;
@@ -126,6 +130,7 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
+    final colors = context.appColors;
     final sizes = context.appSizes;
 
     if (_sorted.isEmpty) {
@@ -135,20 +140,15 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
           child: Text(
             widget.emptyMessage,
             style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+              color: colors.textSubtle,
             ),
           ),
         ),
       );
     }
 
-    final isLightTheme = theme.colorScheme.brightness == Brightness.light;
-    final horizontalGuideColor = theme.colorScheme.onSurface.withValues(
-      alpha: isLightTheme ? 0.28 : 0.36,
-    );
-    final axisBorderColor = theme.colorScheme.onSurface.withValues(
-      alpha: isLightTheme ? 0.45 : 0.60,
-    );
+    final horizontalGuideColor = colors.borderSubtle;
+    final axisBorderColor = colors.border;
     final dotRadius = sizes.quarterPadding;
 
     return SizedBox(
@@ -168,7 +168,7 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
                 horizontalInterval: _bounds.yInterval,
                 getDrawingHorizontalLine: (_) => FlLine(
                   color: horizontalGuideColor,
-                  strokeWidth: sizes.chartGridStrokeWidth,
+                  strokeWidth: AppLineChart._gridStrokeWidth,
                 ),
               ),
               titlesData: FlTitlesData(
@@ -186,11 +186,11 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
                 border: Border(
                   left: BorderSide(
                     color: axisBorderColor,
-                    width: sizes.chartAxisBorderWidth,
+                    width: AppLineChart._axisBorderWidth,
                   ),
                   bottom: BorderSide(
                     color: axisBorderColor,
-                    width: sizes.chartAxisBorderWidth,
+                    width: AppLineChart._axisBorderWidth,
                   ),
                 ),
               ),
@@ -199,7 +199,7 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
                   spots: _bounds.spots,
                   isCurved: true,
                   color: theme.colorScheme.primary,
-                  barWidth: sizes.chartLineBarWidth,
+                  barWidth: AppLineChart._lineBarWidth,
                   isStrokeCapRound: true,
                   dotData: FlDotData(
                     show: true,
@@ -207,7 +207,7 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
                       return FlDotCirclePainter(
                         radius: dotRadius,
                         color: theme.colorScheme.primary,
-                        strokeWidth: sizes.chartDotStrokeWidth,
+                        strokeWidth: AppLineChart._dotStrokeWidth,
                         strokeColor: theme.colorScheme.surface,
                       );
                     },
@@ -284,6 +284,7 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
 
   AxisTitles _buildBottomTitles(BuildContext context, _ChartBounds bounds) {
     final theme = context.appTheme;
+    final colors = context.appColors;
     final sizes = context.appSizes;
     final textScaler = MediaQuery.textScalerOf(context);
 
@@ -294,10 +295,11 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(Icons.calendar_today, size: sizes.iconSm),
+              SizedBox(width: sizes.quarterSpacing),
               Text(
-                ' ${widget.defaultXAxisTitle ?? ''}',
+                widget.defaultXAxisTitle ?? '',
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+                  color: colors.textSubtle,
                   fontWeight: FontWeight.w600,
                   fontSize: sizes.fontSize,
                 ),
@@ -322,7 +324,7 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
             child: Text(
               formatted,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+                color: colors.textSubtle,
                 fontSize: sizes.smallFontSize,
               ),
             ),
@@ -334,6 +336,7 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
 
   AxisTitles _buildLeftTitles(BuildContext context, _ChartBounds bounds) {
     final theme = context.appTheme;
+    final colors = context.appColors;
     final sizes = context.appSizes;
     final textScaler = MediaQuery.textScalerOf(context);
 
@@ -351,7 +354,7 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
           return Text(
             value.toStringAsFixed(widget.yFractionDigits),
             style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+              color: colors.textSubtle,
               fontSize: sizes.smallFontSize,
             ),
           );

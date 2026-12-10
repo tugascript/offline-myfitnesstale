@@ -32,6 +32,7 @@ import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_p
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/workout_plan_weeks_editor.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/workout_plan_week_editor.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/workout_plan_day_editor.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/workout_plan_workout_row_editor.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/workout_plan_base_form.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/workout_plan_card.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
@@ -412,6 +413,86 @@ void main() {
       );
 
       expect(find.text('Moving Days'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'fits workout-plan editor at 320px width and 2.0x text scale with usable workout row width',
+    (tester) async {
+      for (final scale in [1.0, 2.0]) {
+        tester.view.physicalSize = const Size(320, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final cubit = WorkoutPlanCubit(
+          workoutPlanRepository: WorkoutPlanRepository.create(),
+        );
+        addTearDown(cubit.close);
+        final week = await createWeekDto(workoutName: 'Push Day');
+
+        await tester.pumpWidget(
+          MediaQuery(
+            data: MediaQueryData(
+              size: const Size(320, 844),
+              textScaler: TextScaler.linear(scale),
+            ),
+            child: buildHarness(
+              cubit: cubit,
+              workoutPlanId: 1,
+              currentVersion: 1,
+              initialWeeks: [week],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Expand Days wrapper, then expand Day 1
+        await tester.ensureVisible(find.byIcon(Icons.calendar_today));
+        await tester.tap(
+          find.byIcon(Icons.calendar_today),
+          warnIfMissed: false,
+        );
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(find.byIcon(Icons.calendar_view_day));
+        await tester.tap(
+          find.byIcon(Icons.calendar_view_day),
+          warnIfMissed: false,
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+
+        expect(find.text('Push Day'), findsOneWidget);
+        final rowEditorFinder = find.byType(WorkoutPlanWorkoutRowEditor);
+        expect(rowEditorFinder, findsOneWidget);
+        expect(
+          tester.getSize(rowEditorFinder).width,
+          greaterThanOrEqualTo(180),
+        );
+
+        final handles = find.byIcon(Icons.drag_indicator);
+        expect(handles, findsAtLeastNWidgets(3));
+        for (final element in handles.evaluate()) {
+          final inkOrBox = tester.getSize(
+            find.ancestor(
+              of: find.byWidget(element.widget),
+              matching: find.byType(ReorderableDragStartListener),
+            ),
+          );
+          expect(inkOrBox.width, greaterThanOrEqualTo(48));
+          expect(inkOrBox.height, greaterThanOrEqualTo(48));
+        }
+
+        final removeButtons = find.bySemanticsLabel('Remove item');
+        expect(removeButtons, findsAtLeastNWidgets(3));
+        for (final element in removeButtons.evaluate()) {
+          final size = tester.getSize(find.byWidget(element.widget));
+          expect(size.width, greaterThanOrEqualTo(48));
+          expect(size.height, greaterThanOrEqualTo(48));
+        }
+      }
     },
   );
 }

@@ -31,6 +31,7 @@ class AppDynamicListInput<T> extends StatelessWidget {
   final bool isLoading;
   final double? addButtonHeight;
   final void Function(int oldIndex, int newIndex)? onReorder;
+  final bool stackControlsOnCompact;
 
   const AppDynamicListInput({
     super.key,
@@ -45,6 +46,7 @@ class AppDynamicListInput<T> extends StatelessWidget {
     this.addButtonHeight,
     this.onReorder,
     this.addEnabled = true,
+    this.stackControlsOnCompact = false,
   });
 
   @override
@@ -60,86 +62,116 @@ class AppDynamicListInput<T> extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (items.isNotEmpty)
-          ReorderableListView.builder(
-            shrinkWrap: true,
-            buildDefaultDragHandles: false,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: items.length,
-            onReorderItem: (oldIndex, newIndex) {
-              final List<T> newItems = List.from(items);
-              final item = newItems.removeAt(oldIndex);
-              newItems.insert(newIndex, item);
-              onChanged(newItems);
-              onReorder?.call(oldIndex, newIndex);
-            },
-            itemBuilder: (context, index) {
-              final item = items[index];
-              final key =
-                  keyBuilder?.call(item) ??
-                  (item is Object ? ObjectKey(item) : ValueKey(item));
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final textScaler = MediaQuery.textScalerOf(context);
+              final minContentWidth = textScaler.scale(
+                stackControlsOnCompact
+                    ? sizes.formFieldMinWidth * 2
+                    : sizes.formFieldMinWidth,
+              );
+              final useStackedControls =
+                  constraints.maxWidth <
+                  minContentWidth + sizes.minTapTarget * 2;
 
-              return Container(
-                key: key,
-                margin: EdgeInsets.only(bottom: sizes.spacing),
-                child: Row(
-                  children: [
-                    ReorderableDragStartListener(
-                      index: index,
+              return ReorderableListView.builder(
+                shrinkWrap: true,
+                buildDefaultDragHandles: false,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: items.length,
+                onReorderItem: (oldIndex, newIndex) {
+                  final List<T> newItems = List.from(items);
+                  final item = newItems.removeAt(oldIndex);
+                  newItems.insert(newIndex, item);
+                  onChanged(newItems);
+                  onReorder?.call(oldIndex, newIndex);
+                },
+                itemBuilder: (context, index) {
+                  final item = items[index];
+                  final key =
+                      keyBuilder?.call(item) ??
+                      (item is Object ? ObjectKey(item) : ValueKey(item));
+
+                  final dragHandle = ReorderableDragStartListener(
+                    index: index,
+                    enabled: !isLoading,
+                    child: Semantics(
+                      label: 'Reorder item',
                       enabled: !isLoading,
-                      child: Semantics(
-                        label: 'Reorder item',
-                        enabled: !isLoading,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            minWidth: sizes.minTapTarget,
-                            minHeight: sizes.minTapTarget,
-                          ),
-                          child: Center(
-                            widthFactor: 1,
-                            heightFactor: 1,
-                            child: Icon(
-                              Icons.drag_indicator,
-                              size: sizes.iconSm,
-                              color: isLoading ? colors.disabled : null,
-                            ),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minWidth: sizes.minTapTarget,
+                          minHeight: sizes.minTapTarget,
+                        ),
+                        child: Center(
+                          widthFactor: 1,
+                          heightFactor: 1,
+                          child: Icon(
+                            Icons.drag_indicator,
+                            size: sizes.iconSm,
+                            color: isLoading ? colors.disabled : null,
                           ),
                         ),
                       ),
                     ),
-                    Expanded(child: itemBuilder(context, index, item)),
-                    Semantics(
-                      button: true,
-                      enabled: !isLoading,
-                      label: 'Remove item',
-                      child: InkWell(
-                        onTap: isLoading
-                            ? null
-                            : () {
-                                final List<T> newItems = List.from(items);
-                                newItems.removeAt(index);
-                                onChanged(newItems);
-                              },
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            minWidth: sizes.minTapTarget,
-                            minHeight: sizes.minTapTarget,
-                          ),
-                          child: Center(
-                            widthFactor: 1,
-                            heightFactor: 1,
-                            child: Icon(
-                              Icons.close,
-                              color: isLoading
-                                  ? colors.disabled
-                                  : colors.danger,
-                              size: sizes.iconSm,
-                            ),
+                  );
+
+                  final removeButton = Semantics(
+                    button: true,
+                    enabled: !isLoading,
+                    label: 'Remove item',
+                    child: InkWell(
+                      onTap: isLoading
+                          ? null
+                          : () {
+                              final List<T> newItems = List.from(items);
+                              newItems.removeAt(index);
+                              onChanged(newItems);
+                            },
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minWidth: sizes.minTapTarget,
+                          minHeight: sizes.minTapTarget,
+                        ),
+                        child: Center(
+                          widthFactor: 1,
+                          heightFactor: 1,
+                          child: Icon(
+                            Icons.close,
+                            color: isLoading ? colors.disabled : colors.danger,
+                            size: sizes.iconSm,
                           ),
                         ),
                       ),
                     ),
-                  ],
-                ),
+                  );
+
+                  final child = itemBuilder(context, index, item);
+
+                  return Container(
+                    key: key,
+                    margin: EdgeInsets.only(bottom: sizes.spacing),
+                    child: useStackedControls
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [dragHandle, removeButton],
+                              ),
+                              child,
+                            ],
+                          )
+                        : Row(
+                            children: [
+                              dragHandle,
+                              Expanded(child: child),
+                              removeButton,
+                            ],
+                          ),
+                  );
+                },
               );
             },
           ),

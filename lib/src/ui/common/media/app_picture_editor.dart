@@ -162,11 +162,20 @@ class _AppPictureEditorState extends State<AppPictureEditor> {
   void didUpdateWidget(covariant AppPictureEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.imageBytes != widget.imageBytes) {
+      final wasProcessing = _isProcessing;
       _prepareGeneration++;
       _isPreparing = true;
       _preparedBytes = null;
       _isCropReady = false;
+      _isProcessing = false;
       _errorMessage = null;
+      if (wasProcessing) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            _notifyProcessingChanged(false);
+          }
+        });
+      }
       _prepareImage();
     }
   }
@@ -199,6 +208,7 @@ class _AppPictureEditorState extends State<AppPictureEditor> {
     final current = _preparedBytes;
     if (current == null || _isProcessing) return;
 
+    final generation = _prepareGeneration;
     setState(() {
       _isProcessing = true;
       _errorMessage = null;
@@ -208,7 +218,7 @@ class _AppPictureEditorState extends State<AppPictureEditor> {
     try {
       final rotate = widget.rotatePicture ?? PictureUtils.rotateClockwise90;
       final rotated = await rotate(current);
-      if (!mounted) return;
+      if (!mounted || generation != _prepareGeneration) return;
       setState(() {
         _preparedBytes = rotated;
         _isCropReady = false;
@@ -217,7 +227,7 @@ class _AppPictureEditorState extends State<AppPictureEditor> {
       _notifyProcessingChanged(false);
       _cropController.image = rotated;
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || generation != _prepareGeneration) return;
       setState(() {
         _isProcessing = false;
         _errorMessage = 'Failed to rotate image.';
@@ -239,13 +249,14 @@ class _AppPictureEditorState extends State<AppPictureEditor> {
   }
 
   Future<void> _handleCropped(CropResult result) async {
+    final generation = _prepareGeneration;
     switch (result) {
       case CropSuccess(:final croppedImage):
         try {
           final compress =
               widget.compressPicture ?? PictureUtils.compressHorizontalPicture;
           final compressed = await compress(croppedImage);
-          if (!mounted) return;
+          if (!mounted || generation != _prepareGeneration) return;
           widget.onSaved(compressed);
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted || !_isProcessing) return;
@@ -256,7 +267,7 @@ class _AppPictureEditorState extends State<AppPictureEditor> {
             }
           });
         } catch (_) {
-          if (!mounted) return;
+          if (!mounted || generation != _prepareGeneration) return;
           setState(() {
             _isProcessing = false;
             _errorMessage = 'Failed to compress cropped photo.';
@@ -264,7 +275,7 @@ class _AppPictureEditorState extends State<AppPictureEditor> {
           _notifyProcessingChanged(false);
         }
       case CropFailure():
-        if (!mounted) return;
+        if (!mounted || generation != _prepareGeneration) return;
         setState(() {
           _isProcessing = false;
           _errorMessage = 'Failed to crop photo.';
@@ -394,8 +405,7 @@ class _AppPictureEditorState extends State<AppPictureEditor> {
               child: AppOutlinedButton(
                 label: 'CANCEL',
                 isDense: true,
-                isLoading: _isProcessing,
-                onPressed: widget.onCancel,
+                onPressed: _isProcessing ? null : widget.onCancel,
               ),
             ),
             SizedBox(width: sizes.spacing),
