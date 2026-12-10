@@ -49,11 +49,12 @@ class WorkoutRecordSetGroup extends StatelessWidget {
     return AppCard(
       margin: EdgeInsets.symmetric(vertical: sizes.margins / 2),
       padding: EdgeInsets.zero,
-      child: ExpansionTile(
+      child: AppExpandingSection(
         dense: true,
         initiallyExpanded: initiallyExpanded,
         visualDensity: VisualDensity.compact,
-        title: WorkoutSetSummary(
+        contentPadding: EdgeInsets.zero,
+        titleWidget: WorkoutSetSummary(
           workoutsColor: colors.textMuted,
           restTimeColor: colors.textSubtle,
           workoutSet: workoutSet,

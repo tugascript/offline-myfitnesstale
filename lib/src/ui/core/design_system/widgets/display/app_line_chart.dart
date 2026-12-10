@@ -41,6 +41,7 @@ class AppLineChart<T> extends StatelessWidget {
   static const double _fallbackXAxisIntervalMs = 86400000; // 1 day
   static const double _fallbackYAxisInterval = 1.0;
   static const double _fallbackYBuffer = 1.0;
+  static final DateFormat _defaultDateFormat = DateFormat.MMMd();
 
   final List<AppLineChartPoint<T>> points;
   final Widget yAxisLabel;
@@ -85,14 +86,17 @@ class AppLineChart<T> extends StatelessWidget {
     final sorted = List<AppLineChartPoint<T>>.from(points)
       ..sort((a, b) => a.date.compareTo(b.date));
 
-    final spots = sorted
-        .map((p) => FlSpot(p.date.millisecondsSinceEpoch.toDouble(), p.value))
-        .toList();
+    final spots = <FlSpot>[];
+    var minY = sorted.first.value;
+    var maxY = sorted.first.value;
+    for (final p in sorted) {
+      spots.add(FlSpot(p.date.millisecondsSinceEpoch.toDouble(), p.value));
+      if (p.value < minY) minY = p.value;
+      if (p.value > maxY) maxY = p.value;
+    }
 
     final minX = spots.first.x;
     final maxX = spots.last.x;
-    final minY = spots.map((s) => s.y).reduce((a, b) => a < b ? a : b);
-    final maxY = spots.map((s) => s.y).reduce((a, b) => a > b ? a : b);
 
     final yRange = maxY - minY;
     final yBuffer = yRange * 0.1;
@@ -126,141 +130,143 @@ class AppLineChart<T> extends StatelessWidget {
       width: double.infinity,
       child: AspectRatio(
         aspectRatio: aspectRatio,
-        child: LineChart(
-          LineChartData(
-            minX: chartMinX,
-            maxX: chartMaxX,
-            minY: adjustedMinY,
-            maxY: adjustedMaxY,
-            gridData: FlGridData(
-              show: true,
-              drawVerticalLine: false,
-              horizontalInterval: yInterval,
-              getDrawingHorizontalLine: (_) =>
-                  FlLine(color: horizontalGuideColor, strokeWidth: 1),
-            ),
-            titlesData: FlTitlesData(
-              topTitles: const AxisTitles(
-                sideTitles: SideTitles(showTitles: false),
+        child: RepaintBoundary(
+          child: LineChart(
+            LineChartData(
+              minX: chartMinX,
+              maxX: chartMaxX,
+              minY: adjustedMinY,
+              maxY: adjustedMaxY,
+              gridData: FlGridData(
+                show: true,
+                drawVerticalLine: false,
+                horizontalInterval: yInterval,
+                getDrawingHorizontalLine: (_) =>
+                    FlLine(color: horizontalGuideColor, strokeWidth: 1),
               ),
-              rightTitles: const AxisTitles(
-                sideTitles: SideTitles(showTitles: false),
-              ),
-              bottomTitles: AxisTitles(
-                axisNameWidget:
-                    xAxisLabel ??
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.calendar_today, size: sizes.iconSm),
-                        Text(
-                          ' Date',
+              titlesData: FlTitlesData(
+                topTitles: const AxisTitles(
+                  sideTitles: SideTitles(showTitles: false),
+                ),
+                rightTitles: const AxisTitles(
+                  sideTitles: SideTitles(showTitles: false),
+                ),
+                bottomTitles: AxisTitles(
+                  axisNameWidget:
+                      xAxisLabel ??
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.calendar_today, size: sizes.iconSm),
+                          Text(
+                            ' Date',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                              fontSize: sizes.fontSize,
+                            ),
+                          ),
+                        ],
+                      ),
+                  axisNameSize: sizes.padding * 1.75,
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    reservedSize: sizes.padding * 2,
+                    interval: xInterval,
+                    getTitlesWidget: (value, meta) {
+                      if (value == chartMaxX || value == chartMinX) {
+                        return const SizedBox.shrink();
+                      }
+                      final date = DateTime.fromMillisecondsSinceEpoch(
+                        value.toInt(),
+                      );
+                      final formatted =
+                          xDateFormatter?.call(date) ??
+                          _defaultDateFormat.format(date);
+                      return Padding(
+                        padding: EdgeInsets.only(top: sizes.halfPadding),
+                        child: Text(
+                          formatted,
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
-                            fontSize: sizes.fontSize,
+                            fontSize: sizes.smallFontSize,
                           ),
                         ),
-                      ],
-                    ),
-                axisNameSize: sizes.padding * 1.75,
-                sideTitles: SideTitles(
-                  showTitles: true,
-                  reservedSize: sizes.padding * 2,
-                  interval: xInterval,
-                  getTitlesWidget: (value, meta) {
-                    if (value == chartMaxX || value == chartMinX) {
-                      return const SizedBox.shrink();
-                    }
-                    final date = DateTime.fromMillisecondsSinceEpoch(
-                      value.toInt(),
-                    );
-                    final formatted =
-                        xDateFormatter?.call(date) ??
-                        DateFormat.MMMd().format(date);
-                    return Padding(
-                      padding: EdgeInsets.only(top: sizes.halfPadding),
-                      child: Text(
-                        formatted,
+                      );
+                    },
+                  ),
+                ),
+                leftTitles: AxisTitles(
+                  axisNameWidget: yAxisLabel,
+                  axisNameSize: sizes.padding * 1.75,
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    reservedSize: sizes.padding * 2.5,
+                    interval: yInterval,
+                    getTitlesWidget: (value, meta) {
+                      if (value == adjustedMinY || value == adjustedMaxY) {
+                        return const SizedBox.shrink();
+                      }
+                      return Text(
+                        value.toStringAsFixed(yFractionDigits),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                           fontSize: sizes.smallFontSize,
                         ),
-                      ),
-                    );
-                  },
+                      );
+                    },
+                  ),
                 ),
               ),
-              leftTitles: AxisTitles(
-                axisNameWidget: yAxisLabel,
-                axisNameSize: sizes.padding * 1.75,
-                sideTitles: SideTitles(
-                  showTitles: true,
-                  reservedSize: sizes.padding * 2.5,
-                  interval: yInterval,
-                  getTitlesWidget: (value, meta) {
-                    if (value == adjustedMinY || value == adjustedMaxY) {
-                      return const SizedBox.shrink();
-                    }
-                    return Text(
-                      value.toStringAsFixed(yFractionDigits),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                        fontSize: sizes.smallFontSize,
-                      ),
-                    );
-                  },
+              borderData: FlBorderData(
+                show: true,
+                border: Border(
+                  left: BorderSide(color: axisBorderColor, width: 1),
+                  bottom: BorderSide(color: axisBorderColor, width: 1),
                 ),
               ),
-            ),
-            borderData: FlBorderData(
-              show: true,
-              border: Border(
-                left: BorderSide(color: axisBorderColor, width: 1),
-                bottom: BorderSide(color: axisBorderColor, width: 1),
-              ),
-            ),
-            lineBarsData: [
-              LineChartBarData(
-                spots: spots,
-                isCurved: true,
-                color: theme.colorScheme.primary,
-                barWidth: 3,
-                isStrokeCapRound: true,
-                dotData: FlDotData(
-                  show: true,
-                  getDotPainter: (spot, percent, barData, index) {
-                    return FlDotCirclePainter(
-                      radius: dotRadius,
-                      color: theme.colorScheme.primary,
-                      strokeWidth: 2,
-                      strokeColor: theme.colorScheme.surface,
-                    );
-                  },
+              lineBarsData: [
+                LineChartBarData(
+                  spots: spots,
+                  isCurved: true,
+                  color: theme.colorScheme.primary,
+                  barWidth: 3,
+                  isStrokeCapRound: true,
+                  dotData: FlDotData(
+                    show: true,
+                    getDotPainter: (spot, percent, barData, index) {
+                      return FlDotCirclePainter(
+                        radius: dotRadius,
+                        color: theme.colorScheme.primary,
+                        strokeWidth: 2,
+                        strokeColor: theme.colorScheme.surface,
+                      );
+                    },
+                  ),
+                  belowBarData: BarAreaData(
+                    show: true,
+                    color: theme.colorScheme.primary.withValues(alpha: 0.1),
+                  ),
                 ),
-                belowBarData: BarAreaData(
-                  show: true,
-                  color: theme.colorScheme.primary.withValues(alpha: 0.1),
-                ),
+              ],
+              lineTouchData: LineTouchData(
+                enabled: onPointTap != null,
+                handleBuiltInTouches: false,
+                touchCallback: (event, touchResponse) {
+                  if (onPointTap == null || event is! FlTapUpEvent) {
+                    return;
+                  }
+                  final touchedSpots = touchResponse?.lineBarSpots;
+                  if (touchedSpots == null || touchedSpots.isEmpty) {
+                    return;
+                  }
+                  final spotIndex = touchedSpots.first.spotIndex;
+                  if (spotIndex < 0 || spotIndex >= sorted.length) {
+                    return;
+                  }
+                  onPointTap!(sorted[spotIndex]);
+                },
               ),
-            ],
-            lineTouchData: LineTouchData(
-              enabled: onPointTap != null,
-              handleBuiltInTouches: false,
-              touchCallback: (event, touchResponse) {
-                if (onPointTap == null || event is! FlTapUpEvent) {
-                  return;
-                }
-                final touchedSpots = touchResponse?.lineBarSpots;
-                if (touchedSpots == null || touchedSpots.isEmpty) {
-                  return;
-                }
-                final spotIndex = touchedSpots.first.spotIndex;
-                if (spotIndex < 0 || spotIndex >= sorted.length) {
-                  return;
-                }
-                onPointTap!(sorted[spotIndex]);
-              },
             ),
           ),
         ),

@@ -46,22 +46,22 @@ class AppNumberWheel extends StatelessWidget {
     final resolvedItemExtent = itemExtent ?? sizes.fontSize * 2.5;
     final count = maxValue - minValue + 1;
 
-    return CupertinoPicker(
+    final itemStyle = TextStyle(
+      fontSize: resolvedFontSize,
+      fontWeight: FontWeight.w600,
+    );
+
+    return CupertinoPicker.builder(
       scrollController: scrollController,
       itemExtent: resolvedItemExtent,
       onSelectedItemChanged: onSelectedItemChanged,
-      children: List.generate(count, (index) {
+      childCount: count,
+      itemBuilder: (context, index) {
         final value = minValue + index;
         return Center(
-          child: Text(
-            labelBuilder?.call(value) ?? '$value',
-            style: TextStyle(
-              fontSize: resolvedFontSize,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+          child: Text(labelBuilder?.call(value) ?? '$value', style: itemStyle),
         );
-      }),
+      },
     );
   }
 }

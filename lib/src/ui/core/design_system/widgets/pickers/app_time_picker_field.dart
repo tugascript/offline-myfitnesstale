@@ -67,6 +67,7 @@ class AppTimePickerField extends StatelessWidget {
                 context: context,
                 initialTime: initialTime,
               );
+              if (!context.mounted) return;
               if (picked != null) {
                 onTimeSelected!(picked);
               }

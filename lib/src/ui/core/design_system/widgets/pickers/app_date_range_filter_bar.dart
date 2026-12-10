@@ -28,6 +28,7 @@ class AppDateRangeFilterBar extends StatelessWidget {
   final DateTime firstDate;
   final DateTime lastDate;
   final ValueChanged<DateTimeRange> onRangeSelected;
+  final SelectableDayForRangePredicate? selectableDayPredicate;
   final VoidCallback? onClear;
   final bool enabled;
 
@@ -37,6 +38,7 @@ class AppDateRangeFilterBar extends StatelessWidget {
     required this.onRangeSelected,
     required this.firstDate,
     required this.lastDate,
+    this.selectableDayPredicate,
     this.formattedRange,
     this.placeholderLabel = 'Filter by date',
     this.onClear,
@@ -62,7 +64,9 @@ class AppDateRangeFilterBar extends StatelessWidget {
                       firstDate: firstDate,
                       lastDate: lastDate,
                       initialDateRange: selectedRange,
+                      selectableDayPredicate: selectableDayPredicate,
                     );
+                    if (!context.mounted) return;
                     if (picked != null) {
                       onRangeSelected(picked);
                     }

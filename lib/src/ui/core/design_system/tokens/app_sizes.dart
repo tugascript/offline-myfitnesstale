@@ -27,6 +27,14 @@ enum AppScreenSize {
   final int minWidth;
 
   const AppScreenSize(this.minWidth);
+
+  static AppScreenSize fromWidth(double width) {
+    if (width >= xl.minWidth) return xl;
+    if (width >= lg.minWidth) return lg;
+    if (width >= md.minWidth) return md;
+    if (width >= sm.minWidth) return sm;
+    return xs;
+  }
 }
 
 @immutable
@@ -132,6 +140,9 @@ final class AppSizes {
     };
   }
 
+  static AppSizes forWidth(double width) =>
+      forScreenSize(AppScreenSize.fromWidth(width));
+
   static AppSizes of(BuildContext context) {
     final scoped = context
         .dependOnInheritedWidgetOfExactType<AppSizesScope>()
@@ -139,7 +150,7 @@ final class AppSizes {
     if (scoped != null) {
       return scoped;
     }
-    return forScreenSize(AppBreakPoint.fromContext(context).screenSize);
+    return forWidth(MediaQuery.sizeOf(context).width);
   }
 
   // Padding scale
@@ -257,17 +268,48 @@ final class AppBarTokens {
     };
   }
 
+  static AppBarTokens forWidth(double width) =>
+      forScreenSize(AppScreenSize.fromWidth(width));
+
   static AppBarTokens of(BuildContext context) {
-    return forScreenSize(AppBreakPoint.fromContext(context).screenSize);
+    final scoped = context
+        .dependOnInheritedWidgetOfExactType<AppSizesScope>()
+        ?.appBarTokens;
+    if (scoped != null) {
+      return scoped;
+    }
+    return forWidth(MediaQuery.sizeOf(context).width);
   }
-}
-
-/// Optional [InheritedWidget] to override [AppSizes] in tests or constrained subtrees.
-class AppSizesScope extends InheritedWidget {
-  final AppSizes sizes;
-
-  const AppSizesScope({super.key, required this.sizes, required super.child});
 
   @override
-  bool updateShouldNotify(AppSizesScope oldWidget) => sizes != oldWidget.sizes;
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is AppBarTokens &&
+        other.height == height &&
+        other.titleFontSize == titleFontSize &&
+        other.iconSize == iconSize &&
+        other.backButtonSize == backButtonSize;
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(height, titleFontSize, iconSize, backButtonSize);
+}
+
+/// [InheritedWidget] providing [AppSizes] (and optional [AppBarTokens]) to a
+/// subtree so leaf widgets rebuild only when the active breakpoint changes.
+class AppSizesScope extends InheritedWidget {
+  final AppSizes sizes;
+  final AppBarTokens? appBarTokens;
+
+  const AppSizesScope({
+    super.key,
+    required this.sizes,
+    this.appBarTokens,
+    required super.child,
+  });
+
+  @override
+  bool updateShouldNotify(AppSizesScope oldWidget) =>
+      sizes != oldWidget.sizes || appBarTokens != oldWidget.appBarTokens;
 }

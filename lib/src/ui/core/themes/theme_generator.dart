@@ -46,22 +46,15 @@ sealed class ThemeGenerator {
     BuildContext context, {
     ThemeType? themeOverride,
   }) {
-    final theme = MediaQuery.of(context).platformBrightness == Brightness.dark
+    if (themeOverride == ThemeType.light) {
+      return _lightTheme;
+    }
+    if (themeOverride == ThemeType.dark) {
+      return _darkTheme;
+    }
+    return MediaQuery.platformBrightnessOf(context) == Brightness.dark
         ? _darkTheme
         : _lightTheme;
-
-    if (themeOverride == null) {
-      return theme;
-    }
-
-    switch (themeOverride) {
-      case ThemeType.light:
-        return _lightTheme;
-      case ThemeType.dark:
-        return _darkTheme;
-      case ThemeType.system:
-        return theme;
-    }
   }
 
   static ThemeData get defaultTheme => _lightTheme;

@@ -73,6 +73,7 @@ class AppDatePickerField extends StatelessWidget {
                 firstDate: firstDate,
                 lastDate: lastDate,
               );
+              if (!context.mounted) return;
               if (picked != null) {
                 onDateSelected!(picked);
               }

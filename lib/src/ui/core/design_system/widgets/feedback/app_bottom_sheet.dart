@@ -99,7 +99,7 @@ class AppBottomSheet extends StatelessWidget {
                           ),
                         ),
                       )
-                    else if (leading == null)
+                    else
                       const Spacer(),
                     if (trailing != null) Flexible(child: trailing!),
                     if (showCloseButton)

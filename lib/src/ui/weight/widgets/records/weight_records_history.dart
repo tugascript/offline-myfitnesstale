@@ -138,6 +138,7 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
         formattedRange: dateRangeText,
         firstDate: DateTime(2025),
         lastDate: DateTime.now(),
+        selectableDayPredicate: isWeightHistoryRangeDaySelectable,
         onRangeSelected: _handleRangeSelected,
       ),
       child: BlocBuilder<WeightRecordCubit, WeightRecordState>(

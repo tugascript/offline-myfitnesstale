@@ -200,10 +200,10 @@ class _AppWheelPickerSheetState extends State<AppWheelPickerSheet> {
                         labelBuilder: widget.columns[i].labelBuilder,
                         scrollController: _controllers[i],
                         onSelectedItemChanged: (index) {
-                          setState(() {
-                            _values[i] = widget.columns[i].minValue + index;
-                            _errorText = null;
-                          });
+                          _values[i] = widget.columns[i].minValue + index;
+                          if (_errorText != null) {
+                            setState(() => _errorText = null);
+                          }
                         },
                       ),
                     ),

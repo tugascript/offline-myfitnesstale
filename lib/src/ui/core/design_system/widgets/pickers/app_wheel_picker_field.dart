@@ -75,6 +75,7 @@ class AppWheelPickerField extends StatelessWidget {
                 columns: columnsBuilder(),
                 validator: sheetValidator,
               );
+              if (!context.mounted) return;
               if (result != null) {
                 onSelected!(result);
               }
