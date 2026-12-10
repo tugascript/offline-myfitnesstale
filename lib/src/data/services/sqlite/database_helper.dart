@@ -66,6 +66,7 @@ import '../../models/sqlite/workout_record_model.dart';
 import '../../models/sqlite/workout_set_exercise_model.dart';
 import '../../models/sqlite/workout_set_exercise_option_model.dart';
 import '../../models/sqlite/workout_set_exercise_record_model.dart';
+import '../../models/sqlite/workout_set_exercise_target_model.dart';
 import '../../models/sqlite/workout_set_model.dart';
 import '../../models/sqlite/workout_set_record_model.dart';
 import '../../utils/dates.dart';
@@ -454,6 +455,7 @@ final class DatabaseHelper {
       WorkoutCardioSetExercise.tableCreate,
       WorkoutSetExercise.tableCreate,
       WorkoutSetExerciseOption.tableCreate,
+      WorkoutSetExerciseTarget.tableCreate,
       WorkoutRecord.tableCreate,
       WorkoutSetRecord.tableCreate,
       WorkoutSetExerciseRecord.tableCreate,

@@ -29,7 +29,7 @@ remain.
 Repository facts at this review:
 
 - 578 Dart source files under `lib/`;
-- 45 SQLite tables (`migrations` created before transactional schema setup, plus 44 domain/backup tables in the create schema);
+- 46 SQLite tables (`migrations` created before transactional schema setup, plus 45 domain/backup tables in the create schema, including `workout_set_exercise_targets`);
 - database schema version 1;
 - 89 seeded exercises and 25 seeded equipment entries;
 - 16 optional starter workouts and one 16-week starter plan;
@@ -47,7 +47,7 @@ hashes (`sodium` `SodiumSumo` `pwhash.str`, 64 MiB memory, 3 operations);
 plaintext passwords and derived encryption keys are never persisted in SQLite
 or platform secure storage.
 All SQLite models and `JsonData` helpers implement `toJson()` and `fromJson()`.
-`BackupRepository` supports exporting all 41 user/app data tables (omitting
+`BackupRepository` supports exporting all 42 user/app data tables (omitting
 `migrations`, `backup_configs`, `backup_passkeys`, and `backups`) atomically
 inside a SQLite transaction to:
 - `.emftbackup` (v1 binary `MFTB` header, flags `0x03`, GZIP level 6, random
@@ -61,7 +61,7 @@ Separately, `BackupRepository.exportDatabaseSnapshot()` exports a standalone
 SQLite `.db` snapshot (via `VACUUM INTO` with a WAL checkpoint fallback) that
 scrubs `backup_passkeys` (with `PRAGMA foreign_keys = ON` so
 `backups.backup_passkey_id` is set to `NULL`, followed by `VACUUM`) while
-retaining all 41 user/app tables plus `migrations`, `backup_configs`, and
+retaining all 42 user/app tables plus `migrations`, `backup_configs`, and
 `backups` metadata.
 Exports stage files under `<appDocs>/exports/` via `LocalFileStorageService`,
 invoke `presentExportFile` (Android SAF `ACTION_CREATE_DOCUMENT` / iOS
@@ -76,7 +76,7 @@ iOS `UIDocumentPickerViewController` returning `sourceURL.lastPathComponent`
 over `myfitnesstale/file_import`), enforce strict extension + `MFTB` header +
 GZIP magic (`0x1F 0x8B`) agreement, authenticate/decrypt and stream-decompress
 with 50 MiB compressed / 100 MiB decompressed limits in a worker isolate before
-touching SQLite, restore all 41 tables atomically in FK-safe order with
+touching SQLite, restore all 42 tables atomically in FK-safe order with
 `PRAGMA foreign_key_check`, and clean up `<appDocs>/imports/`.
 `OnboardingScreen` exposes `"Import data"` (`ImportDataModal` +
 `ImportPasswordModal` for `.emftbackup` decryption with retry on wrong password).
@@ -656,7 +656,7 @@ instances. Production uses `AppRouter.router`. Used fonts are bundled under
   describe future configuration options; no storage-provider integration or
   scheduling engine exists.
 - `BackupRepository` (`data/repositories/backup/backup_repository.dart`) exports
-  the latest applied `up` migration and all 41 user/app data tables inside one
+  the latest applied `up` migration and all 42 user/app data tables inside one
   SQLite transaction to `.emftbackup` (`exportEncryptedBackup()`), `.umftbackup`
   (`exportCompressedBackup()`), or `.json` (`exportDataToJson()`) in worker
   isolates, and restores staged `.emftbackup`, `.umftbackup`, or `.json` files
@@ -674,7 +674,7 @@ instances. Production uses `AppRouter.router`. Used fonts are bundled under
   `BackupCubit.exportDatabaseSnapshot()`. `backup_settings_config.dart` remains a
   disabled/coming-soon placeholder without persistence.
 
-The [README entity diagram](README.md#local-data-model) summarizes all 44 domain/backup
+The [README entity diagram](README.md#local-data-model) summarizes all 45 domain/backup
 tables in the create schema (`migrations` is created separately before schema setup).
 It shows domain relationships; for example, `strength_goals.exercise_id` is indexed
 but has no declared SQLite foreign-key constraint.
