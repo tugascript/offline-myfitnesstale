@@ -20,13 +20,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../data/repositories/weight/dtos/weight_goal_dto.dart';
 import '../../../../../data/utils/enums.dart';
-import '../../../../core/sizes/data_display_sizes.dart';
+import '../../../../core/design_system/design_system.dart';
 import '../../../../home/view_models/profile_cubit.dart';
 import '../../../../home/view_models/states/profile_state.dart';
 import './weight_goal_form.dart';
 
 class UpdateWeightGoalCard extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final WeightGoalDto weightGoal;
   final bool isLoading;
   final String submitLabel;
@@ -43,7 +42,6 @@ class UpdateWeightGoalCard extends StatelessWidget {
 
   const UpdateWeightGoalCard({
     super.key,
-    required this.sizes,
     required this.weightGoal,
     required this.isLoading,
     required this.submitLabel,
@@ -56,61 +54,52 @@ class UpdateWeightGoalCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final sizes = context.appSizes;
+    final colors = context.appColors;
 
-    return Card(
-      margin: EdgeInsets.zero,
-      child: SizedBox(
-        width: double.infinity,
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: sizes.padding,
-            vertical: sizes.padding * 2,
-          ),
-          child: Column(
+    return AppCard(
+      fullWidth: true,
+      padding: EdgeInsets.symmetric(
+        horizontal: sizes.padding,
+        vertical: sizes.doublePadding,
+      ),
+      child: Column(
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  Text(
-                    "Current Weight Goal",
-                    style: TextStyle(
-                      fontSize: sizes.titleFontSize,
-                      fontWeight: FontWeight.bold,
-                    ),
+              Expanded(
+                child: Text(
+                  'Current Weight Goal',
+                  style: TextStyle(
+                    fontSize: sizes.titleFontSize,
+                    fontWeight: FontWeight.bold,
                   ),
-                  const Spacer(),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    icon: Icon(
-                      Icons.close,
-                      size: sizes.titleFontSize * 1.2,
-                      color: theme.colorScheme.brightness == Brightness.dark
-                          ? Colors.grey[400]
-                          : Colors.grey[600],
-                    ),
-                    onPressed: onClose,
-                  ),
-                ],
+                ),
               ),
-              SizedBox(height: sizes.spacing),
-              BlocBuilder<ProfileCubit, ProfileState>(
-                builder: (context, state) {
-                  return WeightGoalForm(
-                    units: state.system?.units ?? Units.metric,
-                    sizes: sizes,
-                    isLoading: isLoading,
-                    submitLabel: submitLabel,
-                    initialWeight: initialWeight,
-                    initialPhase: initialPhase,
-                    initialFatPercentage: initialFatPercentage,
-                    onSubmit: onSubmit,
-                    submitIcon: Icons.save,
-                  );
-                },
+              AppIconButton(
+                icon: Icons.close,
+                tooltip: 'Close',
+                color: colors.textMuted,
+                onPressed: onClose,
               ),
             ],
           ),
-        ),
+          SizedBox(height: sizes.spacing),
+          BlocBuilder<ProfileCubit, ProfileState>(
+            builder: (context, state) {
+              return WeightGoalForm(
+                units: state.system?.units ?? Units.metric,
+                isLoading: isLoading,
+                submitLabel: submitLabel,
+                initialWeight: initialWeight,
+                initialPhase: initialPhase,
+                initialFatPercentage: initialFatPercentage,
+                onSubmit: onSubmit,
+                submitIcon: Icons.save,
+              );
+            },
+          ),
+        ],
       ),
     );
   }

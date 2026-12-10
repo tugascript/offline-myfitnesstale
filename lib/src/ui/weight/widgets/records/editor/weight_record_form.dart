@@ -19,13 +19,10 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../data/utils/enums.dart';
-import '../../../../core/sizes/data_display_sizes.dart';
+import '../../../../core/design_system/design_system.dart';
 import '../../../../core/utils/converters.dart';
-import '../../../../core/widgets/layout/app_elevated_button.dart';
-import '../../../../core/widgets/layout/app_text_form_field.dart';
 
 class WeightRecordForm extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
 
   final bool isLoading;
@@ -45,7 +42,6 @@ class WeightRecordForm extends StatefulWidget {
 
   const WeightRecordForm({
     super.key,
-    required this.sizes,
     required this.units,
     required this.isLoading,
     required this.submitLabel,
@@ -82,7 +78,7 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
       bodyFatPercentage: bodyFatPercentage,
     );
     _weightController.text = weight.toStringAsFixed(2);
-    _bodyFatController.text = bodyFatPercentage?.toStringAsFixed(2) ?? "";
+    _bodyFatController.text = bodyFatPercentage?.toStringAsFixed(2) ?? '';
     _dateController.text = _formatDate(widget.units, widget.initialDate);
   }
 
@@ -96,6 +92,10 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    final now = DateTime.now();
+    final oneYearAgo = now.subtract(const Duration(days: 365));
+
     return Form(
       key: _formKey,
       child: Column(
@@ -105,51 +105,30 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
             maxLines: 1,
             isLoading: widget.isLoading,
             controller: _weightController,
-            labelText: "Weight",
-            hintText: "Enter the weight",
-            fontSize: widget.sizes.subtitleFontSize,
-            padding: widget.sizes.padding * 2,
-            suffixIconConstraints: BoxConstraints(
-              minWidth: widget.sizes.subtitleFontSize * 4,
-              minHeight: widget.sizes.subtitleFontSize * 1.5,
-            ),
-            suffixIcon: Padding(
-              padding: EdgeInsets.symmetric(horizontal: widget.sizes.padding),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    widget.units == Units.imperial ? "LBS" : "KG",
-                    style: TextStyle(fontSize: widget.sizes.subtitleFontSize),
-                  ),
-                ],
-              ),
-            ),
-            prefixIcon: Icon(
-              Icons.monitor_weight,
-              size: widget.sizes.subtitleFontSize * 1.2,
-            ),
-            keyboardType: TextInputType.numberWithOptions(decimal: true),
+            labelText: 'Weight',
+            hintText: 'Enter the weight',
+            suffixText: widget.units == Units.imperial ? 'LBS' : 'KG',
+            prefixIcon: Icon(Icons.monitor_weight, size: sizes.iconSm),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
             validator: (value) {
               if (value == null || value.isEmpty) {
-                return "Please enter the weight";
+                return 'Please enter the weight';
               }
 
               final weight = double.tryParse(value);
               if (weight == null) {
-                return "Please enter a valid weight";
+                return 'Please enter a valid weight';
               }
 
               switch (widget.units) {
                 case Units.imperial:
                   if (weight < 44 || weight > 661) {
-                    return "Weight needs to be between 44 and 661 lbs";
+                    return 'Weight needs to be between 44 and 661 lbs';
                   }
                   break;
                 case Units.metric:
                   if (weight < 20 || weight > 300) {
-                    return "Weight needs to be between 20 and 300 kg";
+                    return 'Weight needs to be between 20 and 300 kg';
                   }
                   break;
               }
@@ -157,8 +136,8 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
               return null;
             },
             onChanged: (value) {
-              if (value == "") {
-                _weightController.text = "";
+              if (value.isEmpty) {
+                _weightController.text = '';
                 setState(() {
                   _data.weight = 0;
                 });
@@ -179,8 +158,8 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
               if (value == null) {
                 return;
               }
-              if (value == "") {
-                _weightController.text = "";
+              if (value.isEmpty) {
+                _weightController.text = '';
                 setState(() {
                   _data.weight = 0;
                 });
@@ -197,29 +176,17 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
               });
             },
           ),
-          SizedBox(height: widget.sizes.inputSpacing),
+          SizedBox(height: sizes.inputSpacing),
           AppTextFormField(
             filled: true,
             maxLines: 1,
             isLoading: widget.isLoading,
             controller: _bodyFatController,
-            labelText: "Body Fat Percentage",
-            hintText: "Enter the body fat percentage",
-            fontSize: widget.sizes.subtitleFontSize,
-            padding: widget.sizes.padding * 2,
-            suffixIconConstraints: BoxConstraints(
-              minWidth: widget.sizes.subtitleFontSize * 4,
-              minHeight: widget.sizes.subtitleFontSize * 1.5,
-            ),
-            prefixIcon: Icon(
-              Icons.water_drop_outlined,
-              size: widget.sizes.subtitleFontSize * 1.2,
-            ),
-            suffixIcon: Icon(
-              Icons.percent,
-              size: widget.sizes.subtitleFontSize * 1.2,
-            ),
-            keyboardType: TextInputType.numberWithOptions(decimal: true),
+            labelText: 'Body Fat Percentage',
+            hintText: 'Enter the body fat percentage',
+            prefixIcon: Icon(Icons.water_drop_outlined, size: sizes.iconSm),
+            suffixIcon: Icon(Icons.percent, size: sizes.iconSm),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
             validator: (value) {
               if (value == null || value.isEmpty) {
                 return null;
@@ -227,18 +194,18 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
 
               final bodyFatPercentage = double.tryParse(value);
               if (bodyFatPercentage == null) {
-                return "Please enter a valid body fat percentage";
+                return 'Please enter a valid body fat percentage';
               }
 
               if (bodyFatPercentage < 3 || bodyFatPercentage > 50) {
-                return "Body fat percentage needs to be between 3 and 50";
+                return 'Body fat percentage needs to be between 3 and 50';
               }
 
               return null;
             },
             onChanged: (value) {
-              if (value == "") {
-                _bodyFatController.text = "";
+              if (value.isEmpty) {
+                _bodyFatController.text = '';
                 setState(() {
                   _data.bodyFatPercentage = null;
                 });
@@ -248,7 +215,7 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
               final parsed = double.tryParse(value);
               if (parsed == null) {
                 _bodyFatController.text =
-                    _data.bodyFatPercentage?.toString() ?? "";
+                    _data.bodyFatPercentage?.toString() ?? '';
                 return;
               }
 
@@ -260,8 +227,8 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
               if (value == null) {
                 return;
               }
-              if (value == "") {
-                _bodyFatController.text = "";
+              if (value.isEmpty) {
+                _bodyFatController.text = '';
                 setState(() {
                   _data.bodyFatPercentage = null;
                 });
@@ -278,62 +245,46 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
               });
             },
           ),
-          SizedBox(height: widget.sizes.inputSpacing),
-          AppTextFormField(
-            fontSize: widget.sizes.subtitleFontSize,
-            padding: widget.sizes.padding * 2,
-            filled: true,
+          SizedBox(height: sizes.inputSpacing),
+          AppDatePickerField(
             controller: _dateController,
+            labelText: 'Date',
+            displayValue: _formatDate(widget.units, _data.date),
+            initialDate: _data.date,
+            firstDate: _data.date.isBefore(oneYearAgo)
+                ? _data.date
+                : oneYearAgo,
+            lastDate: _data.date.isAfter(now) ? _data.date : now,
+            prefixIcon: Icons.calendar_month,
             isLoading: widget.isLoading,
-            labelText: "Date",
-            hintText: "Enter the date",
-            readOnly: true,
-            onTap: () async {
-              final now = DateTime.now();
-              final pickedDate = await showDatePicker(
-                context: context,
-                initialDate: _data.date,
-                firstDate: now.subtract(const Duration(days: 365)),
-                lastDate: now,
-              );
-              if (pickedDate != null) {
-                setState(() {
-                  _data.date = pickedDate;
-                });
-                _dateController.text = _formatDate(widget.units, pickedDate);
+            filled: true,
+            onDateSelected: (pickedDate) {
+              setState(() {
+                _data.date = pickedDate;
+              });
+              _dateController.text = _formatDate(widget.units, pickedDate);
+            },
+          ),
+          SizedBox(height: sizes.inputSpacing),
+          AppElevatedButton(
+            isLoading: widget.isLoading,
+            fullWidth: true,
+            onPressed: () {
+              if (_formKey.currentState!.validate()) {
+                _formKey.currentState!.save();
+                widget.onSubmit(
+                  weight: widget.units == Units.imperial
+                      ? Converters.lbsToGrams(_data.weight)
+                      : Converters.kgToGrams(_data.weight),
+                  bodyFat: _data.bodyFatPercentage == null
+                      ? null
+                      : Converters.doublePercentToInt(_data.bodyFatPercentage!),
+                  date: _data.date,
+                );
               }
             },
-            prefixIcon: Icon(
-              Icons.calendar_month,
-              size: widget.sizes.subtitleFontSize * 1.2,
-            ),
-            keyboardType: TextInputType.datetime,
-          ),
-          SizedBox(height: widget.sizes.inputSpacing),
-          SizedBox(
-            width: double.infinity,
-            child: AppElevatedButton(
-              isLoading: widget.isLoading,
-              sizes: widget.sizes,
-              onPressed: () {
-                if (_formKey.currentState!.validate()) {
-                  _formKey.currentState!.save();
-                  widget.onSubmit(
-                    weight: widget.units == Units.imperial
-                        ? Converters.lbsToGrams(_data.weight)
-                        : Converters.kgToGrams(_data.weight),
-                    bodyFat: _data.bodyFatPercentage == null
-                        ? null
-                        : Converters.doublePercentToInt(
-                            _data.bodyFatPercentage!,
-                          ),
-                    date: _data.date,
-                  );
-                }
-              },
-              label: widget.submitLabel,
-              icon: widget.submitIcon ?? Icons.add,
-            ),
+            label: widget.submitLabel,
+            icon: widget.submitIcon ?? Icons.add,
           ),
         ],
       ),
@@ -343,9 +294,9 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
   String _formatDate(Units unit, DateTime date) {
     switch (unit) {
       case Units.metric:
-        return DateFormat("dd/MM/yyyy").format(date);
+        return DateFormat('dd/MM/yyyy').format(date);
       case Units.imperial:
-        return DateFormat("MM/dd/yyyy").format(date);
+        return DateFormat('MM/dd/yyyy').format(date);
     }
   }
 }

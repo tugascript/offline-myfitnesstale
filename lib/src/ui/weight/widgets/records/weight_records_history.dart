@@ -18,16 +18,10 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/sizes/screen_size.dart';
-import '../../../core/widgets/icons_switch.dart';
-import '../../../core/widgets/layout/app_text_button.dart';
-import '../../../core/widgets/layout/app_text_form_field.dart';
-import '../../../core/widgets/layout/empty_card.dart';
-import '../../../core/widgets/not_found_list.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/states/weight_record_state.dart';
 import '../../view_models/weight_record_cubit.dart';
 import './weight_records_chart.dart';
@@ -46,23 +40,16 @@ bool isWeightHistoryRangeDaySelectable(
 }
 
 class WeightRecordsHistory extends StatefulWidget {
-  final BreakPoint breakPoint;
-  final DataDisplaySizesList sizes;
   final Units units;
 
-  const WeightRecordsHistory({
-    super.key,
-    required this.breakPoint,
-    required this.sizes,
-    required this.units,
-  });
+  const WeightRecordsHistory({super.key, required this.units});
 
   @override
   State<WeightRecordsHistory> createState() => _WeightRecordsHistoryState();
 }
 
 class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
-  bool _showList = false;
+  bool _showChart = true;
   late DateTimeRange _dateRange;
 
   @override
@@ -76,14 +63,7 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
       start: dateRange?.$1 ?? now.subtract(const Duration(days: 90)),
       end: dateRange?.$2 ?? now,
     );
-    _dateRange = initialRange.duration.inDays <= maxWeightHistoryRangeDays
-        ? initialRange
-        : DateTimeRange(
-            start: initialRange.end.subtract(
-              const Duration(days: maxWeightHistoryRangeDays),
-            ),
-            end: initialRange.end,
-          );
+    _dateRange = _clampDateRange(initialRange);
     final matchesCachedRange =
         dateRange != null &&
         dateRange.$1 == _dateRange.start &&
@@ -97,195 +77,132 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
     }
   }
 
+  DateTimeRange _clampDateRange(DateTimeRange range) {
+    if (range.duration.inDays <= maxWeightHistoryRangeDays) {
+      return range;
+    }
+    return DateTimeRange(
+      start: range.end.subtract(
+        const Duration(days: maxWeightHistoryRangeDays),
+      ),
+      end: range.end,
+    );
+  }
+
   String _formatDate(DateTime date) {
     switch (widget.units) {
       case Units.metric:
-        return DateFormat("dd/MM/yyyy").format(date);
+        return DateFormat('dd/MM/yyyy').format(date);
       case Units.imperial:
-        return DateFormat("MM/dd/yyyy").format(date);
+        return DateFormat('MM/dd/yyyy').format(date);
     }
   }
 
-  Future<void> _selectDateRange() async {
-    final DateTimeRange? picked = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(2025),
-      lastDate: DateTime.now(),
-      initialDateRange: _dateRange,
-      initialEntryMode: DatePickerEntryMode.calendarOnly,
-      selectableDayPredicate: isWeightHistoryRangeDaySelectable,
-      builder: (context, child) {
-        final bodyLarge = Theme.of(context).textTheme.bodyLarge;
-        return Theme(
-          data: Theme.of(context).copyWith(
-            textTheme: Theme.of(context).textTheme.copyWith(
-              displayLarge: bodyLarge,
-              displayMedium: bodyLarge,
-              displaySmall: bodyLarge,
-              headlineLarge: bodyLarge,
-              headlineMedium: bodyLarge,
-              headlineSmall: bodyLarge,
-              titleLarge: bodyLarge,
-              titleMedium: bodyLarge,
-            ),
-            datePickerTheme: Theme.of(context).datePickerTheme.copyWith(
-              rangePickerHeaderHeadlineStyle: bodyLarge,
-              headerHeadlineStyle: bodyLarge,
-            ),
-          ),
-          child: child!,
-        );
-      },
-    );
+  Future<void> _handleRangeSelected(DateTimeRange picked) async {
+    final clamped = _clampDateRange(picked);
+    if (clamped == _dateRange) {
+      return;
+    }
 
-    if (picked != null && picked != _dateRange) {
-      setState(() {
-        _dateRange = picked;
-      });
-      if (mounted) {
-        await context.read<WeightRecordCubit>().getWeightRecords(
-          dateRange: (_dateRange.start, _dateRange.end),
-          limit: 1000,
-          offset: 0,
-        );
-      }
+    setState(() {
+      _dateRange = clamped;
+    });
+    if (mounted) {
+      await context.read<WeightRecordCubit>().getWeightRecords(
+        dateRange: (_dateRange.start, _dateRange.end),
+        limit: 1000,
+        offset: 0,
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+    final breakPoint = AppBreakPoint.fromContext(context);
     final dateRangeText =
-        "${_formatDate(_dateRange.start)} - ${_formatDate(_dateRange.end)}";
+        '${_formatDate(_dateRange.start)} - ${_formatDate(_dateRange.end)}';
 
-    return Column(
-      children: [
-        Row(
-          mainAxisSize: MainAxisSize.max,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              "Weight Logs History",
-              style: TextStyle(
-                fontSize: widget.sizes.titleFontSize,
-                fontWeight: FontWeight.bold,
-              ),
-              textAlign: TextAlign.start,
-              softWrap: true,
-              overflow: TextOverflow.ellipsis,
-            ),
-            IconsSwitch(
-              offIcon: Icons.show_chart,
-              onIcon: Icons.list,
-              switchOn: _showList,
-              spacing: widget.sizes.spacing / 2,
-              switchPadding: widget.sizes.padding / 4,
-              thumbSize: widget.sizes.subtitleFontSize * 1.1,
-              iconSize: widget.sizes.titleFontSize,
-              onChanged: (bool value) {
-                setState(() {
-                  _showList = value;
-                });
-              },
-            ),
-          ],
-        ),
-        SizedBox(height: widget.sizes.spacing),
-        AppTextFormField(
-          fontSize: widget.sizes.subtitleFontSize,
-          padding: widget.sizes.padding * 2,
-          isLoading: false,
-          readOnly: true,
-          hintText: dateRangeText,
-          suffixIconConstraints: BoxConstraints(
-            minWidth: widget.sizes.subtitleFontSize * 4,
-            minHeight: widget.sizes.subtitleFontSize * 1.5,
-          ),
-          suffixIcon: Icon(
-            Icons.date_range,
-            color: Theme.of(context).colorScheme.primary,
-            size: widget.sizes.subtitleFontSize * 2,
-          ),
-          onTap: _selectDateRange,
-        ),
-        SizedBox(height: widget.sizes.spacing),
-        BlocBuilder<WeightRecordCubit, WeightRecordState>(
-          builder: (context, state) {
-            if (!state.isLoadingRecords && state.recordsError != null) {
-              return EmptyCard(
-                sizes: widget.sizes,
-                emoji: '⚠️',
-                emptyText: state.recordsError!.description,
-                actions: [
-                  AppTextButton(
-                    key: const ValueKey('weight-records-history-retry'),
-                    isLoading: false,
-                    sizes: widget.sizes,
-                    isDense: true,
-                    label: 'Retry',
-                    icon: Icons.refresh,
-                    onPressed: () {
-                      context.read<WeightRecordCubit>().getWeightRecords(
-                        dateRange: (_dateRange.start, _dateRange.end),
-                        limit: 1000,
-                        offset: 0,
-                      );
-                    },
-                  ),
-                ],
-              );
-            }
-
-            if (!state.isLoadingRecords && state.weightRecords.isEmpty) {
-              return NotFoundList(
-                height: widget.breakPoint.height / 3,
-                sizes: widget.sizes,
-                message: "Empty history",
-                icon: _showList ? Icons.history : Icons.auto_graph,
-              );
-            }
-
-            return SizedBox(
-              height: widget.breakPoint.height / 2.35,
-              width: double.infinity,
-              child: _showList
-                  ? WeightRecordsList(
-                      sizes: widget.sizes,
-                      units: widget.units,
-                      records: state.weightRecords,
-                      isLoading: state.isLoadingRecords,
-                    )
-                  : Card(
-                      margin: EdgeInsets.zero,
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: widget.sizes.padding,
-                          vertical: widget.sizes.padding * 2,
-                        ),
-                        child: Skeletonizer(
-                          enabled: state.isLoadingRecords,
-                          child: state.isLoadingRecords
-                              ? Skeleton.leaf(
-                                  child: SizedBox.expand(
-                                    child: ColoredBox(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .surfaceContainerHighest,
-                                    ),
-                                  ),
-                                )
-                              : WeightRecordsChart(
-                                  records: state.weightRecords.reversed
-                                      .toList(),
-                                  units: widget.units,
-                                  sizes: widget.sizes,
-                                ),
-                        ),
-                      ),
-                    ),
+    return RecordHistorySection(
+      title: 'Weight Logs History',
+      wrapInCard: false,
+      showChart: _showChart,
+      onShowChartChanged: (value) {
+        setState(() {
+          _showChart = value;
+        });
+      },
+      filterBar: AppDateRangeFilterBar(
+        selectedRange: _dateRange,
+        formattedRange: dateRangeText,
+        firstDate: DateTime(2025),
+        lastDate: DateTime.now(),
+        onRangeSelected: _handleRangeSelected,
+      ),
+      child: BlocBuilder<WeightRecordCubit, WeightRecordState>(
+        builder: (context, state) {
+          if (!state.isLoadingRecords && state.recordsError != null) {
+            return AppEmptyState(
+              emoji: '⚠️',
+              title: state.recordsError!.description,
+              actions: [
+                AppTextButton(
+                  key: const ValueKey('weight-records-history-retry'),
+                  isLoading: false,
+                  isDense: true,
+                  label: 'Retry',
+                  icon: Icons.refresh,
+                  onPressed: () {
+                    context.read<WeightRecordCubit>().getWeightRecords(
+                      dateRange: (_dateRange.start, _dateRange.end),
+                      limit: 1000,
+                      offset: 0,
+                    );
+                  },
+                ),
+              ],
             );
-          },
-        ),
-      ],
+          }
+
+          if (!state.isLoadingRecords && state.weightRecords.isEmpty) {
+            return AppEmptyState.list(
+              height: breakPoint.height / 3,
+              message: 'Empty history',
+              icon: _showChart ? Icons.auto_graph : Icons.history,
+            );
+          }
+
+          return SizedBox(
+            height: breakPoint.height / 2.35,
+            width: double.infinity,
+            child: _showChart
+                ? AppCard(
+                    fullWidth: true,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: sizes.padding,
+                      vertical: sizes.doublePadding,
+                    ),
+                    child: AppSkeleton(
+                      enabled: state.isLoadingRecords,
+                      child: state.isLoadingRecords
+                          ? SizedBox.expand(
+                              child: ColoredBox(color: colors.surfaceVariant),
+                            )
+                          : WeightRecordsChart(
+                              records: state.weightRecords.reversed.toList(),
+                              units: widget.units,
+                            ),
+                    ),
+                  )
+                : WeightRecordsList(
+                    units: widget.units,
+                    records: state.weightRecords,
+                    isLoading: state.isLoadingRecords,
+                  ),
+          );
+        },
+      ),
     );
   }
 }

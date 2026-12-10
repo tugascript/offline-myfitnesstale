@@ -17,18 +17,16 @@
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../../data/repositories/weight/dtos/weight_record_dto.dart';
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/converters.dart';
 import '../../../core/utils/formatters.dart';
-import '../../../core/widgets/confirmation_dialog.dart';
 import '../../view_models/weight_record_cubit.dart';
 
 class LatestWeightRecordCard extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
 
   final bool isLoading;
@@ -37,7 +35,6 @@ class LatestWeightRecordCard extends StatelessWidget {
 
   const LatestWeightRecordCard({
     super.key,
-    required this.sizes,
     required this.units,
     required this.isLoading,
     required this.weightRecord,
@@ -46,144 +43,111 @@ class LatestWeightRecordCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final sizes = context.appSizes;
+    final effectiveLoading = isLoading || weightRecord == null;
 
-    return Card(
-      margin: EdgeInsets.zero,
-      child: SizedBox(
-        width: double.infinity,
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: sizes.padding,
-            vertical: sizes.padding * 2,
-          ),
-          child: Skeletonizer(
-            enabled: isLoading || weightRecord == null,
-            child: Column(
-              children: [
+    return LatestRecordCard(
+      title: 'Latest Weight Log',
+      isLoading: effectiveLoading,
+      editButtonKey: const ValueKey('latest-weight-record-edit'),
+      onEdit: onEdit,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: sizes.doubleSpacing,
+            runSpacing: sizes.halfSpacing,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.monitor_weight, size: sizes.subtitleIconSize),
+                  SizedBox(width: sizes.quarterSpacing),
+                  Text(
+                    _displayWeight(),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: sizes.subtitleFontSize,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+              if (weightRecord != null &&
+                  weightRecord?.fatPercentage != null) ...[
                 Row(
-                  children: [
-                    Text(
-                      "Latest Weight Log",
-                      style: TextStyle(
-                        fontSize: sizes.titleFontSize,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const Spacer(),
-                    IconButton(
-                      key: const ValueKey('latest-weight-record-edit'),
-                      visualDensity: VisualDensity.compact,
-                      icon: Icon(
-                        Icons.edit_outlined,
-                        size: sizes.titleFontSize * 1.2,
-                        color: theme.colorScheme.brightness == Brightness.dark
-                            ? Colors.grey[400]
-                            : Colors.grey[600],
-                      ),
-                      onPressed: onEdit,
-                    ),
-                  ],
-                ),
-                SizedBox(height: sizes.spacing),
-                Column(
                   mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.monitor_weight,
-                          size: sizes.subtitleFontSize * 1.2,
-                        ),
-                        Text(
-                          _displayWeight(),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: sizes.subtitleFontSize,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        if (weightRecord != null &&
-                            weightRecord?.fatPercentage != null) ...[
-                          SizedBox(width: sizes.spacing * 2),
-                          Icon(
-                            Icons.water_drop_outlined,
-                            size: sizes.subtitleFontSize * 1.2,
-                          ),
-                          Text(
-                            " ${Converters.intPercentToDouble(weightRecord!.fatPercentage!).toStringAsFixed(2)}%",
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: sizes.subtitleFontSize,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ],
+                    Icon(
+                      Icons.water_drop_outlined,
+                      size: sizes.subtitleIconSize,
                     ),
-                    SizedBox(height: sizes.spacing),
-                    Row(
-                      children: [
-                        SizedBox(width: sizes.padding * 2.5),
-                        Expanded(
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.calendar_today,
-                                size: sizes.subtitleFontSize * 1.2,
-                              ),
-                              Text(
-                                " ${Formatters.formatRelativeDate(units, weightRecord?.recordDate ?? DateTime.now())}",
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: sizes.subtitleFontSize,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          key: const ValueKey('latest-weight-record-delete'),
-                          visualDensity: VisualDensity.compact,
-                          icon: Icon(
-                            Icons.delete,
-                            size: sizes.titleFontSize,
-                            color:
-                                theme.colorScheme.brightness == Brightness.dark
-                                ? Colors.red[400]
-                                : Colors.red[600],
-                          ),
-                          onPressed: () {
-                            showDialog(
-                              context: context,
-                              builder: (context) => ConfirmationDialog(
-                                title: 'Delete Weight Log',
-                                icon: Icons.delete,
-                                isDestructive: true,
-                                content: 'Are you sure you want to delete this weight log? This action cannot be undone.',
-                                onConfirm: () async {
-                                  if (weightRecord != null) {
-                                    await context
-                                        .read<WeightRecordCubit>()
-                                        .deleteWeightRecord(weightRecord!.id);
-                                  }
-                                },
-                              ),
-                            );
-                          },
-                        ),
-                      ],
+                    SizedBox(width: sizes.quarterSpacing),
+                    Text(
+                      '${Converters.intPercentToDouble(weightRecord!.fatPercentage!).toStringAsFixed(2)}%',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: sizes.subtitleFontSize,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ],
                 ),
               ],
-            ),
+            ],
           ),
-        ),
+          SizedBox(height: sizes.spacing),
+          Row(
+            children: [
+              Expanded(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.calendar_today, size: sizes.subtitleIconSize),
+                    SizedBox(width: sizes.quarterSpacing),
+                    Flexible(
+                      child: Text(
+                        Formatters.formatRelativeDate(
+                          units,
+                          weightRecord?.recordDate ?? DateTime.now(),
+                        ),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: sizes.subtitleFontSize,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              AppDeleteIconButton(
+                key: const ValueKey('latest-weight-record-delete'),
+                isLoading: effectiveLoading,
+                onDelete: () {
+                  final cubit = context.read<WeightRecordCubit>();
+                  final recordId = weightRecord?.id;
+                  showAppConfirmationDialog(
+                    context: context,
+                    title: 'Delete Weight Log',
+                    icon: Icons.delete,
+                    isDestructive: true,
+                    content: 'Are you sure you want to delete this weight log? This action cannot be undone.',
+                    onConfirm: () {
+                      if (recordId != null) {
+                        cubit.deleteWeightRecord(recordId);
+                      }
+                    },
+                  );
+                },
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -192,9 +156,9 @@ class LatestWeightRecordCard extends StatelessWidget {
     final int weight = weightRecord?.weight ?? 0;
     switch (units) {
       case Units.metric:
-        return "${Converters.gramsToKg(weight).toStringAsFixed(2)}KG";
+        return '${Converters.gramsToKg(weight).toStringAsFixed(2)}KG';
       case Units.imperial:
-        return "${Converters.gramsToLbs(weight).toStringAsFixed(2)}LBS";
+        return '${Converters.gramsToLbs(weight).toStringAsFixed(2)}LBS';
     }
   }
 }

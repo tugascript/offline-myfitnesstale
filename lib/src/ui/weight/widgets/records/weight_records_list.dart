@@ -17,27 +17,22 @@
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../../data/repositories/weight/dtos/weight_record_dto.dart';
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/converters.dart';
 import '../../../core/utils/formatters.dart';
-import '../../../core/widgets/confirmation_dialog.dart';
 import '../../view_models/weight_record_cubit.dart';
 import './editor/edit_weight_record_modal.dart';
 
 class WeightRecordsList extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
-
   final List<WeightRecordDto> records;
   final bool isLoading;
 
   const WeightRecordsList({
     super.key,
-    required this.sizes,
     required this.units,
     required this.records,
     required this.isLoading,
@@ -45,136 +40,127 @@ class WeightRecordsList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Skeletonizer(
-      enabled: isLoading,
-      child: ListView.builder(
-        itemCount: isLoading && records.isEmpty ? 2 : records.length,
-        itemBuilder: (context, index) {
-          if (isLoading && records.isEmpty) {
-            return _WeightRecordCard(
+    final sizes = context.appSizes;
+
+    return AppSkeleton(
+      enabled: isLoading && records.isNotEmpty,
+      child: AppPaginatedList<WeightRecordDto>(
+        items: records,
+        isLoading: isLoading,
+        padding: EdgeInsets.zero,
+        separatorSpacing: sizes.halfSpacing,
+        loadingPlaceholder: AppSkeleton(
+          enabled: true,
+          child: ListView.separated(
+            padding: EdgeInsets.zero,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: 2,
+            separatorBuilder: (_, _) => SizedBox(height: sizes.halfSpacing),
+            itemBuilder: (_, _) => _WeightRecordCard(
               record: WeightRecordDto.empty(),
               units: units,
-              sizes: sizes,
-            );
-          }
-
-          final record = records[index];
-          return _WeightRecordCard(record: record, units: units, sizes: sizes);
-        },
+            ),
+          ),
+        ),
+        itemBuilder: (context, record, index) =>
+            _WeightRecordCard(record: record, units: units),
       ),
     );
   }
 }
 
 class _WeightRecordCard extends StatelessWidget {
-  final DataDisplaySizesList sizes;
-
   final Units units;
   final WeightRecordDto record;
 
-  const _WeightRecordCard({
-    required this.record,
-    required this.units,
-    required this.sizes,
-  });
+  const _WeightRecordCard({required this.record, required this.units});
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDarkTheme = theme.colorScheme.brightness == Brightness.dark;
-    final greyColor = isDarkTheme ? Colors.grey.shade400 : Colors.grey.shade600;
-    final redColor = isDarkTheme ? Colors.red.shade400 : Colors.red.shade600;
+    final sizes = context.appSizes;
 
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      margin: EdgeInsets.symmetric(vertical: sizes.margins / 2),
-      child: Padding(
-        padding: EdgeInsets.all(sizes.padding),
-        child: Row(
-          mainAxisSize: MainAxisSize.max,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
+    return AppCard(
+      fullWidth: true,
+      child: Row(
+        children: [
+          Expanded(
+            child: Wrap(
+              spacing: sizes.spacing,
+              runSpacing: sizes.quarterSpacing,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Icon(Icons.monitor_weight, size: sizes.fontSize * 1.2),
-                Text(
-                  " ${_displayWeight()} ${units == Units.imperial ? "LBS" : "KG"}",
-                  style: TextStyle(
-                    fontSize: sizes.fontSize,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                if (record.fatPercentage != null) ...[
-                  SizedBox(width: sizes.spacing),
-                  Icon(Icons.water_drop_outlined, size: sizes.fontSize * 1.2),
-                  Text(
-                    _displayBodyFatPercentage(),
-                    style: TextStyle(
-                      fontSize: sizes.fontSize,
-                      fontWeight: FontWeight.bold,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.monitor_weight, size: sizes.iconSm),
+                    SizedBox(width: sizes.quarterSpacing),
+                    Text(
+                      '${_displayWeight()} ${units == Units.imperial ? 'LBS' : 'KG'}',
+                      style: TextStyle(
+                        fontSize: sizes.fontSize,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
-                  ),
-                ],
-              ],
-            ),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.calendar_today, size: sizes.fontSize * 1.2),
-                Text(
-                  " ${Formatters.formatRelativeDate(units, record.recordDate)}",
-                  style: TextStyle(
-                    fontSize: sizes.fontSize,
-                    fontWeight: FontWeight.w400,
-                  ),
+                  ],
                 ),
-              ],
-            ),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  onPressed: () {
-                    showDialog(
-                      context: context,
-                      builder: (context) => EditWeightRecordModal(
-                        sizes: sizes,
-                        units: units,
-                        record: record,
+                if (record.fatPercentage != null)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.water_drop_outlined, size: sizes.iconSm),
+                      SizedBox(width: sizes.quarterSpacing),
+                      Text(
+                        _displayBodyFatPercentage(),
+                        style: TextStyle(
+                          fontSize: sizes.fontSize,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
-                    );
-                  },
-                  icon: Icon(Icons.edit),
-                  color: greyColor,
-                  visualDensity: VisualDensity.compact,
-                ),
-                IconButton(
-                  onPressed: () {
-                    showDialog(
-                      context: context,
-                      builder: (context) => ConfirmationDialog(
-                        title: "Delete Weight Record",
-                        icon: Icons.delete,
-                        content: "Are you sure you want to delete this weight record?",
-                        confirmLabel: "Delete",
-                        isDestructive: true,
-                        onConfirm: () async {
-                          await context
-                              .read<WeightRecordCubit>()
-                              .deleteWeightRecord(record.id);
-                        },
+                    ],
+                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.calendar_today, size: sizes.iconSm),
+                    SizedBox(width: sizes.quarterSpacing),
+                    Text(
+                      Formatters.formatRelativeDate(units, record.recordDate),
+                      style: TextStyle(
+                        fontSize: sizes.fontSize,
+                        fontWeight: FontWeight.w400,
                       ),
-                    );
-                  },
-                  icon: Icon(Icons.delete),
-                  color: redColor,
-                  visualDensity: VisualDensity.compact,
+                    ),
+                  ],
                 ),
               ],
             ),
-          ],
-        ),
+          ),
+          AppEditIconButton(
+            onEdit: () {
+              showAppModal(
+                context: context,
+                builder: (_) =>
+                    EditWeightRecordModal(units: units, record: record),
+              );
+            },
+          ),
+          AppDeleteIconButton(
+            onDelete: () {
+              final cubit = context.read<WeightRecordCubit>();
+              showAppConfirmationDialog(
+                context: context,
+                title: 'Delete Weight Record',
+                icon: Icons.delete,
+                content: 'Are you sure you want to delete this weight record?',
+                confirmLabel: 'Delete',
+                isDestructive: true,
+                onConfirm: () {
+                  cubit.deleteWeightRecord(record.id);
+                },
+              );
+            },
+          ),
+        ],
       ),
     );
   }
@@ -189,9 +175,9 @@ class _WeightRecordCard extends StatelessWidget {
 
   String _displayBodyFatPercentage() {
     if (record.fatPercentage == null) {
-      return "";
+      return '';
     }
 
-    return "${Converters.intPercentToDouble(record.fatPercentage!).toStringAsFixed(2)}%";
+    return '${Converters.intPercentToDouble(record.fatPercentage!).toStringAsFixed(2)}%';
   }
 }

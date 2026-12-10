@@ -17,33 +17,27 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_text_button.dart';
-import '../../../core/widgets/layout/empty_card.dart';
+import '../../../core/design_system/design_system.dart';
 import './editor/create_weight_record_modal.dart';
 
 class EmptyWeightRecord extends StatelessWidget {
-  final DataDisplaySizesList sizes;
-
-  const EmptyWeightRecord({super.key, required this.sizes});
+  const EmptyWeightRecord({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return EmptyCard(
-      sizes: sizes,
+    return AppEmptyState(
       emoji: '⚖️',
-      emptyText: 'No weight logs',
+      title: 'No weight logs',
       actions: [
         AppTextButton(
           isLoading: false,
-          sizes: sizes,
           isDense: true,
           label: 'Add your first weight log',
           icon: Icons.add,
           onPressed: () {
-            showDialog(
+            showAppModal(
               context: context,
-              builder: (context) => CreateWeightRecordModal(sizes: sizes),
+              builder: (_) => const CreateWeightRecordModal(),
             );
           },
         ),

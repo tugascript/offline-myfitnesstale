@@ -19,9 +19,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/enums.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/sizes/screen_size.dart';
-import '../../core/widgets/layout/responsive_scaffold.dart';
+import '../../core/design_system/design_system.dart';
 import '../../home/view_models/profile_cubit.dart';
 import '../../home/view_models/states/profile_state.dart';
 import '../widgets/records/editor/create_weight_record_modal.dart';
@@ -29,46 +27,41 @@ import '../widgets/records/latest_weight_record.dart';
 import '../widgets/records/weight_records_history.dart';
 
 class WeightRecordsScreen extends StatelessWidget {
-  static const name = "weight-records";
+  static const name = 'weight-records';
 
   const WeightRecordsScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final breakpoints = BreakPoint.fromContext(context);
-    final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
-    return ResponsiveScaffold(
-      title: "Weight Logs",
+    final sizes = context.appSizes;
+
+    return AppScaffold(
+      title: 'Weight Logs',
+      scrollable: true,
       body: Padding(
         padding: EdgeInsets.all(sizes.viewPadding),
         child: BlocBuilder<ProfileCubit, ProfileState>(
           builder: (context, state) {
+            final units = state.system?.units ?? Units.metric;
             return Column(
               children: [
-                LatestWeightRecord(
-                  sizes: sizes,
-                  units: state.system?.units ?? Units.metric,
-                ),
-                SizedBox(height: sizes.spacing * 2),
-                WeightRecordsHistory(
-                  sizes: sizes,
-                  breakPoint: breakpoints,
-                  units: state.system?.units ?? Units.metric,
-                ),
+                LatestWeightRecord(units: units),
+                SizedBox(height: sizes.doubleSpacing),
+                WeightRecordsHistory(units: units),
               ],
             );
           },
         ),
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: AppFab(
         key: const ValueKey('weight-record-add'),
+        tooltip: 'Log weight',
         onPressed: () {
-          showDialog(
+          showAppModal(
             context: context,
-            builder: (context) => CreateWeightRecordModal(sizes: sizes),
+            builder: (_) => const CreateWeightRecordModal(),
           );
         },
-        child: Icon(Icons.add, size: sizes.buttonIconSize),
       ),
     );
   }

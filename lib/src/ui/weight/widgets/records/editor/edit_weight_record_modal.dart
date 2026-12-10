@@ -22,36 +22,34 @@ import '../../../../../data/repositories/weight/dtos/weight_record_dto.dart';
 import '../../../../../data/repositories/weight/inputs/weight_record_input.dart';
 import '../../../../../data/utils/enums.dart';
 import '../../../../../utils/nullable.dart';
-import '../../../../core/sizes/data_display_sizes.dart';
-import '../../../../core/widgets/layout/app_modal.dart';
+import '../../../../core/design_system/design_system.dart';
 import '../../../view_models/states/weight_record_state.dart';
 import '../../../view_models/weight_record_cubit.dart';
 import './weight_record_form.dart';
 
 class EditWeightRecordModal extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
   final WeightRecordDto record;
 
   const EditWeightRecordModal({
     super.key,
-    required this.sizes,
     required this.units,
     required this.record,
   });
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+
     return AppModal(
-      sizes: sizes,
       title: 'Edit Weight Log',
       icon: Icons.monitor_weight_outlined,
+      maxWidth: sizes.modalMaxWidth,
       child: BlocBuilder<WeightRecordCubit, WeightRecordState>(
         builder: (context, state) {
           return WeightRecordForm(
-            sizes: sizes,
             isLoading: state.isMutating,
-            submitLabel: "UPDATE WEIGHT LOG",
+            submitLabel: 'UPDATE WEIGHT LOG',
             submitIcon: Icons.save,
             initialDate: record.recordDate,
             initialWeight: record.weight,
