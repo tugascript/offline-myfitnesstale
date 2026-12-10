@@ -25,9 +25,14 @@ import 'package:myfitnesstale/src/data/models/sqlite/cardio_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/migration_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_target_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_set_model.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/dao.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
+import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
 import 'package:path/path.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -483,6 +488,411 @@ void main() {
       expect(await cardioGoalDao.selectOne(cascadedGoalId), isNull);
     },
   );
+
+  test('workout_set_exercise_targets table, partial unique indexes, CHECK constraints, CRUD, and cascades work', () async {
+    await databaseHelper.useIntegrationTestDatabaseForTesting();
+    final db = await databaseHelper.db;
+
+    final tables = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table'",
+    );
+    expect(
+      tables.map((row) => row['name']),
+      contains(WorkoutSetExerciseTarget.table),
+    );
+
+    final targetIndexes = await db.rawQuery(
+      'PRAGMA index_list(${WorkoutSetExerciseTarget.table})',
+    );
+    for (final (name, unique, expectedColumns) in [
+      (
+        'uidx_workout_set_exercise_targets_default',
+        1,
+        [
+          WorkoutSetExerciseTargetColumns.workoutSetExerciseId.value,
+          WorkoutSetExerciseTargetColumns.exerciseId.value,
+          WorkoutSetExerciseTargetColumns.effectiveFrom.value,
+        ],
+      ),
+      (
+        'uidx_workout_set_exercise_targets_set_number',
+        1,
+        [
+          WorkoutSetExerciseTargetColumns.workoutSetExerciseId.value,
+          WorkoutSetExerciseTargetColumns.exerciseId.value,
+          WorkoutSetExerciseTargetColumns.setNumber.value,
+          WorkoutSetExerciseTargetColumns.effectiveFrom.value,
+        ],
+      ),
+      (
+        'idx_workout_set_exercise_targets_workout_id_version',
+        0,
+        [
+          WorkoutSetExerciseTargetColumns.workoutId.value,
+          WorkoutSetExerciseTargetColumns.workoutVersion.value,
+        ],
+      ),
+      (
+        'idx_workout_set_exercise_targets_set_id',
+        0,
+        [WorkoutSetExerciseTargetColumns.workoutSetId.value],
+      ),
+      (
+        'idx_workout_set_exercise_targets_set_exercise_id',
+        0,
+        [WorkoutSetExerciseTargetColumns.workoutSetExerciseId.value],
+      ),
+      (
+        'idx_workout_set_exercise_targets_exercise_id',
+        0,
+        [WorkoutSetExerciseTargetColumns.exerciseId.value],
+      ),
+      (
+        'idx_workout_set_exercise_targets_effective_from',
+        0,
+        [WorkoutSetExerciseTargetColumns.effectiveFrom.value],
+      ),
+    ]) {
+      final idxRow = targetIndexes.singleWhere((row) => row['name'] == name);
+      expect(idxRow['unique'], unique);
+      final info = await db.rawQuery('PRAGMA index_info($name)');
+      expect(info.map((row) => row['name']).toList(), expectedColumns);
+    }
+
+    final exerciseDao = Dao<Exercise>(
+      databaseHelper: databaseHelper,
+      tableName: Exercise.table,
+      fromMap: Exercise.fromMap,
+    );
+    final workoutDao = Dao<Workout>(
+      databaseHelper: databaseHelper,
+      tableName: Workout.table,
+      fromMap: Workout.fromMap,
+    );
+    final workoutSetDao = Dao<WorkoutSet>(
+      databaseHelper: databaseHelper,
+      tableName: WorkoutSet.table,
+      fromMap: WorkoutSet.fromMap,
+    );
+    final workoutSetExerciseDao = Dao<WorkoutSetExercise>(
+      databaseHelper: databaseHelper,
+      tableName: WorkoutSetExercise.table,
+      fromMap: WorkoutSetExercise.fromMap,
+    );
+    final targetDao = Dao<WorkoutSetExerciseTarget>(
+      databaseHelper: databaseHelper,
+      tableName: WorkoutSetExerciseTarget.table,
+      fromMap: WorkoutSetExerciseTarget.fromMap,
+    );
+
+    Future<
+      ({
+        int exerciseId,
+        int altExerciseId,
+        int workoutId,
+        int workoutSetId,
+        int workoutSetExerciseId,
+      })
+    >
+    seedParents(String suffix) async {
+      final exerciseId = await exerciseDao.insert(
+        Exercise.create(
+          name: 'Bench Press $suffix',
+          type: ExerciseType.strength,
+        ),
+      );
+      final altExerciseId = await exerciseDao.insert(
+        Exercise.create(
+          name: 'Dumbbell Press $suffix',
+          type: ExerciseType.strength,
+        ),
+      );
+      final workoutId = await workoutDao.insert(
+        Workout.create(
+          name: 'Push $suffix',
+          muscleGroups: const {MuscleGroup.push},
+          muscles: const TargetMuscles(
+            primary: {Muscle.chest},
+            secondary: {Muscle.triceps},
+          ),
+          difficulty: Difficulty.intermediate,
+        ),
+      );
+      final workoutSetId = await workoutSetDao.insert(
+        WorkoutSet.create(
+          position: 1,
+          workoutId: workoutId,
+          setType: WorkoutSetType.standard,
+          minSets: 3,
+          recommendedRestSecs: 90,
+          workoutVersion: 1,
+        ),
+      );
+      final workoutSetExerciseId = await workoutSetExerciseDao.insert(
+        WorkoutSetExercise.create(
+          position: 1,
+          workoutId: workoutId,
+          workoutVersion: 1,
+          workoutSetId: workoutSetId,
+          exerciseId: exerciseId,
+          minReps: 8,
+          maxReps: 12,
+        ),
+      );
+      return (
+        exerciseId: exerciseId,
+        altExerciseId: altExerciseId,
+        workoutId: workoutId,
+        workoutSetId: workoutSetId,
+        workoutSetExerciseId: workoutSetExerciseId,
+      );
+    }
+
+    final parents = await seedParents('CRUD');
+    const effectiveFrom = 1764840000;
+    final initialTarget = WorkoutSetExerciseTarget.create(
+      workoutId: parents.workoutId,
+      workoutVersion: 1,
+      workoutSetId: parents.workoutSetId,
+      workoutSetExerciseId: parents.workoutSetExerciseId,
+      exerciseId: parents.exerciseId,
+      setNumber: 1,
+      targetReps: 10,
+      targetWeight: 80000,
+      effectiveFrom: effectiveFrom,
+    );
+
+    await _expectCrud(
+      targetDao,
+      initialTarget,
+      (id) => initialTarget.copyWith(id: Nullable(id)),
+      (id) => initialTarget.copyWith(
+        id: Nullable(id),
+        setNumber: const Nullable(null),
+        targetReps: 12,
+        targetWeight: 85000,
+      ),
+    );
+
+    // Partial unique index & coexistence checks.
+    final defaultTargetId = await targetDao.insert(
+      WorkoutSetExerciseTarget.create(
+        workoutId: parents.workoutId,
+        workoutVersion: 1,
+        workoutSetId: parents.workoutSetId,
+        workoutSetExerciseId: parents.workoutSetExerciseId,
+        exerciseId: parents.exerciseId,
+        targetReps: 10,
+        targetWeight: 80000,
+        effectiveFrom: effectiveFrom,
+      ),
+    );
+    expect(defaultTargetId, greaterThan(0));
+
+    // Duplicate default (setNumber: null) for same slot/exercise/effectiveFrom fails.
+    await expectLater(
+      () => db.insert(
+        WorkoutSetExerciseTarget.table,
+        WorkoutSetExerciseTarget.create(
+          workoutId: parents.workoutId,
+          workoutVersion: 1,
+          workoutSetId: parents.workoutSetId,
+          workoutSetExerciseId: parents.workoutSetExerciseId,
+          exerciseId: parents.exerciseId,
+          targetReps: 12,
+          targetWeight: 82500,
+          effectiveFrom: effectiveFrom,
+        ).toMap(),
+      ),
+      throwsA(isA<DatabaseException>()),
+    );
+
+    // Specific setNumber=1 coexists with setNumber=null at same effectiveFrom.
+    final setOneId = await targetDao.insert(
+      WorkoutSetExerciseTarget.create(
+        workoutId: parents.workoutId,
+        workoutVersion: 1,
+        workoutSetId: parents.workoutSetId,
+        workoutSetExerciseId: parents.workoutSetExerciseId,
+        exerciseId: parents.exerciseId,
+        setNumber: 1,
+        targetReps: 8,
+        targetWeight: 90000,
+        effectiveFrom: effectiveFrom,
+      ),
+    );
+    expect(setOneId, greaterThan(0));
+
+    // Duplicate setNumber=1 at same slot/exercise/effectiveFrom fails.
+    await expectLater(
+      () => db.insert(
+        WorkoutSetExerciseTarget.table,
+        WorkoutSetExerciseTarget.create(
+          workoutId: parents.workoutId,
+          workoutVersion: 1,
+          workoutSetId: parents.workoutSetId,
+          workoutSetExerciseId: parents.workoutSetExerciseId,
+          exerciseId: parents.exerciseId,
+          setNumber: 1,
+          targetReps: 6,
+          targetWeight: 95000,
+          effectiveFrom: effectiveFrom,
+        ).toMap(),
+      ),
+      throwsA(isA<DatabaseException>()),
+    );
+
+    // Different effectiveFrom succeeds.
+    expect(
+      await targetDao.insert(
+        WorkoutSetExerciseTarget.create(
+          workoutId: parents.workoutId,
+          workoutVersion: 1,
+          workoutSetId: parents.workoutSetId,
+          workoutSetExerciseId: parents.workoutSetExerciseId,
+          exerciseId: parents.exerciseId,
+          setNumber: 1,
+          targetReps: 8,
+          targetWeight: 92500,
+          effectiveFrom: effectiveFrom + 604800,
+        ),
+      ),
+      greaterThan(0),
+    );
+
+    // Different exerciseId (alternative option) succeeds at same effectiveFrom.
+    expect(
+      await targetDao.insert(
+        WorkoutSetExerciseTarget.create(
+          workoutId: parents.workoutId,
+          workoutVersion: 1,
+          workoutSetId: parents.workoutSetId,
+          workoutSetExerciseId: parents.workoutSetExerciseId,
+          exerciseId: parents.altExerciseId,
+          setNumber: 1,
+          targetReps: 10,
+          targetWeight: 0,
+          effectiveFrom: effectiveFrom,
+        ),
+      ),
+      greaterThan(0),
+    );
+
+    // CHECK constraint checks.
+    for (final invalidTarget in [
+      WorkoutSetExerciseTarget.create(
+        workoutId: parents.workoutId,
+        workoutVersion: 1,
+        workoutSetId: parents.workoutSetId,
+        workoutSetExerciseId: parents.workoutSetExerciseId,
+        exerciseId: parents.exerciseId,
+        setNumber: 0,
+        targetReps: 8,
+        targetWeight: 50000,
+        effectiveFrom: effectiveFrom + 10,
+      ),
+      WorkoutSetExerciseTarget.create(
+        workoutId: parents.workoutId,
+        workoutVersion: 1,
+        workoutSetId: parents.workoutSetId,
+        workoutSetExerciseId: parents.workoutSetExerciseId,
+        exerciseId: parents.exerciseId,
+        targetReps: 0,
+        targetWeight: 50000,
+        effectiveFrom: effectiveFrom + 20,
+      ),
+      WorkoutSetExerciseTarget.create(
+        workoutId: parents.workoutId,
+        workoutVersion: 1,
+        workoutSetId: parents.workoutSetId,
+        workoutSetExerciseId: parents.workoutSetExerciseId,
+        exerciseId: parents.exerciseId,
+        targetReps: 8,
+        targetWeight: -1,
+        effectiveFrom: effectiveFrom + 30,
+      ),
+      WorkoutSetExerciseTarget.create(
+        workoutId: parents.workoutId,
+        workoutVersion: 1,
+        workoutSetId: parents.workoutSetId,
+        workoutSetExerciseId: parents.workoutSetExerciseId,
+        exerciseId: parents.exerciseId,
+        targetReps: 8,
+        targetWeight: 50000,
+        effectiveFrom: -1,
+      ),
+    ]) {
+      await expectLater(
+        () => db.insert(WorkoutSetExerciseTarget.table, invalidTarget.toMap()),
+        throwsA(isA<DatabaseException>()),
+      );
+    }
+
+    // Cascade delete on WorkoutSetExercise.
+    expect(await targetDao.selectOne(defaultTargetId), isNotNull);
+    expect(
+      await workoutSetExerciseDao.deleteOne(parents.workoutSetExerciseId),
+      isTrue,
+    );
+    expect(await targetDao.selectOne(defaultTargetId), isNull);
+
+    // Cascade delete on WorkoutSet.
+    final setCascadeParents = await seedParents('SetCascade');
+    final setCascadeTargetId = await targetDao.insert(
+      WorkoutSetExerciseTarget.create(
+        workoutId: setCascadeParents.workoutId,
+        workoutVersion: 1,
+        workoutSetId: setCascadeParents.workoutSetId,
+        workoutSetExerciseId: setCascadeParents.workoutSetExerciseId,
+        exerciseId: setCascadeParents.exerciseId,
+        targetReps: 10,
+        targetWeight: 60000,
+        effectiveFrom: effectiveFrom,
+      ),
+    );
+    expect(
+      await workoutSetDao.deleteOne(setCascadeParents.workoutSetId),
+      isTrue,
+    );
+    expect(await targetDao.selectOne(setCascadeTargetId), isNull);
+
+    // Cascade delete on Workout.
+    final workoutCascadeParents = await seedParents('WorkoutCascade');
+    final workoutCascadeTargetId = await targetDao.insert(
+      WorkoutSetExerciseTarget.create(
+        workoutId: workoutCascadeParents.workoutId,
+        workoutVersion: 1,
+        workoutSetId: workoutCascadeParents.workoutSetId,
+        workoutSetExerciseId: workoutCascadeParents.workoutSetExerciseId,
+        exerciseId: workoutCascadeParents.exerciseId,
+        targetReps: 10,
+        targetWeight: 60000,
+        effectiveFrom: effectiveFrom,
+      ),
+    );
+    expect(await workoutDao.deleteOne(workoutCascadeParents.workoutId), isTrue);
+    expect(await targetDao.selectOne(workoutCascadeTargetId), isNull);
+
+    // Cascade delete on Exercise.
+    final exerciseCascadeParents = await seedParents('ExerciseCascade');
+    final exerciseCascadeTargetId = await targetDao.insert(
+      WorkoutSetExerciseTarget.create(
+        workoutId: exerciseCascadeParents.workoutId,
+        workoutVersion: 1,
+        workoutSetId: exerciseCascadeParents.workoutSetId,
+        workoutSetExerciseId: exerciseCascadeParents.workoutSetExerciseId,
+        exerciseId: exerciseCascadeParents.exerciseId,
+        targetReps: 10,
+        targetWeight: 60000,
+        effectiveFrom: effectiveFrom,
+      ),
+    );
+    expect(
+      await exerciseDao.deleteOne(exerciseCascadeParents.exerciseId),
+      isTrue,
+    );
+    expect(await targetDao.selectOne(exerciseCascadeTargetId), isNull);
+  });
 }
 
 Future<void> _expectCrud<T extends Model>(
