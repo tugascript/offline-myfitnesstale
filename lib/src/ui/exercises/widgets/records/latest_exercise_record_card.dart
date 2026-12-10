@@ -17,24 +17,19 @@
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/confirmation_dialog.dart';
-import '../../../core/widgets/layout/delete_icon_button.dart';
-import '../../../core/widgets/layout/edit_icon_button.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/exercise_record_cubit.dart';
+import '../exercise_record_reps.dart';
 import '../max_strength_label.dart';
 import '../relative_date_label.dart';
-import '../exercise_record_reps.dart';
 
 class LatestExerciseRecordCard extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
-
   final bool isLoading;
   final bool isMutating;
   final ExerciseDto exercise;
@@ -43,7 +38,6 @@ class LatestExerciseRecordCard extends StatelessWidget {
 
   const LatestExerciseRecordCard({
     super.key,
-    required this.sizes,
     required this.units,
     required this.isLoading,
     this.isMutating = false,
@@ -54,119 +48,83 @@ class LatestExerciseRecordCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: EdgeInsets.zero,
-      child: SizedBox(
-        width: double.infinity,
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: sizes.padding,
-            vertical: sizes.padding * 2,
+    final sizes = context.appSizes;
+
+    return LatestRecordCard(
+      title: 'Latest Record',
+      isLoading: isLoading || exerciseRecord == null,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppEditIconButton(
+            key: const ValueKey('latest-exercise-record-edit'),
+            isLoading: isLoading || isMutating,
+            onEdit: onEdit,
           ),
-          child: Skeletonizer(
-            enabled: isLoading || exerciseRecord == null,
-            child: Column(
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        "Latest Record",
-                        style: TextStyle(
-                          fontSize: sizes.titleFontSize,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        softWrap: true,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        EditIconButton(
-                          key: const ValueKey('latest-exercise-record-edit'),
-                          sizes: sizes,
-                          isLoading: isLoading || isMutating,
-                          onEdit: onEdit,
-                        ),
-                        SizedBox(width: sizes.quarterSpacing),
-                        DeleteIconButton(
-                          key: const ValueKey('latest-exercise-record-delete'),
-                          sizes: sizes,
-                          isLoading: isLoading || isMutating,
-                          onDelete: () {
-                            showDialog(
-                              context: context,
-                              builder: (context) => ConfirmationDialog(
-                                title: 'Delete Exercise Record',
-                                icon: Icons.delete,
-                                content: 'Are you sure you want to delete this exercise record? This action cannot be undone.',
-                                confirmLabel: 'DELETE',
-                                isDestructive: true,
-                                onConfirm: () async {
-                                  if (exerciseRecord != null) {
-                                    await context
-                                        .read<ExerciseRecordCubit>()
-                                        .deleteExerciseRecord(
-                                          exerciseRecord!.id,
-                                        );
-                                  }
-                                },
-                              ),
-                            );
-                          },
-                        ),
-                      ],
-                    ),
-                  ],
+          SizedBox(width: sizes.quarterSpacing),
+          AppDeleteIconButton(
+            key: const ValueKey('latest-exercise-record-delete'),
+            isLoading: isLoading || isMutating,
+            onDelete: () {
+              showAppConfirmationDialog(
+                context: context,
+                title: 'Delete Exercise Record',
+                icon: Icons.delete,
+                content: 'Are you sure you want to delete this exercise record? This action cannot be undone.',
+                confirmLabel: 'DELETE',
+                isDestructive: true,
+                onConfirm: () {
+                  if (exerciseRecord != null) {
+                    context.read<ExerciseRecordCubit>().deleteExerciseRecord(
+                      exerciseRecord!.id,
+                    );
+                  }
+                },
+              );
+            },
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.max,
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              Flexible(
+                child: ExerciseRecordReps(
+                  units: units,
+                  fontSize: sizes.subtitleFontSize,
+                  reps: exerciseRecord?.reps ?? 0,
+                  weight: exerciseRecord?.weight ?? 0,
                 ),
-                SizedBox(height: sizes.spacing),
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.max,
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
-                      children: [
-                        Flexible(
-                          child: ExerciseRecordReps(
-                            units: units,
-                            fontSize: sizes.subtitleFontSize,
-                            reps: exerciseRecord?.reps ?? 0,
-                            weight: exerciseRecord?.weight ?? 0,
-                          ),
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: sizes.spacing),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          RelativeDateLabel(
-                            units: units,
-                            date: exerciseRecord?.recordDate ?? DateTime.now(),
-                            fontSize: sizes.subtitleFontSize,
-                          ),
-                          SizedBox(width: sizes.spacing),
-                          MaxStrengthLabel(
-                            units: units,
-                            maxStrength: exerciseRecord?.maxStrength ?? 0,
-                            fontSize: sizes.subtitleFontSize,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+              ),
+            ],
+          ),
+          SizedBox(height: sizes.spacing),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                RelativeDateLabel(
+                  units: units,
+                  date: exerciseRecord?.recordDate ?? DateTime.now(),
+                  fontSize: sizes.subtitleFontSize,
+                ),
+                SizedBox(width: sizes.spacing),
+                MaxStrengthLabel(
+                  units: units,
+                  maxStrength: exerciseRecord?.maxStrength ?? 0,
+                  fontSize: sizes.subtitleFontSize,
                 ),
               ],
             ),
           ),
-        ),
+        ],
       ),
     );
   }

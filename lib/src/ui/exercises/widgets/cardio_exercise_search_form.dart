@@ -19,15 +19,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/display_names.dart';
 import '../../../data/utils/enums.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/widgets/created_by_checkbox.dart';
-import '../../core/widgets/favourite_checkbox.dart';
-import '../../core/widgets/layout/app_dropdown.dart';
-import '../../core/widgets/layout/app_text_form_field.dart';
-import '../../core/widgets/search_form_button.dart';
+import '../../common/common.dart';
+import '../../core/design_system/design_system.dart';
 
 class CardioExerciseSearchForm extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final bool isLoading;
   final String? initialName;
   final Difficulty? initialDifficulty;
@@ -59,7 +54,6 @@ class CardioExerciseSearchForm extends StatefulWidget {
 
   const CardioExerciseSearchForm({
     super.key,
-    required this.sizes,
     required this.isLoading,
     this.initialName,
     this.initialDifficulty,
@@ -145,9 +139,9 @@ class _CardioExerciseSearchFormState extends State<CardioExerciseSearchForm> {
 
   @override
   Widget build(BuildContext context) {
-    final double iconSize = widget.sizes.iconFontSize;
-    final double loadingSize = widget.sizes.fontSize * 1.4;
-    final double spacing = widget.sizes.inputSpacing;
+    final sizes = context.appSizes;
+    final double iconSize = sizes.bodyIconSize;
+    final double spacing = sizes.inputSpacing;
 
     return Form(
       key: _formKey,
@@ -157,9 +151,15 @@ class _CardioExerciseSearchFormState extends State<CardioExerciseSearchForm> {
             isLoading: widget.isLoading,
             controller: _nameController,
             hintText: 'Search Cardio Exercise',
-            fontSize: widget.sizes.fontSize,
-            padding: widget.sizes.padding,
             maxLines: 1,
+            showClearButton: _data.name.isNotEmpty,
+            onClear: () {
+              setState(() {
+                _data.name = '';
+              });
+              _nameController.clear();
+              _notifySharedFiltersChanged();
+            },
             onChanged: (value) {
               setState(() {
                 _data.name = value;
@@ -173,26 +173,13 @@ class _CardioExerciseSearchFormState extends State<CardioExerciseSearchForm> {
                 });
               }
             },
+            onFieldSubmitted: (_) => _submit(),
             prefixIcon: Icon(Icons.search, size: iconSize),
-            suffixIcon: _data.name.isNotEmpty
-                ? IconButton(
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                    icon: Icon(Icons.clear, size: iconSize),
-                    onPressed: () {
-                      setState(() {
-                        _data.name = '';
-                      });
-                      _nameController.clear();
-                      _notifySharedFiltersChanged();
-                    },
-                  )
-                : null,
           ),
           SizedBox(height: spacing),
           Row(
             children: [
-              HeartCheckbox(
+              FavoriteCheckbox(
                 value: _data.isFavourite,
                 onChanged: (value) {
                   setState(() {
@@ -220,8 +207,6 @@ class _CardioExerciseSearchFormState extends State<CardioExerciseSearchForm> {
                   value: _data.difficulty,
                   emptyLabel: 'All Difficulties',
                   items: Difficulty.values,
-                  fontSize: widget.sizes.fontSize,
-                  padding: widget.sizes.padding,
                   labelBuilder: EnumDisplayNames.getDifficultyDisplayName,
                   onChanged: (value) {
                     setState(() {
@@ -249,8 +234,6 @@ class _CardioExerciseSearchFormState extends State<CardioExerciseSearchForm> {
                   value: _data.cardioBaseMode,
                   emptyLabel: 'All Modes',
                   items: CardioBaseMode.values,
-                  fontSize: widget.sizes.fontSize,
-                  padding: widget.sizes.padding,
                   labelBuilder: EnumDisplayNames.getCardioBaseModeDisplayName,
                   onChanged: (value) {
                     setState(() {
@@ -273,8 +256,6 @@ class _CardioExerciseSearchFormState extends State<CardioExerciseSearchForm> {
                   value: _data.cardioUnitType,
                   emptyLabel: 'All Unit Types',
                   items: CardioUnitType.values,
-                  fontSize: widget.sizes.fontSize,
-                  padding: widget.sizes.padding,
                   labelBuilder: EnumDisplayNames.getCardioUnitTypeDisplayName,
                   onChanged: (value) {
                     setState(() {
@@ -301,8 +282,6 @@ class _CardioExerciseSearchFormState extends State<CardioExerciseSearchForm> {
                     value: _data.equipmentId,
                     emptyLabel: 'All Equipment',
                     items: widget.equipmentSelection!.keys.toList(),
-                    fontSize: widget.sizes.fontSize,
-                    padding: widget.sizes.padding,
                     labelBuilder: (id) => widget.equipmentSelection![id]!,
                     onChanged: (value) {
                       setState(() {
@@ -319,11 +298,7 @@ class _CardioExerciseSearchFormState extends State<CardioExerciseSearchForm> {
                 SizedBox(width: spacing),
               ] else
                 const Spacer(),
-              SearchFormButton(
-                loadingSize: loadingSize,
-                isLoading: widget.isLoading,
-                onPressed: _submit,
-              ),
+              AppSearchButton(isLoading: widget.isLoading, onPressed: _submit),
             ],
           ),
         ],

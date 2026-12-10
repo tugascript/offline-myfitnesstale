@@ -16,18 +16,15 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 import './exercise_record_card.dart';
 
 class ExerciseRecordsList extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
-
   final ExerciseDto exercise;
   final bool isLoading;
   final bool isMutating;
@@ -35,7 +32,6 @@ class ExerciseRecordsList extends StatelessWidget {
 
   const ExerciseRecordsList({
     super.key,
-    required this.sizes,
     required this.units,
     required this.exercise,
     required this.isLoading,
@@ -45,29 +41,27 @@ class ExerciseRecordsList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Skeletonizer(
-      enabled: isLoading && records.isEmpty,
-      child: ListView.builder(
-        itemCount: isLoading && records.isEmpty ? 3 : records.length,
-        itemBuilder: (context, index) {
-          if (isLoading && records.isEmpty) {
-            return ExerciseRecordCard(
-              sizes: sizes,
-              units: units,
-              exercise: exercise,
-              record: ExerciseRecordDto.empty(),
-            );
-          }
-
-          final record = records[index];
-          return ExerciseRecordCard(
-            sizes: sizes,
+    return AppPaginatedList<ExerciseRecordDto>(
+      items: records,
+      isLoading: isLoading,
+      padding: EdgeInsets.zero,
+      separatorSpacing: 0,
+      loadingPlaceholder: AppSkeleton(
+        enabled: true,
+        child: ListView.builder(
+          itemCount: 3,
+          itemBuilder: (_, _) => ExerciseRecordCard(
             units: units,
             exercise: exercise,
-            record: record,
-            isLoading: isMutating,
-          );
-        },
+            record: ExerciseRecordDto.empty(),
+          ),
+        ),
+      ),
+      itemBuilder: (context, record, _) => ExerciseRecordCard(
+        units: units,
+        exercise: exercise,
+        record: record,
+        isLoading: isMutating,
       ),
     );
   }

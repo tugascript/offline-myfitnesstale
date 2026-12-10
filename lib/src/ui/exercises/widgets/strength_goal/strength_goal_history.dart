@@ -19,26 +19,15 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/sizes/screen_size.dart';
-import '../../../core/widgets/layout/app_text_button.dart';
-import '../../../core/widgets/layout/empty_card.dart';
-import '../../../core/widgets/not_found_list.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/exercise_record_cubit.dart';
 import '../../view_models/states/exercise_record_state.dart';
 import './strength_goal_history_list.dart';
 
 class StrengthGoalHistory extends StatefulWidget {
-  final BreakPoint breakPoint;
-  final DataDisplaySizesList sizes;
   final Units units;
 
-  const StrengthGoalHistory({
-    super.key,
-    required this.breakPoint,
-    required this.sizes,
-    required this.units,
-  });
+  const StrengthGoalHistory({super.key, required this.units});
 
   @override
   State<StrengthGoalHistory> createState() => _StrengthGoalHistoryState();
@@ -87,17 +76,20 @@ class _StrengthGoalHistoryState extends State<StrengthGoalHistory> {
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    final breakPoint = AppBreakPoint.fromContext(context);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           'Goal History',
           style: TextStyle(
-            fontSize: widget.sizes.titleFontSize,
+            fontSize: sizes.titleFontSize,
             fontWeight: FontWeight.bold,
           ),
         ),
-        SizedBox(height: widget.sizes.spacing),
+        SizedBox(height: sizes.spacing),
         BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
           builder: (context, state) {
             final history = state.strengthGoals
@@ -107,15 +99,13 @@ class _StrengthGoalHistoryState extends State<StrengthGoalHistory> {
             if (!state.isGoalsLoading &&
                 history.isEmpty &&
                 state.goalsError != null) {
-              return EmptyCard(
-                sizes: widget.sizes,
+              return AppEmptyState(
                 emoji: '⚠️',
-                emptyText: 'Could not load strength goals history',
+                title: 'Could not load strength goals history',
                 actions: [
                   AppTextButton(
                     key: const ValueKey('strength-goal-history-retry'),
                     isLoading: false,
-                    sizes: widget.sizes,
                     isDense: true,
                     label: 'Retry',
                     icon: Icons.refresh,
@@ -134,18 +124,16 @@ class _StrengthGoalHistoryState extends State<StrengthGoalHistory> {
             }
 
             if (!state.isGoalsLoading && history.isEmpty) {
-              return NotFoundList(
-                height: widget.breakPoint.height / 3,
-                sizes: widget.sizes,
+              return AppEmptyState.list(
+                height: breakPoint.height / 3,
                 message: 'Empty history',
                 icon: Icons.history,
               );
             }
 
             return SizedBox(
-              height: widget.breakPoint.height / 2,
+              height: breakPoint.height / 2,
               child: StrengthGoalHistoryList(
-                sizes: widget.sizes,
                 units: widget.units,
                 scrollController: _scrollController,
               ),

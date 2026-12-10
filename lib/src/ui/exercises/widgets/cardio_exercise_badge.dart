@@ -19,20 +19,21 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/display_names.dart';
 import '../../../data/utils/exercise_details.dart';
+import '../../core/design_system/design_system.dart';
 
 class CardioExerciseBadge extends StatelessWidget {
   final CardioExerciseDetails details;
-  final double fontSize;
+  final bool isCompact;
 
   const CardioExerciseBadge({
     super.key,
     required this.details,
-    required this.fontSize,
+    this.isCompact = true,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = context.appTheme;
     final modeLabel = EnumDisplayNames.getCardioBaseModeDisplayName(
       details.defaultMode,
     );
@@ -40,12 +41,10 @@ class CardioExerciseBadge extends StatelessWidget {
         ? '$modeLabel • ${details.unit}'
         : modeLabel;
 
-    return Chip(
-      shape: const BeveledRectangleBorder(),
-      side: BorderSide.none,
+    return AppChip(
+      label: label,
       backgroundColor: theme.colorScheme.secondary.withValues(alpha: 0.2),
-      visualDensity: VisualDensity.compact,
-      label: Text(label, style: TextStyle(fontSize: fontSize)),
+      isCompact: isCompact,
     );
   }
 }

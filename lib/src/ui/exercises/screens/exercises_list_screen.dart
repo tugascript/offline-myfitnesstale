@@ -19,15 +19,12 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/enums.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/sizes/screen_size.dart';
-import '../../core/widgets/base_common_search_form.dart';
-import '../../core/widgets/layout/app_scaffold.dart';
+import '../../common/common.dart';
+import '../../core/design_system/design_system.dart';
 import '../view_models/exercise_cubit.dart';
 import '../view_models/states/exercise_state.dart';
 import '../widgets/cardio_exercise_search_form.dart';
 import '../widgets/details/create_exercise_modal.dart';
-import '../widgets/exercise_type_toggle.dart';
 import '../widgets/exercises_list.dart';
 
 class ExercisesListScreen extends StatefulWidget {
@@ -146,8 +143,7 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final breakPoints = BreakPoint.fromContext(context);
-    final sizes = DataDisplaySizes.getDataDisplaySizes(breakPoints.screenSize);
+    final sizes = context.appSizes;
 
     return AppScaffold(
       title: "Exercises",
@@ -161,9 +157,7 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
             if (state.error == null) {
               return;
             }
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(SnackBar(content: Text(state.error!.description)));
+            AppSnackBar.showError(context, state.error!.description);
           },
           builder: (context, state) {
             final pagination = state.exercisePagination;
@@ -179,7 +173,6 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
                 ExerciseTypeToggle(
                   key: const ValueKey('exercise-search-type-toggle'),
                   selectedType: activeType,
-                  sizes: sizes,
                   enabled: !state.isLoading,
                   onChanged: _onTypeChanged,
                 ),
@@ -187,7 +180,6 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
                 if (isCardio)
                   CardioExerciseSearchForm(
                     key: const ValueKey('cardio-exercise-search-form'),
-                    sizes: sizes,
                     isLoading: state.isLoading,
                     initialName: _draft.name,
                     initialDifficulty: _draft.difficulty,
@@ -231,12 +223,9 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
                         },
                   )
                 else
-                  BaseCommonSearchForm(
+                  CommonEntitySearchForm(
                     key: const ValueKey('strength-exercise-search-form'),
                     nameLabel: "Exercise",
-                    padding: sizes.padding,
-                    fontSize: sizes.fontSize,
-                    spacing: sizes.inputSpacing,
                     isLoading: state.isLoading,
                     initialName: _draft.name,
                     initialDifficulty: _draft.difficulty,
@@ -249,15 +238,15 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
                     onSharedFiltersChanged: _updateDraft,
                     onSubmit:
                         ({
-                          String? name,
-                          Difficulty? difficulty,
-                          MuscleGroup? muscleGroup,
-                          int? equipmentId,
-                          bool isFavourite = false,
-                          CreatedBy? createdBy,
+                          required String name,
+                          required Difficulty? difficulty,
+                          required MuscleGroup? muscleGroup,
+                          required int? equipmentId,
+                          required bool isFavourite,
+                          required CreatedBy? createdBy,
                         }) {
                           _updateDraft(
-                            name: name ?? '',
+                            name: name,
                             difficulty: difficulty,
                             equipmentId: equipmentId,
                             isFavourite: isFavourite,
@@ -279,7 +268,6 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
                 SizedBox(height: sizes.inputSpacing),
                 Expanded(
                   child: ExercisesList(
-                    sizes: sizes,
                     isLoading: state.isLoading,
                     isReloading: isReloading,
                     skeletonType: activeType,
@@ -292,26 +280,19 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
           },
         ),
       ),
-      floatingActionButton: SizedBox(
-        width: sizes.buttonSize,
-        height: sizes.buttonSize,
-        child: FloatingActionButton(
-          key: const ValueKey('exercise-add'),
-          elevation: sizes.elevation,
-          onPressed: () {
-            final state = context.read<ExerciseCubit>().state;
-            final initialType =
-                state.pendingExercisesQuery?.type ??
-                state.exercisePagination.type;
-            showDialog(
-              context: context,
-              builder: (context) =>
-                  CreateExerciseModal(sizes: sizes, initialType: initialType),
-            );
-          },
-          shape: BeveledRectangleBorder(),
-          child: Icon(Icons.add, size: sizes.buttonIconSize),
-        ),
+      floatingActionButton: AppFab(
+        key: const ValueKey('exercise-add'),
+        tooltip: 'Create exercise',
+        onPressed: () {
+          final state = context.read<ExerciseCubit>().state;
+          final initialType =
+              state.pendingExercisesQuery?.type ??
+              state.exercisePagination.type;
+          showAppModal(
+            context: context,
+            builder: (_) => CreateExerciseModal(initialType: initialType),
+          );
+        },
       ),
     );
   }

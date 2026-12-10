@@ -20,23 +20,22 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../data/repositories/exercises/dtos/equipment_dto.dart';
 import '../../../../data/utils/display_names.dart';
 import '../../../../data/utils/exercise_details.dart';
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 
 class CardioExerciseDetailsSection extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final CardioExerciseDetails details;
   final List<EquipmentDto> equipments;
 
   const CardioExerciseDetailsSection({
     super.key,
-    required this.sizes,
     required this.details,
     this.equipments = const <EquipmentDto>[],
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = context.appTheme;
+    final sizes = context.appSizes;
     final double chipSpacing = sizes.quarterSpacing;
 
     return Column(
@@ -63,28 +62,21 @@ class CardioExerciseDetailsSection extends StatelessWidget {
           spacing: chipSpacing,
           runSpacing: chipSpacing,
           children: [
-            _CardioDetailChip(
+            AppChip(
               label:
                   'Mode: ${EnumDisplayNames.getCardioBaseModeDisplayName(details.defaultMode)}',
-              fontSize: sizes.smallFontSize,
+              isCompact: true,
               backgroundColor: theme.colorScheme.secondary.withValues(
                 alpha: 0.2,
               ),
             ),
-            _CardioDetailChip(
+            AppChip(
               label:
                   'Unit Type: ${EnumDisplayNames.getCardioUnitTypeDisplayName(details.unitType)}',
-              fontSize: sizes.smallFontSize,
+              isCompact: true,
               backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.2),
             ),
-            _CardioDetailChip(
-              label: 'Unit: ${details.unit}',
-              fontSize: sizes.smallFontSize,
-              borderSide: BorderSide(
-                color: theme.colorScheme.onSurface,
-                width: 0.5,
-              ),
-            ),
+            AppChip(label: 'Unit: ${details.unit}', isCompact: true),
           ],
         ),
         if (equipments.isNotEmpty) ...[
@@ -110,44 +102,13 @@ class CardioExerciseDetailsSection extends StatelessWidget {
             runSpacing: chipSpacing,
             children: equipments
                 .map(
-                  (equipment) => _CardioDetailChip(
-                    label: equipment.name,
-                    fontSize: sizes.smallFontSize,
-                    borderSide: BorderSide(
-                      color: theme.colorScheme.onSurface,
-                      width: 0.5,
-                    ),
-                  ),
+                  (equipment) =>
+                      AppChip(label: equipment.name, isCompact: true),
                 )
                 .toList(),
           ),
         ],
       ],
-    );
-  }
-}
-
-class _CardioDetailChip extends StatelessWidget {
-  final String label;
-  final double fontSize;
-  final Color? backgroundColor;
-  final BorderSide? borderSide;
-
-  const _CardioDetailChip({
-    required this.label,
-    required this.fontSize,
-    this.backgroundColor,
-    this.borderSide,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Chip(
-      shape: const BeveledRectangleBorder(),
-      side: borderSide ?? BorderSide.none,
-      backgroundColor: backgroundColor,
-      visualDensity: VisualDensity.compact,
-      label: Text(label, style: TextStyle(fontSize: fontSize)),
     );
   }
 }

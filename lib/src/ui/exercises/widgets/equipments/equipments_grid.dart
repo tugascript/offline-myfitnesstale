@@ -19,55 +19,71 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/exercises/dtos/equipment_dto.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/not_found_list.dart';
+import '../../../../data/utils/enums.dart';
+import '../../../core/design_system/design_system.dart';
 import 'equipment_card.dart';
 
+const _skeletonEquipment = EquipmentDto(
+  id: 0,
+  name: 'Loading Equipment',
+  rarity: EquipmentRarity.common,
+  isFavorite: false,
+  createdBy: CreatedBy.system,
+);
+
+void _noopTap() {}
+
 class EquipmentsGrid extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final bool isLoading;
+  final bool isLoadingMore;
+  final bool hasMore;
+  final VoidCallback? onLoadMore;
   final List<EquipmentDto> equipments;
   final ScrollController? scrollController;
 
   const EquipmentsGrid({
     super.key,
-    required this.sizes,
     required this.isLoading,
+    this.isLoadingMore = false,
+    this.hasMore = false,
+    this.onLoadMore,
     required this.equipments,
     this.scrollController,
   });
 
+  static const _gridDelegate = SliverGridDelegateWithFixedCrossAxisCount(
+    crossAxisCount: 2,
+    childAspectRatio: 3.25,
+  );
+
   @override
   Widget build(BuildContext context) {
-    if (isLoading && equipments.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
-    if (equipments.isEmpty) {
-      return NotFoundList(sizes: sizes, name: 'equipments');
-    }
-
-    return GridView.builder(
+    return AppPaginatedGrid<EquipmentDto>(
+      items: equipments,
+      gridDelegate: _gridDelegate,
+      padding: EdgeInsets.zero,
       controller: scrollController,
-      itemCount: equipments.length + (isLoading ? 1 : 0),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        childAspectRatio: 3.25,
+      isLoading: isLoading && equipments.isEmpty,
+      isLoadingMore: isLoadingMore || (isLoading && equipments.isNotEmpty),
+      hasMore: hasMore,
+      onLoadMore: onLoadMore,
+      emptyState: AppEmptyState.list(entityName: 'equipments'),
+      loadingPlaceholder: AppSkeleton(
+        enabled: true,
+        child: GridView.builder(
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: _gridDelegate,
+          itemCount: 6,
+          itemBuilder: (_, _) => const EquipmentCard(
+            equipment: _skeletonEquipment,
+            onTap: _noopTap,
+          ),
+        ),
       ),
-      itemBuilder: (context, index) {
-        if (index == equipments.length) {
-          return Padding(
-            padding: EdgeInsets.all(sizes.padding),
-            child: const Center(child: CircularProgressIndicator()),
-          );
-        }
-        final equipment = equipments[index];
-        return EquipmentCard(
-          equipment: equipment,
-          sizes: sizes,
-          onTap: () => context.push('/equipments/${equipment.id}'),
-        );
-      },
+      itemBuilder: (context, equipment, _) => EquipmentCard(
+        equipment: equipment,
+        onTap: () => context.push('/equipments/${equipment.id}'),
+      ),
     );
   }
 }

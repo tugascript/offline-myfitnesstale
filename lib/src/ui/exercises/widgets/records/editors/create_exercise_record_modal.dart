@@ -20,20 +20,17 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../data/repositories/exercises/inputs/exercise_record_input.dart';
 import '../../../../../data/utils/enums.dart';
-import '../../../../core/sizes/data_display_sizes.dart';
-import '../../../../core/widgets/layout/app_modal.dart';
+import '../../../../core/design_system/design_system.dart';
 import '../../../view_models/exercise_record_cubit.dart';
 import '../../../view_models/states/exercise_record_state.dart';
 import './exercise_record_form.dart';
 
 class CreateExerciseRecordModal extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
   final int exerciseId;
 
   const CreateExerciseRecordModal({
     super.key,
-    required this.sizes,
     required this.units,
     required this.exerciseId,
   });
@@ -41,13 +38,11 @@ class CreateExerciseRecordModal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppModal(
-      sizes: sizes,
       title: 'Create Exercise Record',
       icon: Icons.trending_up,
       child: BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
         builder: (context, state) {
           return ExerciseRecordForm(
-            sizes: sizes,
             units: units,
             exerciseId: exerciseId,
             isLoading: state.isLoading,

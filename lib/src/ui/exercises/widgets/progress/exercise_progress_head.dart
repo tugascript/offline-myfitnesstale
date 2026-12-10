@@ -16,25 +16,21 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 import '../exercise_record_reps.dart';
 import '../max_strength_label.dart';
 import '../relative_date_label.dart';
 
 class ExerciseProgressHead extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
-
   final bool isLoading;
   final ExerciseRecordDto? exerciseRecord;
 
   const ExerciseProgressHead({
     super.key,
-    required this.sizes,
     required this.units,
     required this.isLoading,
     required this.exerciseRecord,
@@ -42,9 +38,10 @@ class ExerciseProgressHead extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
     final isSkeleton = isLoading || exerciseRecord == null;
 
-    return Skeletonizer(
+    return AppSkeleton(
       enabled: isSkeleton,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -65,7 +62,7 @@ class ExerciseProgressHead extends StatelessWidget {
                     children: [
                       Icon(
                         Icons.sports_gymnastics,
-                        size: sizes.subtitleFontSize * 1.2,
+                        size: sizes.subtitleIconSize,
                       ),
                       Flexible(
                         child: Text(
@@ -83,7 +80,6 @@ class ExerciseProgressHead extends StatelessWidget {
                   RelativeDateLabel(
                     units: units,
                     date: exerciseRecord?.recordDate ?? DateTime.now(),
-                    fontSize: sizes.fontSize,
                     fontWeight: FontWeight.w600,
                   ),
                 ],
@@ -115,7 +111,6 @@ class ExerciseProgressHead extends StatelessWidget {
                     MaxStrengthLabel(
                       units: units,
                       maxStrength: exerciseRecord?.maxStrength ?? 0,
-                      fontSize: sizes.fontSize,
                     ),
                   ],
                 ),

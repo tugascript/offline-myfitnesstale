@@ -19,20 +19,17 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../common/common.dart';
 import './exercise_progress_head.dart';
 
 class LatestExerciseProgressRecordCard extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
-
   final bool isLoading;
   final ExerciseRecordDto? exerciseRecord;
   final Future<void> Function(int exerciseId) onOpenExerciseRecords;
 
   const LatestExerciseProgressRecordCard({
     super.key,
-    required this.sizes,
     required this.units,
     required this.isLoading,
     required this.exerciseRecord,
@@ -41,56 +38,17 @@ class LatestExerciseProgressRecordCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
+    return LatestRecordCard(
       key: const ValueKey('latest-exercise-progress-card'),
-      margin: EdgeInsets.zero,
-      child: InkWell(
-        onTap: isLoading || exerciseRecord == null
-            ? null
-            : () => onOpenExerciseRecords(exerciseRecord!.exerciseId),
-        child: SizedBox(
-          width: double.infinity,
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: sizes.padding,
-              vertical: sizes.padding * 2,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.start,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  mainAxisSize: MainAxisSize.max,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        "Latest Record",
-                        style: TextStyle(
-                          fontSize: sizes.titleFontSize,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    Icon(
-                      Icons.arrow_forward_ios,
-                      size: sizes.titleIconSize,
-                      color: Colors.grey,
-                    ),
-                  ],
-                ),
-                SizedBox(height: sizes.spacing),
-                ExerciseProgressHead(
-                  sizes: sizes,
-                  units: units,
-                  isLoading: isLoading,
-                  exerciseRecord: exerciseRecord,
-                ),
-              ],
-            ),
-          ),
-        ),
+      title: 'Latest Record',
+      showChevron: true,
+      onTap: isLoading || exerciseRecord == null
+          ? null
+          : () => onOpenExerciseRecords(exerciseRecord!.exerciseId),
+      child: ExerciseProgressHead(
+        units: units,
+        isLoading: isLoading,
+        exerciseRecord: exerciseRecord,
       ),
     );
   }

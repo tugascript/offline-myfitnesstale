@@ -23,31 +23,26 @@ import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/exercise_details.dart';
 import '../../../../data/utils/json_data.dart';
 import '../../../../utils/nullable.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_modal.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/exercise_cubit.dart';
 import '../../view_models/states/exercise_state.dart';
 import './exercise_form.dart';
 
 class CreateExerciseModal extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final ExerciseType initialType;
 
   const CreateExerciseModal({
     super.key,
-    required this.sizes,
     this.initialType = ExerciseType.strength,
   });
 
   @override
   Widget build(BuildContext context) {
     return AppModal(
-      sizes: sizes,
       title: 'Create Exercise',
       icon: Icons.sports_gymnastics,
       child: BlocBuilder<ExerciseCubit, ExerciseState>(
         builder: (context, state) => ExerciseForm(
-          sizes: sizes,
           isLoading: state.isLoading,
           submitLabel: "CREATE EXERCISE",
           initialType: initialType,

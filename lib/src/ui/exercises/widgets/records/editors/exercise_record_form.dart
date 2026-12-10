@@ -18,15 +18,14 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../data/utils/enums.dart';
-import '../../../../core/sizes/data_display_sizes.dart';
+import '../../../../core/design_system/design_system.dart';
 import '../../../../core/utils/converters.dart';
 import '../../../../core/utils/formatters.dart';
-import '../../../../core/widgets/layout/app_elevated_button.dart';
-import '../../../../core/widgets/layout/app_number_wheel.dart';
-import '../../../../core/widgets/layout/app_text_form_field.dart';
+
+const int _repsMin = 1;
+const int _repsMax = 10;
 
 class ExerciseRecordForm extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
   final int exerciseId;
 
@@ -48,7 +47,6 @@ class ExerciseRecordForm extends StatefulWidget {
 
   const ExerciseRecordForm({
     super.key,
-    required this.sizes,
     required this.units,
     required this.exerciseId,
     required this.isLoading,
@@ -67,8 +65,6 @@ class ExerciseRecordForm extends StatefulWidget {
 class _ExerciseRecordFormState extends State<ExerciseRecordForm> {
   final _formKey = GlobalKey<FormState>();
   final _weightController = TextEditingController();
-  final _repsController = TextEditingController();
-  final _dateController = TextEditingController();
   late final _FormData _data;
 
   @override
@@ -84,23 +80,19 @@ class _ExerciseRecordFormState extends State<ExerciseRecordForm> {
       reps: widget.initialReps,
     );
     _weightController.text = weight.toStringAsFixed(2);
-    _repsController.text = widget.initialReps.toString();
-    _dateController.text = Formatters.formatDate(
-      widget.units,
-      widget.initialDate,
-    );
   }
 
   @override
   void dispose() {
     _weightController.dispose();
-    _repsController.dispose();
-    _dateController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    final now = DateTime.now();
+
     return Form(
       key: _formKey,
       child: Column(
@@ -108,42 +100,28 @@ class _ExerciseRecordFormState extends State<ExerciseRecordForm> {
           Row(
             children: [
               Expanded(
-                child: AppTextFormField(
-                  readOnly: true,
-                  maxLines: 1,
-                  fontSize: widget.sizes.subtitleFontSize,
-                  padding: widget.sizes.padding * 2,
+                child: AppWheelPickerField(
+                  labelText: 'Reps',
+                  displayValue: _data.reps.toString(),
+                  sheetTitle: 'Reps',
+                  prefixIcon: Icons.repeat_one,
                   isLoading: widget.isLoading,
-                  controller: _repsController,
-                  labelText: "Reps",
-                  hintText: "Enter the reps",
                   filled: true,
-                  prefixIcon: Icon(
-                    Icons.repeat_one,
-                    size: widget.sizes.subtitleFontSize * 1.2,
-                  ),
-                  onTap: () {
-                    showModalBottomSheet<void>(
-                      context: context,
-                      builder: (sheetContext) => _RepsWheelSheetContent(
-                        sizes: widget.sizes,
-                        initialReps: _data.reps,
-                        onRepsChanged: (value) {
-                          _repsController.text = value;
-                          final parsed = int.tryParse(value);
-                          if (parsed == null) {
-                            return;
-                          }
-                          setState(() {
-                            _data.reps = parsed;
-                          });
-                        },
-                      ),
-                    );
+                  columnsBuilder: () => [
+                    AppWheelColumn(
+                      minValue: _repsMin,
+                      maxValue: _repsMax,
+                      initialValue: _data.reps,
+                    ),
+                  ],
+                  onSelected: (values) {
+                    setState(() {
+                      _data.reps = values.first;
+                    });
                   },
                 ),
               ),
-              SizedBox(width: widget.sizes.inputSpacing),
+              SizedBox(width: sizes.inputSpacing),
               Expanded(
                 child: AppTextFormField(
                   filled: true,
@@ -152,34 +130,26 @@ class _ExerciseRecordFormState extends State<ExerciseRecordForm> {
                   controller: _weightController,
                   labelText: "Weight",
                   hintText: "Enter the weight",
-                  fontSize: widget.sizes.subtitleFontSize,
-                  padding: widget.sizes.padding * 2,
                   suffixIconConstraints: BoxConstraints(
-                    minWidth: widget.sizes.subtitleFontSize * 4,
-                    minHeight: widget.sizes.subtitleFontSize * 1.5,
+                    minWidth: sizes.subtitleFontSize * 3,
+                    minHeight: sizes.subtitleFontSize * 1.5,
                   ),
                   suffixIcon: Padding(
                     padding: EdgeInsets.symmetric(
-                      horizontal: widget.sizes.padding,
+                      horizontal: sizes.halfPadding,
                     ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          widget.units == Units.imperial ? "LBS" : "KG",
-                          style: TextStyle(
-                            fontSize: widget.sizes.subtitleFontSize,
-                          ),
-                        ),
-                      ],
+                    child: Center(
+                      widthFactor: 1,
+                      child: Text(
+                        widget.units == Units.imperial ? "LBS" : "KG",
+                        style: TextStyle(fontSize: sizes.fontSize),
+                      ),
                     ),
                   ),
-                  prefixIcon: Icon(
-                    Icons.scale,
-                    size: widget.sizes.subtitleFontSize * 1.2,
+                  prefixIcon: Icon(Icons.scale, size: sizes.iconSm),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
                   ),
-                  keyboardType: TextInputType.numberWithOptions(decimal: true),
                   validator: (value) {
                     if (value == null || value.isEmpty) {
                       return "Please enter the weight";
@@ -249,62 +219,41 @@ class _ExerciseRecordFormState extends State<ExerciseRecordForm> {
               ),
             ],
           ),
-          SizedBox(height: widget.sizes.inputSpacing),
-          AppTextFormField(
-            fontSize: widget.sizes.subtitleFontSize,
-            padding: widget.sizes.padding * 2,
+          SizedBox(height: sizes.inputSpacing),
+          AppDatePickerField(
+            labelText: 'Date',
+            displayValue: Formatters.formatDate(widget.units, _data.date),
+            initialDate: _data.date,
+            firstDate: now.subtract(const Duration(days: 365)),
+            lastDate: now,
+            prefixIcon: Icons.calendar_month,
             filled: true,
-            controller: _dateController,
             isLoading: widget.isLoading,
-            labelText: "Date",
-            hintText: "Enter the date",
-            readOnly: true,
-            onTap: () async {
-              final now = DateTime.now();
-              final pickedDate = await showDatePicker(
-                context: context,
-                initialDate: _data.date,
-                firstDate: now.subtract(const Duration(days: 365)),
-                lastDate: now,
-              );
-              if (pickedDate != null) {
-                setState(() {
-                  _data.date = pickedDate;
-                });
-                _dateController.text = Formatters.formatDate(
-                  widget.units,
-                  pickedDate,
+            onDateSelected: (pickedDate) {
+              setState(() {
+                _data.date = pickedDate;
+              });
+            },
+          ),
+          SizedBox(height: sizes.inputSpacing),
+          AppElevatedButton(
+            isLoading: widget.isLoading,
+            fullWidth: true,
+            onPressed: () {
+              if (_formKey.currentState!.validate()) {
+                _formKey.currentState!.save();
+                widget.onSubmit(
+                  exerciseId: widget.exerciseId,
+                  weight: widget.units == Units.imperial
+                      ? Converters.lbsToGrams(_data.weight)
+                      : Converters.kgToGrams(_data.weight),
+                  reps: _data.reps,
+                  date: _data.date,
                 );
               }
             },
-            prefixIcon: Icon(
-              Icons.calendar_month,
-              size: widget.sizes.subtitleFontSize * 1.2,
-            ),
-            keyboardType: TextInputType.datetime,
-          ),
-          SizedBox(height: widget.sizes.inputSpacing),
-          SizedBox(
-            width: double.infinity,
-            child: AppElevatedButton(
-              isLoading: widget.isLoading,
-              sizes: widget.sizes,
-              onPressed: () {
-                if (_formKey.currentState!.validate()) {
-                  _formKey.currentState!.save();
-                  widget.onSubmit(
-                    exerciseId: widget.exerciseId,
-                    weight: widget.units == Units.imperial
-                        ? Converters.lbsToGrams(_data.weight)
-                        : Converters.kgToGrams(_data.weight),
-                    reps: _data.reps,
-                    date: _data.date,
-                  );
-                }
-              },
-              label: widget.submitLabel,
-              icon: widget.submitIcon ?? Icons.add,
-            ),
+            label: widget.submitLabel,
+            icon: widget.submitIcon ?? Icons.add,
           ),
         ],
       ),
@@ -318,90 +267,4 @@ final class _FormData {
   int reps;
 
   _FormData({required this.date, required this.weight, required this.reps});
-}
-
-const int _repsMin = 1;
-const int _repsMax = 10;
-
-class _RepsWheelSheetContent extends StatefulWidget {
-  final DataDisplaySizesList sizes;
-  final int initialReps;
-  final ValueChanged<String> onRepsChanged;
-
-  const _RepsWheelSheetContent({
-    required this.sizes,
-    required this.initialReps,
-    required this.onRepsChanged,
-  });
-
-  @override
-  State<_RepsWheelSheetContent> createState() => _RepsWheelSheetContentState();
-}
-
-class _RepsWheelSheetContentState extends State<_RepsWheelSheetContent> {
-  late final FixedExtentScrollController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = FixedExtentScrollController(
-      initialItem: widget.initialReps - _repsMin,
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _onConfirm() {
-    final index = _controller.selectedItem;
-    final val = _repsMin + index;
-    widget.onRepsChanged(val.toString());
-    Navigator.of(context).pop();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final wheelItemExtent = widget.sizes.subtitleFontSize * 3;
-    return SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: EdgeInsets.all(widget.sizes.padding),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Cancel'),
-                ),
-                Text(
-                  'Reps',
-                  style: TextStyle(
-                    fontSize: widget.sizes.subtitleFontSize,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                TextButton(onPressed: _onConfirm, child: const Text('Confirm')),
-              ],
-            ),
-          ),
-          SizedBox(
-            height: wheelItemExtent * 5,
-            width: double.infinity,
-            child: AppNumberWheel(
-              minValue: _repsMin,
-              maxValue: _repsMax,
-              scrollController: _controller,
-              itemExtent: wheelItemExtent,
-              fontSize: widget.sizes.subtitleFontSize,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }

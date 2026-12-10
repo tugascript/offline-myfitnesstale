@@ -20,14 +20,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/max_strength_calculator.dart';
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/converters.dart';
-import '../../../core/widgets/layout/app_dropdown.dart';
-import '../../../core/widgets/layout/app_elevated_button.dart';
-import '../../../core/widgets/layout/app_text_form_field.dart';
 
 class StrengthGoalForm extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final String? initialName;
   final String initialWeight;
   final String initialReps;
@@ -49,7 +45,6 @@ class StrengthGoalForm extends StatefulWidget {
 
   const StrengthGoalForm({
     super.key,
-    required this.sizes,
     this.initialName,
     this.initialWeight = '',
     this.initialReps = '',
@@ -170,6 +165,7 @@ class _StrengthGoalFormState extends State<StrengthGoalForm> {
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
     final weightUnitLabel = widget.units == Units.imperial ? 'lbs' : 'kg';
     final exerciseNamesById = {
       for (final exercise in widget.exercises) exercise.id: exercise.name,
@@ -190,8 +186,6 @@ class _StrengthGoalFormState extends State<StrengthGoalForm> {
               emptyLabel: 'Exercise',
               labelText: 'Exercise',
               items: widget.exercises.map((e) => e.id).toList(),
-              fontSize: widget.sizes.subtitleFontSize,
-              padding: widget.sizes.padding,
               labelBuilder: (id) => exerciseNamesById[id] ?? '$id',
               onChanged: (value) {
                 setState(() {
@@ -204,13 +198,11 @@ class _StrengthGoalFormState extends State<StrengthGoalForm> {
               validator: (value) =>
                   value == null ? 'Please select an exercise' : null,
             ),
-            SizedBox(height: widget.sizes.spacing),
+            SizedBox(height: sizes.spacing),
           ],
           AppTextFormField(
             key: const ValueKey('strength-goal-weight-input'),
             filled: true,
-            fontSize: widget.sizes.subtitleFontSize,
-            padding: widget.sizes.padding,
             isLoading: widget.isLoading,
             controller: _weightController,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -222,12 +214,10 @@ class _StrengthGoalFormState extends State<StrengthGoalForm> {
               return null;
             },
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppTextFormField(
             key: const ValueKey('strength-goal-reps-input'),
             filled: true,
-            fontSize: widget.sizes.subtitleFontSize,
-            padding: widget.sizes.padding,
             isLoading: widget.isLoading,
             controller: _repsController,
             keyboardType: TextInputType.number,
@@ -241,34 +231,29 @@ class _StrengthGoalFormState extends State<StrengthGoalForm> {
               return null;
             },
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppTextFormField(
             key: const ValueKey('strength-goal-max-strength-input'),
             filled: true,
             readOnly: true,
-            fontSize: widget.sizes.subtitleFontSize,
-            padding: widget.sizes.padding,
             isLoading: widget.isLoading,
             controller: _maxStrengthController,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             labelText: 'Target 1RM ($weightUnitLabel)',
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppTextFormField(
             key: const ValueKey('strength-goal-name-input'),
             filled: true,
-            fontSize: widget.sizes.subtitleFontSize,
-            padding: widget.sizes.padding,
             isLoading: widget.isLoading,
             controller: _nameController,
             labelText: 'Goal Name (optional)',
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppElevatedButton(
             key: const ValueKey('strength-goal-submit-button'),
             isLoading: widget.isLoading,
             onPressed: _handleSubmit,
-            sizes: widget.sizes,
             label: widget.submitLabel,
             icon: widget.submitIcon ?? Icons.add,
           ),

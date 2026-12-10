@@ -18,20 +18,16 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_text_button.dart';
-import '../../../core/widgets/layout/empty_card.dart';
+import '../../../core/design_system/design_system.dart';
 import './editors/create_exercise_record_modal.dart';
 
 class EmptyExerciseRecord extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final String exerciseName;
   final Units units;
   final int exerciseId;
 
   const EmptyExerciseRecord({
     super.key,
-    required this.sizes,
     required this.exerciseName,
     required this.units,
     required this.exerciseId,
@@ -39,22 +35,19 @@ class EmptyExerciseRecord extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return EmptyCard(
-      sizes: sizes,
+    return AppEmptyState(
       emoji: '💪',
-      emptyText: 'No $exerciseName records',
+      title: 'No $exerciseName records',
       actions: [
         AppTextButton(
           isLoading: false,
-          sizes: sizes,
           isDense: true,
           label: 'Add your first record',
           icon: Icons.add,
           onPressed: () {
-            showDialog(
+            showAppModal(
               context: context,
-              builder: (context) => CreateExerciseRecordModal(
-                sizes: sizes,
+              builder: (_) => CreateExerciseRecordModal(
                 units: units,
                 exerciseId: exerciseId,
               ),

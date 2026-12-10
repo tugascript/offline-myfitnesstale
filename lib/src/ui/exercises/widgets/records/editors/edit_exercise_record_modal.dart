@@ -24,15 +24,12 @@ import '../../../../../data/repositories/exercises/inputs/exercise_record_input.
 import '../../../../../data/utils/enums.dart';
 import '../../../../../data/utils/json_data.dart';
 import '../../../../../utils/nullable.dart';
-import '../../../../core/sizes/data_display_sizes.dart';
-import '../../../../core/widgets/layout/app_modal.dart';
+import '../../../../core/design_system/design_system.dart';
 import '../../../view_models/exercise_record_cubit.dart';
 import '../../../view_models/states/exercise_record_state.dart';
 import './exercise_record_form.dart';
 
 class EditExerciseRecordModal extends StatelessWidget {
-  final DataDisplaySizesList sizes;
-
   final bool isLoading;
   final Units units;
   final ExerciseDto exercise;
@@ -40,7 +37,6 @@ class EditExerciseRecordModal extends StatelessWidget {
 
   const EditExerciseRecordModal({
     super.key,
-    required this.sizes,
     required this.isLoading,
     required this.units,
     required this.exercise,
@@ -50,12 +46,10 @@ class EditExerciseRecordModal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppModal(
-      sizes: sizes,
       title: 'Edit ${exercise.name} Record',
       icon: Icons.trending_up,
       child: BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
         builder: (context, state) => ExerciseRecordForm(
-          sizes: sizes,
           isLoading: isLoading || state.isLoading,
           submitLabel: "UPDATE ${exercise.name} RECORD",
           submitIcon: Icons.save,

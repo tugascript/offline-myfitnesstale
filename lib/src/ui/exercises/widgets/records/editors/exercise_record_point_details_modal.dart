@@ -21,18 +21,15 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../../data/utils/enums.dart';
-import '../../../../core/sizes/data_display_sizes.dart';
-import '../../../../core/widgets/confirmation_dialog.dart';
-import '../../../../core/widgets/layout/app_modal.dart';
-import '../../../../core/widgets/mutation_buttons.dart';
+import '../../../../common/common.dart';
+import '../../../../core/design_system/design_system.dart';
 import '../../../view_models/exercise_record_cubit.dart';
+import '../../exercise_record_reps.dart';
 import '../../max_strength_label.dart';
 import '../../relative_date_label.dart';
-import '../../exercise_record_reps.dart';
 import './edit_exercise_record_modal.dart';
 
 class ExerciseRecordPointDetailsModal extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
   final ExerciseDto exercise;
   final ExerciseRecordDto record;
@@ -40,7 +37,6 @@ class ExerciseRecordPointDetailsModal extends StatelessWidget {
 
   const ExerciseRecordPointDetailsModal({
     super.key,
-    required this.sizes,
     required this.units,
     required this.exercise,
     required this.record,
@@ -49,16 +45,14 @@ class ExerciseRecordPointDetailsModal extends StatelessWidget {
 
   static Future<void> show({
     required BuildContext context,
-    required DataDisplaySizesList sizes,
     required Units units,
     required ExerciseRecordDto record,
     required ExerciseDto exercise,
     required bool isLoading,
   }) {
-    return showDialog(
+    return showAppModal(
       context: context,
-      builder: (context) => ExerciseRecordPointDetailsModal(
-        sizes: sizes,
+      builder: (_) => ExerciseRecordPointDetailsModal(
         isLoading: isLoading,
         units: units,
         record: record,
@@ -69,74 +63,65 @@ class ExerciseRecordPointDetailsModal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return AppModal(
-      sizes: sizes,
+    final theme = context.appTheme;
+    final sizes = context.appSizes;
+
+    return ChartPointDetailsModal(
       title: '${exercise.name} Record',
       icon: Icons.trending_up,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          MaxStrengthLabel(
+      isLoading: isLoading,
+      details: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: MaxStrengthLabel(
             units: units,
             maxStrength: record.maxStrength,
             fontSize: sizes.subtitleFontSize,
           ),
-          SizedBox(height: sizes.spacing),
-          ExerciseRecordReps(
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: ExerciseRecordReps(
             units: units,
-            fontSize: sizes.fontSize,
             reps: record.reps,
             weight: record.weight,
           ),
-          SizedBox(height: sizes.spacing),
-          RelativeDateLabel(
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: RelativeDateLabel(
             units: units,
             date: record.recordDate,
-            fontSize: sizes.fontSize,
             color: theme.colorScheme.onSurfaceVariant,
           ),
-          SizedBox(height: sizes.spacing),
-          MutationButtons(
-            padding: 0,
-            sizes: sizes,
+        ),
+      ],
+      onEdit: () {
+        Navigator.of(context).pop();
+        showAppModal(
+          context: context,
+          builder: (_) => EditExerciseRecordModal(
             isLoading: isLoading,
-            onEdit: () {
-              Navigator.of(context).pop();
-              showDialog(
-                context: context,
-                builder: (context) => EditExerciseRecordModal(
-                  sizes: sizes,
-                  isLoading: isLoading,
-                  units: units,
-                  exercise: exercise,
-                  record: record,
-                ),
-              );
-            },
-            onDelete: () {
-              Navigator.of(context).pop();
-              showDialog(
-                context: context,
-                builder: (context) => ConfirmationDialog(
-                  title: "Delete Exercise Record",
-                  icon: Icons.delete,
-                  content:
-                      "Are you sure you want to delete this exercise record?",
-                  confirmLabel: "Delete",
-                  isDestructive: true,
-                  onConfirm: () async {
-                    await context
-                        .read<ExerciseRecordCubit>()
-                        .deleteExerciseRecord(record.id);
-                  },
-                ),
-              );
-            },
+            units: units,
+            exercise: exercise,
+            record: record,
           ),
-        ],
-      ),
+        );
+      },
+      onDelete: () {
+        Navigator.of(context).pop();
+        showAppConfirmationDialog(
+          context: context,
+          title: "Delete Exercise Record",
+          icon: Icons.delete,
+          content: "Are you sure you want to delete this exercise record?",
+          confirmLabel: "Delete",
+          isDestructive: true,
+          onConfirm: () {
+            context.read<ExerciseRecordCubit>().deleteExerciseRecord(record.id);
+          },
+        );
+      },
     );
   }
 }

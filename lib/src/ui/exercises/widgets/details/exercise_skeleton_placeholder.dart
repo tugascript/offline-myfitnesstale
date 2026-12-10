@@ -18,66 +18,65 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/base_details_header.dart';
-import '../../../core/widgets/difficulty_badge.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 
 class ExerciseSkeletonPlaceholder extends StatelessWidget {
-  final DataDisplaySizesList sizes;
-
-  const ExerciseSkeletonPlaceholder({super.key, required this.sizes});
+  const ExerciseSkeletonPlaceholder({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+
     return Padding(
       padding: EdgeInsets.all(sizes.viewPadding),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          BaseDetailsHeader(
-            padding: sizes.padding,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: DifficultyBadge(
-                      difficulty: Difficulty.beginner,
-                      sizes: sizes,
+          AppCard(
+            fullWidth: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Row(
+                  children: [
+                    Expanded(
+                      child: DifficultyBadge(difficulty: Difficulty.beginner),
                     ),
-                  ),
-                  const IconButton(
-                    icon: Icon(Icons.favorite_border),
-                    onPressed: null,
-                  ),
-                ],
-              ),
-              SizedBox(height: sizes.spacing),
-              Text(
-                'Loading Exercise Summary',
-                style: TextStyle(
-                  fontSize: sizes.subtitleFontSize,
-                  fontWeight: FontWeight.w600,
+                    FavoriteIconButton(
+                      isFavorite: false,
+                      onFavoriteToggle: null,
+                    ),
+                  ],
                 ),
-              ),
-              SizedBox(height: sizes.halfSpacing),
-              Text(
-                'Loading exercise details placeholder...',
-                style: TextStyle(fontSize: sizes.fontSize),
-              ),
-              SizedBox(height: sizes.spacing),
-              Text(
-                'Description',
-                style: TextStyle(
-                  fontSize: sizes.subtitleFontSize,
-                  fontWeight: FontWeight.w600,
+                SizedBox(height: sizes.spacing),
+                Text(
+                  'Loading Exercise Summary',
+                  style: TextStyle(
+                    fontSize: sizes.subtitleFontSize,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
-              SizedBox(height: sizes.halfSpacing),
-              Text(
-                'Loading exercise description placeholder...',
-                style: TextStyle(fontSize: sizes.fontSize),
-              ),
-            ],
+                SizedBox(height: sizes.halfSpacing),
+                Text(
+                  'Loading exercise details placeholder...',
+                  style: TextStyle(fontSize: sizes.fontSize),
+                ),
+                SizedBox(height: sizes.spacing),
+                Text(
+                  'Description',
+                  style: TextStyle(
+                    fontSize: sizes.subtitleFontSize,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                SizedBox(height: sizes.halfSpacing),
+                Text(
+                  'Loading exercise description placeholder...',
+                  style: TextStyle(fontSize: sizes.fontSize),
+                ),
+              ],
+            ),
           ),
           SizedBox(height: sizes.doubleSpacing),
         ],

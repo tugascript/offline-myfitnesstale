@@ -29,7 +29,7 @@ import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/routing/routes.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/favourite_checkbox.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercises_list_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_cubit.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/states/exercise_state.dart';
@@ -671,7 +671,7 @@ void main() {
       await tester.enterText(find.byType(TextFormField), 'Sprint');
       await tester.pump();
 
-      await tester.tap(find.byType(HeartCheckbox));
+      await tester.tap(find.byType(FavoriteCheckbox));
       await tester.pump();
 
       await tester.tap(find.text('All Difficulties'));
@@ -705,7 +705,7 @@ void main() {
       );
       expect(cardioField.controller?.text, 'Sprint');
       expect(
-        tester.widget<HeartCheckbox>(find.byType(HeartCheckbox)).value,
+        tester.widget<FavoriteCheckbox>(find.byType(FavoriteCheckbox)).value,
         isTrue,
       );
       expect(find.text('Intermediate'), findsOneWidget);
@@ -717,7 +717,7 @@ void main() {
       await tester.enterText(find.byType(TextFormField), 'Row');
       await tester.pump();
 
-      await tester.tap(find.byType(HeartCheckbox));
+      await tester.tap(find.byType(FavoriteCheckbox));
       await tester.pump();
 
       await tester.tap(find.text('Intermediate'));
@@ -746,7 +746,7 @@ void main() {
       );
       expect(strengthField.controller?.text, 'Row');
       expect(
-        tester.widget<HeartCheckbox>(find.byType(HeartCheckbox)).value,
+        tester.widget<FavoriteCheckbox>(find.byType(FavoriteCheckbox)).value,
         isFalse,
       );
       expect(find.text('Advanced'), findsOneWidget);

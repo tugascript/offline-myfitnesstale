@@ -36,16 +36,11 @@ import 'package:myfitnesstale/src/data/repositories/profile/profile_repository.d
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/core/utils/formatters.dart';
 import 'package:myfitnesstale/src/routing/routes.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/layout/app_text_button.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/layout/list_card.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/not_found_list.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/progress_status_badge.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/video/app_video_player.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercise_detail_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercise_goals_list_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercises_list_screen.dart';
@@ -1277,11 +1272,8 @@ void main() {
           ],
           child: MaterialApp(
             home: Builder(
-              builder: (context) => Scaffold(
-                body: CreateStrengthGoalModal(
-                  sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.md),
-                ),
-              ),
+              builder: (context) =>
+                  Scaffold(body: const CreateStrengthGoalModal()),
             ),
           ),
         ),
@@ -1331,12 +1323,8 @@ void main() {
           ],
           child: MaterialApp(
             home: Builder(
-              builder: (context) => Scaffold(
-                body: CreateStrengthGoalModal(
-                  sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.md),
-                  exerciseId: 1,
-                ),
-              ),
+              builder: (context) =>
+                  Scaffold(body: const CreateStrengthGoalModal(exerciseId: 1)),
             ),
           ),
         ),
@@ -1382,12 +1370,8 @@ void main() {
           ],
           child: MaterialApp(
             home: Builder(
-              builder: (context) => Scaffold(
-                body: CreateStrengthGoalModal(
-                  sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.md),
-                  exerciseId: 1,
-                ),
-              ),
+              builder: (context) =>
+                  Scaffold(body: const CreateStrengthGoalModal(exerciseId: 1)),
             ),
           ),
         ),
@@ -1480,12 +1464,8 @@ void main() {
           ],
           child: MaterialApp(
             home: Builder(
-              builder: (context) => Scaffold(
-                body: CreateStrengthGoalModal(
-                  sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.md),
-                  exerciseId: 1,
-                ),
-              ),
+              builder: (context) =>
+                  Scaffold(body: const CreateStrengthGoalModal(exerciseId: 1)),
             ),
           ),
         ),
@@ -1553,10 +1533,7 @@ void main() {
           child: MaterialApp(
             home: Builder(
               builder: (context) => Scaffold(
-                body: EditStrengthGoalModal(
-                  sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.md),
-                  existingGoal: existingGoal,
-                ),
+                body: EditStrengthGoalModal(existingGoal: existingGoal),
               ),
             ),
           ),
@@ -1644,15 +1621,12 @@ void main() {
           child: MaterialApp(
             home: Builder(
               builder: (context) {
-                final sizes = DataDisplaySizes.getDataDisplaySizes(
-                  ScreenSize.md,
-                );
-                return Scaffold(
+                return const Scaffold(
                   body: SingleChildScrollView(
                     child: Column(
                       children: [
-                        ActiveStrengthGoalCard(sizes: sizes),
-                        StrengthGoalHistoryList(shrinkWrap: true, sizes: sizes),
+                        ActiveStrengthGoalCard(),
+                        StrengthGoalHistoryList(shrinkWrap: true),
                       ],
                     ),
                   ),
@@ -1681,7 +1655,13 @@ void main() {
       expect(find.text('In Progress'), findsOneWidget);
       expect(find.text('Completed'), findsOneWidget);
       expect(find.text('Abandoned'), findsOneWidget);
-      expect(find.byType(ListCard), findsNWidgets(2));
+      expect(
+        find.descendant(
+          of: find.byType(StrengthGoalHistoryList),
+          matching: find.byType(AppCard),
+        ),
+        findsNWidgets(2),
+      );
       expect(
         find.text(
           ' ${Formatters.formatRelativeDate(Units.metric, DateTime(2025, 9, 20))}',
@@ -1768,15 +1748,12 @@ void main() {
           child: MaterialApp(
             home: Builder(
               builder: (context) {
-                final sizes = DataDisplaySizes.getDataDisplaySizes(
-                  ScreenSize.md,
-                );
-                return Scaffold(
+                return const Scaffold(
                   body: SingleChildScrollView(
                     child: Column(
                       children: [
-                        ActiveStrengthGoalCard(sizes: sizes),
-                        StrengthGoalHistoryList(shrinkWrap: true, sizes: sizes),
+                        ActiveStrengthGoalCard(),
+                        StrengthGoalHistoryList(shrinkWrap: true),
                       ],
                     ),
                   ),
@@ -1843,7 +1820,12 @@ void main() {
       expect(find.text('No active strength goal'), findsOneWidget);
       expect(find.byType(AppTextButton), findsOneWidget);
       expect(find.text('Goal History'), findsOneWidget);
-      expect(find.byType(NotFoundList), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is AppEmptyState && w.variant == AppEmptyStateVariant.inline,
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Empty history'), findsOneWidget);
 
       emptyRecordCubit.emitError('Failed to load goals');
@@ -1881,7 +1863,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byType(ListCard), findsWidgets);
+      expect(
+        find.descendant(
+          of: find.byType(StrengthGoalHistoryList),
+          matching: find.byType(AppCard),
+        ),
+        findsWidgets,
+      );
       final historyListView = find.descendant(
         of: find.byType(StrengthGoalHistoryList),
         matching: find.byType(ListView),
@@ -2285,11 +2273,8 @@ void main() {
           ],
           child: MaterialApp(
             home: Builder(
-              builder: (context) => Scaffold(
-                body: CreateStrengthGoalModal(
-                  sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.md),
-                ),
-              ),
+              builder: (context) =>
+                  Scaffold(body: const CreateStrengthGoalModal()),
             ),
           ),
         ),
@@ -2848,11 +2833,8 @@ void main() {
           ],
           child: MaterialApp(
             home: Builder(
-              builder: (context) => Scaffold(
-                body: CreateCardioGoalModal(
-                  sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.md),
-                ),
-              ),
+              builder: (context) =>
+                  Scaffold(body: const CreateCardioGoalModal()),
             ),
           ),
         ),
@@ -2972,10 +2954,7 @@ void main() {
           child: MaterialApp(
             home: Builder(
               builder: (context) => Scaffold(
-                body: EditCardioGoalModal(
-                  sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.md),
-                  existingGoal: existingGoal,
-                ),
+                body: EditCardioGoalModal(existingGoal: existingGoal),
               ),
             ),
           ),

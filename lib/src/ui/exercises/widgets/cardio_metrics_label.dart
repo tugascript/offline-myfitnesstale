@@ -18,7 +18,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/enums.dart';
-import '../../core/sizes/data_display_sizes.dart';
+import '../../core/design_system/design_system.dart';
 import '../../core/utils/converters.dart';
 
 class CardioMetricsLabel extends StatelessWidget {
@@ -26,7 +26,6 @@ class CardioMetricsLabel extends StatelessWidget {
   final int quantity;
   final int durationSecs;
   final String? unit;
-  final DataDisplaySizesList sizes;
 
   const CardioMetricsLabel({
     super.key,
@@ -34,10 +33,10 @@ class CardioMetricsLabel extends StatelessWidget {
     required this.quantity,
     required this.durationSecs,
     this.unit,
-    required this.sizes,
   });
 
   Widget _buildMetricItem({
+    required AppSizes sizes,
     required IconData icon,
     required String text,
     required FontWeight fontWeight,
@@ -45,7 +44,7 @@ class CardioMetricsLabel extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: sizes.iconSmallSize),
+        Icon(icon, size: sizes.iconXs),
         SizedBox(width: sizes.quarterSpacing),
         Flexible(
           child: Text(
@@ -60,6 +59,7 @@ class CardioMetricsLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
     final resolvedUnit = (unit != null && unit!.trim().isNotEmpty)
         ? unit!.trim()
         : 'units';
@@ -71,12 +71,14 @@ class CardioMetricsLabel extends StatelessWidget {
     final items = switch (mode) {
       CardioBaseMode.units => [
         _buildMetricItem(
+          sizes: sizes,
           icon: Icons.flag_outlined,
           text: quantityLabel,
           fontWeight: FontWeight.w600,
         ),
         if (durationSecs > 0)
           _buildMetricItem(
+            sizes: sizes,
             icon: Icons.timer_outlined,
             text: durationLabel,
             fontWeight: FontWeight.w500,
@@ -84,12 +86,14 @@ class CardioMetricsLabel extends StatelessWidget {
       ],
       CardioBaseMode.time => [
         _buildMetricItem(
+          sizes: sizes,
           icon: Icons.timer_outlined,
           text: durationLabel,
           fontWeight: FontWeight.w600,
         ),
         if (quantity > 0)
           _buildMetricItem(
+            sizes: sizes,
             icon: Icons.flag_outlined,
             text: quantityLabel,
             fontWeight: FontWeight.w500,

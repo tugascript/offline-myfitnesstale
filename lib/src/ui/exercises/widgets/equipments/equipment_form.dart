@@ -27,12 +27,8 @@ import '../../../../data/utils/display_names.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/json_data.dart';
 import '../../../../data/utils/picture_utils.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_dropdown.dart';
-import '../../../core/widgets/layout/app_elevated_button.dart';
-import '../../../core/widgets/layout/app_text_form_field.dart';
-import '../../../core/widgets/picture/app_picture.dart';
-import '../../../core/widgets/picture/app_picture_editor.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 
 typedef EquipmentImagePicker = Future<Uint8List?> Function(ImageSource source);
 typedef EquipmentPictureEditor = Future<Uint8List?> Function(
@@ -42,7 +38,6 @@ typedef EquipmentPictureEditor = Future<Uint8List?> Function(
 enum _PictureSourceMode { none, url, upload }
 
 class EquipmentForm extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final String initialName;
   final EquipmentRarity initialRarity;
   final PictureDto? initialPicture;
@@ -62,7 +57,6 @@ class EquipmentForm extends StatefulWidget {
 
   const EquipmentForm({
     super.key,
-    required this.sizes,
     required this.initialName,
     this.initialRarity = EquipmentRarity.common,
     this.initialPicture,
@@ -135,8 +129,8 @@ class _EquipmentFormState extends State<EquipmentForm> {
   Future<Uint8List?> _defaultEditPicture(Uint8List rawBytes) {
     return showPictureEditorDialog(
       context: context,
-      sizes: widget.sizes,
       imageBytes: rawBytes,
+      hintText: 'Only horizontal 4:3 photos are supported. Drag corners to frame the equipment.',
     );
   }
 
@@ -308,9 +302,9 @@ class _EquipmentFormState extends State<EquipmentForm> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final sizes = context.appSizes;
+    final colors = context.appColors;
     final isBusy = _isBusy;
-    final isDarkTheme = theme.brightness == Brightness.dark;
     final urlText = _urlController.text.trim();
     final hasValidPreviewUrl = PictureUtils.isValidNetworkUrl(urlText);
 
@@ -327,8 +321,6 @@ class _EquipmentFormState extends State<EquipmentForm> {
             controller: _nameController,
             labelText: 'Name',
             hintText: 'Enter equipment name',
-            fontSize: widget.sizes.subtitleFontSize * 1.25,
-            padding: widget.sizes.padding * 1.3,
             onChanged: (value) {
               setState(() {
                 _name = value;
@@ -348,7 +340,7 @@ class _EquipmentFormState extends State<EquipmentForm> {
               return null;
             },
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppDropdown<EquipmentRarity>(
             isLoading: isBusy,
             value: _rarity,
@@ -357,8 +349,6 @@ class _EquipmentFormState extends State<EquipmentForm> {
             labelText: 'Rarity',
             showEmptyValue: false,
             items: EquipmentRarity.values,
-            fontSize: widget.sizes.subtitleFontSize,
-            padding: widget.sizes.padding,
             labelBuilder: EnumDisplayNames.getEquipmentRarityDisplayName,
             onChanged: (value) {
               if (value != null) {
@@ -375,65 +365,61 @@ class _EquipmentFormState extends State<EquipmentForm> {
               }
             },
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           Text(
             'Photo (Optional, Horizontal 4:3)',
             style: TextStyle(
-              fontSize: widget.sizes.fontSize,
+              fontSize: sizes.fontSize,
               fontWeight: FontWeight.w600,
-              color: isDarkTheme ? Colors.grey[200] : Colors.grey[800],
+              color: colors.textMuted,
             ),
           ),
-          SizedBox(height: widget.sizes.halfSpacing),
-          SegmentedButton<_PictureSourceMode>(
+          SizedBox(height: sizes.halfSpacing),
+          AppSegmentedButton<_PictureSourceMode>(
             showSelectedIcon: false,
-            style: const ButtonStyle(
-              shape: WidgetStatePropertyAll(RoundedRectangleBorder()),
-            ),
+            enabled: !isBusy,
             segments: [
               ButtonSegment<_PictureSourceMode>(
                 value: _PictureSourceMode.none,
                 label: Text(
                   'None',
-                  style: TextStyle(fontSize: widget.sizes.smallFontSize),
+                  style: TextStyle(fontSize: sizes.smallFontSize),
                 ),
                 icon: Icon(
                   Icons.hide_image_outlined,
-                  size: widget.sizes.compactIconSize,
+                  size: sizes.compactIconSize,
                 ),
               ),
               ButtonSegment<_PictureSourceMode>(
                 value: _PictureSourceMode.url,
                 label: Text(
                   'URL',
-                  style: TextStyle(fontSize: widget.sizes.smallFontSize),
+                  style: TextStyle(fontSize: sizes.smallFontSize),
                 ),
-                icon: Icon(Icons.link, size: widget.sizes.compactIconSize),
+                icon: Icon(Icons.link, size: sizes.compactIconSize),
               ),
               ButtonSegment<_PictureSourceMode>(
                 value: _PictureSourceMode.upload,
                 label: Text(
                   'Upload',
-                  style: TextStyle(fontSize: widget.sizes.smallFontSize),
+                  style: TextStyle(fontSize: sizes.smallFontSize),
                 ),
                 icon: Icon(
                   Icons.photo_camera_outlined,
-                  size: widget.sizes.compactIconSize,
+                  size: sizes.compactIconSize,
                 ),
               ),
             ],
             selected: {_sourceMode},
-            onSelectionChanged: isBusy
-                ? null
-                : (selected) {
-                    setState(() {
-                      _sourceMode = selected.first;
-                      _uploadError = null;
-                    });
-                  },
+            onSelectionChanged: (selected) {
+              setState(() {
+                _sourceMode = selected.first;
+                _uploadError = null;
+              });
+            },
           ),
           if (_sourceMode == _PictureSourceMode.url) ...[
-            SizedBox(height: widget.sizes.spacing),
+            SizedBox(height: sizes.spacing),
             AppTextFormField(
               filled: true,
               maxLines: 1,
@@ -442,159 +428,157 @@ class _EquipmentFormState extends State<EquipmentForm> {
               keyboardType: TextInputType.url,
               labelText: 'Photo URL',
               hintText: 'https://example.com/equipment.jpg',
-              fontSize: widget.sizes.fontSize,
-              padding: widget.sizes.padding,
               onChanged: (_) {
                 setState(() {});
               },
               validator: PictureUtils.validateRequiredUrl,
             ),
             if (hasValidPreviewUrl) ...[
-              SizedBox(height: widget.sizes.spacing),
+              SizedBox(height: sizes.spacing),
               Center(
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: widget.sizes.buttonSize * 3.2,
-                  ),
+                  constraints: BoxConstraints(maxWidth: sizes.buttonSize * 3.2),
                   child: AppPicture(
                     picture: PictureDto(
                       storage: PictureStorage.network,
                       uri: urlText,
                     ),
-                    sizes: widget.sizes,
                   ),
                 ),
               ),
             ],
           ],
           if (_sourceMode == _PictureSourceMode.upload) ...[
-            SizedBox(height: widget.sizes.spacing),
+            SizedBox(height: sizes.spacing),
             Row(
               children: [
                 Expanded(
-                  child: OutlinedButton.icon(
+                  child: AppOutlinedButton(
                     key: const ValueKey('equipment-photo-camera'),
-                    onPressed: isBusy
-                        ? null
-                        : () => _pickAndEdit(ImageSource.camera),
-                    icon: const Icon(Icons.camera_alt_outlined),
-                    label: const Text('Camera'),
+                    isLoading: isBusy,
+                    isDense: true,
+                    uppercase: false,
+                    onPressed: () => _pickAndEdit(ImageSource.camera),
+                    icon: Icons.camera_alt_outlined,
+                    label: 'Camera',
                   ),
                 ),
-                SizedBox(width: widget.sizes.spacing),
+                SizedBox(width: sizes.spacing),
                 Expanded(
-                  child: OutlinedButton.icon(
+                  child: AppOutlinedButton(
                     key: const ValueKey('equipment-photo-gallery'),
-                    onPressed: isBusy
-                        ? null
-                        : () => _pickAndEdit(ImageSource.gallery),
-                    icon: const Icon(Icons.photo_library_outlined),
-                    label: const Text('Gallery'),
+                    isLoading: isBusy,
+                    isDense: true,
+                    uppercase: false,
+                    onPressed: () => _pickAndEdit(ImageSource.gallery),
+                    icon: Icons.photo_library_outlined,
+                    label: 'Gallery',
                   ),
                 ),
               ],
             ),
             if (_uploadedBytes != null) ...[
-              SizedBox(height: widget.sizes.spacing),
+              SizedBox(height: sizes.spacing),
               Center(
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: widget.sizes.buttonSize * 3.2,
-                  ),
-                  child: AppPicture.memory(
-                    memoryBytes: _uploadedBytes!,
-                    sizes: widget.sizes,
-                  ),
+                  constraints: BoxConstraints(maxWidth: sizes.buttonSize * 3.2),
+                  child: AppPicture.memory(memoryBytes: _uploadedBytes!),
                 ),
               ),
-              SizedBox(height: widget.sizes.halfSpacing),
+              SizedBox(height: sizes.halfSpacing),
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  TextButton.icon(
+                  AppTextButton(
                     key: const ValueKey('equipment-photo-recrop'),
-                    onPressed: isBusy ? null : _recropCurrentPhoto,
-                    icon: const Icon(Icons.crop),
-                    label: const Text('Crop 4:3'),
+                    isLoading: isBusy,
+                    isDense: true,
+                    uppercase: false,
+                    onPressed: _recropCurrentPhoto,
+                    icon: Icons.crop,
+                    label: 'Crop 4:3',
                   ),
-                  TextButton.icon(
+                  AppTextButton(
                     key: const ValueKey('equipment-photo-remove'),
-                    onPressed: isBusy ? null : _clearUploadedPhoto,
-                    icon: const Icon(Icons.delete_outline),
-                    label: const Text('Remove'),
+                    isLoading: isBusy,
+                    isDense: true,
+                    isDestructive: true,
+                    uppercase: false,
+                    onPressed: _clearUploadedPhoto,
+                    icon: Icons.delete_outline,
+                    label: 'Remove',
                   ),
                 ],
               ),
             ] else if (_existingLocalPicture != null) ...[
-              SizedBox(height: widget.sizes.spacing),
+              SizedBox(height: sizes.spacing),
               Center(
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: widget.sizes.buttonSize * 3.2,
-                  ),
+                  constraints: BoxConstraints(maxWidth: sizes.buttonSize * 3.2),
                   child: AppPicture(
                     picture: _existingLocalPicture!,
-                    sizes: widget.sizes,
                     storageService: _storageService,
                   ),
                 ),
               ),
-              SizedBox(height: widget.sizes.halfSpacing),
+              SizedBox(height: sizes.halfSpacing),
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   if (_existingLocalPicture!.storage == PictureStorage.files)
-                    TextButton.icon(
+                    AppTextButton(
                       key: const ValueKey('equipment-photo-recrop'),
-                      onPressed: isBusy ? null : _recropCurrentPhoto,
-                      icon: const Icon(Icons.crop),
-                      label: const Text('Crop 4:3'),
+                      isLoading: isBusy,
+                      isDense: true,
+                      uppercase: false,
+                      onPressed: _recropCurrentPhoto,
+                      icon: Icons.crop,
+                      label: 'Crop 4:3',
                     ),
-                  TextButton.icon(
+                  AppTextButton(
                     key: const ValueKey('equipment-photo-remove'),
-                    onPressed: isBusy ? null : _clearUploadedPhoto,
-                    icon: const Icon(Icons.delete_outline),
-                    label: const Text('Remove'),
+                    isLoading: isBusy,
+                    isDense: true,
+                    isDestructive: true,
+                    uppercase: false,
+                    onPressed: _clearUploadedPhoto,
+                    icon: Icons.delete_outline,
+                    label: 'Remove',
                   ),
                 ],
               ),
             ] else ...[
-              SizedBox(height: widget.sizes.spacing),
-              Container(
-                padding: EdgeInsets.all(widget.sizes.padding),
-                decoration: BoxDecoration(
-                  border: Border.all(
-                    color: _uploadError != null
-                        ? theme.colorScheme.error
-                        : theme.colorScheme.outlineVariant,
-                  ),
-                ),
+              SizedBox(height: sizes.spacing),
+              AppCallout(
+                tone: _uploadError != null
+                    ? AppCalloutTone.danger
+                    : AppCalloutTone.neutral,
+                backgroundAlpha: 0.06,
                 child: Text(
                   'Pick a photo from your camera or gallery to crop into horizontal 4:3.',
                   style: TextStyle(
-                    fontSize: widget.sizes.smallFontSize,
-                    color: isDarkTheme ? Colors.grey[400] : Colors.grey[700],
+                    fontSize: sizes.smallFontSize,
+                    color: colors.textSubtle,
                   ),
                   textAlign: TextAlign.center,
                 ),
               ),
             ],
             if (_uploadError != null) ...[
-              SizedBox(height: widget.sizes.halfSpacing),
+              SizedBox(height: sizes.halfSpacing),
               Text(
                 _uploadError!,
                 style: TextStyle(
-                  color: theme.colorScheme.error,
-                  fontSize: widget.sizes.smallFontSize,
+                  color: colors.danger,
+                  fontSize: sizes.smallFontSize,
                 ),
               ),
             ],
           ],
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppElevatedButton(
             isLoading: isBusy,
             onPressed: _handleSubmit,
-            sizes: widget.sizes,
             label: widget.submitLabel,
             icon: widget.submitIcon ?? Icons.add,
           ),

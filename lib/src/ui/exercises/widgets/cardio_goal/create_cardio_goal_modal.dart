@@ -22,22 +22,19 @@ import '../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../data/repositories/exercises/inputs/cardio_goal_input.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../utils/nullable.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_modal.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/exercise_cubit.dart';
 import '../../view_models/exercise_record_cubit.dart';
 import '../../view_models/states/exercise_record_state.dart';
 import 'cardio_goal_form.dart';
 
 class CreateCardioGoalModal extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final int? exerciseId;
   final CardioBaseMode initialMode;
   final String? initialUnit;
 
   const CreateCardioGoalModal({
     super.key,
-    required this.sizes,
     this.exerciseId,
     this.initialMode = CardioBaseMode.units,
     this.initialUnit,
@@ -87,15 +84,9 @@ class _CreateCardioGoalModalState extends State<CreateCardioGoalModal> {
       return;
     }
 
-    final theme = Theme.of(context);
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(
-        content: Text(
-          cubit.state.error?.description ?? 'Failed to save cardio goal',
-          style: TextStyle(fontSize: widget.sizes.fontSize),
-        ),
-        backgroundColor: theme.colorScheme.error,
-      ),
+    AppSnackBar.showError(
+      context,
+      cubit.state.error?.description ?? 'Failed to save cardio goal',
     );
   }
 
@@ -112,12 +103,10 @@ class _CreateCardioGoalModalState extends State<CreateCardioGoalModal> {
         : const <ExerciseDto>[];
 
     return AppModal(
-      sizes: widget.sizes,
       title: 'Create Cardio Goal',
       icon: Icons.directions_run,
       child: BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
         builder: (context, state) => CardioGoalForm(
-          sizes: widget.sizes,
           initialMode: widget.initialMode,
           initialExerciseId: widget.exerciseId,
           initialUnit: widget.initialUnit,

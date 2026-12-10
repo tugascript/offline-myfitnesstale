@@ -19,7 +19,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
 import '../../view_models/exercise_record_cubit.dart';
 import '../../view_models/states/exercise_record_state.dart';
 import './empty_exercise_progress_record.dart';
@@ -27,13 +26,11 @@ import './exercise_progress_error_card.dart';
 import './latest_exercise_progress_record_card.dart';
 
 class LatestExerciseProgressRecord extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
   final Future<void> Function(int exerciseId) onOpenExerciseRecords;
 
   const LatestExerciseProgressRecord({
     super.key,
-    required this.sizes,
     required this.units,
     required this.onOpenExerciseRecords,
   });
@@ -91,21 +88,16 @@ class _LatestExerciseProgressRecordState
             state.latestError != null &&
             (isScoped || record == null)) {
           return ExerciseProgressErrorCard(
-            sizes: widget.sizes,
             message: state.latestError!.description,
             onRetry: _retryLoad,
           );
         }
 
         if (!effectiveLoading && record == null) {
-          return EmptyExerciseProgressRecord(
-            sizes: widget.sizes,
-            isLoading: effectiveLoading,
-          );
+          return EmptyExerciseProgressRecord(isLoading: effectiveLoading);
         }
 
         return LatestExerciseProgressRecordCard(
-          sizes: widget.sizes,
           units: widget.units,
           isLoading: effectiveLoading,
           exerciseRecord: record,

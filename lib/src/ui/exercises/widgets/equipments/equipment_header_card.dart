@@ -19,15 +19,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/exercises/dtos/equipment_dto.dart';
 import '../../../../data/services/storage/local_file_storage_service.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/base_details_header.dart';
-import '../../../core/widgets/layout/created_by_icon.dart';
-import '../../../core/widgets/layout/favorite_icon_button.dart';
-import '../../../core/widgets/picture/app_picture.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 import 'equipment_rarity_badge.dart';
 
 class EquipmentHeaderCard extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final EquipmentDto equipment;
   final int relatedExercisesCount;
   final VoidCallback onFavoriteToggle;
@@ -35,7 +31,6 @@ class EquipmentHeaderCard extends StatelessWidget {
 
   const EquipmentHeaderCard({
     super.key,
-    required this.sizes,
     required this.equipment,
     required this.relatedExercisesCount,
     required this.onFavoriteToggle,
@@ -44,61 +39,56 @@ class EquipmentHeaderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = context.appTheme;
+    final sizes = context.appSizes;
 
-    return BaseDetailsHeader(
-      padding: sizes.padding,
-      children: [
-        Row(
-          children: [
-            CreatedByIcon(sizes: sizes, createdBy: equipment.createdBy),
-            Expanded(
-              child: EquipmentRarityBadge(
-                rarity: equipment.rarity,
-                spacing: sizes.spacing,
-                fontSize: sizes.smallFontSize,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            SizedBox(width: sizes.spacing),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '$relatedExercisesCount ',
-                  style: TextStyle(
-                    fontSize: sizes.fontSize,
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onSurfaceVariant,
+    return AppCard(
+      fullWidth: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              CreatedByIcon(createdBy: equipment.createdBy),
+              Expanded(child: EquipmentRarityBadge(rarity: equipment.rarity)),
+              SizedBox(width: sizes.spacing),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '$relatedExercisesCount ',
+                    style: TextStyle(
+                      fontSize: sizes.fontSize,
+                      fontWeight: FontWeight.w600,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
+                  Icon(Icons.sports_gymnastics, size: sizes.bodyIconSize),
+                ],
+              ),
+              SizedBox(width: sizes.spacing),
+              FavoriteIconButton(
+                isFavorite: equipment.isFavorite,
+                onFavoriteToggle: onFavoriteToggle,
+              ),
+            ],
+          ),
+          if (equipment.picture != null &&
+              equipment.picture!.uri.trim().isNotEmpty) ...[
+            SizedBox(height: sizes.spacing),
+            Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: sizes.modalMaxWidth),
+                child: AppPicture(
+                  picture: equipment.picture!,
+                  storageService: storageService,
                 ),
-                Icon(Icons.sports_gymnastics, size: sizes.iconFontSize),
-              ],
-            ),
-            SizedBox(width: sizes.spacing),
-            FavoriteIconButton(
-              sizes: sizes,
-              isFavorite: equipment.isFavorite,
-              onFavoriteToggle: onFavoriteToggle,
+              ),
             ),
           ],
-        ),
-        if (equipment.picture != null &&
-            equipment.picture!.uri.trim().isNotEmpty) ...[
-          SizedBox(height: sizes.spacing),
-          Center(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: sizes.modalMaxWidth),
-              child: AppPicture(
-                picture: equipment.picture!,
-                sizes: sizes,
-                storageService: storageService,
-              ),
-            ),
-          ),
         ],
-      ],
+      ),
     );
   }
 }

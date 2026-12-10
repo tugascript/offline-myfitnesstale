@@ -22,23 +22,17 @@ import '../../../../data/repositories/exercises/dtos/strength_goal_dto.dart';
 import '../../../../data/repositories/exercises/inputs/strength_goal_input.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../utils/nullable.dart';
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/converters.dart';
-import '../../../core/widgets/layout/app_modal.dart';
 import '../../../home/view_models/profile_cubit.dart';
 import '../../view_models/exercise_record_cubit.dart';
 import '../../view_models/states/exercise_record_state.dart';
 import 'strength_goal_form.dart';
 
 class EditStrengthGoalModal extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final StrengthGoalDto existingGoal;
 
-  const EditStrengthGoalModal({
-    super.key,
-    required this.sizes,
-    required this.existingGoal,
-  });
+  const EditStrengthGoalModal({super.key, required this.existingGoal});
 
   Future<void> _onSubmit(
     BuildContext context, {
@@ -75,15 +69,9 @@ class EditStrengthGoalModal extends StatelessWidget {
       return;
     }
 
-    final theme = Theme.of(context);
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(
-        content: Text(
-          cubit.state.error?.description ?? 'Failed to save strength goal',
-          style: TextStyle(fontSize: sizes.fontSize),
-        ),
-        backgroundColor: theme.colorScheme.error,
-      ),
+    AppSnackBar.showError(
+      context,
+      cubit.state.error?.description ?? 'Failed to save strength goal',
     );
   }
 
@@ -96,12 +84,10 @@ class EditStrengthGoalModal extends StatelessWidget {
         : Converters.gramsToKg(existingGoal.targetWeight);
 
     return AppModal(
-      sizes: sizes,
       title: 'Edit Strength Goal',
       icon: Icons.emoji_events_outlined,
       child: BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
         builder: (context, state) => StrengthGoalForm(
-          sizes: sizes,
           initialName: existingGoal.name,
           initialWeight: weightVal.toStringAsFixed(1),
           initialReps: existingGoal.targetReps.toString(),

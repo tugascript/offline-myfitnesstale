@@ -17,15 +17,12 @@
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../../data/repositories/exercises/dtos/cardio_goal_dto.dart';
 import '../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/exercise_details.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_text_button.dart';
-import '../../../core/widgets/not_found_list.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../../home/view_models/profile_cubit.dart';
 import '../../view_models/exercise_record_cubit.dart';
 import '../../view_models/states/exercise_record_state.dart';
@@ -56,20 +53,19 @@ final _skeletonHistoryGoal = CardioGoalDto(
 
 class CardioGoalHistoryList extends StatelessWidget {
   final bool shrinkWrap;
-  final DataDisplaySizesList sizes;
   final Units? units;
   final ScrollController? scrollController;
 
   const CardioGoalHistoryList({
     super.key,
     this.shrinkWrap = false,
-    required this.sizes,
     this.units,
     this.scrollController,
   });
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
     final effectiveUnits =
         units ??
         context.watch<ProfileCubit>().state.system?.units ??
@@ -83,8 +79,7 @@ class CardioGoalHistoryList extends StatelessWidget {
         final isInitialLoading = state.isCardioGoalsLoading && history.isEmpty;
 
         if (!isInitialLoading && history.isEmpty) {
-          return NotFoundList(
-            sizes: sizes,
+          return AppEmptyState.list(
             message: 'Empty history',
             icon: Icons.history,
           );
@@ -103,7 +98,7 @@ class CardioGoalHistoryList extends StatelessWidget {
             state.cardioGoalsError != null;
         final showFooter = showLoadingMore || showLoadMoreError;
 
-        return Skeletonizer(
+        return AppSkeleton(
           enabled: isInitialLoading,
           child: ListView.builder(
             controller: scrollController,
@@ -115,7 +110,6 @@ class CardioGoalHistoryList extends StatelessWidget {
             itemBuilder: (context, index) {
               if (isInitialLoading) {
                 return CardioGoalHistoryCard(
-                  sizes: sizes,
                   units: effectiveUnits,
                   goal: _skeletonHistoryGoal,
                   isSkeleton: true,
@@ -134,13 +128,12 @@ class CardioGoalHistoryList extends StatelessWidget {
                           textAlign: TextAlign.center,
                           style: TextStyle(fontSize: sizes.fontSize),
                         ),
-                        SizedBox(height: sizes.spacing / 2),
+                        SizedBox(height: sizes.halfSpacing),
                         AppTextButton(
                           key: const ValueKey(
                             'cardio-goal-history-load-more-retry',
                           ),
                           isLoading: false,
-                          sizes: sizes,
                           isDense: true,
                           label: 'Retry',
                           icon: Icons.refresh,
@@ -158,10 +151,9 @@ class CardioGoalHistoryList extends StatelessWidget {
                     ),
                   );
                 }
-                return Skeletonizer(
+                return AppSkeleton(
                   enabled: true,
                   child: CardioGoalHistoryCard(
-                    sizes: sizes,
                     units: effectiveUnits,
                     goal: _skeletonHistoryGoal,
                     isSkeleton: true,
@@ -170,7 +162,6 @@ class CardioGoalHistoryList extends StatelessWidget {
               }
 
               return CardioGoalHistoryCard(
-                sizes: sizes,
                 units: effectiveUnits,
                 goal: history[index],
                 isMutating: state.isMutating,

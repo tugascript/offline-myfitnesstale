@@ -19,9 +19,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/enums.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/sizes/screen_size.dart';
-import '../../core/widgets/layout/responsive_scaffold.dart';
+import '../../common/common.dart';
+import '../../core/design_system/design_system.dart';
 import '../../home/view_models/profile_cubit.dart';
 import '../../home/view_models/states/profile_state.dart';
 import '../view_models/exercise_record_cubit.dart';
@@ -29,7 +28,6 @@ import '../view_models/states/exercise_record_state.dart';
 import '../widgets/cardio_goal/active_cardio_goal_card.dart';
 import '../widgets/cardio_goal/cardio_goal_history.dart';
 import '../widgets/cardio_goal/create_cardio_goal_modal.dart';
-import '../widgets/exercise_type_toggle.dart';
 import '../widgets/strength_goal/active_strength_goal_card.dart';
 import '../widgets/strength_goal/create_strength_goal_modal.dart';
 import '../widgets/strength_goal/strength_goal_history.dart';
@@ -121,12 +119,11 @@ class _ExerciseGoalsListScreenState extends State<ExerciseGoalsListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final breakpoints = BreakPoint.fromContext(context);
-    final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
+    final sizes = context.appSizes;
 
-    return ResponsiveScaffold(
+    return AppScaffold(
       title: 'Strength & Cardio Goals',
+      scrollable: true,
       body: BlocBuilder<ProfileCubit, ProfileState>(
         builder: (context, profileState) {
           final units = profileState.system?.units ?? Units.metric;
@@ -140,12 +137,7 @@ class _ExerciseGoalsListScreenState extends State<ExerciseGoalsListScreen> {
                   _isErrorForSelectedType(current),
               listener: (context, state) {
                 if (state.error != null) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(state.error!.description),
-                      backgroundColor: theme.colorScheme.error,
-                    ),
-                  );
+                  AppSnackBar.showError(context, state.error!.description);
                 }
               },
               builder: (context, state) {
@@ -157,25 +149,16 @@ class _ExerciseGoalsListScreenState extends State<ExerciseGoalsListScreen> {
                       key: const ValueKey('exercise-goals-type-toggle'),
                       selectedType: _selectedType,
                       onChanged: _onTypeChanged,
-                      sizes: sizes,
                     ),
                     SizedBox(height: sizes.spacing),
                     if (_selectedType == ExerciseType.strength) ...[
-                      ActiveStrengthGoalCard(sizes: sizes, units: units),
+                      ActiveStrengthGoalCard(units: units),
                       SizedBox(height: sizes.spacing),
-                      StrengthGoalHistory(
-                        breakPoint: breakpoints,
-                        sizes: sizes,
-                        units: units,
-                      ),
+                      StrengthGoalHistory(units: units),
                     ] else ...[
-                      ActiveCardioGoalCard(sizes: sizes, units: units),
+                      ActiveCardioGoalCard(units: units),
                       SizedBox(height: sizes.spacing),
-                      CardioGoalHistory(
-                        breakPoint: breakpoints,
-                        sizes: sizes,
-                        units: units,
-                      ),
+                      CardioGoalHistory(units: units),
                     ],
                   ],
                 );
@@ -184,22 +167,23 @@ class _ExerciseGoalsListScreenState extends State<ExerciseGoalsListScreen> {
           );
         },
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: AppFab(
         key: ValueKey(
           _selectedType == ExerciseType.strength
               ? 'strength-goal-add-fab'
               : 'cardio-goal-add-fab',
         ),
-        elevation: sizes.elevation,
+        tooltip: _selectedType == ExerciseType.strength
+            ? 'Create strength goal'
+            : 'Create cardio goal',
         onPressed: () {
-          showDialog(
+          showAppModal(
             context: context,
-            builder: (context) => _selectedType == ExerciseType.strength
-                ? CreateStrengthGoalModal(sizes: sizes)
-                : CreateCardioGoalModal(sizes: sizes),
+            builder: (_) => _selectedType == ExerciseType.strength
+                ? const CreateStrengthGoalModal()
+                : const CreateCardioGoalModal(),
           );
         },
-        child: Icon(Icons.add, size: sizes.buttonIconSize),
       ),
     );
   }

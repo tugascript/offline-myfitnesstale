@@ -24,14 +24,12 @@ import '../../../../data/services/storage/local_file_storage_service.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/json_data.dart';
 import '../../../../utils/nullable.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_modal.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/exercise_cubit.dart';
 import '../../view_models/states/exercise_state.dart';
 import 'equipment_form.dart';
 
 class EditEquipmentModal extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final EquipmentDto equipment;
   final LocalFileStorageService? storageService;
   final EquipmentImagePicker? pickImageBytes;
@@ -39,7 +37,6 @@ class EditEquipmentModal extends StatelessWidget {
 
   const EditEquipmentModal({
     super.key,
-    required this.sizes,
     required this.equipment,
     this.storageService,
     this.pickImageBytes,
@@ -51,12 +48,10 @@ class EditEquipmentModal extends StatelessWidget {
     final resolvedStorage = storageService ?? LocalFileStorageService.create();
 
     return AppModal(
-      sizes: sizes,
       title: 'Edit Equipment',
       icon: Icons.build_outlined,
       child: BlocBuilder<ExerciseCubit, ExerciseState>(
         builder: (context, state) => EquipmentForm(
-          sizes: sizes,
           initialName: equipment.name,
           initialRarity: equipment.rarity,
           initialPicture: equipment.picture,
