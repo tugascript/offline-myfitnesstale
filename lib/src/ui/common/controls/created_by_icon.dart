@@ -29,7 +29,10 @@ class CreatedByIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
-    final data = CreatedByPresentation.fromCreatedBy(createdBy);
+    final data = CreatedByPresentation.fromCreatedBy(
+      createdBy,
+      context.appTheme.brightness,
+    );
 
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: sizes.spacing),

@@ -33,9 +33,10 @@ class CardioSetTypeBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     final color = switch (setType) {
-      CardioSetType.constant => Colors.teal,
-      CardioSetType.interval => Colors.orange,
+      CardioSetType.constant => colors.accentTeal,
+      CardioSetType.interval => colors.accentOrange,
     };
 
     return AppBadge(

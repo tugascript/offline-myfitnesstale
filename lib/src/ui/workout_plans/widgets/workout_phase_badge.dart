@@ -26,18 +26,18 @@ class WorkoutPhaseBadge extends StatelessWidget {
 
   const WorkoutPhaseBadge({super.key, required this.phase});
 
-  Color _getPhaseColor(WorkoutPhase? phase) {
+  Color _getPhaseColor(WorkoutPhase? phase, AppColorsExtension colors) {
     switch (phase) {
       case WorkoutPhase.endurance:
-        return Colors.green;
+        return colors.success;
       case WorkoutPhase.hypertrophy:
-        return Colors.yellow.shade700;
+        return colors.accentAmber;
       case WorkoutPhase.maxStrength:
-        return Colors.orange;
+        return colors.accentOrange;
       case WorkoutPhase.power:
-        return Colors.red;
+        return colors.danger;
       case null:
-        return Colors.grey;
+        return colors.disabled;
     }
   }
 
@@ -45,7 +45,7 @@ class WorkoutPhaseBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppBadge(
       label: EnumDisplayNames.getWorkoutPhaseDisplayName(phase),
-      color: _getPhaseColor(phase),
+      color: _getPhaseColor(phase, context.appColors),
       isCompact: true,
     );
   }

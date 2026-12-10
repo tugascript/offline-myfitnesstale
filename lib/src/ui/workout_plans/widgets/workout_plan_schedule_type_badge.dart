@@ -39,7 +39,7 @@ class WorkoutPlanScheduleTypeBadge extends StatelessWidget {
       case WorkoutPlanScheduleType.moving:
         return colorScheme.secondary;
       case null:
-        return Colors.grey;
+        return context.appColors.disabled;
     }
   }
 

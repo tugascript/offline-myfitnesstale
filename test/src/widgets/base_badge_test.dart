@@ -103,12 +103,18 @@ void main() {
       tester,
     ) async {
       final cases = <(Difficulty?, Color)>[
-        (Difficulty.beginner, Colors.green),
-        (Difficulty.beginnerIntermediate, Colors.lightGreen),
-        (Difficulty.intermediate, Colors.orange),
-        (Difficulty.intermediateAdvanced, Colors.deepOrange),
-        (Difficulty.advanced, Colors.red),
-        (null, Colors.grey),
+        (Difficulty.beginner, AppColorsExtension.light.success),
+        (
+          Difficulty.beginnerIntermediate,
+          AppColorsExtension.light.accentLightGreen,
+        ),
+        (Difficulty.intermediate, AppColorsExtension.light.accentOrange),
+        (
+          Difficulty.intermediateAdvanced,
+          AppColorsExtension.light.accentDeepOrange,
+        ),
+        (Difficulty.advanced, AppColorsExtension.light.danger),
+        (null, AppColorsExtension.light.disabled),
       ];
 
       for (final (difficulty, expectedColor) in cases) {
@@ -176,11 +182,11 @@ void main() {
       tester,
     ) async {
       final cases = <(WorkoutPhase?, Color)>[
-        (WorkoutPhase.endurance, Colors.green),
-        (WorkoutPhase.hypertrophy, Colors.yellow.shade700),
-        (WorkoutPhase.maxStrength, Colors.orange),
-        (WorkoutPhase.power, Colors.red),
-        (null, Colors.grey),
+        (WorkoutPhase.endurance, AppColorsExtension.light.success),
+        (WorkoutPhase.hypertrophy, AppColorsExtension.light.accentAmber),
+        (WorkoutPhase.maxStrength, AppColorsExtension.light.accentOrange),
+        (WorkoutPhase.power, AppColorsExtension.light.danger),
+        (null, AppColorsExtension.light.disabled),
       ];
 
       for (final (phase, expectedColor) in cases) {
@@ -225,7 +231,7 @@ void main() {
       final cases = <(WorkoutPlanScheduleType?, Color)>[
         (WorkoutPlanScheduleType.fixed, primaryColor),
         (WorkoutPlanScheduleType.moving, secondaryColor),
-        (null, Colors.grey),
+        (null, AppColorsExtension.light.disabled),
       ];
 
       for (final (scheduleType, expectedColor) in cases) {

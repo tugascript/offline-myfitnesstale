@@ -63,6 +63,7 @@ class ExerciseRecordsChart extends StatelessWidget {
 
     return AppLineChart<ExerciseRecordDto>(
       points: points,
+      defaultXAxisTitle: 'Date',
       emptyMessage: records.isEmpty ? 'No data available' : 'No exercise logs',
       yAxisLabel: Row(
         mainAxisSize: MainAxisSize.min,

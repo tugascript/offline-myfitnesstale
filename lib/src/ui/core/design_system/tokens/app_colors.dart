@@ -63,6 +63,12 @@ final class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
   final Color info;
   final Color water;
   final Color accentPurple;
+  final Color accentTeal;
+  final Color accentOrange;
+  final Color accentDeepOrange;
+  final Color accentLightGreen;
+  final Color accentAmber;
+  final Color scrim;
 
   const AppColorsExtension({
     required this.primary,
@@ -87,6 +93,12 @@ final class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
     required this.info,
     required this.water,
     required this.accentPurple,
+    required this.accentTeal,
+    required this.accentOrange,
+    required this.accentDeepOrange,
+    required this.accentLightGreen,
+    required this.accentAmber,
+    required this.scrim,
   });
 
   static final AppColorsExtension light = AppColorsExtension(
@@ -112,6 +124,12 @@ final class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
     info: Colors.blue.shade700,
     water: Colors.cyan.shade900,
     accentPurple: Colors.purple.shade700,
+    accentTeal: Colors.teal.shade800,
+    accentOrange: const Color(0xFFB34700),
+    accentDeepOrange: Colors.deepOrange.shade900,
+    accentLightGreen: Colors.lightGreen.shade900,
+    accentAmber: const Color(0xFF8C6200),
+    scrim: Colors.black,
   );
 
   static final AppColorsExtension dark = AppColorsExtension(
@@ -137,6 +155,12 @@ final class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
     info: Colors.blue.shade400,
     water: Colors.cyan.shade300,
     accentPurple: Colors.purple.shade300,
+    accentTeal: Colors.teal.shade300,
+    accentOrange: Colors.orange.shade300,
+    accentDeepOrange: Colors.deepOrange.shade300,
+    accentLightGreen: Colors.lightGreen.shade300,
+    accentAmber: Colors.amber.shade300,
+    scrim: Colors.black,
   );
 
   static AppColorsExtension fromBrightness(Brightness brightness) =>
@@ -166,6 +190,12 @@ final class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
     Color? info,
     Color? water,
     Color? accentPurple,
+    Color? accentTeal,
+    Color? accentOrange,
+    Color? accentDeepOrange,
+    Color? accentLightGreen,
+    Color? accentAmber,
+    Color? scrim,
   }) {
     return AppColorsExtension(
       primary: primary ?? this.primary,
@@ -190,6 +220,12 @@ final class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
       info: info ?? this.info,
       water: water ?? this.water,
       accentPurple: accentPurple ?? this.accentPurple,
+      accentTeal: accentTeal ?? this.accentTeal,
+      accentOrange: accentOrange ?? this.accentOrange,
+      accentDeepOrange: accentDeepOrange ?? this.accentDeepOrange,
+      accentLightGreen: accentLightGreen ?? this.accentLightGreen,
+      accentAmber: accentAmber ?? this.accentAmber,
+      scrim: scrim ?? this.scrim,
     );
   }
 
@@ -228,6 +264,17 @@ final class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
       water: Color.lerp(water, other.water, t) ?? water,
       accentPurple:
           Color.lerp(accentPurple, other.accentPurple, t) ?? accentPurple,
+      accentTeal: Color.lerp(accentTeal, other.accentTeal, t) ?? accentTeal,
+      accentOrange:
+          Color.lerp(accentOrange, other.accentOrange, t) ?? accentOrange,
+      accentDeepOrange:
+          Color.lerp(accentDeepOrange, other.accentDeepOrange, t) ??
+          accentDeepOrange,
+      accentLightGreen:
+          Color.lerp(accentLightGreen, other.accentLightGreen, t) ??
+          accentLightGreen,
+      accentAmber: Color.lerp(accentAmber, other.accentAmber, t) ?? accentAmber,
+      scrim: Color.lerp(scrim, other.scrim, t) ?? scrim,
     );
   }
 }
