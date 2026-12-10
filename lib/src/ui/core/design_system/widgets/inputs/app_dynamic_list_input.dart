@@ -1,0 +1,155 @@
+// Copyright (C) 2026 Afonso Barracha
+//
+// This file is part of My Fitness Tale.
+//
+// My Fitness Tale is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// My Fitness Tale is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../tokens/build_context_tokens.dart';
+
+class AppDynamicListInput<T> extends StatelessWidget {
+  final bool filled;
+  final List<T> items;
+  final Widget Function(BuildContext context, int index, T item) itemBuilder;
+  final ValueChanged<List<T>> onChanged;
+  final VoidCallback onAdd;
+  final Key Function(T item)? keyBuilder;
+  final String addLabel;
+  final bool addEnabled;
+  final bool isLoading;
+  final double? addButtonHeight;
+  final void Function(int oldIndex, int newIndex)? onReorder;
+
+  const AppDynamicListInput({
+    super.key,
+    this.filled = false,
+    required this.items,
+    required this.itemBuilder,
+    required this.onChanged,
+    required this.onAdd,
+    required this.keyBuilder,
+    required this.addLabel,
+    this.isLoading = false,
+    this.addButtonHeight,
+    this.onReorder,
+    this.addEnabled = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.appTheme;
+    final colors = context.appColors;
+    final sizes = context.appSizes;
+    final addBtnColor = addEnabled && !isLoading
+        ? theme.colorScheme.secondary
+        : colors.disabled;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (items.isNotEmpty)
+          ReorderableListView.builder(
+            shrinkWrap: true,
+            buildDefaultDragHandles: false,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: items.length,
+            onReorderItem: (oldIndex, newIndex) {
+              if (oldIndex < newIndex) {
+                newIndex -= 1;
+              }
+              final List<T> newItems = List.from(items);
+              final item = newItems.removeAt(oldIndex);
+              newItems.insert(newIndex, item);
+              onChanged(newItems);
+              onReorder?.call(oldIndex, newIndex);
+            },
+            itemBuilder: (context, index) {
+              final item = items[index];
+              final key =
+                  keyBuilder?.call(item) ??
+                  (item is Object ? ObjectKey(item) : ValueKey(item));
+
+              return Container(
+                key: key,
+                margin: EdgeInsets.only(bottom: sizes.spacing),
+                child: Row(
+                  children: [
+                    ReorderableDragStartListener(
+                      index: index,
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: sizes.halfPadding,
+                        ),
+                        child: Icon(Icons.drag_indicator, size: sizes.iconSm),
+                      ),
+                    ),
+                    Expanded(child: itemBuilder(context, index, item)),
+                    Semantics(
+                      button: true,
+                      label: 'Remove item',
+                      child: InkWell(
+                        onTap: isLoading
+                            ? null
+                            : () {
+                                final List<T> newItems = List.from(items);
+                                newItems.removeAt(index);
+                                onChanged(newItems);
+                              },
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minWidth: sizes.minTapTarget,
+                            minHeight: sizes.minTapTarget,
+                          ),
+                          child: Center(
+                            widthFactor: 1,
+                            heightFactor: 1,
+                            child: Icon(
+                              Icons.close,
+                              color: isLoading
+                                  ? colors.disabled
+                                  : colors.danger,
+                              size: sizes.iconSm,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        SizedBox(
+          height: addButtonHeight,
+          child: FilledButton.icon(
+            onPressed: isLoading || !addEnabled ? null : onAdd,
+            icon: Icon(Icons.add, size: sizes.fontSize, color: addBtnColor),
+            label: Text(
+              addLabel,
+              style: TextStyle(fontSize: sizes.fontSize, color: addBtnColor),
+            ),
+            style: FilledButton.styleFrom(
+              backgroundColor: !filled
+                  ? theme.colorScheme.surface
+                  : theme.scaffoldBackgroundColor,
+              side: BorderSide(color: addBtnColor, width: 0.5),
+              shape: const BeveledRectangleBorder(),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

@@ -1,0 +1,204 @@
+// Copyright (C) 2026 Afonso Barracha
+//
+// This file is part of My Fitness Tale.
+//
+// My Fitness Tale is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// My Fitness Tale is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
+
+import 'package:material_ui/material_ui.dart';
+
+const int kPrimaryOrangeValue = 0xFFDB7B5B;
+
+const MaterialColor kPrimaryOrangeSwatch = MaterialColor(
+  kPrimaryOrangeValue,
+  <int, Color>{
+    50: Color(0xFFF9E6E1),
+    100: Color(0xFFF3CFC5),
+    200: Color(0xFFEDB8A9),
+    300: Color(0xFFE7A08C),
+    400: Color(0xFFE18970),
+    500: Color(kPrimaryOrangeValue),
+    600: Color(0xFFD86F4D),
+    700: Color(0xFFD26441),
+    800: Color(0xFFCC5935),
+    900: Color(0xFFC14B23),
+  },
+);
+
+/// Semantic color tokens exposed on [ThemeData] via [ThemeExtension].
+///
+/// Always access through `context.appColors` rather than branching on
+/// `theme.brightness` inline or hardcoding `Colors.grey[...]` / `Colors.red`.
+@immutable
+final class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
+  final Color primary;
+  final Color primaryEmphasis;
+  final Color secondary;
+  final Color scaffoldBackground;
+  final Color surface;
+  final Color surfaceVariant;
+  final Color border;
+  final Color borderSubtle;
+  final Color divider;
+  final Color textPrimary;
+  final Color textMuted;
+  final Color textSubtle;
+  final Color onPrimary;
+  final Color disabled;
+  final Color danger;
+  final Color success;
+  final Color warning;
+  final Color info;
+
+  const AppColorsExtension({
+    required this.primary,
+    required this.primaryEmphasis,
+    required this.secondary,
+    required this.scaffoldBackground,
+    required this.surface,
+    required this.surfaceVariant,
+    required this.border,
+    required this.borderSubtle,
+    required this.divider,
+    required this.textPrimary,
+    required this.textMuted,
+    required this.textSubtle,
+    required this.onPrimary,
+    required this.disabled,
+    required this.danger,
+    required this.success,
+    required this.warning,
+    required this.info,
+  });
+
+  static final AppColorsExtension light = AppColorsExtension(
+    primary: const Color(kPrimaryOrangeValue),
+    primaryEmphasis: kPrimaryOrangeSwatch.shade900,
+    secondary: Colors.orangeAccent,
+    scaffoldBackground: Colors.grey.shade100,
+    surface: Colors.white,
+    surfaceVariant: Colors.grey.shade200,
+    border: Colors.grey.shade400,
+    borderSubtle: Colors.grey.shade300,
+    divider: Colors.grey.shade300,
+    textPrimary: Colors.black,
+    textMuted: Colors.grey.shade800,
+    textSubtle: Colors.grey.shade600,
+    onPrimary: Colors.white,
+    disabled: Colors.grey.shade600,
+    danger: Colors.red.shade600,
+    success: Colors.green.shade700,
+    warning: Colors.amber.shade800,
+    info: Colors.blue.shade700,
+  );
+
+  static final AppColorsExtension dark = AppColorsExtension(
+    primary: const Color(kPrimaryOrangeValue),
+    primaryEmphasis: const Color(kPrimaryOrangeValue),
+    secondary: Colors.orangeAccent,
+    scaffoldBackground: Colors.grey.shade900,
+    surface: Colors.black,
+    surfaceVariant: Colors.grey.shade800,
+    border: Colors.grey.shade700,
+    borderSubtle: Colors.grey.shade800,
+    divider: Colors.grey.shade800,
+    textPrimary: Colors.white,
+    textMuted: Colors.grey.shade400,
+    textSubtle: Colors.grey.shade400,
+    onPrimary: Colors.black,
+    disabled: Colors.grey.shade400,
+    danger: Colors.red.shade400,
+    success: Colors.green.shade400,
+    warning: Colors.amber.shade400,
+    info: Colors.blue.shade400,
+  );
+
+  static AppColorsExtension fromBrightness(Brightness brightness) =>
+      brightness == Brightness.dark ? dark : light;
+
+  @override
+  AppColorsExtension copyWith({
+    Color? primary,
+    Color? primaryEmphasis,
+    Color? secondary,
+    Color? scaffoldBackground,
+    Color? surface,
+    Color? surfaceVariant,
+    Color? border,
+    Color? borderSubtle,
+    Color? divider,
+    Color? textPrimary,
+    Color? textMuted,
+    Color? textSubtle,
+    Color? onPrimary,
+    Color? disabled,
+    Color? danger,
+    Color? success,
+    Color? warning,
+    Color? info,
+  }) {
+    return AppColorsExtension(
+      primary: primary ?? this.primary,
+      primaryEmphasis: primaryEmphasis ?? this.primaryEmphasis,
+      secondary: secondary ?? this.secondary,
+      scaffoldBackground: scaffoldBackground ?? this.scaffoldBackground,
+      surface: surface ?? this.surface,
+      surfaceVariant: surfaceVariant ?? this.surfaceVariant,
+      border: border ?? this.border,
+      borderSubtle: borderSubtle ?? this.borderSubtle,
+      divider: divider ?? this.divider,
+      textPrimary: textPrimary ?? this.textPrimary,
+      textMuted: textMuted ?? this.textMuted,
+      textSubtle: textSubtle ?? this.textSubtle,
+      onPrimary: onPrimary ?? this.onPrimary,
+      disabled: disabled ?? this.disabled,
+      danger: danger ?? this.danger,
+      success: success ?? this.success,
+      warning: warning ?? this.warning,
+      info: info ?? this.info,
+    );
+  }
+
+  @override
+  AppColorsExtension lerp(ThemeExtension<AppColorsExtension>? other, double t) {
+    if (other is! AppColorsExtension) {
+      return this;
+    }
+    return AppColorsExtension(
+      primary: Color.lerp(primary, other.primary, t) ?? primary,
+      primaryEmphasis:
+          Color.lerp(primaryEmphasis, other.primaryEmphasis, t) ??
+          primaryEmphasis,
+      secondary: Color.lerp(secondary, other.secondary, t) ?? secondary,
+      scaffoldBackground:
+          Color.lerp(scaffoldBackground, other.scaffoldBackground, t) ??
+          scaffoldBackground,
+      surface: Color.lerp(surface, other.surface, t) ?? surface,
+      surfaceVariant:
+          Color.lerp(surfaceVariant, other.surfaceVariant, t) ?? surfaceVariant,
+      border: Color.lerp(border, other.border, t) ?? border,
+      borderSubtle:
+          Color.lerp(borderSubtle, other.borderSubtle, t) ?? borderSubtle,
+      divider: Color.lerp(divider, other.divider, t) ?? divider,
+      textPrimary: Color.lerp(textPrimary, other.textPrimary, t) ?? textPrimary,
+      textMuted: Color.lerp(textMuted, other.textMuted, t) ?? textMuted,
+      textSubtle: Color.lerp(textSubtle, other.textSubtle, t) ?? textSubtle,
+      onPrimary: Color.lerp(onPrimary, other.onPrimary, t) ?? onPrimary,
+      disabled: Color.lerp(disabled, other.disabled, t) ?? disabled,
+      danger: Color.lerp(danger, other.danger, t) ?? danger,
+      success: Color.lerp(success, other.success, t) ?? success,
+      warning: Color.lerp(warning, other.warning, t) ?? warning,
+      info: Color.lerp(info, other.info, t) ?? info,
+    );
+  }
+}

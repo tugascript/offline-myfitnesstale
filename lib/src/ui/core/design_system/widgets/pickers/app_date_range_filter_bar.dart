@@ -1,0 +1,84 @@
+// Copyright (C) 2026 Afonso Barracha
+//
+// This file is part of My Fitness Tale.
+//
+// My Fitness Tale is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// My Fitness Tale is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../tokens/build_context_tokens.dart';
+import '../buttons/app_icon_button.dart';
+import '../buttons/app_outlined_button.dart';
+
+class AppDateRangeFilterBar extends StatelessWidget {
+  final DateTimeRange? selectedRange;
+  final String? formattedRange;
+  final String placeholderLabel;
+  final DateTime firstDate;
+  final DateTime lastDate;
+  final ValueChanged<DateTimeRange> onRangeSelected;
+  final VoidCallback? onClear;
+  final bool enabled;
+
+  const AppDateRangeFilterBar({
+    super.key,
+    required this.selectedRange,
+    required this.onRangeSelected,
+    required this.firstDate,
+    required this.lastDate,
+    this.formattedRange,
+    this.placeholderLabel = 'Filter by date',
+    this.onClear,
+    this.enabled = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+
+    return Row(
+      children: [
+        Expanded(
+          child: AppOutlinedButton(
+            label: formattedRange ?? placeholderLabel,
+            icon: Icons.date_range,
+            isDense: true,
+            uppercase: false,
+            onPressed: enabled
+                ? () async {
+                    final picked = await showDateRangePicker(
+                      context: context,
+                      firstDate: firstDate,
+                      lastDate: lastDate,
+                      initialDateRange: selectedRange,
+                    );
+                    if (picked != null) {
+                      onRangeSelected(picked);
+                    }
+                  }
+                : null,
+          ),
+        ),
+        if (selectedRange != null && onClear != null) ...[
+          SizedBox(width: sizes.quarterSpacing),
+          AppIconButton(
+            icon: Icons.clear,
+            tooltip: 'Clear date filter',
+            onPressed: enabled ? onClear : null,
+          ),
+        ],
+      ],
+    );
+  }
+}
