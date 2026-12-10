@@ -61,6 +61,7 @@ import '../../models/sqlite/workout_record_model.dart';
 import '../../models/sqlite/workout_set_exercise_model.dart';
 import '../../models/sqlite/workout_set_exercise_option_model.dart';
 import '../../models/sqlite/workout_set_exercise_record_model.dart';
+import '../../models/sqlite/workout_set_exercise_target_model.dart';
 import '../../models/sqlite/workout_set_model.dart';
 import '../../models/sqlite/workout_set_record_model.dart';
 import '../../utils/dates.dart';
@@ -153,6 +154,7 @@ sealed class BackupJsonCodec {
     'start_date',
     'record_date',
     'log_time',
+    'effective_from',
   };
 
   static final List<String> importTableNames = List<String>.unmodifiable(
@@ -500,6 +502,10 @@ sealed class BackupJsonCodec {
     _ImportTableSpec(
       WorkoutSetExerciseOption.table,
       (j) => WorkoutSetExerciseOption.fromJson(j).toMap(),
+    ),
+    _ImportTableSpec(
+      WorkoutSetExerciseTarget.table,
+      (j) => WorkoutSetExerciseTarget.fromJson(j).toMap(),
     ),
     _ImportTableSpec(
       WorkoutCardioSet.table,

@@ -170,9 +170,9 @@ presentation converters/formatters in `ui/core/utils/`. Workout-plan scheduling 
 ### Local data model
 
 `DatabaseHelper` in `lib/src/data/services/sqlite` creates the SQLite schema and enables
-foreign-key enforcement. The version 1 database registers 45 tables (`migrations` created before
-transactional schema setup, plus 44 domain/backup tables in the create schema), including strength
-and cardio exercise subtype tables (`strength_exercises`, `cardio_exercises`), cardio workout/record
+foreign-key enforcement. The version 1 database registers 46 tables (`migrations` created before
+transactional schema setup, plus 45 domain/backup tables in the create schema), including strength
+and cardio exercise subtype tables (`strength_exercises`, `cardio_exercises`), `workout_set_exercise_targets`, cardio workout/record
 and goal tables (`workout_cardio_sets`, `workout_cardio_set_exercises`, `workout_cardio_set_records`,
 `workout_cardio_set_exercise_records`, `cardio_goals`), and three backup foundation tables:
 
@@ -182,7 +182,7 @@ and goal tables (`workout_cardio_sets`, `workout_cardio_set_exercises`, `workout
   configuration/passkey references. Both references use `ON DELETE SET NULL` to retain history.
 
 `BackupRepository` and `BackupCubit` wire Profile's `DataExport` actions and Onboarding's
-`"Import data"` flow: `"Export data"` opens `ExportDataModal` to export all 41 user/app domain
+`"Import data"` flow: `"Export data"` opens `ExportDataModal` to export all 42 user/app domain
 tables plus `latest_migration_data` in one transaction to `.emftbackup` (GZIP level 6 + Argon2id
 64 MiB / ops 3 + XChaCha20-Poly1305 IETF AEAD with 46-byte AAD in a worker isolate), `.umftbackup`
 (GZIP level 6), or plain `.json`, while `"Database snapshot"` creates a standalone SQLite `.db`
@@ -198,7 +198,7 @@ Weights use integer grams and timestamps use integer UTC Unix seconds. Nutrition
 local `YYYYMMDD` integers. Workout and plan records retain their originating template versions;
 logged nutrition retains immutable snapshots.
 
-The diagram below intentionally shows domain relationships across the 44 create-schema tables
+The diagram below intentionally shows domain relationships across the 45 create-schema tables
 rather than every column (`migrations` is standalone); the model files under
 `lib/src/data/models/sqlite` are the authoritative schema definition. The strength-goal exercise
 link is a domain association without a declared SQLite foreign key. Backup provider enum values do
@@ -226,6 +226,8 @@ erDiagram
     exercises ||--o{ workout_set_exercises: assigns
     workout_set_exercises ||--o{ workout_set_exercise_options: offers
     exercises ||--o{ workout_set_exercise_options: references
+    workout_set_exercises ||--o{ workout_set_exercise_targets: targets
+    exercises ||--o{ workout_set_exercise_targets: targets
     workouts ||--o{ workout_cardio_sets: contains
     workout_cardio_sets ||--o{ workout_cardio_set_exercises: contains
     exercises ||--o{ workout_cardio_set_exercises: assigns

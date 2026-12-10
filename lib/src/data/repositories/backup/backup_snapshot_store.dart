@@ -60,6 +60,7 @@ import '../../models/sqlite/workout_record_model.dart';
 import '../../models/sqlite/workout_set_exercise_model.dart';
 import '../../models/sqlite/workout_set_exercise_option_model.dart';
 import '../../models/sqlite/workout_set_exercise_record_model.dart';
+import '../../models/sqlite/workout_set_exercise_target_model.dart';
 import '../../models/sqlite/workout_set_model.dart';
 import '../../models/sqlite/workout_set_record_model.dart';
 import '../../services/sqlite/dao.dart';
@@ -69,7 +70,7 @@ import '../../utils/enums.dart';
 import 'backup_json_codec.dart';
 
 /// Encapsulates multi-table snapshot reads and post-restore exercise integrity
-/// validation across all 41 exported user/app SQLite tables.
+/// validation across all 42 exported user/app SQLite tables.
 final class BackupSnapshotStore {
   final Dao<Profile> _profileDao;
   final Dao<System> _systemDao;
@@ -88,6 +89,7 @@ final class BackupSnapshotStore {
   final Dao<WorkoutSet> _workoutSetDao;
   final Dao<WorkoutSetExercise> _workoutSetExerciseDao;
   final Dao<WorkoutSetExerciseOption> _workoutSetExerciseOptionDao;
+  final Dao<WorkoutSetExerciseTarget> _workoutSetExerciseTargetDao;
   final Dao<WorkoutCardioSet> _workoutCardioSetDao;
   final Dao<WorkoutCardioSetExercise> _workoutCardioSetExerciseDao;
   final Dao<WorkoutRecord> _workoutRecordDao;
@@ -133,6 +135,7 @@ final class BackupSnapshotStore {
     required this._workoutSetDao,
     required this._workoutSetExerciseDao,
     required this._workoutSetExerciseOptionDao,
+    required this._workoutSetExerciseTargetDao,
     required this._workoutCardioSetDao,
     required this._workoutCardioSetExerciseDao,
     required this._workoutRecordDao,
@@ -250,6 +253,11 @@ final class BackupSnapshotStore {
         databaseHelper: databaseHelper,
         tableName: WorkoutSetExerciseOption.table,
         fromMap: WorkoutSetExerciseOption.fromMap,
+      ),
+      workoutSetExerciseTargetDao: Dao<WorkoutSetExerciseTarget>(
+        databaseHelper: databaseHelper,
+        tableName: WorkoutSetExerciseTarget.table,
+        fromMap: WorkoutSetExerciseTarget.fromMap,
       ),
       workoutCardioSetDao: Dao<WorkoutCardioSet>(
         databaseHelper: databaseHelper,
@@ -449,6 +457,11 @@ final class BackupSnapshotStore {
             orderBy: [WorkoutSetExerciseOptionColumns.id.orderAsc],
             trx: txn,
           );
+      final workoutSetExerciseTargets = await _workoutSetExerciseTargetDao
+          .selectMany(
+            orderBy: [WorkoutSetExerciseTargetColumns.id.orderAsc],
+            trx: txn,
+          );
       final workoutCardioSets = await _workoutCardioSetDao.selectMany(
         orderBy: [WorkoutCardioSetColumns.id.orderAsc],
         trx: txn,
@@ -586,6 +599,10 @@ final class BackupSnapshotStore {
             BackupExportTableRows.models(
               WorkoutSetExerciseOption.table,
               workoutSetExerciseOptions,
+            ),
+            BackupExportTableRows.models(
+              WorkoutSetExerciseTarget.table,
+              workoutSetExerciseTargets,
             ),
             BackupExportTableRows.models(
               WorkoutCardioSet.table,
@@ -802,6 +819,11 @@ final class BackupSnapshotStore {
         (
           WorkoutSetExerciseOption.table,
           WorkoutSetExerciseOptionColumns.exerciseId.value,
+          ExerciseType.strength,
+        ),
+        (
+          WorkoutSetExerciseTarget.table,
+          WorkoutSetExerciseTargetColumns.exerciseId.value,
           ExerciseType.strength,
         ),
         (
