@@ -116,8 +116,9 @@ SQLite Model -> DAO -> Repository -> Cubit/ViewModel -> Screen/Widget
   `Result`/`ServiceError` returns. Shared repository contracts, pagination/chunked-query helpers,
   media DTOs, and input contracts live in `repositories/core/`.
 - **Cubits** live under `lib/src/ui/<feature>/view_models` and expose feature state to the UI.
-- **Screens and widgets** under `lib/src/ui/<feature>` render routed screens (`*_screen.dart`) and reusable UI; shared
-  pieces live in `lib/src/ui/core`.
+- **Screens and widgets** under `lib/src/ui/<feature>` render routed screens (`*_screen.dart`) and feature UI, built on
+  the domain-agnostic design system in `lib/src/ui/core/design_system` and shared fitness-domain widgets in
+  `lib/src/ui/common` (see [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)).
 - **Services** include SQLite persistence, sandboxed file/export storage (`data/services/storage`),
   backup crypto helpers (`data/services/backup`), notification permissions (`data/services/permissions`),
   and platform key storage (`data/services/secure_storage`). Local encrypted/compressed/JSON
@@ -149,7 +150,8 @@ SQLite Model -> DAO -> Repository -> Cubit/ViewModel -> Screen/Widget
 │       │   └── utils/          # Enums, dates, SQL filters, strength helpers
 │       ├── routing/             # GoRouter configuration
 │       ├── ui/
-│       │   ├── core/            # Shared screens, widgets, sizes, themes, UI utils
+│       │   ├── core/            # design_system/ (tokens & App* primitives), themes, utils, shared view_models
+│       │   ├── common/          # Shared fitness-domain widgets & multi-feature shells
 │       │   └── <feature>/       # screens/, view_models/, widgets/
 │       └── utils/               # Result, Nullable, and service errors
 ├── test/                        # Unit and widget tests
@@ -266,6 +268,7 @@ erDiagram
 ## Documentation map
 
 - [README.md](README.md): product overview, setup, and architecture orientation;
+- [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md): UI tokens, 3-layer architecture, component catalog, and contributor/agent UI rules;
 - [PROJECT_STATE.md](PROJECT_STATE.md): code-grounded capabilities, invariants, test evidence, and limitations;
 - [project.md](project.md): priorities, sequencing, and release criteria.
 

@@ -1,0 +1,318 @@
+// Copyright (C) 2026 Afonso Barracha
+//
+// This file is part of My Fitness Tale.
+//
+// My Fitness Tale is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// My Fitness Tale is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
+
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+const List<String> _featureFolders = [
+  'exercises',
+  'foods',
+  'home',
+  'macros',
+  'recipes',
+  'weight',
+  'workout_plans',
+  'workouts',
+];
+
+final RegExp _allowPattern = RegExp(r'//\s*design-system-allow:\s*\S+');
+
+final Map<RegExp, String> _bannedPrimitives = {
+  RegExp(r'(?<![\w.])Card\s*\('): 'AppCard',
+  RegExp(r'(?<![\w.])ElevatedButton(?:\.icon)?\s*\('): 'AppElevatedButton',
+  RegExp(r'(?<![\w.])OutlinedButton(?:\.icon)?\s*\('): 'AppOutlinedButton',
+  RegExp(r'(?<![\w.])TextButton(?:\.icon)?\s*\('): 'AppTextButton',
+  RegExp(r'(?<![\w.])IconButton(?:\.\w+)?\s*\('):
+      'AppIconButton / AppEditIconButton / AppDeleteIconButton',
+  RegExp(r'(?<![\w.])FloatingActionButton(?:\.\w+)?\s*\('): 'AppFab',
+  RegExp(r'(?<![\w.])TextFormField\s*\('): 'AppTextFormField',
+  RegExp(r'(?<![\w.])DropdownButton(?:FormField)?(?:<[^>]+>)?\s*\('):
+      'AppDropdown',
+  RegExp(r'(?<![\w.])SwitchListTile\s*\('): 'AppSwitchTile',
+  RegExp(r'(?<![\w.])CheckboxListTile\s*\('): 'AppCheckboxTile',
+  RegExp(r'(?<![\w.])(?:Alert)?Dialog\s*\('):
+      'AppModal / AppConfirmationDialog',
+  RegExp(r'(?<![\w.])showDialog(?:<[^>]+>)?\s*\('):
+      'showAppModal / showAppConfirmationDialog',
+  RegExp(r'(?<![\w.])showModalBottomSheet(?:<[^>]+>)?\s*\('):
+      'showAppBottomSheet / showAppWheelPicker',
+  RegExp(r'(?<![\w.])SnackBar\s*\('):
+      'AppSnackBar.showInfo / showSuccess / showError',
+  RegExp(r'(?<![\w.])SegmentedButton(?:<[^>]+>)?\s*\('): 'AppSegmentedButton',
+  RegExp(r'(?<![\w.])LinearProgressIndicator\s*\('): 'AppLinearProgressBar',
+  RegExp(r'(?<![\w.])CircularProgressIndicator(?:\.adaptive)?\s*\('):
+      'AppSkeleton / AppPaginatedList (or // design-system-allow: <reason>)',
+  RegExp(r'(?<![\w.])(?:Filter)?Chip\s*\('): 'AppChip / AppBadge',
+  RegExp(r'(?<![\w.])showDatePicker\s*\('): 'AppDatePickerField',
+  RegExp(r'(?<![\w.])showTimePicker\s*\('): 'AppTimePickerField',
+  RegExp(r'(?<![\w.])showDateRangePicker\s*\('): 'AppDateRangeFilterBar',
+};
+
+List<File> _dartFilesIn(String relativeDir) {
+  final dir = Directory(relativeDir);
+  if (!dir.existsSync()) return const [];
+  return dir
+      .listSync(recursive: true)
+      .whereType<File>()
+      .where((f) => f.path.endsWith('.dart'))
+      .toList()
+    ..sort((a, b) => a.path.compareTo(b.path));
+}
+
+bool _hasAllowComment(List<String> rawLines, int lineIndex) {
+  if (_allowPattern.hasMatch(rawLines[lineIndex])) {
+    return true;
+  }
+  if (lineIndex > 0 && _allowPattern.hasMatch(rawLines[lineIndex - 1])) {
+    return true;
+  }
+  return false;
+}
+
+/// Replaces comments and string literal contents with spaces while preserving
+/// line breaks so regex scans never trigger on comments or copy.
+String _stripCommentsAndStrings(String source) {
+  final out = StringBuffer();
+  final len = source.length;
+  var i = 0;
+
+  while (i < len) {
+    final c = source[i];
+    final next = i + 1 < len ? source[i + 1] : '';
+
+    // Line comment
+    if (c == '/' && next == '/') {
+      while (i < len && source[i] != '\n') {
+        out.write(' ');
+        i++;
+      }
+      continue;
+    }
+
+    // Block comment
+    if (c == '/' && next == '*') {
+      out.write('  ');
+      i += 2;
+      while (i < len) {
+        if (source[i] == '*' && i + 1 < len && source[i + 1] == '/') {
+          out.write('  ');
+          i += 2;
+          break;
+        }
+        out.write(source[i] == '\n' ? '\n' : ' ');
+        i++;
+      }
+      continue;
+    }
+
+    // Triple-quoted strings
+    if ((c == "'" || c == '"') &&
+        i + 2 < len &&
+        source[i + 1] == c &&
+        source[i + 2] == c) {
+      final quote = c;
+      out.write('   ');
+      i += 3;
+      while (i < len) {
+        if (source[i] == r'\' && i + 1 < len) {
+          out.write(source[i + 1] == '\n' ? ' \n' : '  ');
+          i += 2;
+          continue;
+        }
+        if (source[i] == quote &&
+            i + 2 < len &&
+            source[i + 1] == quote &&
+            source[i + 2] == quote) {
+          out.write('   ');
+          i += 3;
+          break;
+        }
+        out.write(source[i] == '\n' ? '\n' : ' ');
+        i++;
+      }
+      continue;
+    }
+
+    // Single/double-quoted strings
+    if (c == "'" || c == '"') {
+      final quote = c;
+      out.write(' ');
+      i++;
+      while (i < len && source[i] != '\n') {
+        if (source[i] == r'\' && i + 1 < len) {
+          out.write('  ');
+          i += 2;
+          continue;
+        }
+        if (source[i] == quote) {
+          out.write(' ');
+          i++;
+          break;
+        }
+        out.write(' ');
+        i++;
+      }
+      continue;
+    }
+
+    out.write(c);
+    i++;
+  }
+
+  return out.toString();
+}
+
+void main() {
+  group('Design System Architecture Guard', () {
+    test('lib/src/ui/core/design_system/ has zero domain, common, or feature imports', () {
+      final violations = <String>[];
+      final forbiddenImport = RegExp(
+        r'''import\s+['"][^'"]*(data/(models|repositories|services)/|ui/common/|common/|ui/(exercises|foods|home|macros|recipes|weight|workout_plans|workouts)/)''',
+      );
+
+      for (final file in _dartFilesIn('lib/src/ui/core/design_system')) {
+        final lines = file.readAsLinesSync();
+        for (var i = 0; i < lines.length; i++) {
+          if (forbiddenImport.hasMatch(lines[i])) {
+            violations.add('${file.path}:${i + 1}: ${lines[i].trim()}');
+          }
+        }
+      }
+
+      expect(
+        violations,
+        isEmpty,
+        reason:
+            'Design system primitives must remain domain-agnostic:\n${violations.join('\n')}',
+      );
+    });
+
+    test('lib/src/ui/common/ never imports feature folders', () {
+      final violations = <String>[];
+      final featureImport = RegExp(
+        r'''import\s+['"][^'"]*(?:^|/)(exercises|foods|home|macros|recipes|weight|workout_plans|workouts)/''',
+      );
+
+      for (final file in _dartFilesIn('lib/src/ui/common')) {
+        final lines = file.readAsLinesSync();
+        for (var i = 0; i < lines.length; i++) {
+          final line = lines[i];
+          if (line.contains('data/repositories/')) {
+            continue;
+          }
+          if (featureImport.hasMatch(line)) {
+            violations.add('${file.path}:${i + 1}: ${line.trim()}');
+          }
+        }
+      }
+
+      expect(
+        violations,
+        isEmpty,
+        reason:
+            'Shared common/ widgets must not depend on feature folders:\n${violations.join('\n')}',
+      );
+    });
+
+    test('lib/src/ui/ has zero BorderRadius.circular usages', () {
+      final violations = <String>[];
+      final circularPattern = RegExp(r'BorderRadius\.circular\s*\(');
+
+      for (final file in _dartFilesIn('lib/src/ui')) {
+        final source = file.readAsStringSync();
+        final rawLines = source.split('\n');
+        final strippedLines = _stripCommentsAndStrings(source).split('\n');
+
+        for (var i = 0; i < strippedLines.length; i++) {
+          if (circularPattern.hasMatch(strippedLines[i]) &&
+              !_hasAllowComment(rawLines, i)) {
+            violations.add(
+              '${file.path}:${i + 1}: BorderRadius.circular is forbidden (keep surfaces square)',
+            );
+          }
+        }
+      }
+
+      expect(violations, isEmpty, reason: violations.join('\n'));
+    });
+
+    test('common/ and feature UI files use Design System primitives instead of raw Material widgets', () {
+      final violations = <String>[];
+      final uiRoots = [
+        'lib/src/ui/common',
+        for (final feature in _featureFolders) 'lib/src/ui/$feature',
+      ];
+
+      for (final root in uiRoots) {
+        for (final file in _dartFilesIn(root)) {
+          final normalizedPath = file.path.replaceAll(r'\', '/');
+          if (normalizedPath.contains('/view_models/') ||
+              normalizedPath.contains('/utils/')) {
+            continue;
+          }
+
+          final source = file.readAsStringSync();
+          final rawLines = source.split('\n');
+          final strippedLines = _stripCommentsAndStrings(source).split('\n');
+
+          for (var i = 0; i < strippedLines.length; i++) {
+            final line = strippedLines[i];
+            if (line.trim().isEmpty) continue;
+
+            for (final entry in _bannedPrimitives.entries) {
+              if (entry.key.hasMatch(line) && !_hasAllowComment(rawLines, i)) {
+                violations.add(
+                  '${file.path}:${i + 1}: raw Material primitive detected -> use ${entry.value} (see DESIGN_SYSTEM.md)',
+                );
+              }
+            }
+          }
+        }
+      }
+
+      expect(
+        violations,
+        isEmpty,
+        reason:
+            'Found ${violations.length} raw Material widget violation(s):\n${violations.join('\n')}',
+      );
+    });
+
+    test('UI widgets do not accept ThemeData as a constructor field', () {
+      final violations = <String>[];
+      final themeFieldPattern = RegExp(r'(?<!static\s)\bfinal\s+ThemeData\b');
+
+      for (final file in _dartFilesIn('lib/src/ui')) {
+        if (file.path.replaceAll(r'\', '/').contains('/core/themes/')) {
+          continue;
+        }
+        final source = file.readAsStringSync();
+        final strippedLines = _stripCommentsAndStrings(source).split('\n');
+        for (var i = 0; i < strippedLines.length; i++) {
+          if (themeFieldPattern.hasMatch(strippedLines[i])) {
+            violations.add(
+              '${file.path}:${i + 1}: resolve Theme.of(context) / context.appTheme instead of storing ThemeData',
+            );
+          }
+        }
+      }
+
+      expect(violations, isEmpty, reason: violations.join('\n'));
+    });
+  });
+}

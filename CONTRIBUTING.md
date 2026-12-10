@@ -2,8 +2,8 @@
 
 Thanks for contributing. This guide covers the expectations for humans and coding agents working in this repository.
 
-For architecture, layering, and product guardrails, also read [AGENTS.md](AGENTS.md)
-and [PROJECT_STATE.md](PROJECT_STATE.md).
+For architecture, layering, and product guardrails, also read [AGENTS.md](AGENTS.md),
+[DESIGN_SYSTEM.md](DESIGN_SYSTEM.md), and [PROJECT_STATE.md](PROJECT_STATE.md).
 
 ## Code of collaboration
 
@@ -190,7 +190,7 @@ Agents: uncomment the signature at the bottom of the template and replace `<prov
 
 Agents should:
 
-1. Read `AGENTS.md`, `PROJECT_STATE.md`, and relevant feature docs before editing.
+1. Read `AGENTS.md`, `DESIGN_SYSTEM.md`, `PROJECT_STATE.md`, and relevant feature docs before editing.
 2. Prefer the smallest change that solves the requested task.
 3. Preserve local-first behavior and existing MVVM boundaries.
 4. Avoid inventing cloud, sync, notification, or subscription behavior unless asked.
