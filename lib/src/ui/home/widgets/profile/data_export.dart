@@ -18,22 +18,21 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/backup_cubit.dart';
 import '../../view_models/states/backup_state.dart';
 import 'backup_passkey_modal.dart';
 import 'export_data_modal.dart';
 
 class DataExport extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final bool isLoading;
 
-  const DataExport({super.key, required this.sizes, required this.isLoading});
+  const DataExport({super.key, required this.isLoading});
 
   Future<void> _onExportDataPressed(BuildContext context) async {
-    final format = await showDialog<ExportDataFormat>(
+    final format = await showAppModal<ExportDataFormat>(
       context: context,
-      builder: (_) => ExportDataModal(sizes: sizes),
+      builder: (_) => const ExportDataModal(),
     );
     if (!context.mounted || format == null) {
       return;
@@ -41,9 +40,9 @@ class DataExport extends StatelessWidget {
 
     switch (format) {
       case ExportDataFormat.encrypted:
-        final password = await showDialog<String>(
+        final password = await showAppModal<String>(
           context: context,
-          builder: (_) => BackupPasskeyModal(sizes: sizes),
+          builder: (_) => const BackupPasskeyModal(),
         );
         if (!context.mounted || password == null || password.isEmpty) {
           return;
@@ -85,15 +84,21 @@ class DataExport extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+
     return BlocConsumer<BackupCubit, BackupState>(
       listenWhen: (previous, current) =>
           previous.isExporting && !current.isExporting,
       listener: (context, state) {
         final message = _exportResultMessage(state);
         if (message == null) return;
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(message)));
+        if (state.error != null) {
+          AppSnackBar.showError(context, message);
+        } else if (state.exportCancelled) {
+          AppSnackBar.showInfo(context, message);
+        } else {
+          AppSnackBar.showSuccess(context, message);
+        }
       },
       builder: (context, state) {
         final isBusy = isLoading || state.isBusy;
@@ -107,7 +112,7 @@ class DataExport extends StatelessWidget {
               children: [
                 Icon(
                   Icons.file_download_outlined,
-                  size: sizes.iconSubtitleFontSize,
+                  size: sizes.subtitleIconSize,
                 ),
                 Flexible(
                   child: Text(
@@ -125,58 +130,43 @@ class DataExport extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: TextButton.icon(
+                  child: AppTextButton(
                     key: const ValueKey('data-export-json'),
                     onPressed: isBusy
                         ? null
                         : () => _onExportDataPressed(context),
-                    icon: state.isExportingJson
-                        ? SizedBox.square(
-                            dimension: sizes.compactIconSize,
-                            child: const CircularProgressIndicator(
-                              strokeWidth: 2,
-                            ),
-                          )
-                        : Icon(
-                            Icons.description_outlined,
-                            size: sizes.compactIconSize,
-                          ),
-                    label: Text(
-                      "Export data",
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: sizes.fontSize),
-                    ),
+                    isLoading: isBusy,
+                    isDense: true,
+                    uppercase: false,
+                    icon: Icons.description_outlined,
+                    label: "Export data",
                   ),
                 ),
                 SizedBox(width: sizes.halfSpacing),
                 Expanded(
-                  child: TextButton.icon(
+                  child: AppTextButton(
                     key: const ValueKey('data-export-snapshot'),
                     onPressed: isBusy
                         ? null
                         : () => context
                               .read<BackupCubit>()
                               .exportDatabaseSnapshot(),
-                    icon: state.isExportingSnapshot
-                        ? SizedBox.square(
-                            dimension: sizes.compactIconSize,
-                            child: const CircularProgressIndicator(
-                              strokeWidth: 2,
-                            ),
-                          )
-                        : Icon(
-                            Icons.archive_outlined,
-                            size: sizes.compactIconSize,
-                          ),
-                    label: Text(
-                      "Database snapshot",
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: sizes.fontSize),
-                    ),
+                    isLoading: isBusy,
+                    isDense: true,
+                    uppercase: false,
+                    icon: Icons.archive_outlined,
+                    label: "Database snapshot",
                   ),
                 ),
               ],
             ),
+            if (state.isExporting) ...[
+              SizedBox(height: sizes.halfSpacing),
+              const AppLinearProgressBar(
+                key: ValueKey('data-export-progress'),
+                value: null,
+              ),
+            ],
           ],
         );
       },

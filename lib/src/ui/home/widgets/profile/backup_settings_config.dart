@@ -19,23 +19,13 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/themes/colors.dart';
-import '../../../core/widgets/layout/app_dropdown.dart';
-import '../../../core/widgets/layout/sharp_switch.dart';
+import '../../../core/design_system/design_system.dart';
 import 'backup_passkey_modal.dart';
 
 class BackupSettingsConfig extends StatefulWidget {
-  final DataDisplaySizesList sizes;
-  final bool isDarkTheme;
   final bool isLoading;
 
-  const BackupSettingsConfig({
-    super.key,
-    required this.sizes,
-    required this.isDarkTheme,
-    required this.isLoading,
-  });
+  const BackupSettingsConfig({super.key, required this.isLoading});
 
   @override
   State<BackupSettingsConfig> createState() => _BackupSettingsConfigState();
@@ -67,9 +57,9 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
       return;
     }
 
-    final passkey = await showDialog<String>(
+    final passkey = await showAppModal<String>(
       context: context,
-      builder: (_) => BackupPasskeyModal(sizes: widget.sizes),
+      builder: (_) => const BackupPasskeyModal(),
     );
 
     if (passkey != null && passkey.isNotEmpty && mounted) {
@@ -82,9 +72,9 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
 
   @override
   Widget build(BuildContext context) {
-    final titleColor = ThemedColors.themedGrey.fromBrightness(
-      Theme.of(context).brightness,
-    );
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+    final labelWidth = sizes.subtitleFontSize * 9.5;
 
     return Column(
       key: const ValueKey('profile-backup-settings'),
@@ -93,46 +83,46 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
         Row(
           mainAxisAlignment: MainAxisAlignment.start,
           children: [
-            Icon(Icons.backup, size: widget.sizes.iconSubtitleFontSize),
+            Icon(Icons.backup, size: sizes.subtitleIconSize),
             Text(
               " Backups",
               style: TextStyle(
-                fontSize: widget.sizes.subtitleFontSize,
+                fontSize: sizes.subtitleFontSize,
                 fontWeight: FontWeight.bold,
               ),
             ),
-            SizedBox(width: widget.sizes.halfSpacing),
+            SizedBox(width: sizes.halfSpacing),
             Flexible(
               child: Text(
                 "(Coming Soon)",
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: widget.sizes.smallFontSize,
-                  color: titleColor,
+                  fontSize: sizes.smallFontSize,
+                  color: colors.textMuted,
                   fontWeight: FontWeight.w500,
                 ),
               ),
             ),
           ],
         ),
-        SizedBox(height: widget.sizes.halfSpacing),
+        SizedBox(height: sizes.halfSpacing),
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           mainAxisAlignment: MainAxisAlignment.start,
           mainAxisSize: MainAxisSize.max,
           children: [
             SizedBox(
-              width: widget.sizes.profileLabelWidth,
+              width: labelWidth,
               child: Text(
                 "Backups",
                 style: TextStyle(
-                  fontSize: widget.sizes.subtitleFontSize,
+                  fontSize: sizes.subtitleFontSize,
                   fontWeight: FontWeight.w600,
-                  color: titleColor,
+                  color: colors.textMuted,
                 ),
               ),
             ),
-            SharpSwitch(
+            AppSwitch(
               key: const ValueKey('backup-backups-on'),
               value: _backupsOn,
               // Disabled until backup execution and persistence are implemented.
@@ -144,10 +134,10 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
                   });
                 }
               },
-              thumbSize: widget.sizes.subtitleFontSize,
-              padding: EdgeInsets.all(widget.sizes.halfSpacing),
+              thumbSize: sizes.subtitleFontSize,
+              padding: EdgeInsets.all(sizes.halfSpacing),
             ),
-            SizedBox(width: widget.sizes.halfSpacing),
+            SizedBox(width: sizes.halfSpacing),
             Expanded(
               child: KeyedSubtree(
                 key: const ValueKey('backup-schedule'),
@@ -159,14 +149,9 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
                   showEmptyValue: false,
                   items: BackupSchedule.values,
                   labelBuilder: _formatSchedule,
-                  fontSize: widget.sizes.fontSize,
-                  padding: widget.sizes.halfSpacing,
                   isLoading: widget.isLoading,
                   enabled: false,
-                  prefixIcon: Icon(
-                    Icons.schedule,
-                    size: widget.sizes.iconFontSize,
-                  ),
+                  prefixIcon: Icon(Icons.schedule, size: sizes.bodyIconSize),
                   onChanged: (schedule) {
                     if (schedule != null) {
                       setState(() {
@@ -180,20 +165,20 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
             ),
           ],
         ),
-        SizedBox(height: widget.sizes.spacing),
+        SizedBox(height: sizes.spacing),
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           mainAxisAlignment: MainAxisAlignment.start,
           mainAxisSize: MainAxisSize.max,
           children: [
             SizedBox(
-              width: widget.sizes.profileLabelWidth,
+              width: labelWidth,
               child: Text(
                 "Provider",
                 style: TextStyle(
-                  fontSize: widget.sizes.subtitleFontSize,
+                  fontSize: sizes.subtitleFontSize,
                   fontWeight: FontWeight.w600,
-                  color: titleColor,
+                  color: colors.textMuted,
                 ),
               ),
             ),
@@ -208,13 +193,11 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
                   showEmptyValue: false,
                   items: BackupProvider.supportedValues(),
                   labelBuilder: _formatProvider,
-                  fontSize: widget.sizes.fontSize,
-                  padding: widget.sizes.halfSpacing,
                   isLoading: widget.isLoading,
                   enabled: false,
                   prefixIcon: Icon(
                     Icons.cloud_outlined,
-                    size: widget.sizes.iconFontSize,
+                    size: sizes.bodyIconSize,
                   ),
                   onChanged: (provider) {
                     if (provider != null) {
@@ -227,7 +210,7 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
                 ),
               ),
             ),
-            SizedBox(width: widget.sizes.halfSpacing),
+            SizedBox(width: sizes.halfSpacing),
             Tooltip(
               message: "Encrypt backups (coming soon)",
               child: Row(
@@ -235,17 +218,17 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
                 children: [
                   Icon(
                     _encrypted ? Icons.lock : Icons.lock_open,
-                    size: widget.sizes.iconFontSize,
-                    color: Theme.of(context).disabledColor,
+                    size: sizes.bodyIconSize,
+                    color: colors.disabled,
                   ),
-                  SizedBox(width: widget.sizes.quarterSpacing),
-                  SharpSwitch(
+                  SizedBox(width: sizes.quarterSpacing),
+                  AppSwitch(
                     key: const ValueKey('backup-encrypted'),
                     value: _encrypted,
                     enabled: false,
                     onChanged: _onEncryptedChanged,
-                    thumbSize: widget.sizes.subtitleFontSize,
-                    padding: EdgeInsets.all(widget.sizes.halfSpacing),
+                    thumbSize: sizes.subtitleFontSize,
+                    padding: EdgeInsets.all(sizes.halfSpacing),
                   ),
                 ],
               ),

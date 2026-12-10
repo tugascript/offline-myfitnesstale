@@ -17,12 +17,10 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/converters.dart';
-import '../../../core/widgets/layout/app_text_form_field.dart';
 
 final class HeightInput extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final bool isLoading;
   final bool isMetric;
   final int initialHeight;
@@ -31,7 +29,6 @@ final class HeightInput extends StatefulWidget {
 
   const HeightInput({
     super.key,
-    required this.sizes,
     required this.isLoading,
     required this.initialHeight,
     required this.isMetric,
@@ -79,15 +76,15 @@ class _HeightInputState extends State<HeightInput> {
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+
     return widget.isMetric
         ? AppTextFormField(
             isLoading: widget.isLoading,
             controller: _cmController,
             labelText: 'Height (cm)',
-            fontSize: widget.sizes.fontSize,
-            padding: widget.sizes.padding,
             keyboardType: TextInputType.number,
-            prefixIcon: Icon(Icons.straighten, size: widget.sizes.iconFontSize),
+            prefixIcon: Icon(Icons.straighten, size: sizes.bodyIconSize),
             onChanged: (value) {
               _updateHeightMetric(widget.onChanged);
             },
@@ -111,13 +108,8 @@ class _HeightInputState extends State<HeightInput> {
                   isLoading: widget.isLoading,
                   controller: _feetController,
                   labelText: 'Feet',
-                  fontSize: widget.sizes.fontSize,
-                  padding: widget.sizes.padding,
                   keyboardType: TextInputType.number,
-                  prefixIcon: Icon(
-                    Icons.square_foot,
-                    size: widget.sizes.iconFontSize,
-                  ),
+                  prefixIcon: Icon(Icons.square_foot, size: sizes.bodyIconSize),
                   onChanged: (value) {
                     _updateHeightImperial(widget.onChanged);
                   },
@@ -135,19 +127,14 @@ class _HeightInputState extends State<HeightInput> {
                   },
                 ),
               ),
-              SizedBox(width: widget.sizes.halfSpacing),
+              SizedBox(width: sizes.halfSpacing),
               Expanded(
                 child: AppTextFormField(
                   isLoading: widget.isLoading,
                   controller: _inchesController,
                   labelText: 'Inches',
-                  fontSize: widget.sizes.fontSize,
-                  padding: widget.sizes.padding,
                   keyboardType: TextInputType.number,
-                  prefixIcon: Icon(
-                    Icons.straighten,
-                    size: widget.sizes.iconFontSize,
-                  ),
+                  prefixIcon: Icon(Icons.straighten, size: sizes.bodyIconSize),
                   onChanged: (value) {
                     _updateHeightImperial(widget.onChanged);
                   },

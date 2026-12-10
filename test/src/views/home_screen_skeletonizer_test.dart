@@ -38,12 +38,10 @@ import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/time_of_day_value.dart';
 import 'package:myfitnesstale/src/data/utils/weekday_time_of_day_value.dart';
 import 'package:myfitnesstale/src/routing/routes.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/core/screens/loading_screen.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
 import 'package:myfitnesstale/src/ui/core/themes/theme_generator.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/base_carousel.dart';
 import 'package:myfitnesstale/src/ui/home/screens/home_screen.dart';
 import 'package:myfitnesstale/src/ui/home/screens/main_navigation_screen.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/backup_cubit.dart';
@@ -356,49 +354,51 @@ void main() {
   );
 
   testWidgets(
-    'BaseCarousel with stretch resizes cleanly without RenderFlex overflow when child content grows or systemFonts notifies',
+    'AppCarousel with stretch resizes cleanly without RenderFlex overflow when child content grows or systemFonts notifies',
     (tester) async {
-      final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
+      const sizes = AppSizes.xs;
       final growChild = ValueNotifier<bool>(false);
       addTearDown(growChild.dispose);
 
       await tester.pumpWidget(
         MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: SizedBox(
-                width: 361.8,
-                child: BaseCarousel(
-                  sizes: sizes,
-                  keyPrefix: 'resize-carousel',
-                  labels: const ['First', 'Second'],
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.all(sizes.padding),
-                      child: const Column(
-                        children: [
-                          SizedBox(height: 134.5, child: Text('First card')),
-                        ],
+          home: AppSizesScope(
+            sizes: sizes,
+            child: Scaffold(
+              body: SingleChildScrollView(
+                child: SizedBox(
+                  width: 361.8,
+                  child: AppCarousel(
+                    keyPrefix: 'resize-carousel',
+                    labels: const ['First', 'Second'],
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: EdgeInsets.all(sizes.padding),
+                        child: const Column(
+                          children: [
+                            SizedBox(height: 134.5, child: Text('First card')),
+                          ],
+                        ),
                       ),
-                    ),
-                    ValueListenableBuilder<bool>(
-                      valueListenable: growChild,
-                      builder: (context, grown, _) {
-                        return Padding(
-                          padding: EdgeInsets.all(sizes.padding),
-                          child: Column(
-                            children: [
-                              SizedBox(
-                                height: grown ? 180.0 : 134.5,
-                                child: const Text('Second card'),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                  ],
+                      ValueListenableBuilder<bool>(
+                        valueListenable: growChild,
+                        builder: (context, grown, _) {
+                          return Padding(
+                            padding: EdgeInsets.all(sizes.padding),
+                            child: Column(
+                              children: [
+                                SizedBox(
+                                  height: grown ? 180.0 : 134.5,
+                                  child: const Text('Second card'),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

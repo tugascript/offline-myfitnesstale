@@ -17,30 +17,27 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/themes/colors.dart';
-import '../../../core/widgets/layout/app_icon.dart';
+import '../../../core/design_system/design_system.dart';
 
 class OnboardingIntro extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final String title;
   final String subtitle;
 
   const OnboardingIntro({
     super.key,
-    required this.sizes,
     required this.title,
     required this.subtitle,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final sizes = context.appSizes;
+    final colors = context.appColors;
 
     return Center(
       child: Column(
         children: [
-          AppIcon(size: sizes.mainIconSize),
+          AppIcon(size: sizes.iconHero),
           SizedBox(height: sizes.doubleSpacing),
           Text(
             title,
@@ -54,7 +51,7 @@ class OnboardingIntro extends StatelessWidget {
           Text(
             subtitle,
             style: TextStyle(
-              color: ThemedColors.themedGrey.fromBrightness(theme.brightness),
+              color: colors.textMuted,
               fontSize: sizes.subtitleFontSize,
               fontWeight: FontWeight.w600,
             ),

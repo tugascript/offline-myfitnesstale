@@ -32,10 +32,8 @@ import 'package:myfitnesstale/src/data/repositories/profile/profile_repository.d
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/time_of_day_value.dart';
 import 'package:myfitnesstale/src/data/utils/weekday_time_of_day_value.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/layout/sharp_switch.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/backup_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/states/backup_state.dart';
@@ -242,10 +240,10 @@ void main() {
   Widget buildSubject(
     _TestProfileCubit cubit, {
     BackupCubit? backupCubit,
-    ScreenSize screenSize = ScreenSize.md,
+    AppScreenSize screenSize = AppScreenSize.md,
     TextScaler? textScaler,
   }) {
-    final sizes = DataDisplaySizes.getDataDisplaySizes(screenSize);
+    final sizes = AppSizes.forScreenSize(screenSize);
     final resolvedBackupCubit = backupCubit ?? _TestBackupCubit();
     if (backupCubit == null) {
       addTearDown(resolvedBackupCubit.close);
@@ -263,20 +261,22 @@ void main() {
                 data: MediaQuery.of(context).copyWith(textScaler: textScaler),
                 child: child!,
               ),
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: Padding(
-              padding: EdgeInsets.all(sizes.viewPadding),
-              child: BlocBuilder<ProfileCubit, ProfileState>(
-                builder: (context, state) {
-                  return SettingsConfig(
-                    profileId: state.profile!.id,
-                    sizes: sizes,
-                    system: state.system!,
-                    remindersConfig: state.remindersConfig!,
-                    isLoading: state.isLoading,
-                  );
-                },
+        home: AppSizesScope(
+          sizes: sizes,
+          child: Scaffold(
+            body: SingleChildScrollView(
+              child: Padding(
+                padding: EdgeInsets.all(sizes.viewPadding),
+                child: BlocBuilder<ProfileCubit, ProfileState>(
+                  builder: (context, state) {
+                    return SettingsConfig(
+                      profileId: state.profile!.id,
+                      system: state.system!,
+                      remindersConfig: state.remindersConfig!,
+                      isLoading: state.isLoading,
+                    );
+                  },
+                ),
               ),
             ),
           ),
@@ -458,7 +458,7 @@ void main() {
       await tester.pumpWidget(buildSubject(cubit));
       await tester.pumpAndSettle();
 
-      final backupsSwitch = tester.widget<SharpSwitch>(
+      final backupsSwitch = tester.widget<AppSwitch>(
         find.byKey(const ValueKey('backup-backups-on')),
       );
       expect(backupsSwitch.enabled, isFalse);
@@ -469,9 +469,7 @@ void main() {
 
       expect(
         tester
-            .widget<SharpSwitch>(
-              find.byKey(const ValueKey('backup-backups-on')),
-            )
+            .widget<AppSwitch>(find.byKey(const ValueKey('backup-backups-on')))
             .value,
         isFalse,
       );
@@ -499,7 +497,6 @@ void main() {
   testWidgets(
     'BackupPasskeyModal validates input and returns submitted passkey',
     (tester) async {
-      final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
       String? result;
 
       await tester.pumpWidget(
@@ -510,7 +507,7 @@ void main() {
                 onPressed: () async {
                   result = await showDialog<String>(
                     context: context,
-                    builder: (_) => BackupPasskeyModal(sizes: sizes),
+                    builder: (_) => const BackupPasskeyModal(),
                   );
                 },
                 child: const Text('Open'),
@@ -606,7 +603,7 @@ void main() {
     final cubit = _TestProfileCubit();
     addTearDown(cubit.close);
 
-    await tester.pumpWidget(buildSubject(cubit, screenSize: ScreenSize.xs));
+    await tester.pumpWidget(buildSubject(cubit, screenSize: AppScreenSize.xs));
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
@@ -642,11 +639,14 @@ void main() {
       await tester.pump();
 
       expect(backupCubit.state.isExporting, isTrue);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      final jsonButton = tester.widget<ButtonStyleButton>(
+      expect(
+        find.byKey(const ValueKey('data-export-progress')),
+        findsOneWidget,
+      );
+      final jsonButton = tester.widget<AppTextButton>(
         find.byKey(const ValueKey('data-export-json')),
       );
-      final snapshotButton = tester.widget<ButtonStyleButton>(
+      final snapshotButton = tester.widget<AppTextButton>(
         find.byKey(const ValueKey('data-export-snapshot')),
       );
       expect(jsonButton.onPressed, isNull);
@@ -656,7 +656,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(backupCubit.state.isExporting, isFalse);
-      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byKey(const ValueKey('data-export-progress')), findsNothing);
       expect(find.text('Failed to export data to JSON'), findsOneWidget);
     },
   );
@@ -674,7 +674,6 @@ void main() {
         tester.view.resetDevicePixelRatio();
       });
 
-      final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
       final backupCubit = _TestBackupCubit();
       addTearDown(backupCubit.close);
 
@@ -687,10 +686,13 @@ void main() {
                   .copyWith(textScaler: const TextScaler.linear(2.0)),
               child: child!,
             ),
-            home: Scaffold(
-              body: Padding(
-                padding: EdgeInsets.all(sizes.viewPadding),
-                child: DataExport(sizes: sizes, isLoading: false),
+            home: AppSizesScope(
+              sizes: AppSizes.xs,
+              child: Scaffold(
+                body: Padding(
+                  padding: EdgeInsets.all(AppSizes.xs.viewPadding),
+                  child: const DataExport(isLoading: false),
+                ),
               ),
             ),
           ),
@@ -749,6 +751,12 @@ void main() {
       expect(backupCubit.compressedExportCalls, 1);
 
       // Encrypted (.emftbackup) -> prompts BackupPasskeyModal
+      ScaffoldMessenger.of(tester.element(find.byType(DataExport)))
+          .hideCurrentSnackBar();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('data-export-json')),
+      );
       await tester.tap(find.byKey(const ValueKey('data-export-json')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('export-data-encrypted')));
@@ -781,7 +789,6 @@ void main() {
         tester.view.resetDevicePixelRatio();
       });
 
-      final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
       await tester.pumpWidget(
         MaterialApp(
           builder: (context, child) => MediaQuery(
@@ -789,8 +796,9 @@ void main() {
                 .copyWith(textScaler: const TextScaler.linear(2.0)),
             child: child!,
           ),
-          home: Scaffold(
-            body: Center(child: ExportDataModal(sizes: sizes)),
+          home: const AppSizesScope(
+            sizes: AppSizes.xs,
+            child: Scaffold(body: Center(child: ExportDataModal())),
           ),
         ),
       );
@@ -839,23 +847,13 @@ void main() {
 
       expect(backupCubit.state.isExportingSnapshot, isTrue);
       expect(
-        find.descendant(
-          of: find.byKey(const ValueKey('data-export-snapshot')),
-          matching: find.byType(CircularProgressIndicator),
-        ),
+        find.byKey(const ValueKey('data-export-progress')),
         findsOneWidget,
       );
-      expect(
-        find.descendant(
-          of: find.byKey(const ValueKey('data-export-json')),
-          matching: find.byType(CircularProgressIndicator),
-        ),
-        findsNothing,
-      );
-      final jsonButton = tester.widget<ButtonStyleButton>(
+      final jsonButton = tester.widget<AppTextButton>(
         find.byKey(const ValueKey('data-export-json')),
       );
-      final snapshotButton = tester.widget<ButtonStyleButton>(
+      final snapshotButton = tester.widget<AppTextButton>(
         find.byKey(const ValueKey('data-export-snapshot')),
       );
       expect(jsonButton.onPressed, isNull);
@@ -865,7 +863,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(backupCubit.state.isExporting, isFalse);
-      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byKey(const ValueKey('data-export-progress')), findsNothing);
       expect(find.text('Failed to export database snapshot'), findsOneWidget);
     },
   );

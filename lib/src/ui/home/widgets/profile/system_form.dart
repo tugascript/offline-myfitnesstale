@@ -18,8 +18,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/sizes/screen_size.dart';
+import '../../../core/design_system/design_system.dart';
 
 final class _FormData {
   Units units;
@@ -34,7 +33,6 @@ final class _FormData {
 }
 
 final class SystemForm extends StatefulWidget {
-  final BuildContext ctx;
   final Units initialUnits;
   final ThemeType initialThemeMode;
   final bool initialNotificationsOn;
@@ -48,7 +46,6 @@ final class SystemForm extends StatefulWidget {
 
   const SystemForm({
     super.key,
-    required this.ctx,
     required this.initialUnits,
     required this.initialThemeMode,
     required this.initialNotificationsOn,
@@ -79,94 +76,87 @@ class _SystemFormState extends State<SystemForm> {
   @override
   Widget build(BuildContext context) {
     final bool isMetric = _data.units == Units.metric;
-    final BreakPoint breakPoint = BreakPoint.fromContext(widget.ctx);
-    final DataDisplaySizesList sizes = DataDisplaySizes.getDataDisplaySizes(
-      breakPoint.screenSize,
-    );
+    final sizes = context.appSizes;
 
-    return Form(
-      key: _formKey,
-      child: AlertDialog(
-        content: SizedBox(
-          width: sizes.modalMaxWidth,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SegmentedButton(
-                segments: <ButtonSegment<ThemeType>>[
-                  ButtonSegment(
-                    label: Text(
-                      "Light",
-                      style: TextStyle(fontSize: sizes.fontSize),
-                    ),
-                    icon: Icon(Icons.light_mode, size: sizes.buttonIconSize),
-                    value: ThemeType.light,
+    return AppModal(
+      title: 'System Settings',
+      icon: Icons.settings,
+      maxWidth: sizes.modalMaxWidth,
+      canClose: false,
+      child: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AppSegmentedButton<ThemeType>(
+              enabled: !widget.isLoading,
+              segments: <ButtonSegment<ThemeType>>[
+                ButtonSegment(
+                  label: Text(
+                    "Light",
+                    style: TextStyle(fontSize: sizes.fontSize),
                   ),
-                  ButtonSegment(
-                    label: Text(
-                      "System",
-                      style: TextStyle(fontSize: sizes.fontSize),
-                    ),
-                    icon: Icon(Icons.settings, size: sizes.buttonIconSize),
-                    value: ThemeType.system,
-                  ),
-                  ButtonSegment(
-                    label: Text(
-                      "Dark",
-                      style: TextStyle(fontSize: sizes.fontSize),
-                    ),
-                    icon: Icon(Icons.dark_mode, size: sizes.buttonIconSize),
-                    value: ThemeType.dark,
-                  ),
-                ],
-                selected: <ThemeType>{_data.themeMode},
-                onSelectionChanged: (Set<ThemeType> selected) {
-                  setState(() {
-                    _data.themeMode = selected.first;
-                  });
-                },
-              ),
-              SwitchListTile(
-                title: Row(
-                  children: [
-                    Icon(Icons.height_rounded, size: sizes.buttonIconSize),
-                    SizedBox(width: sizes.halfSpacing),
-                    Text(
-                      "Units ${isMetric ? "Metric" : "Imperial"}",
-                      style: TextStyle(fontSize: sizes.fontSize),
-                    ),
-                  ],
+                  icon: Icon(Icons.light_mode, size: sizes.iconMd),
+                  value: ThemeType.light,
                 ),
-                value: isMetric,
-                onChanged: (bool value) {
-                  if (widget.isLoading) return;
-
-                  setState(() {
-                    _data.units = value ? Units.metric : Units.imperial;
-                  });
-                },
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          ElevatedButton(
-            onPressed: () {
-              if (widget.isLoading) return;
-
-              widget.onSubmit(
-                units: _data.units,
-                themeMode: _data.themeMode,
-                notificationsOn: _data.notificationsOn,
-              );
-              Navigator.pop(context, _route);
-            },
-            child: Text(
-              widget.isLoading ? "Loading..." : "Confirm",
-              style: TextStyle(fontSize: sizes.fontSize),
+                ButtonSegment(
+                  label: Text(
+                    "System",
+                    style: TextStyle(fontSize: sizes.fontSize),
+                  ),
+                  icon: Icon(Icons.settings, size: sizes.iconMd),
+                  value: ThemeType.system,
+                ),
+                ButtonSegment(
+                  label: Text(
+                    "Dark",
+                    style: TextStyle(fontSize: sizes.fontSize),
+                  ),
+                  icon: Icon(Icons.dark_mode, size: sizes.iconMd),
+                  value: ThemeType.dark,
+                ),
+              ],
+              selected: <ThemeType>{_data.themeMode},
+              onSelectionChanged: (Set<ThemeType> selected) {
+                setState(() {
+                  _data.themeMode = selected.first;
+                });
+              },
             ),
-          ),
-        ],
+            SizedBox(height: sizes.spacing),
+            AppSwitchTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.height_rounded, size: sizes.iconMd),
+              title: "Units ${isMetric ? "Metric" : "Imperial"}",
+              value: isMetric,
+              enabled: !widget.isLoading,
+              onChanged: (bool value) {
+                if (widget.isLoading) return;
+
+                setState(() {
+                  _data.units = value ? Units.metric : Units.imperial;
+                });
+              },
+            ),
+            SizedBox(height: sizes.betweenSpacing),
+            AppElevatedButton(
+              label: widget.isLoading ? "Loading..." : "Confirm",
+              isLoading: widget.isLoading,
+              fullWidth: true,
+              onPressed: () {
+                if (widget.isLoading) return;
+
+                widget.onSubmit(
+                  units: _data.units,
+                  themeMode: _data.themeMode,
+                  notificationsOn: _data.notificationsOn,
+                );
+                Navigator.pop(context, _route);
+              },
+            ),
+          ],
+        ),
       ),
     );
   }

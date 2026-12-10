@@ -19,25 +19,23 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../routing/routes.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_text_button.dart';
+import '../../../core/design_system/design_system.dart';
 import './active_plan_frame.dart';
 
 class EmptyMacroGoal extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final bool showTitle;
 
-  const EmptyMacroGoal({super.key, required this.sizes, this.showTitle = true});
+  const EmptyMacroGoal({super.key, this.showTitle = true});
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final spacing = sizes.spacing / 3;
 
     return ActivePlanFrame(
       title: 'Active Macro Goal',
-      sizes: sizes,
       showTitle: showTitle,
       child: InkWell(
         key: const ValueKey('empty-active-macro-goal-card'),
@@ -78,7 +76,6 @@ class EmptyMacroGoal extends StatelessWidget {
                   label: 'Set Macro Goal',
                   isLoading: false,
                   isDense: true,
-                  sizes: sizes,
                 ),
               ],
             ),

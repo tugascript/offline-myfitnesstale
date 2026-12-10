@@ -21,9 +21,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
 import '../../../../routing/routes.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/sizes/screen_size.dart';
-import '../../../core/widgets/layout/app_outlined_button.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/backup_cubit.dart';
 import '../../view_models/profile_cubit.dart';
 import '../../view_models/states/backup_state.dart';
@@ -38,13 +36,10 @@ class OnboardingScreen extends StatelessWidget {
 
   const OnboardingScreen({super.key});
 
-  Future<void> _onImportPressed(
-    BuildContext context,
-    DataDisplaySizesList sizes,
-  ) async {
-    final source = await showDialog<ImportDataSource>(
+  Future<void> _onImportPressed(BuildContext context) async {
+    final source = await showAppModal<ImportDataSource>(
       context: context,
-      builder: (_) => ImportDataModal(sizes: sizes),
+      builder: (_) => const ImportDataModal(),
     );
     if (!context.mounted || source != ImportDataSource.localJsonFile) {
       return;
@@ -54,17 +49,13 @@ class OnboardingScreen extends StatelessWidget {
 
   Future<void> _promptImportPassword(
     BuildContext context,
-    DataDisplaySizesList sizes,
     String fileName,
     String? errorMessage,
   ) async {
-    final password = await showDialog<String>(
+    final password = await showAppModal<String>(
       context: context,
-      builder: (_) => ImportPasswordModal(
-        sizes: sizes,
-        fileName: fileName,
-        errorMessage: errorMessage,
-      ),
+      builder: (_) =>
+          ImportPasswordModal(fileName: fileName, errorMessage: errorMessage),
     );
     if (!context.mounted) return;
     final cubit = context.read<BackupCubit>();
@@ -77,8 +68,9 @@ class OnboardingScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final breakPoint = BreakPoint.fromContext(context);
-    final sizes = DataDisplaySizes.getDataDisplaySizes(breakPoint.screenSize);
+    final sizes = context.appSizes;
+
+    // design-system-allow: custom onboarding shell
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
@@ -87,8 +79,7 @@ class OnboardingScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(height: sizes.spacing),
-              OnboardingIntro(
-                sizes: sizes,
+              const OnboardingIntro(
                 title: "Welcome",
                 subtitle: "Set up your profile to start on your fitness tale",
               ),
@@ -126,7 +117,6 @@ class OnboardingScreen extends StatelessWidget {
                       if (pending != null) {
                         _promptImportPassword(
                           context,
-                          sizes,
                           pending.originalFileName,
                           state.error?.description,
                         );
@@ -135,22 +125,12 @@ class OnboardingScreen extends StatelessWidget {
 
                       final error = state.error;
                       if (error != null) {
-                        ScaffoldMessenger.of(context)
-                          ..hideCurrentSnackBar()
-                          ..showSnackBar(
-                            SnackBar(content: Text(error.description)),
-                          );
+                        AppSnackBar.showError(context, error.description);
                         return;
                       }
 
                       if (state.importCancelled) {
-                        ScaffoldMessenger.of(context)
-                          ..hideCurrentSnackBar()
-                          ..showSnackBar(
-                            const SnackBar(
-                              content: Text('Data import cancelled'),
-                            ),
-                          );
+                        AppSnackBar.showInfo(context, 'Data import cancelled');
                         return;
                       }
 
@@ -170,51 +150,23 @@ class OnboardingScreen extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             if (state.error != null) ...[
-                              Card(
+                              AppCallout(
                                 key: const ValueKey('onboarding-error'),
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .errorContainer,
-                                child: Padding(
-                                  padding: EdgeInsets.all(sizes.padding),
-                                  child: Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Icon(
-                                        Icons.error_outline,
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .onErrorContainer,
-                                      ),
-                                      SizedBox(width: sizes.padding),
-                                      Expanded(
-                                        child: Text(
-                                          state.error!.description,
-                                          style: TextStyle(
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onErrorContainer,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
+                                tone: AppCalloutTone.danger,
+                                icon: Icons.error_outline,
+                                message: state.error!.description,
                               ),
                               SizedBox(height: sizes.spacing),
                             ],
                             AppOutlinedButton(
                               key: const ValueKey('onboarding-import-data'),
-                              sizes: sizes,
                               isLoading: isBusy,
                               label: 'Import data',
                               icon: Icons.file_upload_outlined,
-                              onPressed: () => _onImportPressed(context, sizes),
+                              onPressed: () => _onImportPressed(context),
                             ),
-                            SizedBox(height: sizes.spacing * 2),
+                            SizedBox(height: sizes.doubleSpacing),
                             OnboardingForm(
-                              sizes: sizes,
                               initialUnits: draft?.units ?? Units.metric,
                               initialThemeMode:
                                   draft?.theme ?? ThemeType.system,

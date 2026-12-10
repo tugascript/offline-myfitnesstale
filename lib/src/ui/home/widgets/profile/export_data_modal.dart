@@ -17,73 +17,62 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/themes/colors.dart';
-import '../../../core/widgets/layout/app_modal.dart';
-import '../../../core/widgets/layout/app_outlined_button.dart';
+import '../../../core/design_system/design_system.dart';
 
 enum ExportDataFormat { encrypted, compressed, json }
 
 class ExportDataModal extends StatelessWidget {
-  final DataDisplaySizesList sizes;
-
-  const ExportDataModal({super.key, required this.sizes});
+  const ExportDataModal({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final mutedColor = ThemedColors.themedGrey.fromBrightness(theme.brightness);
+    final sizes = context.appSizes;
+    final colors = context.appColors;
 
     return AppModal(
-      sizes: sizes,
       title: 'Export Data',
       icon: Icons.file_download_outlined,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: sizes.modalMaxWidth),
-        child: Column(
-          key: const ValueKey('export-data-modal'),
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Choose how to export your fitness data.',
-              style: TextStyle(fontSize: sizes.fontSize, color: mutedColor),
-            ),
-            SizedBox(height: sizes.betweenSpacing),
-            AppOutlinedButton(
-              key: const ValueKey('export-data-encrypted'),
-              sizes: sizes,
-              isLoading: false,
-              label: 'Encrypted (.emftbackup)',
-              icon: Icons.lock_outlined,
-              onPressed: () {
-                Navigator.of(context).pop(ExportDataFormat.encrypted);
-              },
-            ),
-            SizedBox(height: sizes.spacing),
-            AppOutlinedButton(
-              key: const ValueKey('export-data-compressed'),
-              sizes: sizes,
-              isLoading: false,
-              label: 'Unencrypted (.umftbackup)',
-              icon: Icons.compress,
-              onPressed: () {
-                Navigator.of(context).pop(ExportDataFormat.compressed);
-              },
-            ),
-            SizedBox(height: sizes.spacing),
-            AppOutlinedButton(
-              key: const ValueKey('export-data-plain-json'),
-              sizes: sizes,
-              isLoading: false,
-              label: 'Plain JSON (.json)',
-              icon: Icons.description_outlined,
-              onPressed: () {
-                Navigator.of(context).pop(ExportDataFormat.json);
-              },
-            ),
-          ],
-        ),
+      maxWidth: sizes.modalMaxWidth,
+      child: Column(
+        key: const ValueKey('export-data-modal'),
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Choose how to export your fitness data.',
+            style: TextStyle(fontSize: sizes.fontSize, color: colors.textMuted),
+          ),
+          SizedBox(height: sizes.betweenSpacing),
+          AppOutlinedButton(
+            key: const ValueKey('export-data-encrypted'),
+            isLoading: false,
+            label: 'Encrypted (.emftbackup)',
+            icon: Icons.lock_outlined,
+            onPressed: () {
+              Navigator.of(context).pop(ExportDataFormat.encrypted);
+            },
+          ),
+          SizedBox(height: sizes.spacing),
+          AppOutlinedButton(
+            key: const ValueKey('export-data-compressed'),
+            isLoading: false,
+            label: 'Unencrypted (.umftbackup)',
+            icon: Icons.compress,
+            onPressed: () {
+              Navigator.of(context).pop(ExportDataFormat.compressed);
+            },
+          ),
+          SizedBox(height: sizes.spacing),
+          AppOutlinedButton(
+            key: const ValueKey('export-data-plain-json'),
+            isLoading: false,
+            label: 'Plain JSON (.json)',
+            icon: Icons.description_outlined,
+            onPressed: () {
+              Navigator.of(context).pop(ExportDataFormat.json);
+            },
+          ),
+        ],
       ),
     );
   }

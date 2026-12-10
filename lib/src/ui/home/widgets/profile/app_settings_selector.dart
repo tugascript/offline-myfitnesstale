@@ -17,79 +17,65 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 
 class AppSettingsSelector<T> extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final T value;
   final List<T> values;
   final String label;
-  final Color titleColor;
   final ValueChanged<T?>? onChanged;
   final IconData Function(T) getIcon;
   final Color? iconColor;
   final String Function(T) getText;
+  final bool isLoading;
 
   const AppSettingsSelector({
     super.key,
-    required this.sizes,
     required this.value,
     required this.values,
     required this.label,
-    required this.titleColor,
     required this.onChanged,
     required this.getIcon,
     this.iconColor,
     required this.getText,
+    this.isLoading = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       mainAxisAlignment: MainAxisAlignment.start,
       mainAxisSize: MainAxisSize.max,
       children: [
         SizedBox(
-          width: sizes.profileLabelWidth,
+          width: sizes.subtitleFontSize * 9.5,
           child: Text(
             label,
             style: TextStyle(
               fontSize: sizes.subtitleFontSize,
               fontWeight: FontWeight.w600,
-              color: titleColor,
+              color: colors.textMuted,
             ),
           ),
         ),
         Expanded(
-          child: DropdownButton<T>(
+          child: AppDropdown<T>(
+            key: ValueKey(value),
             value: value,
-            isExpanded: true,
-            isDense: true,
-            underline: Container(),
-            items: values.map((T v) {
-              return DropdownMenuItem<T>(
-                value: v,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      getIcon(v),
-                      size: sizes.iconSubtitleFontSize,
-                      color: iconColor,
-                    ),
-                    SizedBox(width: sizes.spacing),
-                    Flexible(
-                      child: Text(
-                        getText(v),
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: sizes.subtitleFontSize),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }).toList(),
+            items: values,
+            showEmptyValue: false,
+            filled: true,
+            isLoading: isLoading,
+            prefixIcon: Icon(
+              getIcon(value),
+              size: sizes.bodyIconSize,
+              color: iconColor,
+            ),
+            labelBuilder: getText,
             onChanged: onChanged,
           ),
         ),

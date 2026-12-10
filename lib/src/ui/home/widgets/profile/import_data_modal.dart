@@ -18,29 +18,24 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/themes/colors.dart';
-import '../../../core/widgets/layout/app_modal.dart';
-import '../../../core/widgets/layout/app_outlined_button.dart';
+import '../../../core/design_system/design_system.dart';
 
 enum ImportDataSource { localJsonFile }
 
 class ImportDataModal extends StatelessWidget {
-  final DataDisplaySizesList sizes;
-
-  const ImportDataModal({super.key, required this.sizes});
+  const ImportDataModal({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final mutedColor = ThemedColors.themedGrey.fromBrightness(theme.brightness);
+    final sizes = context.appSizes;
+    final colors = context.appColors;
     final isIos = defaultTargetPlatform == TargetPlatform.iOS;
     final driveLabel = isIos ? 'From iCloud' : 'From Google Drive';
 
     return AppModal(
-      sizes: sizes,
       title: 'Import Data',
       icon: Icons.file_upload_outlined,
+      maxWidth: sizes.modalMaxWidth,
       child: Column(
         key: const ValueKey('import-data-modal'),
         mainAxisSize: MainAxisSize.min,
@@ -48,12 +43,11 @@ class ImportDataModal extends StatelessWidget {
         children: [
           Text(
             'Choose a backup file (.emftbackup, .umftbackup, or .json) to restore your fitness data.',
-            style: TextStyle(fontSize: sizes.fontSize, color: mutedColor),
+            style: TextStyle(fontSize: sizes.fontSize, color: colors.textMuted),
           ),
           SizedBox(height: sizes.betweenSpacing),
           AppOutlinedButton(
             key: const ValueKey('import-data-from-files'),
-            sizes: sizes,
             isLoading: false,
             label: 'From Files',
             icon: Icons.folder_open_outlined,
@@ -64,7 +58,6 @@ class ImportDataModal extends StatelessWidget {
           SizedBox(height: sizes.spacing),
           AppOutlinedButton(
             key: const ValueKey('import-data-from-drive'),
-            sizes: sizes,
             isLoading: false,
             label: driveLabel,
             icon: Icons.cloud_outlined,
@@ -74,7 +67,10 @@ class ImportDataModal extends StatelessWidget {
           Text(
             'Cloud backup restore coming soon',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: sizes.smallFontSize, color: mutedColor),
+            style: TextStyle(
+              fontSize: sizes.smallFontSize,
+              color: colors.textMuted,
+            ),
           ),
         ],
       ),

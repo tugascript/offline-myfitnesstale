@@ -7,9 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/data/repositories/onboarding/onboarding_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/profile_repository.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/layout/sharp_switch_title.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/profile/onboarding_form.dart';
 import 'package:myfitnesstale/src/utils/errors.dart';
@@ -81,7 +79,6 @@ void main() {
       home: Scaffold(
         body: SingleChildScrollView(
           child: OnboardingForm(
-            sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.md),
             initialUnits: Units.metric,
             initialThemeMode: ThemeType.system,
             initialName: 'Tester',
@@ -109,7 +106,7 @@ void main() {
   );
 
   final notificationSwitch = find.widgetWithText(
-    SharpSwitchTitle,
+    AppSwitchTile,
     'Allow Notifications',
   );
 
@@ -119,15 +116,12 @@ void main() {
       await tester.pumpWidget(subject());
       await tester.tap(notificationSwitch);
       await tester.pumpAndSettle();
-      expect(tester.widget<SharpSwitchTitle>(notificationSwitch).value, isTrue);
+      expect(tester.widget<AppSwitchTile>(notificationSwitch).value, isTrue);
       expect(requests, 1);
 
       await tester.tap(notificationSwitch);
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<SharpSwitchTitle>(notificationSwitch).value,
-        isFalse,
-      );
+      expect(tester.widget<AppSwitchTile>(notificationSwitch).value, isFalse);
       expect(requests, 1);
     },
   );
@@ -139,10 +133,7 @@ void main() {
       await tester.pumpWidget(subject());
       await tester.tap(notificationSwitch);
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<SharpSwitchTitle>(notificationSwitch).value,
-        isFalse,
-      );
+      expect(tester.widget<AppSwitchTile>(notificationSwitch).value, isFalse);
       expect(
         find.text(
           'Permission denied. Please enable notifications in settings.',
@@ -161,10 +152,7 @@ void main() {
       await tester.pumpWidget(subject());
       await tester.tap(notificationSwitch);
       await tester.pump();
-      expect(
-        tester.widget<SharpSwitchTitle>(notificationSwitch).enabled,
-        isFalse,
-      );
+      expect(tester.widget<AppSwitchTile>(notificationSwitch).enabled, isFalse);
       expect(requests, 1);
 
       await tester.pumpWidget(const SizedBox.shrink());

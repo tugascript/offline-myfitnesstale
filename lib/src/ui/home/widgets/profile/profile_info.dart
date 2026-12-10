@@ -21,22 +21,19 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../data/repositories/profile/dtos/profile_dto.dart';
 import '../../../../data/repositories/profile/dtos/system_dto.dart';
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/titled_section.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/profile_cubit.dart';
 import 'profile_edit_form.dart';
 import 'profile_header.dart';
 import 'profile_info_display.dart';
 
 class ProfileInfo extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final ProfileDto profile;
   final SystemDto system;
   final bool isLoading;
 
   const ProfileInfo({
     super.key,
-    required this.sizes,
     required this.profile,
     required this.system,
     required this.isLoading,
@@ -81,7 +78,7 @@ class _ProfileInfoState extends State<ProfileInfo> {
 
   @override
   Widget build(BuildContext context) {
-    final sizes = widget.sizes;
+    final sizes = context.appSizes;
     final profile = widget.profile;
     final system = widget.system;
 
@@ -91,28 +88,21 @@ class _ProfileInfoState extends State<ProfileInfo> {
         ProfileHeader(
           profile: profile,
           system: system,
-          sizes: sizes,
           isEditing: _isEditing,
           editOnPress: _startEditing,
         ),
         SizedBox(height: sizes.betweenSpacing),
-        TitledSection(
-          sizes: sizes,
+        AppSection(
           title: "Profile Information",
           child: _isEditing
               ? ProfileEditForm(
                   profile: profile,
                   system: system,
-                  sizes: sizes,
                   isLoading: widget.isLoading,
                   onCancel: _cancelEditing,
                   onSave: _saveProfile,
                 )
-              : ProfileInfoDisplay(
-                  sizes: sizes,
-                  profile: profile,
-                  system: system,
-                ),
+              : ProfileInfoDisplay(profile: profile, system: system),
         ),
       ],
     );

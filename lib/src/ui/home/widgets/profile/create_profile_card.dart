@@ -17,8 +17,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/sizes/screen_size.dart';
+import '../../../core/design_system/design_system.dart';
 
 class CreateProfileCard extends StatelessWidget {
   final VoidCallback onTap;
@@ -27,45 +26,40 @@ class CreateProfileCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final BreakPoint breakPoint = BreakPoint.fromContext(context);
-    final DataDisplaySizesList sizes = DataDisplaySizes.getDataDisplaySizes(
-      breakPoint.screenSize,
-    );
-    return Card(
-      elevation: 1,
+    final sizes = context.appSizes;
+    final theme = context.appTheme;
+
+    return AppCard(
+      elevation: sizes.elevation,
       margin: EdgeInsets.all(sizes.padding * 1.25),
-      clipBehavior: Clip.hardEdge,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: EdgeInsets.all(sizes.padding * 1.75),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                "Your Fitness Tale starts here",
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  fontSize: sizes.titleFontSize,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              SizedBox(height: sizes.spacing * 0.5),
-              Text(
-                "Please create your profile",
-                style: Theme.of(context).textTheme.bodyLarge
-                    ?.copyWith(fontSize: sizes.subtitleFontSize),
-                textAlign: TextAlign.center,
-              ),
-              SizedBox(height: sizes.spacing * 0.75),
-              Icon(
-                Icons.add,
-                size: sizes.subtitleFontSize * 2.5,
-                color: Theme.of(context).primaryColorLight,
-              ),
-            ],
+      padding: EdgeInsets.all(sizes.padding * 1.75),
+      onTap: onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            "Your Fitness Tale starts here",
+            style: theme.textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.bold,
+              fontSize: sizes.titleFontSize,
+            ),
+            textAlign: TextAlign.center,
           ),
-        ),
+          SizedBox(height: sizes.halfSpacing),
+          Text(
+            "Please create your profile",
+            style: theme.textTheme.bodyLarge?.copyWith(
+              fontSize: sizes.subtitleFontSize,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          SizedBox(height: sizes.spacing * 0.75),
+          Icon(
+            Icons.add,
+            size: sizes.subtitleFontSize * 2.5,
+            color: theme.primaryColorLight,
+          ),
+        ],
       ),
     );
   }

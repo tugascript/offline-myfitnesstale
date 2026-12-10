@@ -19,29 +19,23 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../routing/routes.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_text_button.dart';
+import '../../../core/design_system/design_system.dart';
 import './active_plan_frame.dart';
 
 class EmptyActivePlan extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final bool showTitle;
 
-  const EmptyActivePlan({
-    super.key,
-    required this.sizes,
-    this.showTitle = true,
-  });
+  const EmptyActivePlan({super.key, this.showTitle = true});
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final spacing = sizes.spacing / 3;
 
     return ActivePlanFrame(
       title: 'Active Workout Plan',
-      sizes: sizes,
       showTitle: showTitle,
       child: Padding(
         padding: EdgeInsets.all(sizes.padding),
@@ -79,7 +73,6 @@ class EmptyActivePlan extends StatelessWidget {
                 label: 'Browse Plans',
                 isLoading: false,
                 isDense: true,
-                sizes: sizes,
               ),
             ],
           ),

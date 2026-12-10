@@ -19,8 +19,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/profile/dtos/reminders_config_dto.dart';
 import '../../../../data/repositories/profile/dtos/system_dto.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/titled_section.dart';
+import '../../../core/design_system/design_system.dart';
 import 'app_settings_config.dart';
 import 'backup_settings_config.dart';
 import 'data_export.dart';
@@ -28,7 +27,6 @@ import 'reminders_settings_config.dart';
 
 class SettingsConfig extends StatelessWidget {
   final int profileId;
-  final DataDisplaySizesList sizes;
   final SystemDto system;
   final RemindersConfigDto remindersConfig;
   final bool isLoading;
@@ -36,7 +34,6 @@ class SettingsConfig extends StatelessWidget {
   const SettingsConfig({
     super.key,
     required this.profileId,
-    required this.sizes,
     required this.system,
     required this.remindersConfig,
     required this.isLoading,
@@ -44,37 +41,24 @@ class SettingsConfig extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDarkTheme = theme.brightness == Brightness.dark;
+    final sizes = context.appSizes;
 
-    return TitledSection(
-      sizes: sizes,
+    return AppSection(
       title: "Settings",
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AppSettingsConfig(
-            isLoading: isLoading,
-            system: system,
-            sizes: sizes,
-            isDarkTheme: isDarkTheme,
-          ),
+          AppSettingsConfig(isLoading: isLoading, system: system),
           SizedBox(height: sizes.spacing),
           RemindersSettingsConfig(
-            isDarkTheme: isDarkTheme,
             isLoading: isLoading,
-            sizes: sizes,
             profileId: profileId,
             remindersConfig: remindersConfig,
           ),
           SizedBox(height: sizes.spacing),
-          BackupSettingsConfig(
-            sizes: sizes,
-            isDarkTheme: isDarkTheme,
-            isLoading: isLoading,
-          ),
+          BackupSettingsConfig(isLoading: isLoading),
           SizedBox(height: sizes.spacing),
-          DataExport(sizes: sizes, isLoading: isLoading),
+          DataExport(isLoading: isLoading),
         ],
       ),
     );

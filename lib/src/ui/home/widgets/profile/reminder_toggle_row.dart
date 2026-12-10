@@ -17,19 +17,16 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_text_form_field.dart';
-import '../../../core/widgets/layout/sharp_switch.dart';
+import '../../../core/design_system/design_system.dart';
 
 class ReminderToggleRow extends StatefulWidget {
   final bool value;
   final String label;
   final String timeLabel;
-  final DataDisplaySizesList sizes;
-  final Color titleColor;
+  final TimeOfDay initialTime;
   final bool isLoading;
   final ValueChanged<bool> onChanged;
-  final VoidCallback onTimeTap;
+  final ValueChanged<TimeOfDay> onTimeSelected;
   final Key switchKey;
   final Key timeKey;
 
@@ -40,11 +37,10 @@ class ReminderToggleRow extends StatefulWidget {
     required this.value,
     required this.label,
     required this.timeLabel,
-    required this.sizes,
-    required this.titleColor,
+    required this.initialTime,
     required this.isLoading,
     required this.onChanged,
-    required this.onTimeTap,
+    required this.onTimeSelected,
   });
 
   @override
@@ -77,19 +73,22 @@ class _ReminderToggleRowState extends State<ReminderToggleRow> {
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       mainAxisAlignment: MainAxisAlignment.start,
       mainAxisSize: MainAxisSize.max,
       children: [
         SizedBox(
-          width: widget.sizes.profileLabelWidth,
+          width: sizes.subtitleFontSize * 9.5,
           child: Text(
             widget.label,
             style: TextStyle(
-              fontSize: widget.sizes.subtitleFontSize,
+              fontSize: sizes.subtitleFontSize,
               fontWeight: FontWeight.w600,
-              color: widget.titleColor,
+              color: colors.textMuted,
             ),
           ),
         ),
@@ -101,31 +100,27 @@ class _ReminderToggleRowState extends State<ReminderToggleRow> {
               ? () => widget.onChanged(!widget.value)
               : null,
           excludeSemantics: true,
-          child: SharpSwitch(
+          child: AppSwitch(
             key: widget.switchKey,
             value: widget.value,
             enabled: !widget.isLoading,
             onChanged: widget.onChanged,
-            thumbSize: widget.sizes.subtitleFontSize,
-            padding: EdgeInsets.all(widget.sizes.halfSpacing),
+            thumbSize: sizes.subtitleFontSize,
+            padding: EdgeInsets.all(sizes.halfSpacing),
           ),
         ),
-        SizedBox(width: widget.sizes.halfSpacing),
+        SizedBox(width: sizes.halfSpacing),
         Expanded(
-          child: AppTextFormField(
+          child: AppTimePickerField(
             key: widget.timeKey,
             controller: _timeController,
-            fontSize: widget.sizes.fontSize,
-            padding: widget.sizes.halfSpacing,
+            labelText: '',
+            displayValue: widget.timeLabel,
+            initialTime: widget.initialTime,
             isLoading: widget.isLoading,
             enabled: widget.value,
-            readOnly: true,
             filled: true,
-            onTap: widget.value ? widget.onTimeTap : null,
-            prefixIcon: Icon(
-              Icons.access_time,
-              size: widget.sizes.iconFontSize,
-            ),
+            onTimeSelected: widget.value ? widget.onTimeSelected : null,
           ),
         ),
       ],

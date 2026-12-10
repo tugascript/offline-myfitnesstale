@@ -17,12 +17,8 @@
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/sizes/screen_size.dart';
-import '../../core/widgets/layout/app_elevated_button.dart';
-import '../../core/widgets/layout/responsive_scaffold.dart';
+import '../../core/design_system/design_system.dart';
 import '../../macros/view_models/macro_tracking_cubit.dart';
 import '../../macros/view_models/states/macro_tracking_state.dart';
 import '../../workout_plans/view_models/states/workout_plan_record_state.dart';
@@ -90,61 +86,31 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildStartupErrorCard({
-    required BuildContext context,
-    required DataDisplaySizesList sizes,
     required String message,
     required VoidCallback onRetry,
     Key? cardKey,
   }) {
-    final theme = Theme.of(context);
-    return Card(
+    return AppCallout(
       key: cardKey,
-      child: Padding(
-        padding: EdgeInsets.all(sizes.padding),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.error_outline,
-                  color: theme.colorScheme.error,
-                  size: sizes.iconSubtitleFontSize,
-                ),
-                SizedBox(width: sizes.halfSpacing),
-                Expanded(
-                  child: Text(
-                    message,
-                    style: TextStyle(
-                      fontSize: sizes.fontSize,
-                      color: theme.colorScheme.error,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: sizes.spacing),
-            AppElevatedButton(
-              isLoading: false,
-              sizes: sizes,
-              onPressed: onRetry,
-              label: 'Retry',
-              icon: Icons.refresh,
-            ),
-          ],
-        ),
+      tone: AppCalloutTone.danger,
+      icon: Icons.error_outline,
+      message: message,
+      action: AppElevatedButton(
+        onPressed: onRetry,
+        label: 'Retry',
+        icon: Icons.refresh,
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final breakPoint = BreakPoint.fromContext(context);
-    final sizes = DataDisplaySizes.getDataDisplaySizes(breakPoint.screenSize);
+    final sizes = context.appSizes;
 
-    return ResponsiveScaffold(
+    return AppScaffold(
       title: "My Fitness Tale",
       showBackButton: false,
+      scrollable: true,
       body: BlocListener<ProfileCubit, ProfileState>(
         listenWhen: (previous, current) =>
             previous.profile != current.profile ||
@@ -167,9 +133,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       return Padding(
                         padding: EdgeInsets.all(sizes.viewPadding),
                         child: _buildStartupErrorCard(
-                          context: context,
                           cardKey: const ValueKey('home-startup-error-card'),
-                          sizes: sizes,
                           message: profileState.error!.description,
                           onRetry: () =>
                               context.read<ProfileCubit>().loadInitialData(),
@@ -206,7 +170,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         isWorkoutSkeleton ||
                         isNutritionSkeleton;
 
-                    return Skeletonizer(
+                    return AppSkeleton(
                       enabled: isLoading,
                       child: Container(
                         padding: EdgeInsets.all(sizes.viewPadding),
@@ -214,16 +178,14 @@ class _HomeScreenState extends State<HomeScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             // Welcome Section
-                            WelcomeSection(sizes: sizes),
+                            const WelcomeSection(),
                             SizedBox(height: sizes.betweenSpacing),
 
                             if (hasActiveLoadError) ...[
                               _buildStartupErrorCard(
-                                context: context,
                                 cardKey: const ValueKey(
                                   'home-active-load-error-card',
                                 ),
-                                sizes: sizes,
                                 message:
                                     workoutPlanState.error?.description ??
                                     macroState.error!.description,
@@ -244,11 +206,11 @@ class _HomeScreenState extends State<HomeScreen> {
                             ],
 
                             // Active workout plan and macro goal
-                            ActivePlansCarousel(sizes: sizes),
+                            const ActivePlansCarousel(),
                             SizedBox(height: sizes.betweenSpacing),
 
                             // Quick Actions
-                            QuickActionsWidget(sizes: sizes),
+                            const QuickActionsWidget(),
                           ],
                         ),
                       ),

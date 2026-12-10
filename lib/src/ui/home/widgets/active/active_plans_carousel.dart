@@ -17,31 +17,25 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/base_carousel.dart';
-import '../../../core/widgets/layout/titled_section.dart';
+import '../../../core/design_system/design_system.dart';
 import './active_macro_goal_widget.dart';
 import './active_plan_widget.dart';
 
 class ActivePlansCarousel extends StatelessWidget {
-  final DataDisplaySizesList sizes;
-
-  const ActivePlansCarousel({super.key, required this.sizes});
+  const ActivePlansCarousel({super.key});
 
   @override
-  Widget build(BuildContext context) => TitledSection(
+  Widget build(BuildContext context) => AppSection(
     title: "Active plans",
-    sizes: sizes,
-    child: BaseCarousel(
-      sizes: sizes,
+    child: AppCarousel(
       keyPrefix: 'active-plans',
       labels: const ['Workout', 'Macros'],
       crossAxisAlignment: CrossAxisAlignment.stretch,
       semanticLabelBuilder: (label, index, total) =>
           '$label, ${index + 1} of $total',
-      children: [
-        ActivePlanWidget(sizes: sizes, showTitle: false),
-        ActiveMacroGoalWidget(sizes: sizes, showTitle: false),
+      children: const [
+        ActivePlanWidget(showTitle: false),
+        ActiveMacroGoalWidget(showTitle: false),
       ],
     ),
   );

@@ -18,16 +18,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/backup_passkey.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/themes/colors.dart';
-import '../../../core/widgets/editors/save_buttons.dart';
-import '../../../core/widgets/layout/app_modal.dart';
-import '../../../core/widgets/layout/app_text_form_field.dart';
+import '../../../core/design_system/design_system.dart';
 
 class BackupPasskeyModal extends StatefulWidget {
-  final DataDisplaySizesList sizes;
-
-  const BackupPasskeyModal({super.key, required this.sizes});
+  const BackupPasskeyModal({super.key});
 
   @override
   State<BackupPasskeyModal> createState() => _BackupPasskeyModalState();
@@ -56,122 +50,109 @@ class _BackupPasskeyModalState extends State<BackupPasskeyModal> {
 
   @override
   Widget build(BuildContext context) {
-    final descriptionColor = ThemedColors.themedGrey.fromBrightness(
-      Theme.of(context).brightness,
-    );
+    final sizes = context.appSizes;
+    final colors = context.appColors;
 
     return AppModal(
-      sizes: widget.sizes,
       title: 'Set Backup Passkey',
       icon: Icons.lock,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: widget.sizes.modalMaxWidth),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                "Create a passkey to encrypt your backups. You will need this passkey to restore your data.",
-                style: TextStyle(
-                  fontSize: widget.sizes.smallFontSize,
-                  color: descriptionColor,
-                ),
+      maxWidth: sizes.modalMaxWidth,
+      child: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              "Create a passkey to encrypt your backups. You will need this passkey to restore your data.",
+              style: TextStyle(
+                fontSize: sizes.smallFontSize,
+                color: colors.textMuted,
               ),
-              SizedBox(height: widget.sizes.inputSpacing),
-              AppTextFormField(
-                key: const ValueKey('backup-passkey-input'),
-                controller: _passkeyController,
-                labelText: "Passkey",
-                hintText: "Enter passkey",
-                fontSize: widget.sizes.fontSize,
-                padding: widget.sizes.padding,
-                isLoading: false,
-                filled: true,
-                obscureText: _obscurePasskey,
-                textInputAction: TextInputAction.next,
-                prefixIcon: Icon(Icons.key, size: widget.sizes.iconFontSize),
-                suffixIcon: IconButton(
-                  key: const ValueKey('backup-passkey-visibility'),
-                  tooltip: _obscurePasskey ? 'Show passkey' : 'Hide passkey',
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                  icon: Icon(
-                    _obscurePasskey ? Icons.visibility : Icons.visibility_off,
-                    size: widget.sizes.iconFontSize,
-                  ),
-                  onPressed: () {
-                    setState(() {
-                      _obscurePasskey = !_obscurePasskey;
-                    });
-                  },
-                ),
-                validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return "Please enter a passkey";
-                  }
-                  if (isBackupPasskeyTooShort(value)) {
-                    return "Passkey must be at least $backupPasskeyMinLength characters";
-                  }
-                  if (isBackupPasskeyTooLong(value)) {
-                    return "Passkey must be at most $backupPasskeyMaxBytes bytes";
-                  }
-                  return null;
+            ),
+            SizedBox(height: sizes.inputSpacing),
+            AppTextFormField(
+              key: const ValueKey('backup-passkey-input'),
+              controller: _passkeyController,
+              labelText: "Passkey",
+              hintText: "Enter passkey",
+              isLoading: false,
+              filled: true,
+              obscureText: _obscurePasskey,
+              textInputAction: TextInputAction.next,
+              prefixIcon: Icon(Icons.key, size: sizes.bodyIconSize),
+              suffixIcon: AppIconButton(
+                key: const ValueKey('backup-passkey-visibility'),
+                tooltip: _obscurePasskey ? 'Show passkey' : 'Hide passkey',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                icon: _obscurePasskey ? Icons.visibility : Icons.visibility_off,
+                iconSize: sizes.bodyIconSize,
+                onPressed: () {
+                  setState(() {
+                    _obscurePasskey = !_obscurePasskey;
+                  });
                 },
               ),
-              SizedBox(height: widget.sizes.inputSpacing),
-              AppTextFormField(
-                key: const ValueKey('backup-passkey-confirm-input'),
-                controller: _confirmPasskeyController,
-                labelText: "Confirm Passkey",
-                hintText: "Re-enter passkey",
-                fontSize: widget.sizes.fontSize,
-                padding: widget.sizes.padding,
-                isLoading: false,
-                filled: true,
-                obscureText: _obscureConfirmPasskey,
-                textInputAction: TextInputAction.done,
-                onFieldSubmitted: (_) => _onSave(),
-                prefixIcon: Icon(Icons.key, size: widget.sizes.iconFontSize),
-                suffixIcon: IconButton(
-                  key: const ValueKey('backup-passkey-confirm-visibility'),
-                  tooltip: _obscureConfirmPasskey
-                      ? 'Show confirm passkey'
-                      : 'Hide confirm passkey',
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                  icon: Icon(
-                    _obscureConfirmPasskey
-                        ? Icons.visibility
-                        : Icons.visibility_off,
-                    size: widget.sizes.iconFontSize,
-                  ),
-                  onPressed: () {
-                    setState(() {
-                      _obscureConfirmPasskey = !_obscureConfirmPasskey;
-                    });
-                  },
-                ),
-                validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return "Please confirm your passkey";
-                  }
-                  if (value != _passkeyController.text) {
-                    return "Passkeys do not match";
-                  }
-                  return null;
+              validator: (value) {
+                if (value == null || value.isEmpty) {
+                  return "Please enter a passkey";
+                }
+                if (isBackupPasskeyTooShort(value)) {
+                  return "Passkey must be at least $backupPasskeyMinLength characters";
+                }
+                if (isBackupPasskeyTooLong(value)) {
+                  return "Passkey must be at most $backupPasskeyMaxBytes bytes";
+                }
+                return null;
+              },
+            ),
+            SizedBox(height: sizes.inputSpacing),
+            AppTextFormField(
+              key: const ValueKey('backup-passkey-confirm-input'),
+              controller: _confirmPasskeyController,
+              labelText: "Confirm Passkey",
+              hintText: "Re-enter passkey",
+              isLoading: false,
+              filled: true,
+              obscureText: _obscureConfirmPasskey,
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: (_) => _onSave(),
+              prefixIcon: Icon(Icons.key, size: sizes.bodyIconSize),
+              suffixIcon: AppIconButton(
+                key: const ValueKey('backup-passkey-confirm-visibility'),
+                tooltip: _obscureConfirmPasskey
+                    ? 'Show confirm passkey'
+                    : 'Hide confirm passkey',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                icon: _obscureConfirmPasskey
+                    ? Icons.visibility
+                    : Icons.visibility_off,
+                iconSize: sizes.bodyIconSize,
+                onPressed: () {
+                  setState(() {
+                    _obscureConfirmPasskey = !_obscureConfirmPasskey;
+                  });
                 },
               ),
-              SizedBox(height: widget.sizes.inputSpacing),
-              SaveButtons(
-                sizes: widget.sizes,
-                isLoading: false,
-                onCancel: () => Navigator.of(context).pop(),
-                onSave: _onSave,
-              ),
-            ],
-          ),
+              validator: (value) {
+                if (value == null || value.isEmpty) {
+                  return "Please confirm your passkey";
+                }
+                if (value != _passkeyController.text) {
+                  return "Passkeys do not match";
+                }
+                return null;
+              },
+            ),
+            SizedBox(height: sizes.inputSpacing),
+            AppSaveButtons(
+              isLoading: false,
+              onCancel: () => Navigator.of(context).pop(),
+              onSave: _onSave,
+            ),
+          ],
         ),
       ),
     );

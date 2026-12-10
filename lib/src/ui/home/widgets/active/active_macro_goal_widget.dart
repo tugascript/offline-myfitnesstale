@@ -20,24 +20,21 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../routing/routes.dart';
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../../macros/view_models/macro_tracking_cubit.dart';
 import '../../../macros/view_models/states/macro_tracking_state.dart';
 import './active_plan_frame.dart';
 import './empty_macro_goal.dart';
 
 class ActiveMacroGoalWidget extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final bool showTitle;
 
-  const ActiveMacroGoalWidget({
-    super.key,
-    required this.sizes,
-    this.showTitle = true,
-  });
+  const ActiveMacroGoalWidget({super.key, this.showTitle = true});
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+
     return BlocBuilder<MacroTrackingCubit, MacroTrackingState>(
       builder: (context, macroState) {
         final theme = Theme.of(context);
@@ -45,14 +42,13 @@ class ActiveMacroGoalWidget extends StatelessWidget {
         final goal = macroState.activeGoal;
 
         if (goal == null) {
-          return EmptyMacroGoal(sizes: sizes, showTitle: showTitle);
+          return EmptyMacroGoal(showTitle: showTitle);
         }
 
         final dayGoal = goal.effectiveGoalForDate(DateTime.now());
 
         return ActivePlanFrame(
           title: 'Active Macro Goal',
-          sizes: sizes,
           showTitle: showTitle,
           child: InkWell(
             key: const ValueKey('active-macro-goal-card'),
