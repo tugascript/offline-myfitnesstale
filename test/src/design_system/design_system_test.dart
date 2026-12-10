@@ -664,6 +664,38 @@ void main() {
       expect(find.text('Body Row'), findsOneWidget);
     });
 
+    testWidgets(
+      'AppCard.listItem defaults to vertical half-margin and allows overrides',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: AppSizesScope(
+              sizes: AppSizes.md,
+              child: Scaffold(
+                body: Column(
+                  children: [
+                    AppCard.listItem(children: const [Text('Default Margin')]),
+                    AppCard.listItem(
+                      margin: EdgeInsets.zero,
+                      children: const [Text('Zero Margin')],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+
+        final cards = tester.widgetList<Card>(find.byType(Card)).toList();
+        expect(
+          cards[0].margin,
+          EdgeInsets.symmetric(vertical: AppSizes.md.margins / 2),
+        );
+        expect(cards[1].margin, EdgeInsets.zero);
+      },
+    );
+
     testWidgets('AppDateRangeFilterBar forwards selectableDayPredicate', (
       tester,
     ) async {

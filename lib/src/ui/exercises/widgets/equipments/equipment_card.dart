@@ -38,7 +38,6 @@ class EquipmentCard extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: sizes.margins / 2),
       child: AppCard.listItem(
-        margin: EdgeInsets.symmetric(vertical: sizes.margins / 2),
         onTap: onTap,
         children: [
           Row(

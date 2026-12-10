@@ -46,6 +46,7 @@ class AppLineChart<T> extends StatelessWidget {
   final List<AppLineChartPoint<T>> points;
   final Widget yAxisLabel;
   final Widget? xAxisLabel;
+  final String defaultXAxisTitle;
   final String emptyMessage;
   final ValueChanged<AppLineChartPoint<T>>? onPointTap;
   final double aspectRatio;
@@ -57,6 +58,7 @@ class AppLineChart<T> extends StatelessWidget {
     required this.points,
     required this.yAxisLabel,
     this.xAxisLabel,
+    this.defaultXAxisTitle = 'Date',
     this.emptyMessage = 'No data available',
     this.onPointTap,
     this.aspectRatio = 1.7,
@@ -227,7 +229,7 @@ class AppLineChart<T> extends StatelessWidget {
             children: [
               Icon(Icons.calendar_today, size: sizes.iconSm),
               Text(
-                ' Date',
+                ' $defaultXAxisTitle',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                   fontWeight: FontWeight.w600,
@@ -236,10 +238,10 @@ class AppLineChart<T> extends StatelessWidget {
               ),
             ],
           ),
-      axisNameSize: sizes.padding * 1.75,
+      axisNameSize: sizes.chartAxisNameSize,
       sideTitles: SideTitles(
         showTitles: true,
-        reservedSize: sizes.padding * 2,
+        reservedSize: sizes.chartBottomReservedSize,
         interval: bounds.xInterval,
         getTitlesWidget: (value, meta) {
           if (value == bounds.maxX || value == bounds.minX) {
@@ -269,10 +271,10 @@ class AppLineChart<T> extends StatelessWidget {
 
     return AxisTitles(
       axisNameWidget: yAxisLabel,
-      axisNameSize: sizes.padding * 1.75,
+      axisNameSize: sizes.chartAxisNameSize,
       sideTitles: SideTitles(
         showTitles: true,
-        reservedSize: sizes.padding * 2.5,
+        reservedSize: sizes.chartLeftReservedSize,
         interval: bounds.yInterval,
         getTitlesWidget: (value, meta) {
           if (value == bounds.minY || value == bounds.maxY) {

@@ -37,7 +37,7 @@ class ActiveMacroGoalWidget extends StatelessWidget {
 
     return BlocBuilder<MacroTrackingCubit, MacroTrackingState>(
       builder: (context, macroState) {
-        final theme = Theme.of(context);
+        final theme = context.appTheme;
         final colors = theme.colorScheme;
         final goal = macroState.activeGoal;
 

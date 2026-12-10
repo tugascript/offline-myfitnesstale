@@ -56,7 +56,6 @@ class StrengthGoalHistoryCard extends StatelessWidget {
 
     return AppCard.listItem(
       key: isSkeleton ? null : ValueKey('strength-goal-history-${goal.id}'),
-      margin: EdgeInsets.symmetric(vertical: sizes.margins / 2),
       children: [
         if (hasExercise || hasName) ...[
           Row(

@@ -34,7 +34,6 @@ class WorkoutPlanCard extends StatelessWidget {
     final colors = context.appColors;
 
     return AppCard.listItem(
-      margin: EdgeInsets.symmetric(vertical: sizes.margins / 2),
       onTap: onTap,
       children: [
         Text(

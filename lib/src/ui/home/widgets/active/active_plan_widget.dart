@@ -37,7 +37,7 @@ class ActivePlanWidget extends StatelessWidget {
 
     return BlocBuilder<WorkoutPlanRecordCubit, WorkoutPlanRecordState>(
       builder: (context, state) {
-        final theme = Theme.of(context);
+        final theme = context.appTheme;
         final colors = theme.colorScheme;
         final currentPlanRecord = state.currentPlanRecord;
 

@@ -30,7 +30,7 @@ class EmptyMacroGoal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
-    final theme = Theme.of(context);
+    final theme = context.appTheme;
     final colors = theme.colorScheme;
     final spacing = sizes.spacing / 3;
 
