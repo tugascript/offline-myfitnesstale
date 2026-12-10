@@ -19,7 +19,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/enums.dart';
-import 'colors.dart';
+import '../design_system/tokens/app_colors.dart';
 
 sealed class ThemeGenerator {
   // google_fonts 9 types its TextTheme against material_ui. Apply individual
@@ -66,16 +66,18 @@ sealed class ThemeGenerator {
 
   static ThemeData get defaultTheme => _lightTheme;
 
+  static ThemeData get lightTheme => _lightTheme;
+
+  static ThemeData get darkTheme => _darkTheme;
+
   static ThemeData themeFromSystemSettings({
     required BuildContext context,
     ThemeType? savedTheme,
   }) {
-    // If no saved theme, use system theme
     if (savedTheme == null) {
       return themeFromContext(context);
     }
 
-    // Use saved theme preference
     switch (savedTheme) {
       case ThemeType.light:
         return _lightTheme;
@@ -86,317 +88,181 @@ sealed class ThemeGenerator {
     }
   }
 
-  static final ThemeData _darkTheme = ThemeData(
-    // Define the default brightness and colors.
-    useMaterial3: true,
-    brightness: Brightness.dark,
-    primarySwatch: kPrimaryOrangeSwatch,
-    primaryColorDark: Colors.black,
-    primaryColor: const Color(kPrimaryOrangeValue),
-    colorScheme:
-        ColorScheme.fromSwatch(
-          primarySwatch: kPrimaryOrangeSwatch,
-          accentColor: Colors.orangeAccent,
-          brightness: Brightness.dark,
-          backgroundColor: Colors.black,
-          cardColor: Colors.black, // Dark grey card background
-        ).copyWith(
-          secondary:
-              Colors.orangeAccent, // Use for UI elements that need to stand out
+  static ThemeData _buildTheme({
+    required Brightness brightness,
+    required AppColorsExtension appColors,
+  }) {
+    final isDark = brightness == Brightness.dark;
+    final baseTextTheme = isDark
+        ? ThemeData.dark().textTheme
+        : ThemeData.light().textTheme;
+
+    final colorScheme = ColorScheme.fromSwatch(
+      primarySwatch: kPrimaryOrangeSwatch,
+      accentColor: appColors.secondary,
+      brightness: brightness,
+      backgroundColor: appColors.surface,
+      cardColor: appColors.surface,
+    ).copyWith(secondary: appColors.secondary);
+
+    const sharpShape = BeveledRectangleBorder();
+
+    return ThemeData(
+      useMaterial3: true,
+      brightness: brightness,
+      primarySwatch: kPrimaryOrangeSwatch,
+      primaryColorDark: isDark ? Colors.black : null,
+      primaryColor: appColors.primary,
+      colorScheme: colorScheme,
+      extensions: <ThemeExtension<dynamic>>[appColors],
+      textTheme: _robotoMonoTextTheme(baseTextTheme).copyWith(
+        displayLarge: GoogleFonts.majorMonoDisplay(
+          fontSize: 36.0,
+          fontWeight: FontWeight.bold,
         ),
-
-    // Define the default font family using Google Fonts
-    textTheme: _robotoMonoTextTheme(ThemeData.dark().textTheme).copyWith(
-      displayLarge: GoogleFonts.majorMonoDisplay(
-        fontSize: 36.0,
-        fontWeight: FontWeight.bold,
+        titleLarge: GoogleFonts.majorMonoDisplay(
+          fontSize: 22.0,
+          fontWeight: FontWeight.w600,
+        ),
+        bodyLarge: GoogleFonts.robotoMono(
+          fontSize: 16.0,
+          fontWeight: FontWeight.w500,
+        ),
+        bodyMedium: GoogleFonts.robotoMono(fontSize: 14.0),
       ),
-      titleLarge: GoogleFonts.majorMonoDisplay(
-        fontSize: 24.0,
-        fontWeight: FontWeight.w600,
+      inputDecorationTheme: InputDecorationTheme(
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.zero,
+          borderSide: BorderSide(color: appColors.secondary, width: 1.0),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.zero,
+          borderSide: BorderSide(color: appColors.secondary, width: 1.0),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.zero,
+          borderSide: BorderSide(color: appColors.secondary, width: 2.0),
+        ),
+        disabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.zero,
+          borderSide: BorderSide(color: appColors.disabled, width: 1.0),
+        ),
+        labelStyle: TextStyle(color: appColors.primary),
+        isDense: true,
       ),
-      bodyLarge: GoogleFonts.robotoMono(
-        fontSize: 16.0,
-        fontWeight: FontWeight.w500,
+      buttonTheme: ButtonThemeData(
+        buttonColor: appColors.primary,
+        shape: sharpShape,
+        textTheme: ButtonTextTheme.primary,
       ),
-      bodyMedium: GoogleFonts.robotoMono(fontSize: 14.0),
-    ),
-
-    // Define the default `InputDecorationTheme`.
-    inputDecorationTheme: InputDecorationTheme(
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.zero,
-        borderSide: BorderSide(color: Colors.orange, width: 1.0),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(shape: sharpShape),
       ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.zero,
-        borderSide: const BorderSide(color: Colors.orange),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(shape: sharpShape),
       ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.zero,
-        borderSide: const BorderSide(color: Colors.orangeAccent),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(shape: sharpShape),
       ),
-      labelStyle: const TextStyle(color: Colors.orange),
-      isDense: true,
-    ),
-
-    // Define the default `ButtonTheme`.
-    buttonTheme: ButtonThemeData(
-      buttonColor: const Color(kPrimaryOrangeValue),
-      shape: const BeveledRectangleBorder(),
-      textTheme: ButtonTextTheme.primary,
-    ),
-
-    // Define new button themes for Material 3
-    elevatedButtonTheme: ElevatedButtonThemeData(
-      style: ElevatedButton.styleFrom(shape: const BeveledRectangleBorder()),
-    ),
-    outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(shape: const BeveledRectangleBorder()),
-    ),
-    textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(shape: const BeveledRectangleBorder()),
-    ),
-
-    // Define other custom defaults.
-    scaffoldBackgroundColor: Colors.grey[900],
-    appBarTheme: AppBarTheme(
-      elevation: 0,
-      backgroundColor: Colors.black,
-      titleTextStyle: GoogleFonts.majorMonoDisplay(
-        color: kPrimaryOrangeSwatch,
-        fontSize: 20,
-        fontWeight: FontWeight.bold,
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(shape: sharpShape),
       ),
-    ),
-    // Define the default `CardTheme`.
-    cardTheme: CardThemeData(
-      color: Colors.black,
-      shape: const BeveledRectangleBorder(),
-      elevation: 0,
-    ),
-
-    // Define the default `IconTheme`.
-    iconTheme: const IconThemeData(color: Colors.orangeAccent),
-
-    // Define the default `BottomNavigationBarTheme`.
-    bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-      selectedItemColor: Colors.orangeAccent,
-      unselectedItemColor: Colors.grey,
-      backgroundColor: Colors.black,
-      type: BottomNavigationBarType.shifting,
-    ),
-
-    // Define the floating action button theme
-    floatingActionButtonTheme: const FloatingActionButtonThemeData(
-      foregroundColor: Colors.black,
-      backgroundColor: Colors.orangeAccent,
-      shape: BeveledRectangleBorder(),
-    ),
-
-    // Define the default `SwitchTheme`.
-    switchTheme: SwitchThemeData(
-      trackColor: WidgetStateProperty.resolveWith((states) {
-        if (states.contains(WidgetState.selected)) {
-          return const Color(kPrimaryOrangeValue);
-        }
-        return Colors.grey.withValues(alpha: 0.2);
-      }),
-      thumbColor: WidgetStateProperty.resolveWith((states) {
-        if (states.contains(WidgetState.selected)) {
-          return Colors.white;
-        }
-        return Colors.grey;
-      }),
-      trackOutlineColor: WidgetStateProperty.resolveWith((states) {
-        if (states.contains(WidgetState.selected)) {
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(shape: sharpShape),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(shape: const WidgetStatePropertyAll(sharpShape)),
+      ),
+      chipTheme: ChipThemeData(shape: sharpShape),
+      scaffoldBackgroundColor: appColors.scaffoldBackground,
+      appBarTheme: AppBarTheme(
+        elevation: 0,
+        backgroundColor: appColors.surface,
+        titleTextStyle: GoogleFonts.majorMonoDisplay(
+          color: isDark ? kPrimaryOrangeSwatch : Colors.black,
+          fontSize: 20,
+          fontWeight: FontWeight.bold,
+        ),
+        iconTheme: IconThemeData(
+          color: isDark ? appColors.secondary : Colors.black,
+        ),
+      ),
+      cardTheme: CardThemeData(
+        color: appColors.surface,
+        shape: sharpShape,
+        elevation: 0,
+      ),
+      iconTheme: IconThemeData(
+        color: isDark ? appColors.secondary : Colors.black,
+      ),
+      bottomNavigationBarTheme: BottomNavigationBarThemeData(
+        selectedItemColor: appColors.secondary,
+        unselectedItemColor: Colors.grey,
+        backgroundColor: appColors.surface,
+        type: BottomNavigationBarType.shifting,
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        foregroundColor: isDark ? Colors.black : Colors.white,
+        backgroundColor: appColors.secondary,
+        shape: sharpShape,
+      ),
+      switchTheme: SwitchThemeData(
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return appColors.primary;
+          }
+          return Colors.grey.withValues(alpha: 0.2);
+        }),
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return Colors.white;
+          }
+          return Colors.grey;
+        }),
+        trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return null;
+          }
+          return Colors.grey.withValues(alpha: 0.5);
+        }),
+      ),
+      checkboxTheme: CheckboxThemeData(
+        shape: sharpShape,
+        fillColor: WidgetStateProperty.resolveWith<Color?>((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return null;
+          }
+          if (states.contains(WidgetState.selected)) {
+            return appColors.primary;
+          }
           return null;
-        }
-        return Colors.grey.withValues(alpha: 0.5);
-      }),
-    ),
+        }),
+      ),
+      expansionTileTheme: const ExpansionTileThemeData(
+        shape: Border(),
+        collapsedShape: Border(),
+      ),
+      dialogTheme: const DialogThemeData(shape: sharpShape),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: appColors.surface,
+        shape: sharpShape,
+      ),
+      snackBarTheme: const SnackBarThemeData(shape: sharpShape),
+      popupMenuTheme: PopupMenuThemeData(
+        color: appColors.surface,
+        shape: sharpShape,
+      ),
+      dividerTheme: DividerThemeData(color: appColors.divider, thickness: 1),
+    );
+  }
 
-    // Define the default `CheckboxTheme` (Rectangular/Sharp).
-    checkboxTheme: CheckboxThemeData(
-      shape: const BeveledRectangleBorder(),
-      fillColor: WidgetStateProperty.resolveWith<Color?>((
-        Set<WidgetState> states,
-      ) {
-        if (states.contains(WidgetState.disabled)) {
-          return null;
-        }
-        if (states.contains(WidgetState.selected)) {
-          return const Color(kPrimaryOrangeValue);
-        }
-        return null;
-      }),
-    ),
-
-    // Define the default `ExpansionTileTheme`.
-    expansionTileTheme: const ExpansionTileThemeData(
-      shape: Border(),
-      collapsedShape: Border(),
-    ),
-
-    // Define the default `DialogTheme`.
-    dialogTheme: const DialogThemeData(shape: BeveledRectangleBorder()),
+  static final ThemeData _darkTheme = _buildTheme(
+    brightness: Brightness.dark,
+    appColors: AppColorsExtension.dark,
   );
 
-  static final ThemeData _lightTheme = ThemeData(
-    // Use Material 3
-    useMaterial3: true,
-    // Define the default brightness and colors.
+  static final ThemeData _lightTheme = _buildTheme(
     brightness: Brightness.light,
-    primarySwatch: kPrimaryOrangeSwatch,
-    primaryColor: const Color(kPrimaryOrangeValue),
-    colorScheme:
-        ColorScheme.fromSwatch(
-          primarySwatch: kPrimaryOrangeSwatch,
-          accentColor: Colors.orangeAccent,
-          brightness: Brightness.light,
-          backgroundColor: Colors.white,
-          cardColor: Colors.white, // Light grey card background
-        ).copyWith(
-          secondary:
-              Colors.orangeAccent, // Use for UI elements that need to stand out
-        ),
-
-    // Define the default font family using Google Fonts
-    textTheme: _robotoMonoTextTheme(ThemeData.light().textTheme).copyWith(
-      displayLarge: GoogleFonts.majorMonoDisplay(
-        fontSize: 36.0,
-        fontWeight: FontWeight.bold,
-      ),
-      titleLarge: GoogleFonts.majorMonoDisplay(
-        fontSize: 22.0,
-        fontWeight: FontWeight.w600,
-      ),
-      bodyLarge: GoogleFonts.robotoMono(
-        fontSize: 16.0,
-        fontWeight: FontWeight.w500,
-      ),
-      bodyMedium: GoogleFonts.robotoMono(fontSize: 14.0),
-    ),
-
-    // Define the default `InputDecorationTheme`.
-    inputDecorationTheme: InputDecorationTheme(
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.zero,
-        borderSide: const BorderSide(color: Colors.orange),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.zero,
-        borderSide: const BorderSide(color: Colors.orange),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.zero,
-        borderSide: const BorderSide(color: Colors.orangeAccent),
-      ),
-      labelStyle: const TextStyle(color: Colors.orange),
-      isDense: true,
-    ),
-
-    // Define the default `ButtonTheme`.
-    buttonTheme: ButtonThemeData(
-      buttonColor: const Color(kPrimaryOrangeValue),
-      shape: const BeveledRectangleBorder(),
-      textTheme: ButtonTextTheme.primary,
-    ),
-
-    // Define new button themes for Material 3
-    elevatedButtonTheme: ElevatedButtonThemeData(
-      style: ElevatedButton.styleFrom(shape: const BeveledRectangleBorder()),
-    ),
-    outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(shape: const BeveledRectangleBorder()),
-    ),
-    textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(shape: const BeveledRectangleBorder()),
-    ),
-
-    // Define other custom defaults.
-    scaffoldBackgroundColor: Colors.grey[100],
-    appBarTheme: AppBarTheme(
-      elevation: 0,
-      backgroundColor: Colors.white,
-      titleTextStyle: GoogleFonts.majorMonoDisplay(
-        color: Colors.black,
-        fontSize: 20,
-        fontWeight: FontWeight.bold,
-      ),
-      iconTheme: IconThemeData(color: Colors.black),
-    ),
-
-    // Define the default `CardTheme`.
-    cardTheme: CardThemeData(
-      color: Colors.white,
-      shape: const BeveledRectangleBorder(),
-      elevation: 0,
-    ),
-
-    // Define the default `IconTheme`.
-    iconTheme: const IconThemeData(color: Colors.black),
-
-    // Define the default `BottomNavigationBarTheme`.
-    bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-      selectedItemColor: Colors.orangeAccent,
-      unselectedItemColor: Colors.grey,
-      backgroundColor: Colors.white,
-      type: BottomNavigationBarType.shifting,
-    ),
-
-    // Define the floating action button theme
-    floatingActionButtonTheme: const FloatingActionButtonThemeData(
-      foregroundColor: Colors.white,
-      backgroundColor: Colors.orangeAccent,
-      shape: BeveledRectangleBorder(),
-    ),
-
-    // Define the default `SwitchTheme`.
-    switchTheme: SwitchThemeData(
-      trackColor: WidgetStateProperty.resolveWith((states) {
-        if (states.contains(WidgetState.selected)) {
-          return const Color(kPrimaryOrangeValue);
-        }
-        return Colors.grey.withValues(alpha: 0.2);
-      }),
-      thumbColor: WidgetStateProperty.resolveWith((states) {
-        if (states.contains(WidgetState.selected)) {
-          return Colors.white;
-        }
-        return Colors.grey;
-      }),
-      trackOutlineColor: WidgetStateProperty.resolveWith((states) {
-        if (states.contains(WidgetState.selected)) {
-          return null;
-        }
-        return Colors.grey.withValues(alpha: 0.5);
-      }),
-    ),
-
-    // Define the default `CheckboxTheme` (Rectangular/Sharp).
-    checkboxTheme: CheckboxThemeData(
-      shape: const BeveledRectangleBorder(),
-      fillColor: WidgetStateProperty.resolveWith<Color?>((
-        Set<WidgetState> states,
-      ) {
-        if (states.contains(WidgetState.disabled)) {
-          return null;
-        }
-        if (states.contains(WidgetState.selected)) {
-          return const Color(kPrimaryOrangeValue);
-        }
-        return null;
-      }),
-    ),
-
-    // Define the default `ExpansionTileTheme`.
-    expansionTileTheme: const ExpansionTileThemeData(
-      shape: Border(),
-      collapsedShape: Border(),
-    ),
-
-    // Define the default `DialogTheme`.
-    dialogTheme: const DialogThemeData(shape: BeveledRectangleBorder()),
+    appColors: AppColorsExtension.light,
   );
 }
