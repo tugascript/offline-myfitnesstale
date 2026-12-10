@@ -18,7 +18,7 @@
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../utils/tacker_scope.dart';
 
 class MacroTrackerDateNavigator extends StatelessWidget {
@@ -32,7 +32,6 @@ class MacroTrackerDateNavigator extends StatelessWidget {
     return DateTime(today.year, today.month, today.day - historyWindowDays);
   }
 
-  final DataDisplaySizesList sizes;
   final TrackerScope scope;
   final DateTime selectedDate;
   final DateTime? firstDate;
@@ -45,7 +44,6 @@ class MacroTrackerDateNavigator extends StatelessWidget {
 
   const MacroTrackerDateNavigator({
     super.key,
-    required this.sizes,
     required this.scope,
     required this.selectedDate,
     this.firstDate,
@@ -76,59 +74,50 @@ class MacroTrackerDateNavigator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    final today = DateUtils.dateOnly(DateTime.now());
+    final effectiveLastDate = DateUtils.dateOnly(lastDate ?? today);
+    final rawFirstDate = DateUtils.dateOnly(
+      firstDate ?? defaultFirstDate(effectiveLastDate),
+    );
+    final effectiveFirstDate = rawFirstDate.isAfter(effectiveLastDate)
+        ? effectiveLastDate
+        : rawFirstDate;
+    final selected = DateUtils.dateOnly(selectedDate);
+    final DateTime initialDate;
+    if (selected.isAfter(effectiveLastDate)) {
+      initialDate = effectiveLastDate;
+    } else if (selected.isBefore(effectiveFirstDate)) {
+      initialDate = effectiveFirstDate;
+    } else {
+      initialDate = selected;
+    }
+
     return Row(
       children: [
-        IconButton(
+        AppIconButton(
           key: const ValueKey('macro-tracker-prev-btn'),
-          icon: Icon(Icons.chevron_left, size: sizes.buttonIconSize),
+          icon: Icons.chevron_left,
+          tooltip: 'Previous period',
           onPressed: canGoPrevious ? onPrevious : null,
         ),
+        SizedBox(width: sizes.quarterSpacing),
         Expanded(
-          child: TextButton(
+          child: AppDatePickerField(
             key: const ValueKey('macro-tracker-date-btn'),
-            onPressed: () async {
-              final today = DateUtils.dateOnly(DateTime.now());
-              final effectiveLastDate = DateUtils.dateOnly(lastDate ?? today);
-              final rawFirstDate = DateUtils.dateOnly(
-                firstDate ?? defaultFirstDate(effectiveLastDate),
-              );
-              final effectiveFirstDate = rawFirstDate.isAfter(effectiveLastDate)
-                  ? effectiveLastDate
-                  : rawFirstDate;
-              final selected = DateUtils.dateOnly(selectedDate);
-              final DateTime initialDate;
-              if (selected.isAfter(effectiveLastDate)) {
-                initialDate = effectiveLastDate;
-              } else if (selected.isBefore(effectiveFirstDate)) {
-                initialDate = effectiveFirstDate;
-              } else {
-                initialDate = selected;
-              }
-              final picked = await showDatePicker(
-                context: context,
-                initialDate: initialDate,
-                firstDate: effectiveFirstDate,
-                lastDate: effectiveLastDate,
-              );
-              if (picked != null) {
-                onDatePicked(picked);
-              }
-            },
-            child: Text(
-              _formatHeaderDate(),
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: sizes.subtitleFontSize,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
+            labelText: 'Date',
+            displayValue: _formatHeaderDate(),
+            initialDate: initialDate,
+            firstDate: effectiveFirstDate,
+            lastDate: effectiveLastDate,
+            onDateSelected: onDatePicked,
           ),
         ),
-        IconButton(
+        SizedBox(width: sizes.quarterSpacing),
+        AppIconButton(
           key: const ValueKey('macro-tracker-next-btn'),
-          icon: Icon(Icons.chevron_right, size: sizes.buttonIconSize),
+          icon: Icons.chevron_right,
+          tooltip: 'Next period',
           onPressed: canGoNext ? onNext : null,
         ),
       ],

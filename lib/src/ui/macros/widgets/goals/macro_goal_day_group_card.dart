@@ -18,10 +18,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/converters.dart';
-import '../../../core/widgets/layout/app_text_form_field.dart';
-import '../../../core/widgets/layout/responsive_fields.dart';
 
 class DayGroupFormState {
   final TextEditingController caloriesController;
@@ -117,7 +115,6 @@ class MacroGoalDayGroupCard extends StatelessWidget {
   final int index;
   final DayGroupFormState group;
   final bool canRemove;
-  final DataDisplaySizesList sizes;
   final Map<DayOfWeek, String> dayLabels;
   final VoidCallback onRemove;
   final void Function(DayOfWeek day, bool selected) onToggleDay;
@@ -130,7 +127,6 @@ class MacroGoalDayGroupCard extends StatelessWidget {
     required this.index,
     required this.group,
     required this.canRemove,
-    required this.sizes,
     required this.dayLabels,
     required this.onRemove,
     required this.onToggleDay,
@@ -141,142 +137,116 @@ class MacroGoalDayGroupCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
+    final sizes = context.appSizes;
+
+    return AppCard(
       key: ValueKey('macro-goal-day-group-$index'),
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: EdgeInsets.all(sizes.padding),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: sizes.halfSpacing,
-              runSpacing: sizes.halfSpacing,
-              children: [
-                Text(
-                  'Day Group ${index + 1}',
-                  style: TextStyle(
-                    fontSize: sizes.fontSize,
-                    fontWeight: FontWeight.bold,
-                  ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: sizes.halfSpacing,
+            runSpacing: sizes.halfSpacing,
+            children: [
+              Text(
+                'Day Group ${index + 1}',
+                style: TextStyle(
+                  fontSize: sizes.fontSize,
+                  fontWeight: FontWeight.bold,
                 ),
-                if (canRemove)
-                  IconButton(
-                    key: ValueKey('macro-goal-remove-group-$index'),
-                    onPressed: onRemove,
-                    icon: Icon(
-                      Icons.delete_outline,
-                      size: sizes.buttonIconSize,
-                      color: Colors.red,
-                    ),
-                  ),
-              ],
-            ),
-            SizedBox(height: sizes.halfSpacing),
-            Wrap(
-              spacing: sizes.halfSpacing,
-              runSpacing: sizes.quarterSpacing,
-              children: [
-                for (final day in DayOfWeek.values)
-                  FilterChip(
-                    shape: const BeveledRectangleBorder(),
-                    key: ValueKey('macro-goal-group-$index-day-${day.value}'),
-                    label: Text(
-                      dayLabels[day]!,
-                      style: TextStyle(fontSize: sizes.smallFontSize),
-                    ),
-                    selected: group.selectedDays.contains(day),
-                    onSelected: (selected) => onToggleDay(day, selected),
-                  ),
-              ],
-            ),
-            SizedBox(height: sizes.spacing),
-            AppTextFormField(
-              filled: true,
-              fontSize: sizes.fontSize,
-              padding: sizes.padding,
-              isLoading: false,
-              key: ValueKey('macro-goal-group-$index-calories-input'),
-              controller: group.caloriesController,
-              readOnly: group.calculateCaloriesFromMacros,
-              keyboardType: TextInputType.number,
-              labelText: 'Daily Calories (kcal) *',
-              validator: validateMacro,
-            ),
-            SizedBox(height: sizes.halfSpacing),
-            CheckboxListTile(
-              key: ValueKey(
-                'macro-goal-group-$index-calculate-calories-checkbox',
               ),
-              value: group.calculateCaloriesFromMacros,
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: Text(
-                'Calculate calories from macros',
-                style: TextStyle(fontSize: sizes.fontSize),
+              if (canRemove)
+                AppDeleteIconButton(
+                  key: ValueKey('macro-goal-remove-group-$index'),
+                  tooltip: 'Remove Day Group',
+                  onDelete: onRemove,
+                ),
+            ],
+          ),
+          SizedBox(height: sizes.halfSpacing),
+          Wrap(
+            spacing: sizes.halfSpacing,
+            runSpacing: sizes.quarterSpacing,
+            children: [
+              for (final day in DayOfWeek.values)
+                AppChip(
+                  key: ValueKey('macro-goal-group-$index-day-${day.value}'),
+                  label: dayLabels[day]!,
+                  isCompact: true,
+                  selected: group.selectedDays.contains(day),
+                  onSelected: (selected) => onToggleDay(day, selected),
+                ),
+            ],
+          ),
+          SizedBox(height: sizes.spacing),
+          AppTextFormField(
+            filled: true,
+            isLoading: false,
+            key: ValueKey('macro-goal-group-$index-calories-input'),
+            controller: group.caloriesController,
+            readOnly: group.calculateCaloriesFromMacros,
+            keyboardType: TextInputType.number,
+            labelText: 'Daily Calories (kcal) *',
+            validator: validateMacro,
+          ),
+          SizedBox(height: sizes.halfSpacing),
+          AppCheckboxTile(
+            key: ValueKey(
+              'macro-goal-group-$index-calculate-calories-checkbox',
+            ),
+            value: group.calculateCaloriesFromMacros,
+            title: 'Calculate calories from macros',
+            onChanged: (value) => onToggleCalculateCalories(value ?? false),
+          ),
+          SizedBox(height: sizes.halfSpacing),
+          AppResponsiveFields(
+            children: [
+              AppTextFormField(
+                filled: true,
+                isLoading: false,
+                key: ValueKey('macro-goal-group-$index-protein-input'),
+                controller: group.proteinController,
+                keyboardType: TextInputType.number,
+                labelText: 'Protein (g) *',
+                validator: validateMacro,
               ),
-              onChanged: (value) => onToggleCalculateCalories(value ?? false),
-            ),
-            SizedBox(height: sizes.halfSpacing),
-            ResponsiveFields(
-              sizes: sizes,
-              children: [
-                AppTextFormField(
-                  filled: true,
-                  fontSize: sizes.fontSize,
-                  padding: sizes.padding,
-                  isLoading: false,
-                  key: ValueKey('macro-goal-group-$index-protein-input'),
-                  controller: group.proteinController,
-                  keyboardType: TextInputType.number,
-                  labelText: 'Protein (g) *',
-                  validator: validateMacro,
-                ),
-                AppTextFormField(
-                  filled: true,
-                  fontSize: sizes.fontSize,
-                  padding: sizes.padding,
-                  isLoading: false,
-                  key: ValueKey('macro-goal-group-$index-carbs-input'),
-                  controller: group.carbsController,
-                  keyboardType: TextInputType.number,
-                  labelText: 'Carbs (g) *',
-                  validator: validateMacro,
-                ),
-              ],
-            ),
-            SizedBox(height: sizes.halfSpacing),
-            ResponsiveFields(
-              sizes: sizes,
-              children: [
-                AppTextFormField(
-                  filled: true,
-                  fontSize: sizes.fontSize,
-                  padding: sizes.padding,
-                  isLoading: false,
-                  key: ValueKey('macro-goal-group-$index-fat-input'),
-                  controller: group.fatController,
-                  keyboardType: TextInputType.number,
-                  labelText: 'Fat (g) *',
-                  validator: validateMacro,
-                ),
-                AppTextFormField(
-                  filled: true,
-                  fontSize: sizes.fontSize,
-                  padding: sizes.padding,
-                  isLoading: false,
-                  key: ValueKey('macro-goal-group-$index-water-input'),
-                  controller: group.waterController,
-                  keyboardType: TextInputType.number,
-                  labelText: 'Water (ml)',
-                  validator: validateOptionalMacro,
-                ),
-              ],
-            ),
-          ],
-        ),
+              AppTextFormField(
+                filled: true,
+                isLoading: false,
+                key: ValueKey('macro-goal-group-$index-carbs-input'),
+                controller: group.carbsController,
+                keyboardType: TextInputType.number,
+                labelText: 'Carbs (g) *',
+                validator: validateMacro,
+              ),
+            ],
+          ),
+          SizedBox(height: sizes.halfSpacing),
+          AppResponsiveFields(
+            children: [
+              AppTextFormField(
+                filled: true,
+                isLoading: false,
+                key: ValueKey('macro-goal-group-$index-fat-input'),
+                controller: group.fatController,
+                keyboardType: TextInputType.number,
+                labelText: 'Fat (g) *',
+                validator: validateMacro,
+              ),
+              AppTextFormField(
+                filled: true,
+                isLoading: false,
+                key: ValueKey('macro-goal-group-$index-water-input'),
+                controller: group.waterController,
+                keyboardType: TextInputType.number,
+                labelText: 'Water (ml)',
+                validator: validateOptionalMacro,
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

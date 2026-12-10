@@ -19,10 +19,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/macros/dtos/macro_tracking_dto.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/sizes/screen_size.dart';
+import '../../core/design_system/design_system.dart';
 import '../../core/view_models/states/common_state.dart';
-import '../../core/widgets/layout/app_scaffold.dart';
 import '../view_models/macro_tracking_cubit.dart';
 import '../view_models/states/macro_tracking_state.dart';
 import '../widgets/goals/active_macro_goal.dart';
@@ -80,17 +78,13 @@ class _MacroGoalsScreenState extends State<MacroGoalsScreen> {
     return currentScroll >= (maxScroll * 0.9);
   }
 
-  Future<void> _openGoalModal(
-    DataDisplaySizesList sizes, {
-    MacroGoalDto? existingGoal,
-  }) async {
+  Future<void> _openGoalModal({MacroGoalDto? existingGoal}) async {
     if (_isGoalModalOpen || !mounted) return;
     _isGoalModalOpen = true;
     try {
-      await showDialog<void>(
+      await showAppModal<void>(
         context: context,
-        builder: (_) =>
-            MacroGoalFormModal(sizes: sizes, existingGoal: existingGoal),
+        builder: (_) => MacroGoalFormModal(existingGoal: existingGoal),
       );
     } finally {
       _isGoalModalOpen = false;
@@ -99,9 +93,7 @@ class _MacroGoalsScreenState extends State<MacroGoalsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final breakpoints = BreakPoint.fromContext(context);
-    final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
+    final sizes = context.appSizes;
 
     return AppScaffold(
       title: 'Macro Goals',
@@ -112,15 +104,7 @@ class _MacroGoalsScreenState extends State<MacroGoalsScreen> {
           } else if (state.error != _lastShownError) {
             _lastShownError = state.error;
             if (!_isGoalModalOpen) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    state.error!.description,
-                    style: TextStyle(fontSize: sizes.fontSize),
-                  ),
-                  backgroundColor: theme.colorScheme.error,
-                ),
-              );
+              AppSnackBar.showError(context, state.error!.description);
             }
           }
         },
@@ -134,21 +118,18 @@ class _MacroGoalsScreenState extends State<MacroGoalsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     ActiveMacroGoal(
-                      sizes: sizes,
                       activeGoal: state.activeGoal,
                       isLoading: state.isLoadingActiveGoal,
                       hasLoaded: state.hasLoadedActiveGoal,
                       hasError: state.activeGoalError != null,
-                      onCreateGoal: () => _openGoalModal(sizes),
-                      onEditGoal: (goal) =>
-                          _openGoalModal(sizes, existingGoal: goal),
+                      onCreateGoal: _openGoalModal,
+                      onEditGoal: (goal) => _openGoalModal(existingGoal: goal),
                       onRetry: () => context
                           .read<MacroTrackingCubit>()
                           .getActiveMacroGoal(),
                     ),
-                    SizedBox(height: sizes.spacing * 2),
+                    SizedBox(height: sizes.doubleSpacing),
                     MacroGoalHistory(
-                      sizes: sizes,
                       goals: state.goalHistory,
                       activeGoalId: state.activeGoal?.id,
                       isLoading: state.isLoadingGoalHistory,
@@ -170,10 +151,10 @@ class _MacroGoalsScreenState extends State<MacroGoalsScreen> {
           ),
         ),
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: AppFab(
         key: const ValueKey('macro-goal-add-fab'),
-        onPressed: () => _openGoalModal(sizes),
-        child: Icon(Icons.add, size: sizes.buttonIconSize),
+        tooltip: 'Add Macro Goal',
+        onPressed: _openGoalModal,
       ),
     );
   }

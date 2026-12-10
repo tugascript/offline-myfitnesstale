@@ -16,14 +16,10 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../../data/repositories/macros/dtos/macro_tracking_dto.dart';
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_text_button.dart';
-import '../../../core/widgets/layout/empty_card.dart';
-import '../../../core/widgets/not_found_list.dart';
+import '../../../core/design_system/design_system.dart';
 import './macro_goal_card.dart';
 
 const List<MacroGoalDto> _skeletonHistoryGoals = [
@@ -63,7 +59,6 @@ const List<MacroGoalDto> _skeletonHistoryGoals = [
 ];
 
 class MacroGoalHistory extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final List<MacroGoalDto> goals;
   final int? activeGoalId;
   final bool isLoading;
@@ -75,7 +70,6 @@ class MacroGoalHistory extends StatelessWidget {
 
   const MacroGoalHistory({
     super.key,
-    required this.sizes,
     required this.goals,
     this.activeGoalId,
     this.isLoading = false,
@@ -88,6 +82,7 @@ class MacroGoalHistory extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
     final history = goals.where((g) => g.id != activeGoalId).toList();
     final showSkeleton =
         isLoading || (!hasLoaded && !hasError && history.isEmpty);
@@ -96,18 +91,15 @@ class MacroGoalHistory extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildHeader(),
+          _buildHeader(sizes),
           SizedBox(height: sizes.spacing),
-          EmptyCard(
-            sizes: sizes,
+          AppEmptyState(
             emoji: '⚠️',
-            emptyText: 'Could not load macro goals history',
+            title: 'Could not load macro goals history',
             actions: [
               if (onRetry != null)
                 AppTextButton(
                   key: const ValueKey('macro-goal-history-retry'),
-                  isLoading: false,
-                  sizes: sizes,
                   isDense: true,
                   label: 'Retry',
                   icon: Icons.refresh,
@@ -123,13 +115,9 @@ class MacroGoalHistory extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildHeader(),
+          _buildHeader(sizes),
           SizedBox(height: sizes.spacing),
-          NotFoundList(
-            sizes: sizes,
-            message: 'Empty history',
-            icon: Icons.history,
-          ),
+          AppEmptyState.list(message: 'Empty history', icon: Icons.history),
         ],
       );
     }
@@ -144,10 +132,10 @@ class MacroGoalHistory extends StatelessWidget {
       children: [
         Padding(
           padding: EdgeInsets.only(left: sizes.halfSpacing),
-          child: _buildHeader(),
+          child: _buildHeader(sizes),
         ),
         SizedBox(height: sizes.spacing),
-        Skeletonizer(
+        AppSkeleton(
           enabled: showInitialSkeleton,
           child: ListView.builder(
             shrinkWrap: true,
@@ -171,8 +159,6 @@ class MacroGoalHistory extends StatelessWidget {
                         key: const ValueKey(
                           'macro-goal-history-load-more-retry',
                         ),
-                        isLoading: false,
-                        sizes: sizes,
                         isDense: true,
                         label: 'Retry',
                         icon: Icons.refresh,
@@ -184,7 +170,6 @@ class MacroGoalHistory extends StatelessWidget {
               }
 
               return MacroGoalCard(
-                sizes: sizes,
                 macroGoal: items[index],
                 isSkeleton: showInitialSkeleton,
               );
@@ -195,7 +180,7 @@ class MacroGoalHistory extends StatelessWidget {
     );
   }
 
-  Widget _buildHeader() {
+  Widget _buildHeader(AppSizes sizes) {
     return SizedBox(
       width: double.infinity,
       child: Text(

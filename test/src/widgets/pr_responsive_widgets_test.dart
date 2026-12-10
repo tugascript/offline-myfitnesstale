@@ -351,45 +351,31 @@ typedef _Content = Widget Function(DataDisplaySizesList sizes, ThemeData theme);
 void main() {
   final contents = <String, _Content>{
     'foods screen': (_, _) => const FoodsScreen(),
-    'create food dialog': (sizes, theme) => CreateFoodModal(sizes: sizes),
-    'edit food dialog': (sizes, theme) =>
-        EditFoodModal(sizes: sizes, food: _food),
+    'create food dialog': (_, _) => const CreateFoodModal(),
+    'edit food dialog': (_, _) => const EditFoodModal(food: _food),
     'food details screen': (_, _) => const FoodDetailsScreen(foodId: 1),
     'recipes screen': (_, _) => const RecipesScreen(),
-    'create recipe dialog': (sizes, theme) => CreateRecipeModal(sizes: sizes),
-    'edit recipe dialog': (sizes, theme) =>
-        EditRecipeModal(sizes: sizes, recipe: _recipe),
+    'create recipe dialog': (_, _) => const CreateRecipeModal(),
+    'edit recipe dialog': (_, _) => const EditRecipeModal(recipe: _recipe),
     'recipe details screen': (_, _) => const RecipeDetailsScreen(recipeId: 1),
     'macro-goals screen': (_, _) => const MacroGoalsScreen(),
     'macro-tracker screen': (_, _) => const MacroTrackerScreen(),
-    'food editor': (sizes, theme) => SingleChildScrollView(
-      child: FoodFormWidget(sizes: sizes, initialFood: _food, onSubmit: (_) {}),
+    'food editor': (_, _) => SingleChildScrollView(
+      child: FoodFormWidget(initialFood: _food, onSubmit: (_) {}),
     ),
-    'recipe editor': (sizes, theme) => SingleChildScrollView(
-      child: RecipeFormWidget(
-        sizes: sizes,
-        initialRecipe: _recipe,
-        onSubmit: (_) {},
-      ),
+    'recipe editor': (_, _) => SingleChildScrollView(
+      child: RecipeFormWidget(initialRecipe: _recipe, onSubmit: (_) {}),
     ),
     'macro-goal dialog': (sizes, theme) =>
-        MacroGoalFormModal(sizes: sizes, existingGoal: _macroGoal),
+        const MacroGoalFormModal(existingGoal: _macroGoal),
     'strength-goal dialog': (sizes, theme) =>
         EditStrengthGoalModal(sizes: sizes, existingGoal: _strengthGoal),
-    'meal-log dialog': (sizes, theme) =>
-        LogFoodModal(sizes: sizes, selectedDate: _date),
-    'day tracker': (sizes, theme) =>
-        MacroTrackerDayWidget(sizes: sizes, selectedDate: _date),
-    'week tracker': (sizes, theme) => MacroTrackerWeekWidget(
-      sizes: sizes,
-      selectedDate: _date,
-      onSelectDate: (_) {},
-    ),
-    'month tracker': (sizes, theme) => MacroTrackerMonthWidget(
-      sizes: sizes,
-      selectedDate: _date,
-      onSelectDate: (_) {},
-    ),
+    'meal-log dialog': (sizes, theme) => LogFoodModal(selectedDate: _date),
+    'day tracker': (sizes, theme) => MacroTrackerDayWidget(selectedDate: _date),
+    'week tracker': (sizes, theme) =>
+        MacroTrackerWeekWidget(selectedDate: _date, onSelectDate: (_) {}),
+    'month tracker': (sizes, theme) =>
+        MacroTrackerMonthWidget(selectedDate: _date, onSelectDate: (_) {}),
     'dashboard': (sizes, theme) => SingleChildScrollView(
       child: Column(
         children: [

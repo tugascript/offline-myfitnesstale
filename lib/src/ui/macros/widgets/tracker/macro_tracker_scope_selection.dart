@@ -17,11 +17,10 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../utils/tacker_scope.dart';
 
 class MacroTrackerScopeSelection extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final TrackerScope scope;
   final ValueChanged<TrackerScope> onScopeChanged;
   final VoidCallback onGoToToday;
@@ -29,7 +28,6 @@ class MacroTrackerScopeSelection extends StatelessWidget {
 
   const MacroTrackerScopeSelection({
     super.key,
-    required this.sizes,
     required this.scope,
     required this.onScopeChanged,
     required this.onGoToToday,
@@ -57,9 +55,8 @@ class MacroTrackerScopeSelection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    final colors = theme.colorScheme;
+    final sizes = context.appSizes;
+    final colors = context.appTheme.colorScheme;
     const scopes = TrackerScope.values;
 
     Widget buildStripContent(double page) {
@@ -83,7 +80,7 @@ class MacroTrackerScopeSelection extends StatelessWidget {
                       onTap: () => onScopeChanged(scopes[i]),
                       child: ConstrainedBox(
                         constraints: BoxConstraints(
-                          minHeight: sizes.minTapTargetHeight,
+                          minHeight: sizes.minTapTarget,
                         ),
                         child: Center(
                           child: Padding(
@@ -163,10 +160,12 @@ class MacroTrackerScopeSelection extends StatelessWidget {
       child: animatedStrip,
     );
 
-    final todayButton = TextButton(
+    final todayButton = AppTextButton(
       key: const ValueKey('macro-tracker-today-btn'),
+      label: 'Today',
+      isDense: true,
+      uppercase: false,
       onPressed: onGoToToday,
-      child: Text('Today', style: TextStyle(fontSize: sizes.fontSize)),
     );
 
     return LayoutBuilder(

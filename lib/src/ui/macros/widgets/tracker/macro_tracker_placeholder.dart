@@ -17,13 +17,9 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_elevated_button.dart';
-import '../../../core/widgets/layout/app_text_button.dart';
-import '../../../core/widgets/layout/empty_card.dart';
+import '../../../core/design_system/design_system.dart';
 
 class MacroTrackerPlaceholder extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final String? errorDescription;
   final bool isLoading;
   final VoidCallback? onRetry;
@@ -31,7 +27,6 @@ class MacroTrackerPlaceholder extends StatelessWidget {
 
   const MacroTrackerPlaceholder({
     super.key,
-    required this.sizes,
     this.errorDescription,
     this.isLoading = false,
     this.onRetry,
@@ -41,7 +36,6 @@ class MacroTrackerPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasError = errorDescription != null;
-    final theme = Theme.of(context);
     return LayoutBuilder(
       builder: (context, constraints) => SingleChildScrollView(
         child: ConstrainedBox(
@@ -53,42 +47,29 @@ class MacroTrackerPlaceholder extends StatelessWidget {
                 : 0.0,
           ),
           child: Center(
-            child: EmptyCard(
-              sizes: sizes,
+            child: AppEmptyState(
               emoji: hasError ? '⚠️' : '🥗',
-              emptyText: hasError
+              title: hasError
                   ? 'Could not load macro goal'
                   : 'No Active Macro Goal',
+              subtitle: errorDescription ?? 'Set a daily macro goal (2000 kcal recommended) to start tracking your nutrition.',
               actions: [
-                Text(
-                  errorDescription ?? 'Set a daily macro goal (2000 kcal recommended) to start tracking your nutrition.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: sizes.fontSize,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                if (hasError && onRetry != null) ...[
-                  SizedBox(height: sizes.spacing),
+                if (hasError && onRetry != null)
                   AppElevatedButton(
                     key: const ValueKey('macro-tracker-retry-goal'),
                     isLoading: isLoading,
-                    sizes: sizes,
                     onPressed: onRetry,
                     label: 'Retry',
                     icon: Icons.refresh,
-                  ),
-                ] else if (onCreateGoal != null) ...[
-                  SizedBox(height: sizes.spacing),
+                  )
+                else if (onCreateGoal != null)
                   AppTextButton(
                     key: const ValueKey('macro-tracker-set-goal-btn'),
                     isLoading: isLoading,
-                    sizes: sizes,
                     onPressed: onCreateGoal,
                     label: 'Set Macro Goal',
                     icon: Icons.flag_outlined,
                   ),
-                ],
               ],
             ),
           ),

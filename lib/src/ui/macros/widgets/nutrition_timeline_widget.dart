@@ -18,13 +18,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/macros/dtos/macro_tracking_dto.dart';
-import '../../core/sizes/data_display_sizes.dart';
+import '../../core/design_system/design_system.dart';
 import './nutrition_hour_row.dart';
 
 class NutritionTimelineWidget extends StatelessWidget {
   final List<MealLogDto> meals;
   final DateTime selectedDate;
-  final DataDisplaySizesList sizes;
   final ValueChanged<int>? onAdd;
   final ValueChanged<MealLogItemDto> onDelete;
 
@@ -32,13 +31,13 @@ class NutritionTimelineWidget extends StatelessWidget {
     super.key,
     required this.meals,
     required this.selectedDate,
-    required this.sizes,
     this.onAdd,
     required this.onDelete,
   });
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
     final hours = List.generate(24, (_) => <MealLogDto>[]);
     for (final meal in meals) {
       if (meal.items.isNotEmpty) hours[meal.logTime.toLocal().hour].add(meal);
@@ -71,7 +70,6 @@ class NutritionTimelineWidget extends StatelessWidget {
             hour: hour,
             meals: hours[hour],
             isCurrentHour: isToday && now.hour == hour,
-            sizes: sizes,
             onAdd: onAdd == null ? null : () => onAdd!(hour),
             onDelete: onDelete,
           ),

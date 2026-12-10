@@ -23,11 +23,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:myfitnesstale/src/ui/core/widgets/layout/app_dropdown.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/layout/app_elevated_button.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/layout/app_modal.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/layout/app_outlined_button.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/layout/app_text_form_field.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/foods/view_models/food_cubit.dart';
 import 'package:myfitnesstale/src/ui/macros/view_models/macro_tracking_cubit.dart';
 import 'package:myfitnesstale/src/ui/recipes/view_models/recipe_cubit.dart';
@@ -35,8 +31,6 @@ import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/repositories/foods/dtos/food_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/macros/dtos/macro_tracking_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/recipes/dtos/recipe_dto.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/log_food_modal.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/nutrition_hour_row.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/nutrition_timeline_widget.dart';
@@ -190,8 +184,6 @@ MealLogDto _meal(int id, DateTime time) => MealLogDto(
 );
 
 void main() {
-  final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
-
   for (final scale in [1.0, 2.0]) {
     testWidgets('timeline orders local hours and fits 320px at scale $scale', (
       tester,
@@ -216,7 +208,6 @@ void main() {
                     _meal(4, DateTime(2025, 1, 10, 23, 59)),
                   ],
                   selectedDate: DateTime(2025, 1, 10),
-                  sizes: sizes,
                   onAdd: (hour) => addedHour = hour,
                   onDelete: (item) => deletedItem = item.id,
                 ),
@@ -262,7 +253,6 @@ void main() {
             child: MaterialApp(
               home: Scaffold(
                 body: LogFoodModal(
-                  sizes: sizes,
                   selectedDate: DateTime(2025, 1, 10),
                   initialTime: const TimeOfDay(hour: 0, minute: 0),
                 ),
@@ -342,7 +332,6 @@ void main() {
                     onPressed: () => showDialog<void>(
                       context: context,
                       builder: (_) => LogFoodModal(
-                        sizes: sizes,
                         selectedDate: DateTime(2025, 1, 10),
                         initialTime: const TimeOfDay(hour: 23, minute: 0),
                       ),
@@ -437,7 +426,6 @@ void main() {
           child: MaterialApp(
             home: Scaffold(
               body: LogFoodModal(
-                sizes: sizes,
                 selectedDate: DateTime(2025, 1, 10),
                 initialTime: const TimeOfDay(hour: 12, minute: 30),
               ),
@@ -451,7 +439,7 @@ void main() {
       final dialog = tester.widget<Dialog>(find.byType(Dialog));
       final dialogTheme = Theme.of(tester.element(find.byType(Dialog)));
       expect(dialog.backgroundColor, dialogTheme.cardColor);
-      final timeButton = tester.widget<AppOutlinedButton>(
+      final timeButton = tester.widget<AppTimePickerField>(
         find.byKey(const ValueKey('log-food-time-btn')),
       );
       expect(timeButton.filled, isFalse);
@@ -612,7 +600,6 @@ void main() {
                   onPressed: () => showDialog<void>(
                     context: context,
                     builder: (_) => LogFoodModal(
-                      sizes: sizes,
                       selectedDate: DateTime(2025, 1, 10),
                       initialTime: const TimeOfDay(hour: 8, minute: 0),
                     ),
@@ -674,7 +661,6 @@ void main() {
                   onPressed: () => showDialog<void>(
                     context: context,
                     builder: (_) => LogFoodModal(
-                      sizes: sizes,
                       selectedDate: DateTime(2025, 1, 10),
                       initialTime: const TimeOfDay(hour: 8, minute: 0),
                     ),
@@ -739,7 +725,7 @@ void main() {
       await tester.pump();
       expect(find.byType(LogFoodModal), findsOneWidget);
 
-      final timeBtn = tester.widget<AppOutlinedButton>(
+      final timeBtn = tester.widget<AppTimePickerField>(
         find.byKey(const ValueKey('log-food-time-btn')),
       );
       expect(timeBtn.isLoading, isTrue);

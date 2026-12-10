@@ -18,21 +18,13 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/macros/inputs/quick_food_log_input.dart';
-import '../../core/sizes/data_display_sizes.dart';
+import '../../core/design_system/design_system.dart';
 import '../../core/utils/converters.dart';
-import '../../core/widgets/layout/app_elevated_button.dart';
-import '../../core/widgets/layout/app_text_form_field.dart';
-import '../../core/widgets/layout/responsive_fields.dart';
 
 class QuickAddFoodForm extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final Future<bool> Function(QuickFoodLogInput) onSubmit;
 
-  const QuickAddFoodForm({
-    super.key,
-    required this.sizes,
-    required this.onSubmit,
-  });
+  const QuickAddFoodForm({super.key, required this.onSubmit});
 
   @override
   State<QuickAddFoodForm> createState() => _QuickAddFoodFormState();
@@ -114,8 +106,6 @@ class _QuickAddFoodFormState extends State<QuickAddFoodForm> {
   }) => AppTextFormField(
     key: ValueKey('quick-add-$name-input'),
     filled: true,
-    fontSize: widget.sizes.fontSize,
-    padding: widget.sizes.padding,
     isLoading: _saving,
     controller: controller,
     readOnly: readOnly,
@@ -131,7 +121,8 @@ class _QuickAddFoodFormState extends State<QuickAddFoodForm> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final sizes = context.appSizes;
+    final colors = context.appColors;
     return Form(
       key: _formKey,
       child: Column(
@@ -140,70 +131,60 @@ class _QuickAddFoodFormState extends State<QuickAddFoodForm> {
           Text(
             'Log totals for this entry. No food is added to your library.',
             style: TextStyle(
-              fontSize: widget.sizes.smallFontSize,
-              color: theme.colorScheme.onSurfaceVariant,
+              fontSize: sizes.smallFontSize,
+              color: colors.textSubtle,
             ),
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppTextFormField(
             key: const ValueKey('quick-add-name-input'),
             filled: true,
-            fontSize: widget.sizes.fontSize,
-            padding: widget.sizes.padding,
             isLoading: _saving,
             controller: _name,
             labelText: 'Name *',
             validator: (value) =>
                 value == null || value.trim().isEmpty ? 'Required' : null,
           ),
-          SizedBox(height: widget.sizes.spacing),
-          ResponsiveFields(
-            sizes: widget.sizes,
+          SizedBox(height: sizes.spacing),
+          AppResponsiveFields(
             children: [
               _number('protein', 'Protein (g) *', _protein),
               _number('carbs', 'Carbs (g) *', _carbs),
               _number('fat', 'Fat (g) *', _fat),
             ],
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           _number(
             'calories',
             'Calories (kcal) *',
             _calories,
             readOnly: _calculateCalories,
           ),
-          CheckboxListTile(
+          AppCheckboxTile(
             key: const ValueKey('quick-add-calculate-calories'),
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            title: Text(
-              'Calculate calories from macros',
-              style: TextStyle(fontSize: widget.sizes.fontSize),
-            ),
+            title: 'Calculate calories from macros',
             value: _calculateCalories,
-            onChanged: _saving
-                ? null
-                : (value) => setState(() {
-                    _calculateCalories = value ?? false;
-                    _updateCalories();
-                  }),
+            enabled: !_saving,
+            onChanged: (value) => setState(() {
+              _calculateCalories = value ?? false;
+              _updateCalories();
+            }),
           ),
           if (_error != null) ...[
-            SizedBox(height: widget.sizes.halfSpacing),
+            SizedBox(height: sizes.halfSpacing),
             Text(
               _error!,
               style: TextStyle(
-                fontSize: widget.sizes.smallFontSize,
-                color: theme.colorScheme.error,
+                fontSize: sizes.smallFontSize,
+                color: colors.danger,
                 fontWeight: FontWeight.w600,
               ),
             ),
           ],
-          SizedBox(height: widget.sizes.inputSpacing),
+          SizedBox(height: sizes.inputSpacing),
           AppElevatedButton(
             key: const ValueKey('quick-add-confirm-btn'),
             isLoading: _saving,
-            sizes: widget.sizes,
             onPressed: _submit,
             label: _saving ? 'Saving…' : 'Log Entry',
             icon: Icons.add,

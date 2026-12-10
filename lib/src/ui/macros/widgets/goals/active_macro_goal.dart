@@ -18,14 +18,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/macros/dtos/macro_tracking_dto.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_text_button.dart';
-import '../../../core/widgets/layout/empty_card.dart';
+import '../../../core/design_system/design_system.dart';
 import './current_macro_goal.dart';
 import './empty_active_macro_goal.dart';
 
 class ActiveMacroGoal extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final MacroGoalDto? activeGoal;
   final bool isLoading;
   final bool hasLoaded;
@@ -36,7 +33,6 @@ class ActiveMacroGoal extends StatelessWidget {
 
   const ActiveMacroGoal({
     super.key,
-    required this.sizes,
     required this.activeGoal,
     this.isLoading = false,
     this.hasLoaded = true,
@@ -49,16 +45,13 @@ class ActiveMacroGoal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!isLoading && hasError) {
-      return EmptyCard(
-        sizes: sizes,
+      return AppEmptyState(
         emoji: '⚠️',
-        emptyText: 'Could not load active macro goal',
+        title: 'Could not load active macro goal',
         actions: [
           if (onRetry != null)
             AppTextButton(
               key: const ValueKey('macro-goal-retry-button'),
-              isLoading: false,
-              sizes: sizes,
               isDense: true,
               label: 'Retry',
               icon: Icons.refresh,
@@ -70,11 +63,10 @@ class ActiveMacroGoal extends StatelessWidget {
 
     final isWaitingForActiveGoal = isLoading || !hasLoaded;
     if (activeGoal == null && !isWaitingForActiveGoal) {
-      return EmptyActiveMacroGoal(sizes: sizes, onCreateGoal: onCreateGoal);
+      return EmptyActiveMacroGoal(onCreateGoal: onCreateGoal);
     }
 
     return CurrentMacroGoal(
-      sizes: sizes,
       goal: activeGoal,
       isLoading: isLoading || activeGoal == null,
       onEditGoal: onEditGoal,

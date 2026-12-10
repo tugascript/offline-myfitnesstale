@@ -17,13 +17,11 @@
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../../data/repositories/macros/dtos/macro_tracking_dto.dart';
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/confirmation_dialog.dart';
-import '../../../core/widgets/goal_phase_badge.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/macro_tracking_cubit.dart';
 import './macro_goal_chip.dart';
 import './macro_goal_form_modal.dart';
@@ -42,14 +40,12 @@ const _skeletonMacroGoal = MacroGoalDto(
 );
 
 class CurrentMacroGoal extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final MacroGoalDto? goal;
   final bool isLoading;
   final ValueChanged<MacroGoalDto>? onEditGoal;
 
   const CurrentMacroGoal({
     super.key,
-    required this.sizes,
     required this.goal,
     this.isLoading = false,
     this.onEditGoal,
@@ -72,7 +68,7 @@ class CurrentMacroGoal extends StatelessWidget {
   }
 
   Widget _buildCyclingSchedule(BuildContext context, MacroGoalDto displayGoal) {
-    final theme = Theme.of(context);
+    final sizes = context.appSizes;
     if (displayGoal.goalType != MacroGoalType.calorieCycling ||
         displayGoal.days.isEmpty) {
       return const SizedBox.shrink();
@@ -94,16 +90,8 @@ class CurrentMacroGoal extends StatelessWidget {
           for (final dayGroup in displayGoal.days)
             Padding(
               padding: EdgeInsets.only(bottom: sizes.halfSpacing),
-              child: Container(
-                width: double.infinity,
-                padding: EdgeInsets.all(sizes.padding),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest,
-                  border: Border.all(
-                    color: theme.colorScheme.outlineVariant,
-                    width: 0.5,
-                  ),
-                ),
+              child: AppCallout(
+                tone: AppCalloutTone.neutral,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -131,210 +119,151 @@ class CurrentMacroGoal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final sizes = context.appSizes;
+    final colors = context.appColors;
     final isSkeleton = isLoading || goal == null;
     final activeGoal = goal;
     final displayGoal = activeGoal ?? _skeletonMacroGoal;
 
-    return Card(
-      margin: EdgeInsets.zero,
-      child: SizedBox(
-        width: double.infinity,
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: sizes.padding,
-            vertical: sizes.padding * 2,
-          ),
-          child: Skeletonizer(
-            enabled: isSkeleton,
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Current Macro Goal',
-                        style: TextStyle(
-                          fontSize: sizes.titleFontSize,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    SizedBox(width: sizes.halfSpacing),
-                    IconButton(
-                      key: const ValueKey('macro-goal-edit-btn'),
-                      tooltip: 'Edit Macro Goal',
-                      visualDensity: VisualDensity.compact,
-                      icon: Icon(
-                        Icons.edit_outlined,
-                        size: sizes.titleFontSize * 1.2,
-                        color: theme.colorScheme.brightness == Brightness.dark
-                            ? Colors.grey[400]
-                            : Colors.grey[600],
-                      ),
-                      onPressed: isSkeleton || activeGoal == null
-                          ? null
-                          : () {
-                              if (onEditGoal != null) {
-                                onEditGoal!(activeGoal);
-                                return;
-                              }
-                              showDialog<void>(
-                                context: context,
-                                builder: (_) => MacroGoalFormModal(
-                                  sizes: sizes,
-                                  existingGoal: activeGoal,
-                                ),
-                              );
-                            },
-                    ),
-                  ],
-                ),
-                SizedBox(height: sizes.spacing),
-                Text(
-                  displayGoal.name,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: sizes.fontSize,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                SizedBox(height: sizes.quarterSpacing),
-                Text(
-                  displayGoal.goalType == MacroGoalType.calorieCycling
-                      ? 'Daily Average: ${displayGoal.targetCalories} kcal / day'
-                      : '${displayGoal.targetCalories} kcal / day',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: sizes.subtitleFontSize,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                SizedBox(height: sizes.spacing),
-                Row(
-                  children: [
-                    Expanded(
-                      child: GoalPhaseBadge(
-                        phase: displayGoal.phase,
-                        spacing: sizes.halfSpacing,
-                        fontSize: sizes.fontSize,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    SizedBox(width: sizes.spacing),
-                    Expanded(
-                      child: MacroGoalTypeBadge(
-                        goalType: displayGoal.goalType,
-                        spacing: sizes.halfSpacing,
-                        fontSize: sizes.fontSize,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-                SizedBox(height: sizes.spacing),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: sizes.spacing,
-                  runSpacing: sizes.spacing,
-                  children: [
-                    MacroGoalChip(
-                      label: 'Protein',
-                      value: '${displayGoal.targetProtein}g',
-                      color: Colors.blue,
-                      sizes: sizes,
-                    ),
-                    MacroGoalChip(
-                      label: 'Carbs',
-                      value: '${displayGoal.targetCarbs}g',
-                      color: Colors.amber,
-                      sizes: sizes,
-                    ),
-                    MacroGoalChip(
-                      label: 'Fat',
-                      value: '${displayGoal.targetFat}g',
-                      color: Colors.red,
-                      sizes: sizes,
-                    ),
-                    if (displayGoal.targetWaterIntakeMl != null)
-                      MacroGoalChip(
-                        label: 'Water',
-                        value: '${displayGoal.targetWaterIntakeMl}ml',
-                        color: Colors.cyan,
-                        sizes: sizes,
-                      ),
-                  ],
-                ),
-                _buildCyclingSchedule(context, displayGoal),
-                SizedBox(height: sizes.spacing),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
-                          key: const ValueKey('macro-goal-deactivate-btn'),
-                          icon: Icon(
-                            Icons.stop_circle_outlined,
-                            color: Colors.orange,
-                            size: sizes.buttonIconSize,
-                          ),
-                          label: Text(
-                            'Deactivate',
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: Colors.orange,
-                              fontSize: sizes.fontSize,
-                            ),
-                          ),
-                          onPressed: isSkeleton || activeGoal == null
-                              ? null
-                              : () {
-                                  context
-                                      .read<MacroTrackingCubit>()
-                                      .completeMacroGoal(activeGoal.id);
-                                },
-                        ),
-                      ),
-                    ),
-                    SizedBox(width: sizes.spacing),
-                    IconButton(
-                      key: const ValueKey('macro-goal-delete-btn'),
-                      tooltip: 'Delete Macro Goal',
-                      visualDensity: VisualDensity.compact,
-                      icon: Icon(
-                        Icons.delete,
-                        size: sizes.titleFontSize,
-                        color: theme.colorScheme.brightness == Brightness.dark
-                            ? Colors.red[400]
-                            : Colors.red[600],
-                      ),
-                      onPressed: isSkeleton || activeGoal == null
-                          ? null
-                          : () {
-                              showDialog<void>(
-                                context: context,
-                                builder: (_) => ConfirmationDialog(
-                                  title: 'Delete Macro Goal',
-                                  icon: Icons.delete,
-                                  isDestructive: true,
-                                  content: 'Are you sure you want to delete this macro goal? This action cannot be undone.',
-                                  onConfirm: () {
-                                    context
-                                        .read<MacroTrackingCubit>()
-                                        .deleteMacroGoal(activeGoal.id);
-                                  },
-                                ),
-                              );
-                            },
-                    ),
-                  ],
-                ),
-              ],
+    return ActiveGoalCard(
+      title: 'Current Macro Goal',
+      isLoading: isSkeleton,
+      trailing: AppEditIconButton(
+        key: const ValueKey('macro-goal-edit-btn'),
+        tooltip: 'Edit Macro Goal',
+        isLoading: isSkeleton,
+        onEdit: activeGoal == null
+            ? null
+            : () {
+                if (onEditGoal != null) {
+                  onEditGoal!(activeGoal);
+                  return;
+                }
+                showAppModal<void>(
+                  context: context,
+                  builder: (_) => MacroGoalFormModal(existingGoal: activeGoal),
+                );
+              },
+      ),
+      child: Column(
+        children: [
+          Text(
+            displayGoal.name,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: sizes.fontSize,
+              color: colors.textSubtle,
             ),
           ),
-        ),
+          SizedBox(height: sizes.quarterSpacing),
+          Text(
+            displayGoal.goalType == MacroGoalType.calorieCycling
+                ? 'Daily Average: ${displayGoal.targetCalories} kcal / day'
+                : '${displayGoal.targetCalories} kcal / day',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: sizes.subtitleFontSize,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          SizedBox(height: sizes.spacing),
+          Row(
+            children: [
+              Expanded(
+                child: GoalPhaseBadge(
+                  phase: displayGoal.phase,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              SizedBox(width: sizes.spacing),
+              Expanded(
+                child: MacroGoalTypeBadge(
+                  goalType: displayGoal.goalType,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: sizes.spacing),
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: sizes.halfSpacing,
+            runSpacing: sizes.halfSpacing,
+            children: [
+              MacroGoalChip(
+                label: 'Protein',
+                value: '${displayGoal.targetProtein}g',
+                color: colors.info,
+              ),
+              MacroGoalChip(
+                label: 'Carbs',
+                value: '${displayGoal.targetCarbs}g',
+                color: colors.warning,
+              ),
+              MacroGoalChip(
+                label: 'Fat',
+                value: '${displayGoal.targetFat}g',
+                color: colors.danger,
+              ),
+              if (displayGoal.targetWaterIntakeMl != null)
+                MacroGoalChip(
+                  label: 'Water',
+                  value: '${displayGoal.targetWaterIntakeMl}ml',
+                  color: Colors.cyan,
+                ),
+            ],
+          ),
+          _buildCyclingSchedule(context, displayGoal),
+          SizedBox(height: sizes.spacing),
+          Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: AppTextButton(
+                    key: const ValueKey('macro-goal-deactivate-btn'),
+                    icon: Icons.stop_circle_outlined,
+                    label: 'Deactivate',
+                    color: colors.warning,
+                    isDense: true,
+                    uppercase: false,
+                    isLoading: isSkeleton,
+                    onPressed: activeGoal == null
+                        ? null
+                        : () {
+                            context
+                                .read<MacroTrackingCubit>()
+                                .completeMacroGoal(activeGoal.id);
+                          },
+                  ),
+                ),
+              ),
+              SizedBox(width: sizes.spacing),
+              AppDeleteIconButton(
+                key: const ValueKey('macro-goal-delete-btn'),
+                tooltip: 'Delete Macro Goal',
+                isLoading: isSkeleton,
+                onDelete: activeGoal == null
+                    ? null
+                    : () {
+                        showAppConfirmationDialog(
+                          context: context,
+                          title: 'Delete Macro Goal',
+                          icon: Icons.delete,
+                          isDestructive: true,
+                          content: 'Are you sure you want to delete this macro goal? This action cannot be undone.',
+                          onConfirm: () {
+                            context.read<MacroTrackingCubit>().deleteMacroGoal(
+                              activeGoal.id,
+                            );
+                          },
+                        );
+                      },
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

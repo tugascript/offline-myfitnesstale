@@ -18,49 +18,29 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
+import '../../../core/design_system/design_system.dart';
 
 class MacroGoalTypeBadge extends StatelessWidget {
   final MacroGoalType goalType;
-  final double spacing;
-  final double fontSize;
-  final FontWeight fontWeight;
+  final bool isCompact;
+  final FontWeight? fontWeight;
 
   const MacroGoalTypeBadge({
     super.key,
     required this.goalType,
-    required this.spacing,
-    required this.fontSize,
+    this.isCompact = false,
     this.fontWeight = FontWeight.bold,
   });
 
   @override
   Widget build(BuildContext context) {
-    final color = _typeColor(Theme.of(context).brightness);
-    return Container(
-      alignment: Alignment.center,
-      padding: EdgeInsets.symmetric(horizontal: spacing, vertical: spacing / 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.2),
-        border: Border.all(color: color, width: 1),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(_typeIcon(), size: fontSize * 1.2, color: color),
-          SizedBox(width: spacing / 2),
-          Flexible(
-            child: Text(
-              _typeLabel(),
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: fontSize,
-                fontWeight: fontWeight,
-                color: color,
-              ),
-            ),
-          ),
-        ],
-      ),
+    final color = _typeColor(context);
+    return AppBadge(
+      label: _typeLabel(),
+      icon: _typeIcon(),
+      color: color,
+      isCompact: isCompact,
+      fontWeight: fontWeight,
     );
   }
 
@@ -73,11 +53,11 @@ class MacroGoalTypeBadge extends StatelessWidget {
     }
   }
 
-  Color _typeColor(Brightness brightness) {
-    final isDark = brightness == Brightness.dark;
+  Color _typeColor(BuildContext context) {
+    final isDark = context.appTheme.brightness == Brightness.dark;
     switch (goalType) {
       case MacroGoalType.flat:
-        return isDark ? Colors.blue.shade300 : Colors.blue.shade800;
+        return context.appColors.info;
       case MacroGoalType.calorieCycling:
         return isDark ? Colors.purple.shade300 : Colors.purple.shade700;
     }

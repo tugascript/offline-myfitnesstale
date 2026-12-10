@@ -54,9 +54,8 @@ import 'package:myfitnesstale/src/ui/foods/screens/foods_screen.dart';
 import 'package:myfitnesstale/src/ui/home/screens/home_screen.dart';
 import 'package:myfitnesstale/src/ui/home/screens/main_navigation_screen.dart';
 import 'package:myfitnesstale/src/ui/home/screens/profile/profile_screen.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/goal_phase_badge.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/layout/empty_card.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/not_found_list.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/macros/screens/macro_goals_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/screens/macro_tracker_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/utils/tacker_scope.dart';
@@ -1302,7 +1301,7 @@ void main() {
         );
         await tester.pump();
 
-        final fab = tester.widget<FloatingActionButton>(
+        final fab = tester.widget<AppFab>(
           find.byKey(const ValueKey('macro-tracker-log-food-fab')),
         );
         expect(fab.tooltip, 'Log Food');
@@ -1316,7 +1315,6 @@ void main() {
         final today = DateTime(2026, 11, 24);
         final yesterday = DateTime(2026, 11, 23);
         final macroCubit = _TestMacroTrackingCubit(hasLoadedActiveGoal: true);
-        final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
         addTearDown(() async {
           await macroCubit.close();
         });
@@ -1340,9 +1338,7 @@ void main() {
           BlocProvider<MacroTrackingCubit>.value(
             value: macroCubit,
             child: MaterialApp(
-              home: Scaffold(
-                body: MacroTrackerDayWidget(sizes: sizes, selectedDate: today),
-              ),
+              home: Scaffold(body: MacroTrackerDayWidget(selectedDate: today)),
             ),
           ),
         );
@@ -1949,16 +1945,18 @@ void main() {
     testWidgets(
       'MacroTrackerScopeSelection buttons meet accessible minimum tap target height',
       (tester) async {
-        for (final screenSize in [ScreenSize.xs, ScreenSize.md]) {
-          final sizes = DataDisplaySizes.getDataDisplaySizes(screenSize);
+        for (final screenSize in [AppScreenSize.xs, AppScreenSize.md]) {
+          final sizes = AppSizes.forScreenSize(screenSize);
           await tester.pumpWidget(
             MaterialApp(
-              home: Scaffold(
-                body: MacroTrackerScopeSelection(
-                  sizes: sizes,
-                  scope: TrackerScope.day,
-                  onScopeChanged: (_) {},
-                  onGoToToday: () {},
+              home: AppSizesScope(
+                sizes: sizes,
+                child: Scaffold(
+                  body: MacroTrackerScopeSelection(
+                    scope: TrackerScope.day,
+                    onScopeChanged: (_) {},
+                    onGoToToday: () {},
+                  ),
                 ),
               ),
             ),
@@ -1980,7 +1978,6 @@ void main() {
       'MacroTrackerScopeSelection renders underline indicators and responds to tap and swipe',
       (tester) async {
         final theme = ThemeData.light();
-        final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
         TrackerScope selected = TrackerScope.day;
         var todayTapped = false;
 
@@ -1990,7 +1987,6 @@ void main() {
             home: Scaffold(
               body: StatefulBuilder(
                 builder: (context, setState) => MacroTrackerScopeSelection(
-                  sizes: sizes,
                   scope: selected,
                   onScopeChanged: (next) => setState(() => selected = next),
                   onGoToToday: () => todayTapped = true,
@@ -2061,7 +2057,6 @@ void main() {
     testWidgets(
       'MacroTrackerDateNavigator disables chevrons according to canGoPrevious and canGoNext',
       (tester) async {
-        final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
         var nextCalls = 0;
         var prevCalls = 0;
 
@@ -2069,7 +2064,6 @@ void main() {
           MaterialApp(
             home: Scaffold(
               body: MacroTrackerDateNavigator(
-                sizes: sizes,
                 scope: TrackerScope.day,
                 selectedDate: DateTime(2026, 11, 24),
                 canGoPrevious: true,
@@ -2082,7 +2076,7 @@ void main() {
           ),
         );
 
-        final disabledNextBtn = tester.widget<IconButton>(
+        final disabledNextBtn = tester.widget<AppIconButton>(
           find.byKey(const ValueKey('macro-tracker-next-btn')),
         );
         expect(disabledNextBtn.onPressed, isNull);
@@ -2097,7 +2091,6 @@ void main() {
           MaterialApp(
             home: Scaffold(
               body: MacroTrackerDateNavigator(
-                sizes: sizes,
                 scope: TrackerScope.day,
                 selectedDate: DateTime(2025, 11, 24),
                 canGoPrevious: false,
@@ -2110,7 +2103,7 @@ void main() {
           ),
         );
 
-        final disabledPrevBtn = tester.widget<IconButton>(
+        final disabledPrevBtn = tester.widget<AppIconButton>(
           find.byKey(const ValueKey('macro-tracker-prev-btn')),
         );
         expect(disabledPrevBtn.onPressed, isNull);
@@ -2126,7 +2119,6 @@ void main() {
     testWidgets(
       'MacroTrackerDateNavigator clamps initialDate when selectedDate precedes firstDate',
       (tester) async {
-        final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
         final today = DateUtils.dateOnly(DateTime.now());
         final firstDate = MacroTrackerDateNavigator.defaultFirstDate(today);
         final thirteenMonthsAgo = DateTime(today.year, today.month - 13, 1);
@@ -2135,7 +2127,6 @@ void main() {
           MaterialApp(
             home: Scaffold(
               body: MacroTrackerDateNavigator(
-                sizes: sizes,
                 scope: TrackerScope.month,
                 selectedDate: thirteenMonthsAgo,
                 firstDate: firstDate,
@@ -2348,7 +2339,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        IconButton nextButton() => tester.widget<IconButton>(
+        AppIconButton nextButton() => tester.widget<AppIconButton>(
           find.byKey(const ValueKey('macro-tracker-next-btn')),
         );
 
@@ -2409,7 +2400,7 @@ void main() {
         final maxMonthSteps =
             (today.year - minDate.year) * 12 + (today.month - minDate.month);
 
-        IconButton prevButton() => tester.widget<IconButton>(
+        AppIconButton prevButton() => tester.widget<AppIconButton>(
           find.byKey(const ValueKey('macro-tracker-prev-btn')),
         );
 
@@ -2454,7 +2445,6 @@ void main() {
       (tester) async {
         final macroCubit = _TestMacroTrackingCubit(hasLoadedActiveGoal: true);
         addTearDown(macroCubit.close);
-        final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
         final theme = ThemeData.light();
         final today = DateUtils.dateOnly(DateTime.now());
         final minDate = MacroTrackerDateNavigator.defaultFirstDate(today);
@@ -2468,7 +2458,6 @@ void main() {
                 theme: theme,
                 home: Scaffold(
                   body: MacroTrackerWeekWidget(
-                    sizes: sizes,
                     selectedDate: date,
                     onSelectDate: (d) => pickedDate = d,
                   ),
@@ -2539,7 +2528,6 @@ void main() {
       (tester) async {
         final macroCubit = _TestMacroTrackingCubit(hasLoadedActiveGoal: true);
         addTearDown(macroCubit.close);
-        final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
         final theme = ThemeData.light();
         final today = DateUtils.dateOnly(DateTime.now());
         final minDate = MacroTrackerDateNavigator.defaultFirstDate(today);
@@ -2553,7 +2541,6 @@ void main() {
                 theme: theme,
                 home: Scaffold(
                   body: MacroTrackerMonthWidget(
-                    sizes: sizes,
                     selectedDate: date,
                     onSelectDate: (d) => pickedDate = d,
                   ),
@@ -3024,9 +3011,11 @@ void main() {
         expect(find.byType(SnackBar), findsNothing);
 
         // Close edit modal, then open create modal from FAB and submit a failing create.
-        await tester.tap(
-          find.byKey(const ValueKey('macro-goal-modal-close-btn')),
+        final closeModalBtn = find.byKey(
+          const ValueKey('macro-goal-modal-close-btn'),
         );
+        await tester.ensureVisible(closeModalBtn);
+        await tester.tap(closeModalBtn);
         await tester.pumpAndSettle();
         expect(find.byType(MacroGoalFormModal), findsNothing);
 
@@ -3043,9 +3032,8 @@ void main() {
         expect(find.byType(SnackBar), findsNothing);
 
         // Close modal and emit a non-modal error -> SnackBar still appears.
-        await tester.tap(
-          find.byKey(const ValueKey('macro-goal-modal-close-btn')),
-        );
+        await tester.ensureVisible(closeModalBtn);
+        await tester.tap(closeModalBtn);
         await tester.pumpAndSettle();
 
         macroCubit.emit(
@@ -3274,7 +3262,7 @@ void main() {
       await tester.pump();
 
       expect(find.text('Macro Goals History'), findsOneWidget);
-      expect(find.byType(NotFoundList), findsOneWidget);
+      expect(find.byType(AppEmptyState), findsOneWidget);
       expect(find.text('Empty history'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -3464,9 +3452,8 @@ void main() {
     );
 
     testWidgets(
-      'MacroTrackerPlaceholder renders EmptyCard for empty and error states',
+      'MacroTrackerPlaceholder renders AppEmptyState for empty and error states',
       (tester) async {
-        final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
         var retried = false;
         var created = false;
 
@@ -3474,14 +3461,13 @@ void main() {
           MaterialApp(
             home: Scaffold(
               body: MacroTrackerPlaceholder(
-                sizes: sizes,
                 errorDescription: 'Database unavailable',
                 onRetry: () => retried = true,
               ),
             ),
           ),
         );
-        expect(find.byType(EmptyCard), findsOneWidget);
+        expect(find.byType(AppEmptyState), findsOneWidget);
         expect(find.text('⚠️'), findsOneWidget);
         expect(find.text('Could not load macro goal'), findsOneWidget);
         expect(find.text('Database unavailable'), findsOneWidget);
@@ -3494,14 +3480,11 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             home: Scaffold(
-              body: MacroTrackerPlaceholder(
-                sizes: sizes,
-                onCreateGoal: () => created = true,
-              ),
+              body: MacroTrackerPlaceholder(onCreateGoal: () => created = true),
             ),
           ),
         );
-        expect(find.byType(EmptyCard), findsOneWidget);
+        expect(find.byType(AppEmptyState), findsOneWidget);
         expect(find.text('🥗'), findsOneWidget);
         expect(find.text('No Active Macro Goal'), findsOneWidget);
         await tester.tap(
@@ -3639,7 +3622,7 @@ void main() {
         expect(loadingDay.isLoading, isTrue);
         expect(loadingDay.onAddHour, isNotNull);
 
-        final hourZeroButton = tester.widget<IconButton>(
+        final hourZeroButton = tester.widget<AppIconButton>(
           find.byKey(const ValueKey('nutrition-add-0')),
         );
         expect(hourZeroButton.onPressed, isNull);

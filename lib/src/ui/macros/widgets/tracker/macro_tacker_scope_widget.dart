@@ -18,14 +18,13 @@
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../utils/tacker_scope.dart';
 import 'macro_tracker_day_widget.dart';
 import 'macro_tracker_month_widget.dart';
 import 'macro_tracker_week_widget.dart';
 
 class MacroTackerScopeWidget extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final DateTime selectedDate;
   final ValueChanged<DateTime> onSelectDate;
   final PageController pageController;
@@ -36,7 +35,6 @@ class MacroTackerScopeWidget extends StatelessWidget {
 
   const MacroTackerScopeWidget({
     super.key,
-    required this.sizes,
     required this.selectedDate,
     required this.onSelectDate,
     required this.pageController,
@@ -48,6 +46,7 @@ class MacroTackerScopeWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
     final pagePadding = EdgeInsets.symmetric(horizontal: sizes.viewPadding);
 
     return NotificationListener<ScrollNotification>(
@@ -77,7 +76,6 @@ class MacroTackerScopeWidget extends StatelessWidget {
           _KeepAliveScopePage(
             padding: pagePadding,
             child: MacroTrackerDayWidget(
-              sizes: sizes,
               selectedDate: selectedDate,
               onAddHour: onAddHour,
             ),
@@ -85,7 +83,6 @@ class MacroTackerScopeWidget extends StatelessWidget {
           _KeepAliveScopePage(
             padding: pagePadding,
             child: MacroTrackerWeekWidget(
-              sizes: sizes,
               selectedDate: selectedDate,
               onSelectDate: onSelectDate,
             ),
@@ -93,7 +90,6 @@ class MacroTackerScopeWidget extends StatelessWidget {
           _KeepAliveScopePage(
             padding: pagePadding,
             child: MacroTrackerMonthWidget(
-              sizes: sizes,
               selectedDate: selectedDate,
               onSelectDate: onSelectDate,
             ),

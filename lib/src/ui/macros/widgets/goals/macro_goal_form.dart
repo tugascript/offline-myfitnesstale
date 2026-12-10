@@ -23,19 +23,13 @@ import '../../../../data/repositories/macros/inputs/week_macro_goal_input.dart';
 import '../../../../data/utils/display_names.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../utils/nullable.dart';
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/converters.dart';
-import '../../../core/utils/weight_goal_phase_presentation.dart';
-import '../../../core/widgets/icons_switch.dart';
-import '../../../core/widgets/layout/app_dropdown.dart';
-import '../../../core/widgets/layout/app_elevated_button.dart';
-import '../../../core/widgets/layout/app_text_form_field.dart';
-import '../../../core/widgets/layout/responsive_fields.dart';
 import '../../utils/macro_goal_form_defaults.dart';
 import './macro_goal_day_group_card.dart';
 
 class MacroGoalForm extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final MacroGoalDto? existingGoal;
   final MacroGoalFormDefaults? defaults;
   final bool isLoading;
@@ -45,7 +39,6 @@ class MacroGoalForm extends StatefulWidget {
 
   const MacroGoalForm({
     super.key,
-    required this.sizes,
     this.existingGoal,
     this.defaults,
     this.isLoading = false,
@@ -595,14 +588,12 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
     widget.onSubmit(input);
   }
 
-  Widget _buildFlatFormFields() {
+  Widget _buildFlatFormFields(AppSizes sizes) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AppTextFormField(
           filled: true,
-          fontSize: widget.sizes.fontSize,
-          padding: widget.sizes.padding,
           isLoading: widget.isLoading,
           key: const ValueKey('macro-goal-calories-input'),
           controller: _caloriesController,
@@ -616,16 +607,11 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
             }
           },
         ),
-        SizedBox(height: widget.sizes.spacing),
-        CheckboxListTile(
+        SizedBox(height: sizes.spacing),
+        AppCheckboxTile(
           key: const ValueKey('macro-goal-calculate-calories-checkbox'),
           value: _data.calculateCaloriesFromMacros,
-          contentPadding: EdgeInsets.zero,
-          controlAffinity: ListTileControlAffinity.leading,
-          title: Text(
-            'Calculate calories from macros',
-            style: TextStyle(fontSize: widget.sizes.fontSize),
-          ),
+          title: 'Calculate calories from macros',
           onChanged: (value) {
             setState(() {
               _data.calculateCaloriesFromMacros = value ?? false;
@@ -633,14 +619,11 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
             });
           },
         ),
-        SizedBox(height: widget.sizes.spacing),
-        ResponsiveFields(
-          sizes: widget.sizes,
+        SizedBox(height: sizes.spacing),
+        AppResponsiveFields(
           children: [
             AppTextFormField(
               filled: true,
-              fontSize: widget.sizes.fontSize,
-              padding: widget.sizes.padding,
               isLoading: widget.isLoading,
               key: const ValueKey('macro-goal-protein-input'),
               controller: _proteinController,
@@ -655,8 +638,6 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
             ),
             AppTextFormField(
               filled: true,
-              fontSize: widget.sizes.fontSize,
-              padding: widget.sizes.padding,
               isLoading: widget.isLoading,
               key: const ValueKey('macro-goal-carbs-input'),
               controller: _carbsController,
@@ -671,14 +652,11 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
             ),
           ],
         ),
-        SizedBox(height: widget.sizes.spacing),
-        ResponsiveFields(
-          sizes: widget.sizes,
+        SizedBox(height: sizes.spacing),
+        AppResponsiveFields(
           children: [
             AppTextFormField(
               filled: true,
-              fontSize: widget.sizes.fontSize,
-              padding: widget.sizes.padding,
               isLoading: widget.isLoading,
               key: const ValueKey('macro-goal-fat-input'),
               controller: _fatController,
@@ -693,8 +671,6 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
             ),
             AppTextFormField(
               filled: true,
-              fontSize: widget.sizes.fontSize,
-              padding: widget.sizes.padding,
               isLoading: widget.isLoading,
               key: const ValueKey('macro-goal-water-input'),
               controller: _waterController,
@@ -711,14 +687,13 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
     );
   }
 
-  Widget _buildCyclingFormFields() {
+  Widget _buildCyclingFormFields(AppSizes sizes, AppColorsExtension colors) {
     final summary = _computeCyclingSummary();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          padding: EdgeInsets.all(widget.sizes.padding),
-          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        AppCallout(
+          tone: AppCalloutTone.neutral,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -726,37 +701,36 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
                 'Weekly Total: ${summary.totalCalories} kcal',
                 key: const ValueKey('macro-goal-weekly-total-text'),
                 style: TextStyle(
-                  fontSize: widget.sizes.fontSize,
+                  fontSize: sizes.fontSize,
                   fontWeight: FontWeight.bold,
                 ),
               ),
               Text(
                 'Daily Average: ${summary.avgCalories} kcal / day',
                 key: const ValueKey('macro-goal-daily-avg-text'),
-                style: TextStyle(fontSize: widget.sizes.smallFontSize),
+                style: TextStyle(fontSize: sizes.smallFontSize),
               ),
             ],
           ),
         ),
         if (_dayValidationError != null) ...[
-          SizedBox(height: widget.sizes.halfSpacing),
+          SizedBox(height: sizes.halfSpacing),
           Text(
             _dayValidationError!,
             key: const ValueKey('macro-goal-days-error'),
             style: TextStyle(
-              fontSize: widget.sizes.smallFontSize,
-              color: Theme.of(context).colorScheme.error,
+              fontSize: sizes.smallFontSize,
+              color: colors.danger,
               fontWeight: FontWeight.w600,
             ),
           ),
         ],
-        SizedBox(height: widget.sizes.spacing),
+        SizedBox(height: sizes.spacing),
         for (int i = 0; i < _data.dayGroups.length; i++) ...[
           MacroGoalDayGroupCard(
             index: i,
             group: _data.dayGroups[i],
             canRemove: _data.dayGroups.length > 2,
-            sizes: widget.sizes,
             dayLabels: _dayLabels,
             onRemove: () => _removeDayGroup(i),
             onToggleDay: (day, selected) =>
@@ -770,17 +744,17 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
             validateMacro: _validateMacro,
             validateOptionalMacro: _validateOptionalMacro,
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
         ],
         if (_data.dayGroups.length < 7)
-          OutlinedButton.icon(
+          AppOutlinedButton(
             key: const ValueKey('macro-goal-add-day-group-btn'),
             onPressed: _addDayGroup,
-            icon: Icon(Icons.add, size: widget.sizes.buttonIconSize),
-            label: Text(
-              'Add Day Group',
-              style: TextStyle(fontSize: widget.sizes.fontSize),
-            ),
+            icon: Icons.add,
+            label: 'Add Day Group',
+            isDense: true,
+            uppercase: false,
+            fullWidth: true,
           ),
       ],
     );
@@ -788,6 +762,9 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+
     return Form(
       key: _formKey,
       child: Column(
@@ -796,8 +773,6 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
         children: [
           AppTextFormField(
             filled: true,
-            fontSize: widget.sizes.fontSize,
-            padding: widget.sizes.padding,
             isLoading: widget.isLoading,
             key: const ValueKey('macro-goal-name-input'),
             controller: _nameController,
@@ -807,7 +782,7 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
               _data.name = v ?? '';
             },
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppDropdown<WeightGoalPhase>(
             key: const ValueKey('macro-goal-phase-dropdown'),
             isLoading: widget.isLoading,
@@ -818,7 +793,7 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
             items: WeightGoalPhase.values,
             prefixIcon: Icon(
               WeightGoalPhasePresentation.fromPhase(_data.phase).icon,
-              size: widget.sizes.fontSize * 1.2,
+              size: sizes.iconSm,
             ),
             labelBuilder: EnumDisplayNames.getWeightGoalPhaseDisplayName,
             onChanged: (phase) {
@@ -835,48 +810,42 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
               }
               _data.phase = phase;
             },
-            fontSize: widget.sizes.fontSize,
-            padding: widget.sizes.padding,
             filled: true,
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           Wrap(
             key: const ValueKey('macro-goal-type-selector'),
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: widget.sizes.spacing,
-            runSpacing: widget.sizes.halfSpacing,
+            spacing: sizes.spacing,
+            runSpacing: sizes.halfSpacing,
             children: [
               InkWell(
                 key: const ValueKey('macro-goal-type-flat'),
                 onTap: () => _setGoalType(MacroGoalType.flat),
                 child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    vertical: widget.sizes.halfPadding,
-                  ),
+                  padding: EdgeInsets.symmetric(vertical: sizes.halfPadding),
                   child: Text(
                     'Flat Week',
                     style: TextStyle(
-                      fontSize: widget.sizes.fontSize,
+                      fontSize: sizes.fontSize,
                       fontWeight: _data.goalType == MacroGoalType.flat
                           ? FontWeight.bold
                           : FontWeight.normal,
                       color: _data.goalType == MacroGoalType.flat
-                          ? Theme.of(context).colorScheme.primary
-                          : Theme.of(context).colorScheme.onSurfaceVariant,
+                          ? colors.primary
+                          : colors.textSubtle,
                     ),
                   ),
                 ),
               ),
-              IconsSwitch(
+              AppIconsSwitch(
                 key: const ValueKey('macro-goal-type-switch'),
                 offIcon: Icons.calendar_view_week,
                 onIcon: Icons.sync,
+                offTooltip: 'Flat Week',
+                onTooltip: 'Calorie Cycling',
                 switchOn: _data.goalType == MacroGoalType.calorieCycling,
-                spacing: widget.sizes.halfSpacing,
-                switchPadding: widget.sizes.quarterSpacing,
-                thumbSize: widget.sizes.subtitleFontSize * 1.1,
-                iconSize: widget.sizes.titleFontSize,
                 onChanged: (bool value) {
                   _setGoalType(
                     value ? MacroGoalType.calorieCycling : MacroGoalType.flat,
@@ -887,43 +856,38 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
                 key: const ValueKey('macro-goal-type-cycling'),
                 onTap: () => _setGoalType(MacroGoalType.calorieCycling),
                 child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    vertical: widget.sizes.halfPadding,
-                  ),
+                  padding: EdgeInsets.symmetric(vertical: sizes.halfPadding),
                   child: Text(
                     'Calorie Cycling',
                     style: TextStyle(
-                      fontSize: widget.sizes.fontSize,
+                      fontSize: sizes.fontSize,
                       fontWeight: _data.goalType == MacroGoalType.calorieCycling
                           ? FontWeight.bold
                           : FontWeight.normal,
                       color: _data.goalType == MacroGoalType.calorieCycling
-                          ? Theme.of(context).colorScheme.primary
-                          : Theme.of(context).colorScheme.onSurfaceVariant,
+                          ? colors.primary
+                          : colors.textSubtle,
                     ),
                   ),
                 ),
               ),
             ],
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           if (_data.goalType == MacroGoalType.flat)
-            _buildFlatFormFields()
+            _buildFlatFormFields(sizes)
           else
-            _buildCyclingFormFields(),
-          SizedBox(height: widget.sizes.inputSpacing),
-          SizedBox(
-            width: double.infinity,
-            child: AppElevatedButton(
-              key: const ValueKey('macro-goal-submit-button'),
-              isLoading: widget.isLoading,
-              sizes: widget.sizes,
-              onPressed: _submit,
-              label:
-                  widget.submitLabel ??
-                  (widget.existingGoal != null ? 'Update' : 'Create'),
-              icon: widget.submitIcon ?? Icons.add,
-            ),
+            _buildCyclingFormFields(sizes, colors),
+          SizedBox(height: sizes.inputSpacing),
+          AppElevatedButton(
+            key: const ValueKey('macro-goal-submit-button'),
+            isLoading: widget.isLoading,
+            fullWidth: true,
+            onPressed: _submit,
+            label:
+                widget.submitLabel ??
+                (widget.existingGoal != null ? 'Update' : 'Create'),
+            icon: widget.submitIcon ?? Icons.add,
           ),
         ],
       ),

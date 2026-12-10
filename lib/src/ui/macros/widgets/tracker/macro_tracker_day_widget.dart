@@ -19,8 +19,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/dates.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/confirmation_dialog.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/macro_tracking_cubit.dart';
 import '../../view_models/states/macro_tracking_state.dart';
 import '../log_food_modal.dart';
@@ -28,14 +27,12 @@ import '../nutrition_timeline_widget.dart';
 import 'macro_progress_bar.dart';
 
 class MacroTrackerDayWidget extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final DateTime selectedDate;
   final bool isLoading;
   final ValueChanged<int>? onAddHour;
 
   const MacroTrackerDayWidget({
     super.key,
-    required this.sizes,
     required this.selectedDate,
     this.isLoading = false,
     this.onAddHour,
@@ -43,7 +40,8 @@ class MacroTrackerDayWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final sizes = context.appSizes;
+    final colors = context.appColors;
 
     final selectedNumericDate = DateUtilities.getNumericDate(selectedDate);
     return BlocBuilder<MacroTrackingCubit, MacroTrackingState>(
@@ -80,163 +78,149 @@ class MacroTrackerDayWidget extends StatelessWidget {
           children: [
             SizedBox(height: sizes.halfSpacing),
             // Macro Target Summary Card
-            Card(
-              margin: EdgeInsets.zero,
-              child: Padding(
-                padding: EdgeInsets.all(sizes.padding),
-                child: Column(
-                  children: [
-                    Text(
-                      'Calories: $currentCal / $targetCal kcal',
-                      textAlign: TextAlign.center,
-                      softWrap: true,
-                      style: TextStyle(
-                        fontSize: sizes.subtitleFontSize,
-                        fontWeight: FontWeight.bold,
-                      ),
+            AppCard(
+              child: Column(
+                children: [
+                  Text(
+                    'Calories: $currentCal / $targetCal kcal',
+                    textAlign: TextAlign.center,
+                    softWrap: true,
+                    style: TextStyle(
+                      fontSize: sizes.subtitleFontSize,
+                      fontWeight: FontWeight.bold,
                     ),
-                    SizedBox(height: sizes.spacing),
-                    LinearProgressIndicator(
-                      value: calProgress,
-                      minHeight: sizes.halfSpacing,
-                      borderRadius: BorderRadius.zero,
-                      backgroundColor: Colors.grey.withValues(alpha: 0.2),
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        theme.primaryColor,
-                      ),
-                    ),
-                    SizedBox(height: sizes.spacing),
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final minWidth = MediaQuery.textScalerOf(context)
-                            .scale(sizes.fontSize * 7);
-                        final columns =
-                            ((constraints.maxWidth + sizes.spacing) /
-                                    (minWidth + sizes.spacing))
-                                .floor()
-                                .clamp(1, 3);
-                        final width =
-                            (constraints.maxWidth -
-                                sizes.spacing * (columns - 1)) /
-                            columns;
-                        final metrics = <Widget>[
-                          MacroProgressBar(
-                            label: 'Protein',
-                            current: currentProtein,
-                            target: targetProtein,
-                            unit: 'g',
-                            color: Colors.blue,
-                            sizes: sizes,
-                          ),
-                          MacroProgressBar(
-                            label: 'Carbs',
-                            current: currentCarbs,
-                            target: targetCarbs,
-                            unit: 'g',
-                            color: Colors.amber,
-                            sizes: sizes,
-                          ),
-                          MacroProgressBar(
-                            label: 'Fat',
-                            current: currentFat,
-                            target: targetFat,
-                            unit: 'g',
-                            color: Colors.red,
-                            sizes: sizes,
-                          ),
-                        ];
-                        return Wrap(
-                          spacing: sizes.spacing,
-                          runSpacing: sizes.halfSpacing,
-                          children: [
-                            for (final metric in metrics)
-                              SizedBox(width: width, child: metric),
-                          ],
-                        );
-                      },
-                    ),
-                  ],
-                ),
+                  ),
+                  SizedBox(height: sizes.spacing),
+                  AppLinearProgressBar(
+                    value: calProgress,
+                    minHeight: sizes.halfSpacing,
+                    color: colors.primary,
+                    backgroundColor: colors.surfaceVariant,
+                  ),
+                  SizedBox(height: sizes.spacing),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final minWidth = MediaQuery.textScalerOf(context)
+                          .scale(sizes.fontSize * 7);
+                      final columns =
+                          ((constraints.maxWidth + sizes.spacing) /
+                                  (minWidth + sizes.spacing))
+                              .floor()
+                              .clamp(1, 3);
+                      final width =
+                          (constraints.maxWidth -
+                              sizes.spacing * (columns - 1)) /
+                          columns;
+                      final metrics = <Widget>[
+                        MacroProgressBar(
+                          label: 'Protein',
+                          current: currentProtein,
+                          target: targetProtein,
+                          unit: 'g',
+                          color: colors.info,
+                        ),
+                        MacroProgressBar(
+                          label: 'Carbs',
+                          current: currentCarbs,
+                          target: targetCarbs,
+                          unit: 'g',
+                          color: colors.warning,
+                        ),
+                        MacroProgressBar(
+                          label: 'Fat',
+                          current: currentFat,
+                          target: targetFat,
+                          unit: 'g',
+                          color: colors.danger,
+                        ),
+                      ];
+                      return Wrap(
+                        spacing: sizes.spacing,
+                        runSpacing: sizes.halfSpacing,
+                        children: [
+                          for (final metric in metrics)
+                            SizedBox(width: width, child: metric),
+                        ],
+                      );
+                    },
+                  ),
+                ],
               ),
             ),
             SizedBox(height: sizes.spacing),
             // Water Intake Card
-            Card(
-              margin: EdgeInsets.zero,
-              child: Padding(
-                padding: EdgeInsets.all(sizes.padding),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.water_drop,
-                          color: Colors.cyan,
-                          size: sizes.buttonIconSize,
-                        ),
-                        SizedBox(width: sizes.spacing),
-                        Expanded(
-                          child: Text(
-                            'Water: $currentWater / $targetWater ml',
-                            style: TextStyle(
-                              fontSize: sizes.fontSize,
-                              fontWeight: FontWeight.bold,
-                            ),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.water_drop,
+                        color: Colors.cyan,
+                        size: sizes.buttonIconSize,
+                      ),
+                      SizedBox(width: sizes.spacing),
+                      Expanded(
+                        child: Text(
+                          'Water: $currentWater / $targetWater ml',
+                          style: TextStyle(
+                            fontSize: sizes.fontSize,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          icon: Icon(Icons.remove, size: sizes.compactIconSize),
-                          onPressed: isLogSynced
-                              ? () {
-                                  final newWater = (currentWater - 250).clamp(
-                                    0,
-                                    100000,
-                                  );
-                                  context
-                                      .read<MacroTrackingCubit>()
-                                      .updateWaterIntake(
-                                        newWater,
-                                        date: selectedDate,
-                                      );
-                                }
-                              : null,
-                        ),
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          icon: Icon(Icons.add, size: sizes.compactIconSize),
-                          onPressed: isLogSynced
-                              ? () {
-                                  context
-                                      .read<MacroTrackingCubit>()
-                                      .updateWaterIntake(
-                                        currentWater + 250,
-                                        date: selectedDate,
-                                      );
-                                }
-                              : null,
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: sizes.halfSpacing),
-                    LinearProgressIndicator(
-                      value: targetWater > 0
-                          ? (currentWater / targetWater).clamp(0.0, 1.0)
-                          : 0.0,
-                      color: Colors.cyan,
-                      backgroundColor: Colors.cyan.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.zero,
-                    ),
-                  ],
-                ),
+                      ),
+                      AppIconButton(
+                        icon: Icons.remove,
+                        tooltip: 'Decrease water intake',
+                        iconSize: sizes.compactIconSize,
+                        onPressed: isLogSynced
+                            ? () {
+                                final newWater = (currentWater - 250).clamp(
+                                  0,
+                                  100000,
+                                );
+                                context
+                                    .read<MacroTrackingCubit>()
+                                    .updateWaterIntake(
+                                      newWater,
+                                      date: selectedDate,
+                                    );
+                              }
+                            : null,
+                      ),
+                      AppIconButton(
+                        icon: Icons.add,
+                        tooltip: 'Increase water intake',
+                        iconSize: sizes.compactIconSize,
+                        onPressed: isLogSynced
+                            ? () {
+                                context
+                                    .read<MacroTrackingCubit>()
+                                    .updateWaterIntake(
+                                      currentWater + 250,
+                                      date: selectedDate,
+                                    );
+                              }
+                            : null,
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: sizes.halfSpacing),
+                  AppLinearProgressBar(
+                    value: targetWater > 0
+                        ? (currentWater / targetWater).clamp(0.0, 1.0)
+                        : 0.0,
+                    color: Colors.cyan,
+                    backgroundColor: Colors.cyan.withValues(alpha: 0.1),
+                  ),
+                ],
               ),
             ),
             SizedBox(height: sizes.betweenSpacing),
             NutritionTimelineWidget(
               meals: dailyLog?.meals ?? const [],
               selectedDate: selectedDate,
-              sizes: sizes,
               onAdd: isLoading
                   ? null
                   : (hour) {
@@ -244,26 +228,23 @@ class MacroTrackerDayWidget extends StatelessWidget {
                         onAddHour!(hour);
                         return;
                       }
-                      showDialog<void>(
+                      showAppModal<void>(
                         context: context,
                         builder: (_) => LogFoodModal(
-                          sizes: sizes,
                           selectedDate: selectedDate,
                           initialTime: TimeOfDay(hour: hour, minute: 0),
                         ),
                       );
                     },
-              onDelete: (item) => showDialog(
+              onDelete: (item) => showAppConfirmationDialog(
                 context: context,
-                builder: (_) => ConfirmationDialog(
-                  title: 'Delete Item',
-                  icon: Icons.delete,
-                  isDestructive: true,
-                  content: 'Are you sure you want to remove this logged food?',
-                  onConfirm: () => context
-                      .read<MacroTrackingCubit>()
-                      .deleteMealLogItem(item.id),
-                ),
+                title: 'Delete Item',
+                icon: Icons.delete,
+                isDestructive: true,
+                content: 'Are you sure you want to remove this logged food?',
+                onConfirm: () => context
+                    .read<MacroTrackingCubit>()
+                    .deleteMealLogItem(item.id),
               ),
             ),
             SizedBox(height: sizes.buttonSize * 1.5),
