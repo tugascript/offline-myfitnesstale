@@ -351,18 +351,7 @@ class _BasicEditorState extends State<BasicEditor> {
                   },
                 );
               },
-              onReorder: (oldIndex, newIndex) async {
-                if (oldIndex == newIndex || state.isLoading) {
-                  return;
-                }
-
-                final item = _displayedSets[oldIndex];
-                setState(() {
-                  _displayedSets.removeAt(oldIndex);
-                  _displayedSets.insert(newIndex, item);
-                });
-              },
-              onChanged: (items) async {
+              onChanged: (items) {
                 if (state.isLoading) {
                   return;
                 }
@@ -370,7 +359,6 @@ class _BasicEditorState extends State<BasicEditor> {
                 setState(() {
                   _displayedSets = List.from(items);
                 });
-                return;
               },
             ),
             SizedBox(height: sizes.halfSpacing),

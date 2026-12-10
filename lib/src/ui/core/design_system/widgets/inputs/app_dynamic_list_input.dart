@@ -85,16 +85,31 @@ class AppDynamicListInput<T> extends StatelessWidget {
                   children: [
                     ReorderableDragStartListener(
                       index: index,
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: sizes.halfPadding,
+                      enabled: !isLoading,
+                      child: Semantics(
+                        label: 'Reorder item',
+                        enabled: !isLoading,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minWidth: sizes.minTapTarget,
+                            minHeight: sizes.minTapTarget,
+                          ),
+                          child: Center(
+                            widthFactor: 1,
+                            heightFactor: 1,
+                            child: Icon(
+                              Icons.drag_indicator,
+                              size: sizes.iconSm,
+                              color: isLoading ? colors.disabled : null,
+                            ),
+                          ),
                         ),
-                        child: Icon(Icons.drag_indicator, size: sizes.iconSm),
                       ),
                     ),
                     Expanded(child: itemBuilder(context, index, item)),
                     Semantics(
                       button: true,
+                      enabled: !isLoading,
                       label: 'Remove item',
                       child: InkWell(
                         onTap: isLoading

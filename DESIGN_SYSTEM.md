@@ -73,7 +73,7 @@ Never branch on `theme.brightness == Brightness.dark ? Colors.grey[...] : ...` o
 | Token | Light | Dark | Intended Use |
 |---|---|---|---|
 | `primary` | `#DB7B5B` | `#DB7B5B` | Primary actions, active indicators, brand accents |
-| `primaryEmphasis` | `kPrimaryOrangeSwatch.shade900` | `#DB7B5B` | High-contrast primary text/borders on light cards |
+| `primaryEmphasis` | `#B5431C` | `#DB7B5B` | High-contrast primary text/borders on light cards |
 | `secondary` | `Colors.orangeAccent` | `Colors.orangeAccent` | Secondary actions, input borders, highlights |
 | `scaffoldBackground` | `grey.shade100` | `grey.shade900` | Page canvas behind cards |
 | `surface` | `Colors.white` | `Colors.black` | Cards, dialogs, bottom sheets, app bar |
@@ -83,12 +83,14 @@ Never branch on `theme.brightness == Brightness.dark ? Colors.grey[...] : ...` o
 | `textPrimary` | `Colors.black` | `Colors.white` | Primary copy |
 | `textMuted` | `grey.shade800` | `grey.shade400` | Secondary headings, neutral action icons |
 | `textSubtle` | `grey.shade600` | `grey.shade400` | Metadata, hints, empty-state descriptions |
-| `onPrimary` | `Colors.white` | `Colors.black` | Text/icons rendered on top of `primary` fill |
+| `onPrimary` | `Colors.black` | `Colors.black` | Text/icons rendered on top of `primary` / `secondary` fills |
 | `disabled` | `grey.shade600` | `grey.shade400` | Disabled controls, borders, and labels |
-| `danger` | `red.shade600` | `red.shade400` | Destructive actions, errors, favorites |
-| `success` | `green.shade700` | `green.shade400` | Completed states, success snackbars |
-| `warning` | `amber.shade800` | `amber.shade400` | Cautions, in-progress/pending warnings |
+| `danger` / `onDanger` | `red.shade700` / `Colors.white` | `red.shade400` / `Colors.black` | Destructive actions, errors, favorites |
+| `success` / `onSuccess` | `green.shade800` / `Colors.white` | `green.shade400` / `Colors.black` | Completed states, success snackbars |
+| `warning` | `#8A4B00` | `amber.shade400` | Cautions, in-progress/pending warnings |
 | `info` | `blue.shade700` | `blue.shade400` | Informational callouts and badges |
+| `water` | `cyan.shade900` | `cyan.shade300` | Water intake progress and chips |
+| `accentPurple` | `purple.shade700` | `purple.shade300` | Calorie cycling badges and accents |
 
 ### 3.2 Responsive Scale (`context.appSizes` / `AppSizes`)
 

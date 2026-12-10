@@ -46,91 +46,88 @@ class ExerciseRecordCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
 
-    return AppCard(
-      margin: EdgeInsets.symmetric(vertical: sizes.margins / 2),
-      child: Column(
-        children: [
-          LayoutBuilder(
-            builder: (context, constraints) => FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minWidth: constraints.maxWidth.isFinite
-                      ? constraints.maxWidth
-                      : 0,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  spacing: sizes.halfSpacing,
-                  children: [
-                    ExerciseRecordReps(
-                      units: units,
-                      reps: record.reps,
-                      weight: record.weight,
-                    ),
-                    MaxStrengthLabel(
-                      units: units,
-                      maxStrength: record.maxStrength,
-                      fontSize: sizes.subtitleFontSize,
-                    ),
-                  ],
-                ),
+    return AppCard.listItem(
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) => FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minWidth: constraints.maxWidth.isFinite
+                    ? constraints.maxWidth
+                    : 0,
               ),
-            ),
-          ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            mainAxisSize: MainAxisSize.max,
-            children: [
-              Flexible(
-                child: RelativeDateLabel(units: units, date: record.recordDate),
-              ),
-              SizedBox(width: sizes.halfSpacing),
-              Row(
-                mainAxisSize: MainAxisSize.min,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                spacing: sizes.halfSpacing,
                 children: [
-                  AppEditIconButton(
-                    size: AppIconButtonSize.small,
-                    isLoading: isLoading,
-                    onEdit: () {
-                      showAppModal(
-                        context: context,
-                        builder: (_) => EditExerciseRecordModal(
-                          isLoading: isLoading,
-                          exercise: exercise,
-                          units: units,
-                          record: record,
-                        ),
-                      );
-                    },
+                  ExerciseRecordReps(
+                    units: units,
+                    reps: record.reps,
+                    weight: record.weight,
                   ),
-                  AppDeleteIconButton(
-                    size: AppIconButtonSize.small,
-                    isLoading: isLoading,
-                    onDelete: () {
-                      showAppConfirmationDialog(
-                        context: context,
-                        title: "Delete Exercise Record",
-                        icon: Icons.delete,
-                        content: "Are you sure you want to delete this exercise record?",
-                        confirmLabel: "Delete",
-                        isDestructive: true,
-                        onConfirm: () {
-                          context
-                              .read<ExerciseRecordCubit>()
-                              .deleteExerciseRecord(record.id);
-                        },
-                      );
-                    },
+                  MaxStrengthLabel(
+                    units: units,
+                    maxStrength: record.maxStrength,
+                    fontSize: sizes.subtitleFontSize,
                   ),
                 ],
               ),
-            ],
+            ),
           ),
-        ],
-      ),
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          mainAxisSize: MainAxisSize.max,
+          children: [
+            Flexible(
+              child: RelativeDateLabel(units: units, date: record.recordDate),
+            ),
+            SizedBox(width: sizes.halfSpacing),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AppEditIconButton(
+                  size: AppIconButtonSize.small,
+                  isLoading: isLoading,
+                  onEdit: () {
+                    showAppModal(
+                      context: context,
+                      builder: (_) => EditExerciseRecordModal(
+                        isLoading: isLoading,
+                        exercise: exercise,
+                        units: units,
+                        record: record,
+                      ),
+                    );
+                  },
+                ),
+                AppDeleteIconButton(
+                  size: AppIconButtonSize.small,
+                  isLoading: isLoading,
+                  onDelete: () {
+                    showAppConfirmationDialog(
+                      context: context,
+                      title: "Delete Exercise Record",
+                      icon: Icons.delete,
+                      content: "Are you sure you want to delete this exercise record?",
+                      confirmLabel: "Delete",
+                      isDestructive: true,
+                      onConfirm: () {
+                        context
+                            .read<ExerciseRecordCubit>()
+                            .deleteExerciseRecord(record.id);
+                      },
+                    );
+                  },
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

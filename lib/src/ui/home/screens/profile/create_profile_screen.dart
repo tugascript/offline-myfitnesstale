@@ -50,13 +50,13 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
       body: Padding(
         padding: EdgeInsets.all(sizes.viewPadding),
         child: BlocConsumer<ProfileCubit, ProfileState>(
-          listener: (context, state) {
+          listener: (context, state) async {
             if (state.isLoading || state.profile == null) {
               return;
             }
 
             if (state.system == null) {
-              showAppModal(
+              await showAppModal(
                 context: context,
                 barrierDismissible: false,
                 builder: (_) => SystemForm(
@@ -80,14 +80,16 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
               );
             }
 
-            context.go(Routes.home.name);
+            if (context.mounted) {
+              context.go(Routes.home.name);
+            }
           },
           builder: (context, state) {
             return ProfileForm(
               initialName: "",
               initialHeight: 0,
               initialGender: Gender.male,
-              units: Units.metric,
+              units: _units,
               onUnitsChanged: (unit) {
                 setState(() {
                   _units = unit;

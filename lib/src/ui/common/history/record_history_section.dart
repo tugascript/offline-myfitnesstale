@@ -24,28 +24,24 @@ import '../../core/design_system/design_system.dart';
 class RecordHistorySection extends StatelessWidget {
   final String title;
   final Widget child;
-  final Widget? trailing;
   final Widget? filterBar;
   final bool? showChart;
   final ValueChanged<bool>? onShowChartChanged;
-  final bool wrapInCard;
 
   const RecordHistorySection({
     super.key,
     required this.title,
     required this.child,
-    this.trailing,
     this.filterBar,
     this.showChart,
     this.onShowChartChanged,
-    this.wrapInCard = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
 
-    final content = Column(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -69,7 +65,6 @@ class RecordHistorySection extends StatelessWidget {
                 switchOn: showChart!,
                 onChanged: onShowChartChanged!,
               ),
-            ?trailing,
           ],
         ),
         if (filterBar != null) ...[SizedBox(height: sizes.spacing), filterBar!],
@@ -77,10 +72,5 @@ class RecordHistorySection extends StatelessWidget {
         child,
       ],
     );
-
-    if (wrapInCard) {
-      return AppCard(fullWidth: true, child: content);
-    }
-    return content;
   }
 }

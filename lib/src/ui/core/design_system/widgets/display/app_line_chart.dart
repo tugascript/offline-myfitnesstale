@@ -16,6 +16,7 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -32,11 +33,22 @@ final class AppLineChartPoint<T> {
     required this.value,
     required this.payload,
   });
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AppLineChartPoint<T> &&
+          other.date == date &&
+          other.value == value &&
+          other.payload == payload;
+
+  @override
+  int get hashCode => Object.hash(date, value, payload);
 }
 
 /// Reusable time-series `fl_chart` line chart unifying `ExerciseRecordsChart`
 /// and `WeightRecordsChart`.
-class AppLineChart<T> extends StatelessWidget {
+class AppLineChart<T> extends StatefulWidget {
   static const double _fallbackXAxisPaddingMs = 43200000; // 12 hours
   static const double _fallbackXAxisIntervalMs = 86400000; // 1 day
   static const double _fallbackYAxisInterval = 1.0;
@@ -67,16 +79,58 @@ class AppLineChart<T> extends StatelessWidget {
   });
 
   @override
+  State<AppLineChart<T>> createState() => _AppLineChartState<T>();
+}
+
+class _AppLineChartState<T> extends State<AppLineChart<T>> {
+  late List<AppLineChartPoint<T>> _sorted;
+  late _ChartBounds _bounds;
+
+  @override
+  void initState() {
+    super.initState();
+    _recomputeData();
+  }
+
+  @override
+  void didUpdateWidget(covariant AppLineChart<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.points, widget.points) &&
+        !listEquals(oldWidget.points, widget.points)) {
+      _recomputeData();
+    }
+  }
+
+  void _recomputeData() {
+    if (widget.points.isEmpty) {
+      _sorted = const [];
+      _bounds = const (
+        spots: [],
+        minX: 0,
+        maxX: 0,
+        minY: 0,
+        maxY: 0,
+        xInterval: AppLineChart._fallbackXAxisIntervalMs,
+        yInterval: AppLineChart._fallbackYAxisInterval,
+      );
+      return;
+    }
+    _sorted = List<AppLineChartPoint<T>>.from(widget.points)
+      ..sort((a, b) => a.date.compareTo(b.date));
+    _bounds = _computeBounds(_sorted);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
     final sizes = context.appSizes;
 
-    if (points.isEmpty) {
+    if (_sorted.isEmpty) {
       return Center(
         child: Padding(
           padding: EdgeInsets.all(sizes.padding),
           child: Text(
-            emptyMessage,
+            widget.emptyMessage,
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -84,10 +138,6 @@ class AppLineChart<T> extends StatelessWidget {
         ),
       );
     }
-
-    final sorted = List<AppLineChartPoint<T>>.from(points)
-      ..sort((a, b) => a.date.compareTo(b.date));
-    final bounds = _computeBounds(sorted);
 
     final isLightTheme = theme.colorScheme.brightness == Brightness.light;
     final horizontalGuideColor = theme.colorScheme.onSurface.withValues(
@@ -101,18 +151,18 @@ class AppLineChart<T> extends StatelessWidget {
     return SizedBox(
       width: double.infinity,
       child: AspectRatio(
-        aspectRatio: aspectRatio,
+        aspectRatio: widget.aspectRatio,
         child: RepaintBoundary(
           child: LineChart(
             LineChartData(
-              minX: bounds.minX,
-              maxX: bounds.maxX,
-              minY: bounds.minY,
-              maxY: bounds.maxY,
+              minX: _bounds.minX,
+              maxX: _bounds.maxX,
+              minY: _bounds.minY,
+              maxY: _bounds.maxY,
               gridData: FlGridData(
                 show: true,
                 drawVerticalLine: false,
-                horizontalInterval: bounds.yInterval,
+                horizontalInterval: _bounds.yInterval,
                 getDrawingHorizontalLine: (_) =>
                     FlLine(color: horizontalGuideColor, strokeWidth: 1),
               ),
@@ -123,8 +173,8 @@ class AppLineChart<T> extends StatelessWidget {
                 rightTitles: const AxisTitles(
                   sideTitles: SideTitles(showTitles: false),
                 ),
-                bottomTitles: _buildBottomTitles(context, bounds),
-                leftTitles: _buildLeftTitles(context, bounds),
+                bottomTitles: _buildBottomTitles(context, _bounds),
+                leftTitles: _buildLeftTitles(context, _bounds),
               ),
               borderData: FlBorderData(
                 show: true,
@@ -135,7 +185,7 @@ class AppLineChart<T> extends StatelessWidget {
               ),
               lineBarsData: [
                 LineChartBarData(
-                  spots: bounds.spots,
+                  spots: _bounds.spots,
                   isCurved: true,
                   color: theme.colorScheme.primary,
                   barWidth: 3,
@@ -158,10 +208,10 @@ class AppLineChart<T> extends StatelessWidget {
                 ),
               ],
               lineTouchData: LineTouchData(
-                enabled: onPointTap != null,
+                enabled: widget.onPointTap != null,
                 handleBuiltInTouches: false,
                 touchCallback: (event, touchResponse) {
-                  if (onPointTap == null || event is! FlTapUpEvent) {
+                  if (widget.onPointTap == null || event is! FlTapUpEvent) {
                     return;
                   }
                   final touchedSpots = touchResponse?.lineBarSpots;
@@ -169,10 +219,10 @@ class AppLineChart<T> extends StatelessWidget {
                     return;
                   }
                   final spotIndex = touchedSpots.first.spotIndex;
-                  if (spotIndex < 0 || spotIndex >= sorted.length) {
+                  if (spotIndex < 0 || spotIndex >= _sorted.length) {
                     return;
                   }
-                  onPointTap!(sorted[spotIndex]);
+                  widget.onPointTap!(_sorted[spotIndex]);
                 },
               ),
             ),
@@ -195,10 +245,14 @@ class AppLineChart<T> extends StatelessWidget {
     final minX = spots.first.x;
     final maxX = spots.last.x;
     final yRange = maxY - minY;
-    final yBuffer = yRange == 0 ? _fallbackYBuffer : yRange * 0.1;
+    final yBuffer = yRange == 0 ? AppLineChart._fallbackYBuffer : yRange * 0.1;
     final hasSingleXValue = minX == maxX;
-    final chartMinX = hasSingleXValue ? minX - _fallbackXAxisPaddingMs : minX;
-    final chartMaxX = hasSingleXValue ? maxX + _fallbackXAxisPaddingMs : maxX;
+    final chartMinX = hasSingleXValue
+        ? minX - AppLineChart._fallbackXAxisPaddingMs
+        : minX;
+    final chartMaxX = hasSingleXValue
+        ? maxX + AppLineChart._fallbackXAxisPaddingMs
+        : maxX;
 
     return (
       spots: spots,
@@ -208,11 +262,11 @@ class AppLineChart<T> extends StatelessWidget {
       maxY: maxY + yBuffer,
       xInterval: _safePositiveInterval(
         (chartMaxX - chartMinX) / 4,
-        fallback: _fallbackXAxisIntervalMs,
+        fallback: AppLineChart._fallbackXAxisIntervalMs,
       ),
       yInterval: _safePositiveInterval(
         yRange / 4,
-        fallback: _fallbackYAxisInterval,
+        fallback: AppLineChart._fallbackYAxisInterval,
       ),
     );
   }
@@ -220,16 +274,17 @@ class AppLineChart<T> extends StatelessWidget {
   AxisTitles _buildBottomTitles(BuildContext context, _ChartBounds bounds) {
     final theme = context.appTheme;
     final sizes = context.appSizes;
+    final textScaler = MediaQuery.textScalerOf(context);
 
     return AxisTitles(
       axisNameWidget:
-          xAxisLabel ??
+          widget.xAxisLabel ??
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(Icons.calendar_today, size: sizes.iconSm),
               Text(
-                ' $defaultXAxisTitle',
+                ' ${widget.defaultXAxisTitle}',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                   fontWeight: FontWeight.w600,
@@ -238,10 +293,10 @@ class AppLineChart<T> extends StatelessWidget {
               ),
             ],
           ),
-      axisNameSize: sizes.chartAxisNameSize,
+      axisNameSize: textScaler.scale(sizes.chartAxisNameSize),
       sideTitles: SideTitles(
         showTitles: true,
-        reservedSize: sizes.chartBottomReservedSize,
+        reservedSize: textScaler.scale(sizes.chartBottomReservedSize),
         interval: bounds.xInterval,
         getTitlesWidget: (value, meta) {
           if (value == bounds.maxX || value == bounds.minX) {
@@ -249,7 +304,8 @@ class AppLineChart<T> extends StatelessWidget {
           }
           final date = DateTime.fromMillisecondsSinceEpoch(value.toInt());
           final formatted =
-              xDateFormatter?.call(date) ?? _defaultDateFormat.format(date);
+              widget.xDateFormatter?.call(date) ??
+              AppLineChart._defaultDateFormat.format(date);
           return Padding(
             padding: EdgeInsets.only(top: sizes.halfPadding),
             child: Text(
@@ -268,20 +324,21 @@ class AppLineChart<T> extends StatelessWidget {
   AxisTitles _buildLeftTitles(BuildContext context, _ChartBounds bounds) {
     final theme = context.appTheme;
     final sizes = context.appSizes;
+    final textScaler = MediaQuery.textScalerOf(context);
 
     return AxisTitles(
-      axisNameWidget: yAxisLabel,
-      axisNameSize: sizes.chartAxisNameSize,
+      axisNameWidget: widget.yAxisLabel,
+      axisNameSize: textScaler.scale(sizes.chartAxisNameSize),
       sideTitles: SideTitles(
         showTitles: true,
-        reservedSize: sizes.chartLeftReservedSize,
+        reservedSize: textScaler.scale(sizes.chartLeftReservedSize),
         interval: bounds.yInterval,
         getTitlesWidget: (value, meta) {
           if (value == bounds.minY || value == bounds.maxY) {
             return const SizedBox.shrink();
           }
           return Text(
-            value.toStringAsFixed(yFractionDigits),
+            value.toStringAsFixed(widget.yFractionDigits),
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
               fontSize: sizes.smallFontSize,

@@ -42,7 +42,7 @@ class CreateEquipmentModal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final resolvedStorage = storageService ?? LocalFileStorageService.create();
+    final resolvedStorage = storageService ?? const LocalFileStorageService();
 
     return AppModal(
       title: 'Create Equipment',

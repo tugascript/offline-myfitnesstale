@@ -292,6 +292,11 @@ class _LogFoodModalState extends State<LogFoodModal>
     required int? validPortionId,
   }) {
     final sizes = context.appSizes;
+    final foodsById = {for (final f in foods) f.id: f};
+    final portionsById = {
+      if (currentFood != null)
+        for (final p in currentFood.portions) p.id: p,
+    };
 
     return Form(
       key: _foodFormKey,
@@ -307,7 +312,7 @@ class _LogFoodModalState extends State<LogFoodModal>
             labelText: 'Select Food',
             showEmptyValue: false,
             items: foods.map((f) => f.id).toList(),
-            labelBuilder: (id) => foods.firstWhere((f) => f.id == id).name,
+            labelBuilder: (id) => foodsById[id]?.name ?? '',
             isLoading: _isSubmitting,
             onChanged: (val) {
               final previousPortionId = _selectedPortionId;
@@ -333,9 +338,8 @@ class _LogFoodModalState extends State<LogFoodModal>
               showEmptyValue: true,
               items: currentFood.portions.map((p) => p.id).toList(),
               labelBuilder: (id) {
-                final portion = currentFood.portions.firstWhere(
-                  (p) => p.id == id,
-                );
+                final portion = portionsById[id];
+                if (portion == null) return '';
                 return '${portion.portionName} (${portion.gramWeight}g)';
               },
               isLoading: _isSubmitting,
@@ -391,6 +395,7 @@ class _LogFoodModalState extends State<LogFoodModal>
     required int? validRecipeId,
   }) {
     final sizes = context.appSizes;
+    final recipesById = {for (final r in recipes) r.id: r};
 
     return Form(
       key: _recipeFormKey,
@@ -407,7 +412,8 @@ class _LogFoodModalState extends State<LogFoodModal>
             showEmptyValue: false,
             items: recipes.map((r) => r.id).toList(),
             labelBuilder: (id) {
-              final recipe = recipes.firstWhere((r) => r.id == id);
+              final recipe = recipesById[id];
+              if (recipe == null) return '';
               return '${recipe.name} (${recipe.servingCalories} kcal/serv)';
             },
             isLoading: _isSubmitting,

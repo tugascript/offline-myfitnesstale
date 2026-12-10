@@ -147,5 +147,45 @@ void main() {
 
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'LatestRecordCard and ActiveGoalCard ignore onTap when loading',
+      (tester) async {
+        var latestTapped = false;
+        var goalTapped = false;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: lightTheme,
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    LatestRecordCard(
+                      title: 'Latest Weight Log',
+                      isLoading: true,
+                      onTap: () => latestTapped = true,
+                      child: const Text('75.0 kg'),
+                    ),
+                    ActiveGoalCard(
+                      title: 'Active Goal',
+                      isLoading: true,
+                      onTap: () => goalTapped = true,
+                      child: const Text('Target 70 kg'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Latest Weight Log'));
+        await tester.tap(find.text('Active Goal'));
+        await tester.pump();
+        expect(latestTapped, isFalse);
+        expect(goalTapped, isFalse);
+      },
+    );
   });
 }

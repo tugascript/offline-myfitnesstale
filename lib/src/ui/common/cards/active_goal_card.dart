@@ -55,7 +55,7 @@ class ActiveGoalCard extends StatelessWidget {
 
     return AppCard(
       fullWidth: true,
-      onTap: onTap,
+      onTap: (isLoading || isActionLoading) ? null : onTap,
       child: AppSkeleton(
         enabled: isLoading,
         child: Column(

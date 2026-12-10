@@ -19,16 +19,19 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-const List<String> _featureFolders = [
-  'exercises',
-  'foods',
-  'home',
-  'macros',
-  'recipes',
-  'weight',
-  'workout_plans',
-  'workouts',
-];
+List<String> _discoverFeatureFolders() {
+  final uiDir = Directory('lib/src/ui');
+  if (!uiDir.existsSync()) return const [];
+  return uiDir
+      .listSync()
+      .whereType<Directory>()
+      .map((d) => d.path.replaceAll(r'\', '/').split('/').last)
+      .where((name) => name != 'core' && name != 'common')
+      .toList()
+    ..sort();
+}
+
+final List<String> _featureFolders = _discoverFeatureFolders();
 
 final RegExp _allowPattern = RegExp(r'//\s*design-system-allow:\s*\S+');
 
@@ -44,16 +47,15 @@ final Map<RegExp, String> _bannedPrimitives = {
   RegExp(r'(?<![\w.])IconButton(?:\.\w+)?\s*\('):
       'AppIconButton / AppEditIconButton / AppDeleteIconButton',
   RegExp(r'(?<![\w.])FloatingActionButton(?:\.\w+)?\s*\('): 'AppFab',
-  RegExp(r'(?<![\w.])TextFormField\s*\('): 'AppTextFormField',
+  RegExp(r'(?<![\w.])Text(?:Form)?Field\s*\('): 'AppTextFormField',
   RegExp(r'(?<![\w.])DropdownButton(?:FormField)?(?:<[^>]+>)?\s*\('):
       'AppDropdown',
   RegExp(r'(?<![\w.])Switch(?:ListTile)?\s*\('):
       'AppSwitch / AppSwitchTile / AppIconsSwitch',
-  RegExp(r'(?<![\w.])Checkbox(?:ListTile)?\s*\('):
-      'AppCheckbox / AppCheckboxTile',
-  RegExp(r'(?<![\w.])(?:Alert)?Dialog\s*\('):
+  RegExp(r'(?<![\w.])Checkbox(?:ListTile)?\s*\('): 'AppCheckboxTile',
+  RegExp(r'(?<![\w.])(?:Alert|Simple)?Dialog\s*\('):
       'AppModal / AppConfirmationDialog',
-  RegExp(r'(?<![\w.])showDialog(?:<[^>]+>)?\s*\('):
+  RegExp(r'(?<![\w.])show(?:General)?Dialog(?:<[^>]+>)?\s*\('):
       'showAppModal / showAppConfirmationDialog',
   RegExp(r'(?<![\w.])showModalBottomSheet(?:<[^>]+>)?\s*\('):
       'showAppBottomSheet / showAppWheelPicker',
@@ -67,7 +69,10 @@ final Map<RegExp, String> _bannedPrimitives = {
   RegExp(r'(?<![\w.])LinearProgressIndicator\s*\('): 'AppLinearProgressBar',
   RegExp(r'(?<![\w.])CircularProgressIndicator(?:\.adaptive)?\s*\('):
       'AppSkeleton / AppPaginatedList (or // design-system-allow: <reason>)',
-  RegExp(r'(?<![\w.])(?:Filter)?Chip\s*\('): 'AppChip / AppBadge',
+  RegExp(r'(?<![\w.])(?:Filter|Choice|Action|Input|Raw)?Chip\s*\('):
+      'AppChip / AppBadge',
+  RegExp(r'(?<![\w.])Cupertino(?:Switch|Button)\s*\('):
+      'AppSwitch / AppElevatedButton / AppOutlinedButton',
   RegExp(r'(?<![\w.])showDatePicker\s*\('): 'AppDatePickerField',
   RegExp(r'(?<![\w.])showTimePicker\s*\('): 'AppTimePickerField',
   RegExp(r'(?<![\w.])showDateRangePicker\s*\('): 'AppDateRangeFilterBar',
@@ -224,8 +229,9 @@ void main() {
   group('Design System Architecture Guard', () {
     test('lib/src/ui/core/design_system/ has zero domain, common, or feature imports', () {
       final violations = <String>[];
+      final featureAlternation = _featureFolders.map(RegExp.escape).join('|');
       final forbiddenImport = RegExp(
-        r'''(?:import|export)\s+['"][^'"]*(data/|ui/common/|common/|ui/(exercises|foods|home|macros|recipes|weight|workout_plans|workouts)/)''',
+        '''(?:import|export)\\s+['"][^'"]*(data/|ui/common/|common/|ui/($featureAlternation)/)''',
       );
 
       for (final file in _dartFilesIn('lib/src/ui/core/design_system')) {
@@ -247,8 +253,9 @@ void main() {
 
     test('lib/src/ui/common/ never imports feature folders', () {
       final violations = <String>[];
+      final featureAlternation = _featureFolders.map(RegExp.escape).join('|');
       final featureImport = RegExp(
-        r'''(?:import|export)\s+['"][^'"]*(?:^|/)(exercises|foods|home|macros|recipes|weight|workout_plans|workouts)/''',
+        '''(?:import|export)\\s+['"][^'"]*(?:^|/)($featureAlternation)/''',
       );
 
       for (final file in _dartFilesIn('lib/src/ui/common')) {
@@ -275,7 +282,7 @@ void main() {
     test('lib/src/ui/ has zero rounded-corner or circular geometry usages', () {
       final violations = <String>[];
       final roundedPattern = RegExp(
-        r'BorderRadius\.(?!zero\b)|Radius\.circular\s*\(|RoundedRectangleBorder\s*\(|StadiumBorder\s*\(|CircleBorder\s*\(|BoxShape\.circle\b',
+        r'BorderRadius(?:Directional)?\.(?!zero\b)|Radius\.(?:circular|elliptical)\s*\(|(?:RoundedRectangle|ContinuousRectangle|Stadium|Circle|Oval)Border\s*\(|BoxShape\.circle\b|Clip(?:Oval|RRect)\s*\(',
       );
 
       for (final file in _dartFilesIn('lib/src/ui')) {
@@ -360,20 +367,24 @@ void main() {
       );
     });
 
-    test('UI widgets do not accept ThemeData as a constructor field', () {
+    test('UI widgets do not accept ThemeData, AppSizes, or AppColorsExtension as constructor fields', () {
       final violations = <String>[];
-      final themeFieldPattern = RegExp(r'(?<!static\s)\bfinal\s+ThemeData\b');
+      final tokenFieldPattern = RegExp(
+        r'(?<!static\s)\bfinal\s+(?:ThemeData|AppSizes|AppColorsExtension)\b',
+      );
 
       for (final file in _dartFilesIn('lib/src/ui')) {
-        if (file.path.replaceAll(r'\', '/').contains('/core/themes/')) {
+        final normalizedPath = file.path.replaceAll(r'\', '/');
+        if (normalizedPath.contains('/core/themes/') ||
+            normalizedPath.contains('/core/design_system/tokens/')) {
           continue;
         }
         final source = file.readAsStringSync();
         final strippedLines = _stripCommentsAndStrings(source).split('\n');
         for (var i = 0; i < strippedLines.length; i++) {
-          if (themeFieldPattern.hasMatch(strippedLines[i])) {
+          if (tokenFieldPattern.hasMatch(strippedLines[i])) {
             violations.add(
-              '${file.path}:${i + 1}: resolve Theme.of(context) / context.appTheme instead of storing ThemeData',
+              '${file.path}:${i + 1}: resolve tokens from BuildContext instead of storing ThemeData/AppSizes/AppColorsExtension',
             );
           }
         }

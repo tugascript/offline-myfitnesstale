@@ -87,7 +87,7 @@ class AppEmptyState extends StatelessWidget {
             size: sizes.iconXl,
             color: isInline ? colors.textSubtle : colors.textMuted,
           ),
-        SizedBox(height: sizes.spacing),
+        if (emoji != null || icon != null) SizedBox(height: sizes.spacing),
         Text(
           title,
           textAlign: TextAlign.center,

@@ -60,7 +60,7 @@ class AppCallout extends StatelessWidget {
           AppCalloutTone.warning => colors.warning,
           AppCalloutTone.danger => colors.danger,
           AppCalloutTone.success => colors.success,
-          AppCalloutTone.accent => colors.primary,
+          AppCalloutTone.accent => colors.primaryEmphasis,
           AppCalloutTone.neutral => colors.border,
         };
 

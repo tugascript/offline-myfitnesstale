@@ -67,7 +67,7 @@ mixin PaginatedScrollMixin<W extends StatefulWidget> on State<W> {
       return;
     }
     final controller = _attachedController;
-    if (controller == null || !controller.hasClients) {
+    if (controller == null || controller.positions.length != 1) {
       return;
     }
     final position = controller.position;

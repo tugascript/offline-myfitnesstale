@@ -88,24 +88,26 @@ class AppVideoPlayer extends StatelessWidget {
             color: colors.surfaceVariant,
             padding: EdgeInsets.all(sizes.padding),
             child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.ondemand_video,
-                    size: sizes.iconXl * 0.75,
-                    color: colors.textSubtle,
-                  ),
-                  SizedBox(height: sizes.halfSpacing),
-                  Text(
-                    'Video platform "${video.platform.value}" is not supported yet',
-                    style: TextStyle(
-                      fontSize: sizes.fontSize,
-                      color: colors.textMuted,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.ondemand_video,
+                      size: sizes.iconXl * 0.75,
+                      color: colors.textSubtle,
                     ),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
+                    SizedBox(height: sizes.halfSpacing),
+                    Text(
+                      'Video platform "${video.platform.value}" is not supported yet',
+                      style: TextStyle(
+                        fontSize: sizes.fontSize,
+                        color: colors.textMuted,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

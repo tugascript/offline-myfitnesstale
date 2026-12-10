@@ -56,8 +56,10 @@ class AppTextButton extends StatelessWidget {
         (isDestructive
             ? colors.danger
             : isSecondary
-            ? theme.colorScheme.secondary
-            : theme.primaryColor);
+            ? (theme.brightness == Brightness.dark
+                  ? colors.secondary
+                  : colors.warning)
+            : colors.primaryEmphasis);
     final isDisabled = isLoading || onPressed == null;
     final resolvedColor = isDisabled ? colors.disabled : baseColor;
 

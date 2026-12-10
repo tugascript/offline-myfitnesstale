@@ -38,7 +38,7 @@ final class AppWheelColumn {
     required this.initialValue,
     this.header,
     this.labelBuilder,
-  });
+  }) : assert(maxValue >= minValue, 'maxValue must be >= minValue');
 }
 
 /// Shows a sharp-cornered bottom sheet containing one or more [AppNumberWheel]
@@ -95,6 +95,10 @@ class _AppWheelPickerSheetState extends State<AppWheelPickerSheet> {
   @override
   void initState() {
     super.initState();
+    _initColumns();
+  }
+
+  void _initColumns() {
     _values = widget.columns
         .map((c) => c.initialValue.clamp(c.minValue, c.maxValue))
         .toList();
@@ -104,6 +108,30 @@ class _AppWheelPickerSheetState extends State<AppWheelPickerSheet> {
         initialItem: _values[i] - widget.columns[i].minValue,
       ),
     );
+  }
+
+  @override
+  void didUpdateWidget(covariant AppWheelPickerSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_columnsChanged(oldWidget.columns, widget.columns)) {
+      for (final controller in _controllers) {
+        controller.dispose();
+      }
+      _initColumns();
+      _errorText = null;
+    }
+  }
+
+  bool _columnsChanged(List<AppWheelColumn> prev, List<AppWheelColumn> next) {
+    if (prev.length != next.length) return true;
+    for (var i = 0; i < prev.length; i++) {
+      if (prev[i].minValue != next[i].minValue ||
+          prev[i].maxValue != next[i].maxValue ||
+          prev[i].initialValue != next[i].initialValue) {
+        return true;
+      }
+    }
+    return false;
   }
 
   @override
@@ -136,20 +164,9 @@ class _AppWheelPickerSheetState extends State<AppWheelPickerSheet> {
     return AppBottomSheet(
       title: widget.title,
       showCloseButton: false,
-      leading: AppTextButton(
-        label: widget.cancelLabel,
-        isDense: true,
-        color: colors.textMuted,
-        onPressed: () => Navigator.of(context).pop(),
-      ),
-      trailing: AppTextButton(
-        label: widget.confirmLabel,
-        isDense: true,
-        fontWeight: FontWeight.bold,
-        onPressed: _confirm,
-      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (widget.headerExtra != null) ...[
             widget.headerExtra!,
@@ -194,6 +211,7 @@ class _AppWheelPickerSheetState extends State<AppWheelPickerSheet> {
                   for (var i = 0; i < widget.columns.length; i++)
                     Expanded(
                       child: AppNumberWheel(
+                        key: ObjectKey(_controllers[i]),
                         minValue: widget.columns[i].minValue,
                         maxValue: widget.columns[i].maxValue,
                         itemExtent: wheelItemExtent,
@@ -210,6 +228,26 @@ class _AppWheelPickerSheetState extends State<AppWheelPickerSheet> {
                 ],
               ),
             ),
+          ),
+          SizedBox(height: sizes.halfSpacing),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: sizes.halfSpacing,
+            runSpacing: sizes.quarterSpacing,
+            children: [
+              AppTextButton(
+                label: widget.cancelLabel,
+                isDense: true,
+                color: colors.textMuted,
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+              AppTextButton(
+                label: widget.confirmLabel,
+                isDense: true,
+                fontWeight: FontWeight.bold,
+                onPressed: _confirm,
+              ),
+            ],
           ),
         ],
       ),

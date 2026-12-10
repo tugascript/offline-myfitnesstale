@@ -101,7 +101,13 @@ class _SearchFavoriteFormState extends State<SearchFavoriteForm> {
                 setState(() => _name = '');
                 _nameController.clear();
               },
-              onChanged: (value) => setState(() => _name = value),
+              onChanged: (value) {
+                final wasEmpty = _name.isEmpty;
+                _name = value;
+                if (wasEmpty != value.isEmpty) {
+                  setState(() {});
+                }
+              },
               onSaved: (value) {
                 if (value != null) _name = value;
               },

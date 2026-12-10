@@ -21,7 +21,7 @@ import '../../tokens/build_context_tokens.dart';
 import '../inputs/app_text_form_field.dart';
 
 class AppTimePickerField extends StatelessWidget {
-  final String labelText;
+  final String? labelText;
   final String displayValue;
   final TimeOfDay initialTime;
   final ValueChanged<TimeOfDay>? onTimeSelected;
@@ -34,7 +34,7 @@ class AppTimePickerField extends StatelessWidget {
 
   const AppTimePickerField({
     super.key,
-    required this.labelText,
+    this.labelText,
     required this.displayValue,
     required this.initialTime,
     required this.onTimeSelected,
@@ -51,7 +51,9 @@ class AppTimePickerField extends StatelessWidget {
     final sizes = context.appSizes;
 
     return AppTextFormField(
-      key: controller == null ? ValueKey('$labelText:$displayValue') : null,
+      key: controller == null
+          ? ValueKey('${labelText ?? ''}:$displayValue')
+          : null,
       controller: controller,
       initialValue: controller == null ? displayValue : null,
       labelText: labelText,

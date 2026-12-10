@@ -58,6 +58,7 @@ class AppModal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
+    final colors = context.appColors;
     final sizes = context.appSizes;
 
     final body = Padding(
@@ -124,6 +125,7 @@ class AppModal extends StatelessWidget {
                         size: compact
                             ? sizes.subtitleIconSize
                             : sizes.titleIconSize,
+                        color: canClose ? null : colors.disabled,
                       ),
                     ),
                   ),

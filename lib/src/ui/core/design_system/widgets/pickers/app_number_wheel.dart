@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:math' as math;
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 
 import '../../tokens/build_context_tokens.dart';
@@ -37,13 +39,18 @@ class AppNumberWheel extends StatelessWidget {
     this.labelBuilder,
     this.scrollController,
     this.onSelectedItemChanged,
-  });
+  }) : assert(maxValue >= minValue, 'maxValue must be >= minValue');
 
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final resolvedFontSize = fontSize ?? sizes.subtitleFontSize;
-    final resolvedItemExtent = itemExtent ?? sizes.fontSize * 2.5;
+    final resolvedItemExtent =
+        itemExtent ??
+        math.max(
+          sizes.fontSize * 2.5,
+          MediaQuery.textScalerOf(context).scale(resolvedFontSize) * 1.4,
+        );
     final count = maxValue - minValue + 1;
 
     final itemStyle = TextStyle(

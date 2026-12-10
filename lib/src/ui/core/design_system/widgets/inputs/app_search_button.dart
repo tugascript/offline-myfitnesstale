@@ -39,6 +39,7 @@ class AppSearchButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
+    final colors = context.appColors;
     final sizes = context.appSizes;
     final indicatorSize = compact ? sizes.fontSize : sizes.iconMd;
 
@@ -55,7 +56,9 @@ class AppSearchButton extends StatelessWidget {
           : Icon(
               Icons.search,
               size: compact ? sizes.iconSm : sizes.iconMd,
-              color: theme.colorScheme.primary,
+              color: onPressed == null
+                  ? colors.disabled
+                  : theme.colorScheme.primary,
             ),
     );
   }

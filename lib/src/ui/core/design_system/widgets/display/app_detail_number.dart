@@ -31,18 +31,25 @@ class AppDetailNumber extends StatelessWidget {
     final colors = context.appColors;
     final sizes = context.appSizes;
     final fontSize = large ? sizes.subtitleFontSize : sizes.fontSize;
+    final minDim = MediaQuery.textScalerOf(context).scale(fontSize) * 1.75;
 
-    return Container(
-      width: fontSize * 1.75,
-      height: fontSize * 1.75,
-      color: theme.primaryColor,
-      child: Center(
-        child: Text(
-          number.toString(),
-          style: TextStyle(
-            color: colors.onPrimary,
-            fontWeight: FontWeight.bold,
-            fontSize: fontSize,
+    return ConstrainedBox(
+      constraints: BoxConstraints(minWidth: minDim, minHeight: minDim),
+      child: ColoredBox(
+        color: theme.primaryColor,
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: sizes.quarterPadding),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Text(
+              number.toString(),
+              style: TextStyle(
+                color: colors.onPrimary,
+                fontWeight: FontWeight.bold,
+                fontSize: fontSize,
+              ),
+            ),
           ),
         ),
       ),

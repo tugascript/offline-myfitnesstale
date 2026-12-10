@@ -126,6 +126,11 @@ class _CommonEntitySearchFormState extends State<CommonEntitySearchForm> {
         widget.initialCreatedBy != _createdBy) {
       _createdBy = widget.initialCreatedBy;
     }
+    if (widget.equipmentSelection != null &&
+        _equipmentId != null &&
+        !widget.equipmentSelection!.containsKey(_equipmentId)) {
+      _equipmentId = null;
+    }
   }
 
   @override
@@ -238,7 +243,9 @@ class _CommonEntitySearchFormState extends State<CommonEntitySearchForm> {
                 Expanded(
                   child: AppDropdown<int>(
                     isLoading: widget.isLoading,
-                    value: _equipmentId,
+                    value: widget.equipmentSelection!.containsKey(_equipmentId)
+                        ? _equipmentId
+                        : null,
                     emptyLabel: 'All Equipment',
                     items: widget.equipmentSelection!.keys.toList(),
                     labelBuilder: (id) => widget.equipmentSelection![id]!,
