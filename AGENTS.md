@@ -42,21 +42,18 @@ Follow a strict MVVM flow aligned with the Flutter app architecture guide:
     - Never interacts directly with `sqflite` or raw database models.
     - Has a pagination state inside each type of entity state.
 - **Screen & Widget (`lib/src/ui/<feature>/`)**:
-    - UI layer under feature folders: `screens/` (`*_screen.dart` / `*Screen`), `widgets/`, and `view_models/`.
-    - Shared UI lives in `lib/src/ui/core/` (`widgets/`, `widgets/layout/`, `sizes/`, `themes/`, `screens/`,
-      `view_models/`).
+    - UI follows a 3-layer split (see [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) — **mandatory reading before creating or editing UI**):
+        - **Design System (`lib/src/ui/core/design_system/`)**: 100% domain-agnostic tokens (`context.appColors`, `context.appSizes`, `context.appBarTokens`, `context.appTheme`) and `App*` UI primitives exported via `lib/src/ui/core/design_system/design_system.dart`.
+        - **Common Domain UI (`lib/src/ui/common/`)**: Shared fitness-domain widgets and multi-feature shells (`MusclesCarousel`, domain badges, `LatestRecordCard`, `ActiveGoalCard`, `RecordHistorySection`, `EntitySearchModal`, media viewers) exported via `lib/src/ui/common/common.dart`.
+        - **Feature UI (`lib/src/ui/<feature>/`)**: `screens/` (`*_screen.dart` / `*Screen`), `widgets/`, and `view_models/`.
     - Consumes Cubit states via `BlocBuilder` / `BlocConsumer` / `context.watch`.
     - Dispatches user intents to Cubit methods.
     - Never calls repositories or DAOs directly.
     - One public widget class per file (filename matches the class). Allowed in the same file: its State class, and
       small private (_) helpers that are only used there. Do not put multiple public or reusable widgets in one file —
       extract those.
-    - When generating a screen, reuse shared UI in `lib/src/ui/core/widgets/` (including `layout/`) and feature widgets
-      under `lib/src/ui/<feature>/widgets/`. Keep the screen a compact composition of those widgets plus Cubit wiring.
-    - Resolve layout sizes in the screen with `BreakPoint.fromContext(context)` and the matching class in
-      `lib/src/ui/core/sizes` (usually `DataDisplaySizes.getDataDisplaySizes`). Pass that size list into child
-      widgets. Widgets obtain theme via `Theme.of(context)` — do not pass `ThemeData` as a constructor parameter.
-      Do not hardcode padding, spacing, icon sizes, or font sizes in screens or widgets.
+    - Always build feature screens and widgets on `core/design_system/` and `common/` primitives rather than raw Material widgets (`Card`, `ElevatedButton`, `OutlinedButton`, `TextButton`, `IconButton`, `FloatingActionButton`, `TextFormField`, `DropdownButton*`, `SwitchListTile`, `CheckboxListTile`, `Dialog`, `AlertDialog`, `showDialog`, `showModalBottomSheet`, `SnackBar`, `SegmentedButton`, `LinearProgressIndicator`, `Chip`, `FilterChip`, or bare `CircularProgressIndicator`). Use `// design-system-allow: <reason>` only for genuinely custom widgets; `test/src/architecture/design_system_guard_test.dart` enforces these boundaries automatically in `flutter test`.
+    - Resolve responsive spacing/typography/icon scales and semantic colors inside `build()` via `context.appSizes` and `context.appColors` (plus `Theme.of(context)` / `context.appTheme`). Do not prop-drill `sizes` or pass `ThemeData` as a constructor parameter, and do not hardcode padding, spacing, icon sizes, or font sizes.
 - **Application Root & Wiring (`lib/my_app.dart`)**:
     - Registers app-scoped Cubits using `MultiBlocProvider` and wires the router.
 
@@ -69,8 +66,7 @@ Follow a strict MVVM flow aligned with the Flutter app architecture guide:
 - **Corners**: Keep surface UI square. Prefer theme shapes (`BeveledRectangleBorder`, `BorderRadius.zero`). Do not add
   rounded corners on cards, badges, chips, buttons, dialogs, or similar surfaces. Omit `borderRadius` or set
   `BorderRadius.zero`; do not use `BorderRadius.circular(...)` for those widgets.
-- **Loading States**: Use `Skeletonizer` wrapping the target screen or content layout for data-loading states (matching
-  `HomeScreen` and `CurrentWorkoutPlanScreen`) instead of bare centered `CircularProgressIndicator` placeholders.
+- **Loading States**: Use `AppSkeleton` (`Skeletonizer`) wrapping the target screen or content layout (or `AppSkeleton.listPlaceholder()` / `detailPlaceholder()`) instead of bare centered `CircularProgressIndicator` placeholders.
 
 ## Data and Persistence Conventions
 
@@ -110,8 +106,7 @@ Follow a strict MVVM flow aligned with the Flutter app architecture guide:
   mixin in `lib/src/data/models/sqlite` to write SQL; only use raw SQL when necessary.
 - Keep Cubit type names (`*Cubit`) even though they live under `view_models/`; do not invent hybrid names such as
   `CubitViewModel`.
-- Keep screens focused on composition and Cubit wiring. Reuse existing widgets and extract cohesive UI components into
-  `lib/src/ui/<feature>/widgets/` or `lib/src/ui/core/widgets/`.
+- Keep screens focused on composition and Cubit wiring. Reuse `core/design_system/` and `common/` widgets first, and extract cohesive feature-only UI components into `lib/src/ui/<feature>/widgets/`.
 - Reuse existing helpers, components, widgets, repositories, and patterns consistently with surrounding code. Otherwise,
   write the simplest implementation that meets the requirements; avoid speculative abstractions.
 
@@ -181,6 +176,7 @@ git diff --check
 
 ## Project References and Documentation
 
+- `DESIGN_SYSTEM.md` — Design system tokens, 3-layer UI rules, component catalog, and "Need X → Use Y" matrix for humans and AI agents.
 - `README.md` — Product overview, architecture orientation, setup, and directory layout (see
   [How the app is organized](./README.md#how-the-app-is-organized)).
 - `PROJECT_STATE.md` — Code-grounded capabilities, invariants, known gaps, and test evidence. Update this file whenever

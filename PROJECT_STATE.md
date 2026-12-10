@@ -1068,6 +1068,15 @@ PR #36 review follow-up:
   presentation, real-device JSON export -> wipe -> atomic FK-safe import
   round-trip, and `ProfileCubit.loadInitialData()` transition to `HomeScreen`.
 
+## Design system & UI architecture
+
+UI code is organized into three enforced layers documented in [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md):
+
+- **`lib/src/ui/core/design_system/`**: Domain-agnostic design tokens (`AppColorsExtension`, `AppSizes`, `AppBarTokens`, `AppSizesScope`, and `context.appColors` / `context.appSizes` / `context.appBarTokens` / `context.appTheme` extensions) plus normalized `App*` primitives (`AppCard`, `AppCallout`, `AppElevatedButton`, `AppOutlinedButton`, `AppTextButton`, `AppIconButton`, `AppEditIconButton`, `AppDeleteIconButton`, `AppFab`, `AppSegmentedButton`, `AppTextFormField`, `AppDropdown`, `AppSwitch`, `AppSwitchTile`, `AppCheckboxTile`, `AppIconsSwitch`, `AppWheelPickerSheet`/`Field`, `AppDatePickerField`, `AppTimePickerField`, `AppDateRangeFilterBar`, `AppModal`, `AppConfirmationDialog`, `AppBottomSheet`, `AppSnackBar`, `AppBadge`, `AppChip`, `AppMetricTile`, `AppLinearProgressBar`, `AppCarousel`, `AppPaginatedList`/`Grid`, `AppLineChart`, `AppEmptyState`, `AppErrorState`, `AppEntityErrorScreen`, `AppNotFoundScreen`, `AppSkeleton`, `AppScaffold`, `AppSection`, `AppExpandingSection`, `AppResponsiveFields`) exported via `design_system.dart`.
+- **`lib/src/ui/common/`**: Shared fitness-domain widgets and multi-feature shells (`DifficultyBadge`, `SetTypeBadge`, `CardioSetTypeBadge`, `GoalPhaseBadge`, `ProgressStatusBadge`, `OptionalBadge`, `MuscleBadge`, `MuscleGroupBadge`, `MusclesDiagram`, `MusclesSvgLoader`, `MusclesData`, `MusclesWrap`, `MusclesCarousel`, `ExerciseTypeToggle`, `CardioDurationInput`, `FavoriteIconButton`, `FavoriteCheckbox`, `CreatedByIcon`, `CreatedByCheckbox`, `EntityHeaderEditCard`, `LatestRecordCard`, `ActiveGoalCard`, `WorkoutSetSummary`, `RecordHistorySection`, `ChartPointDetailsModal`, `CommonEntitySearchForm`, `SearchFavoriteForm`, `EntitySearchModal`, `AppPicture`, `AppPictureEditor`, `AppVideoPlayer`, `YoutubeVideoPlayer`) exported via `common.dart`.
+- **`lib/src/ui/<feature>/`**: All eight feature folders (`foods`, `recipes`, `weight`, `macros`, `home`, `workout_plans`, `exercises`, `workouts`) compose screens and widgets on top of `core/design_system/` and `common/` without `sizes` prop-drilling.
+- **Automated enforcement**: `test/src/architecture/design_system_guard_test.dart` runs in `flutter test` and verifies layer import isolation, zero `BorderRadius.circular` usage, zero `ThemeData` widget fields, and zero unapproved raw Material primitives outside `core/design_system/` (requiring explicit `// design-system-allow: <reason>` comments for genuinely custom exceptions).
+
 ## Known gaps and release blockers
 
 - No SQLite snapshot import/restore or cloud/scheduled backup/restore
