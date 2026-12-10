@@ -18,13 +18,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/base_carousel.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 
 void main() {
-  final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
-
   Widget buildTestableWidget(Widget child, {TextScaler? textScaler}) {
     return MaterialApp(
       home: Scaffold(
@@ -38,12 +34,11 @@ void main() {
     );
   }
 
-  group('BaseCarousel widget tests', () {
+  group('AppCarousel widget tests', () {
     testWidgets('renders title, children, and labels', (tester) async {
       await tester.pumpWidget(
         buildTestableWidget(
-          BaseCarousel(
-            sizes: sizes,
+          AppCarousel(
             title: 'Sample Carousel',
             labels: const ['First', 'Second'],
             children: const [Text('Child Page 1'), Text('Child Page 2')],
@@ -64,8 +59,7 @@ void main() {
     ) async {
       await tester.pumpWidget(
         buildTestableWidget(
-          BaseCarousel(
-            sizes: sizes,
+          AppCarousel(
             header: const Row(
               children: [Icon(Icons.star), Text('Custom Header')],
             ),
@@ -87,8 +81,7 @@ void main() {
 
         await tester.pumpWidget(
           buildTestableWidget(
-            BaseCarousel(
-              sizes: sizes,
+            AppCarousel(
               keyPrefix: 'test-carousel',
               labels: const ['Page 0', 'Page 1'],
               onPageChanged: (page) => changedPage = page,
@@ -129,8 +122,7 @@ void main() {
 
       await tester.pumpWidget(
         buildTestableWidget(
-          BaseCarousel(
-            sizes: sizes,
+          AppCarousel(
             keyPrefix: 'test-swipe',
             labels: const ['First', 'Second'],
             onPageChanged: (page) => changedPage = page,
@@ -162,8 +154,7 @@ void main() {
     testWidgets('uses semanticLabelBuilder when provided', (tester) async {
       await tester.pumpWidget(
         buildTestableWidget(
-          BaseCarousel(
-            sizes: sizes,
+          AppCarousel(
             labels: const ['Workout', 'Meal'],
             semanticLabelBuilder: (label, index, total) =>
                 'Custom $label: ${index + 1} of $total',
@@ -189,8 +180,7 @@ void main() {
 
         await tester.pumpWidget(
           buildTestableWidget(
-            BaseCarousel(
-              sizes: sizes,
+            AppCarousel(
               title: 'Long Title Fitting In Screen',
               labels: const ['Very Long Tab Name 1', 'Very Long Tab Name 2'],
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -204,7 +194,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.byType(BaseCarousel), findsOneWidget);
+        expect(find.byType(AppCarousel), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

@@ -35,7 +35,7 @@ import 'package:myfitnesstale/src/data/utils/time_of_day_value.dart';
 import 'package:myfitnesstale/src/data/utils/weekday_time_of_day_value.dart';
 import 'package:myfitnesstale/src/routing/app_router.dart';
 import 'package:myfitnesstale/src/routing/routes.dart';
-import 'package:myfitnesstale/src/ui/core/screens/not_found_screen.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercise_detail_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercise_goals_list_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercise_progress_screen.dart';
@@ -258,7 +258,7 @@ void main() {
     await pumpRoute(tester, Routes.exerciseProgress.name);
 
     expect(find.byType(ExerciseProgressScreen), findsOneWidget);
-    expect(find.byType(NotFoundScreen), findsNothing);
+    expect(find.byType(AppNotFoundScreen), findsNothing);
   });
 
   testWidgets('global and single plan history routing resolve', (tester) async {
@@ -280,7 +280,7 @@ void main() {
   testWidgets('invalid plan history IDs show Not Found', (tester) async {
     await pumpRoute(tester, '/workout-plans/history?id=not-a-number');
 
-    expect(find.byType(NotFoundScreen), findsOneWidget);
+    expect(find.byType(AppNotFoundScreen), findsOneWidget);
   });
 
   testWidgets('global and single workout history routing resolve', (
@@ -335,13 +335,13 @@ void main() {
     tester,
   ) async {
     await pumpRoute(tester, '/workouts/history?id=not-a-number');
-    expect(find.byType(NotFoundScreen), findsOneWidget);
+    expect(find.byType(AppNotFoundScreen), findsOneWidget);
 
     await pumpRoute(tester, '/workouts/history?version=3');
-    expect(find.byType(NotFoundScreen), findsOneWidget);
+    expect(find.byType(AppNotFoundScreen), findsOneWidget);
 
     await pumpRoute(tester, '/workouts/history?id=12&version=not-a-number');
-    expect(find.byType(NotFoundScreen), findsOneWidget);
+    expect(find.byType(AppNotFoundScreen), findsOneWidget);
   });
 
   testWidgets(
@@ -426,6 +426,6 @@ void main() {
   testWidgets('unknown paths still show Not Found', (tester) async {
     await pumpRoute(tester, '/definitely-unknown');
 
-    expect(find.byType(NotFoundScreen), findsOneWidget);
+    expect(find.byType(AppNotFoundScreen), findsOneWidget);
   });
 }

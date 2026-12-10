@@ -39,7 +39,6 @@ import 'package:myfitnesstale/src/data/utils/time_of_day_value.dart';
 import 'package:myfitnesstale/src/data/utils/weekday_time_of_day_value.dart';
 import 'package:myfitnesstale/src/routing/routes.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
-import 'package:myfitnesstale/src/ui/core/screens/loading_screen.dart';
 import 'package:myfitnesstale/src/ui/core/themes/theme_generator.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/home/screens/home_screen.dart';
@@ -76,10 +75,13 @@ void main() {
         macroCubit: macroCubit,
       );
 
-      // Initial load: HomeScreen is visible with Skeletonizer enabled, no LoadingScreen/spinner
-      expect(find.byType(LoadingScreen), findsNothing);
+      // Initial load: HomeScreen is visible with AppSkeleton/Skeletonizer enabled, no spinner
       expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(find.byType(HomeScreen), findsOneWidget);
+      expect(
+        find.byWidgetPredicate((w) => w is AppSkeleton && w.enabled),
+        findsOneWidget,
+      );
       expect(
         find.byWidgetPredicate(
           (w) => w is Skeletonizer && w.enabled && w.ignorePointers,

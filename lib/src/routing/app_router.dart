@@ -18,7 +18,7 @@
 import 'package:go_router/go_router.dart';
 
 import '../data/utils/enums.dart';
-import '../ui/core/screens/not_found_screen.dart';
+import '../ui/core/design_system/design_system.dart';
 import '../ui/exercises/screens/equipment_details_screen.dart';
 import '../ui/exercises/screens/equipments_list_screen.dart';
 import '../ui/exercises/screens/exercise_detail_screen.dart';
@@ -83,7 +83,7 @@ sealed class AppRouter {
       builder: (context, state) {
         final id = int.tryParse(state.pathParameters['id'] ?? '');
         if (id == null) {
-          return const NotFoundScreen();
+          return const AppNotFoundScreen();
         }
         return EquipmentDetailsScreen(equipmentId: id);
       },
@@ -101,7 +101,7 @@ sealed class AppRouter {
       builder: (context, state) {
         final id = int.tryParse(state.pathParameters['id'] ?? '');
         if (id == null) {
-          return const NotFoundScreen();
+          return const AppNotFoundScreen();
         }
         final exerciseType = switch (state.uri.queryParameters['type']) {
           'strength' => ExerciseType.strength,
@@ -120,7 +120,7 @@ sealed class AppRouter {
       builder: (context, state) {
         final id = int.tryParse(state.pathParameters['id'] ?? '');
         if (id == null) {
-          return const NotFoundScreen();
+          return const AppNotFoundScreen();
         }
         return WorkoutEditScreen(workoutId: id);
       },
@@ -133,7 +133,7 @@ sealed class AppRouter {
         if (idParam != null) {
           workoutId = int.tryParse(idParam);
           if (workoutId == null) {
-            return const NotFoundScreen();
+            return const AppNotFoundScreen();
           }
         }
 
@@ -141,11 +141,11 @@ sealed class AppRouter {
         int? version;
         if (versionParam != null) {
           if (workoutId == null) {
-            return const NotFoundScreen();
+            return const AppNotFoundScreen();
           }
           version = int.tryParse(versionParam);
           if (version == null) {
-            return const NotFoundScreen();
+            return const AppNotFoundScreen();
           }
         }
 
@@ -157,12 +157,12 @@ sealed class AppRouter {
       builder: (context, state) {
         final workoutId = int.tryParse(state.pathParameters['id'] ?? '');
         if (workoutId == null) {
-          return const NotFoundScreen();
+          return const AppNotFoundScreen();
         }
 
         final version = int.tryParse(state.pathParameters['version'] ?? '');
         if (version == null) {
-          return const NotFoundScreen();
+          return const AppNotFoundScreen();
         }
 
         return CreateWorkoutRecordScreen(
@@ -184,19 +184,19 @@ sealed class AppRouter {
       builder: (context, state) {
         final workoutId = int.tryParse(state.pathParameters['workoutId'] ?? '');
         if (workoutId == null) {
-          return const NotFoundScreen();
+          return const AppNotFoundScreen();
         }
 
         final version = int.tryParse(state.pathParameters['version'] ?? '');
         if (version == null) {
-          return const NotFoundScreen();
+          return const AppNotFoundScreen();
         }
 
         final workoutRecordId = int.tryParse(
           state.pathParameters['workoutRecordId'] ?? '',
         );
         if (workoutRecordId == null) {
-          return const NotFoundScreen();
+          return const AppNotFoundScreen();
         }
         return WorkoutHistoryDetailScreen(
           workoutId: workoutId,
@@ -210,19 +210,19 @@ sealed class AppRouter {
       builder: (context, state) {
         final workoutId = int.tryParse(state.pathParameters['workoutId'] ?? '');
         if (workoutId == null) {
-          return const NotFoundScreen();
+          return const AppNotFoundScreen();
         }
 
         final version = int.tryParse(state.pathParameters['version'] ?? '');
         if (version == null) {
-          return const NotFoundScreen();
+          return const AppNotFoundScreen();
         }
 
         final workoutRecordId = int.tryParse(
           state.pathParameters['workoutRecordId'] ?? '',
         );
         if (workoutRecordId == null) {
-          return const NotFoundScreen();
+          return const AppNotFoundScreen();
         }
 
         return UpdateWorkoutRecordScreen(
@@ -237,7 +237,7 @@ sealed class AppRouter {
       builder: (context, state) {
         final id = int.tryParse(state.pathParameters['id'] ?? '');
         if (id == null) {
-          return const NotFoundScreen();
+          return const AppNotFoundScreen();
         }
         final workoutPlanRecordId = int.tryParse(
           state.uri.queryParameters['workoutPlanRecordId'] ?? '',
@@ -261,7 +261,7 @@ sealed class AppRouter {
       builder: (context, state) {
         final id = int.tryParse(state.pathParameters['id'] ?? '');
         if (id == null) {
-          return const NotFoundScreen();
+          return const AppNotFoundScreen();
         }
         return WorkoutDetailScreen(workoutId: id);
       },
@@ -271,7 +271,7 @@ sealed class AppRouter {
       builder: (context, state) {
         final id = int.tryParse(state.pathParameters['id'] ?? '');
         if (id == null) {
-          return const NotFoundScreen();
+          return const AppNotFoundScreen();
         }
         return ExerciseRecordsListScreen(exerciseId: id);
       },
@@ -288,7 +288,7 @@ sealed class AppRouter {
         if (idParam != null) {
           id = int.tryParse(idParam);
           if (id == null) {
-            return const NotFoundScreen();
+            return const AppNotFoundScreen();
           }
         }
 
@@ -296,11 +296,11 @@ sealed class AppRouter {
         int? version;
         if (versionParam != null) {
           if (id == null) {
-            return const NotFoundScreen();
+            return const AppNotFoundScreen();
           }
           version = int.tryParse(versionParam);
           if (version == null) {
-            return const NotFoundScreen();
+            return const AppNotFoundScreen();
           }
         }
 
@@ -312,7 +312,7 @@ sealed class AppRouter {
       builder: (context, state) {
         final id = int.tryParse(state.pathParameters['id'] ?? '');
         if (id == null) {
-          return const NotFoundScreen();
+          return const AppNotFoundScreen();
         }
         return WorkoutPlanEditScreen(workoutPlanId: id);
       },
@@ -322,7 +322,7 @@ sealed class AppRouter {
       builder: (context, state) {
         final id = int.tryParse(state.pathParameters['id'] ?? '');
         if (id == null) {
-          return const NotFoundScreen();
+          return const AppNotFoundScreen();
         }
         return ActiveWorkoutPlanScreen(
           workoutPlanId: id,
@@ -336,7 +336,7 @@ sealed class AppRouter {
       builder: (context, state) {
         final id = int.tryParse(state.pathParameters['id'] ?? '');
         if (id == null) {
-          return const NotFoundScreen();
+          return const AppNotFoundScreen();
         }
         return WorkoutPlanDetailScreen(workoutPlanId: id);
       },
@@ -362,7 +362,7 @@ sealed class AppRouter {
       builder: (context, state) {
         final id = int.tryParse(state.pathParameters['id'] ?? '');
         if (id == null) {
-          return const NotFoundScreen();
+          return const AppNotFoundScreen();
         }
         return FoodDetailsScreen(foodId: id);
       },
@@ -377,7 +377,7 @@ sealed class AppRouter {
       builder: (context, state) {
         final id = int.tryParse(state.pathParameters['id'] ?? '');
         if (id == null) {
-          return const NotFoundScreen();
+          return const AppNotFoundScreen();
         }
         return RecipeDetailsScreen(recipeId: id);
       },
@@ -397,7 +397,7 @@ sealed class AppRouter {
     return GoRouter(
       routes: _routes,
       initialLocation: initialLocation ?? Routes.home.name,
-      errorBuilder: (context, state) => const NotFoundScreen(),
+      errorBuilder: (context, state) => const AppNotFoundScreen(),
     );
   }
 

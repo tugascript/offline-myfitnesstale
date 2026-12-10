@@ -19,9 +19,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:myfitnesstale/src/data/utils/enums.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/base_common_search_form.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/confirmation_dialog.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/layout/app_modal.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 
 void main() {
   const phoneSize = Size(320, 568);
@@ -42,11 +41,8 @@ void main() {
           child: Scaffold(
             body: SingleChildScrollView(
               child: Builder(
-                builder: (context) => BaseCommonSearchForm(
+                builder: (context) => CommonEntitySearchForm(
                   nameLabel: 'Exercise',
-                  fontSize: 14,
-                  padding: 12,
-                  spacing: 8,
                   isLoading: false,
                   initialName: '',
                   initialDifficulty: null,
@@ -102,7 +98,7 @@ void main() {
               body: TextButton(
                 onPressed: () => showDialog<void>(
                   context: context,
-                  builder: (_) => ConfirmationDialog(
+                  builder: (_) => AppConfirmationDialog(
                     title: 'Delete this very important item',
                     content: List.filled(
                       12,
@@ -121,7 +117,7 @@ void main() {
 
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    expect(find.byType(ConfirmationDialog), findsOneWidget);
+    expect(find.byType(AppConfirmationDialog), findsOneWidget);
     expect(find.byType(SingleChildScrollView), findsWidgets);
     expect(tester.takeException(), isNull);
   });
@@ -147,7 +143,7 @@ void main() {
               body: TextButton(
                 onPressed: () => showDialog<void>(
                   context: context,
-                  builder: (_) => ConfirmationDialog(
+                  builder: (_) => AppConfirmationDialog(
                     title: 'Delete Item',
                     icon: Icons.delete,
                     content: 'Are you sure you want to delete this item?',
@@ -167,7 +163,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         MediaQuery.textScalerOf(
-          tester.element(find.byType(ConfirmationDialog)),
+          tester.element(find.byType(AppConfirmationDialog)),
         ),
         const TextScaler.linear(2),
       );

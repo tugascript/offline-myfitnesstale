@@ -47,8 +47,6 @@ import 'package:myfitnesstale/src/data/repositories/profile/dtos/profile_dto.dar
 import 'package:myfitnesstale/src/data/repositories/profile/dtos/system_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_record_dto.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercise_goals_list_screen.dart';
 import 'package:myfitnesstale/src/ui/foods/screens/foods_screen.dart';
 import 'package:myfitnesstale/src/ui/home/screens/home_screen.dart';
@@ -692,9 +690,7 @@ void main() {
         await tester.pumpWidget(
           buildAppHarness(
             child: Scaffold(
-              body: SingleChildScrollView(
-                child: const QuickActionsWidget(),
-              ),
+              body: SingleChildScrollView(child: const QuickActionsWidget()),
             ),
           ),
         );
@@ -737,9 +733,7 @@ void main() {
           buildAppHarness(
             textScaler: TextScaler.linear(scale),
             child: Scaffold(
-              body: SingleChildScrollView(
-                child: const ActivePlansCarousel(),
-              ),
+              body: SingleChildScrollView(child: const ActivePlansCarousel()),
             ),
           ),
         );

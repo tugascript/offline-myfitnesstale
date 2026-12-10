@@ -22,9 +22,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/data/utils/picture_utils.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/picture/app_picture_editor.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
 
 Uint8List _sampleJpgBytes(int width, int height) {
   final image = img.Image(width: width, height: height);
@@ -33,8 +31,6 @@ Uint8List _sampleJpgBytes(int width, int height) {
 }
 
 void main() {
-  final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
-
   testWidgets('AppPictureEditor configures 4:3 Crop and cancels cleanly', (
     tester,
   ) async {
@@ -49,7 +45,6 @@ void main() {
             width: 400,
             height: 500,
             child: AppPictureEditor(
-              sizes: sizes,
               imageBytes: _sampleJpgBytes(800, 600),
               preparePicture: (bytes) async => bytes,
               onSaved: (_) {},
@@ -87,7 +82,6 @@ void main() {
             width: 400,
             height: 500,
             child: AppPictureEditor(
-              sizes: sizes,
               imageBytes: sample,
               preparePicture: (bytes) async => bytes,
               compressPicture: PictureUtils.compressHorizontalPicture,

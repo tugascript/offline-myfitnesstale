@@ -19,10 +19,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/data/repositories/core/dtos/video_dto.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/video/app_video_player.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/video/youtube_video_player.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
 import 'package:youtube_player_flutter/youtube_player_flutter.dart';
 
 import '../../support/fake_youtube_player_platform.dart';
@@ -34,21 +31,18 @@ void main() {
     platform = setUpFakeYoutubePlayerPlatform();
   });
 
-  final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
-
   testWidgets(
     'AppVideoPlayer renders YoutubeVideoPlayer and YoutubePlayer for valid YouTube URL',
     (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
+        const MaterialApp(
           home: Scaffold(
             body: SingleChildScrollView(
               child: AppVideoPlayer(
-                video: const VideoDto(
+                video: VideoDto(
                   uri: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
                   platform: VideoPlatform.youtube,
                 ),
-                sizes: sizes,
               ),
             ),
           ),
@@ -80,15 +74,14 @@ void main() {
       };
 
       await tester.pumpWidget(
-        MaterialApp(
+        const MaterialApp(
           home: Scaffold(
             body: SingleChildScrollView(
               child: AppVideoPlayer(
-                video: const VideoDto(
+                video: VideoDto(
                   uri: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
                   platform: VideoPlatform.youtube,
                 ),
-                sizes: sizes,
               ),
             ),
           ),
@@ -123,14 +116,13 @@ void main() {
     'AppVideoPlayer renders invalid URL message for invalid YouTube URL',
     (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
+        const MaterialApp(
           home: Scaffold(
             body: AppVideoPlayer(
-              video: const VideoDto(
+              video: VideoDto(
                 uri: 'https://youtu.be/invalid',
                 platform: VideoPlatform.youtube,
               ),
-              sizes: sizes,
             ),
           ),
         ),
@@ -146,14 +138,13 @@ void main() {
     'AppVideoPlayer renders unsupported platform message for non-YouTube platforms',
     (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
+        const MaterialApp(
           home: Scaffold(
             body: AppVideoPlayer(
-              video: const VideoDto(
+              video: VideoDto(
                 uri: 'https://vimeo.com/123456',
                 platform: VideoPlatform.vimeo,
               ),
-              sizes: sizes,
             ),
           ),
         ),

@@ -35,9 +35,7 @@ import 'package:myfitnesstale/src/ui/macros/widgets/goals/macro_goal_card.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/goals/macro_goal_type_badge.dart';
 import 'package:myfitnesstale/src/data/repositories/foods/dtos/food_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/recipes/dtos/recipe_dto.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/layout/responsive_fields.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/foods/widgets/food_details_widget.dart';
 import 'package:myfitnesstale/src/ui/recipes/widgets/recipe_details_widget.dart';
 import 'package:myfitnesstale/src/ui/recipes/widgets/recipe_form_widget.dart';
@@ -100,7 +98,7 @@ class _FakeFoodCubit extends FoodCubit {
 }
 
 void main() {
-  final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
+  const sizes = AppSizes.xs;
 
   Future<void> pumpNarrow(WidgetTester tester, Widget widget) async {
     tester.view.physicalSize = const Size(320, 1200);
@@ -631,7 +629,7 @@ void main() {
   });
 
   testWidgets(
-    'ResponsiveFields keeps fields and trailing inline on standard width',
+    'AppResponsiveFields keeps fields and trailing inline on standard width',
     (tester) async {
       tester.view.physicalSize = const Size(400, 800);
       tester.view.devicePixelRatio = 1;
@@ -643,8 +641,7 @@ void main() {
           home: Scaffold(
             body: Padding(
               padding: const EdgeInsets.all(16),
-              child: ResponsiveFields(
-                sizes: sizes,
+              child: AppResponsiveFields(
                 trailing: Padding(
                   padding: EdgeInsets.symmetric(horizontal: sizes.thirdPadding),
                   child: const Icon(Icons.close),
@@ -673,13 +670,12 @@ void main() {
     },
   );
 
-  testWidgets('ResponsiveFields with trailing fits at 320px and 200% text', (
+  testWidgets('AppResponsiveFields with trailing fits at 320px and 200% text', (
     tester,
   ) async {
     await pumpNarrow(
       tester,
-      ResponsiveFields(
-        sizes: sizes,
+      AppResponsiveFields(
         trailing: Padding(
           padding: EdgeInsets.symmetric(horizontal: sizes.thirdPadding),
           child: const Icon(Icons.close),

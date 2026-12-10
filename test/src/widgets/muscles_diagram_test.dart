@@ -30,10 +30,8 @@ import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_cubit.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercise_detail_screen.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/muscles_diagram.dart';
 
 class _StubExerciseCubit extends ExerciseCubit {
   _StubExerciseCubit(ExerciseDto exercise)
@@ -205,7 +203,6 @@ void main() {
     );
 
     testWidgets('configures SvgPicture with MusclesSvgLoader', (tester) async {
-      final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
       const muscles = TargetMuscles(
         primary: {Muscle.quadriceps},
         secondary: {Muscle.glutes, Muscle.calves},
@@ -215,8 +212,7 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: Builder(
-              builder: (context) =>
-                  MusclesDiagram(muscles: muscles, sizes: sizes),
+              builder: (context) => const MusclesDiagram(muscles: muscles),
             ),
           ),
         ),
