@@ -19,10 +19,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/enums.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/sizes/screen_size.dart';
-import '../../core/widgets/base_common_search_form.dart';
-import '../../core/widgets/layout/app_scaffold.dart';
+import '../../common/common.dart';
+import '../../core/design_system/design_system.dart';
 import '../view_models/states/workout_plan_state.dart';
 import '../view_models/workout_plan_cubit.dart';
 import '../widgets/editor/create_workout_plan_modal.dart';
@@ -90,8 +88,7 @@ class _WorkoutPlanListScreenState extends State<WorkoutPlanListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final breakPoints = BreakPoint.fromContext(context);
-    final sizes = DataDisplaySizes.getDataDisplaySizes(breakPoints.screenSize);
+    final sizes = context.appSizes;
 
     return AppScaffold(
       title: 'Workout Plans',
@@ -100,11 +97,9 @@ class _WorkoutPlanListScreenState extends State<WorkoutPlanListScreen> {
         child: BlocConsumer<WorkoutPlanCubit, WorkoutPlanState>(
           listener: (context, state) {
             if (state.error != null) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('Error: ${state.error!.description}'),
-                  backgroundColor: Colors.red,
-                ),
+              AppSnackBar.showError(
+                context,
+                'Error: ${state.error!.description}',
               );
             }
           },
@@ -112,11 +107,8 @@ class _WorkoutPlanListScreenState extends State<WorkoutPlanListScreen> {
             return Column(
               mainAxisAlignment: MainAxisAlignment.start,
               children: [
-                BaseCommonSearchForm(
-                  nameLabel: "Plans",
-                  padding: sizes.padding,
-                  fontSize: sizes.fontSize,
-                  spacing: sizes.inputSpacing,
+                CommonEntitySearchForm(
+                  nameLabel: 'Plans',
                   isLoading: state.isLoading,
                   initialName: state.pagination.name,
                   initialDifficulty: state.pagination.difficulty,
@@ -146,7 +138,6 @@ class _WorkoutPlanListScreenState extends State<WorkoutPlanListScreen> {
                 SizedBox(height: sizes.inputSpacing),
                 Expanded(
                   child: WorkoutPlansList(
-                    sizes: sizes,
                     isLoading: state.isLoading,
                     workoutPlans: state.workoutPlans,
                     scrollController: _scrollController,
@@ -157,17 +148,15 @@ class _WorkoutPlanListScreenState extends State<WorkoutPlanListScreen> {
           },
         ),
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: AppFab(
         key: const ValueKey('workout-plan-add'),
-        elevation: sizes.elevation,
+        tooltip: 'Create workout plan',
         onPressed: () {
-          showDialog(
+          showAppModal(
             context: context,
-            builder: (context) => CreateWorkoutPlanModal(sizes: sizes),
+            builder: (_) => const CreateWorkoutPlanModal(),
           );
         },
-        shape: BeveledRectangleBorder(),
-        child: Icon(Icons.add, size: sizes.buttonIconSize),
       ),
     );
   }

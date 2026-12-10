@@ -29,8 +29,6 @@ import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_p
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_week_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_workout_dto.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/workout_plan_weeks_editor.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/workout_plan_week_editor.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/workout_plan_day_editor.dart';
@@ -106,21 +104,6 @@ void main() {
     WorkoutPlanScheduleType scheduleType = WorkoutPlanScheduleType.fixed,
     required List<WorkoutPlanWeekDto> initialWeeks,
   }) {
-    const sizes = DataDisplaySizesList(
-      viewPadding: 10,
-      subtitleFontSize: 14,
-      titleFontSize: 20,
-      fontSize: 12,
-      smallFontSize: 10,
-      buttonIconSize: 18,
-      buttonSize: 40,
-      margins: 16,
-      padding: 12,
-      spacing: 12,
-      inputSpacing: 8,
-      elevation: 1,
-    );
-
     final router = GoRouter(
       initialLocation: '/editor',
       routes: [
@@ -140,7 +123,6 @@ void main() {
                 builder: (context) {
                   return SingleChildScrollView(
                     child: WorkoutPlanWeeksEditor(
-                      sizes: sizes,
                       workoutPlanId: workoutPlanId,
                       currentVersion: currentVersion,
                       scheduleType: scheduleType,
@@ -337,7 +319,6 @@ void main() {
   testWidgets(
     'WorkoutPlanBaseForm syncs and locks scheduleType when canChangeScheduleType flips false',
     (tester) async {
-      final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
       WorkoutPlanScheduleType? submittedScheduleType;
 
       Widget buildForm({required bool canChangeScheduleType}) {
@@ -345,7 +326,6 @@ void main() {
           home: Scaffold(
             body: SingleChildScrollView(
               child: WorkoutPlanBaseForm(
-                sizes: sizes,
                 isLoading: false,
                 submitLabel: 'Save',
                 initialName: 'My Plan',
@@ -400,7 +380,6 @@ void main() {
   testWidgets(
     'WorkoutPlanCard renders Moving Days badge only for moving plans',
     (tester) async {
-      final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
       final movingPlan = WorkoutPlanDto(
         id: 1,
         name: 'Rolling Split',
@@ -424,8 +403,8 @@ void main() {
           home: Scaffold(
             body: Column(
               children: [
-                WorkoutPlanCard(plan: movingPlan, sizes: sizes, onTap: () {}),
-                WorkoutPlanCard(plan: fixedPlan, sizes: sizes, onTap: () {}),
+                WorkoutPlanCard(plan: movingPlan, onTap: () {}),
+                WorkoutPlanCard(plan: fixedPlan, onTap: () {}),
               ],
             ),
           ),

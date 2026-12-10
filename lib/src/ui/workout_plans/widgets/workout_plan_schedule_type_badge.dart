@@ -19,23 +19,20 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/display_names.dart';
 import '../../../data/utils/enums.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/widgets/base_badge.dart';
+import '../../core/design_system/design_system.dart';
 
 class WorkoutPlanScheduleTypeBadge extends StatelessWidget {
   final WorkoutPlanScheduleType? scheduleType;
-  final DataDisplaySizesList sizes;
   final bool isCompact;
 
   const WorkoutPlanScheduleTypeBadge({
     super.key,
     required this.scheduleType,
-    required this.sizes,
     this.isCompact = false,
   });
 
   Color _getScheduleTypeColor(BuildContext context) {
-    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = context.appTheme.colorScheme;
     switch (scheduleType) {
       case WorkoutPlanScheduleType.fixed:
         return colorScheme.primary;
@@ -48,12 +45,11 @@ class WorkoutPlanScheduleTypeBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BaseBadge(
+    return AppBadge(
       label: EnumDisplayNames.getWorkoutPlanScheduleTypeDisplayName(
         scheduleType,
       ),
       color: _getScheduleTypeColor(context),
-      sizes: sizes,
       isCompact: isCompact,
     );
   }

@@ -17,22 +17,17 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../core/sizes/data_display_sizes.dart';
-import '../../../../core/widgets/editors/expanding_dynamic_input_wrapper.dart';
-import '../../../../core/widgets/layout/dynamic_list_input.dart';
-import '../../../../core/widgets/layout/sharp_switch_title.dart';
+import '../../../../core/design_system/design_system.dart';
 import './workout_plan_editor_data.dart';
 import './workout_plan_workout_row_editor.dart';
 
 class WorkoutPlanDayEditor extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final bool isLoading;
   final WorkoutPlanDayEditorData day;
   final ValueChanged<WorkoutPlanDayEditorData> onChanged;
 
   const WorkoutPlanDayEditor({
     super.key,
-    required this.sizes,
     required this.isLoading,
     required this.day,
     required this.onChanged,
@@ -40,25 +35,26 @@ class WorkoutPlanDayEditor extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = context.appTheme;
+    final sizes = context.appSizes;
+
     return Padding(
       padding: EdgeInsets.all(sizes.halfPadding),
-      child: ExpandingDynamicInputWrapper(
-        sizes: sizes,
+      child: AppExpandingInputSection(
         isLoading: isLoading,
         initiallyExpanded: day.initiallyExpanded,
         title: day.isRestDay
-            ? "${day.day} - REST DAY"
-            : "${day.day} - ${day.workouts.length} Workout${day.workouts.length == 1 ? '' : 's'}${day.isOptional ? ' (Optional)' : ''}",
+            ? '${day.day} - REST DAY'
+            : '${day.day} - ${day.workouts.length} Workout${day.workouts.length == 1 ? '' : 's'}${day.isOptional ? ' (Optional)' : ''}',
         labelText: 'Day',
         prefixIcon: Icon(
           Icons.calendar_view_day,
           color: theme.colorScheme.onSurface,
-          size: sizes.fontSize * 1.2,
+          size: sizes.iconSm,
         ),
         children: [
           _buildDayToggle(
-            theme: theme,
+            context: context,
             icon: Icons.snooze,
             title: 'REST DAY',
             value: day.isRestDay,
@@ -72,7 +68,7 @@ class WorkoutPlanDayEditor extends StatelessWidget {
           ),
           if (!day.isRestDay) ...[
             _buildDayToggle(
-              theme: theme,
+              context: context,
               icon: Icons.event_available_outlined,
               title: 'OPTIONAL DAY',
               value: day.isOptional,
@@ -90,13 +86,9 @@ class WorkoutPlanDayEditor extends StatelessWidget {
                 horizontal: sizes.halfPadding,
                 vertical: sizes.quarterPadding,
               ),
-              child: DynamicListInput<WorkoutPlanWorkoutEditorData>(
+              child: AppDynamicListInput<WorkoutPlanWorkoutEditorData>(
                 filled: true,
                 items: day.workouts,
-                fontSize: sizes.smallFontSize,
-                padding: sizes.halfPadding,
-                spacing: sizes.quarterSpacing,
-                handlesPadding: sizes.padding / 6,
                 addButtonHeight: sizes.fontSize * 3,
                 isLoading: isLoading,
                 addLabel: 'Add Workout',
@@ -116,7 +108,6 @@ class WorkoutPlanDayEditor extends StatelessWidget {
                 },
                 itemBuilder: (context, index, item) {
                   return WorkoutPlanWorkoutRowEditor(
-                    sizes: sizes,
                     isLoading: isLoading,
                     isDayOptional: day.isOptional,
                     workout: item,
@@ -139,34 +130,35 @@ class WorkoutPlanDayEditor extends StatelessWidget {
   }
 
   Widget _buildDayToggle({
-    required ThemeData theme,
+    required BuildContext context,
     required IconData icon,
     required String title,
     required bool value,
     required ValueChanged<bool> onChanged,
   }) {
+    final theme = context.appTheme;
+    final sizes = context.appSizes;
+
     return Padding(
       padding: EdgeInsets.symmetric(
         horizontal: sizes.halfPadding,
         vertical: sizes.quarterPadding,
       ),
-      child: SharpSwitchTitle(
+      child: AppSwitchTile(
         title: title,
         value: value,
         enabled: !isLoading,
         leading: Icon(
           icon,
           color: theme.colorScheme.onSurface,
-          size: sizes.fontSize * 1.2,
+          size: sizes.iconSm,
         ),
-        leadingSpacing: sizes.halfSpacing,
         contentPadding: EdgeInsets.symmetric(vertical: sizes.halfPadding),
         titleStyle: TextStyle(
           fontSize: sizes.fontSize,
           fontWeight: FontWeight.w500,
           color: theme.colorScheme.onSurface,
         ),
-        switchPadding: EdgeInsets.all(sizes.spacing / 3),
         thumbSize: sizes.fontSize * 1.75,
         onChanged: onChanged,
       ),

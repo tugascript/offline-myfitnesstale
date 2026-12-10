@@ -18,35 +18,29 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_text_button.dart';
-import '../../../core/widgets/layout/empty_card.dart';
+import '../../../core/design_system/design_system.dart';
 
 class EmptyWorkoutPlanRecord extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final bool isLoading;
   final int? workoutPlanId;
 
   const EmptyWorkoutPlanRecord({
     super.key,
-    required this.sizes,
     required this.isLoading,
     required this.workoutPlanId,
   });
 
   @override
   Widget build(BuildContext context) {
-    return EmptyCard(
-      sizes: sizes,
+    return AppEmptyState(
       emoji: '📋',
-      emptyText: 'No workout plan records',
+      title: 'No workout plan records',
       actions: [
         if (workoutPlanId != null)
           SizedBox(
             width: double.infinity,
             child: AppTextButton(
               isLoading: isLoading,
-              sizes: sizes,
               isDense: true,
               onPressed: () =>
                   context.push('/workout-plans/$workoutPlanId/active'),
@@ -59,7 +53,6 @@ class EmptyWorkoutPlanRecord extends StatelessWidget {
             width: double.infinity,
             child: AppTextButton(
               isLoading: isLoading,
-              sizes: sizes,
               isDense: true,
               onPressed: () => context.push('/workout-plans'),
               label: 'Browse Plans',

@@ -18,7 +18,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../data/repositories/workout_plans/dtos/workout_plan_day_dto.dart';
 import '../../../data/repositories/workout_plans/dtos/workout_plan_dto.dart';
@@ -27,12 +26,7 @@ import '../../../data/repositories/workout_plans/dtos/workout_plan_workout_dto.d
 import '../../../data/repositories/workouts/dtos/workout_dto.dart';
 import '../../../data/utils/enums.dart';
 import '../../../data/utils/json_data.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/sizes/screen_size.dart';
-import '../../core/widgets/action_buttons.dart';
-import '../../core/widgets/confirmation_dialog.dart';
-import '../../core/widgets/layout/app_scaffold.dart';
-import '../../core/widgets/layout/responsive_scaffold.dart';
+import '../../core/design_system/design_system.dart';
 import '../view_models/states/workout_plan_record_state.dart';
 import '../view_models/states/workout_plan_state.dart';
 import '../view_models/workout_plan_cubit.dart';
@@ -185,10 +179,8 @@ class _WorkoutPlanDetailScreenState extends State<WorkoutPlanDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDarkTheme = theme.brightness == Brightness.dark;
-    final breakpoints = BreakPoint.fromContext(context);
-    final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
+    final sizes = context.appSizes;
+    final colors = context.appColors;
 
     return BlocConsumer<WorkoutPlanCubit, WorkoutPlanState>(
       builder: (context, state) {
@@ -200,26 +192,10 @@ class _WorkoutPlanDetailScreenState extends State<WorkoutPlanDetailScreen> {
         if (!isSkeletonLoading &&
             (state.selectedWorkoutPlan == null ||
                 state.selectedWorkoutPlan!.id != widget.workoutPlanId)) {
-          return AppScaffold(
-            title: "Unknown Workout Plan",
-            body: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.error_outline, size: 64, color: Colors.grey),
-                  const SizedBox(height: 16),
-                  Text(
-                    state.error?.description ?? 'Workout plan not found',
-                    style: const TextStyle(fontSize: 16, color: Colors.grey),
-                  ),
-                  const SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: () => context.pop(),
-                    child: const Text('Go Back'),
-                  ),
-                ],
-              ),
-            ),
+          return AppEntityErrorScreen(
+            entityName: 'Workout Plan',
+            errorDescription:
+                state.error?.description ?? 'Workout plan not found',
           );
         }
 
@@ -227,10 +203,11 @@ class _WorkoutPlanDetailScreenState extends State<WorkoutPlanDetailScreen> {
             ? _skeletonWorkoutPlan
             : state.selectedWorkoutPlan!;
 
-        return ResponsiveScaffold(
+        return AppScaffold(
           title: isSkeletonLoading ? 'Workout Plan details' : plan.name,
           isEntity: !isSkeletonLoading,
-          body: Skeletonizer(
+          scrollable: true,
+          body: AppSkeleton(
             enabled: isSkeletonLoading,
             child: Padding(
               padding: EdgeInsets.all(sizes.viewPadding),
@@ -247,35 +224,29 @@ class _WorkoutPlanDetailScreenState extends State<WorkoutPlanDetailScreen> {
                         !plan.isFavorite,
                       );
                     },
-                    sizes: sizes,
                     plan: plan,
                   ),
-                  SizedBox(height: sizes.spacing * 1.25),
+                  SizedBox(height: sizes.betweenSpacing),
                   // Weekly Breakdown
                   Text(
                     'Weekly Breakdown',
                     style: TextStyle(
                       fontSize: sizes.titleFontSize,
                       fontWeight: FontWeight.bold,
-                      color: isDarkTheme ? Colors.grey[200] : Colors.grey[800],
+                      color: colors.textMuted,
                     ),
                   ),
                   SizedBox(height: sizes.spacing),
                   if (plan.weeks != null && plan.weeks!.isNotEmpty)
-                    WorkoutPlanScheduleCard(
-                      isDarkTheme: isDarkTheme,
-                      sizes: sizes,
-                      weeks: plan.weeks!,
-                    ),
+                    WorkoutPlanScheduleCard(weeks: plan.weeks!),
                   SizedBox(height: sizes.spacing),
                   BlocBuilder<WorkoutPlanRecordCubit, WorkoutPlanRecordState>(
                     builder: (context, recordState) {
                       final isActive = recordState.currentPlanRecord
                           .isActiveInProgressPlan(plan.id);
-                      return ActionButtons(
+                      return AppActionButtons(
                         isLoading: state.isLoading || recordState.isLoading,
-                        showMutationBtns: plan.createdBy == CreatedBy.user,
-                        sizes: sizes,
+                        showMutationButtons: plan.createdBy == CreatedBy.user,
                         onStart: () =>
                             context.push('/workout-plans/${plan.id}/active'),
                         startLabel: isActive ? 'Continue Plan' : 'Start Plan',
@@ -286,28 +257,26 @@ class _WorkoutPlanDetailScreenState extends State<WorkoutPlanDetailScreen> {
                               .read<WorkoutPlanCubit>();
                           final workoutPlanRecordCubit = this.context
                               .read<WorkoutPlanRecordCubit>();
-                          showDialog(
+                          showAppConfirmationDialog(
                             context: this.context,
-                            builder: (_) => ConfirmationDialog(
-                              title: 'Delete Workout Plan',
-                              icon: Icons.delete,
-                              isDestructive: true,
-                              content: 'Are you sure you want to delete this workout plan? This action cannot be undone.',
-                              onConfirm: () async {
-                                _isDeleting = true;
-                                final deleted = await workoutPlanCubit
-                                    .deleteWorkoutPlan(plan.id);
-                                if (!deleted) {
-                                  _isDeleting = false;
-                                  return;
-                                }
-                                await workoutPlanRecordCubit
-                                    .handleDeletedWorkoutPlan(plan.id);
-                                if (mounted) {
-                                  Navigator.of(this.context).pop();
-                                }
-                              },
-                            ),
+                            title: 'Delete Workout Plan',
+                            icon: Icons.delete,
+                            isDestructive: true,
+                            content: 'Are you sure you want to delete this workout plan? This action cannot be undone.',
+                            onConfirm: () async {
+                              _isDeleting = true;
+                              final deleted = await workoutPlanCubit
+                                  .deleteWorkoutPlan(plan.id);
+                              if (!deleted) {
+                                _isDeleting = false;
+                                return;
+                              }
+                              await workoutPlanRecordCubit
+                                  .handleDeletedWorkoutPlan(plan.id);
+                              if (mounted) {
+                                Navigator.of(this.context).pop();
+                              }
+                            },
                           );
                         },
                         onHistory: () => context.push(
@@ -329,12 +298,7 @@ class _WorkoutPlanDetailScreenState extends State<WorkoutPlanDetailScreen> {
         }
 
         if (state.error != null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(state.error!.description),
-              backgroundColor: Colors.red,
-            ),
-          );
+          AppSnackBar.showError(context, state.error!.description);
           return;
         }
 

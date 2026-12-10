@@ -21,9 +21,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/enums.dart';
 import '../../../routing/routes.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/sizes/screen_size.dart';
-import '../../core/widgets/layout/responsive_scaffold.dart';
+import '../../core/design_system/design_system.dart';
 import '../../home/view_models/profile_cubit.dart';
 import '../../home/view_models/states/profile_state.dart';
 import '../view_models/states/workout_plan_record_state.dart';
@@ -70,9 +68,7 @@ class _WorkoutPlanHistoryScreenState extends State<WorkoutPlanHistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final breakpoints = BreakPoint.fromContext(context);
-    final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
+    final sizes = context.appSizes;
     final isSinglePlan = widget.workoutPlanId != null;
 
     return BlocBuilder<WorkoutPlanCubit, WorkoutPlanState>(
@@ -86,11 +82,12 @@ class _WorkoutPlanHistoryScreenState extends State<WorkoutPlanHistoryScreen> {
             ? (widget.version ?? selectedWorkoutPlan?.currentVersion ?? 1)
             : null;
 
-        return ResponsiveScaffold(
+        return AppScaffold(
           title: isSinglePlan
               ? (selectedWorkoutPlan?.name ?? 'Plan History')
               : 'Plan History',
           isEntity: isSinglePlan,
+          scrollable: true,
           body: BlocBuilder<ProfileCubit, ProfileState>(
             builder: (context, profileState) {
               final units = profileState.system?.units ?? Units.metric;
@@ -106,11 +103,9 @@ class _WorkoutPlanHistoryScreenState extends State<WorkoutPlanHistoryScreen> {
                           current.error != null &&
                           current.error != previous.error,
                       listener: (context, state) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(state.error!.description),
-                            backgroundColor: theme.colorScheme.error,
-                          ),
+                        AppSnackBar.showError(
+                          context,
+                          state.error!.description,
                         );
                       },
                       builder: (context, state) {
@@ -119,15 +114,12 @@ class _WorkoutPlanHistoryScreenState extends State<WorkoutPlanHistoryScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             LatestWorkoutPlanRecord(
-                              sizes: sizes,
                               units: units,
                               workoutPlanId: widget.workoutPlanId,
                               workoutPlanVersion: workoutPlanVersion,
                             ),
                             SizedBox(height: sizes.spacing),
                             WorkoutPlanRecordHistory(
-                              breakPoint: breakpoints,
-                              sizes: sizes,
                               units: units,
                               workoutPlanId: widget.workoutPlanId,
                               workoutPlanVersion: workoutPlanVersion,
@@ -140,15 +132,15 @@ class _WorkoutPlanHistoryScreenState extends State<WorkoutPlanHistoryScreen> {
             },
           ),
           floatingActionButton: isSinglePlan
-              ? FloatingActionButton(
+              ? AppFab(
                   key: const ValueKey('workout-plan-record-start'),
-                  elevation: sizes.elevation,
+                  tooltip: 'Start workout plan',
+                  icon: Icons.play_arrow,
                   onPressed: () {
                     context.push(
                       '/workout-plans/${widget.workoutPlanId}/active',
                     );
                   },
-                  child: const Icon(Icons.play_arrow),
                 )
               : null,
         );

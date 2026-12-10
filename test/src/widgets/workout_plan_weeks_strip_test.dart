@@ -27,9 +27,7 @@ import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_p
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_dto.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/layout/app_dropdown.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/active/active_workout_plan_schedule_card.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/details/workout_plan_schedule_card.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/workout_phase_badge.dart';
@@ -37,21 +35,6 @@ import 'package:myfitnesstale/src/ui/workout_plans/widgets/workout_plan_week_gro
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/workout_plan_weeks_strip.dart';
 
 void main() {
-  const sizes = DataDisplaySizesList(
-    viewPadding: 10,
-    subtitleFontSize: 14,
-    titleFontSize: 20,
-    fontSize: 12,
-    smallFontSize: 10,
-    buttonIconSize: 18,
-    buttonSize: 40,
-    margins: 16,
-    padding: 12,
-    spacing: 12,
-    inputSpacing: 8,
-    elevation: 1,
-  );
-
   final workout = WorkoutDto(
     id: 1,
     name: 'Upper Body Blast',
@@ -126,8 +109,6 @@ void main() {
               endWeek: 4,
               selectedWeek: 1,
               onSelectWeek: (_) {},
-              sizes: sizes,
-              isDarkTheme: false,
             ),
           ),
         ),
@@ -149,8 +130,6 @@ void main() {
               endWeek: 4,
               selectedWeek: 1,
               onSelectWeek: (w) => selectedWeek = w,
-              sizes: sizes,
-              isDarkTheme: false,
             ),
           ),
         ),
@@ -171,8 +150,6 @@ void main() {
               endWeek: 2,
               selectedWeek: 2,
               onSelectWeek: (_) {},
-              sizes: sizes,
-              isDarkTheme: false,
               isWeekCompleted: (weekNum) => weekNum == 1,
             ),
           ),
@@ -194,8 +171,6 @@ void main() {
               weekGroups: [weekBlock1],
               selectedGroupIndex: 0,
               onSelectGroup: (_) {},
-              sizes: sizes,
-              isDarkTheme: false,
             ),
           ),
         ),
@@ -217,8 +192,6 @@ void main() {
               weekGroups: [weekBlock1, weekBlock2],
               selectedGroupIndex: 0,
               onSelectGroup: (idx) => selectedGroup = idx,
-              sizes: sizes,
-              isDarkTheme: false,
             ),
           ),
         ),
@@ -257,8 +230,6 @@ void main() {
           home: Scaffold(
             body: SingleChildScrollView(
               child: ActiveWorkoutPlanScheduleCard(
-                sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs),
-                isDarkTheme: false,
                 weeks: [weekBlock1, weekBlock2],
                 currentWeekNum: 2,
                 relativeDayIndex: 2,
@@ -276,7 +247,7 @@ void main() {
         await tester.ensureVisible(find.text(label));
         await tester.tap(find.text(label));
         await tester.pumpAndSettle();
-        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(find.byType(AppConfirmationDialog), findsOneWidget);
         expect(tester.takeException(), isNull);
         await tester.tap(find.text('CANCEL'));
         await tester.pumpAndSettle();
@@ -296,8 +267,6 @@ void main() {
           home: Scaffold(
             body: SingleChildScrollView(
               child: ActiveWorkoutPlanScheduleCard(
-                sizes: sizes,
-                isDarkTheme: false,
                 weeks: [weekBlock1],
                 currentWeekNum: 2,
                 relativeDayIndex: 2,
@@ -315,7 +284,7 @@ void main() {
       await tester.ensureVisible(find.text('SKIP WEEK'));
       await tester.tap(find.text('SKIP WEEK'));
       await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.byType(AppConfirmationDialog), findsOneWidget);
       expect(
         find.text(
           'Skip all unfinished workouts for Week 2? Completed workouts will be kept.',
@@ -324,7 +293,7 @@ void main() {
       );
       await tester.tap(find.text('CANCEL'));
       await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(AppConfirmationDialog), findsNothing);
 
       for (final week in ['W1', 'W3']) {
         await tester.ensureVisible(find.text(week));
@@ -344,8 +313,6 @@ void main() {
             home: Scaffold(
               body: SingleChildScrollView(
                 child: ActiveWorkoutPlanScheduleCard(
-                  sizes: sizes,
-                  isDarkTheme: false,
                   weeks: [weekBlock1, weekBlock2],
                   currentWeekNum: 2,
                   relativeDayIndex: 2,
@@ -393,8 +360,6 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: ActiveWorkoutPlanScheduleCard(
-              sizes: sizes,
-              isDarkTheme: false,
               weeks: [weekBlock1, weekBlock2],
               currentWeekNum: 2,
               relativeDayIndex: 2,
@@ -425,8 +390,6 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: ActiveWorkoutPlanScheduleCard(
-              sizes: sizes,
-              isDarkTheme: false,
               weeks: [weekBlock1, weekBlock2],
               currentWeekNum: 1,
               relativeDayIndex: 1,
@@ -450,8 +413,6 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: ActiveWorkoutPlanScheduleCard(
-              sizes: sizes,
-              isDarkTheme: false,
               weeks: [weekBlock1, weekBlock2],
               currentWeekNum: 1,
               relativeDayIndex: 1,
@@ -489,8 +450,6 @@ void main() {
           MaterialApp(
             home: Scaffold(
               body: ActiveWorkoutPlanScheduleCard(
-                sizes: sizes,
-                isDarkTheme: false,
                 weeks: [weekBlock1, weekBlock2],
                 currentWeekNum: 1,
                 relativeDayIndex: 1,
@@ -589,8 +548,6 @@ void main() {
             home: Scaffold(
               body: SingleChildScrollView(
                 child: ActiveWorkoutPlanScheduleCard(
-                  sizes: sizes,
-                  isDarkTheme: false,
                   weeks: [weekBlock1, weekBlock2],
                   currentWeekNum: 1,
                   relativeDayIndex: 1,
@@ -675,8 +632,6 @@ void main() {
             home: Scaffold(
               body: SingleChildScrollView(
                 child: ActiveWorkoutPlanScheduleCard(
-                  sizes: sizes,
-                  isDarkTheme: false,
                   weeks: [weekBlock1],
                   currentWeekNum: 1,
                   relativeDayIndex: 1,
@@ -737,8 +692,6 @@ void main() {
             home: Scaffold(
               body: SingleChildScrollView(
                 child: ActiveWorkoutPlanScheduleCard(
-                  sizes: sizes,
-                  isDarkTheme: false,
                   weeks: [weekBlock1, weekBlock2],
                   currentWeekNum: 1,
                   relativeDayIndex: 1,
@@ -801,8 +754,6 @@ void main() {
             home: Scaffold(
               body: SingleChildScrollView(
                 child: ActiveWorkoutPlanScheduleCard(
-                  sizes: sizes,
-                  isDarkTheme: false,
                   weeks: [weekBlock1, weekBlock2],
                   currentWeekNum: 1,
                   relativeDayIndex: 1,
@@ -841,11 +792,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             home: Scaffold(
-              body: WorkoutPlanScheduleCard(
-                sizes: sizes,
-                isDarkTheme: false,
-                weeks: [weekBlock1, weekBlock2],
-              ),
+              body: WorkoutPlanScheduleCard(weeks: [weekBlock1, weekBlock2]),
             ),
           ),
         );

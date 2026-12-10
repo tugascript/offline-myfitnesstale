@@ -23,10 +23,7 @@ import '../../../data/repositories/workout_plans/inputs/workout_plan_input.dart'
 import '../../../data/utils/enums.dart';
 import '../../../data/utils/json_data.dart';
 import '../../../utils/nullable.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/sizes/screen_size.dart';
-import '../../core/widgets/layout/app_scaffold.dart';
-import '../../core/widgets/layout/responsive_scaffold.dart';
+import '../../core/design_system/design_system.dart';
 import '../view_models/states/workout_plan_state.dart';
 import '../view_models/workout_plan_cubit.dart';
 import '../widgets/details/workout_plan_header.dart';
@@ -59,34 +56,32 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final screenSize = BreakPoint.fromContext(context).screenSize;
-    final sizes = DataDisplaySizes.getDataDisplaySizes(screenSize);
-    final isDarkTheme = theme.colorScheme.brightness == Brightness.dark;
+    final sizes = context.appSizes;
+    final colors = context.appColors;
 
     return BlocConsumer<WorkoutPlanCubit, WorkoutPlanState>(
       builder: (context, state) {
         final plan = state.selectedWorkoutPlan;
 
         if (plan == null) {
-          return const AppScaffold(
-            title: "Edit Workout Plan",
+          return AppScaffold(
+            title: 'Edit Workout Plan',
             isEntity: true,
-            body: Center(child: CircularProgressIndicator()),
+            body: AppSkeleton.detailPlaceholder(),
           );
         }
 
-        return ResponsiveScaffold(
+        return AppScaffold(
           title: plan.name,
           isEntity: true,
           showBackButton: false,
+          scrollable: true,
           body: Padding(
             padding: EdgeInsets.all(sizes.viewPadding),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _WorkoutPlanEditHeader(
-                  sizes: sizes,
                   plan: plan,
                   onCancel: () {
                     setState(() {
@@ -144,27 +139,24 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
                   isEditing: _isEditingHeader,
                   isLoading: state.isLoading,
                 ),
-                SizedBox(height: sizes.spacing * 1.25),
+                SizedBox(height: sizes.betweenSpacing),
                 Padding(
-                  padding: EdgeInsets.all(sizes.spacing / 2),
+                  padding: EdgeInsets.all(sizes.halfSpacing),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.start,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      SizedBox(height: sizes.spacing / 2),
+                      SizedBox(height: sizes.halfSpacing),
                       Text(
                         'Weekly Breakdown',
                         style: TextStyle(
                           fontSize: sizes.titleFontSize,
                           fontWeight: FontWeight.bold,
-                          color: isDarkTheme
-                              ? Colors.grey[200]
-                              : Colors.grey[800],
+                          color: colors.textMuted,
                         ),
                       ),
                       SizedBox(height: sizes.spacing),
                       WorkoutPlanWeeksEditor(
-                        sizes: sizes,
                         workoutPlanId: plan.id,
                         currentVersion: plan.currentVersion,
                         scheduleType: plan.scheduleType,
@@ -184,12 +176,7 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
         }
 
         if (state.error != null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(state.error!.description),
-              backgroundColor: Colors.red,
-            ),
-          );
+          AppSnackBar.showError(context, state.error!.description);
         }
       },
       listenWhen: (previous, current) =>
@@ -200,7 +187,6 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
 
 class _WorkoutPlanEditHeader extends StatelessWidget {
   final WorkoutPlanDto plan;
-  final DataDisplaySizesList sizes;
   final VoidCallback onCancel;
   final void Function({
     required String name,
@@ -217,7 +203,6 @@ class _WorkoutPlanEditHeader extends StatelessWidget {
 
   const _WorkoutPlanEditHeader({
     required this.plan,
-    required this.sizes,
     required this.onCancel,
     required this.onSubmit,
     required this.onEdit,
@@ -227,21 +212,15 @@ class _WorkoutPlanEditHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     if (!isEditing) {
       return WorkoutPlanHeader(
-        actionButtonIcon: Icon(
-          Icons.edit_outlined,
-          color: theme.colorScheme.onSurface,
-        ),
+        isEditAction: true,
         actionButtonPress: onEdit,
-        sizes: sizes,
         plan: plan,
       );
     }
 
     return WorkoutPlanHeaderEditCard(
-      sizes: sizes,
       plan: plan,
       onCancel: onCancel,
       onSubmit: onSubmit,

@@ -17,15 +17,13 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/sizes/data_display_sizes.dart';
+import '../../core/design_system/design_system.dart';
 
 class WorkoutPlanWeeksStrip extends StatelessWidget {
   final int startWeek;
   final int endWeek;
   final int selectedWeek;
   final ValueChanged<int> onSelectWeek;
-  final DataDisplaySizesList sizes;
-  final bool isDarkTheme;
   final int? currentWeekNum;
   final bool Function(int weekNum)? isWeekCompleted;
   final int Function(int weekNum)? getWeekWorkoutCount;
@@ -36,8 +34,6 @@ class WorkoutPlanWeeksStrip extends StatelessWidget {
     required this.endWeek,
     required this.selectedWeek,
     required this.onSelectWeek,
-    required this.sizes,
-    required this.isDarkTheme,
     this.currentWeekNum,
     this.isWeekCompleted,
     this.getWeekWorkoutCount,
@@ -45,11 +41,12 @@ class WorkoutPlanWeeksStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final weekCount = endWeek >= startWeek ? (endWeek - startWeek + 1) : 0;
     if (weekCount <= 0) return const SizedBox.shrink();
 
-    final colors = theme.colorScheme;
+    final colorScheme = context.appTheme.colorScheme;
+    final appColors = context.appColors;
+    final sizes = context.appSizes;
 
     Widget buildItem(int weekNum) {
       final isSelected = weekNum == selectedWeek;
@@ -57,20 +54,17 @@ class WorkoutPlanWeeksStrip extends StatelessWidget {
       final completed = isWeekCompleted?.call(weekNum) ?? false;
       final workoutCount = getWeekWorkoutCount?.call(weekNum);
 
-      Color labelColor;
-      if (isSelected || isCurrent) {
-        labelColor = colors.primary;
-      } else {
-        labelColor = colors.onSurfaceVariant;
-      }
+      final labelColor = (isSelected || isCurrent)
+          ? colorScheme.primary
+          : colorScheme.onSurfaceVariant;
 
       final lineColor = isSelected
-          ? colors.primary
+          ? colorScheme.primary
           : isCurrent
-          ? colors.primary.withValues(alpha: 0.5)
+          ? colorScheme.primary.withValues(alpha: 0.5)
           : completed
-          ? Colors.green
-          : colors.outlineVariant;
+          ? appColors.success
+          : colorScheme.outlineVariant;
 
       final semanticLabel =
           'Week $weekNum'
@@ -85,7 +79,7 @@ class WorkoutPlanWeeksStrip extends StatelessWidget {
         child: InkWell(
           onTap: () => onSelectWeek(weekNum),
           child: Padding(
-            padding: EdgeInsets.symmetric(vertical: sizes.spacing / 4),
+            padding: EdgeInsets.symmetric(vertical: sizes.quarterSpacing),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -97,8 +91,8 @@ class WorkoutPlanWeeksStrip extends StatelessWidget {
                     if (completed) ...[
                       Icon(
                         Icons.check_circle,
-                        size: sizes.smallFontSize * 1.1,
-                        color: Colors.green,
+                        size: sizes.iconXs,
+                        color: appColors.success,
                       ),
                       SizedBox(width: sizes.spacing / 6),
                     ],

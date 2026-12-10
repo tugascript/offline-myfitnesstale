@@ -26,7 +26,7 @@ import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_r
 import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_record_repository.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
-import 'package:myfitnesstale/src/ui/core/screens/entity_error_screen.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/screens/active_workout_plan_screen.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/view_models/states/workout_plan_record_state.dart';
@@ -197,7 +197,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('DELETE'));
       await tester.pump();
-      expect(find.byType(EntityErrorScreen), findsNothing);
+      expect(find.byType(AppEntityErrorScreen), findsNothing);
       await tester.pumpAndSettle();
 
       expect(cubit.deletedRecordIds, [recordId]);

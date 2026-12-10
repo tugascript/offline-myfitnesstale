@@ -19,31 +19,30 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/sizes/data_display_sizes.dart';
+import '../../core/design_system/design_system.dart';
 
 class PlanStatisticsWidget extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final int completedWorkouts;
   final int totalWorkouts;
   final double progressPercentage;
   final int completedWeeks;
   final int totalWeeks;
-  final bool isDarkTheme;
 
   const PlanStatisticsWidget({
     super.key,
-    required this.sizes,
     required this.completedWorkouts,
     required this.totalWorkouts,
     required this.progressPercentage,
     required this.completedWeeks,
     required this.totalWeeks,
-    required this.isDarkTheme,
   });
 
   @override
   Widget build(BuildContext context) {
-    final halfSpacing = sizes.spacing / 2;
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+    final halfSpacing = sizes.halfSpacing;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -52,7 +51,7 @@ class PlanStatisticsWidget extends StatelessWidget {
           style: TextStyle(
             fontSize: sizes.subtitleFontSize,
             fontWeight: FontWeight.bold,
-            color: isDarkTheme ? Colors.grey.shade200 : Colors.grey.shade800,
+            color: colors.textMuted,
           ),
         ),
         SizedBox(height: sizes.spacing),
@@ -98,7 +97,7 @@ class PlanStatisticsWidget extends StatelessWidget {
                 'Progress',
                 '${progressPercentage.clamp(0.0, 100.0).toStringAsFixed(1)}%',
                 Icons.trending_up,
-                Theme.of(context).primaryColor,
+                context.appTheme.primaryColor,
               ),
             ),
           ],
@@ -138,41 +137,39 @@ class PlanStatisticsWidget extends StatelessWidget {
     IconData icon,
     Color color,
   ) {
-    final halfSpacing = sizes.spacing / 2;
-    return Card(
-      child: Padding(
-        padding: EdgeInsets.all(sizes.padding),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon, color: color, size: sizes.fontSize * 2),
-                SizedBox(width: halfSpacing),
-                Expanded(
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: sizes.fontSize,
-                      color: isDarkTheme
-                          ? Colors.grey.shade300
-                          : Colors.grey.shade600,
-                    ),
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+    final halfSpacing = sizes.halfSpacing;
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: color, size: sizes.fontSize * 2),
+              SizedBox(width: halfSpacing),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: sizes.fontSize,
+                    color: colors.textSubtle,
                   ),
                 ),
-              ],
-            ),
-            SizedBox(height: halfSpacing),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: sizes.titleFontSize,
-                fontWeight: FontWeight.bold,
-                color: color,
               ),
+            ],
+          ),
+          SizedBox(height: halfSpacing),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: sizes.titleFontSize,
+              fontWeight: FontWeight.bold,
+              color: color,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

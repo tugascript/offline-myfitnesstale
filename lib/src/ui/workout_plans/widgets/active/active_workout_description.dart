@@ -17,35 +17,23 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 
 class ActiveWorkoutDescription extends StatelessWidget {
   final String description;
-  final DataDisplaySizesList sizes;
-  final bool isDarkTheme;
 
-  const ActiveWorkoutDescription({
-    super.key,
-    required this.description,
-    required this.sizes,
-    required this.isDarkTheme,
-  });
+  const ActiveWorkoutDescription({super.key, required this.description});
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      child: Card(
-        child: Padding(
-          padding: EdgeInsetsGeometry.all(sizes.padding),
-          child: Text(
-            description,
-            style: TextStyle(
-              fontSize: sizes.fontSize,
-              color: isDarkTheme ? Colors.grey.shade300 : Colors.grey.shade700,
-            ),
-          ),
-        ),
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+
+    return AppCard(
+      fullWidth: true,
+      child: Text(
+        description,
+        style: TextStyle(fontSize: sizes.fontSize, color: colors.textMuted),
       ),
     );
   }

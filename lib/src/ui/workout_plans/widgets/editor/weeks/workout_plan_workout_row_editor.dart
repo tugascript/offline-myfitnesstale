@@ -21,15 +21,12 @@ import '../../../../../data/repositories/workout_plans/utils/workout_plan_schedu
 import '../../../../../data/repositories/workouts/dtos/workout_dto.dart';
 import '../../../../../data/utils/display_names.dart';
 import '../../../../../data/utils/enums.dart';
-import '../../../../core/sizes/data_display_sizes.dart';
-import '../../../../core/widgets/layout/app_dropdown.dart';
-import '../../../../core/widgets/layout/sharp_switch_title.dart';
+import '../../../../core/design_system/design_system.dart';
 import '../workout_search/workout_plan_workout_search_modal.dart';
 import '../workout_selection_button.dart';
 import './workout_plan_editor_data.dart';
 
 class WorkoutPlanWorkoutRowEditor extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final bool isLoading;
   final bool isDayOptional;
   final WorkoutPlanWorkoutEditorData workout;
@@ -37,7 +34,6 @@ class WorkoutPlanWorkoutRowEditor extends StatefulWidget {
 
   const WorkoutPlanWorkoutRowEditor({
     super.key,
-    required this.sizes,
     required this.isLoading,
     this.isDayOptional = false,
     required this.workout,
@@ -65,11 +61,10 @@ class _WorkoutPlanWorkoutRowEditorState
   }
 
   Future<void> _openWorkoutPicker(BuildContext context) async {
-    final selected = await showDialog<WorkoutDto>(
+    final selected = await showAppModal<WorkoutDto>(
       context: context,
       builder: (_) {
         return WorkoutPlanWorkoutSearchModal(
-          sizes: widget.sizes,
           isLoading: widget.isLoading,
           initialType: widget.workout.isCardio
               ? ExerciseType.cardio
@@ -94,7 +89,8 @@ class _WorkoutPlanWorkoutRowEditorState
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = context.appTheme;
+    final sizes = context.appSizes;
     final effectiveOptional = WorkoutPlanScheduleUtils.effectiveOptional(
       isDayOptional: widget.isDayOptional,
       isWorkoutOptional: widget.workout.isOptional,
@@ -102,7 +98,7 @@ class _WorkoutPlanWorkoutRowEditorState
     final canToggleOptional = !widget.isLoading && !widget.isDayOptional;
 
     return Padding(
-      padding: EdgeInsets.all(widget.sizes.padding / 2),
+      padding: EdgeInsets.all(sizes.halfPadding),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -116,9 +112,8 @@ class _WorkoutPlanWorkoutRowEditorState
             },
             workoutName: widget.workout.workoutName,
             isCardio: widget.workout.isCardio,
-            sizes: widget.sizes,
           ),
-          SizedBox(height: widget.sizes.spacing / 2),
+          SizedBox(height: sizes.halfSpacing),
           AppDropdown<WorkoutTimeOfDay>(
             isLoading: widget.isLoading,
             filled: true,
@@ -126,8 +121,6 @@ class _WorkoutPlanWorkoutRowEditorState
             emptyLabel: 'Anytime',
             labelText: 'Time Of Day',
             items: WorkoutTimeOfDay.values,
-            fontSize: widget.sizes.smallFontSize,
-            padding: widget.sizes.padding * 0.4,
             labelBuilder: EnumDisplayNames.getTimeOfDayDisplayName,
             onChanged: widget.isLoading
                 ? (_) {}
@@ -137,13 +130,13 @@ class _WorkoutPlanWorkoutRowEditorState
                   },
             onSaved: (_) {},
           ),
-          SizedBox(height: widget.sizes.spacing / 2),
-          SharpSwitchTitle(
+          SizedBox(height: sizes.halfSpacing),
+          AppSwitchTile(
             title: widget.isDayOptional
                 ? 'Optional (inherited from day)'
                 : 'Optional Workout',
             titleStyle: TextStyle(
-              fontSize: widget.sizes.smallFontSize,
+              fontSize: sizes.smallFontSize,
               fontWeight: FontWeight.w500,
               color: canToggleOptional
                   ? theme.colorScheme.onSurface
@@ -152,10 +145,9 @@ class _WorkoutPlanWorkoutRowEditorState
             value: effectiveOptional,
             enabled: canToggleOptional,
             contentPadding: EdgeInsets.symmetric(
-              vertical: widget.sizes.quarterPadding,
+              vertical: sizes.quarterPadding,
             ),
-            switchPadding: EdgeInsets.all(widget.sizes.quarterSpacing),
-            thumbSize: widget.sizes.fontSize * 1.4,
+            thumbSize: sizes.fontSize * 1.4,
             onChanged: (value) {
               final updated = widget.workout.copy()..isOptional = value;
               widget.onChanged(updated);

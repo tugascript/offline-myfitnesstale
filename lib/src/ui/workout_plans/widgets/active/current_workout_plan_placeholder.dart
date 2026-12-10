@@ -17,19 +17,15 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_elevated_button.dart';
-import '../../../core/widgets/layout/app_text_button.dart';
+import '../../../core/design_system/design_system.dart';
 
 class CurrentWorkoutPlanPlaceholder extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final String? errorDescription;
   final VoidCallback onRetry;
   final VoidCallback? onBrowsePlans;
 
   const CurrentWorkoutPlanPlaceholder({
     super.key,
-    required this.sizes,
     required this.onRetry,
     this.onBrowsePlans,
     this.errorDescription,
@@ -37,6 +33,7 @@ class CurrentWorkoutPlanPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
     final hasError = errorDescription != null;
     return LayoutBuilder(
       builder: (context, constraints) => SingleChildScrollView(
@@ -55,7 +52,7 @@ class CurrentWorkoutPlanPlaceholder extends StatelessWidget {
               children: [
                 Icon(
                   hasError ? Icons.error_outline : Icons.snooze,
-                  size: sizes.doubleBtnIconSize,
+                  size: sizes.iconXl,
                 ),
                 SizedBox(height: sizes.spacing),
                 Text(
@@ -75,7 +72,6 @@ class CurrentWorkoutPlanPlaceholder extends StatelessWidget {
                   SizedBox(height: sizes.spacing),
                   AppElevatedButton(
                     isLoading: false,
-                    sizes: sizes,
                     onPressed: onRetry,
                     label: 'Retry',
                     icon: Icons.refresh,
@@ -85,7 +81,6 @@ class CurrentWorkoutPlanPlaceholder extends StatelessWidget {
                   AppTextButton(
                     key: const ValueKey('current-plan-browse-plans'),
                     isLoading: false,
-                    sizes: sizes,
                     onPressed: onBrowsePlans,
                     label: 'Browse Plans',
                     icon: Icons.book_outlined,

@@ -24,25 +24,10 @@ import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_dto.da
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_day_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_workout_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_workout_record_dto.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/active/active_workout_plan_day_tile.dart';
 
 void main() {
-  const sizes = DataDisplaySizesList(
-    viewPadding: 10,
-    subtitleFontSize: 14,
-    titleFontSize: 20,
-    fontSize: 12,
-    smallFontSize: 10,
-    buttonIconSize: 18,
-    buttonSize: 40,
-    margins: 16,
-    padding: 12,
-    spacing: 12,
-    inputSpacing: 8,
-    elevation: 1,
-  );
-
   final workout = WorkoutDto(
     id: 10,
     name: 'Upper body',
@@ -82,8 +67,6 @@ void main() {
       home: Builder(
         builder: (context) => Scaffold(
           body: ActiveWorkoutPlanDayTile(
-            sizes: sizes,
-            isDarkTheme: false,
             day: day,
             status: status,
             week: 1,
@@ -130,13 +113,13 @@ void main() {
 
       await tester.tap(find.text(action));
       await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.byType(AppConfirmationDialog), findsOneWidget);
       expect(skippedWorkouts, 0);
       expect(skippedDays, 0);
 
       await tester.tap(find.text('CANCEL'));
       await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(AppConfirmationDialog), findsNothing);
       expect(skippedWorkouts, 0);
       expect(skippedDays, 0);
 
@@ -145,7 +128,7 @@ void main() {
       await tester.tap(
         find
             .descendant(
-              of: find.byType(AlertDialog),
+              of: find.byType(AppConfirmationDialog),
               matching: find.text(
                 action == 'SKIP' ? 'SKIP WORKOUT' : 'SKIP DAY',
               ),
@@ -153,7 +136,7 @@ void main() {
             .last,
       );
       await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(AppConfirmationDialog), findsNothing);
       expect(skippedWorkouts, action == 'SKIP' ? 1 : 0);
       expect(skippedDays, action == 'SKIP DAY' ? 1 : 0);
     });
@@ -289,8 +272,6 @@ void main() {
         home: Builder(
           builder: (context) => Scaffold(
             body: ActiveWorkoutPlanDayTile(
-              sizes: sizes,
-              isDarkTheme: false,
               day: restDay,
               status: DayProgressStatus.past,
               week: 1,
@@ -336,8 +317,6 @@ void main() {
             child: Scaffold(
               body: SingleChildScrollView(
                 child: ActiveWorkoutPlanDayTile(
-                  sizes: sizes,
-                  isDarkTheme: false,
                   day: optionalDay,
                   status: DayProgressStatus.past,
                   week: 1,
@@ -404,8 +383,6 @@ void main() {
           home: Scaffold(
             body: SingleChildScrollView(
               child: ActiveWorkoutPlanDayTile(
-                sizes: sizes,
-                isDarkTheme: false,
                 day: mixedDay,
                 status: DayProgressStatus.current,
                 week: 1,
@@ -429,8 +406,6 @@ void main() {
           home: Scaffold(
             body: SingleChildScrollView(
               child: ActiveWorkoutPlanDayTile(
-                sizes: sizes,
-                isDarkTheme: false,
                 day: mixedDay,
                 status: DayProgressStatus.current,
                 week: 1,
@@ -505,8 +480,6 @@ void main() {
           home: Scaffold(
             body: SingleChildScrollView(
               child: ActiveWorkoutPlanDayTile(
-                sizes: sizes,
-                isDarkTheme: false,
                 day: futureBonusDay,
                 status: DayProgressStatus.future,
                 week: 1,

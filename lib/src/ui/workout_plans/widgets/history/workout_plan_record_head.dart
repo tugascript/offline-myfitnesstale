@@ -16,25 +16,20 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../../data/repositories/workout_plans/dtos/workout_plan_record_dto.dart';
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/formatters.dart';
-import '../../../core/utils/progress_status_presentation.dart';
-import '../../../core/widgets/total_numeric_string.dart';
 
 class WorkoutPlanRecordHead extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
-
   final bool isLoading;
   final WorkoutPlanRecordDto? workoutPlanRecord;
 
   const WorkoutPlanRecordHead({
     super.key,
-    required this.sizes,
     required this.units,
     required this.isLoading,
     required this.workoutPlanRecord,
@@ -42,7 +37,8 @@ class WorkoutPlanRecordHead extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = context.appTheme;
+    final sizes = context.appSizes;
     final status = workoutPlanRecord != null
         ? ProgressStatusPresentation.fromStatus(
             workoutPlanRecord!.status,
@@ -50,7 +46,7 @@ class WorkoutPlanRecordHead extends StatelessWidget {
           )
         : null;
 
-    return Skeletonizer(
+    return AppSkeleton(
       enabled: isLoading || workoutPlanRecord == null,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -61,10 +57,10 @@ class WorkoutPlanRecordHead extends StatelessWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.event_note, size: sizes.subtitleFontSize * 1.2),
+                Icon(Icons.event_note, size: sizes.subtitleIconSize),
                 Flexible(
                   child: Text(
-                    " ${workoutPlanRecord!.workoutPlan!.name}",
+                    ' ${workoutPlanRecord!.workoutPlan!.name}',
                     style: TextStyle(
                       fontSize: sizes.subtitleFontSize,
                       fontWeight: FontWeight.bold,
@@ -79,12 +75,8 @@ class WorkoutPlanRecordHead extends StatelessWidget {
           if (status != null) ...[
             Row(
               children: [
-                Icon(
-                  status.icon,
-                  color: status.color,
-                  size: sizes.fontSize * 1.2,
-                ),
-                SizedBox(width: sizes.spacing / 2),
+                Icon(status.icon, color: status.color, size: sizes.iconSm),
+                SizedBox(width: sizes.halfSpacing),
                 Expanded(
                   child: Text(
                     status.label,
@@ -111,10 +103,10 @@ class WorkoutPlanRecordHead extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.calendar_today, size: sizes.fontSize * 1.2),
+                    Icon(Icons.calendar_today, size: sizes.iconSm),
                     Flexible(
                       child: Text(
-                        " ${Formatters.formatDateTimeRange(units, workoutPlanRecord?.startedAt ?? DateTime.now(), workoutPlanRecord?.completedAt)}",
+                        ' ${Formatters.formatDateTimeRange(units, workoutPlanRecord?.startedAt ?? DateTime.now(), workoutPlanRecord?.completedAt)}',
                         style: TextStyle(
                           fontSize: sizes.fontSize,
                           fontWeight: FontWeight.w600,
@@ -129,9 +121,9 @@ class WorkoutPlanRecordHead extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.schedule, size: sizes.fontSize * 1.2),
+                    Icon(Icons.schedule, size: sizes.iconSm),
                     Text(
-                      " ${Formatters.formatDuration(workoutPlanRecord!.completedAt!.difference(workoutPlanRecord!.startedAt).inSeconds)}",
+                      ' ${Formatters.formatDuration(workoutPlanRecord!.completedAt!.difference(workoutPlanRecord!.startedAt).inSeconds)}',
                       style: TextStyle(
                         fontSize: sizes.fontSize,
                         fontWeight: FontWeight.w600,
@@ -148,39 +140,31 @@ class WorkoutPlanRecordHead extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.start,
               children: [
                 Expanded(
-                  child: TotalNumericString(
-                    leading: Icon(
-                      Icons.calendar_view_week,
-                      size: sizes.fontSize * 1.2,
-                    ),
-                    name: 'Weeks',
-                    total: workoutPlanRecord?.workoutPlan?.totalWeeks ?? 0,
-                    fontSize: sizes.fontSize,
+                  child: AppMetricTile(
+                    leading: Icon(Icons.calendar_view_week, size: sizes.iconSm),
+                    label: 'Total Weeks',
+                    value: '${workoutPlanRecord?.workoutPlan?.totalWeeks ?? 0}',
                   ),
                 ),
                 Expanded(
-                  child: TotalNumericString(
-                    leading: Icon(Icons.today, size: sizes.fontSize * 1.2),
-                    name: 'Days',
-                    total: workoutPlanRecord?.workoutPlan?.totalDays ?? 0,
-                    fontSize: sizes.fontSize,
+                  child: AppMetricTile(
+                    leading: Icon(Icons.today, size: sizes.iconSm),
+                    label: 'Total Days',
+                    value: '${workoutPlanRecord?.workoutPlan?.totalDays ?? 0}',
                   ),
                 ),
                 Expanded(
-                  child: TotalNumericString(
-                    leading: Icon(
-                      Icons.fitness_center,
-                      size: sizes.fontSize * 1.2,
-                    ),
-                    name: 'Workouts',
-                    total: workoutPlanRecord?.workoutPlan?.totalWorkouts ?? 0,
-                    fontSize: sizes.fontSize,
+                  child: AppMetricTile(
+                    leading: Icon(Icons.fitness_center, size: sizes.iconSm),
+                    label: 'Total Workouts',
+                    value:
+                        '${workoutPlanRecord?.workoutPlan?.totalWorkouts ?? 0}',
                   ),
                 ),
               ],
             ),
           ],
-          SizedBox(height: sizes.spacing / 2),
+          SizedBox(height: sizes.halfSpacing),
           Text(
             'Last reached: Week ${workoutPlanRecord?.currentWeek ?? 1} • Day ${workoutPlanRecord?.currentDay ?? 1} • Workout ${workoutPlanRecord?.currentWorkoutPosition ?? 1}',
             style: TextStyle(fontSize: sizes.fontSize),

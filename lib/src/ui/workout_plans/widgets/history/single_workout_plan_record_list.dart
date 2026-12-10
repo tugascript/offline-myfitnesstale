@@ -17,19 +17,14 @@
 
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../../data/repositories/workout_plans/dtos/workout_plan_record_dto.dart';
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/utils/progress_status_presentation.dart';
-import '../../../core/widgets/layout/app_text_button.dart';
-import '../../../core/widgets/layout/delete_icon_button.dart';
-import '../../../core/widgets/not_found_list.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/states/workout_plan_record_state.dart';
 
 class SingleWorkoutPlanRecordList extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
   final bool isLoading;
   final bool isMutating;
@@ -38,13 +33,13 @@ class SingleWorkoutPlanRecordList extends StatelessWidget {
   final List<WorkoutPlanRecordDto> planRecords;
   final WorkoutPlanRecordPagination pagination;
   final ScrollController? scrollController;
+  final VoidCallback? onLoadMore;
   final String? loadMoreError;
   final VoidCallback? onRetryLoadMore;
   final ValueChanged<WorkoutPlanRecordDto>? onDeleteRecord;
 
   const SingleWorkoutPlanRecordList({
     super.key,
-    required this.sizes,
     required this.units,
     required this.isLoading,
     this.isMutating = false,
@@ -53,6 +48,7 @@ class SingleWorkoutPlanRecordList extends StatelessWidget {
     required this.planRecords,
     required this.pagination,
     this.scrollController,
+    this.onLoadMore,
     this.loadMoreError,
     this.onRetryLoadMore,
     this.onDeleteRecord,
@@ -60,14 +56,7 @@ class SingleWorkoutPlanRecordList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!isLoading && planRecords.isEmpty) {
-      return NotFoundList(
-        sizes: sizes,
-        message: 'No plan records found',
-        icon: Icons.history,
-      );
-    }
-
+    final sizes = context.appSizes;
     final hasMore = planRecords.length < pagination.total;
     final showLoadingIndicator = isLoading && planRecords.isNotEmpty && hasMore;
     final showLoadMoreError =
@@ -75,30 +64,54 @@ class SingleWorkoutPlanRecordList extends StatelessWidget {
         planRecords.isNotEmpty &&
         loadMoreError != null &&
         onRetryLoadMore != null;
-    final showFooter = showLoadingIndicator || showLoadMoreError;
 
-    return Skeletonizer(
-      enabled: isLoading && planRecords.isEmpty,
-      child: ListView.builder(
-        controller: scrollController,
-        padding: EdgeInsets.only(bottom: sizes.spacing * 4),
-        itemCount: isLoading && planRecords.isEmpty
-            ? 2
-            : planRecords.length + (showFooter ? 1 : 0),
-        itemBuilder: (context, index) {
-          if (isLoading && planRecords.isEmpty) {
-            return _SingleWorkoutPlanRecordCard(
-              sizes: sizes,
-              units: units,
-              record: WorkoutPlanRecordDto.empty(),
-              workoutPlanId: workoutPlanId,
-              workoutPlanVersion: workoutPlanVersion,
-            );
-          }
+    return AppPaginatedList<WorkoutPlanRecordDto>(
+      items: planRecords,
+      isLoading: isLoading && planRecords.isEmpty,
+      isLoadingMore: showLoadingIndicator,
+      hasMore: hasMore && loadMoreError == null,
+      onLoadMore: onLoadMore,
+      controller: scrollController,
+      padding: EdgeInsets.only(bottom: sizes.spacing * 4),
+      separatorSpacing: sizes.margins,
+      emptyState: AppEmptyState.list(
+        message: 'No plan records found',
+        icon: Icons.history,
+      ),
+      loadingPlaceholder: AppSkeleton(
+        enabled: true,
+        child: ListView.separated(
+          physics: const NeverScrollableScrollPhysics(),
+          padding: EdgeInsets.only(bottom: sizes.spacing * 4),
+          itemCount: 2,
+          separatorBuilder: (_, _) => SizedBox(height: sizes.margins),
+          itemBuilder: (_, _) => _SingleWorkoutPlanRecordCard(
+            units: units,
+            record: WorkoutPlanRecordDto.empty(),
+            workoutPlanId: workoutPlanId,
+            workoutPlanVersion: workoutPlanVersion,
+          ),
+        ),
+      ),
+      itemBuilder: (context, record, index) {
+        final card = _SingleWorkoutPlanRecordCard(
+          units: units,
+          record: record,
+          workoutPlanId: workoutPlanId,
+          workoutPlanVersion: workoutPlanVersion,
+          isMutating: isMutating,
+          onDelete: onDeleteRecord != null
+              ? () => onDeleteRecord!(record)
+              : null,
+        );
 
-          if (index == planRecords.length) {
-            if (showLoadMoreError) {
-              return Padding(
+        if (showLoadMoreError && index == planRecords.length - 1) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              card,
+              Padding(
                 padding: EdgeInsets.all(sizes.padding),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -108,13 +121,12 @@ class SingleWorkoutPlanRecordList extends StatelessWidget {
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: sizes.fontSize),
                     ),
-                    SizedBox(height: sizes.spacing / 2),
+                    SizedBox(height: sizes.halfSpacing),
                     AppTextButton(
                       key: const ValueKey(
                         'workout-plan-history-load-more-retry',
                       ),
                       isLoading: false,
-                      sizes: sizes,
                       isDense: true,
                       label: 'Retry',
                       icon: Icons.refresh,
@@ -122,34 +134,18 @@ class SingleWorkoutPlanRecordList extends StatelessWidget {
                     ),
                   ],
                 ),
-              );
-            }
-            return Padding(
-              padding: EdgeInsets.all(sizes.padding),
-              child: const Center(child: CircularProgressIndicator()),
-            );
-          }
-
-          final record = planRecords[index];
-          return _SingleWorkoutPlanRecordCard(
-            sizes: sizes,
-            units: units,
-            record: record,
-            workoutPlanId: workoutPlanId,
-            workoutPlanVersion: workoutPlanVersion,
-            isMutating: isMutating,
-            onDelete: onDeleteRecord != null
-                ? () => onDeleteRecord!(record)
-                : null,
+              ),
+            ],
           );
-        },
-      ),
+        }
+
+        return card;
+      },
     );
   }
 }
 
 class _SingleWorkoutPlanRecordCard extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
   final WorkoutPlanRecordDto record;
   final int? workoutPlanId;
@@ -158,7 +154,6 @@ class _SingleWorkoutPlanRecordCard extends StatelessWidget {
   final VoidCallback? onDelete;
 
   const _SingleWorkoutPlanRecordCard({
-    required this.sizes,
     required this.units,
     required this.record,
     this.workoutPlanId,
@@ -169,76 +164,75 @@ class _SingleWorkoutPlanRecordCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = context.appTheme;
+    final sizes = context.appSizes;
     final status = ProgressStatusPresentation.fromStatus(
       record.status,
-      Theme.of(context).brightness,
+      theme.brightness,
     );
     final localDateFormat = DateFormat.yMMMd().add_jm();
 
-    return Card(
-      margin: EdgeInsets.only(bottom: sizes.margins),
-      child: Padding(
-        padding: EdgeInsets.all(sizes.padding),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (record.workoutPlan != null) ...[
-              Text(
-                record.workoutPlan!.name,
-                style: Theme.of(context).textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.bold),
-              ),
-              SizedBox(height: sizes.spacing / 2),
-            ],
-            Row(
-              children: [
-                Icon(status.icon, color: status.color),
-                SizedBox(width: sizes.spacing / 2),
-                Expanded(
-                  child: Text(
-                    status.label,
-                    style: TextStyle(
-                      color: status.color,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                Text('Version ${record.workoutPlanVersion}'),
-              ],
-            ),
-            SizedBox(height: sizes.spacing),
+    return AppCard(
+      fullWidth: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (record.workoutPlan != null) ...[
             Text(
-              'Started: ${localDateFormat.format(record.startedAt.toLocal())}',
-            ),
-            if (record.completedAt != null) ...[
-              SizedBox(height: sizes.spacing / 3),
-              Text(
-                'Completed: ${localDateFormat.format(record.completedAt!.toLocal())}',
+              record.workoutPlan!.name,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
               ),
-            ],
-            SizedBox(height: sizes.spacing / 2),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(
-                  child: Text(
-                    'Last reached: Week ${record.currentWeek} • Day ${record.currentDay} • Workout ${record.currentWorkoutPosition}',
+            ),
+            SizedBox(height: sizes.halfSpacing),
+          ],
+          Row(
+            children: [
+              Icon(status.icon, color: status.color),
+              SizedBox(width: sizes.halfSpacing),
+              Expanded(
+                child: Text(
+                  status.label,
+                  style: TextStyle(
+                    color: status.color,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
-                if (onDelete != null) ...[
-                  SizedBox(width: sizes.halfSpacing),
-                  DeleteIconButton(
-                    key: ValueKey('workout-plan-record-delete-${record.id}'),
-                    sizes: sizes,
-                    small: true,
-                    isLoading: isMutating,
-                    onDelete: onDelete!,
-                  ),
-                ],
-              ],
+              ),
+              Text('Version ${record.workoutPlanVersion}'),
+            ],
+          ),
+          SizedBox(height: sizes.spacing),
+          Text(
+            'Started: ${localDateFormat.format(record.startedAt.toLocal())}',
+          ),
+          if (record.completedAt != null) ...[
+            SizedBox(height: sizes.spacing / 3),
+            Text(
+              'Completed: ${localDateFormat.format(record.completedAt!.toLocal())}',
             ),
           ],
-        ),
+          SizedBox(height: sizes.halfSpacing),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Text(
+                  'Last reached: Week ${record.currentWeek} • Day ${record.currentDay} • Workout ${record.currentWorkoutPosition}',
+                ),
+              ),
+              if (onDelete != null) ...[
+                SizedBox(width: sizes.halfSpacing),
+                AppDeleteIconButton(
+                  key: ValueKey('workout-plan-record-delete-${record.id}'),
+                  size: AppIconButtonSize.small,
+                  isLoading: isMutating,
+                  onDelete: onDelete!,
+                ),
+              ],
+            ],
+          ),
+        ],
       ),
     );
   }

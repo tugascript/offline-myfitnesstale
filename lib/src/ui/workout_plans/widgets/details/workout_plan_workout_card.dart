@@ -22,34 +22,31 @@ import '../../../../data/repositories/workout_plans/dtos/workout_plan_workout_dt
 import '../../../../data/utils/display_names.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../routing/routes.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/optional_badge.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 
 class WorkoutPlanWorkoutCard extends StatelessWidget {
-  final bool isDarkTheme;
-  final DataDisplaySizesList sizes;
   final WorkoutPlanWorkoutDto workoutPlanWorkout;
   final bool? isOptional;
 
   const WorkoutPlanWorkoutCard({
     super.key,
-    required this.isDarkTheme,
-    required this.sizes,
     required this.workoutPlanWorkout,
     this.isOptional,
   });
 
   @override
   Widget build(BuildContext context) {
-    final lightGrey = isDarkTheme ? Colors.grey[200] : Colors.grey[800];
-    final grey = isDarkTheme ? Colors.grey[400] : Colors.grey[600];
+    final sizes = context.appSizes;
+    final colors = context.appColors;
     final showOptional = isOptional ?? workoutPlanWorkout.isOptional;
+
     return ListTile(
       leading: Icon(
         workoutPlanWorkout.workout?.isCardio == true
             ? Icons.directions_run
             : Icons.fitness_center,
-        color: lightGrey,
+        color: colors.textMuted,
       ),
       title: Wrap(
         spacing: sizes.halfSpacing,
@@ -57,29 +54,29 @@ class WorkoutPlanWorkoutCard extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Text(
-            workoutPlanWorkout.workout?.name ?? "Unknown Workout",
+            workoutPlanWorkout.workout?.name ?? 'Unknown Workout',
             style: TextStyle(
               fontWeight: FontWeight.w500,
               fontSize: sizes.fontSize,
-              color: lightGrey,
+              color: colors.textMuted,
             ),
           ),
-          if (showOptional) OptionalBadge(sizes: sizes, isCompact: true),
+          if (showOptional) const OptionalBadge(isCompact: true),
         ],
       ),
       subtitle: Padding(
-        padding: EdgeInsets.symmetric(vertical: sizes.padding / 4),
+        padding: EdgeInsets.symmetric(vertical: sizes.quarterPadding),
         child: _TimeOfDayInfo(
           timeOfDay: workoutPlanWorkout.timeOfDay,
           fontSize: sizes.smallFontSize,
-          color: grey,
+          color: colors.textSubtle,
         ),
       ),
       trailing: const Icon(Icons.chevron_right),
       onTap: () {
         context.push(
           Routes.workoutDetail.name.replaceFirst(
-            ":id",
+            ':id',
             workoutPlanWorkout.workoutId.toString(),
           ),
         );
@@ -107,7 +104,7 @@ class _TimeOfDayInfo extends StatelessWidget {
       children: [
         Icon(_getTimeOfDayIcon(timeOfDay), size: fontSize * 1.2, color: color),
         Text(
-          " ${EnumDisplayNames.getTimeOfDayDisplayName(timeOfDay)}",
+          ' ${EnumDisplayNames.getTimeOfDayDisplayName(timeOfDay)}',
           style: TextStyle(fontSize: fontSize, color: color),
         ),
       ],

@@ -20,10 +20,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../routing/routes.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/sizes/screen_size.dart';
-import '../../core/widgets/confirmation_dialog.dart';
-import '../../core/widgets/layout/app_scaffold.dart';
+import '../../core/design_system/design_system.dart';
 import '../view_models/states/workout_plan_record_state.dart';
 import '../view_models/workout_plan_record_cubit.dart';
 import '../widgets/active/active_workout_plan_content.dart';
@@ -107,27 +104,23 @@ class _CurrentWorkoutPlanScreenState extends State<CurrentWorkoutPlanScreen> {
 
   void _confirmDeleteRecord(int recordId) {
     final cubit = context.read<WorkoutPlanRecordCubit>();
-    showDialog(
+    showAppConfirmationDialog(
       context: context,
-      builder: (_) => ConfirmationDialog(
-        title: 'Delete Workout Plan Record',
-        icon: Icons.delete,
-        content: 'Are you sure you want to delete this workout plan record? This action cannot be undone.',
-        confirmLabel: 'Delete',
-        isDestructive: true,
-        onConfirm: () {
-          cubit.deleteWorkoutPlanRecord(recordId);
-        },
-      ),
+      title: 'Delete Workout Plan Record',
+      icon: Icons.delete,
+      content: 'Are you sure you want to delete this workout plan record? This action cannot be undone.',
+      confirmLabel: 'Delete',
+      isDestructive: true,
+      onConfirm: () {
+        cubit.deleteWorkoutPlanRecord(recordId);
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final sizes = DataDisplaySizes.getDataDisplaySizes(
-      BreakPoint.fromContext(context).screenSize,
-    );
+    final sizes = context.appSizes;
+
     return AppScaffold(
       title: 'Current Plan',
       showBackButton: false,
@@ -142,24 +135,17 @@ class _CurrentWorkoutPlanScreenState extends State<CurrentWorkoutPlanScreen> {
               current.hasLoadedActivePlan &&
               current.currentPlanRecord.canDisplayCurrentExecution,
           listener: (context, state) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(state.error!.description),
-                backgroundColor: theme.colorScheme.error,
-              ),
-            );
+            AppSnackBar.showError(context, state.error!.description);
           },
           builder: (context, state) {
             if (!_hasLoaded || _refreshing || state.isLoading) {
               return ActiveWorkoutPlanContent(
                 state: state.currentPlanRecord,
                 isLoading: true,
-                sizes: sizes,
               );
             }
             if (state.error != null && !state.hasLoadedActivePlan) {
               return CurrentWorkoutPlanPlaceholder(
-                sizes: sizes,
                 errorDescription: state.error!.description,
                 onRetry: () => _refresh(force: true),
               );
@@ -168,7 +154,6 @@ class _CurrentWorkoutPlanScreenState extends State<CurrentWorkoutPlanScreen> {
             final activeRecord = current.currentPlanRecord;
             if (activeRecord == null || !current.canDisplayCurrentExecution) {
               return CurrentWorkoutPlanPlaceholder(
-                sizes: sizes,
                 onRetry: () => _refresh(force: true),
                 onBrowsePlans: _openAllPlans,
               );
@@ -176,7 +161,6 @@ class _CurrentWorkoutPlanScreenState extends State<CurrentWorkoutPlanScreen> {
             return ActiveWorkoutPlanContent(
               state: current,
               isLoading: false,
-              sizes: sizes,
               onDelete: () => _confirmDeleteRecord(activeRecord.id),
             );
           },

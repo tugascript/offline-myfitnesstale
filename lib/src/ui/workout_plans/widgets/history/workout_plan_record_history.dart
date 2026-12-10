@@ -20,28 +20,19 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/sizes/screen_size.dart';
-import '../../../core/widgets/confirmation_dialog.dart';
-import '../../../core/widgets/layout/app_text_button.dart';
-import '../../../core/widgets/layout/app_text_form_field.dart';
-import '../../../core/widgets/layout/empty_card.dart';
-import '../../../core/widgets/not_found_list.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/states/workout_plan_record_state.dart';
 import '../../view_models/workout_plan_record_cubit.dart';
 import './single_workout_plan_record_list.dart';
 
 class WorkoutPlanRecordHistory extends StatefulWidget {
-  final BreakPoint breakPoint;
-  final DataDisplaySizesList sizes;
   final Units units;
   final int? workoutPlanId;
   final int? workoutPlanVersion;
 
   const WorkoutPlanRecordHistory({
     super.key,
-    required this.breakPoint,
-    required this.sizes,
     required this.units,
     this.workoutPlanId,
     this.workoutPlanVersion,
@@ -54,7 +45,6 @@ class WorkoutPlanRecordHistory extends StatefulWidget {
 
 class _WorkoutPlanRecordHistoryState extends State<WorkoutPlanRecordHistory> {
   static const int _pageSize = 20;
-  final ScrollController _scrollController = ScrollController();
   late DateTimeRange _dateRange;
 
   @override
@@ -68,7 +58,6 @@ class _WorkoutPlanRecordHistoryState extends State<WorkoutPlanRecordHistory> {
       start: dateRange?.$1 ?? now.subtract(const Duration(days: 90)),
       end: dateRange?.$2 ?? now,
     );
-    _scrollController.addListener(_onScroll);
     cubit.getWorkoutPlanRecords(
       workoutPlanId: widget.workoutPlanId,
       dateRange: (_dateRange.start, _dateRange.end),
@@ -92,212 +81,140 @@ class _WorkoutPlanRecordHistoryState extends State<WorkoutPlanRecordHistory> {
     }
   }
 
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    super.dispose();
+  String _formatDate(DateTime date) {
+    switch (widget.units) {
+      case Units.metric:
+        return DateFormat('dd/MM/yyyy').format(date);
+      case Units.imperial:
+        return DateFormat('MM/dd/yyyy').format(date);
+    }
   }
 
-  void _onScroll() {
-    if (!_scrollController.hasClients) {
+  Future<void> _handleRangeSelected(DateTimeRange picked) async {
+    if (picked == _dateRange) {
       return;
     }
 
-    final cubit = context.read<WorkoutPlanRecordCubit>();
-    final state = cubit.state;
-    final isNearBottom =
-        _scrollController.offset >=
-        _scrollController.position.maxScrollExtent * 0.9;
-    final hasMore = state.planRecords.length < state.pagination.total;
-
-    if (isNearBottom &&
-        hasMore &&
-        !state.isLoadingHistory &&
-        state.historyError == null) {
-      cubit.getWorkoutPlanRecords(
+    setState(() {
+      _dateRange = picked;
+    });
+    if (mounted) {
+      await context.read<WorkoutPlanRecordCubit>().getWorkoutPlanRecords(
         workoutPlanId: widget.workoutPlanId,
-        progressStatus: state.pagination.progressStatus,
         dateRange: (_dateRange.start, _dateRange.end),
-        limit: state.pagination.limit,
-        offset: state.planRecords.length,
+        limit: _pageSize,
+        offset: 0,
       );
     }
   }
 
-  String _formatDate(DateTime date) {
-    switch (widget.units) {
-      case Units.metric:
-        return DateFormat("dd/MM/yyyy").format(date);
-      case Units.imperial:
-        return DateFormat("MM/dd/yyyy").format(date);
+  void _loadMore(WorkoutPlanRecordState state) {
+    if (state.isLoadingHistory || state.historyError != null) {
+      return;
     }
-  }
-
-  Future<void> _selectDateRange() async {
-    final DateTimeRange? picked = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(2025),
-      lastDate: DateTime.now(),
-      initialDateRange: _dateRange,
-      initialEntryMode: DatePickerEntryMode.calendarOnly,
-      builder: (context, child) {
-        final bodyLarge = Theme.of(context).textTheme.bodyLarge;
-        return Theme(
-          data: Theme.of(context).copyWith(
-            textTheme: Theme.of(context).textTheme.copyWith(
-              displayLarge: bodyLarge,
-              displayMedium: bodyLarge,
-              displaySmall: bodyLarge,
-              headlineLarge: bodyLarge,
-              headlineMedium: bodyLarge,
-              headlineSmall: bodyLarge,
-              titleLarge: bodyLarge,
-              titleMedium: bodyLarge,
-            ),
-            datePickerTheme: Theme.of(context).datePickerTheme.copyWith(
-              rangePickerHeaderHeadlineStyle: bodyLarge,
-              headerHeadlineStyle: bodyLarge,
-            ),
-          ),
-          child: child!,
-        );
-      },
+    context.read<WorkoutPlanRecordCubit>().getWorkoutPlanRecords(
+      workoutPlanId: widget.workoutPlanId,
+      progressStatus: state.pagination.progressStatus,
+      dateRange: (_dateRange.start, _dateRange.end),
+      limit: state.pagination.limit,
+      offset: state.planRecords.length,
     );
-
-    if (picked != null && picked != _dateRange) {
-      setState(() {
-        _dateRange = picked;
-      });
-      if (mounted) {
-        await context.read<WorkoutPlanRecordCubit>().getWorkoutPlanRecords(
-          workoutPlanId: widget.workoutPlanId,
-          dateRange: (_dateRange.start, _dateRange.end),
-          limit: _pageSize,
-          offset: 0,
-        );
-      }
-    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final breakPoint = AppBreakPoint.fromContext(context);
     final dateRangeText =
-        "${_formatDate(_dateRange.start)} - ${_formatDate(_dateRange.end)}";
+        '${_formatDate(_dateRange.start)} - ${_formatDate(_dateRange.end)}';
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Plan Records',
-          style: TextStyle(
-            fontSize: widget.sizes.titleFontSize,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        SizedBox(height: widget.sizes.spacing),
-        AppTextFormField(
-          fontSize: widget.sizes.subtitleFontSize,
-          padding: widget.sizes.padding * 2,
-          isLoading: false,
-          readOnly: true,
-          hintText: dateRangeText,
-          suffixIconConstraints: BoxConstraints(
-            minWidth: widget.sizes.subtitleFontSize * 4,
-            minHeight: widget.sizes.subtitleFontSize * 1.5,
-          ),
-          suffixIcon: Icon(
-            Icons.date_range,
-            color: Theme.of(context).colorScheme.primary,
-            size: widget.sizes.subtitleFontSize * 2,
-          ),
-          onTap: _selectDateRange,
-        ),
-        SizedBox(height: widget.sizes.spacing),
-        BlocBuilder<WorkoutPlanRecordCubit, WorkoutPlanRecordState>(
-          builder: (context, state) {
-            if (!state.isLoadingHistory &&
-                state.planRecords.isEmpty &&
-                state.historyError != null) {
-              return EmptyCard(
-                sizes: widget.sizes,
-                emoji: '⚠️',
-                emptyText: 'Could not load workout plan history',
-                actions: [
-                  AppTextButton(
-                    key: const ValueKey('workout-plan-history-retry'),
-                    isLoading: false,
-                    sizes: widget.sizes,
-                    isDense: true,
-                    label: 'Retry',
-                    icon: Icons.refresh,
-                    onPressed: () {
-                      context
-                          .read<WorkoutPlanRecordCubit>()
-                          .getWorkoutPlanRecords(
-                            workoutPlanId: widget.workoutPlanId,
-                            progressStatus: state.pagination.progressStatus,
-                            dateRange: (_dateRange.start, _dateRange.end),
-                            limit: _pageSize,
-                            offset: 0,
-                          );
-                    },
-                  ),
-                ],
-              );
-            }
-
-            if (!state.isLoadingHistory && state.planRecords.isEmpty) {
-              return NotFoundList(
-                height: widget.breakPoint.height / 3,
-                sizes: widget.sizes,
-                message: "No Plan History",
-                icon: Icons.history,
-              );
-            }
-
-            return SizedBox(
-              height: widget.breakPoint.height / 2.35,
-              child: SingleWorkoutPlanRecordList(
-                sizes: widget.sizes,
-                units: widget.units,
-                isLoading: state.isLoadingHistory,
-                isMutating: state.isLoading,
-                planRecords: state.planRecords,
-                pagination: state.pagination,
-                workoutPlanId: widget.workoutPlanId,
-                workoutPlanVersion: widget.workoutPlanVersion,
-                scrollController: _scrollController,
-                loadMoreError: state.historyError?.description,
-                onRetryLoadMore: () {
-                  context.read<WorkoutPlanRecordCubit>().getWorkoutPlanRecords(
-                    workoutPlanId: widget.workoutPlanId,
-                    progressStatus: state.pagination.progressStatus,
-                    dateRange: (_dateRange.start, _dateRange.end),
-                    limit: state.pagination.limit,
-                    offset: state.planRecords.length,
-                  );
-                },
-                onDeleteRecord: (record) {
-                  final cubit = context.read<WorkoutPlanRecordCubit>();
-                  showDialog(
-                    context: context,
-                    builder: (_) => ConfirmationDialog(
-                      title: 'Delete Workout Plan Record',
-                      icon: Icons.delete,
-                      content: 'Are you sure you want to delete this workout plan record? This action cannot be undone.',
-                      confirmLabel: 'Delete',
-                      isDestructive: true,
-                      onConfirm: () {
-                        cubit.deleteWorkoutPlanRecord(record.id);
-                      },
-                    ),
-                  );
-                },
-              ),
+    return RecordHistorySection(
+      title: 'Plan Records',
+      wrapInCard: false,
+      filterBar: AppDateRangeFilterBar(
+        selectedRange: _dateRange,
+        formattedRange: dateRangeText,
+        firstDate: DateTime(2025),
+        lastDate: DateTime.now(),
+        onRangeSelected: _handleRangeSelected,
+      ),
+      child: BlocBuilder<WorkoutPlanRecordCubit, WorkoutPlanRecordState>(
+        builder: (context, state) {
+          if (!state.isLoadingHistory &&
+              state.planRecords.isEmpty &&
+              state.historyError != null) {
+            return AppEmptyState(
+              emoji: '⚠️',
+              title: 'Could not load workout plan history',
+              actions: [
+                AppTextButton(
+                  key: const ValueKey('workout-plan-history-retry'),
+                  isLoading: false,
+                  isDense: true,
+                  label: 'Retry',
+                  icon: Icons.refresh,
+                  onPressed: () {
+                    context
+                        .read<WorkoutPlanRecordCubit>()
+                        .getWorkoutPlanRecords(
+                          workoutPlanId: widget.workoutPlanId,
+                          progressStatus: state.pagination.progressStatus,
+                          dateRange: (_dateRange.start, _dateRange.end),
+                          limit: _pageSize,
+                          offset: 0,
+                        );
+                  },
+                ),
+              ],
             );
-          },
-        ),
-      ],
+          }
+
+          if (!state.isLoadingHistory && state.planRecords.isEmpty) {
+            return AppEmptyState.list(
+              height: breakPoint.height / 3,
+              message: 'No Plan History',
+              icon: Icons.history,
+            );
+          }
+
+          return SizedBox(
+            height: breakPoint.height / 2.35,
+            child: SingleWorkoutPlanRecordList(
+              units: widget.units,
+              isLoading: state.isLoadingHistory,
+              isMutating: state.isLoading,
+              planRecords: state.planRecords,
+              pagination: state.pagination,
+              workoutPlanId: widget.workoutPlanId,
+              workoutPlanVersion: widget.workoutPlanVersion,
+              onLoadMore: () => _loadMore(state),
+              loadMoreError: state.historyError?.description,
+              onRetryLoadMore: () {
+                context.read<WorkoutPlanRecordCubit>().getWorkoutPlanRecords(
+                  workoutPlanId: widget.workoutPlanId,
+                  progressStatus: state.pagination.progressStatus,
+                  dateRange: (_dateRange.start, _dateRange.end),
+                  limit: state.pagination.limit,
+                  offset: state.planRecords.length,
+                );
+              },
+              onDeleteRecord: (record) {
+                final cubit = context.read<WorkoutPlanRecordCubit>();
+                showAppConfirmationDialog(
+                  context: context,
+                  title: 'Delete Workout Plan Record',
+                  icon: Icons.delete,
+                  content: 'Are you sure you want to delete this workout plan record? This action cannot be undone.',
+                  confirmLabel: 'Delete',
+                  isDestructive: true,
+                  onConfirm: () {
+                    cubit.deleteWorkoutPlanRecord(record.id);
+                  },
+                );
+              },
+            ),
+          );
+        },
+      ),
     );
   }
 }

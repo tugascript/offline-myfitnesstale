@@ -23,18 +23,12 @@ import '../../../../data/repositories/workout_plans/dtos/workout_plan_workout_dt
 import '../../../../data/repositories/workout_plans/dtos/workout_plan_workout_record_dto.dart';
 import '../../../../data/repositories/workout_plans/utils/workout_plan_schedule_utils.dart';
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/utils/progress_status_presentation.dart';
-import '../../../core/widgets/confirmation_dialog.dart';
-import '../../../core/widgets/layout/app_elevated_button.dart';
-import '../../../core/widgets/layout/app_outlined_button.dart';
-import '../../../core/widgets/optional_badge.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 
 enum DayProgressStatus { past, current, future }
 
 class ActiveWorkoutPlanDayTile extends StatelessWidget {
-  final DataDisplaySizesList sizes;
-  final bool isDarkTheme;
   final WorkoutPlanDayDto day;
   final DayProgressStatus status;
   final int week;
@@ -46,8 +40,6 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
 
   const ActiveWorkoutPlanDayTile({
     super.key,
-    required this.sizes,
-    required this.isDarkTheme,
     required this.day,
     required this.status,
     required this.week,
@@ -60,7 +52,9 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = context.appTheme;
+    final colors = context.appColors;
+    final sizes = context.appSizes;
     final isPast = status == DayProgressStatus.past;
     final isCurrent = status == DayProgressStatus.current;
     final scheduledWorkoutCount = day.planWorkouts?.length ?? 0;
@@ -68,10 +62,7 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
     final isDayRequired = WorkoutPlanScheduleUtils.isDayRequired(day);
     final dayStatus = _dayProgressStatus(scheduledWorkoutCount);
     final dayStatusPresentation = dayStatus != null
-        ? ProgressStatusPresentation.fromStatus(
-            dayStatus,
-            Theme.of(context).brightness,
-          )
+        ? ProgressStatusPresentation.fromStatus(dayStatus, theme.brightness)
         : null;
     final isDayCompleted =
         dayStatus != null &&
@@ -82,27 +73,27 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
     Color containerColor;
     Color iconColor;
     if (isPast) {
-      containerColor = Colors.grey.withValues(alpha: 0.1);
+      containerColor = colors.surfaceVariant.withValues(alpha: 0.45);
       iconColor = isDayCompleted
-          ? Colors.green
+          ? colors.success
           : !isDayRequired
-          ? Colors.grey
-          : Colors.orange;
+          ? colors.textSubtle
+          : colors.warning;
     } else if (isCurrent) {
       containerColor = theme.primaryColor.withValues(alpha: 0.1);
       iconColor = theme.primaryColor;
     } else {
       containerColor = theme.colorScheme.surface;
-      iconColor = Colors.grey;
+      iconColor = colors.textSubtle;
     }
 
     return Container(
-      margin: EdgeInsets.symmetric(vertical: sizes.spacing / 2),
+      margin: EdgeInsets.symmetric(vertical: sizes.halfSpacing),
       decoration: BoxDecoration(
         color: containerColor,
         border: isCurrent
             ? Border.all(color: theme.primaryColor, width: 1.5)
-            : Border.all(color: Colors.grey.withValues(alpha: 0.2)),
+            : Border.all(color: colors.borderSubtle),
       ),
       child: Padding(
         padding: EdgeInsets.all(sizes.padding),
@@ -129,7 +120,7 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
                             color: iconColor,
                             size: sizes.subtitleFontSize,
                           ),
-                          SizedBox(width: sizes.padding / 2),
+                          SizedBox(width: sizes.halfPadding),
                           Text(
                             'Day ${day.day}',
                             style: TextStyle(
@@ -137,9 +128,7 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
                                   ? FontWeight.bold
                                   : FontWeight.normal,
                               color: isPast
-                                  ? isDarkTheme
-                                        ? Colors.grey.shade300
-                                        : Colors.grey.shade700
+                                  ? colors.textMuted
                                   : isCurrent
                                   ? theme.primaryColor
                                   : theme.colorScheme.onSurface,
@@ -150,8 +139,8 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
                       if (isCurrent)
                         Container(
                           padding: EdgeInsets.symmetric(
-                            horizontal: sizes.padding / 2,
-                            vertical: sizes.padding / 4,
+                            horizontal: sizes.halfPadding,
+                            vertical: sizes.quarterPadding,
                           ),
                           decoration: BoxDecoration(color: theme.primaryColor),
                           child: Text(
@@ -163,20 +152,20 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
                             ),
                           ),
                         ),
-                      if (isDayOptional) OptionalBadge(sizes: sizes),
+                      if (isDayOptional) const OptionalBadge(),
                       if (isPast && isDayRequired && !isDayCompleted)
                         Container(
                           padding: EdgeInsets.symmetric(
-                            horizontal: sizes.padding / 2,
-                            vertical: sizes.padding / 4,
+                            horizontal: sizes.halfPadding,
+                            vertical: sizes.quarterPadding,
                           ),
-                          color: Colors.orange.withValues(alpha: 0.15),
+                          color: colors.warning.withValues(alpha: 0.15),
                           child: Text(
                             'MISSED',
                             style: TextStyle(
                               fontSize: sizes.smallFontSize,
                               fontWeight: FontWeight.bold,
-                              color: Colors.orange,
+                              color: colors.warning,
                             ),
                           ),
                         ),
@@ -184,7 +173,7 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
                   ),
                 ),
                 if (dayStatusPresentation != null) ...[
-                  SizedBox(width: sizes.spacing / 2),
+                  SizedBox(width: sizes.halfSpacing),
                   Text(
                     dayStatusPresentation.label,
                     style: TextStyle(
@@ -199,26 +188,22 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
             if (day.isRestDay)
               Padding(
                 padding: EdgeInsets.only(
-                  top: sizes.spacing / 2,
-                  left: sizes.padding * 2,
+                  top: sizes.halfSpacing,
+                  left: sizes.doublePadding,
                 ),
                 child: Row(
                   children: [
                     Icon(
                       Icons.snooze,
-                      size: sizes.fontSize * 1.25,
-                      color: isDarkTheme
-                          ? Colors.grey.shade400
-                          : Colors.grey.shade600,
+                      size: sizes.iconSm,
+                      color: colors.textSubtle,
                     ),
-                    SizedBox(width: sizes.spacing / 2),
+                    SizedBox(width: sizes.halfSpacing),
                     Text(
                       'Rest Day',
                       style: TextStyle(
                         fontSize: sizes.fontSize,
-                        color: isDarkTheme
-                            ? Colors.grey.shade300
-                            : Colors.grey.shade600,
+                        color: colors.textSubtle,
                         fontStyle: FontStyle.italic,
                       ),
                     ),
@@ -227,7 +212,7 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
               )
             else if (day.planWorkouts != null && day.planWorkouts!.isNotEmpty)
               Padding(
-                padding: EdgeInsets.only(top: sizes.spacing / 2),
+                padding: EdgeInsets.only(top: sizes.halfSpacing),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -235,27 +220,22 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
                       (pw) => _buildWorkoutRow(context, pw, isPast, isCurrent),
                     ),
                     if (canSkipDay) ...[
-                      SizedBox(height: sizes.spacing / 2),
-                      SizedBox(
-                        width: double.infinity,
-                        child: AppOutlinedButton(
-                          sizes: sizes,
-                          isLoading: false,
-                          isDense: true,
-                          onPressed: () => showDialog<void>(
-                            context: context,
-                            builder: (_) => ConfirmationDialog(
-                              title: 'Skip Day',
-                              content:
-                                  'Skip all unfinished workouts for Day ${day.day}? Completed workouts will be kept.',
-                              confirmLabel: 'Skip Day',
-                              onConfirm: onSkipDay!,
-                            ),
-                          ),
-                          label: 'Skip Day',
-                          icon: Icons.skip_next,
-                          color: theme.colorScheme.secondary,
+                      SizedBox(height: sizes.halfSpacing),
+                      AppOutlinedButton(
+                        isLoading: false,
+                        isDense: true,
+                        fullWidth: true,
+                        onPressed: () => showAppConfirmationDialog(
+                          context: context,
+                          title: 'Skip Day',
+                          content:
+                              'Skip all unfinished workouts for Day ${day.day}? Completed workouts will be kept.',
+                          confirmLabel: 'Skip Day',
+                          onConfirm: onSkipDay!,
                         ),
+                        label: 'Skip Day',
+                        icon: Icons.skip_next,
+                        color: theme.colorScheme.secondary,
                       ),
                     ],
                   ],
@@ -264,16 +244,14 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
             else
               Padding(
                 padding: EdgeInsets.only(
-                  top: sizes.spacing / 2,
-                  left: sizes.padding * 2,
+                  top: sizes.halfSpacing,
+                  left: sizes.doublePadding,
                 ),
                 child: Text(
                   'No workouts',
                   style: TextStyle(
                     fontSize: sizes.fontSize,
-                    color: isDarkTheme
-                        ? Colors.grey.shade400
-                        : Colors.grey.shade600,
+                    color: colors.textSubtle,
                   ),
                 ),
               ),
@@ -327,7 +305,9 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
     bool isPast,
     bool isCurrent,
   ) {
-    final theme = Theme.of(context);
+    final theme = context.appTheme;
+    final colors = context.appColors;
+    final sizes = context.appSizes;
     final workout = planWorkout.workout;
     if (workout == null) return const SizedBox.shrink();
     final planRecord = workoutRecords
@@ -351,7 +331,10 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
             (allowBonusRecording && isOptionalWorkout));
 
     return Padding(
-      padding: EdgeInsets.only(top: sizes.halfSpacing, left: sizes.padding * 2),
+      padding: EdgeInsets.only(
+        top: sizes.halfSpacing,
+        left: sizes.doublePadding,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -374,16 +357,13 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
                           ? TextDecoration.lineThrough
                           : null,
                       color: isFinished
-                          ? isDarkTheme
-                                ? Colors.grey.shade300
-                                : Colors.grey.shade700
+                          ? colors.textMuted
                           : isCurrent
                           ? theme.primaryColor
                           : theme.colorScheme.onSurface,
                     ),
                   ),
-                  if (isOptionalWorkout)
-                    OptionalBadge(sizes: sizes, isCompact: true),
+                  if (isOptionalWorkout) const OptionalBadge(isCompact: true),
                 ],
               ),
               Text(
@@ -392,9 +372,7 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
                     : '${workout.totalSets} sets • ${workout.totalReps} reps',
                 style: TextStyle(
                   fontSize: sizes.smallFontSize,
-                  color: isDarkTheme
-                      ? Colors.grey.shade300
-                      : Colors.grey.shade600,
+                  color: colors.textSubtle,
                 ),
               ),
             ],
@@ -405,7 +383,6 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
               children: [
                 Expanded(
                   child: AppOutlinedButton(
-                    sizes: sizes,
                     isLoading: false,
                     isDense: true,
                     onPressed: () => context.push(
@@ -419,10 +396,9 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
                     icon: Icons.edit_note,
                   ),
                 ),
-                SizedBox(width: sizes.spacing / 2),
+                SizedBox(width: sizes.halfSpacing),
                 Expanded(
                   child: AppElevatedButton(
-                    sizes: sizes,
                     isLoading: false,
                     isDense: true,
                     onPressed: () => context.push(
@@ -442,26 +418,21 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
                 !isFinished &&
                 !isOptionalWorkout &&
                 onSkipWorkout != null) ...[
-              SizedBox(height: sizes.spacing / 2),
-              SizedBox(
-                width: double.infinity,
-                child: AppOutlinedButton(
-                  sizes: sizes,
-                  isLoading: false,
-                  isDense: true,
-                  onPressed: () => showDialog<void>(
-                    context: context,
-                    builder: (_) => ConfirmationDialog(
-                      title: 'Skip Workout',
-                      content: 'Skip ${workout.name} in this workout plan?',
-                      confirmLabel: 'Skip Workout',
-                      onConfirm: () => onSkipWorkout!(planWorkout),
-                    ),
-                  ),
-                  label: 'Skip',
-                  icon: Icons.skip_next,
-                  color: theme.colorScheme.secondary,
+              SizedBox(height: sizes.halfSpacing),
+              AppOutlinedButton(
+                isLoading: false,
+                isDense: true,
+                fullWidth: true,
+                onPressed: () => showAppConfirmationDialog(
+                  context: context,
+                  title: 'Skip Workout',
+                  content: 'Skip ${workout.name} in this workout plan?',
+                  confirmLabel: 'Skip Workout',
+                  onConfirm: () => onSkipWorkout!(planWorkout),
                 ),
+                label: 'Skip',
+                icon: Icons.skip_next,
+                color: theme.colorScheme.secondary,
               ),
             ],
           ],

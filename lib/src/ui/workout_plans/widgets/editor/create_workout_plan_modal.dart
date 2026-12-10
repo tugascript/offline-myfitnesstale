@@ -22,30 +22,25 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../data/repositories/workout_plans/inputs/workout_plan_input.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../utils/nullable.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_modal.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/states/workout_plan_state.dart';
 import '../../view_models/workout_plan_cubit.dart';
 import './workout_plan_base_form.dart';
 
 class CreateWorkoutPlanModal extends StatelessWidget {
-  final DataDisplaySizesList sizes;
-
-  const CreateWorkoutPlanModal({super.key, required this.sizes});
+  const CreateWorkoutPlanModal({super.key});
 
   @override
   Widget build(BuildContext context) {
     return AppModal(
-      sizes: sizes,
       title: 'Create Workout Plan',
       icon: Icons.event_note,
       child: BlocBuilder<WorkoutPlanCubit, WorkoutPlanState>(
         builder: (context, state) {
           return WorkoutPlanBaseForm(
-            sizes: sizes,
             isLoading: state.isLoading,
-            submitLabel: "CREATE WORKOUT PLAN",
-            initialName: "",
+            submitLabel: 'CREATE WORKOUT PLAN',
+            initialName: '',
             initialIsFavorite: false,
             initialDifficulty: Difficulty.beginner,
             initialDescription: null,
@@ -74,7 +69,7 @@ class CreateWorkoutPlanModal extends StatelessWidget {
                     if (cubitState.error == null &&
                         cubitState.selectedWorkoutPlan != null) {
                       context.push(
-                        "/workout-plans/${cubitState.selectedWorkoutPlan!.id}/edit",
+                        '/workout-plans/${cubitState.selectedWorkoutPlan!.id}/edit',
                       );
                     }
                   }
