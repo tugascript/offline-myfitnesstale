@@ -48,6 +48,7 @@ class AppDateRangeFilterBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
+    final colors = context.appColors;
 
     return Row(
       children: [
@@ -55,6 +56,7 @@ class AppDateRangeFilterBar extends StatelessWidget {
           child: AppOutlinedButton(
             label: formattedRange ?? placeholderLabel,
             icon: Icons.date_range,
+            color: colors.textMuted,
             isDense: true,
             uppercase: false,
             onPressed: enabled

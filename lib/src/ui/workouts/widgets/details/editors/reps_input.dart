@@ -184,60 +184,69 @@ class _RepsWheelSheetContentState extends State<_RepsWheelSheetContent> {
     return AppBottomSheet(
       title: 'Reps',
       showCloseButton: false,
-      trailing: Row(
+      child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AppTextButton(
-            label: 'Cancel',
-            isDense: true,
-            color: colors.textMuted,
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-          AppTextButton(
-            label: 'Confirm',
-            isDense: true,
-            fontWeight: FontWeight.bold,
-            onPressed: _onConfirm,
-          ),
-        ],
-      ),
-      child: SizedBox(
-        height: sizes.buttonSize * 3,
-        child: Row(
-          children: [
-            Expanded(
-              child: AppNumberWheel(
-                minValue: _repsMin,
-                maxValue: _repsMax,
-                scrollController: _minController,
-              ),
-            ),
-            if (!_toMaxReps && _maxController != null) ...[
-              Text('-', style: TextStyle(fontSize: sizes.fontSize)),
-              Expanded(
-                child: AppNumberWheel(
-                  key: ObjectKey(_maxController!),
-                  minValue: _repsMin,
-                  maxValue: _repsMax,
-                  scrollController: _maxController!,
-                ),
-              ),
-            ],
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.center,
+          SizedBox(
+            height: sizes.buttonSize * 3,
+            child: Row(
               children: [
-                Text('to MAX', style: TextStyle(fontSize: sizes.fontSize)),
-                AppSwitch(
-                  value: _toMaxReps,
-                  onChanged: _onToMaxRepsChanged,
-                  thumbSize: sizes.subtitleFontSize * 1.15,
-                  semanticLabel: 'to MAX',
+                Expanded(
+                  child: AppNumberWheel(
+                    minValue: _repsMin,
+                    maxValue: _repsMax,
+                    scrollController: _minController,
+                  ),
+                ),
+                if (!_toMaxReps && _maxController != null) ...[
+                  Text('-', style: TextStyle(fontSize: sizes.fontSize)),
+                  Expanded(
+                    child: AppNumberWheel(
+                      key: ObjectKey(_maxController!),
+                      minValue: _repsMin,
+                      maxValue: _repsMax,
+                      scrollController: _maxController!,
+                    ),
+                  ),
+                ],
+                Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Text('to MAX', style: TextStyle(fontSize: sizes.fontSize)),
+                    AppSwitch(
+                      value: _toMaxReps,
+                      onChanged: _onToMaxRepsChanged,
+                      thumbSize: sizes.subtitleFontSize * 1.15,
+                      semanticLabel: 'to MAX',
+                    ),
+                  ],
                 ),
               ],
             ),
-          ],
-        ),
+          ),
+          SizedBox(height: sizes.halfSpacing),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: sizes.halfSpacing,
+            runSpacing: sizes.quarterSpacing,
+            children: [
+              AppTextButton(
+                label: 'Cancel',
+                isDense: true,
+                color: colors.textMuted,
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+              AppTextButton(
+                label: 'Confirm',
+                isDense: true,
+                fontWeight: FontWeight.bold,
+                onPressed: _onConfirm,
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

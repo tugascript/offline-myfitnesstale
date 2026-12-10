@@ -727,6 +727,45 @@ void main() {
       expect(predicateCalls, greaterThan(0));
     });
 
+    testWidgets(
+      'AppDateRangeFilterBar meets WCAG AA contrast in light and dark themes',
+      (tester) async {
+        for (final theme in [
+          ThemeGenerator.lightTheme,
+          ThemeGenerator.darkTheme,
+        ]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              key: ValueKey(theme.brightness),
+              theme: theme,
+              home: Scaffold(
+                body: AppDateRangeFilterBar(
+                  selectedRange: DateTimeRange(
+                    start: DateTime(2026, 3, 1),
+                    end: DateTime(2026, 3, 10),
+                  ),
+                  formattedRange: '01/03/2026 - 10/03/2026',
+                  firstDate: DateTime(2026, 1, 1),
+                  lastDate: DateTime(2026, 12, 31),
+                  onRangeSelected: (_) {},
+                ),
+              ),
+            ),
+          );
+
+          final button = tester.widget<OutlinedButton>(
+            find.byType(OutlinedButton),
+          );
+          final fg = button.style?.foregroundColor?.resolve({});
+          expect(fg, isNotNull);
+          expect(
+            _contrastRatio(fg!, theme.scaffoldBackgroundColor),
+            greaterThanOrEqualTo(4.5),
+          );
+        }
+      },
+    );
+
     testWidgets('AppPaginatedList renders loading, empty, and items states', (
       tester,
     ) async {
