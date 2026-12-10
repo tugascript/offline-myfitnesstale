@@ -19,7 +19,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../../data/repositories/workouts/dtos/workout_cardio_set_dto.dart';
 import '../../../../data/repositories/workouts/dtos/workout_cardio_set_exercise_dto.dart';
@@ -29,19 +28,16 @@ import '../../../../data/repositories/workouts/inputs/workout_cardio_set_record_
 import '../../../../data/repositories/workouts/inputs/workout_record_batch_input.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/exercise_details.dart';
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/converters.dart';
-import '../../../core/widgets/cardio_set_type_badge.dart';
-import '../../../core/widgets/detail_number.dart';
-import '../../../core/widgets/layout/app_outlined_button.dart';
-import '../../../core/widgets/layout/app_text_form_field.dart';
+import '../../../core/utils/formatters.dart';
 import '../../view_models/states/workout_record_state.dart';
 import '../../view_models/workout_record_cubit.dart';
 import '../details/workout_skeleton_placeholder.dart';
 import './workout_cardio_set_exercise_record_form.dart';
 
 class UpdateCardioWorkoutRecordEditor extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
   final List<WorkoutCardioSetDto> cardioSets;
   final int workoutId;
@@ -50,7 +46,6 @@ class UpdateCardioWorkoutRecordEditor extends StatefulWidget {
 
   const UpdateCardioWorkoutRecordEditor({
     super.key,
-    required this.sizes,
     required this.units,
     required this.cardioSets,
     required this.workoutId,
@@ -72,8 +67,6 @@ class _UpdateCardioWorkoutRecordEditorState
   _roundTimestamps = {};
 
   final _formKey = GlobalKey<FormState>();
-  final _startTimeController = TextEditingController();
-  final _endTimeController = TextEditingController();
 
   List<WorkoutCardioSetRecordBatchInput> _cardioSets = [];
   DateTime _startedAt = DateTime.now().subtract(const Duration(minutes: 30));
@@ -157,15 +150,6 @@ class _UpdateCardioWorkoutRecordEditorState
     _populateInitialData();
     _ensureDefaults();
     _cardioSets = _computeBatchSets();
-    _startTimeController.text = _formatDateTime(widget.units, _startedAt);
-    _endTimeController.text = _formatDateTime(widget.units, _completedAt);
-  }
-
-  @override
-  void dispose() {
-    _startTimeController.dispose();
-    _endTimeController.dispose();
-    super.dispose();
   }
 
   List<WorkoutCardioSetRecordBatchInput> _computeBatchSets() {
@@ -256,26 +240,19 @@ class _UpdateCardioWorkoutRecordEditorState
       return;
     }
     if (!_completedAt.isAfter(_startedAt)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('End time must be after start time.')),
-      );
+      AppSnackBar.showError(context, 'End time must be after start time.');
       return;
     }
     if (_cardioSets.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please log at least one round.')),
-      );
+      AppSnackBar.showError(context, 'Please log at least one round.');
       return;
     }
     for (final setInput in _cardioSets) {
       for (final exercise in setInput.exercises) {
         if (exercise.mode == CardioBaseMode.units && exercise.quantity <= 0) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Completed units must be greater than 0 for unit-based exercises.',
-              ),
-            ),
+          AppSnackBar.showError(
+            context,
+            'Completed units must be greater than 0 for unit-based exercises.',
           );
           return;
         }
@@ -295,12 +272,10 @@ class _UpdateCardioWorkoutRecordEditorState
     if (!mounted) return;
     final err = context.read<WorkoutRecordCubit>().state.error;
     if (err != null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(err.description)));
+      AppSnackBar.showError(context, err.description);
       return;
     }
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Workout record saved.')));
+    AppSnackBar.showSuccess(context, 'Workout record saved.');
     if (context.canPop()) {
       context.pop();
     }
@@ -326,6 +301,9 @@ class _UpdateCardioWorkoutRecordEditorState
       return const Text('No cardio blocks found for this workout.');
     }
 
+    final sizes = context.appSizes;
+    final mutedColor = context.appTheme.colorScheme.onSurfaceVariant;
+
     return BlocConsumer<WorkoutRecordCubit, WorkoutRecordState>(
       listenWhen: (previous, next) =>
           previous.selectedWorkoutRecord != next.selectedWorkoutRecord,
@@ -338,207 +316,198 @@ class _UpdateCardioWorkoutRecordEditorState
           setState(() {
             _populateInitialData();
             _ensureDefaults();
-            _startTimeController.text = _formatDateTime(
-              widget.units,
-              _startedAt,
-            );
-            _endTimeController.text = _formatDateTime(
-              widget.units,
-              _completedAt,
-            );
           });
           _rebuildBatchSets();
         }
       },
       builder: (context, state) {
-        final mutedColor = Theme.of(context).colorScheme.onSurfaceVariant;
         final hasMatchingRecord =
             state.selectedWorkoutRecord?.id == widget.workoutRecordId;
 
         if (!hasMatchingRecord) {
           if (state.isLoading) {
-            return Skeletonizer(
+            return const AppSkeleton(
               enabled: true,
               child: WorkoutSkeletonPlaceholder(
-                sizes: widget.sizes,
                 sectionTitle: 'Update Workout Record',
               ),
             );
           }
-          return Card(
-            margin: EdgeInsets.zero,
-            shape: const BeveledRectangleBorder(),
-            child: Padding(
-              padding: EdgeInsets.all(widget.sizes.padding),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Unable to load workout record',
-                    style: TextStyle(
-                      fontSize: widget.sizes.subtitleFontSize,
-                      fontWeight: FontWeight.bold,
-                    ),
+          return AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Unable to load workout record',
+                  style: TextStyle(
+                    fontSize: sizes.subtitleFontSize,
+                    fontWeight: FontWeight.bold,
                   ),
-                  SizedBox(height: widget.sizes.halfSpacing),
-                  Text(
-                    state.error?.description ??
-                        'The requested workout record could not be loaded.',
-                    style: TextStyle(
-                      fontSize: widget.sizes.fontSize,
-                      color: mutedColor,
-                    ),
-                  ),
-                  SizedBox(height: widget.sizes.spacing),
-                  AppOutlinedButton(
-                    sizes: widget.sizes,
-                    isLoading: state.isLoading,
-                    onPressed: () {
-                      context.read<WorkoutRecordCubit>().getWorkoutRecord(
-                        widget.workoutRecordId,
-                      );
-                    },
-                    label: 'Retry',
-                    icon: Icons.refresh,
-                  ),
-                ],
-              ),
+                ),
+                SizedBox(height: sizes.halfSpacing),
+                Text(
+                  state.error?.description ??
+                      'The requested workout record could not be loaded.',
+                  style: TextStyle(fontSize: sizes.fontSize, color: mutedColor),
+                ),
+                SizedBox(height: sizes.spacing),
+                AppOutlinedButton(
+                  isLoading: state.isLoading,
+                  onPressed: () {
+                    context.read<WorkoutRecordCubit>().getWorkoutRecord(
+                      widget.workoutRecordId,
+                    );
+                  },
+                  label: 'Retry',
+                  icon: Icons.refresh,
+                  fullWidth: true,
+                ),
+              ],
             ),
           );
         }
 
+        final now = DateTime.now();
+        final (startFirstDate, startLastDate) = _datePickerBounds(
+          _startedAt,
+          now,
+        );
+        final (endFirstDate, endLastDate) = _datePickerBounds(
+          _completedAt,
+          now,
+        );
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Card(
-              margin: EdgeInsets.zero,
-              shape: const BeveledRectangleBorder(),
-              child: Padding(
-                padding: EdgeInsets.all(widget.sizes.padding),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Duration',
-                      style: TextStyle(
-                        fontSize: widget.sizes.subtitleFontSize,
-                        fontWeight: FontWeight.bold,
-                      ),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Duration',
+                    style: TextStyle(
+                      fontSize: sizes.subtitleFontSize,
+                      fontWeight: FontWeight.bold,
                     ),
-                    SizedBox(height: widget.sizes.spacing),
-                    Form(
-                      key: _formKey,
-                      child: Column(
-                        children: [
-                          AppTextFormField(
-                            fontSize: widget.sizes.fontSize,
-                            padding: widget.sizes.padding,
-                            labelText: 'Start Time',
-                            controller: _startTimeController,
-                            readOnly: true,
-                            filled: true,
-                            isLoading: state.isLoading,
-                            onTap: () async {
-                              final now = DateTime.now();
-                              final (firstDate, lastDate) = _datePickerBounds(
+                  ),
+                  SizedBox(height: sizes.spacing),
+                  Form(
+                    key: _formKey,
+                    child: Column(
+                      children: [
+                        AppResponsiveFields(
+                          children: [
+                            AppDatePickerField(
+                              labelText: 'Start Date',
+                              displayValue: Formatters.formatDate(
+                                widget.units,
                                 _startedAt,
-                                now,
-                              );
-                              final date = await showDatePicker(
-                                context: context,
-                                initialDate: _startedAt,
-                                firstDate: firstDate,
-                                lastDate: lastDate,
-                              );
-                              if (date != null && context.mounted) {
-                                final time = await showTimePicker(
-                                  context: context,
-                                  initialTime: TimeOfDay.fromDateTime(
-                                    _startedAt,
-                                  ),
-                                );
-                                if (time != null) {
-                                  setState(() {
-                                    _startedAt = DateTime(
-                                      date.year,
-                                      date.month,
-                                      date.day,
-                                      time.hour,
-                                      time.minute,
-                                    );
-                                    _startTimeController.text = _formatDateTime(
-                                      widget.units,
-                                      _startedAt,
-                                    );
-                                  });
-                                  _rebuildBatchSets();
-                                }
-                              }
-                            },
-                            prefixIcon: Icon(
-                              Icons.calendar_today,
-                              size: widget.sizes.fontSize * 1.2,
+                              ),
+                              initialDate: _startedAt,
+                              firstDate: startFirstDate,
+                              lastDate: startLastDate,
+                              prefixIcon: Icons.calendar_today,
+                              filled: true,
+                              isLoading: state.isLoading,
+                              onDateSelected: (date) {
+                                setState(() {
+                                  _startedAt = DateTime(
+                                    date.year,
+                                    date.month,
+                                    date.day,
+                                    _startedAt.hour,
+                                    _startedAt.minute,
+                                  );
+                                });
+                                _rebuildBatchSets();
+                              },
                             ),
-                          ),
-                          SizedBox(height: widget.sizes.inputSpacing),
-                          AppTextFormField(
-                            fontSize: widget.sizes.fontSize,
-                            padding: widget.sizes.padding,
-                            labelText: 'End Time',
-                            controller: _endTimeController,
-                            filled: true,
-                            readOnly: true,
-                            isLoading: state.isLoading,
-                            onTap: () async {
-                              final now = DateTime.now();
-                              final (firstDate, lastDate) = _datePickerBounds(
+                            AppTimePickerField(
+                              labelText: 'Start Time',
+                              displayValue: _formatTime(
+                                widget.units,
+                                _startedAt,
+                              ),
+                              initialTime: TimeOfDay.fromDateTime(_startedAt),
+                              prefixIcon: Icons.access_time,
+                              filled: true,
+                              isLoading: state.isLoading,
+                              onTimeSelected: (time) {
+                                setState(() {
+                                  _startedAt = DateTime(
+                                    _startedAt.year,
+                                    _startedAt.month,
+                                    _startedAt.day,
+                                    time.hour,
+                                    time.minute,
+                                  );
+                                });
+                                _rebuildBatchSets();
+                              },
+                            ),
+                          ],
+                        ),
+                        SizedBox(height: sizes.inputSpacing),
+                        AppResponsiveFields(
+                          children: [
+                            AppDatePickerField(
+                              labelText: 'End Date',
+                              displayValue: Formatters.formatDate(
+                                widget.units,
                                 _completedAt,
-                                now,
-                              );
-                              final date = await showDatePicker(
-                                context: context,
-                                initialDate: _completedAt,
-                                firstDate: firstDate,
-                                lastDate: lastDate,
-                              );
-                              if (date != null && context.mounted) {
-                                final time = await showTimePicker(
-                                  context: context,
-                                  initialTime: TimeOfDay.fromDateTime(
-                                    _completedAt,
-                                  ),
-                                );
-                                if (time != null) {
-                                  setState(() {
-                                    _completedAt = DateTime(
-                                      date.year,
-                                      date.month,
-                                      date.day,
-                                      time.hour,
-                                      time.minute,
-                                    );
-                                    _endTimeController.text = _formatDateTime(
-                                      widget.units,
-                                      _completedAt,
-                                    );
-                                  });
-                                  _rebuildBatchSets();
-                                }
-                              }
-                            },
-                            prefixIcon: Icon(
-                              Icons.event_available,
-                              size: widget.sizes.fontSize * 1.2,
+                              ),
+                              initialDate: _completedAt,
+                              firstDate: endFirstDate,
+                              lastDate: endLastDate,
+                              prefixIcon: Icons.event_available,
+                              filled: true,
+                              isLoading: state.isLoading,
+                              onDateSelected: (date) {
+                                setState(() {
+                                  _completedAt = DateTime(
+                                    date.year,
+                                    date.month,
+                                    date.day,
+                                    _completedAt.hour,
+                                    _completedAt.minute,
+                                  );
+                                });
+                                _rebuildBatchSets();
+                              },
                             ),
-                          ),
-                        ],
-                      ),
+                            AppTimePickerField(
+                              labelText: 'End Time',
+                              displayValue: _formatTime(
+                                widget.units,
+                                _completedAt,
+                              ),
+                              initialTime: TimeOfDay.fromDateTime(_completedAt),
+                              prefixIcon: Icons.access_time,
+                              filled: true,
+                              isLoading: state.isLoading,
+                              onTimeSelected: (time) {
+                                setState(() {
+                                  _completedAt = DateTime(
+                                    _completedAt.year,
+                                    _completedAt.month,
+                                    _completedAt.day,
+                                    time.hour,
+                                    time.minute,
+                                  );
+                                });
+                                _rebuildBatchSets();
+                              },
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
-            SizedBox(height: widget.sizes.spacing),
+            SizedBox(height: sizes.spacing),
             ...widget.cardioSets.asMap().entries.map((blockEntry) {
               final blockIndex = blockEntry.key;
               final set = blockEntry.value;
@@ -553,26 +522,23 @@ class _UpdateCardioWorkoutRecordEditorState
                 children: [
                   Wrap(
                     crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: widget.sizes.halfSpacing,
-                    runSpacing: widget.sizes.quarterSpacing,
+                    spacing: sizes.halfSpacing,
+                    runSpacing: sizes.quarterSpacing,
                     children: [
-                      CardioSetTypeBadge(
-                        sizes: widget.sizes,
-                        setType: set.setType,
-                      ),
+                      CardioSetTypeBadge(setType: set.setType),
                       Text(
                         'Block ${blockIndex + 1} (${set.rounds} ${set.rounds == 1 ? 'round' : 'rounds'})',
                         style: TextStyle(
-                          fontSize: widget.sizes.subtitleFontSize,
+                          fontSize: sizes.subtitleFontSize,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                     ],
                   ),
-                  SizedBox(height: widget.sizes.spacing),
-                  Card(
-                    margin: EdgeInsets.only(bottom: widget.sizes.spacing),
-                    shape: const BeveledRectangleBorder(),
+                  SizedBox(height: sizes.spacing),
+                  AppCard(
+                    margin: EdgeInsets.only(bottom: sizes.spacing),
+                    padding: EdgeInsets.zero,
                     child: Column(
                       children: List<Widget>.generate(set.rounds, (roundIdx) {
                         final roundNumber = roundIdx + 1;
@@ -585,18 +551,18 @@ class _UpdateCardioWorkoutRecordEditorState
                         );
 
                         return Padding(
-                          padding: EdgeInsets.all(widget.sizes.padding),
+                          padding: EdgeInsets.all(sizes.padding),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
                                 'Round $roundNumber',
                                 style: TextStyle(
-                                  fontSize: widget.sizes.fontSize,
+                                  fontSize: sizes.fontSize,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
-                              SizedBox(height: widget.sizes.spacing),
+                              SizedBox(height: sizes.spacing),
                               ...exercises.asMap().entries.map((entry) {
                                 final exIndex = entry.key;
                                 final exercise = entry.value;
@@ -629,81 +595,69 @@ class _UpdateCardioWorkoutRecordEditorState
                                     Wrap(
                                       crossAxisAlignment:
                                           WrapCrossAlignment.center,
-                                      spacing: widget.sizes.halfSpacing,
-                                      runSpacing: widget.sizes.quarterSpacing,
+                                      spacing: sizes.halfSpacing,
+                                      runSpacing: sizes.quarterSpacing,
                                       children: [
-                                        DetailNumber(
-                                          number: exIndex + 1,
-                                          fontSize: widget.sizes.fontSize,
-                                        ),
+                                        AppDetailNumber(number: exIndex + 1),
                                         Text(
                                           exercise.exercise?.name ??
                                               'Unknown Exercise',
                                           style: TextStyle(
-                                            fontSize: widget.sizes.fontSize,
+                                            fontSize: sizes.fontSize,
                                             fontWeight: FontWeight.w600,
                                           ),
                                         ),
                                         Text(
                                           '(${_formatTarget(exercise)})',
                                           style: TextStyle(
-                                            fontSize: widget.sizes.fontSize,
+                                            fontSize: sizes.fontSize,
                                             color: mutedColor,
                                           ),
                                         ),
                                         if (loggedEx != null)
-                                          TextButton(
-                                            onPressed: state.isLoading
-                                                ? null
-                                                : () => _removeExercise(
-                                                    setId: set.id,
-                                                    roundNumber: roundNumber,
-                                                    exerciseId: exercise.id,
-                                                  ),
-                                            child: Text(
-                                              'Remove',
-                                              style: TextStyle(
-                                                fontSize: widget.sizes.fontSize,
-                                                fontWeight: FontWeight.w600,
-                                              ),
+                                          AppTextButton(
+                                            label: 'Remove',
+                                            uppercase: false,
+                                            isDense: true,
+                                            fontWeight: FontWeight.w600,
+                                            isLoading: state.isLoading,
+                                            onPressed: () => _removeExercise(
+                                              setId: set.id,
+                                              roundNumber: roundNumber,
+                                              exerciseId: exercise.id,
                                             ),
                                           ),
                                       ],
                                     ),
-                                    SizedBox(height: widget.sizes.inputSpacing),
+                                    SizedBox(height: sizes.inputSpacing),
                                     if (loggedEx == null)
                                       Wrap(
                                         crossAxisAlignment:
                                             WrapCrossAlignment.center,
-                                        spacing: widget.sizes.halfSpacing,
-                                        runSpacing: widget.sizes.quarterSpacing,
+                                        spacing: sizes.halfSpacing,
+                                        runSpacing: sizes.quarterSpacing,
                                         children: [
                                           Text(
                                             'Not logged — will not be saved.',
                                             style: TextStyle(
-                                              fontSize:
-                                                  widget.sizes.fontSize * 0.95,
+                                              fontSize: sizes.fontSize * 0.95,
                                               color: mutedColor,
                                             ),
                                           ),
-                                          TextButton(
-                                            onPressed: state.isLoading
-                                                ? null
-                                                : () => _includeExercise(
-                                                    set: set,
-                                                    roundNumber: roundNumber,
-                                                    exercise: exercise,
-                                                    isLastExerciseInRound:
-                                                        isLastExerciseInRound,
-                                                    isLastRoundInBlock:
-                                                        isLastRoundInBlock,
-                                                  ),
-                                            child: Text(
-                                              'Log exercise',
-                                              style: TextStyle(
-                                                fontSize: widget.sizes.fontSize,
-                                                fontWeight: FontWeight.w600,
-                                              ),
+                                          AppTextButton(
+                                            label: 'Log exercise',
+                                            uppercase: false,
+                                            isDense: true,
+                                            fontWeight: FontWeight.w600,
+                                            isLoading: state.isLoading,
+                                            onPressed: () => _includeExercise(
+                                              set: set,
+                                              roundNumber: roundNumber,
+                                              exercise: exercise,
+                                              isLastExerciseInRound:
+                                                  isLastExerciseInRound,
+                                              isLastRoundInBlock:
+                                                  isLastRoundInBlock,
                                             ),
                                           ),
                                         ],
@@ -713,7 +667,6 @@ class _UpdateCardioWorkoutRecordEditorState
                                         key: ValueKey(
                                           'cardio_update_${set.id}_${roundNumber}_${exercise.id}',
                                         ),
-                                        sizes: widget.sizes,
                                         isLoading: state.isLoading,
                                         mode: exercise.mode,
                                         unit: unit,
@@ -769,7 +722,7 @@ class _UpdateCardioWorkoutRecordEditorState
                                             },
                                       ),
                                     if (!isLastExerciseInRound)
-                                      SizedBox(height: widget.sizes.spacing),
+                                      SizedBox(height: sizes.spacing),
                                   ],
                                 );
                               }),
@@ -782,13 +735,13 @@ class _UpdateCardioWorkoutRecordEditorState
                 ],
               );
             }),
-            SizedBox(height: widget.sizes.spacing),
+            SizedBox(height: sizes.spacing),
             AppOutlinedButton(
-              sizes: widget.sizes,
               isLoading: state.isLoading,
               onPressed: _onSave,
               label: 'Save workout record',
               icon: Icons.save,
+              fullWidth: true,
             ),
           ],
         );
@@ -797,12 +750,12 @@ class _UpdateCardioWorkoutRecordEditorState
   }
 }
 
-String _formatDateTime(Units unit, DateTime dateTime) {
+String _formatTime(Units unit, DateTime dateTime) {
   switch (unit) {
     case Units.metric:
-      return DateFormat("dd/MM/yyyy HH:mm").format(dateTime);
+      return DateFormat('HH:mm').format(dateTime);
     case Units.imperial:
-      return DateFormat("MM/dd/yyyy hh:mm a").format(dateTime);
+      return DateFormat('hh:mm a').format(dateTime);
   }
 }
 

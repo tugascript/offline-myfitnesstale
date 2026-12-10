@@ -17,45 +17,28 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../core/sizes/data_display_sizes.dart';
+import '../../../../core/design_system/design_system.dart';
 
 class ExerciseSelectionButton extends StatelessWidget {
   final String? exerciseName;
-  final DataDisplaySizesList sizes;
   final VoidCallback onPressed;
   final IconData icon;
 
   const ExerciseSelectionButton({
     super.key,
     required this.exerciseName,
-    required this.sizes,
     required this.onPressed,
     this.icon = Icons.fitness_center,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return SizedBox(
-      height: sizes.fontSize * 3,
-      child: OutlinedButton.icon(
-        icon: Icon(icon, size: sizes.fontSize * 1.2),
-        label: Text(
-          exerciseName == null ? "Select Exercise" : exerciseName!,
-          softWrap: true,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: sizes.subtitleFontSize,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        style: OutlinedButton.styleFrom(
-          backgroundColor: theme.scaffoldBackgroundColor,
-          foregroundColor: theme.colorScheme.primary,
-          side: BorderSide(color: theme.colorScheme.primary, width: 0.5),
-        ),
-        onPressed: onPressed,
-      ),
+    return AppSelectionButton(
+      label: exerciseName ?? 'Select Exercise',
+      icon: icon,
+      isSelected: exerciseName != null,
+      color: context.appTheme.colorScheme.primary,
+      onPressed: onPressed,
     );
   }
 }

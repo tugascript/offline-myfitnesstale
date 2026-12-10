@@ -104,16 +104,17 @@ class AppEmptyState extends StatelessWidget {
         ],
       );
 
+      final scrollableContent = SingleChildScrollView(child: content);
       if (height != null) {
         return SizedBox(
           height: height,
-          child: Center(child: content),
+          child: Center(child: scrollableContent),
         );
       }
 
       return Padding(
         padding: EdgeInsets.all(sizes.padding),
-        child: Center(child: content),
+        child: Center(child: scrollableContent),
       );
     }
 

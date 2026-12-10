@@ -17,48 +17,17 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 
 class EmptySetsCard extends StatelessWidget {
-  final DataDisplaySizesList sizes;
-
-  const EmptySetsCard({super.key, required this.sizes});
+  const EmptySetsCard({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final mutedColor = Theme.of(context).colorScheme.onSurfaceVariant;
-
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: EdgeInsets.all(sizes.padding * 2),
-        child: Center(
-          child: Column(
-            children: [
-              Icon(
-                Icons.fitness_center,
-                size: sizes.largeIconSize,
-                color: mutedColor,
-              ),
-              SizedBox(height: sizes.spacing),
-              Text(
-                'No blocks configured',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: sizes.subtitleFontSize,
-                  color: mutedColor,
-                ),
-              ),
-              SizedBox(height: sizes.halfSpacing),
-              Text(
-                'Add blocks and exercises to this workout',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: sizes.fontSize, color: mutedColor),
-              ),
-            ],
-          ),
-        ),
-      ),
+    return const AppEmptyState(
+      icon: Icons.fitness_center,
+      title: 'No blocks configured',
+      subtitle: 'Add blocks and exercises to this workout',
     );
   }
 }

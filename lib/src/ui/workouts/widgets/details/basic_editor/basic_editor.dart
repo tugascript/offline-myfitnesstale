@@ -22,10 +22,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../data/repositories/workouts/dtos/workout_set_dto.dart';
 import '../../../../../data/repositories/workouts/inputs/standard_set_input.dart';
 import '../../../../../data/utils/enums.dart';
-import '../../../../core/sizes/data_display_sizes.dart';
-import '../../../../core/sizes/screen_size.dart';
-import '../../../../core/widgets/editors/save_buttons.dart';
-import '../../../../core/widgets/layout/dynamic_list_input.dart';
+import '../../../../core/design_system/design_system.dart';
 import '../../../../exercises/view_models/exercise_cubit.dart';
 import '../../../view_models/states/workout_state.dart';
 import '../../../view_models/workout_cubit.dart';
@@ -105,11 +102,9 @@ class _BasicEditorState extends State<BasicEditor> {
     }
 
     if (_displayedSets.any((s) => s.exerciseId == null)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Select an exercise for all sets before completing."),
-          backgroundColor: Colors.red,
-        ),
+      AppSnackBar.showError(
+        context,
+        'Select an exercise for all sets before completing.',
       );
       return;
     }
@@ -164,8 +159,7 @@ class _BasicEditorState extends State<BasicEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final screenSize = BreakPoint.fromContext(context).screenSize;
-    final sizes = DataDisplaySizes.getDataDisplaySizes(screenSize);
+    final sizes = context.appSizes;
 
     return BlocConsumer<WorkoutCubit, WorkoutState>(
       listenWhen: (previous, current) =>
@@ -177,11 +171,9 @@ class _BasicEditorState extends State<BasicEditor> {
         }
 
         if (state.error != null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(state.error?.description ?? "Something went wrong"),
-              backgroundColor: Colors.red,
-            ),
+          AppSnackBar.showError(
+            context,
+            state.error?.description ?? 'Something went wrong',
           );
           return;
         }
@@ -202,7 +194,6 @@ class _BasicEditorState extends State<BasicEditor> {
             return;
           }
 
-          // Merge state into displayed list: base from state + pending (excluding creating)
           final baseSets = _baseSetsFromState(state);
           setState(() {
             _displayedSets = baseSets;
@@ -213,13 +204,9 @@ class _BasicEditorState extends State<BasicEditor> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DynamicListInput<SetEditorData>(
-              handlesPadding: sizes.padding / 2,
+            AppDynamicListInput<SetEditorData>(
               filled: true,
               items: _displayedSets,
-              fontSize: sizes.fontSize,
-              padding: sizes.padding,
-              spacing: sizes.spacing,
               isLoading: false,
               addLabel: "Add Set",
               onAdd: () {
@@ -243,11 +230,10 @@ class _BasicEditorState extends State<BasicEditor> {
                     ),
                   );
                 });
-                showDialog<void>(
+                showAppModal<void>(
                   context: context,
                   builder: (dialogContext) {
                     return SetExerciseSearchModal(
-                      sizes: sizes,
                       isLoading: state.isLoading,
                       onExerciseSelected: (exercise) async {
                         if (!dialogContext.mounted) return;
@@ -267,7 +253,6 @@ class _BasicEditorState extends State<BasicEditor> {
               itemBuilder: (context, index, item) {
                 return BasicSetEditor(
                   setData: item,
-                  sizes: sizes,
                   onExerciseChanged: (value) {
                     setState(() {
                       if (item.status != SetEditorDataStatus.pending) {
@@ -388,9 +373,8 @@ class _BasicEditorState extends State<BasicEditor> {
                 return;
               },
             ),
-            SizedBox(height: sizes.spacing / 2),
-            SaveButtons(
-              sizes: sizes,
+            SizedBox(height: sizes.halfSpacing),
+            AppSaveButtons(
               isLoading: _isCompleting || state.isLoading,
               onCancel: _isCompleting
                   ? null

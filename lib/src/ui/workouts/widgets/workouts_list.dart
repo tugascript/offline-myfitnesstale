@@ -17,14 +17,12 @@
 
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../data/repositories/workouts/dtos/workout_dto.dart';
 import '../../../data/utils/enums.dart';
 import '../../../data/utils/json_data.dart';
 import '../../../routing/routes.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/widgets/not_found_list.dart';
+import '../../core/design_system/design_system.dart';
 import '../view_models/states/workout_state.dart';
 import './workout_card.dart';
 
@@ -59,7 +57,6 @@ const _skeletonCardioWorkout = WorkoutDto(
 void _noopTap() {}
 
 class WorkoutsList extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final bool isLoading;
   final bool isReloading;
   final ExerciseType skeletonType;
@@ -69,7 +66,6 @@ class WorkoutsList extends StatelessWidget {
 
   const WorkoutsList({
     super.key,
-    required this.sizes,
     required this.isLoading,
     this.isReloading = false,
     this.skeletonType = ExerciseType.strength,
@@ -83,7 +79,7 @@ class WorkoutsList extends StatelessWidget {
     final showSkeletonList = isReloading || (isLoading && workouts.isEmpty);
 
     if (!showSkeletonList && workouts.isEmpty) {
-      return NotFoundList(sizes: sizes, name: 'workouts');
+      return AppEmptyState.list(entityName: 'workouts');
     }
 
     final skeletonWorkout = skeletonType == ExerciseType.cardio
@@ -92,35 +88,25 @@ class WorkoutsList extends StatelessWidget {
 
     final listView = ListView.builder(
       controller: scrollController,
-      // Remove shrinkWrap and physics to allow normal scrolling behavior in Expanded
       itemCount: showSkeletonList ? 3 : workouts.length + (isLoading ? 1 : 0),
       itemBuilder: (context, index) {
         if (showSkeletonList) {
-          return WorkoutCard(
-            workout: skeletonWorkout,
-            sizes: sizes,
-            onTap: _noopTap,
-          );
+          return WorkoutCard(workout: skeletonWorkout, onTap: _noopTap);
         }
 
         if (index == workouts.length) {
-          return Skeletonizer(
+          return AppSkeleton(
             enabled: true,
-            child: WorkoutCard(
-              workout: skeletonWorkout,
-              sizes: sizes,
-              onTap: _noopTap,
-            ),
+            child: WorkoutCard(workout: skeletonWorkout, onTap: _noopTap),
           );
         }
 
         final workout = workouts[index];
         return WorkoutCard(
           workout: workout,
-          sizes: sizes,
           onTap: () => context.push(
             Routes.workoutDetail.name.replaceFirst(
-              ":id",
+              ':id',
               workout.id.toString(),
             ),
           ),
@@ -129,7 +115,7 @@ class WorkoutsList extends StatelessWidget {
     );
 
     if (showSkeletonList) {
-      return Skeletonizer(enabled: true, child: listView);
+      return AppSkeleton(enabled: true, child: listView);
     }
 
     return listView;

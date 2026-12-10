@@ -21,14 +21,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_dto.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/muscles_carousel.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/workout_header_card.dart';
 
 void main() {
-  final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
-
   Widget buildTestableWidget(Widget child, {TextScaler? textScaler}) {
     return MaterialApp(
       home: Scaffold(
@@ -68,11 +64,7 @@ void main() {
     ) async {
       await tester.pumpWidget(
         buildTestableWidget(
-          WorkoutHeaderCard(
-            sizes: sizes,
-            workoutDto: workoutDto,
-            actionButtonPress: () {},
-          ),
+          WorkoutHeaderCard(workoutDto: workoutDto, actionButtonPress: () {}),
         ),
       );
       await tester.pumpAndSettle();
@@ -100,15 +92,9 @@ void main() {
           tester.view.resetDevicePixelRatio();
         });
 
-        final xsSizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
-
         await tester.pumpWidget(
           buildTestableWidget(
-            WorkoutHeaderCard(
-              sizes: xsSizes,
-              workoutDto: workoutDto,
-              actionButtonPress: () {},
-            ),
+            WorkoutHeaderCard(workoutDto: workoutDto, actionButtonPress: () {}),
             textScaler: const TextScaler.linear(2.0),
           ),
         );

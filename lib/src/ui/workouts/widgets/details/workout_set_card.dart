@@ -21,23 +21,18 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../data/repositories/workouts/dtos/workout_set_dto.dart';
 import '../../../../data/repositories/workouts/dtos/workout_set_exercise_dto.dart';
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/converters.dart';
-import '../../../core/widgets/detail_number.dart';
-import '../../../core/widgets/set_type_badge.dart';
 import '../../../exercises/screens/exercise_detail_screen.dart';
 
 class WorkoutSetCard extends StatelessWidget {
-  final bool isDarkTheme;
-  final DataDisplaySizesList sizes;
   final WorkoutSetDto set;
   final int setNumber;
   final bool isSelected;
 
   const WorkoutSetCard({
     super.key,
-    required this.isDarkTheme,
-    required this.sizes,
     required this.set,
     required this.setNumber,
     this.isSelected = false,
@@ -80,14 +75,6 @@ class WorkoutSetCard extends StatelessWidget {
     return '$rounds×$reps';
   }
 
-  BeveledRectangleBorder _cardShape(ThemeData theme) {
-    return BeveledRectangleBorder(
-      side: isSelected
-          ? BorderSide(color: theme.primaryColor, width: 1.5)
-          : BorderSide.none,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final isStandardSingle =
@@ -105,114 +92,107 @@ class WorkoutSetCard extends StatelessWidget {
     BuildContext context,
     WorkoutSetExerciseDto exercise,
   ) {
-    final theme = Theme.of(context);
+    final theme = context.appTheme;
     final colors = theme.colorScheme;
+    final sizes = context.appSizes;
     final mutedColor = colors.onSurfaceVariant;
     final roundsAndReps = _formatRoundsAndReps(exercise);
     final rest = _formatRest();
     final hasDifficulty = exercise.difficulty != null;
     final hasOptions = exercise.options != null && exercise.options!.isNotEmpty;
 
-    return Card(
-      margin: EdgeInsets.zero,
-      shape: _cardShape(theme),
-      child: InkWell(
-        onTap: () {
-          context.push(
-            ExerciseDetailScreen.location(
-              exercise.exerciseId,
-              type: ExerciseType.strength,
-            ),
-          );
-        },
-        child: Padding(
-          padding: EdgeInsets.all(sizes.padding),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              DetailNumber(number: setNumber, fontSize: sizes.subtitleFontSize),
-              SizedBox(width: sizes.spacing),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    return AppCard(
+      borderColor: isSelected ? theme.primaryColor : null,
+      borderWidth: 1.5,
+      onTap: () {
+        context.push(
+          ExerciseDetailScreen.location(
+            exercise.exerciseId,
+            type: ExerciseType.strength,
+          ),
+        );
+      },
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          AppDetailNumber(number: setNumber, large: true),
+          SizedBox(width: sizes.spacing),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: sizes.halfSpacing,
+                  runSpacing: sizes.quarterSpacing,
                   children: [
-                    Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: sizes.halfSpacing,
-                      runSpacing: sizes.quarterSpacing,
+                    SetTypeBadge(setType: set.setType),
+                    Text(
+                      exercise.exercise?.name ?? 'Unknown Exercise',
+                      style: TextStyle(
+                        fontSize: sizes.fontSize,
+                        fontWeight: FontWeight.w600,
+                        color: colors.onSurface,
+                      ),
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        SetTypeBadge(sizes: sizes, setType: set.setType),
+                        Icon(
+                          Icons.repeat,
+                          size: sizes.mediumSmallFontSize,
+                          color: mutedColor,
+                        ),
                         Text(
-                          exercise.exercise?.name ?? 'Unknown Exercise',
+                          ' $roundsAndReps',
                           style: TextStyle(
                             fontSize: sizes.fontSize,
-                            fontWeight: FontWeight.w600,
-                            color: colors.onSurface,
+                            color: mutedColor,
                           ),
-                        ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.repeat,
-                              size: sizes.mediumSmallFontSize,
-                              color: mutedColor,
-                            ),
-                            Text(
-                              ' $roundsAndReps',
-                              style: TextStyle(
-                                fontSize: sizes.fontSize,
-                                color: mutedColor,
-                              ),
-                            ),
-                          ],
-                        ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.timer_outlined,
-                              size: sizes.mediumSmallFontSize,
-                              color: mutedColor,
-                            ),
-                            Text(
-                              ' $rest',
-                              style: TextStyle(
-                                fontSize: sizes.fontSize,
-                                color: mutedColor,
-                              ),
-                            ),
-                          ],
                         ),
                       ],
                     ),
-                    if (hasDifficulty || hasOptions) ...[
-                      SizedBox(height: sizes.quarterSpacing),
-                      _SetExerciseSubtitle(
-                        setExercise: exercise,
-                        sizes: sizes,
-                        isDarkTheme: isDarkTheme,
-                      ),
-                    ],
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.timer_outlined,
+                          size: sizes.mediumSmallFontSize,
+                          color: mutedColor,
+                        ),
+                        Text(
+                          ' $rest',
+                          style: TextStyle(
+                            fontSize: sizes.fontSize,
+                            color: mutedColor,
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
-              ),
-              SizedBox(width: sizes.halfSpacing),
-              Icon(
-                Icons.chevron_right,
-                size: sizes.compactIconSize,
-                color: mutedColor,
-              ),
-            ],
+                if (hasDifficulty || hasOptions) ...[
+                  SizedBox(height: sizes.quarterSpacing),
+                  _SetExerciseSubtitle(setExercise: exercise),
+                ],
+              ],
+            ),
           ),
-        ),
+          SizedBox(width: sizes.halfSpacing),
+          Icon(
+            Icons.chevron_right,
+            size: sizes.compactIconSize,
+            color: mutedColor,
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildStackedCard(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = context.appTheme;
     final colors = theme.colorScheme;
+    final sizes = context.appSizes;
     final mutedColor = colors.onSurfaceVariant;
     final rounds = _formatRounds();
     final rest = _formatRest();
@@ -224,145 +204,129 @@ class WorkoutSetCard extends StatelessWidget {
         set.setType == WorkoutSetType.giant ||
         set.setType == WorkoutSetType.circuit;
 
-    return Card(
-      margin: EdgeInsets.zero,
-      shape: _cardShape(theme),
-      child: Padding(
-        padding: EdgeInsets.all(sizes.padding),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Block Header
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                DetailNumber(
-                  number: setNumber,
-                  fontSize: sizes.subtitleFontSize,
-                ),
-                SizedBox(width: sizes.spacing),
-                Expanded(
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: sizes.halfSpacing,
-                    runSpacing: sizes.quarterSpacing,
-                    children: [
-                      Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: sizes.halfSpacing,
-                        runSpacing: sizes.quarterSpacing,
-                        children: [
-                          SetTypeBadge(sizes: sizes, setType: set.setType),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.repeat,
-                                size: sizes.mediumSmallFontSize,
-                                color: mutedColor,
-                              ),
-                              Text(
-                                ' $rounds',
-                                style: TextStyle(
-                                  fontSize: sizes.fontSize,
-                                  fontWeight: FontWeight.w600,
-                                  color: colors.onSurface,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.timer_outlined,
-                            size: sizes.mediumSmallFontSize,
-                            color: mutedColor,
-                          ),
-                          Text(
-                            ' $rest',
-                            style: TextStyle(
-                              fontSize: sizes.fontSize,
+    return AppCard(
+      borderColor: isSelected ? theme.primaryColor : null,
+      borderWidth: 1.5,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              AppDetailNumber(number: setNumber, large: true),
+              SizedBox(width: sizes.spacing),
+              Expanded(
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: sizes.halfSpacing,
+                  runSpacing: sizes.quarterSpacing,
+                  children: [
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: sizes.halfSpacing,
+                      runSpacing: sizes.quarterSpacing,
+                      children: [
+                        SetTypeBadge(setType: set.setType),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.repeat,
+                              size: sizes.mediumSmallFontSize,
                               color: mutedColor,
                             ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: sizes.halfSpacing),
-            Container(
-              height: 1,
-              color: colors.outlineVariant.withValues(alpha: 0.5),
-            ),
-            SizedBox(height: sizes.quarterSpacing),
-            // Stacked exercises
-            if (exercises.isEmpty)
-              Padding(
-                padding: EdgeInsets.symmetric(vertical: sizes.halfSpacing),
-                child: Text(
-                  'No exercises in this block',
-                  style: TextStyle(
-                    color: mutedColor,
-                    fontStyle: FontStyle.italic,
-                    fontSize: sizes.fontSize,
-                  ),
-                ),
-              )
-            else
-              ...exercises.asMap().entries.map((entry) {
-                final exIndex = entry.key;
-                final setExercise = entry.value;
-                final label = showStepLabels
-                    ? (isLettered
-                          ? String.fromCharCode(65 + exIndex)
-                          : '${exIndex + 1}')
-                    : null;
-
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (exIndex > 0)
-                      Container(
-                        height: 1,
-                        margin: EdgeInsets.symmetric(
-                          vertical: sizes.quarterSpacing,
+                            Text(
+                              ' $rounds',
+                              style: TextStyle(
+                                fontSize: sizes.fontSize,
+                                fontWeight: FontWeight.w600,
+                                color: colors.onSurface,
+                              ),
+                            ),
+                          ],
                         ),
-                        color: colors.outlineVariant.withValues(alpha: 0.35),
-                      ),
-                    _StackedExerciseRow(
-                      isDarkTheme: isDarkTheme,
-                      sizes: sizes,
-                      label: label,
-                      setExercise: setExercise,
-                      repsText: _formatReps(setExercise),
+                      ],
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.timer_outlined,
+                          size: sizes.mediumSmallFontSize,
+                          color: mutedColor,
+                        ),
+                        Text(
+                          ' $rest',
+                          style: TextStyle(
+                            fontSize: sizes.fontSize,
+                            color: mutedColor,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
-                );
-              }),
-          ],
-        ),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: sizes.halfSpacing),
+          AppDivider(color: colors.outlineVariant.withValues(alpha: 0.5)),
+          SizedBox(height: sizes.quarterSpacing),
+          if (exercises.isEmpty)
+            Padding(
+              padding: EdgeInsets.symmetric(vertical: sizes.halfSpacing),
+              child: Text(
+                'No exercises in this block',
+                style: TextStyle(
+                  color: mutedColor,
+                  fontStyle: FontStyle.italic,
+                  fontSize: sizes.fontSize,
+                ),
+              ),
+            )
+          else
+            ...exercises.asMap().entries.map((entry) {
+              final exIndex = entry.key;
+              final setExercise = entry.value;
+              final label = showStepLabels
+                  ? (isLettered
+                        ? String.fromCharCode(65 + exIndex)
+                        : '${exIndex + 1}')
+                  : null;
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (exIndex > 0)
+                    Padding(
+                      padding: EdgeInsets.symmetric(
+                        vertical: sizes.quarterSpacing,
+                      ),
+                      child: AppDivider(
+                        color: colors.outlineVariant.withValues(alpha: 0.35),
+                      ),
+                    ),
+                  _StackedExerciseRow(
+                    label: label,
+                    setExercise: setExercise,
+                    repsText: _formatReps(setExercise),
+                  ),
+                ],
+              );
+            }),
+        ],
       ),
     );
   }
 }
 
 class _StackedExerciseRow extends StatelessWidget {
-  final bool isDarkTheme;
-  final DataDisplaySizesList sizes;
   final String? label;
   final WorkoutSetExerciseDto setExercise;
   final String repsText;
 
   const _StackedExerciseRow({
-    required this.isDarkTheme,
-    required this.sizes,
     required this.label,
     required this.setExercise,
     required this.repsText,
@@ -370,8 +334,9 @@ class _StackedExerciseRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = context.appTheme;
     final colors = theme.colorScheme;
+    final sizes = context.appSizes;
     final mutedColor = colors.onSurfaceVariant;
     final hasDifficulty = setExercise.difficulty != null;
     final hasOptions =
@@ -444,11 +409,7 @@ class _StackedExerciseRow extends StatelessWidget {
                   ),
                   if (hasDifficulty || hasOptions) ...[
                     SizedBox(height: sizes.quarterSpacing),
-                    _SetExerciseSubtitle(
-                      setExercise: setExercise,
-                      sizes: sizes,
-                      isDarkTheme: isDarkTheme,
-                    ),
+                    _SetExerciseSubtitle(setExercise: setExercise),
                   ],
                 ],
               ),
@@ -468,17 +429,12 @@ class _StackedExerciseRow extends StatelessWidget {
 
 class _SetExerciseSubtitle extends StatelessWidget {
   final WorkoutSetExerciseDto setExercise;
-  final DataDisplaySizesList sizes;
-  final bool isDarkTheme;
 
-  const _SetExerciseSubtitle({
-    required this.setExercise,
-    required this.sizes,
-    required this.isDarkTheme,
-  });
+  const _SetExerciseSubtitle({required this.setExercise});
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
     final hasDifficulty = setExercise.difficulty != null;
     final hasOptions =
         setExercise.options != null && setExercise.options!.isNotEmpty;
@@ -486,15 +442,16 @@ class _SetExerciseSubtitle extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (hasDifficulty) _buildDifficulty(),
+        if (hasDifficulty) _buildDifficulty(context),
         if (hasDifficulty && hasOptions) SizedBox(height: sizes.quarterSpacing),
         if (hasOptions) _buildOptions(context),
       ],
     );
   }
 
-  Widget _buildDifficulty() {
-    final color = isDarkTheme ? Colors.red[400] : Colors.red[600];
+  Widget _buildDifficulty(BuildContext context) {
+    final sizes = context.appSizes;
+    final color = context.appColors.danger;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -515,7 +472,8 @@ class _SetExerciseSubtitle extends StatelessWidget {
   }
 
   Widget _buildOptions(BuildContext context) {
-    final color = Theme.of(context).colorScheme.onSurfaceVariant;
+    final sizes = context.appSizes;
+    final color = context.appTheme.colorScheme.onSurfaceVariant;
     final optionNames = setExercise.options!
         .map((option) => option.exercise?.name ?? 'Unknown')
         .join(', ');

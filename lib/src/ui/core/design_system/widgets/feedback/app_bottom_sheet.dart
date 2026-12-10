@@ -45,6 +45,7 @@ Future<T?> showAppBottomSheet<T>({
 class AppBottomSheet extends StatelessWidget {
   final String? title;
   final Widget child;
+  final Widget? leading;
   final Widget? trailing;
   final bool showCloseButton;
   final Key? closeButtonKey;
@@ -54,6 +55,7 @@ class AppBottomSheet extends StatelessWidget {
     super.key,
     this.title,
     required this.child,
+    this.leading,
     this.trailing,
     this.showCloseButton = true,
     this.closeButtonKey,
@@ -63,44 +65,57 @@ class AppBottomSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
+    final maxSheetHeight = MediaQuery.sizeOf(context).height * 0.85;
 
     return SafeArea(
       top: false,
-      child: Padding(
-        padding: padding ?? EdgeInsets.all(sizes.padding),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (title != null || trailing != null || showCloseButton) ...[
-              Row(
-                children: [
-                  if (title != null)
-                    Expanded(
-                      child: Text(
-                        title!,
-                        style: TextStyle(
-                          fontSize: sizes.subtitleFontSize,
-                          fontWeight: FontWeight.w600,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxSheetHeight),
+        child: Padding(
+          padding: padding ?? EdgeInsets.all(sizes.padding),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (title != null ||
+                  leading != null ||
+                  trailing != null ||
+                  showCloseButton) ...[
+                Row(
+                  children: [
+                    if (leading != null) Flexible(child: leading!),
+                    if (title != null)
+                      Expanded(
+                        child: Text(
+                          title!,
+                          textAlign: leading != null
+                              ? TextAlign.center
+                              : TextAlign.start,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: sizes.subtitleFontSize,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
+                      )
+                    else if (leading == null)
+                      const Spacer(),
+                    if (trailing != null) Flexible(child: trailing!),
+                    if (showCloseButton)
+                      AppIconButton(
+                        key: closeButtonKey,
+                        icon: Icons.close,
+                        tooltip: 'Close',
+                        onPressed: () => Navigator.of(context).maybePop(),
                       ),
-                    )
-                  else
-                    const Spacer(),
-                  ?trailing,
-                  if (showCloseButton)
-                    AppIconButton(
-                      key: closeButtonKey,
-                      icon: Icons.close,
-                      tooltip: 'Close',
-                      onPressed: () => Navigator.of(context).maybePop(),
-                    ),
-                ],
-              ),
-              SizedBox(height: sizes.halfSpacing),
+                  ],
+                ),
+                SizedBox(height: sizes.halfSpacing),
+              ],
+              Flexible(child: child),
             ],
-            Flexible(child: child),
-          ],
+          ),
         ),
       ),
     );

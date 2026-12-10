@@ -16,19 +16,14 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../data/repositories/workouts/dtos/workout_dto.dart';
 import '../../../data/repositories/workouts/inputs/workout_input.dart';
 import '../../../data/utils/enums.dart';
 import '../../../data/utils/json_data.dart';
 import '../../../utils/nullable.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/sizes/screen_size.dart';
-import '../../core/widgets/layout/app_scaffold.dart';
-import '../../core/widgets/layout/responsive_scaffold.dart';
+import '../../core/design_system/design_system.dart';
 import '../view_models/states/workout_state.dart';
 import '../view_models/workout_cubit.dart';
 import '../widgets/details/advanced_editor/advanced_editor.dart';
@@ -94,11 +89,7 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
     }
   }
 
-  Widget _buildSkeletonLoading(
-    ThemeData theme,
-    DataDisplaySizesList sizes,
-    WorkoutState state,
-  ) {
+  Widget _buildSkeletonLoading(WorkoutState state) {
     WorkoutDto? cachedWorkout;
     for (final item in state.workouts) {
       if (item.id == widget.workoutId) {
@@ -109,37 +100,29 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
     final header = cachedWorkout == null
         ? null
         : WorkoutHeaderCard(
-            actionButtonIcon: Icon(
-              Icons.edit_outlined,
-              color: theme.colorScheme.onSurface,
-            ),
+            actionButtonIcon: Icons.edit_outlined,
             actionButtonPress: _noopPress,
-            sizes: sizes,
             workoutDto: cachedWorkout.isCardio
                 ? _skeletonCardioEditWorkout
                 : _skeletonStrengthEditWorkout,
           );
 
-    return ResponsiveScaffold(
+    return AppScaffold(
       title: 'Edit Workout',
       showBackButton: false,
       isEntity: true,
-      body: Skeletonizer(
+      scrollable: true,
+      body: AppSkeleton(
         enabled: true,
-        child: WorkoutSkeletonPlaceholder(
-          sizes: sizes,
-          sectionTitle: 'Sets',
-          header: header,
-        ),
+        child: WorkoutSkeletonPlaceholder(sectionTitle: 'Sets', header: header),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final screenSize = BreakPoint.fromContext(context).screenSize;
-    final sizes = DataDisplaySizes.getDataDisplaySizes(screenSize);
+    final sizes = context.appSizes;
+    final colors = context.appColors;
     final route = ModalRoute.of(context);
 
     return BlocConsumer<WorkoutCubit, WorkoutState>(
@@ -154,12 +137,7 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
           return;
         }
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(state.error!.description),
-            backgroundColor: Colors.red,
-          ),
-        );
+        AppSnackBar.showError(context, state.error!.description);
       },
       builder: (context, state) {
         final workout = state.selectedWorkout;
@@ -168,46 +146,14 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
             (workout == null || workout.id != widget.workoutId);
 
         if (isSkeletonLoading) {
-          return _buildSkeletonLoading(theme, sizes, state);
+          return _buildSkeletonLoading(state);
         }
 
         if (workout == null || workout.id != widget.workoutId) {
-          return AppScaffold(
+          return AppEntityErrorScreen(
+            entityName: 'Workout',
             title: 'Edit Workout',
-            isEntity: true,
-            body: Center(
-              child: Padding(
-                padding: EdgeInsets.all(sizes.viewPadding),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.error_outline,
-                      size: sizes.largeIconSize,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    SizedBox(height: sizes.spacing),
-                    Text(
-                      state.error?.description ?? 'Workout not found',
-                      style: TextStyle(
-                        fontSize: sizes.fontSize,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    SizedBox(height: sizes.spacing),
-                    ElevatedButton(
-                      onPressed: () {
-                        if (context.canPop()) {
-                          context.pop();
-                        }
-                      },
-                      child: const Text('Go Back'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            errorDescription: state.error?.description,
           );
         }
 
@@ -233,10 +179,11 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
                 initialSets: workout.sets ?? [],
               );
 
-        return ResponsiveScaffold(
+        return AppScaffold(
           title: workout.name,
           showBackButton: false,
           isEntity: true,
+          scrollable: true,
           body: Padding(
             padding: EdgeInsets.all(sizes.viewPadding),
             child: Column(
@@ -244,7 +191,6 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
               children: [
                 if (_isEditingHeader)
                   WorkoutHeaderEditCard(
-                    sizes: sizes,
                     workout: workout,
                     isLoading: state.isLoading,
                     onCancel: () {
@@ -297,32 +243,25 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
                   )
                 else
                   WorkoutHeaderCard(
-                    actionButtonIcon: Icon(
-                      Icons.edit_outlined,
-                      color: theme.colorScheme.onSurface,
-                    ),
+                    actionButtonIcon: Icons.edit_outlined,
                     actionButtonPress: () {
                       setState(() {
                         _isEditingHeader = true;
                       });
                     },
-                    sizes: sizes,
                     workoutDto: workout,
                   ),
-                // Workout Sets
                 Column(
                   mainAxisAlignment: MainAxisAlignment.start,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SizedBox(height: sizes.spacing / 2),
+                    SizedBox(height: sizes.halfSpacing),
                     Text(
                       'Sets',
                       style: TextStyle(
                         fontSize: sizes.titleFontSize,
                         fontWeight: FontWeight.bold,
-                        color: theme.colorScheme.brightness == Brightness.dark
-                            ? Colors.grey[200]
-                            : Colors.grey[800],
+                        color: colors.textMuted,
                       ),
                     ),
                     SizedBox(height: sizes.spacing),

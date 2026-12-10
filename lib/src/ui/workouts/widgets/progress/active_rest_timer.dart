@@ -20,13 +20,9 @@ import 'dart:async';
 import 'package:clock/clock.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/sizes/screen_size.dart';
+import '../../../core/design_system/design_system.dart';
 
 class ActiveRestTimer extends StatefulWidget {
-  final BreakPoint breakPoint;
-  final DataDisplaySizesList sizes;
-
   final int recommendedSecs;
   final int? maxSecs;
   final bool isLoading;
@@ -35,8 +31,6 @@ class ActiveRestTimer extends StatefulWidget {
 
   const ActiveRestTimer({
     super.key,
-    required this.breakPoint,
-    required this.sizes,
     required this.recommendedSecs,
     this.maxSecs,
     this.isLoading = false,
@@ -113,110 +107,96 @@ class _ActiveRestTimerState extends State<ActiveRestTimer>
     return value > 1.0 ? 1.0 : value;
   }
 
-  Color get _progressColor {
-    final isDarkTheme =
-        Theme.of(context).colorScheme.brightness == Brightness.dark;
-    final greenColor = isDarkTheme
-        ? Colors.green.shade400
-        : Colors.green.shade600;
-    final yellowColor = isDarkTheme
-        ? Colors.yellow.shade400
-        : Colors.yellow.shade600;
-    final redColor = isDarkTheme ? Colors.red.shade400 : Colors.red.shade600;
+  Color _resolveProgressColor(BuildContext context) {
+    final colors = context.appColors;
 
     if (widget.maxSecs == null) {
       if (_progress >= 1.0) {
-        return redColor;
+        return colors.danger;
       } else if (_progress >= 0.8) {
-        return yellowColor;
+        return colors.warning;
       } else {
-        return greenColor;
+        return colors.success;
       }
     }
 
     if (_elapsedSeconds >= widget.maxSecs!) {
-      return redColor;
+      return colors.danger;
     } else if (_elapsedSeconds >= widget.recommendedSecs) {
-      return yellowColor;
+      return colors.warning;
     } else {
-      return greenColor;
+      return colors.success;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final restSize = widget.sizes.fontSize * 4 + widget.sizes.padding * 7;
-    return SizedBox(
-      width: double.infinity,
-      child: Card(
-        margin: EdgeInsets.zero,
-        child: Padding(
-          padding: EdgeInsets.all(widget.sizes.padding),
-          child: SizedBox.square(
-            dimension: restSize,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Positioned.fill(
-                  child: FittedBox(
-                    fit: BoxFit.contain,
-                    child: SizedBox.square(
-                      dimension: _kProgressRingBase,
-                      child: CircularProgressIndicator(
-                        value: _progress,
-                        backgroundColor: Theme.of(context).colorScheme.onSurface
-                            .withValues(alpha: 0.1),
-                        strokeWidth:
-                            ((widget.sizes.spacing / 2) *
-                                    (_kProgressRingBase / restSize))
-                                .clamp(2.0, _kProgressRingBase * 0.22),
-                        color: _progressColor,
-                      ),
+    final theme = context.appTheme;
+    final sizes = context.appSizes;
+    final progressColor = _resolveProgressColor(context);
+    final restSize = sizes.fontSize * 4 + sizes.padding * 7;
+
+    return AppCard(
+      fullWidth: true,
+      child: SizedBox.square(
+        dimension: restSize,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned.fill(
+              child: FittedBox(
+                fit: BoxFit.contain,
+                child: SizedBox.square(
+                  dimension: _kProgressRingBase,
+                  // design-system-allow: determinate countdown timer ring
+                  child: CircularProgressIndicator(
+                    value: _progress,
+                    backgroundColor: theme.colorScheme.onSurface.withValues(
+                      alpha: 0.1,
+                    ),
+                    strokeWidth:
+                        ((sizes.halfSpacing) * (_kProgressRingBase / restSize))
+                            .clamp(2.0, _kProgressRingBase * 0.22),
+                    color: progressColor,
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.all(sizes.padding),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    'Rest',
+                    style: TextStyle(
+                      fontSize: sizes.subtitleFontSize,
+                      fontWeight: FontWeight.bold,
+                      color: progressColor,
                     ),
                   ),
-                ),
-                Padding(
-                  padding: EdgeInsets.all(widget.sizes.padding),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        'Rest',
-                        style: TextStyle(
-                          fontSize: widget.sizes.subtitleFontSize,
-                          fontWeight: FontWeight.bold,
-                          color: _progressColor,
-                        ),
-                      ),
-                      SizedBox(height: widget.sizes.spacing / 2),
-                      Text(
-                        _formatRestTime(_elapsedSeconds),
-                        style: TextStyle(
-                          fontSize: widget.sizes.fontSize,
-                          fontWeight: FontWeight.w600,
-                          color: _progressColor,
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: (_isSubmitting || widget.isLoading)
-                            ? null
-                            : _handleNext,
-                        child: Text(
-                          'Next',
-                          style: TextStyle(
-                            fontSize: widget.sizes.subtitleFontSize,
-                            fontWeight: FontWeight.bold,
-                            color: _progressColor,
-                          ),
-                        ),
-                      ),
-                    ],
+                  SizedBox(height: sizes.halfSpacing),
+                  Text(
+                    _formatRestTime(_elapsedSeconds),
+                    style: TextStyle(
+                      fontSize: sizes.fontSize,
+                      fontWeight: FontWeight.w600,
+                      color: progressColor,
+                    ),
                   ),
-                ),
-              ],
+                  AppTextButton(
+                    label: 'Next',
+                    uppercase: false,
+                    color: progressColor,
+                    fontWeight: FontWeight.bold,
+                    isLoading: _isSubmitting || widget.isLoading,
+                    onPressed: _handleNext,
+                  ),
+                ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );

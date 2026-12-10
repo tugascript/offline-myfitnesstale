@@ -21,15 +21,13 @@ import 'package:clock/clock.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/converters.dart';
-import '../../../core/widgets/layout/app_outlined_button.dart';
 import './cardio_rpe_input.dart';
 
 const double _kProgressRingBase = 100;
 
 class ActiveCardioTimeExercise extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final int workoutCardioSetExerciseId;
   final int roundNumber;
   final int targetSecs;
@@ -42,7 +40,6 @@ class ActiveCardioTimeExercise extends StatefulWidget {
 
   const ActiveCardioTimeExercise({
     super.key,
-    required this.sizes,
     required this.workoutCardioSetExerciseId,
     required this.roundNumber,
     required this.targetSecs,
@@ -175,136 +172,121 @@ class _ActiveCardioTimeExerciseState extends State<ActiveCardioTimeExercise>
     return (_elapsedSeconds / widget.targetSecs).clamp(0.0, 1.0).toDouble();
   }
 
-  Color get _progressColor {
-    final isDarkTheme =
-        Theme.of(context).colorScheme.brightness == Brightness.dark;
+  Color _resolveProgressColor(BuildContext context) {
+    final colors = context.appColors;
     if (widget.targetSecs > 0 && _elapsedSeconds >= widget.targetSecs) {
-      return isDarkTheme ? Colors.green.shade400 : Colors.green.shade600;
+      return colors.success;
     }
-    return Theme.of(context).colorScheme.primary;
+    return context.appTheme.colorScheme.primary;
   }
 
   @override
   Widget build(BuildContext context) {
-    final ringSize = widget.sizes.fontSize * 4 + widget.sizes.padding * 7;
-    final progressColor = _progressColor;
+    final theme = context.appTheme;
+    final sizes = context.appSizes;
+    final ringSize = sizes.fontSize * 4 + sizes.padding * 7;
+    final progressColor = _resolveProgressColor(context);
 
-    return SizedBox(
-      width: double.infinity,
-      child: Card(
-        margin: EdgeInsets.zero,
-        shape: const BeveledRectangleBorder(),
-        child: Padding(
-          padding: EdgeInsets.all(widget.sizes.padding),
-          child: Column(
-            children: [
-              SizedBox.square(
-                dimension: ringSize,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Positioned.fill(
-                      child: FittedBox(
-                        fit: BoxFit.contain,
-                        child: SizedBox.square(
-                          dimension: _kProgressRingBase,
-                          child: CircularProgressIndicator(
-                            value: _progress,
-                            backgroundColor: Theme.of(context)
-                                .colorScheme
-                                .onSurface
-                                .withValues(alpha: 0.1),
-                            strokeWidth:
-                                ((widget.sizes.spacing / 2) *
-                                        (_kProgressRingBase / ringSize))
-                                    .clamp(2.0, _kProgressRingBase * 0.22),
+    return AppCard(
+      fullWidth: true,
+      child: Column(
+        children: [
+          SizedBox.square(
+            dimension: ringSize,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Positioned.fill(
+                  child: FittedBox(
+                    fit: BoxFit.contain,
+                    child: SizedBox.square(
+                      dimension: _kProgressRingBase,
+                      // design-system-allow: determinate countdown timer ring
+                      child: CircularProgressIndicator(
+                        value: _progress,
+                        backgroundColor: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.1,
+                        ),
+                        strokeWidth:
+                            ((sizes.halfSpacing) *
+                                    (_kProgressRingBase / ringSize))
+                                .clamp(2.0, _kProgressRingBase * 0.22),
+                        color: progressColor,
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: EdgeInsets.all(sizes.padding * 1.25),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          _isPaused ? 'Paused' : 'Timer',
+                          style: TextStyle(
+                            fontSize: sizes.subtitleFontSize,
+                            fontWeight: FontWeight.bold,
                             color: progressColor,
                           ),
                         ),
-                      ),
-                    ),
-                    Padding(
-                      padding: EdgeInsets.all(widget.sizes.padding * 1.25),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              _isPaused ? 'Paused' : 'Timer',
-                              style: TextStyle(
-                                fontSize: widget.sizes.subtitleFontSize,
-                                fontWeight: FontWeight.bold,
-                                color: progressColor,
-                              ),
-                            ),
-                            SizedBox(height: widget.sizes.quarterSpacing),
-                            Text(
-                              _formatElapsed(_elapsedSeconds),
-                              style: TextStyle(
-                                fontSize: widget.sizes.titleFontSize,
-                                fontWeight: FontWeight.w700,
-                                color: progressColor,
-                              ),
-                            ),
-                            SizedBox(height: widget.sizes.quarterSpacing),
-                            Text(
-                              'Target ${Converters.formatDuration(widget.targetSecs)}',
-                              style: TextStyle(
-                                fontSize: widget.sizes.smallFontSize,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                              ),
-                            ),
-                          ],
+                        SizedBox(height: sizes.quarterSpacing),
+                        Text(
+                          _formatElapsed(_elapsedSeconds),
+                          style: TextStyle(
+                            fontSize: sizes.titleFontSize,
+                            fontWeight: FontWeight.w700,
+                            color: progressColor,
+                          ),
                         ),
-                      ),
+                        SizedBox(height: sizes.quarterSpacing),
+                        Text(
+                          'Target ${Converters.formatDuration(widget.targetSecs)}',
+                          style: TextStyle(
+                            fontSize: sizes.smallFontSize,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
-              ),
-              SizedBox(height: widget.sizes.spacing),
-              CardioRpeInput(
-                key: ValueKey((
-                  widget.workoutCardioSetExerciseId,
-                  widget.roundNumber,
-                )),
-                initialRpe: _rpe,
-                sizes: widget.sizes,
-                isLoading: widget.isLoading || _isSubmitting,
-                onChanged: (value) {
-                  _rpe = value;
-                },
-              ),
-              SizedBox(height: widget.sizes.inputSpacing),
-              SizedBox(
-                width: double.infinity,
-                child: AppOutlinedButton(
-                  sizes: widget.sizes,
-                  isLoading: widget.isLoading || _isSubmitting,
-                  isDense: true,
-                  color: Theme.of(context).colorScheme.secondary,
-                  icon: _isPaused ? Icons.play_arrow : Icons.pause,
-                  label: _isPaused ? 'Resume' : 'Pause',
-                  onPressed: _togglePause,
-                ),
-              ),
-              SizedBox(height: widget.sizes.inputSpacing),
-              SizedBox(
-                width: double.infinity,
-                child: AppOutlinedButton(
-                  sizes: widget.sizes,
-                  isLoading: widget.isLoading || _isSubmitting,
-                  isDense: true,
-                  icon: Icons.check,
-                  label: widget.completeLabel,
-                  onPressed: _handleComplete,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
+          SizedBox(height: sizes.spacing),
+          CardioRpeInput(
+            key: ValueKey((
+              widget.workoutCardioSetExerciseId,
+              widget.roundNumber,
+            )),
+            initialRpe: _rpe,
+            isLoading: widget.isLoading || _isSubmitting,
+            onChanged: (value) {
+              _rpe = value;
+            },
+          ),
+          SizedBox(height: sizes.inputSpacing),
+          AppOutlinedButton(
+            isLoading: widget.isLoading || _isSubmitting,
+            isDense: true,
+            fullWidth: true,
+            color: theme.colorScheme.secondary,
+            icon: _isPaused ? Icons.play_arrow : Icons.pause,
+            label: _isPaused ? 'Resume' : 'Pause',
+            onPressed: _togglePause,
+          ),
+          SizedBox(height: sizes.inputSpacing),
+          AppOutlinedButton(
+            isLoading: widget.isLoading || _isSubmitting,
+            isDense: true,
+            fullWidth: true,
+            icon: Icons.check,
+            label: widget.completeLabel,
+            onPressed: _handleComplete,
+          ),
+        ],
       ),
     );
   }

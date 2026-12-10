@@ -19,7 +19,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../data/repositories/workouts/dtos/workout_cardio_set_dto.dart';
 import '../../../../../../data/repositories/workouts/dtos/workout_cardio_set_record_dto.dart';
-import '../../../../../core/sizes/data_display_sizes.dart';
+import '../../../../../core/design_system/design_system.dart';
 import './workout_cardio_record_set_group.dart';
 
 final class WorkoutCardioRecordSetsData {
@@ -33,18 +33,14 @@ final class WorkoutCardioRecordSetsData {
 }
 
 class WorkoutCardioRecordSets extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final List<WorkoutCardioRecordSetsData> data;
 
-  const WorkoutCardioRecordSets({
-    super.key,
-    required this.sizes,
-    required this.data,
-  });
+  const WorkoutCardioRecordSets({super.key, required this.data});
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final sizes = context.appSizes;
+
     return SizedBox(
       width: double.infinity,
       child: Column(
@@ -62,8 +58,6 @@ class WorkoutCardioRecordSets extends StatelessWidget {
           SizedBox(height: sizes.spacing),
           for (int i = 0; i < data.length; i++)
             WorkoutCardioRecordSetGroup(
-              sizes: sizes,
-              isDarkTheme: theme.brightness == Brightness.dark,
               workoutCardioSet: data[i].workoutCardioSet,
               cardioSetRecords: data[i].cardioSetRecords,
               initiallyExpanded: i == 0,

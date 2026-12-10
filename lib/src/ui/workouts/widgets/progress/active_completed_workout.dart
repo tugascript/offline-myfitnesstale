@@ -17,48 +17,40 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/sizes/screen_size.dart';
+import '../../../core/design_system/design_system.dart';
 
 class ActiveCompletedWorkout extends StatelessWidget {
-  final BreakPoint breakPoint;
-  final DataDisplaySizesList sizes;
-
-  const ActiveCompletedWorkout({
-    super.key,
-    required this.breakPoint,
-    required this.sizes,
-  });
+  const ActiveCompletedWorkout({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: EdgeInsets.all(sizes.padding),
-        child: SizedBox(
-          height: breakPoint.height / 6.75,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.celebration,
-                size: sizes.subtitleFontSize * 2,
-                color: theme.colorScheme.primary,
+    final theme = context.appTheme;
+    final sizes = context.appSizes;
+    final height = MediaQuery.sizeOf(context).height / 6.75;
+
+    return AppCard(
+      fullWidth: true,
+      child: SizedBox(
+        height: height,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.celebration,
+              size: sizes.subtitleFontSize * 2,
+              color: theme.colorScheme.primary,
+            ),
+            SizedBox(height: sizes.spacing),
+            Text(
+              "Workout completed!",
+              style: TextStyle(
+                fontSize: sizes.subtitleFontSize,
+                fontWeight: FontWeight.bold,
+                color: theme.colorScheme.onSurface,
               ),
-              SizedBox(height: sizes.spacing),
-              Text(
-                "Workout completed!",
-                style: TextStyle(
-                  fontSize: sizes.subtitleFontSize,
-                  fontWeight: FontWeight.bold,
-                  color: theme.colorScheme.onSurface,
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

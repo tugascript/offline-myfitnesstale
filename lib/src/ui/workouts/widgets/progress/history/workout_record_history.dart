@@ -20,19 +20,13 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../data/utils/enums.dart';
-import '../../../../core/sizes/data_display_sizes.dart';
-import '../../../../core/sizes/screen_size.dart';
-import '../../../../core/widgets/layout/app_text_button.dart';
-import '../../../../core/widgets/layout/app_text_form_field.dart';
-import '../../../../core/widgets/layout/empty_card.dart';
-import '../../../../core/widgets/not_found_list.dart';
+import '../../../../common/common.dart';
+import '../../../../core/design_system/design_system.dart';
 import '../../../view_models/states/workout_record_state.dart';
 import '../../../view_models/workout_record_cubit.dart';
 import './single_workout_record_list.dart';
 
 class WorkoutRecordHistory extends StatefulWidget {
-  final BreakPoint breakPoint;
-  final DataDisplaySizesList sizes;
   final Units units;
   final int? workoutId;
   final int? workoutVersion;
@@ -40,8 +34,6 @@ class WorkoutRecordHistory extends StatefulWidget {
 
   const WorkoutRecordHistory({
     super.key,
-    required this.breakPoint,
-    required this.sizes,
     required this.units,
     this.workoutId,
     this.workoutVersion,
@@ -98,141 +90,98 @@ class _WorkoutRecordHistoryState extends State<WorkoutRecordHistory> {
     }
   }
 
-  Future<void> _selectDateRange() async {
-    final DateTimeRange? picked = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(2025),
-      lastDate: DateTime.now(),
-      initialDateRange: _dateRange,
-      initialEntryMode: DatePickerEntryMode.calendarOnly,
-      builder: (context, child) {
-        final bodyLarge = Theme.of(context).textTheme.bodyLarge;
-        return Theme(
-          data: Theme.of(context).copyWith(
-            textTheme: Theme.of(context).textTheme.copyWith(
-              displayLarge: bodyLarge,
-              displayMedium: bodyLarge,
-              displaySmall: bodyLarge,
-              headlineLarge: bodyLarge,
-              headlineMedium: bodyLarge,
-              headlineSmall: bodyLarge,
-              titleLarge: bodyLarge,
-              titleMedium: bodyLarge,
-            ),
-            datePickerTheme: Theme.of(context).datePickerTheme.copyWith(
-              rangePickerHeaderHeadlineStyle: bodyLarge,
-              headerHeadlineStyle: bodyLarge,
-            ),
-          ),
-          child: child!,
-        );
-      },
-    );
-
-    if (picked != null && picked != _dateRange) {
-      setState(() {
-        _dateRange = picked;
-      });
-      if (mounted) {
-        await context.read<WorkoutRecordCubit>().getWorkoutRecords(
-          workoutId: widget.workoutId,
-          dateRange: (_dateRange.start, _dateRange.end),
-          skipSkipped: true,
-          limit: 20,
-          offset: 0,
-        );
-      }
+  Future<void> _onDateRangeSelected(DateTimeRange picked) async {
+    if (picked == _dateRange) {
+      return;
+    }
+    setState(() {
+      _dateRange = picked;
+    });
+    if (mounted) {
+      await context.read<WorkoutRecordCubit>().getWorkoutRecords(
+        workoutId: widget.workoutId,
+        dateRange: (_dateRange.start, _dateRange.end),
+        skipSkipped: true,
+        limit: 20,
+        offset: 0,
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final screenHeight = MediaQuery.sizeOf(context).height;
     final dateRangeText =
         "${_formatDate(_dateRange.start)} - ${_formatDate(_dateRange.end)}";
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Workout Records',
-          style: TextStyle(
-            fontSize: widget.sizes.titleFontSize,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        SizedBox(height: widget.sizes.spacing),
-        AppTextFormField(
-          fontSize: widget.sizes.subtitleFontSize,
-          padding: widget.sizes.padding * 2,
-          isLoading: false,
-          readOnly: true,
-          hintText: dateRangeText,
-          suffixIconConstraints: BoxConstraints(
-            minWidth: widget.sizes.subtitleFontSize * 4,
-            minHeight: widget.sizes.subtitleFontSize * 1.5,
-          ),
-          suffixIcon: Icon(
-            Icons.date_range,
-            color: Theme.of(context).colorScheme.primary,
-            size: widget.sizes.subtitleFontSize * 2,
-          ),
-          onTap: _selectDateRange,
-        ),
-        SizedBox(height: widget.sizes.spacing),
-        BlocBuilder<WorkoutRecordCubit, WorkoutRecordState>(
-          builder: (context, state) {
-            if (!state.isLoadingRecords && state.recordsError != null) {
-              return EmptyCard(
-                sizes: widget.sizes,
-                emoji: '⚠️',
-                emptyText: 'Could not load workout records',
-                actions: [
-                  AppTextButton(
-                    key: const ValueKey('workout-records-history-retry'),
-                    isLoading: false,
-                    sizes: widget.sizes,
-                    isDense: true,
-                    label: 'Retry',
-                    icon: Icons.refresh,
-                    onPressed: () {
-                      context.read<WorkoutRecordCubit>().getWorkoutRecords(
-                        workoutId: widget.workoutId,
-                        dateRange: (_dateRange.start, _dateRange.end),
-                        skipSkipped: true,
-                        limit: 20,
-                        offset: 0,
-                      );
-                    },
-                  ),
-                ],
-              );
-            }
-
-            if (!state.isLoadingRecords && state.workoutRecords.isEmpty) {
-              return NotFoundList(
-                height: widget.breakPoint.height / 3,
-                sizes: widget.sizes,
-                message: "Empty history",
-                icon: Icons.history,
-              );
-            }
-
-            return SizedBox(
-              height: widget.breakPoint.height / 2.35,
-              child: SingleWorkoutRecordList(
-                sizes: widget.sizes,
-                units: widget.units,
-                isLoading: state.isLoadingRecords,
-                workoutRecords: state.workoutRecords,
-                pagination: state.pagination,
-                workoutId: widget.workoutId,
-                workoutVersion: widget.workoutVersion,
-                isCardio: widget.isCardio,
-              ),
+    return RecordHistorySection(
+      title: 'Workout Records',
+      wrapInCard: false,
+      filterBar: AppDateRangeFilterBar(
+        selectedRange: _dateRange,
+        formattedRange: dateRangeText,
+        firstDate: DateTime(2025),
+        lastDate: DateTime.now(),
+        onRangeSelected: _onDateRangeSelected,
+      ),
+      child: BlocBuilder<WorkoutRecordCubit, WorkoutRecordState>(
+        builder: (context, state) {
+          if (!state.isLoadingRecords && state.recordsError != null) {
+            return AppEmptyState(
+              emoji: '⚠️',
+              title: 'Could not load workout records',
+              actions: [
+                AppTextButton(
+                  key: const ValueKey('workout-records-history-retry'),
+                  isLoading: false,
+                  isDense: true,
+                  label: 'Retry',
+                  icon: Icons.refresh,
+                  onPressed: () {
+                    context.read<WorkoutRecordCubit>().getWorkoutRecords(
+                      workoutId: widget.workoutId,
+                      dateRange: (_dateRange.start, _dateRange.end),
+                      skipSkipped: true,
+                      limit: 20,
+                      offset: 0,
+                    );
+                  },
+                ),
+              ],
             );
-          },
-        ),
-      ],
+          }
+
+          if (!state.isLoadingRecords && state.workoutRecords.isEmpty) {
+            return AppEmptyState.list(
+              height: screenHeight / 3,
+              message: 'Empty history',
+              icon: Icons.history,
+            );
+          }
+
+          return SizedBox(
+            height: screenHeight / 2.35,
+            child: SingleWorkoutRecordList(
+              units: widget.units,
+              isLoading: state.isLoadingRecords,
+              workoutRecords: state.workoutRecords,
+              pagination: state.pagination,
+              workoutId: widget.workoutId,
+              workoutVersion: widget.workoutVersion,
+              isCardio: widget.isCardio,
+              onLoadMore: () {
+                context.read<WorkoutRecordCubit>().getWorkoutRecords(
+                  workoutId: widget.workoutId,
+                  dateRange: (_dateRange.start, _dateRange.end),
+                  skipSkipped: true,
+                  limit: 20,
+                  offset: state.workoutRecords.length,
+                );
+              },
+            ),
+          );
+        },
+      ),
     );
   }
 }

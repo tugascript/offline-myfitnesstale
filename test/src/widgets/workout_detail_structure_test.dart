@@ -28,8 +28,6 @@ import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
 import 'package:myfitnesstale/src/ui/workouts/screens/workout_detail_screen.dart';
 import 'package:myfitnesstale/src/ui/workouts/view_models/workout_cubit.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/empty_sets_card.dart';
@@ -50,21 +48,6 @@ class _FakeWorkoutCubit extends WorkoutCubit {
 }
 
 void main() {
-  const sizes = DataDisplaySizesList(
-    viewPadding: 16,
-    subtitleFontSize: 14,
-    titleFontSize: 20,
-    fontSize: 12,
-    smallFontSize: 10,
-    buttonIconSize: 18,
-    buttonSize: 40,
-    margins: 16,
-    padding: 12,
-    spacing: 12,
-    inputSpacing: 8,
-    elevation: 1,
-  );
-
   const benchPress = ExerciseDto(
     id: 101,
     name: 'Bench Press',
@@ -261,12 +244,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             home: Scaffold(
-              body: WorkoutSetCard(
-                isDarkTheme: false,
-                sizes: sizes,
-                set: standardSet,
-                setNumber: 1,
-              ),
+              body: WorkoutSetCard(set: standardSet, setNumber: 1),
             ),
           ),
         );
@@ -291,14 +269,7 @@ void main() {
     ) async {
       await tester.pumpWidget(
         MaterialApp(
-          home: Scaffold(
-            body: WorkoutSetCard(
-              isDarkTheme: false,
-              sizes: sizes,
-              set: superSet,
-              setNumber: 2,
-            ),
-          ),
+          home: Scaffold(body: WorkoutSetCard(set: superSet, setNumber: 2)),
         ),
       );
 
@@ -331,12 +302,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             home: Scaffold(
-              body: WorkoutSetCard(
-                isDarkTheme: false,
-                sizes: sizes,
-                set: dropSetSingle,
-                setNumber: 3,
-              ),
+              body: WorkoutSetCard(set: dropSetSingle, setNumber: 3),
             ),
           ),
         );
@@ -351,12 +317,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             home: Scaffold(
-              body: WorkoutSetCard(
-                isDarkTheme: false,
-                sizes: sizes,
-                set: dropSetMulti,
-                setNumber: 4,
-              ),
+              body: WorkoutSetCard(set: dropSetMulti, setNumber: 4),
             ),
           ),
         );
@@ -376,8 +337,6 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: WorkoutSetCard(
-              isDarkTheme: false,
-              sizes: sizes,
               set: standardSet,
               setNumber: 1,
               isSelected: true,
@@ -396,9 +355,7 @@ void main() {
   group('EmptySetsCard copy', () {
     testWidgets('renders blocks terminology instead of sets', (tester) async {
       await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(body: EmptySetsCard(sizes: sizes)),
-        ),
+        const MaterialApp(home: Scaffold(body: EmptySetsCard())),
       );
 
       expect(find.text('No blocks configured'), findsOneWidget);
@@ -567,10 +524,6 @@ void main() {
         expect(
           find.byType(WorkoutSetCard, skipOffstage: false),
           findsNWidgets(5),
-        );
-        expect(
-          DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs).fontSize,
-          greaterThan(0),
         );
       },
     );

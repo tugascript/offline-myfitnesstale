@@ -22,20 +22,17 @@ import '../../../../data/repositories/workouts/dtos/workout_cardio_set_dto.dart'
 import '../../../../data/repositories/workouts/dtos/workout_cardio_set_exercise_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/exercise_details.dart';
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/converters.dart';
-import '../../../core/widgets/cardio_set_type_badge.dart';
-import '../../../core/widgets/detail_number.dart';
 import '../../../exercises/screens/exercise_detail_screen.dart';
 
 class WorkoutCardioSetCard extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final WorkoutCardioSetDto set;
   final int setNumber;
 
   const WorkoutCardioSetCard({
     super.key,
-    required this.sizes,
     required this.set,
     required this.setNumber,
   });
@@ -72,63 +69,149 @@ class WorkoutCardioSetCard extends StatelessWidget {
     BuildContext context,
     WorkoutCardioSetExerciseDto exercise,
   ) {
-    final theme = Theme.of(context);
+    final theme = context.appTheme;
     final colors = theme.colorScheme;
+    final sizes = context.appSizes;
     final mutedColor = colors.onSurfaceVariant;
     final targetText = _formatTarget(exercise);
     final restText = Converters.formatDuration(set.restSecs);
 
-    return Card(
-      margin: EdgeInsets.zero,
-      shape: const BeveledRectangleBorder(),
-      child: InkWell(
-        onTap: () => context.push(
-          ExerciseDetailScreen.location(
-            exercise.exerciseId,
-            type: ExerciseType.cardio,
-          ),
+    return AppCard(
+      onTap: () => context.push(
+        ExerciseDetailScreen.location(
+          exercise.exerciseId,
+          type: ExerciseType.cardio,
         ),
-        child: Padding(
-          padding: EdgeInsets.all(sizes.padding),
-          child: Row(
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          AppDetailNumber(number: setNumber, large: true),
+          SizedBox(width: sizes.spacing),
+          Expanded(
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: sizes.halfSpacing,
+              runSpacing: sizes.quarterSpacing,
+              children: [
+                CardioSetTypeBadge(setType: set.setType),
+                Text(
+                  exercise.exercise?.name ?? 'Unknown Exercise',
+                  style: TextStyle(
+                    fontSize: sizes.fontSize,
+                    fontWeight: FontWeight.w600,
+                    color: colors.onSurface,
+                  ),
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      exercise.mode == CardioBaseMode.time
+                          ? Icons.schedule
+                          : Icons.straighten,
+                      size: sizes.mediumSmallFontSize,
+                      color: mutedColor,
+                    ),
+                    Flexible(
+                      child: Text(
+                        ' $targetText',
+                        style: TextStyle(
+                          fontSize: sizes.fontSize,
+                          color: mutedColor,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (set.restSecs > 0)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.timer_outlined,
+                        size: sizes.mediumSmallFontSize,
+                        color: mutedColor,
+                      ),
+                      Flexible(
+                        child: Text(
+                          ' $restText',
+                          style: TextStyle(
+                            fontSize: sizes.fontSize,
+                            color: mutedColor,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+          SizedBox(width: sizes.halfSpacing),
+          Icon(
+            Icons.chevron_right,
+            size: sizes.compactIconSize,
+            color: mutedColor,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStackedCard(
+    BuildContext context,
+    List<WorkoutCardioSetExerciseDto> exercises,
+  ) {
+    final theme = context.appTheme;
+    final colors = theme.colorScheme;
+    final sizes = context.appSizes;
+    final mutedColor = colors.onSurfaceVariant;
+    final showStepLabels = exercises.length > 1;
+    final restText = Converters.formatDuration(set.restSecs);
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              DetailNumber(number: setNumber, fontSize: sizes.subtitleFontSize),
+              AppDetailNumber(number: setNumber, large: true),
               SizedBox(width: sizes.spacing),
               Expanded(
                 child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: sizes.halfSpacing,
                   runSpacing: sizes.quarterSpacing,
                   children: [
-                    CardioSetTypeBadge(sizes: sizes, setType: set.setType),
-                    Text(
-                      exercise.exercise?.name ?? 'Unknown Exercise',
-                      style: TextStyle(
-                        fontSize: sizes.fontSize,
-                        fontWeight: FontWeight.w600,
-                        color: colors.onSurface,
-                      ),
-                    ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: sizes.halfSpacing,
+                      runSpacing: sizes.quarterSpacing,
                       children: [
-                        Icon(
-                          exercise.mode == CardioBaseMode.time
-                              ? Icons.schedule
-                              : Icons.straighten,
-                          size: sizes.mediumSmallFontSize,
-                          color: mutedColor,
-                        ),
-                        Flexible(
-                          child: Text(
-                            ' $targetText',
-                            style: TextStyle(
-                              fontSize: sizes.fontSize,
-                              color: mutedColor,
-                            ),
+                        CardioSetTypeBadge(setType: set.setType),
+                        if (set.setType == CardioSetType.interval)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.repeat,
+                                size: sizes.mediumSmallFontSize,
+                                color: mutedColor,
+                              ),
+                              Flexible(
+                                child: Text(
+                                  ' ${set.rounds}×',
+                                  style: TextStyle(
+                                    fontSize: sizes.fontSize,
+                                    fontWeight: FontWeight.w600,
+                                    color: colors.onSurface,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
                       ],
                     ),
                     if (set.restSecs > 0)
@@ -154,172 +237,65 @@ class WorkoutCardioSetCard extends StatelessWidget {
                   ],
                 ),
               ),
-              SizedBox(width: sizes.halfSpacing),
-              Icon(
-                Icons.chevron_right,
-                size: sizes.compactIconSize,
-                color: mutedColor,
-              ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStackedCard(
-    BuildContext context,
-    List<WorkoutCardioSetExerciseDto> exercises,
-  ) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final mutedColor = colors.onSurfaceVariant;
-    final showStepLabels = exercises.length > 1;
-    final restText = Converters.formatDuration(set.restSecs);
-
-    return Card(
-      margin: EdgeInsets.zero,
-      shape: const BeveledRectangleBorder(),
-      child: Padding(
-        padding: EdgeInsets.all(sizes.padding),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                DetailNumber(
-                  number: setNumber,
-                  fontSize: sizes.subtitleFontSize,
+          SizedBox(height: sizes.halfSpacing),
+          AppDivider(color: colors.outlineVariant.withValues(alpha: 0.5)),
+          SizedBox(height: sizes.quarterSpacing),
+          if (exercises.isEmpty)
+            Padding(
+              padding: EdgeInsets.symmetric(vertical: sizes.halfSpacing),
+              child: Text(
+                'No exercises in this block',
+                style: TextStyle(
+                  color: mutedColor,
+                  fontStyle: FontStyle.italic,
+                  fontSize: sizes.fontSize,
                 ),
-                SizedBox(width: sizes.spacing),
-                Expanded(
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: sizes.halfSpacing,
-                    runSpacing: sizes.quarterSpacing,
-                    children: [
-                      Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: sizes.halfSpacing,
-                        runSpacing: sizes.quarterSpacing,
-                        children: [
-                          CardioSetTypeBadge(
-                            sizes: sizes,
-                            setType: set.setType,
-                          ),
-                          if (set.setType == CardioSetType.interval)
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.repeat,
-                                  size: sizes.mediumSmallFontSize,
-                                  color: mutedColor,
-                                ),
-                                Flexible(
-                                  child: Text(
-                                    ' ${set.rounds}×',
-                                    style: TextStyle(
-                                      fontSize: sizes.fontSize,
-                                      fontWeight: FontWeight.w600,
-                                      color: colors.onSurface,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                        ],
+              ),
+            )
+          else
+            ...exercises.asMap().entries.map((entry) {
+              final exIndex = entry.key;
+              final exercise = entry.value;
+              final label = showStepLabels ? '${exIndex + 1}' : null;
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (exIndex > 0)
+                    Padding(
+                      padding: EdgeInsets.symmetric(
+                        vertical: sizes.quarterSpacing,
                       ),
-                      if (set.restSecs > 0)
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.timer_outlined,
-                              size: sizes.mediumSmallFontSize,
-                              color: mutedColor,
-                            ),
-                            Flexible(
-                              child: Text(
-                                ' $restText',
-                                style: TextStyle(
-                                  fontSize: sizes.fontSize,
-                                  color: mutedColor,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: sizes.halfSpacing),
-            Container(
-              height: 1,
-              color: colors.outlineVariant.withValues(alpha: 0.5),
-            ),
-            SizedBox(height: sizes.quarterSpacing),
-            if (exercises.isEmpty)
-              Padding(
-                padding: EdgeInsets.symmetric(vertical: sizes.halfSpacing),
-                child: Text(
-                  'No exercises in this block',
-                  style: TextStyle(
-                    color: mutedColor,
-                    fontStyle: FontStyle.italic,
-                    fontSize: sizes.fontSize,
-                  ),
-                ),
-              )
-            else
-              ...exercises.asMap().entries.map((entry) {
-                final exIndex = entry.key;
-                final exercise = entry.value;
-                final label = showStepLabels ? '${exIndex + 1}' : null;
-
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (exIndex > 0)
-                      Container(
-                        height: 1,
-                        margin: EdgeInsets.symmetric(
-                          vertical: sizes.quarterSpacing,
-                        ),
+                      child: AppDivider(
                         color: colors.outlineVariant.withValues(alpha: 0.35),
                       ),
-                    _CardioExerciseRow(
-                      sizes: sizes,
-                      label: label,
-                      exercise: exercise,
-                      targetText: _formatTarget(exercise),
-                      showExerciseRest:
-                          set.setType == CardioSetType.interval &&
-                          exercise.restSecs > 0,
                     ),
-                  ],
-                );
-              }),
-          ],
-        ),
+                  _CardioExerciseRow(
+                    label: label,
+                    exercise: exercise,
+                    targetText: _formatTarget(exercise),
+                    showExerciseRest:
+                        set.setType == CardioSetType.interval &&
+                        exercise.restSecs > 0,
+                  ),
+                ],
+              );
+            }),
+        ],
       ),
     );
   }
 }
 
 class _CardioExerciseRow extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final String? label;
   final WorkoutCardioSetExerciseDto exercise;
   final String targetText;
   final bool showExerciseRest;
 
   const _CardioExerciseRow({
-    required this.sizes,
     required this.label,
     required this.exercise,
     required this.targetText,
@@ -328,8 +304,9 @@ class _CardioExerciseRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = context.appTheme;
     final colors = theme.colorScheme;
+    final sizes = context.appSizes;
     final mutedColor = colors.onSurfaceVariant;
 
     return InkWell(

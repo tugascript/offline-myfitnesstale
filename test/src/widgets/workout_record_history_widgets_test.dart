@@ -27,8 +27,6 @@ import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_dto.
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_record_dto.dart';
 import 'package:myfitnesstale/src/ui/core/utils/formatters.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/exercise_card.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/history/single_workout_record_list.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/history/workout_record_head.dart';
@@ -218,7 +216,6 @@ void main() {
   testWidgets(
     'WorkoutRecordHead displays relative and older date-time ranges and workout name when provided',
     (tester) async {
-      final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.sm);
       final now = DateTime.now();
       final todayStart = DateTime(now.year, now.month, now.day, 10, 30);
       final todayEnd = DateTime(now.year, now.month, now.day, 11, 45);
@@ -234,7 +231,6 @@ void main() {
             body: SingleChildScrollView(
               child: Builder(
                 builder: (context) => WorkoutRecordHead(
-                  sizes: sizes,
                   units: Units.metric,
                   isLoading: false,
                   workoutRecord: sameDayRecord,
@@ -255,7 +251,6 @@ void main() {
   testWidgets(
     'SingleWorkoutRecordList displays relative and older date-time ranges',
     (tester) async {
-      final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.sm);
       final now = DateTime.now();
       final todayStart = DateTime(now.year, now.month, now.day, 10, 30);
       final todayEnd = DateTime(now.year, now.month, now.day, 11, 45);
@@ -275,7 +270,6 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: SingleWorkoutRecordList(
-              sizes: sizes,
               units: Units.metric,
               isLoading: false,
               workoutRecords: records,
@@ -304,7 +298,6 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
       const exercise = ExerciseDto(
         id: 1,
         name: 'Incline Dumbbell Bench Press',
@@ -332,7 +325,7 @@ void main() {
           home: Scaffold(
             body: Builder(
               builder: (context) =>
-                  ExerciseCard(exercise: exercise, onTap: () {}, sizes: sizes),
+                  ExerciseCard(exercise: exercise, onTap: () {}),
             ),
           ),
         ),
@@ -351,7 +344,6 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
       const exercise = ExerciseDto(
         id: 2,
         name: 'Outdoor Tempo Run',
@@ -376,7 +368,7 @@ void main() {
           home: Scaffold(
             body: Builder(
               builder: (context) =>
-                  ExerciseCard(exercise: exercise, onTap: () {}, sizes: sizes),
+                  ExerciseCard(exercise: exercise, onTap: () {}),
             ),
           ),
         ),

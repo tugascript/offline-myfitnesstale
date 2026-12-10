@@ -40,25 +40,22 @@ class EntitySearchModal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
-    final maxHeight = MediaQuery.sizeOf(context).height * 0.8;
 
     return AppModal(
       title: title,
       icon: icon,
       scrollable: false,
+      compact: true,
       maxWidth: sizes.modalMaxWidth,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: maxHeight),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (header != null) ...[header!, SizedBox(height: sizes.spacing)],
-            searchForm,
-            SizedBox(height: sizes.spacing),
-            Expanded(child: results),
-          ],
-        ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (header != null) ...[header!, SizedBox(height: sizes.halfSpacing)],
+          searchForm,
+          SizedBox(height: sizes.halfSpacing),
+          Expanded(child: results),
+        ],
       ),
     );
   }

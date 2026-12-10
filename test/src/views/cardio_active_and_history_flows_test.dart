@@ -40,9 +40,7 @@ import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
-import 'package:myfitnesstale/src/ui/core/screens/not_found_screen.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/view_models/workout_plan_record_cubit.dart';
@@ -1585,7 +1583,6 @@ void main() {
     testWidgets(
       'cardio time, units, and rest timers preserve elapsed time across app suspension and account for pauses',
       (tester) async {
-        final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
         var currentTime = DateTime(2026, 6, 10, 9, 0, 0);
 
         // 1. ActiveCardioTimeExercise
@@ -1595,7 +1592,6 @@ void main() {
             home: Scaffold(
               body: SingleChildScrollView(
                 child: ActiveCardioTimeExercise(
-                  sizes: sizes,
                   workoutCardioSetExerciseId: 711,
                   roundNumber: 1,
                   targetSecs: 600,
@@ -1646,7 +1642,6 @@ void main() {
             home: Scaffold(
               body: SingleChildScrollView(
                 child: ActiveCardioUnitsExercise(
-                  sizes: sizes,
                   workoutCardioSetExerciseId: 712,
                   roundNumber: 1,
                   initialQuantity: 500,
@@ -1691,8 +1686,6 @@ void main() {
             home: Scaffold(
               body: Center(
                 child: ActiveRestTimer(
-                  breakPoint: const BreakPoint(400, 800),
-                  sizes: sizes,
                   recommendedSecs: 60,
                   now: () => currentTime,
                   onNext: (secs) {
@@ -1807,7 +1800,6 @@ void main() {
         tester.view.devicePixelRatio = 1.0;
         addTearDown(tester.view.reset);
 
-        final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
         final theme = ThemeData();
         int? selectedRpe;
 
@@ -1816,10 +1808,9 @@ void main() {
             theme: theme,
             home: Scaffold(
               body: Padding(
-                padding: EdgeInsets.all(sizes.padding),
+                padding: const EdgeInsets.all(12),
                 child: CardioRpeInput(
                   initialRpe: 8,
-                  sizes: sizes,
                   onChanged: (value) {
                     selectedRpe = value;
                   },
@@ -1835,9 +1826,9 @@ void main() {
 
         expect(tester.takeException(), isNull);
         expect(find.text('Effort (RPE)'), findsOneWidget);
-        expect(find.text('Confirm'), findsOneWidget);
+        expect(find.text('CONFIRM'), findsOneWidget);
 
-        await tester.tap(find.text('Confirm'));
+        await tester.tap(find.text('CONFIRM'));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(selectedRpe, 8);
@@ -1888,16 +1879,16 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Tap Start Time -> date picker opens without assertion error
-        await tester.tap(find.widgetWithText(TextFormField, 'Start Time'));
+        // Tap Start Date -> date picker opens without assertion error
+        await tester.tap(find.widgetWithText(TextFormField, 'Start Date'));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(find.byType(DatePickerDialog), findsOneWidget);
         await tester.tap(find.text('Cancel'));
         await tester.pumpAndSettle();
 
-        // Tap End Time -> date picker opens without assertion error
-        await tester.tap(find.widgetWithText(TextFormField, 'End Time'));
+        // Tap End Date -> date picker opens without assertion error
+        await tester.tap(find.widgetWithText(TextFormField, 'End Date'));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(find.byType(DatePickerDialog), findsOneWidget);
@@ -1955,10 +1946,10 @@ void main() {
         expect(find.byType(WorkoutSkeletonPlaceholder), findsOneWidget);
         expect(find.byType(CreateCardioWorkoutRecordEditor), findsNothing);
 
-        // When load fails, shows NotFoundScreen instead of mounting cached workout #77
+        // When load fails, shows AppNotFoundScreen instead of mounting cached workout #77
         loadCompleter.complete();
         await tester.pumpAndSettle();
-        expect(find.byType(NotFoundScreen), findsOneWidget);
+        expect(find.byType(AppNotFoundScreen), findsOneWidget);
         expect(find.byType(CreateCardioWorkoutRecordEditor), findsNothing);
       },
     );
@@ -2242,7 +2233,6 @@ void main() {
           isRestDay: false,
           planWorkouts: [planWorkout],
         );
-        final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
         final theme = ThemeData();
 
         await tester.pumpWidget(
@@ -2257,14 +2247,8 @@ void main() {
                 body: SingleChildScrollView(
                   child: Column(
                     children: [
-                      WorkoutPlanWorkoutCard(
-                        isDarkTheme: false,
-                        sizes: sizes,
-                        workoutPlanWorkout: planWorkout,
-                      ),
+                      WorkoutPlanWorkoutCard(workoutPlanWorkout: planWorkout),
                       ActiveWorkoutPlanDayTile(
-                        sizes: sizes,
-                        isDarkTheme: false,
                         day: planDay,
                         status: DayProgressStatus.current,
                         week: 1,

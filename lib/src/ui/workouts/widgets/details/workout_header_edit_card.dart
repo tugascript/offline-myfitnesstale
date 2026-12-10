@@ -19,11 +19,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/workouts/dtos/workout_dto.dart';
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../common/common.dart';
 import './workout_base_form.dart';
 
 class WorkoutHeaderEditCard extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final WorkoutDto workout;
   final bool isLoading;
   final VoidCallback onCancel;
@@ -38,7 +37,6 @@ class WorkoutHeaderEditCard extends StatelessWidget {
 
   const WorkoutHeaderEditCard({
     super.key,
-    required this.sizes,
     required this.workout,
     required this.isLoading,
     required this.onCancel,
@@ -47,51 +45,19 @@ class WorkoutHeaderEditCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final textColor = theme.brightness == Brightness.dark
-        ? Colors.grey[200]
-        : Colors.grey[800];
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: EdgeInsets.all(sizes.padding),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Text(
-                  'Details',
-                  style: TextStyle(
-                    fontSize: sizes.titleFontSize,
-                    fontWeight: FontWeight.w600,
-                    color: textColor,
-                  ),
-                ),
-                const Spacer(),
-                IconButton(
-                  onPressed: isLoading ? null : onCancel,
-                  tooltip: 'Close editor',
-                  icon: const Icon(Icons.close),
-                  color: textColor,
-                ),
-              ],
-            ),
-            SizedBox(height: sizes.spacing / 2),
-            WorkoutBaseForm(
-              sizes: sizes,
-              isLoading: isLoading,
-              isEditing: true,
-              submitLabel: 'UPDATE WORKOUT',
-              initialName: workout.name,
-              initialIsFavorite: workout.isFavorite,
-              initialDifficulty: workout.difficulty,
-              initialEditorType: workout.editorType,
-              initialDescription: workout.description,
-              onSubmit: onSubmit,
-            ),
-          ],
-        ),
+    return EntityHeaderEditCard(
+      isLoading: isLoading,
+      onCancel: onCancel,
+      child: WorkoutBaseForm(
+        isLoading: isLoading,
+        isEditing: true,
+        submitLabel: 'UPDATE WORKOUT',
+        initialName: workout.name,
+        initialIsFavorite: workout.isFavorite,
+        initialDifficulty: workout.difficulty,
+        initialEditorType: workout.editorType,
+        initialDescription: workout.description,
+        onSubmit: onSubmit,
       ),
     );
   }

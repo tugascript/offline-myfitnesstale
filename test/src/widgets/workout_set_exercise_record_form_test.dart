@@ -20,25 +20,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/workout_set_exercise_record_form.dart';
 
 void main() {
-  const sizes = DataDisplaySizesList(
-    padding: 12,
-    viewPadding: 10,
-    spacing: 12,
-    margins: 12,
-    titleFontSize: 20,
-    subtitleFontSize: 16,
-    fontSize: 14,
-    smallFontSize: 12,
-    inputSpacing: 8,
-    buttonSize: 40,
-    buttonIconSize: 18,
-    elevation: 1,
-  );
-
   testWidgets('manual records accept decimal weight and typed reps', (
     tester,
   ) async {
@@ -50,7 +34,6 @@ void main() {
         home: Scaffold(
           body: Builder(
             builder: (context) => WorkoutSetExerciseRecordForm(
-              sizes: sizes,
               units: Units.metric,
               isLoading: false,
               initialWeight: 0,

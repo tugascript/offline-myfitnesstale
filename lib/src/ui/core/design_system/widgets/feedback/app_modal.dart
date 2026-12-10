@@ -41,6 +41,7 @@ class AppModal extends StatelessWidget {
   final Widget child;
   final bool scrollable;
   final double? maxWidth;
+  final bool compact;
 
   const AppModal({
     super.key,
@@ -51,6 +52,7 @@ class AppModal extends StatelessWidget {
     required this.child,
     this.scrollable = true,
     this.maxWidth,
+    this.compact = false,
   });
 
   @override
@@ -59,30 +61,39 @@ class AppModal extends StatelessWidget {
     final sizes = context.appSizes;
 
     final body = Padding(
-      padding: EdgeInsets.symmetric(
-        vertical: sizes.doublePadding,
-        horizontal: sizes.padding,
-      ),
+      padding: compact
+          ? EdgeInsets.all(sizes.halfPadding)
+          : EdgeInsets.symmetric(
+              vertical: sizes.doublePadding,
+              horizontal: sizes.padding,
+            ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             mainAxisSize: MainAxisSize.max,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               if (icon != null) ...[
-                Icon(icon, size: sizes.titleIconSize),
+                Icon(
+                  icon,
+                  size: compact ? sizes.subtitleIconSize : sizes.titleIconSize,
+                ),
                 SizedBox(width: sizes.halfSpacing),
               ],
               Expanded(
                 child: Text(
                   title,
                   style: TextStyle(
-                    fontSize: sizes.titleFontSize,
+                    fontSize: compact
+                        ? sizes.subtitleFontSize
+                        : sizes.titleFontSize,
                     fontWeight: FontWeight.bold,
                   ),
-                  softWrap: true,
+                  maxLines: compact ? 1 : null,
+                  overflow: compact ? TextOverflow.ellipsis : null,
+                  softWrap: !compact,
                 ),
               ),
               SizedBox(width: sizes.halfSpacing),
@@ -108,25 +119,32 @@ class AppModal extends StatelessWidget {
                     child: Center(
                       widthFactor: 1,
                       heightFactor: 1,
-                      child: Icon(Icons.close, size: sizes.titleIconSize),
+                      child: Icon(
+                        Icons.close,
+                        size: compact
+                            ? sizes.subtitleIconSize
+                            : sizes.titleIconSize,
+                      ),
                     ),
                   ),
                 ),
               ),
             ],
           ),
-          SizedBox(height: sizes.betweenSpacing),
+          SizedBox(height: compact ? sizes.halfSpacing : sizes.betweenSpacing),
           if (scrollable) child else Flexible(child: child),
         ],
       ),
     );
 
-    final constrainedBody = maxWidth != null
-        ? ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: maxWidth!),
-            child: body,
-          )
-        : body;
+    final maxDialogHeight = MediaQuery.sizeOf(context).height * 0.85;
+    final constrainedBody = ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: maxWidth ?? double.infinity,
+        maxHeight: scrollable ? double.infinity : maxDialogHeight,
+      ),
+      child: body,
+    );
 
     return Dialog(
       backgroundColor: theme.cardColor,

@@ -19,13 +19,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/display_names.dart';
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_dropdown.dart';
-import '../../../core/widgets/layout/app_elevated_button.dart';
-import '../../../core/widgets/layout/app_text_form_field.dart';
+import '../../../core/design_system/design_system.dart';
 
 class WorkoutBaseForm extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final bool isLoading;
   final bool isEditing;
   final String submitLabel;
@@ -47,7 +43,6 @@ class WorkoutBaseForm extends StatefulWidget {
 
   const WorkoutBaseForm({
     super.key,
-    required this.sizes,
     required this.isLoading,
     this.isEditing = false,
     required this.submitLabel,
@@ -105,6 +100,9 @@ class _WorkoutBaseFormState extends State<WorkoutBaseForm> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = context.appTheme;
+    final sizes = context.appSizes;
+
     final bool isEditorTypeLocked =
         widget.isEditing && widget.initialEditorType != EditorType.basic;
     final List<EditorType> editorTypeItems = !widget.isEditing
@@ -133,8 +131,6 @@ class _WorkoutBaseFormState extends State<WorkoutBaseForm> {
                   controller: _nameController,
                   labelText: "Name",
                   hintText: "Enter the name of the workout",
-                  fontSize: widget.sizes.subtitleFontSize,
-                  padding: widget.sizes.padding,
                   validator: (value) {
                     if (value == null || value.isEmpty) {
                       return "Please enter the name of the workout";
@@ -155,11 +151,9 @@ class _WorkoutBaseFormState extends State<WorkoutBaseForm> {
                   },
                 ),
               ),
-              IconButton(
-                icon: Icon(
-                  _data.isFavorite ? Icons.favorite : Icons.favorite_border,
-                  color: Theme.of(context).colorScheme.secondary,
-                ),
+              AppIconButton(
+                icon: _data.isFavorite ? Icons.favorite : Icons.favorite_border,
+                color: theme.colorScheme.secondary,
                 onPressed: () {
                   setState(() {
                     _data.isFavorite = !_data.isFavorite;
@@ -171,7 +165,7 @@ class _WorkoutBaseFormState extends State<WorkoutBaseForm> {
               ),
             ],
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppTextFormField(
             filled: true,
             isLoading: widget.isLoading,
@@ -179,8 +173,6 @@ class _WorkoutBaseFormState extends State<WorkoutBaseForm> {
             labelText: "Description",
             hintText: "Enter workout description",
             maxLines: 4,
-            fontSize: widget.sizes.subtitleFontSize,
-            padding: widget.sizes.padding,
             onChanged: (value) {
               setState(() {
                 _data.description = value;
@@ -194,7 +186,7 @@ class _WorkoutBaseFormState extends State<WorkoutBaseForm> {
               }
             },
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppDropdown<Difficulty>(
             isLoading: widget.isLoading,
             value: _data.difficulty,
@@ -203,8 +195,6 @@ class _WorkoutBaseFormState extends State<WorkoutBaseForm> {
             emptyLabel: 'Difficulty',
             showEmptyValue: false,
             items: Difficulty.values,
-            fontSize: widget.sizes.subtitleFontSize,
-            padding: widget.sizes.padding,
             labelBuilder: EnumDisplayNames.getDifficultyDisplayName,
             onChanged: (value) {
               if (value != null) {
@@ -221,7 +211,7 @@ class _WorkoutBaseFormState extends State<WorkoutBaseForm> {
               }
             },
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppDropdown<EditorType>(
             key: const ValueKey('workout-form-editor-type'),
             isLoading: widget.isLoading,
@@ -232,8 +222,6 @@ class _WorkoutBaseFormState extends State<WorkoutBaseForm> {
             emptyLabel: 'Editor Type',
             showEmptyValue: false,
             items: editorTypeItems,
-            fontSize: widget.sizes.subtitleFontSize,
-            padding: widget.sizes.padding,
             labelBuilder: EnumDisplayNames.getEditorTypeDisplayName,
             onChanged: (value) {
               if (value == null || isEditorTypeLocked) return;
@@ -249,28 +237,25 @@ class _WorkoutBaseFormState extends State<WorkoutBaseForm> {
             },
           ),
           if (isEditorTypeLocked) ...[
-            SizedBox(height: widget.sizes.spacing / 2),
+            SizedBox(height: sizes.halfSpacing),
             Align(
               alignment: Alignment.centerLeft,
               child: Text(
                 lockedEditorMessage,
                 style: TextStyle(
-                  fontSize: widget.sizes.smallFontSize,
-                  color: Theme.of(context).colorScheme.secondary,
+                  fontSize: sizes.smallFontSize,
+                  color: theme.colorScheme.secondary,
                 ),
               ),
             ),
           ],
-          SizedBox(height: widget.sizes.padding * 1.25),
-          SizedBox(
-            width: double.infinity,
-            child: AppElevatedButton(
-              isLoading: widget.isLoading,
-              sizes: widget.sizes,
-              onPressed: _submit,
-              label: widget.submitLabel,
-              icon: Icons.save,
-            ),
+          SizedBox(height: sizes.betweenSpacing),
+          AppElevatedButton(
+            isLoading: widget.isLoading,
+            onPressed: _submit,
+            label: widget.submitLabel,
+            icon: Icons.save,
+            fullWidth: true,
           ),
         ],
       ),

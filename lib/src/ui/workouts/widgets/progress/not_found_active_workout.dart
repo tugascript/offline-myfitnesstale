@@ -17,51 +17,39 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/sizes/screen_size.dart';
+import '../../../core/design_system/design_system.dart';
 
 class NotFoundActiveWorkout extends StatelessWidget {
-  final BreakPoint breakPoint;
-  final DataDisplaySizesList sizes;
-
-  const NotFoundActiveWorkout({
-    super.key,
-    required this.breakPoint,
-    required this.sizes,
-  });
+  const NotFoundActiveWorkout({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDarkTheme = theme.brightness == Brightness.dark;
-    final lightColor = isDarkTheme ? Colors.grey[600] : Colors.grey[400];
-    final color = isDarkTheme ? Colors.grey[400] : Colors.grey[600];
+    final colors = context.appColors;
+    final sizes = context.appSizes;
+    final height = MediaQuery.sizeOf(context).height / 6.75;
 
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: EdgeInsets.all(sizes.padding),
-        child: SizedBox(
-          height: breakPoint.height / 6.75,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.sentiment_neutral,
-                size: sizes.subtitleFontSize * 3,
-                color: lightColor,
+    return AppCard(
+      fullWidth: true,
+      child: SizedBox(
+        height: height,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.sentiment_neutral,
+              size: sizes.subtitleFontSize * 3,
+              color: colors.disabled,
+            ),
+            SizedBox(height: sizes.spacing),
+            Text(
+              'No workout found',
+              style: TextStyle(
+                fontSize: sizes.subtitleFontSize,
+                color: colors.textSubtle,
               ),
-              SizedBox(height: sizes.spacing),
-              Text(
-                'No workout found',
-                style: TextStyle(
-                  fontSize: sizes.subtitleFontSize,
-                  color: color,
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

@@ -20,10 +20,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../../data/utils/enums.dart';
 import '../../../../../data/utils/json_data.dart';
-import '../../../../core/sizes/data_display_sizes.dart';
-import '../../../../core/widgets/layout/app_dropdown.dart';
-import '../../../../core/widgets/layout/app_number_wheel.dart';
-import '../../../../core/widgets/layout/app_text_form_field.dart';
+import '../../../../core/design_system/design_system.dart';
 import '../editors/exercise_selection_button.dart';
 import '../editors/reps_input.dart';
 import '../editors/set_exercise_search_modal.dart';
@@ -32,7 +29,6 @@ import './complex_set_editor_data.dart';
 
 class SetExerciseEditor extends StatelessWidget {
   final ComplexSetExerciseEditorData exerciseData;
-  final DataDisplaySizesList sizes;
   final bool isLoading;
   final ValueChanged<ExerciseDto>? onExerciseChanged;
   final ValueChanged<String>? onMinRepsChanged;
@@ -47,7 +43,6 @@ class SetExerciseEditor extends StatelessWidget {
   const SetExerciseEditor({
     super.key,
     required this.exerciseData,
-    required this.sizes,
     required this.isLoading,
     this.onExerciseChanged,
     this.onMinRepsChanged,
@@ -60,7 +55,8 @@ class SetExerciseEditor extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = context.appTheme;
+    final sizes = context.appSizes;
     final difficulty = exerciseData.difficulty;
 
     return Container(
@@ -75,24 +71,21 @@ class SetExerciseEditor extends StatelessWidget {
               initialMaxReps: exerciseData.maxReps,
               minRepsOnChanged: onMinRepsChanged,
               maxRepsOnChanged: onMaxRepsChanged,
-              sizes: sizes,
               toMaxReps: exerciseData.toMaxReps,
               onToMaxRepsChanged: onToMaxRepsChanged,
             ),
-            SizedBox(height: sizes.spacing / 2),
+            SizedBox(height: sizes.halfSpacing),
             ExerciseSelectionButton(
               exerciseName: exerciseData.exerciseName,
-              sizes: sizes,
               onPressed: () {
                 if (onExerciseChanged == null) {
                   return;
                 }
 
-                showDialog<void>(
+                showAppModal<void>(
                   context: context,
                   builder: (dialogContext) {
                     return SetExerciseSearchModal(
-                      sizes: sizes,
                       isLoading: isLoading,
                       onExerciseSelected: (exercise) {
                         onExerciseChanged!(exercise);
@@ -103,18 +96,16 @@ class SetExerciseEditor extends StatelessWidget {
                 );
               },
             ),
-            SizedBox(height: sizes.spacing / 2),
+            SizedBox(height: sizes.halfSpacing),
             _DifficultyInput(
               difficulty: difficulty,
-              sizes: sizes,
               onDifficultyValueChanged: onDifficultyValueChanged,
               isLoading: isLoading,
               onDifficultyTypeChanged: onDifficultyTypeChanged,
             ),
             if (exerciseData.exerciseId != null) ...[
-              SizedBox(height: sizes.spacing / 2),
+              SizedBox(height: sizes.halfSpacing),
               AlternativeExercisesInput(
-                sizes: sizes,
                 exerciseData: exerciseData,
                 isLoading: isLoading,
                 onAlternativesChanged: onAlternativeExercisesChanged,
@@ -129,7 +120,6 @@ class SetExerciseEditor extends StatelessWidget {
 
 class _DifficultyInput extends StatelessWidget {
   final WorkoutSetExerciseDifficulty? difficulty;
-  final DataDisplaySizesList sizes;
   final ValueChanged<String>? onDifficultyValueChanged;
   final bool isLoading;
   final ValueChanged<WorkoutSetExerciseDifficultyType?>?
@@ -137,7 +127,6 @@ class _DifficultyInput extends StatelessWidget {
 
   const _DifficultyInput({
     required this.difficulty,
-    required this.sizes,
     required this.onDifficultyValueChanged,
     required this.isLoading,
     required this.onDifficultyTypeChanged,
@@ -145,6 +134,8 @@ class _DifficultyInput extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+
     return Row(
       children: [
         Expanded(
@@ -153,12 +144,11 @@ class _DifficultyInput extends StatelessWidget {
             label: "Difficulty",
             initialValue: difficulty?.value.toString() ?? "",
             difficultyType: difficulty?.type,
-            sizes: sizes,
             onChanged: onDifficultyValueChanged,
             enabled: !isLoading,
           ),
         ),
-        SizedBox(width: sizes.spacing / 2),
+        SizedBox(width: sizes.halfSpacing),
         Expanded(
           flex: 3,
           child: AppDropdown<WorkoutSetExerciseDifficultyType>(
@@ -171,18 +161,14 @@ class _DifficultyInput extends StatelessWidget {
               if (isLoading) {
                 return;
               }
-
               onDifficultyTypeChanged?.call(v);
             },
             onSaved: (v) {
               if (isLoading) {
                 return;
               }
-
               onDifficultyTypeChanged?.call(v);
             },
-            fontSize: sizes.fontSize,
-            padding: sizes.padding * 0.4,
             filled: true,
           ),
         ),
@@ -191,13 +177,12 @@ class _DifficultyInput extends StatelessWidget {
   }
 }
 
-class _DifficultyTypeInput extends StatefulWidget {
+class _DifficultyTypeInput extends StatelessWidget {
   final String label;
   final String initialValue;
   final WorkoutSetExerciseDifficultyType? difficultyType;
   final ValueChanged<String>? onChanged;
   final bool enabled;
-  final DataDisplaySizesList sizes;
 
   const _DifficultyTypeInput({
     required this.label,
@@ -205,173 +190,34 @@ class _DifficultyTypeInput extends StatefulWidget {
     required this.difficultyType,
     required this.onChanged,
     required this.enabled,
-    required this.sizes,
   });
-
-  @override
-  State<_DifficultyTypeInput> createState() => _DifficultyTypeInputState();
-}
-
-class _DifficultyTypeInputState extends State<_DifficultyTypeInput> {
-  late final TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(
-      text: _formatValue(widget.initialValue, widget.difficultyType),
-    );
-  }
-
-  @override
-  void didUpdateWidget(covariant _DifficultyTypeInput oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.initialValue != widget.initialValue ||
-        oldWidget.difficultyType != widget.difficultyType) {
-      _controller.text = _formatValue(
-        widget.initialValue,
-        widget.difficultyType,
-      );
-    }
-  }
 
   String _formatValue(String val, WorkoutSetExerciseDifficultyType? type) {
     if (val.isEmpty) return val;
     if (type == WorkoutSetExerciseDifficultyType.rmp) {
       final parsed = double.tryParse(val);
       if (parsed != null && !val.endsWith('%')) {
-        // Parse as integer to remove trailing zeros if possible
         return '${parsed.toInt()}%';
       }
     }
     return val;
   }
 
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
   (int, int, int) _getRanges() {
-    switch (widget.difficultyType) {
+    switch (difficultyType) {
       case WorkoutSetExerciseDifficultyType.rir:
-        return (0, 5, 0); // min, max, initial
+        return (0, 5, 0);
       case WorkoutSetExerciseDifficultyType.rpe:
         return (1, 10, 8);
       case WorkoutSetExerciseDifficultyType.rmp:
         return (50, 100, 75);
-      default:
+      case null:
         return (0, 10, 0);
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    if (widget.difficultyType == null) {
-      return AppTextFormField(
-        readOnly: true,
-        enabled: false,
-        fontSize: widget.sizes.fontSize,
-        labelText: "Difficulty",
-        padding: widget.sizes.padding,
-        isLoading: false,
-        filled: true,
-        prefixIcon: Icon(Icons.bolt, size: widget.sizes.fontSize * 1.2),
-      );
-    }
-
-    return AppTextFormField(
-      controller: _controller,
-      readOnly: true,
-      onTap: !widget.enabled
-          ? null
-          : () {
-              final ranges = _getRanges();
-              final minVal = ranges.$1;
-              final maxVal = ranges.$2;
-              final defaultVal = ranges.$3;
-
-              String numStr = _controller.text.replaceAll('%', '');
-              int initial = int.tryParse(numStr) ?? defaultVal;
-              if (initial < minVal) initial = minVal;
-              if (initial > maxVal) initial = maxVal;
-
-              showModalBottomSheet<void>(
-                context: context,
-                builder: (sheetContext) => _DifficultyWheelSheetContent(
-                  sizes: widget.sizes,
-                  initialValue: initial,
-                  minVal: minVal,
-                  maxVal: maxVal,
-                  difficultyType: widget.difficultyType!,
-                  onChanged: (val) {
-                    _controller.text = _formatValue(val, widget.difficultyType);
-                    widget.onChanged?.call(val);
-                  },
-                ),
-              );
-            },
-      labelText: widget.label,
-      hintText: 'Value',
-      fontSize: widget.sizes.fontSize,
-      padding: widget.sizes.padding,
-      filled: true,
-      isLoading: false,
-      prefixIcon: Icon(Icons.bolt, size: widget.sizes.fontSize * 1.2),
-    );
-  }
-}
-
-class _DifficultyWheelSheetContent extends StatefulWidget {
-  final DataDisplaySizesList sizes;
-  final int initialValue;
-  final int minVal;
-  final int maxVal;
-  final WorkoutSetExerciseDifficultyType difficultyType;
-  final ValueChanged<String> onChanged;
-
-  const _DifficultyWheelSheetContent({
-    required this.sizes,
-    required this.initialValue,
-    required this.minVal,
-    required this.maxVal,
-    required this.difficultyType,
-    required this.onChanged,
-  });
-
-  @override
-  State<_DifficultyWheelSheetContent> createState() =>
-      _DifficultyWheelSheetContentState();
-}
-
-class _DifficultyWheelSheetContentState
-    extends State<_DifficultyWheelSheetContent> {
-  late FixedExtentScrollController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = FixedExtentScrollController(
-      initialItem: widget.initialValue - widget.minVal,
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _onConfirm() {
-    final index = _controller.selectedItem;
-    final val = widget.minVal + index;
-    widget.onChanged(val.toString());
-    Navigator.of(context).pop();
-  }
-
-  String _getHelperText() {
-    switch (widget.difficultyType) {
+  String _getHelperText(WorkoutSetExerciseDifficultyType type) {
+    switch (type) {
       case WorkoutSetExerciseDifficultyType.rir:
         return "(0 is hardest, 5 is easiest)";
       case WorkoutSetExerciseDifficultyType.rpe:
@@ -383,55 +229,66 @@ class _DifficultyWheelSheetContentState
 
   @override
   Widget build(BuildContext context) {
-    final wheelItemExtent = widget.sizes.subtitleFontSize * 3;
-    return SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: EdgeInsets.all(widget.sizes.padding),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Cancel'),
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+
+    if (difficultyType == null) {
+      return AppTextFormField(
+        readOnly: true,
+        enabled: false,
+        labelText: "Difficulty",
+        filled: true,
+        prefixIcon: Icon(Icons.bolt, size: sizes.iconSm),
+      );
+    }
+
+    final displayValue = _formatValue(initialValue, difficultyType);
+    final type = difficultyType!;
+
+    return AppTextFormField(
+      key: ValueKey('$label:$displayValue'),
+      initialValue: displayValue,
+      readOnly: true,
+      enabled: enabled,
+      labelText: label,
+      hintText: 'Value',
+      filled: true,
+      prefixIcon: Icon(Icons.bolt, size: sizes.iconSm),
+      suffixIcon: Icon(Icons.unfold_more, size: sizes.iconSm),
+      onTap: !enabled
+          ? null
+          : () async {
+              final (minVal, maxVal, defaultVal) = _getRanges();
+              final numStr = displayValue.replaceAll('%', '');
+              final initial = (int.tryParse(numStr) ?? defaultVal).clamp(
+                minVal,
+                maxVal,
+              );
+
+              final result = await showAppWheelPicker(
+                context: context,
+                title: 'Difficulty',
+                headerExtra: Text(
+                  _getHelperText(type),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: sizes.smallFontSize,
+                    color: colors.textSubtle,
+                  ),
                 ),
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Difficulty',
-                      style: TextStyle(
-                        fontSize: widget.sizes.subtitleFontSize,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    Text(
-                      _getHelperText(),
-                      style: TextStyle(
-                        fontSize: widget.sizes.fontSize * 0.8,
-                        color: Colors.grey,
-                      ),
-                    ),
-                  ],
-                ),
-                TextButton(onPressed: _onConfirm, child: const Text('Confirm')),
-              ],
-            ),
-          ),
-          SizedBox(
-            height: wheelItemExtent * 5,
-            child: AppNumberWheel(
-              minValue: widget.minVal,
-              maxValue: widget.maxVal,
-              scrollController: _controller,
-              itemExtent: wheelItemExtent,
-              fontSize: widget.sizes.subtitleFontSize,
-            ),
-          ),
-        ],
-      ),
+                columns: [
+                  AppWheelColumn(
+                    minValue: minVal,
+                    maxValue: maxVal,
+                    initialValue: initial,
+                  ),
+                ],
+              );
+
+              if (result != null) {
+                onChanged?.call(result.first.toString());
+              }
+            },
     );
   }
 }

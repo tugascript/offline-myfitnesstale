@@ -17,21 +17,15 @@
 
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../../../data/repositories/workouts/dtos/workout_record_dto.dart';
 import '../../../../../data/utils/enums.dart';
-import '../../../../core/sizes/data_display_sizes.dart';
+import '../../../../core/design_system/design_system.dart';
 import '../../../../core/utils/converters.dart';
 import '../../../../core/utils/formatters.dart';
-import '../../../../core/widgets/layout/list_card.dart';
-import '../../../../core/widgets/not_found_list.dart';
-import '../../../../core/widgets/total_numeric_string.dart';
-import '../../../../core/widgets/total_string.dart';
 import '../../../view_models/states/workout_record_state.dart';
 
 class SingleWorkoutRecordList extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
   final bool isLoading;
   final int? workoutId;
@@ -40,10 +34,10 @@ class SingleWorkoutRecordList extends StatelessWidget {
   final List<WorkoutRecordDto> workoutRecords;
   final WorkoutRecordPagination pagination;
   final ScrollController? scrollController;
+  final VoidCallback? onLoadMore;
 
   const SingleWorkoutRecordList({
     super.key,
-    required this.sizes,
     required this.units,
     required this.isLoading,
     this.workoutId,
@@ -52,53 +46,50 @@ class SingleWorkoutRecordList extends StatelessWidget {
     required this.workoutRecords,
     required this.pagination,
     this.scrollController,
+    this.onLoadMore,
   });
 
   @override
   Widget build(BuildContext context) {
-    if (!isLoading && workoutRecords.isEmpty) {
-      return NotFoundList(
-        sizes: sizes,
+    return AppPaginatedList<WorkoutRecordDto>(
+      items: workoutRecords,
+      isLoading: isLoading,
+      isLoadingMore: isLoading && workoutRecords.isNotEmpty,
+      hasMore: pagination.total > workoutRecords.length,
+      onLoadMore: onLoadMore,
+      controller: scrollController,
+      padding: EdgeInsets.zero,
+      separatorSpacing: 0,
+      emptyState: AppEmptyState.list(
         message: 'No workout records found',
         icon: Icons.history,
-      );
-    }
-
-    return Skeletonizer(
-      enabled: isLoading && workoutRecords.isEmpty,
-      child: ListView.builder(
-        controller: scrollController,
-        itemCount: isLoading && workoutRecords.isEmpty
-            ? 2
-            : workoutRecords.length,
-        itemBuilder: (context, index) {
-          if (isLoading && workoutRecords.isEmpty) {
-            return _SingleWorkoutRecordCard(
-              sizes: sizes,
-              units: units,
-              workoutRecord: WorkoutRecordDto.empty(),
-              workoutId: workoutId,
-              workoutVersion: workoutVersion,
-              isCardio: isCardio,
-            );
-          }
-
-          return _SingleWorkoutRecordCard(
-            sizes: sizes,
+      ),
+      loadingPlaceholder: AppSkeleton(
+        enabled: true,
+        child: ListView.builder(
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: 2,
+          itemBuilder: (context, index) => _SingleWorkoutRecordCard(
             units: units,
-            workoutRecord: workoutRecords[index],
+            workoutRecord: WorkoutRecordDto.empty(),
             workoutId: workoutId,
             workoutVersion: workoutVersion,
             isCardio: isCardio,
-          );
-        },
+          ),
+        ),
+      ),
+      itemBuilder: (context, record, index) => _SingleWorkoutRecordCard(
+        units: units,
+        workoutRecord: record,
+        workoutId: workoutId,
+        workoutVersion: workoutVersion,
+        isCardio: isCardio,
       ),
     );
   }
 }
 
 class _SingleWorkoutRecordCard extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
 
   final WorkoutRecordDto workoutRecord;
@@ -107,7 +98,6 @@ class _SingleWorkoutRecordCard extends StatelessWidget {
   final bool? isCardio;
 
   const _SingleWorkoutRecordCard({
-    required this.sizes,
     required this.units,
     required this.workoutRecord,
     required this.workoutId,
@@ -117,11 +107,19 @@ class _SingleWorkoutRecordCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
     final isCardioWorkout =
         isCardio ?? workoutRecord.workout?.isCardio ?? false;
-    return ListCard(
-      margin: sizes.margins / 2,
-      padding: sizes.padding,
+
+    return AppCard.listItem(
+      margin: EdgeInsets.symmetric(vertical: sizes.margins / 2),
+      padding: EdgeInsets.all(sizes.padding),
+      onTap: () {
+        final targetWorkoutId = workoutId ?? workoutRecord.workoutId;
+        context.push(
+          '/workouts/$targetWorkoutId/history/${workoutRecord.version}/records/${workoutRecord.id}',
+        );
+      },
       children: [
         if (workoutRecord.workout != null) ...[
           Row(
@@ -129,7 +127,7 @@ class _SingleWorkoutRecordCard extends StatelessWidget {
             children: [
               Icon(
                 isCardioWorkout ? Icons.directions_run : Icons.fitness_center,
-                size: sizes.subtitleFontSize * 1.2,
+                size: sizes.subtitleIconSize,
               ),
               Flexible(
                 child: Text(
@@ -149,7 +147,7 @@ class _SingleWorkoutRecordCard extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.start,
           mainAxisSize: MainAxisSize.max,
           children: [
-            Icon(Icons.calendar_today, size: sizes.fontSize * 1.2),
+            Icon(Icons.calendar_today, size: sizes.iconSm),
             Flexible(
               child: Text(
                 " ${Formatters.formatDateTimeRange(units, workoutRecord.startedAt, workoutRecord.completedAt)}",
@@ -168,67 +166,56 @@ class _SingleWorkoutRecordCard extends StatelessWidget {
           children: [
             if (isCardioWorkout) ...[
               Expanded(
-                child: TotalNumericString(
-                  leading: Icon(Icons.repeat, size: sizes.fontSize * 1.2),
-                  name: 'Rounds',
-                  total: workoutRecord.totalSets,
-                  fontSize: sizes.fontSize,
+                child: AppMetricTile(
+                  leading: Icon(Icons.repeat, size: sizes.iconSm),
+                  label: 'Total Rounds',
+                  value: workoutRecord.totalSets.toString(),
                 ),
               ),
               Expanded(
                 child: workoutRecord.completedAt != null
-                    ? TotalString(
-                        leading: Icon(
-                          Icons.schedule,
-                          size: sizes.fontSize * 1.2,
-                        ),
-                        name: 'Duration',
-                        total: Formatters.formatDuration(
+                    ? AppMetricTile(
+                        leading: Icon(Icons.schedule, size: sizes.iconSm),
+                        label: 'Total Duration',
+                        value: Formatters.formatDuration(
                           workoutRecord.completedAt!
                               .difference(workoutRecord.startedAt)
                               .inSeconds,
                         ),
-                        fontSize: sizes.fontSize,
                       )
-                    : TotalString(
-                        leading: Icon(Icons.timer, size: sizes.fontSize * 1.2),
-                        name: 'Rest',
-                        total: Formatters.formatDuration(
+                    : AppMetricTile(
+                        leading: Icon(Icons.timer, size: sizes.iconSm),
+                        label: 'Total Rest',
+                        value: Formatters.formatDuration(
                           workoutRecord.totalRestSecs,
                         ),
-                        fontSize: sizes.fontSize,
                       ),
               ),
             ] else ...[
               Expanded(
-                child: TotalNumericString(
-                  leading: Icon(Icons.repeat, size: sizes.fontSize * 1.2),
-                  name: 'Sets',
-                  total: workoutRecord.totalSets,
-                  fontSize: sizes.fontSize,
+                child: AppMetricTile(
+                  leading: Icon(Icons.repeat, size: sizes.iconSm),
+                  label: 'Total Sets',
+                  value: workoutRecord.totalSets.toString(),
                 ),
               ),
               Expanded(
-                child: TotalNumericString(
-                  leading: Icon(Icons.scale, size: sizes.fontSize * 1.2),
-                  name: 'Volume',
-                  total: units == Units.metric
-                      ? Converters.gramsToKg(workoutRecord.totalVolume).round()
-                      : Converters.gramsToLbs(workoutRecord.totalVolume)
-                            .round(),
-                  fontSize: sizes.fontSize,
+                child: AppMetricTile(
+                  leading: Icon(Icons.scale, size: sizes.iconSm),
+                  label: 'Total Volume',
+                  value:
+                      (units == Units.metric
+                              ? Converters.gramsToKg(workoutRecord.totalVolume)
+                                    .round()
+                              : Converters.gramsToLbs(workoutRecord.totalVolume)
+                                    .round())
+                          .toString(),
                 ),
               ),
             ],
           ],
         ),
       ],
-      onTap: () {
-        final targetWorkoutId = workoutId ?? workoutRecord.workoutId;
-        context.push(
-          '/workouts/$targetWorkoutId/history/${workoutRecord.version}/records/${workoutRecord.id}',
-        );
-      },
     );
   }
 }

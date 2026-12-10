@@ -21,10 +21,7 @@ import '../../../../../data/utils/display_names.dart';
 import '../../../../../data/utils/enums.dart';
 import '../../../../../data/utils/exercise_details.dart';
 import '../../../../../data/utils/json_data.dart';
-import '../../../../core/sizes/data_display_sizes.dart';
-import '../../../../core/widgets/layout/app_dropdown.dart';
-import '../../../../core/widgets/layout/dynamic_list_input.dart';
-import '../../../../core/widgets/layout/expanding_section.dart';
+import '../../../../core/design_system/design_system.dart';
 import '../editors/rest_input.dart';
 import '../editors/set_exercise_search_modal.dart';
 import '../editors/sets_input.dart';
@@ -33,14 +30,12 @@ import './set_exercise_editor.dart';
 
 class AdvancedSetEditor extends StatefulWidget {
   final ComplexSetEditorData setData;
-  final DataDisplaySizesList sizes;
   final bool isLoading;
   final ValueChanged<ComplexSetEditorData> onChanged;
 
   const AdvancedSetEditor({
     super.key,
     required this.setData,
-    required this.sizes,
     required this.isLoading,
     required this.onChanged,
   });
@@ -136,206 +131,185 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final sizes = widget.sizes;
+    final sizes = context.appSizes;
     final setData = widget.setData;
 
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: EdgeInsets.all(sizes.padding),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AppDropdown<WorkoutSetType>(
-              isLoading: widget.isLoading,
-              value: setData.setType,
-              emptyLabel: "Set Type",
-              labelText: "Set Type",
-              showEmptyValue: false,
-              items: WorkoutSetType.values,
-              labelBuilder: EnumDisplayNames.getSetTypeDisplayName,
-              onChanged: (setType) {
-                if (widget.isLoading) {
-                  return;
-                }
-                if (setType == null) {
-                  return;
-                }
-                _emitSetChange((setData) {
-                  setData.setType = setType;
-                });
-              },
-              onSaved: (setType) {
-                if (widget.isLoading) {
-                  return;
-                }
-                if (setType == null) {
-                  return;
-                }
-                _emitSetChange((setData) {
-                  setData.setType = setType;
-                });
-              },
-              fontSize: sizes.fontSize,
-              padding: sizes.padding * 0.4,
-              filled: true,
-            ),
-            SizedBox(height: sizes.spacing / 2),
-            Row(
-              children: [
-                Expanded(
-                  child: SetsInput(
-                    initialMinSets: setData.minSets,
-                    initialMaxSets: setData.maxSets,
-                    minSetsOnChanged: (value) {
-                      final parsed = int.tryParse(value);
-                      if (parsed == null) {
-                        return;
-                      }
-                      _emitSetChange((setData) {
-                        setData.minSets = parsed;
-                      });
-                    },
-                    maxSetsOnChanged: (value) {
-                      final parsed = int.tryParse(value);
-                      _emitSetChange((setData) {
-                        setData.maxSets = value.isEmpty ? null : parsed;
-                      });
-                    },
-                    sizes: sizes,
-                  ),
-                ),
-                SizedBox(width: sizes.spacing / 2),
-                Expanded(
-                  child: RestInput(
-                    initialRest: setData.recommendedRestSecs,
-                    initialMaxRest: setData.maxRestSecs,
-                    sizes: sizes,
-                    restOnChanged: (value) {
-                      final parsed = int.tryParse(value);
-                      if (parsed == null) {
-                        return;
-                      }
-                      _emitSetChange((setData) {
-                        setData.recommendedRestSecs = parsed;
-                      });
-                    },
-                    maxRestOnChanged: (value) {
-                      final parsed = int.tryParse(value);
-                      _emitSetChange((setData) {
-                        setData.maxRestSecs = value.isEmpty ? null : parsed;
-                      });
-                    },
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: sizes.spacing / 2),
-            ExpandingSection(
-              icon: Icons.fitness_center,
-              dense: true,
-              title:
-                  "${setData.exercises.length} exercise${setData.exercises.length == 1 ? '' : 's'}",
-              titleFountSize: sizes.fontSize,
-              initiallyExpanded: setData.exercises.isEmpty,
-              titleFontWeight: FontWeight.w500,
-              padding: sizes.spacing / 2,
-              children: [
-                DynamicListInput<ComplexSetExerciseEditorData>(
-                  handlesPadding: sizes.padding / 3,
-                  addButtonHeight: sizes.fontSize * 3,
-                  filled: true,
-                  items: setData.exercises,
-                  fontSize: sizes.fontSize,
-                  padding: sizes.padding,
-                  spacing: sizes.spacing,
-                  isLoading: widget.isLoading,
-                  addEnabled: _addExerciseButtonEnabled(setData),
-                  addLabel: "Add Exercise",
-                  keyBuilder: (item) => ValueKey(item.id ?? item.internalId),
-                  onAdd: () {
-                    _addExerciseLogic(context, setData, sizes);
-                  },
-                  onChanged: (items) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppDropdown<WorkoutSetType>(
+            isLoading: widget.isLoading,
+            value: setData.setType,
+            emptyLabel: "Set Type",
+            labelText: "Set Type",
+            showEmptyValue: false,
+            items: WorkoutSetType.values,
+            labelBuilder: EnumDisplayNames.getSetTypeDisplayName,
+            onChanged: (setType) {
+              if (widget.isLoading || setType == null) {
+                return;
+              }
+              _emitSetChange((setData) {
+                setData.setType = setType;
+              });
+            },
+            onSaved: (setType) {
+              if (widget.isLoading || setType == null) {
+                return;
+              }
+              _emitSetChange((setData) {
+                setData.setType = setType;
+              });
+            },
+            filled: true,
+          ),
+          SizedBox(height: sizes.halfSpacing),
+          Row(
+            children: [
+              Expanded(
+                child: SetsInput(
+                  initialMinSets: setData.minSets,
+                  initialMaxSets: setData.maxSets,
+                  minSetsOnChanged: (value) {
+                    final parsed = int.tryParse(value);
+                    if (parsed == null) {
+                      return;
+                    }
                     _emitSetChange((setData) {
-                      setData.exercises = _normalizeExercisePositions(
-                        List<ComplexSetExerciseEditorData>.from(items),
-                      );
+                      setData.minSets = parsed;
                     });
                   },
-                  onReorder: (oldIndex, newIndex) {},
-                  itemBuilder: (context, index, exerciseData) {
-                    return SetExerciseEditor(
-                      exerciseData: exerciseData,
-                      sizes: sizes,
-                      isLoading: widget.isLoading,
-                      onExerciseChanged: (value) {
-                        _updateExerciseAtIndex(index, (exercise) {
-                          exercise.exerciseId = value.id;
-                          exercise.exerciseName = value.name;
-                          exercise.exerciseMuscleGroup = value
-                              .getDetails<StrengthExerciseDetails>()
-                              ?.muscleGroup;
-                        });
-                      },
-                      onMinRepsChanged: (value) {
-                        final parsed = int.tryParse(value);
-                        if (parsed == null) {
-                          return;
-                        }
-                        _updateExerciseAtIndex(index, (exercise) {
-                          exercise.minReps = parsed;
-                        });
-                      },
-                      onMaxRepsChanged: (value) {
-                        final parsed = int.tryParse(value);
-                        _updateExerciseAtIndex(index, (exercise) {
-                          exercise.maxReps = value.isEmpty ? null : parsed;
-                        });
-                      },
-                      onToMaxRepsChanged: (value) {
-                        _updateExerciseAtIndex(index, (exercise) {
-                          exercise.toMaxReps = value ?? false;
-                        });
-                      },
-                      onDifficultyTypeChanged: (type) {
-                        _updateExerciseAtIndex(index, (exercise) {
-                          int? value = exercise.difficulty?.value;
-                          if (type != null &&
-                              (value == null ||
-                                  value < type.minValue ||
-                                  value > type.maxValue)) {
-                            value = type.defaultValue;
-                          }
-
-                          exercise.difficulty = _buildDifficulty(
-                            type: type,
-                            value: value,
-                          );
-                        });
-                      },
-                      onDifficultyValueChanged: (value) {
-                        final parsed = int.tryParse(value);
-                        _updateExerciseAtIndex(index, (exercise) {
-                          final type = exercise.difficulty?.type;
-                          exercise.difficulty = _buildDifficulty(
-                            type: type,
-                            value: value.isEmpty ? null : parsed,
-                          );
-                        });
-                      },
-                      onAlternativeExercisesChanged: (value) {
-                        _updateExerciseAtIndex(index, (exercise) {
-                          exercise.alternativeExercises = value;
-                        });
-                      },
-                    );
+                  maxSetsOnChanged: (value) {
+                    final parsed = int.tryParse(value);
+                    _emitSetChange((setData) {
+                      setData.maxSets = value.isEmpty ? null : parsed;
+                    });
                   },
                 ),
-              ],
-            ),
-          ],
-        ),
+              ),
+              SizedBox(width: sizes.halfSpacing),
+              Expanded(
+                child: RestInput(
+                  initialRest: setData.recommendedRestSecs,
+                  initialMaxRest: setData.maxRestSecs,
+                  restOnChanged: (value) {
+                    final parsed = int.tryParse(value);
+                    if (parsed == null) {
+                      return;
+                    }
+                    _emitSetChange((setData) {
+                      setData.recommendedRestSecs = parsed;
+                    });
+                  },
+                  maxRestOnChanged: (value) {
+                    final parsed = int.tryParse(value);
+                    _emitSetChange((setData) {
+                      setData.maxRestSecs = value.isEmpty ? null : parsed;
+                    });
+                  },
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: sizes.halfSpacing),
+          AppExpandingSection(
+            icon: Icons.fitness_center,
+            dense: true,
+            title:
+                "${setData.exercises.length} exercise${setData.exercises.length == 1 ? '' : 's'}",
+            titleFontSize: sizes.fontSize,
+            initiallyExpanded: setData.exercises.isEmpty,
+            titleFontWeight: FontWeight.w500,
+            contentPadding: EdgeInsets.all(sizes.halfSpacing),
+            children: [
+              AppDynamicListInput<ComplexSetExerciseEditorData>(
+                addButtonHeight: sizes.fontSize * 3,
+                filled: true,
+                items: setData.exercises,
+                isLoading: widget.isLoading,
+                addEnabled: _addExerciseButtonEnabled(setData),
+                addLabel: "Add Exercise",
+                keyBuilder: (item) => ValueKey(item.id ?? item.internalId),
+                onAdd: () => _addExerciseLogic(context, setData),
+                onChanged: (items) {
+                  _emitSetChange((setData) {
+                    setData.exercises = _normalizeExercisePositions(
+                      List<ComplexSetExerciseEditorData>.from(items),
+                    );
+                  });
+                },
+                onReorder: (oldIndex, newIndex) {},
+                itemBuilder: (context, index, exerciseData) {
+                  return SetExerciseEditor(
+                    exerciseData: exerciseData,
+                    isLoading: widget.isLoading,
+                    onExerciseChanged: (value) {
+                      _updateExerciseAtIndex(index, (exercise) {
+                        exercise.exerciseId = value.id;
+                        exercise.exerciseName = value.name;
+                        exercise.exerciseMuscleGroup = value
+                            .getDetails<StrengthExerciseDetails>()
+                            ?.muscleGroup;
+                      });
+                    },
+                    onMinRepsChanged: (value) {
+                      final parsed = int.tryParse(value);
+                      if (parsed == null) {
+                        return;
+                      }
+                      _updateExerciseAtIndex(index, (exercise) {
+                        exercise.minReps = parsed;
+                      });
+                    },
+                    onMaxRepsChanged: (value) {
+                      final parsed = int.tryParse(value);
+                      _updateExerciseAtIndex(index, (exercise) {
+                        exercise.maxReps = value.isEmpty ? null : parsed;
+                      });
+                    },
+                    onToMaxRepsChanged: (value) {
+                      _updateExerciseAtIndex(index, (exercise) {
+                        exercise.toMaxReps = value ?? false;
+                      });
+                    },
+                    onDifficultyTypeChanged: (type) {
+                      _updateExerciseAtIndex(index, (exercise) {
+                        int? value = exercise.difficulty?.value;
+                        if (type != null &&
+                            (value == null ||
+                                value < type.minValue ||
+                                value > type.maxValue)) {
+                          value = type.defaultValue;
+                        }
+
+                        exercise.difficulty = _buildDifficulty(
+                          type: type,
+                          value: value,
+                        );
+                      });
+                    },
+                    onDifficultyValueChanged: (value) {
+                      final parsed = int.tryParse(value);
+                      _updateExerciseAtIndex(index, (exercise) {
+                        final type = exercise.difficulty?.type;
+                        exercise.difficulty = _buildDifficulty(
+                          type: type,
+                          value: value.isEmpty ? null : parsed,
+                        );
+                      });
+                    },
+                    onAlternativeExercisesChanged: (value) {
+                      _updateExerciseAtIndex(index, (exercise) {
+                        exercise.alternativeExercises = value;
+                      });
+                    },
+                  );
+                },
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -356,48 +330,54 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
     }
   }
 
-  void _addExerciseLogic(
-    BuildContext context,
-    ComplexSetEditorData setData,
-    DataDisplaySizesList sizes,
-  ) {
+  void _openExercisePicker(
+    BuildContext context, {
+    required ComplexSetExerciseEditorData? lastExercise,
+    required WorkoutSetType setType,
+  }) {
+    showAppModal<void>(
+      context: context,
+      builder: (dialogContext) {
+        return SetExerciseSearchModal(
+          isLoading: widget.isLoading,
+          onExerciseSelected: (exercise) async {
+            if (!dialogContext.mounted) {
+              return;
+            }
+
+            _emitSetChange((setData) {
+              setData.exercises.add(
+                ComplexSetExerciseEditorData(
+                  id: null,
+                  position: setData.exercises.length + 1,
+                  minReps: lastExercise?.minReps ?? 1,
+                  maxReps: lastExercise?.maxReps,
+                  toMaxReps: lastExercise?.toMaxReps ?? false,
+                  exerciseId: exercise.id,
+                  exerciseName: exercise.name,
+                  exerciseMuscleGroup: exercise
+                      .getDetails<StrengthExerciseDetails>()
+                      ?.muscleGroup,
+                  alternativeExercises: const {},
+                  difficulty: lastExercise == null
+                      ? null
+                      : _calculateDifficulty(setType, lastExercise.difficulty),
+                ),
+              );
+            });
+
+            Navigator.of(dialogContext).pop();
+          },
+        );
+      },
+    );
+  }
+
+  void _addExerciseLogic(BuildContext context, ComplexSetEditorData setData) {
     final setType = setData.setType;
     final lastExercise = setData.exercises.lastOrNull;
     if (lastExercise == null) {
-      showDialog<void>(
-        context: context,
-        builder: (dialogContext) {
-          return SetExerciseSearchModal(
-            sizes: sizes,
-            isLoading: widget.isLoading,
-            onExerciseSelected: (exercise) async {
-              if (!dialogContext.mounted) {
-                return;
-              }
-
-              _emitSetChange((setData) {
-                setData.exercises.add(
-                  ComplexSetExerciseEditorData(
-                    id: null,
-                    position: setData.exercises.length + 1,
-                    minReps: 1,
-                    maxReps: null,
-                    toMaxReps: false,
-                    exerciseId: exercise.id,
-                    exerciseName: exercise.name,
-                    exerciseMuscleGroup: exercise
-                        .getDetails<StrengthExerciseDetails>()
-                        ?.muscleGroup,
-                    alternativeExercises: const {},
-                  ),
-                );
-              });
-
-              Navigator.of(dialogContext).pop();
-            },
-          );
-        },
-      );
+      _openExercisePicker(context, lastExercise: null, setType: setType);
       return;
     }
 
@@ -439,88 +419,20 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
         if (setData.exercises.length >= 3) {
           return;
         }
-
-        showDialog<void>(
-          context: context,
-          builder: (dialogContext) {
-            return SetExerciseSearchModal(
-              sizes: sizes,
-              isLoading: widget.isLoading,
-              onExerciseSelected: (exercise) async {
-                if (!dialogContext.mounted) {
-                  return;
-                }
-
-                _emitSetChange((setData) {
-                  setData.exercises.add(
-                    ComplexSetExerciseEditorData(
-                      id: null,
-                      position: setData.exercises.length + 1,
-                      minReps: lastExercise.minReps,
-                      maxReps: lastExercise.maxReps,
-                      toMaxReps: lastExercise.toMaxReps,
-                      exerciseId: exercise.id,
-                      exerciseName: exercise.name,
-                      exerciseMuscleGroup: exercise
-                          .getDetails<StrengthExerciseDetails>()
-                          ?.muscleGroup,
-                      alternativeExercises: const {},
-                      difficulty: _calculateDifficulty(
-                        setType,
-                        lastExercise.difficulty,
-                      ),
-                    ),
-                  );
-                });
-
-                Navigator.of(dialogContext).pop();
-              },
-            );
-          },
+        _openExercisePicker(
+          context,
+          lastExercise: lastExercise,
+          setType: setType,
         );
         return;
       case WorkoutSetType.giant:
         if (setData.exercises.length >= 6) {
           return;
         }
-
-        showDialog<void>(
-          context: context,
-          builder: (dialogContext) {
-            return SetExerciseSearchModal(
-              sizes: sizes,
-              isLoading: widget.isLoading,
-              onExerciseSelected: (exercise) async {
-                if (!dialogContext.mounted) {
-                  return;
-                }
-
-                _emitSetChange((setData) {
-                  setData.exercises.add(
-                    ComplexSetExerciseEditorData(
-                      id: null,
-                      position: setData.exercises.length + 1,
-                      minReps: lastExercise.minReps,
-                      maxReps: lastExercise.maxReps,
-                      toMaxReps: lastExercise.toMaxReps,
-                      exerciseId: exercise.id,
-                      exerciseName: exercise.name,
-                      exerciseMuscleGroup: exercise
-                          .getDetails<StrengthExerciseDetails>()
-                          ?.muscleGroup,
-                      alternativeExercises: const {},
-                      difficulty: _calculateDifficulty(
-                        setType,
-                        lastExercise.difficulty,
-                      ),
-                    ),
-                  );
-                });
-
-                Navigator.of(dialogContext).pop();
-              },
-            );
-          },
+        _openExercisePicker(
+          context,
+          lastExercise: lastExercise,
+          setType: setType,
         );
         return;
       case WorkoutSetType.pyramid:
@@ -556,44 +468,10 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
         if (setData.exercises.length >= 10) {
           return;
         }
-
-        showDialog<void>(
-          context: context,
-          builder: (dialogContext) {
-            return SetExerciseSearchModal(
-              sizes: sizes,
-              isLoading: widget.isLoading,
-              onExerciseSelected: (exercise) async {
-                if (!dialogContext.mounted) {
-                  return;
-                }
-
-                _emitSetChange((setData) {
-                  setData.exercises.add(
-                    ComplexSetExerciseEditorData(
-                      id: null,
-                      position: setData.exercises.length + 1,
-                      minReps: lastExercise.minReps,
-                      maxReps: lastExercise.maxReps,
-                      toMaxReps: lastExercise.toMaxReps,
-                      exerciseId: exercise.id,
-                      exerciseName: exercise.name,
-                      exerciseMuscleGroup: exercise
-                          .getDetails<StrengthExerciseDetails>()
-                          ?.muscleGroup,
-                      alternativeExercises: const {},
-                      difficulty: _calculateDifficulty(
-                        setType,
-                        lastExercise.difficulty,
-                      ),
-                    ),
-                  );
-                });
-
-                Navigator.of(dialogContext).pop();
-              },
-            );
-          },
+        _openExercisePicker(
+          context,
+          lastExercise: lastExercise,
+          setType: setType,
         );
         return;
     }

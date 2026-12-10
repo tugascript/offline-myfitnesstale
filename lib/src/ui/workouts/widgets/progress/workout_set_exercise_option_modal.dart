@@ -17,32 +17,27 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_modal.dart';
+import '../../../core/design_system/design_system.dart';
 import './workout_set_exercise_option_choice.dart';
 
 class WorkoutSetExerciseOptionModal extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final List<WorkoutSetExerciseOptionChoice> choices;
   final int selectedExerciseId;
 
   const WorkoutSetExerciseOptionModal({
     super.key,
-    required this.sizes,
     required this.choices,
     required this.selectedExerciseId,
   });
 
   static Future<int?> show({
     required BuildContext context,
-    required DataDisplaySizesList sizes,
     required List<WorkoutSetExerciseOptionChoice> choices,
     required int selectedExerciseId,
   }) {
-    return showDialog<int>(
+    return showAppModal<int>(
       context: context,
       builder: (_) => WorkoutSetExerciseOptionModal(
-        sizes: sizes,
         choices: choices,
         selectedExerciseId: selectedExerciseId,
       ),
@@ -51,9 +46,10 @@ class WorkoutSetExerciseOptionModal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = context.appTheme.colorScheme;
+    final sizes = context.appSizes;
+
     return AppModal(
-      sizes: sizes,
       title: 'Change Exercise',
       icon: Icons.swap_horiz,
       child: Column(
@@ -70,7 +66,6 @@ class WorkoutSetExerciseOptionModal extends StatelessWidget {
           SizedBox(height: sizes.spacing),
           for (var i = 0; i < choices.length; i++) ...[
             _ExerciseOptionTile(
-              sizes: sizes,
               choice: choices[i],
               isSelected: choices[i].exerciseId == selectedExerciseId,
               onTap: () => Navigator.of(context).pop(choices[i].exerciseId),
@@ -84,13 +79,11 @@ class WorkoutSetExerciseOptionModal extends StatelessWidget {
 }
 
 class _ExerciseOptionTile extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final WorkoutSetExerciseOptionChoice choice;
   final bool isSelected;
   final VoidCallback onTap;
 
   const _ExerciseOptionTile({
-    required this.sizes,
     required this.choice,
     required this.isSelected,
     required this.onTap,
@@ -98,8 +91,10 @@ class _ExerciseOptionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = context.appTheme;
     final colorScheme = theme.colorScheme;
+    final sizes = context.appSizes;
+
     return Semantics(
       button: true,
       selected: isSelected,
@@ -111,7 +106,7 @@ class _ExerciseOptionTile extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           child: Container(
-            constraints: BoxConstraints(minHeight: sizes.minTapTargetHeight),
+            constraints: BoxConstraints(minHeight: sizes.minTapTarget),
             padding: EdgeInsets.all(sizes.padding),
             decoration: BoxDecoration(
               border: Border.all(
@@ -158,7 +153,7 @@ class _ExerciseOptionTile extends StatelessWidget {
                   ExcludeSemantics(
                     child: Icon(
                       Icons.check,
-                      size: sizes.btnIconSize,
+                      size: sizes.iconMd,
                       color: colorScheme.primary,
                     ),
                   ),

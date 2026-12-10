@@ -17,73 +17,63 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_elevated_button.dart';
+import '../../../core/design_system/design_system.dart';
 
 class ActivePendingCompletionCard extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final bool isLoading;
   final VoidCallback onFinishWorkout;
 
   const ActivePendingCompletionCard({
     super.key,
-    required this.sizes,
     required this.isLoading,
     required this.onFinishWorkout,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return SizedBox(
-      width: double.infinity,
-      child: Card(
-        margin: EdgeInsets.zero,
-        child: Padding(
-          padding: EdgeInsets.all(sizes.padding),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.task_alt,
-                size: sizes.subtitleFontSize * 2,
-                color: theme.colorScheme.primary,
-              ),
-              SizedBox(height: sizes.spacing),
-              Text(
-                'All exercises completed',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: sizes.subtitleFontSize,
-                  fontWeight: FontWeight.bold,
-                  color: theme.colorScheme.onSurface,
-                ),
-              ),
-              SizedBox(height: sizes.quarterSpacing),
-              Text(
-                'Your logged progress is saved. Finish the workout to mark it complete.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: sizes.smallFontSize,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-              SizedBox(height: sizes.spacing),
-              SizedBox(
-                width: double.infinity,
-                child: AppElevatedButton(
-                  sizes: sizes,
-                  isLoading: isLoading,
-                  isDense: true,
-                  icon: Icons.check,
-                  label: 'Finish Workout',
-                  onPressed: onFinishWorkout,
-                ),
-              ),
-            ],
+    final theme = context.appTheme;
+    final sizes = context.appSizes;
+
+    return AppCard(
+      fullWidth: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.task_alt,
+            size: sizes.subtitleFontSize * 2,
+            color: theme.colorScheme.primary,
           ),
-        ),
+          SizedBox(height: sizes.spacing),
+          Text(
+            'All exercises completed',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: sizes.subtitleFontSize,
+              fontWeight: FontWeight.bold,
+              color: theme.colorScheme.onSurface,
+            ),
+          ),
+          SizedBox(height: sizes.quarterSpacing),
+          Text(
+            'Your logged progress is saved. Finish the workout to mark it complete.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: sizes.smallFontSize,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          SizedBox(height: sizes.spacing),
+          AppElevatedButton(
+            isLoading: isLoading,
+            isDense: true,
+            fullWidth: true,
+            icon: Icons.check,
+            label: 'Finish Workout',
+            onPressed: onFinishWorkout,
+          ),
+        ],
       ),
     );
   }

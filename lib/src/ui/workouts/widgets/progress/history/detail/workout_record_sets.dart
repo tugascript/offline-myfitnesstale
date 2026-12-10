@@ -20,7 +20,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../../data/repositories/workouts/dtos/workout_set_dto.dart';
 import '../../../../../../data/repositories/workouts/dtos/workout_set_record_dto.dart';
 import '../../../../../../data/utils/enums.dart';
-import '../../../../../core/sizes/data_display_sizes.dart';
+import '../../../../../core/design_system/design_system.dart';
 import './workout_record_set_group.dart';
 
 final class WorkoutRecordSetsData {
@@ -34,21 +34,16 @@ final class WorkoutRecordSetsData {
 }
 
 class WorkoutRecordSets extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
 
   final List<WorkoutRecordSetsData> data;
 
-  const WorkoutRecordSets({
-    super.key,
-    required this.sizes,
-    required this.units,
-    required this.data,
-  });
+  const WorkoutRecordSets({super.key, required this.units, required this.data});
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final sizes = context.appSizes;
+
     return SizedBox(
       width: double.infinity,
       child: Column(
@@ -66,8 +61,6 @@ class WorkoutRecordSets extends StatelessWidget {
           SizedBox(height: sizes.spacing),
           for (int i = 0; i < data.length; i++)
             WorkoutRecordSetGroup(
-              sizes: sizes,
-              isDarkTheme: theme.brightness == Brightness.dark,
               units: units,
               workoutSet: data[i].workoutSet,
               setRecords: data[i].setRecords,

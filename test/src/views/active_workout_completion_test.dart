@@ -134,6 +134,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(CompleteWorkoutDialog), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.text('YES'));
     await tester.tap(find.text('YES'));
     await tester.pumpAndSettle();
     expect(cubit.completions, 1);

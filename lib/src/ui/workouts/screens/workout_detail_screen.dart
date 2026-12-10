@@ -18,7 +18,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../data/repositories/workouts/dtos/workout_cardio_set_dto.dart';
@@ -29,12 +28,7 @@ import '../../../data/repositories/workouts/dtos/workout_set_exercise_dto.dart';
 import '../../../data/utils/enums.dart';
 import '../../../data/utils/exercise_details.dart';
 import '../../../data/utils/json_data.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/sizes/screen_size.dart';
-import '../../core/widgets/action_buttons.dart';
-import '../../core/widgets/confirmation_dialog.dart';
-import '../../core/widgets/layout/app_scaffold.dart';
-import '../../core/widgets/layout/responsive_scaffold.dart';
+import '../../core/design_system/design_system.dart';
 import '../view_models/states/workout_state.dart';
 import '../view_models/workout_cubit.dart';
 import '../widgets/details/empty_sets_card.dart';
@@ -226,10 +220,8 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDarkTheme = theme.brightness == Brightness.dark;
-    final breakpoints = BreakPoint.fromContext(context);
-    final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
+    final sizes = context.appSizes;
+    final colors = context.appColors;
     final route = ModalRoute.of(context);
 
     return BlocConsumer<WorkoutCubit, WorkoutState>(
@@ -244,9 +236,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
         }
 
         if (workoutState.error != null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(workoutState.error!.description)),
-          );
+          AppSnackBar.showError(context, workoutState.error!.description);
           return;
         }
       },
@@ -259,26 +249,9 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
         if (!isSkeletonLoading &&
             (workoutState.selectedWorkout == null ||
                 workoutState.selectedWorkout!.id != widget.workoutId)) {
-          return AppScaffold(
-            title: "Unknown Workout",
-            body: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.error_outline, size: 64, color: Colors.grey),
-                  const SizedBox(height: 16),
-                  Text(
-                    workoutState.error?.description ?? 'Workout not found',
-                    style: const TextStyle(fontSize: 16, color: Colors.grey),
-                  ),
-                  const SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: () => context.pop(),
-                    child: const Text('Go Back'),
-                  ),
-                ],
-              ),
-            ),
+          return AppEntityErrorScreen(
+            entityName: 'Workout',
+            errorDescription: workoutState.error?.description,
           );
         }
 
@@ -291,13 +264,13 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
         }
 
         if (isSkeletonLoading && cachedWorkout == null) {
-          return ResponsiveScaffold(
+          return const AppScaffold(
             title: "Workout details",
             isEntity: false,
-            body: Skeletonizer(
+            scrollable: true,
+            body: AppSkeleton(
               enabled: true,
               child: WorkoutSkeletonPlaceholder(
-                sizes: sizes,
                 sectionTitle: 'Workout Structure',
               ),
             ),
@@ -313,36 +286,33 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
         final cardioSets = workout.cardioSets ?? const [];
 
         void showDeleteDialog() {
-          showDialog(
+          showAppConfirmationDialog(
             context: context,
-            builder: (context) => ConfirmationDialog(
-              title: 'Delete Workout',
-              icon: Icons.delete,
-              content: 'Are you sure you want to delete this workout? This action cannot be undone.',
-              confirmLabel: 'Delete',
-              isDestructive: true,
-              onConfirm: () {
-                final cubit = context.read<WorkoutCubit>();
-                context.pop();
-                cubit.deleteWorkout(widget.workoutId);
-              },
-            ),
+            title: 'Delete Workout',
+            icon: Icons.delete,
+            content: 'Are you sure you want to delete this workout? This action cannot be undone.',
+            confirmLabel: 'Delete',
+            isDestructive: true,
+            onConfirm: () {
+              final cubit = context.read<WorkoutCubit>();
+              context.pop();
+              cubit.deleteWorkout(widget.workoutId);
+            },
           );
         }
 
-        return ResponsiveScaffold(
+        return AppScaffold(
           title: isSkeletonLoading ? "Workout details" : workout.name,
           isEntity: !isSkeletonLoading,
-          body: Skeletonizer(
+          scrollable: true,
+          body: AppSkeleton(
             enabled: isSkeletonLoading,
             child: Padding(
               padding: EdgeInsets.all(sizes.viewPadding),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Workout Header
                   WorkoutHeaderCard(
-                    sizes: sizes,
                     workoutDto: workout,
                     actionButtonPress: () {
                       if (workoutState.isLoading) return;
@@ -352,20 +322,19 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                       );
                     },
                   ),
-                  SizedBox(height: sizes.spacing * 1.25),
-                  // Workout Structure
+                  SizedBox(height: sizes.betweenSpacing),
                   Text(
                     'Workout Structure',
                     style: TextStyle(
                       fontSize: sizes.titleFontSize,
                       fontWeight: FontWeight.bold,
-                      color: isDarkTheme ? Colors.grey[200] : Colors.grey[800],
+                      color: colors.textMuted,
                     ),
                   ),
                   SizedBox(height: sizes.spacing),
                   if (workout.isCardio) ...[
                     if (cardioSets.isEmpty)
-                      EmptySetsCard(sizes: sizes)
+                      const EmptySetsCard()
                     else
                       ...cardioSets.asMap().entries.map((entry) {
                         final index = entry.key;
@@ -376,7 +345,6 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                                 : 0,
                           ),
                           child: WorkoutCardioSetCard(
-                            sizes: sizes,
                             set: entry.value,
                             setNumber: index + 1,
                           ),
@@ -387,7 +355,6 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                       WorkoutBlockStrip(
                         sets: sets,
                         selectedBlockIndex: _selectedBlockIndex,
-                        sizes: sizes,
                         onSelectBlock: (index) {
                           setState(() {
                             _selectedBlockIndex = index;
@@ -407,7 +374,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                       SizedBox(height: sizes.spacing),
                     ],
                     if (sets.isEmpty)
-                      EmptySetsCard(sizes: sizes)
+                      const EmptySetsCard()
                     else
                       ...sets.asMap().entries.map((entry) {
                         final index = entry.key;
@@ -417,8 +384,6 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                           ),
                           child: WorkoutSetCard(
                             key: _getBlockKey(entry.value.id),
-                            isDarkTheme: isDarkTheme,
-                            sizes: sizes,
                             set: entry.value,
                             setNumber: index + 1,
                             isSelected:
@@ -429,10 +394,9 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                       }),
                   ],
                   SizedBox(height: sizes.spacing),
-                  ActionButtons(
+                  AppActionButtons(
                     isLoading: workoutState.isLoading,
-                    sizes: sizes,
-                    showMutationBtns: workout.createdBy == CreatedBy.user,
+                    showMutationButtons: workout.createdBy == CreatedBy.user,
                     onStart: () =>
                         context.push("/workouts/${workout.id}/active"),
                     startLabel: 'Start Workout',

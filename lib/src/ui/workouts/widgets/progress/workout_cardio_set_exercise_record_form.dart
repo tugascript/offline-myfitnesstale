@@ -19,13 +19,11 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_text_form_field.dart';
-import '../../../core/widgets/layout/cardio_duration_input.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 import './cardio_rpe_input.dart';
 
 class WorkoutCardioSetExerciseRecordForm extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final bool isLoading;
   final CardioBaseMode mode;
   final String? unit;
@@ -47,7 +45,6 @@ class WorkoutCardioSetExerciseRecordForm extends StatefulWidget {
 
   const WorkoutCardioSetExerciseRecordForm({
     super.key,
-    required this.sizes,
     required this.isLoading,
     required this.mode,
     this.unit,
@@ -148,6 +145,7 @@ class _WorkoutCardioSetExerciseRecordFormState
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
     final trimmedUnit = widget.unit?.trim();
     final unitsLabel = trimmedUnit != null && trimmedUnit.isNotEmpty
         ? 'Completed ($trimmedUnit)'
@@ -158,7 +156,6 @@ class _WorkoutCardioSetExerciseRecordFormState
       children: [
         if (widget.mode == CardioBaseMode.time)
           CardioDurationInput(
-            sizes: widget.sizes,
             seconds: _durationSecs,
             labelText: 'Duration',
             sheetTitle: 'Duration',
@@ -181,14 +178,9 @@ class _WorkoutCardioSetExerciseRecordFormState
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             labelText: unitsLabel,
             hintText: '${widget.initialQuantity}',
-            fontSize: widget.sizes.fontSize,
-            padding: widget.sizes.padding,
             isLoading: widget.isLoading,
             filled: true,
-            prefixIcon: Icon(
-              Icons.straighten,
-              size: widget.sizes.fontSize * 1.2,
-            ),
+            prefixIcon: Icon(Icons.straighten, size: sizes.iconSm),
             onChanged: (value) {
               setState(() {
                 _quantity = int.tryParse(value.trim()) ?? 0;
@@ -196,9 +188,8 @@ class _WorkoutCardioSetExerciseRecordFormState
               _emitValues();
             },
           ),
-          SizedBox(height: widget.sizes.inputSpacing),
+          SizedBox(height: sizes.inputSpacing),
           CardioDurationInput(
-            sizes: widget.sizes,
             seconds: _durationSecs,
             labelText: 'Elapsed Time',
             sheetTitle: 'Elapsed Time',
@@ -214,10 +205,9 @@ class _WorkoutCardioSetExerciseRecordFormState
             },
           ),
         ],
-        SizedBox(height: widget.sizes.inputSpacing),
+        SizedBox(height: sizes.inputSpacing),
         CardioRpeInput(
           initialRpe: _rpe,
-          sizes: widget.sizes,
           isLoading: widget.isLoading,
           onChanged: (value) {
             if (_rpe == value) return;
@@ -226,9 +216,8 @@ class _WorkoutCardioSetExerciseRecordFormState
           },
         ),
         if (widget.showExerciseRest) ...[
-          SizedBox(height: widget.sizes.inputSpacing),
+          SizedBox(height: sizes.inputSpacing),
           CardioDurationInput(
-            sizes: widget.sizes,
             seconds: _exerciseRestSecs,
             labelText: 'Exercise Rest',
             sheetTitle: 'Exercise Rest',
@@ -245,9 +234,8 @@ class _WorkoutCardioSetExerciseRecordFormState
           ),
         ],
         if (widget.showRoundRest && widget.onRoundRestSecsChanged != null) ...[
-          SizedBox(height: widget.sizes.inputSpacing),
+          SizedBox(height: sizes.inputSpacing),
           CardioDurationInput(
-            sizes: widget.sizes,
             seconds: _roundRestSecs,
             labelText: 'Round Rest',
             sheetTitle: 'Round Rest',

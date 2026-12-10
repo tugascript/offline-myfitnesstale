@@ -18,7 +18,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/widgets/confirmation_dialog.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/active_workout_cubit.dart';
 
 class CompleteWorkoutDialog extends StatelessWidget {
@@ -29,7 +29,7 @@ class CompleteWorkoutDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<ActiveWorkoutCubit>();
-    return ConfirmationDialog(
+    return AppConfirmationDialog(
       title: 'Complete Workout',
       content: 'Are you sure you want to complete $workoutName workout?',
       confirmLabel: 'Yes',
