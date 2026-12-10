@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:crop_your_image/crop_your_image.dart';
@@ -23,6 +24,7 @@ import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/data/utils/picture_utils.dart';
 import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 
 Uint8List _sampleJpgBytes(int width, int height) {
   final image = img.Image(width: width, height: height);
@@ -123,4 +125,95 @@ void main() {
     expect(decoded, isNotNull);
     expect(decoded!.width / decoded.height, closeTo(4 / 3, 0.03));
   });
+
+  testWidgets(
+    'showPictureEditorDialog disables close while saving and keeps underlying modal open',
+    (tester) async {
+      final sample = _sampleJpgBytes(800, 600);
+      final compressCompleter = Completer<Uint8List>();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.light(),
+          home: Scaffold(
+            body: Builder(
+              builder: (rootContext) => AppElevatedButton(
+                label: 'Open Form',
+                onPressed: () {
+                  showAppModal<void>(
+                    context: rootContext,
+                    builder: (formContext) => AppModal(
+                      title: 'Equipment Form',
+                      child: AppElevatedButton(
+                        label: 'Edit Photo',
+                        onPressed: () {
+                          showPictureEditorDialog(
+                            context: formContext,
+                            imageBytes: sample,
+                            preparePicture: (bytes) async => bytes,
+                            compressPicture: (_) => compressCompleter.future,
+                          );
+                        },
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('OPEN FORM'));
+      await tester.pumpAndSettle();
+      expect(find.text('Equipment Form'), findsOneWidget);
+
+      await tester.tap(find.text('EDIT PHOTO'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      for (var i = 0; i < 30; i++) {
+        await tester.pump();
+        final saveBtn = tester.widget<ElevatedButton>(
+          find.ancestor(
+            of: find.text('SAVE'),
+            matching: find.byType(ElevatedButton),
+          ),
+        );
+        if (saveBtn.onPressed != null) {
+          break;
+        }
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+      }
+
+      // Close button is enabled before saving.
+      final closeFinder = find.byKey(const ValueKey('picture-editor-close'));
+      expect(tester.widget<InkWell>(closeFinder).onTap, isNotNull);
+
+      // Start saving: close button must immediately disable.
+      await tester.tap(find.text('SAVE'));
+      await tester.pump();
+      expect(tester.widget<InkWell>(closeFinder).onTap, isNull);
+
+      // Wait until compression callback is in flight.
+      for (var i = 0; i < 30 && !compressCompleter.isCompleted; i++) {
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+      }
+
+      // Even if the crop route is popped externally while compression finishes,
+      // the underlying equipment form modal must remain open.
+      final cropElement = tester.element(find.byType(AppPictureEditor));
+      Navigator.of(cropElement).pop();
+      await tester.pump(); // mid-dismissal animation; editor still mounted
+      compressCompleter.complete(sample);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Equipment Form'), findsOneWidget);
+    },
+  );
 }

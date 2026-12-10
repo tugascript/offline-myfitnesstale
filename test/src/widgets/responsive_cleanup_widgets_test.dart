@@ -21,6 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/ui/common/common.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/details/editors/reps_input.dart';
 
 void main() {
   const phoneSize = Size(320, 568);
@@ -176,6 +177,52 @@ void main() {
       await tester.pumpAndSettle();
       expect(confirmed, isTrue);
       expect(find.byType(AppModal), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'RepsInput sheet keeps Confirm inside 390px viewport at 200% text scale',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      String? confirmedMin;
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(16),
+              child: RepsInput(
+                initialMinReps: 8,
+                initialMaxReps: 12,
+                toMaxReps: false,
+                minRepsOnChanged: (val) => confirmedMin = val,
+                maxRepsOnChanged: (_) {},
+                onToMaxRepsChanged: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byType(AppTextFormField));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      final confirmFinder = find.text('CONFIRM');
+      expect(confirmFinder, findsOneWidget);
+      final confirmRect = tester.getRect(confirmFinder);
+      expect(confirmRect.left, greaterThanOrEqualTo(0));
+      expect(confirmRect.right, lessThanOrEqualTo(390));
+
+      await tester.tap(confirmFinder);
+      await tester.pumpAndSettle();
+      expect(confirmedMin, '8');
     },
   );
 }

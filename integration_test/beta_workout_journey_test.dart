@@ -111,8 +111,8 @@ void main() {
       expect(await _singleRecordId(db, workoutId), activeRecordId);
       await tester.ensureVisible(find.text('CANCEL'));
       await tester.tap(find.text('CANCEL'));
-      await harness.pumpUntilFound(tester, find.text('Cancel Workout'));
-      await tester.tap(find.text('Yes, Cancel'));
+      await harness.pumpUntilFound(tester, find.text('CANCEL WORKOUT'));
+      await tester.tap(find.text('YES, CANCEL'));
       await harness.pumpUntilFound(tester, find.text('START WORKOUT'));
       expect(
         await _countWhere(db, WorkoutRecord.table, 'workout_id = ?', [

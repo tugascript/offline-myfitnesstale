@@ -7,6 +7,7 @@ import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/weight_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/weight_record_model.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 
 import 'support/device_test_harness.dart';
 
@@ -213,7 +214,7 @@ Future<void> _chooseDropdownValue<T>(
 }) async {
   final selector = find.descendant(
     of: find.byKey(containerKey),
-    matching: find.byWidgetPredicate((widget) => widget is DropdownButton<T>),
+    matching: find.byType(AppDropdown<T>),
   );
   final deadline = DateTime.now().add(const Duration(seconds: 30));
   while (selector.evaluate().isEmpty && DateTime.now().isBefore(deadline)) {
