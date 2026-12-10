@@ -40,7 +40,7 @@ void main() {
       );
       await _enterField(tester, 'Name', 'Journey Machine');
       await tester.tap(find.text('CREATE EQUIPMENT'));
-      await harness.pumpUntilAbsent(tester, find.text('CREATE'));
+      await harness.pumpUntilAbsent(tester, find.text('CREATE EQUIPMENT'));
       await harness.pumpUntilFound(tester, find.text('Journey Machine'));
       await tester.tap(find.text('Journey Machine').first);
       await harness.pumpUntilFound(
