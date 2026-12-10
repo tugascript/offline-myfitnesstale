@@ -19,16 +19,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/display_names.dart';
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/created_by_checkbox.dart';
-import '../../../core/widgets/favourite_checkbox.dart';
-import '../../../core/widgets/layout/app_dropdown.dart';
-import '../../../core/widgets/layout/app_text_form_field.dart';
-import '../../../core/widgets/search_form_button.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 
 class EquipmentsSearchForm extends StatefulWidget {
-  final DataDisplaySizesList sizes;
-
   final bool isLoading;
   final String initialName;
   final EquipmentRarity? initialRarity;
@@ -44,7 +38,6 @@ class EquipmentsSearchForm extends StatefulWidget {
 
   const EquipmentsSearchForm({
     super.key,
-    required this.sizes,
     required this.initialName,
     this.initialRarity,
     required this.initialIsFavorite,
@@ -104,8 +97,8 @@ class _EquipmentsSearchFormState extends State<EquipmentsSearchForm> {
 
   @override
   Widget build(BuildContext context) {
-    final loadingSize = widget.sizes.fontSize * 2;
-    final iconSize = widget.sizes.fontSize * 1.15;
+    final sizes = context.appSizes;
+    final iconSize = sizes.bodyIconSize;
 
     return Form(
       key: _formKey,
@@ -114,8 +107,13 @@ class _EquipmentsSearchFormState extends State<EquipmentsSearchForm> {
           AppTextFormField(
             controller: _nameController,
             hintText: 'Search Equipments...',
-            fontSize: widget.sizes.fontSize,
-            padding: widget.sizes.padding,
+            showClearButton: _data.name.isNotEmpty,
+            onClear: () {
+              setState(() {
+                _data.name = '';
+              });
+              _nameController.clear();
+            },
             onChanged: (value) {
               setState(() {
                 _data.name = value;
@@ -129,31 +127,13 @@ class _EquipmentsSearchFormState extends State<EquipmentsSearchForm> {
               }
             },
             onFieldSubmitted: (_) => _submit(),
-            prefixIcon: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: widget.sizes.padding * 0.65,
-              ),
-              child: Icon(Icons.search, size: iconSize),
-            ),
-            suffixIcon: _data.name.isNotEmpty
-                ? IconButton(
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                    icon: Icon(Icons.clear, size: iconSize),
-                    onPressed: () {
-                      setState(() {
-                        _data.name = '';
-                      });
-                      _nameController.clear();
-                    },
-                  )
-                : null,
+            prefixIcon: Icon(Icons.search, size: iconSize),
             isLoading: widget.isLoading,
           ),
-          SizedBox(height: widget.sizes.inputSpacing),
+          SizedBox(height: sizes.inputSpacing),
           Row(
             children: [
-              HeartCheckbox(
+              FavoriteCheckbox(
                 value: _data.isFavorite,
                 onChanged: (value) {
                   setState(() {
@@ -161,7 +141,7 @@ class _EquipmentsSearchFormState extends State<EquipmentsSearchForm> {
                   });
                 },
               ),
-              SizedBox(width: widget.sizes.inputSpacing),
+              SizedBox(width: sizes.inputSpacing),
               CreatedByCheckbox(
                 value: _data.createdBy,
                 onChanged: (value) {
@@ -170,15 +150,13 @@ class _EquipmentsSearchFormState extends State<EquipmentsSearchForm> {
                   });
                 },
               ),
-              SizedBox(width: widget.sizes.inputSpacing),
+              SizedBox(width: sizes.inputSpacing),
               Expanded(
                 child: AppDropdown<EquipmentRarity>(
                   isLoading: widget.isLoading,
                   value: _data.rarity,
                   emptyLabel: 'All Rarities',
                   items: EquipmentRarity.values,
-                  fontSize: widget.sizes.fontSize,
-                  padding: widget.sizes.padding,
                   labelBuilder: EnumDisplayNames.getEquipmentRarityDisplayName,
                   onChanged: (value) {
                     setState(() {
@@ -193,12 +171,8 @@ class _EquipmentsSearchFormState extends State<EquipmentsSearchForm> {
                   prefixIcon: Icon(Icons.diamond_outlined, size: iconSize),
                 ),
               ),
-              SizedBox(width: widget.sizes.inputSpacing),
-              SearchFormButton(
-                loadingSize: loadingSize,
-                isLoading: widget.isLoading,
-                onPressed: _submit,
-              ),
+              SizedBox(width: sizes.inputSpacing),
+              AppSearchButton(isLoading: widget.isLoading, onPressed: _submit),
             ],
           ),
         ],

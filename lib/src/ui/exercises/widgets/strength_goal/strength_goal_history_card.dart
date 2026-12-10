@@ -22,13 +22,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../data/repositories/exercises/dtos/strength_goal_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../routing/routes.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/confirmation_dialog.dart';
-import '../../../core/widgets/layout/app_icon_button.dart';
-import '../../../core/widgets/layout/delete_icon_button.dart';
-import '../../../core/widgets/layout/edit_icon_button.dart';
-import '../../../core/widgets/layout/list_card.dart';
-import '../../../core/widgets/progress_status_badge.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/exercise_record_cubit.dart';
 import '../exercise_record_reps.dart';
 import '../max_strength_label.dart';
@@ -37,7 +32,6 @@ import '../relative_date_label.dart';
 import 'edit_strength_goal_modal.dart';
 
 class StrengthGoalHistoryCard extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
   final StrengthGoalDto goal;
   final bool isSkeleton;
@@ -45,7 +39,6 @@ class StrengthGoalHistoryCard extends StatelessWidget {
 
   const StrengthGoalHistoryCard({
     super.key,
-    required this.sizes,
     required this.units,
     required this.goal,
     this.isSkeleton = false,
@@ -54,16 +47,16 @@ class StrengthGoalHistoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = context.appTheme;
+    final sizes = context.appSizes;
     final hasExercise = goal.exercise != null;
     final hasName = goal.name != null && goal.name!.trim().isNotEmpty;
     final displayDate = goal.completedAt ?? goal.startDate;
     final disableActions = isSkeleton || isMutating;
 
-    return ListCard(
+    return AppCard.listItem(
       key: isSkeleton ? null : ValueKey('strength-goal-history-${goal.id}'),
-      margin: sizes.margins / 2,
-      padding: sizes.padding,
+      margin: EdgeInsets.symmetric(vertical: sizes.margins / 2),
       children: [
         if (hasExercise || hasName) ...[
           Row(
@@ -77,9 +70,7 @@ class StrengthGoalHistoryCard extends StatelessWidget {
                       hasExercise
                           ? Icons.sports_gymnastics
                           : Icons.emoji_events_outlined,
-                      size: hasExercise
-                          ? sizes.subtitleFontSize * 1.2
-                          : sizes.iconSubtitleFontSize,
+                      size: sizes.subtitleIconSize,
                     ),
                     Flexible(
                       child: Text(
@@ -97,7 +88,7 @@ class StrengthGoalHistoryCard extends StatelessWidget {
                 ),
               ),
               SizedBox(width: sizes.halfSpacing),
-              ProgressStatusBadge(status: goal.status, sizes: sizes),
+              ProgressStatusBadge(status: goal.status),
             ],
           ),
           if (hasExercise && hasName) ...[
@@ -131,27 +122,21 @@ class StrengthGoalHistoryCard extends StatelessWidget {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      RelativeDateLabel(
-                        units: units,
-                        date: displayDate,
-                        fontSize: sizes.fontSize,
-                      ),
+                      RelativeDateLabel(units: units, date: displayDate),
                       if (!hasExercise && !hasName) ...[
                         SizedBox(width: sizes.halfSpacing),
-                        ProgressStatusBadge(status: goal.status, sizes: sizes),
+                        ProgressStatusBadge(status: goal.status),
                       ],
                     ],
                   ),
                   ExerciseRecordReps(
                     units: units,
-                    fontSize: sizes.fontSize,
                     reps: goal.targetReps,
                     weight: goal.targetWeight,
                   ),
                   MaxStrengthLabel(
                     units: units,
                     maxStrength: goal.targetMaxStrength,
-                    fontSize: sizes.fontSize,
                   ),
                 ],
               ),
@@ -166,8 +151,7 @@ class StrengthGoalHistoryCard extends StatelessWidget {
               key: isSkeleton
                   ? null
                   : ValueKey('strength-goal-history-add-record-${goal.id}'),
-              sizes: sizes,
-              small: true,
+              size: AppIconButtonSize.small,
               isLoading: disableActions,
               color: theme.colorScheme.primary,
               icon: Icons.add,
@@ -175,10 +159,9 @@ class StrengthGoalHistoryCard extends StatelessWidget {
               onPressed: disableActions
                   ? null
                   : () {
-                      showDialog(
+                      showAppModal(
                         context: context,
-                        builder: (ctx) => CreateExerciseRecordModal(
-                          sizes: sizes,
+                        builder: (_) => CreateExerciseRecordModal(
                           units: units,
                           exerciseId: goal.exerciseId,
                         ),
@@ -189,8 +172,7 @@ class StrengthGoalHistoryCard extends StatelessWidget {
               key: isSkeleton
                   ? null
                   : ValueKey('strength-goal-history-records-${goal.id}'),
-              sizes: sizes,
-              small: true,
+              size: AppIconButtonSize.small,
               isLoading: isSkeleton,
               color: theme.colorScheme.secondary,
               icon: Icons.history,
@@ -206,45 +188,40 @@ class StrengthGoalHistoryCard extends StatelessWidget {
                       );
                     },
             ),
-            EditIconButton(
+            AppEditIconButton(
               key: isSkeleton
                   ? null
                   : ValueKey('strength-goal-history-edit-${goal.id}'),
-              sizes: sizes,
-              small: true,
+              size: AppIconButtonSize.small,
               isLoading: disableActions,
               onEdit: () {
                 if (disableActions) return;
-                showDialog(
+                showAppModal(
                   context: context,
-                  builder: (ctx) =>
-                      EditStrengthGoalModal(sizes: sizes, existingGoal: goal),
+                  builder: (_) => EditStrengthGoalModal(existingGoal: goal),
                 );
               },
             ),
-            DeleteIconButton(
+            AppDeleteIconButton(
               key: isSkeleton
                   ? null
                   : ValueKey('strength-goal-history-delete-${goal.id}'),
-              sizes: sizes,
-              small: true,
+              size: AppIconButtonSize.small,
               isLoading: disableActions,
               onDelete: () {
                 if (disableActions) return;
-                showDialog(
+                showAppConfirmationDialog(
                   context: context,
-                  builder: (ctx) => ConfirmationDialog(
-                    title: 'Delete Past Goal',
-                    icon: Icons.delete,
-                    content: 'Are you sure you want to delete this historical goal record?',
-                    confirmLabel: 'Delete',
-                    isDestructive: true,
-                    onConfirm: () {
-                      context.read<ExerciseRecordCubit>().deleteStrengthGoal(
-                        goal.id,
-                      );
-                    },
-                  ),
+                  title: 'Delete Past Goal',
+                  icon: Icons.delete,
+                  content: 'Are you sure you want to delete this historical goal record?',
+                  confirmLabel: 'Delete',
+                  isDestructive: true,
+                  onConfirm: () {
+                    context.read<ExerciseRecordCubit>().deleteStrengthGoal(
+                      goal.id,
+                    );
+                  },
                 );
               },
             ),

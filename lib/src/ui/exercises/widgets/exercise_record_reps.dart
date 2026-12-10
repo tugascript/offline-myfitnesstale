@@ -18,25 +18,27 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/enums.dart';
+import '../../core/design_system/design_system.dart';
 import '../../core/utils/converters.dart';
 
 class ExerciseRecordReps extends StatelessWidget {
   final Units units;
   final int reps;
   final int weight;
-  final double fontSize;
+  final double? fontSize;
 
   const ExerciseRecordReps({
     super.key,
     required this.units,
-    required this.fontSize,
     required this.reps,
     required this.weight,
+    this.fontSize,
   });
 
   @override
   Widget build(BuildContext context) {
-    final iconSize = fontSize * 1.15;
+    final resolvedFontSize = fontSize ?? context.appSizes.fontSize;
+    final iconSize = resolvedFontSize * 1.15;
     return FittedBox(
       fit: BoxFit.scaleDown,
       child: Row(
@@ -45,19 +47,28 @@ class ExerciseRecordReps extends StatelessWidget {
           Icon(Icons.repeat_one, size: iconSize),
           Text(
             " $reps ",
-            style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w400),
+            style: TextStyle(
+              fontSize: resolvedFontSize,
+              fontWeight: FontWeight.w400,
+            ),
           ),
-          Icon(Icons.close, size: fontSize),
+          Icon(Icons.close, size: resolvedFontSize),
           Text(
             " ",
-            style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w400),
+            style: TextStyle(
+              fontSize: resolvedFontSize,
+              fontWeight: FontWeight.w400,
+            ),
           ),
           Icon(Icons.scale, size: iconSize),
           Text(
             units == Units.imperial
                 ? " ${Converters.gramsToLbs(weight).toStringAsFixed(2)} LBS"
                 : " ${Converters.gramsToKg(weight).toStringAsFixed(2)} KG",
-            style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w400),
+            style: TextStyle(
+              fontSize: resolvedFontSize,
+              fontWeight: FontWeight.w400,
+            ),
           ),
         ],
       ),

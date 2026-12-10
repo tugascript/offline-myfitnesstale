@@ -17,52 +17,30 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_elevated_button.dart';
+import '../../../core/design_system/design_system.dart';
 
 class ExerciseProgressErrorCard extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final String message;
   final VoidCallback onRetry;
 
   const ExerciseProgressErrorCard({
     super.key,
-    required this.sizes,
     required this.message,
     required this.onRetry,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: EdgeInsets.all(sizes.padding * 2),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.error_outline,
-              color: theme.colorScheme.error,
-              size: sizes.mediumIconSize,
-            ),
-            SizedBox(height: sizes.halfSpacing),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: sizes.fontSize),
-            ),
-            SizedBox(height: sizes.spacing),
-            AppElevatedButton(
-              isLoading: false,
-              sizes: sizes,
-              onPressed: onRetry,
-              label: 'Retry',
-              icon: Icons.refresh,
-            ),
-          ],
-        ),
+    final sizes = context.appSizes;
+
+    return AppCard(
+      fullWidth: true,
+      padding: EdgeInsets.all(sizes.doublePadding),
+      child: AppErrorState(
+        title: message,
+        actionLabel: 'Retry',
+        actionIcon: Icons.refresh,
+        onAction: onRetry,
       ),
     );
   }

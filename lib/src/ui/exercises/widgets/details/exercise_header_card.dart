@@ -19,82 +19,72 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../data/utils/exercise_details.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/base_details_header.dart';
-import '../../../core/widgets/difficulty_badge.dart';
-import '../../../core/widgets/muscles_carousel.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 import './cardio_exercise_details_section.dart';
 
 class ExerciseHeaderCard extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final ExerciseDto exerciseDto;
   final VoidCallback onFavoriteToggle;
 
   const ExerciseHeaderCard({
     super.key,
-    required this.sizes,
     required this.exerciseDto,
     required this.onFavoriteToggle,
   });
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+
     final detailsSection = switch (exerciseDto.details) {
       StrengthExerciseDetails(:final muscleGroup, :final muscles) =>
         MusclesCarousel(
-          sizes: sizes,
           muscleGroup: muscleGroup,
           muscles: muscles,
           equipments: exerciseDto.equipments ?? const [],
         ),
       final CardioExerciseDetails cardioDetails => CardioExerciseDetailsSection(
-        sizes: sizes,
         details: cardioDetails,
         equipments: exerciseDto.equipments ?? const [],
       ),
     };
 
-    return BaseDetailsHeader(
-      padding: sizes.padding,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: DifficultyBadge(
-                difficulty: exerciseDto.difficulty,
-                sizes: sizes,
+    return AppCard(
+      fullWidth: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: DifficultyBadge(difficulty: exerciseDto.difficulty),
+              ),
+              FavoriteIconButton(
+                isFavorite: exerciseDto.isFavorite,
+                onFavoriteToggle: onFavoriteToggle,
+              ),
+            ],
+          ),
+          SizedBox(height: sizes.spacing),
+          detailsSection,
+          if (exerciseDto.description.isNotEmpty) ...[
+            SizedBox(height: sizes.spacing),
+            Text(
+              'Description',
+              style: TextStyle(
+                fontSize: sizes.subtitleFontSize,
+                fontWeight: FontWeight.w600,
               ),
             ),
-            IconButton(
-              icon: Icon(
-                exerciseDto.isFavorite ? Icons.favorite : Icons.favorite_border,
-                color: exerciseDto.isFavorite ? Colors.red : null,
-              ),
-              onPressed: onFavoriteToggle,
-              tooltip: exerciseDto.isFavorite
-                  ? 'Remove from favorites'
-                  : 'Add to favorites',
+            SizedBox(height: sizes.halfSpacing),
+            Text(
+              exerciseDto.description,
+              style: TextStyle(fontSize: sizes.fontSize),
             ),
           ],
-        ),
-        SizedBox(height: sizes.spacing),
-        detailsSection,
-        if (exerciseDto.description.isNotEmpty) ...[
-          SizedBox(height: sizes.spacing),
-          Text(
-            'Description',
-            style: TextStyle(
-              fontSize: sizes.subtitleFontSize,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          SizedBox(height: sizes.spacing / 2),
-          Text(
-            exerciseDto.description,
-            style: TextStyle(fontSize: sizes.fontSize),
-          ),
         ],
-      ],
+      ),
     );
   }
 }

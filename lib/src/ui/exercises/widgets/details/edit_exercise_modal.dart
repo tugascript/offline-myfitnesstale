@@ -24,26 +24,19 @@ import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/exercise_details.dart';
 import '../../../../data/utils/json_data.dart';
 import '../../../../utils/nullable.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_modal.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/exercise_cubit.dart';
 import '../../view_models/states/exercise_state.dart';
 import './exercise_form.dart';
 
 class EditExerciseModal extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final ExerciseDto exercise;
 
-  const EditExerciseModal({
-    super.key,
-    required this.sizes,
-    required this.exercise,
-  });
+  const EditExerciseModal({super.key, required this.exercise});
 
   @override
   Widget build(BuildContext context) {
     return AppModal(
-      sizes: sizes,
       title: 'Edit Exercise',
       icon: Icons.sports_gymnastics,
       child: BlocBuilder<ExerciseCubit, ExerciseState>(
@@ -57,7 +50,6 @@ class EditExerciseModal extends StatelessWidget {
               .getDetails<CardioExerciseDetails>();
 
           return ExerciseForm(
-            sizes: sizes,
             isLoading: state.isLoading,
             submitLabel: "UPDATE EXERCISE",
             submitIcon: Icons.save,

@@ -19,11 +19,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/enums.dart';
-import '../../core/screens/entity_error_screen.dart';
-import '../../core/screens/loading_screen.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/sizes/screen_size.dart';
-import '../../core/widgets/layout/responsive_scaffold.dart';
+import '../../core/design_system/design_system.dart';
 import '../../home/view_models/profile_cubit.dart';
 import '../../home/view_models/states/profile_state.dart';
 import '../view_models/exercise_cubit.dart';
@@ -67,8 +63,8 @@ class _ExerciseRecordsListScreenState extends State<ExerciseRecordsListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final breakpoints = BreakPoint.fromContext(context);
-    final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
+    final sizes = context.appSizes;
+
     return BlocBuilder<ExerciseCubit, ExerciseState>(
       builder: (context, exerciseState) {
         final selectedExercise =
@@ -76,15 +72,14 @@ class _ExerciseRecordsListScreenState extends State<ExerciseRecordsListScreen> {
             ? exerciseState.selectedExercise
             : null;
         if (exerciseState.isLoading && selectedExercise == null) {
-          return const LoadingScreen(
+          return AppScaffold(
             title: "Exercise Records",
-            message: "Loading exercise records...",
+            body: AppSkeleton.detailPlaceholder(),
           );
         }
 
         if (selectedExercise == null) {
-          return EntityErrorScreen(
-            sizes: sizes,
+          return AppEntityErrorScreen(
             entityName: 'Exercise',
             errorDescription: exerciseState.error?.description,
           );
@@ -92,41 +87,39 @@ class _ExerciseRecordsListScreenState extends State<ExerciseRecordsListScreen> {
 
         return BlocBuilder<ProfileCubit, ProfileState>(
           builder: (context, profileState) {
-            return ResponsiveScaffold(
+            final units = profileState.system?.units ?? Units.metric;
+            return AppScaffold(
               title: "${selectedExercise.name} Records",
               isEntity: true,
+              scrollable: true,
               body: Padding(
                 padding: EdgeInsets.all(sizes.viewPadding),
                 child: Column(
                   children: [
                     LatestExerciseRecord(
-                      sizes: sizes,
-                      units: profileState.system?.units ?? Units.metric,
+                      units: units,
                       exercise: selectedExercise,
                     ),
-                    SizedBox(height: sizes.spacing * 2),
+                    SizedBox(height: sizes.doubleSpacing),
                     ExerciseRecordsHistory(
-                      breakPoint: breakpoints,
-                      sizes: sizes,
-                      units: profileState.system?.units ?? Units.metric,
+                      units: units,
                       exercise: selectedExercise,
                     ),
                   ],
                 ),
               ),
-              floatingActionButton: FloatingActionButton(
+              floatingActionButton: AppFab(
                 key: const ValueKey('exercise-record-add'),
+                tooltip: 'Create exercise record',
                 onPressed: () {
-                  showDialog(
+                  showAppModal(
                     context: context,
-                    builder: (context) => CreateExerciseRecordModal(
-                      sizes: sizes,
-                      units: profileState.system?.units ?? Units.metric,
+                    builder: (_) => CreateExerciseRecordModal(
+                      units: units,
                       exerciseId: widget.exerciseId,
                     ),
                   );
                 },
-                child: Icon(Icons.add, size: sizes.buttonIconSize),
               ),
             );
           },

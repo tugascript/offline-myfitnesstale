@@ -18,7 +18,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../data/repositories/exercises/dtos/strength_goal_dto.dart';
@@ -26,15 +25,8 @@ import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/exercise_details.dart';
 import '../../../../data/utils/json_data.dart';
 import '../../../../routing/routes.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/confirmation_dialog.dart';
-import '../../../core/widgets/layout/app_elevated_button.dart';
-import '../../../core/widgets/layout/app_outlined_button.dart';
-import '../../../core/widgets/layout/app_text_button.dart';
-import '../../../core/widgets/layout/delete_icon_button.dart';
-import '../../../core/widgets/layout/edit_icon_button.dart';
-import '../../../core/widgets/layout/empty_card.dart';
-import '../../../core/widgets/progress_status_badge.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../../home/view_models/profile_cubit.dart';
 import '../../view_models/exercise_record_cubit.dart';
 import '../../view_models/states/exercise_record_state.dart';
@@ -68,14 +60,14 @@ final _skeletonStrengthGoal = StrengthGoalDto(
 );
 
 class ActiveStrengthGoalCard extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final Units? units;
 
-  const ActiveStrengthGoalCard({super.key, required this.sizes, this.units});
+  const ActiveStrengthGoalCard({super.key, this.units});
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = context.appTheme;
+    final sizes = context.appSizes;
     final effectiveUnits =
         units ??
         context.watch<ProfileCubit>().state.system?.units ??
@@ -92,15 +84,13 @@ class ActiveStrengthGoalCard extends StatelessWidget {
                 goal == null);
 
         if (!isGoalLoading && state.activeGoalError != null) {
-          return EmptyCard(
-            sizes: sizes,
+          return AppEmptyState(
             emoji: '⚠️',
-            emptyText: 'Could not load active strength goal',
+            title: 'Could not load active strength goal',
             actions: [
               AppTextButton(
                 key: const ValueKey('active-strength-goal-retry'),
                 isLoading: false,
-                sizes: sizes,
                 isDense: true,
                 label: 'Retry',
                 icon: Icons.refresh,
@@ -115,238 +105,186 @@ class ActiveStrengthGoalCard extends StatelessWidget {
         }
 
         if (!isGoalLoading && state.hasLoadedActiveGoal && goal == null) {
-          return EmptyActiveStrengthGoalCard(
-            sizes: sizes,
-            isLoading: state.isMutating,
-          );
+          return EmptyActiveStrengthGoalCard(isLoading: state.isMutating);
         }
 
         final displayGoal = goal ?? _skeletonStrengthGoal;
-        return Card(
-          margin: EdgeInsets.zero,
-          child: SizedBox(
-            width: double.infinity,
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: sizes.padding,
-                vertical: sizes.padding * 2,
-              ),
-              child: Skeletonizer(
-                enabled: isSkeleton,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+        return ActiveGoalCard(
+          title: 'Latest Active Goal',
+          isLoading: isSkeleton,
+          trailing: !isSkeleton && goal != null
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Latest Active Goal',
-                            style: TextStyle(
-                              fontSize: sizes.titleFontSize,
-                              fontWeight: FontWeight.bold,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (!isSkeleton && goal != null) ...[
-                          EditIconButton(
-                            sizes: sizes,
-                            isLoading: state.isLoading,
-                            onEdit: () {
-                              showDialog(
-                                context: context,
-                                builder: (ctx) => EditStrengthGoalModal(
-                                  sizes: sizes,
-                                  existingGoal: goal,
-                                ),
-                              );
-                            },
-                          ),
-                          SizedBox(width: sizes.quarterSpacing),
-                          DeleteIconButton(
-                            key: const ValueKey(
-                              'active-strength-goal-delete-btn',
-                            ),
-                            sizes: sizes,
-                            isLoading: state.isLoading,
-                            onDelete: () {
-                              showDialog(
-                                context: context,
-                                builder: (ctx) => ConfirmationDialog(
-                                  title: 'Delete Strength Goal',
-                                  icon: Icons.delete,
-                                  content: 'Are you sure you want to delete this strength goal?',
-                                  confirmLabel: 'Delete',
-                                  isDestructive: true,
-                                  onConfirm: () {
-                                    context
-                                        .read<ExerciseRecordCubit>()
-                                        .deleteStrengthGoal(goal.id);
-                                  },
-                                ),
-                              );
-                            },
-                          ),
-                        ],
-                      ],
+                    AppEditIconButton(
+                      isLoading: state.isLoading,
+                      onEdit: () {
+                        showAppModal(
+                          context: context,
+                          builder: (_) =>
+                              EditStrengthGoalModal(existingGoal: goal),
+                        );
+                      },
                     ),
-                    if (displayGoal.exercise != null) ...[
-                      SizedBox(height: sizes.halfSpacing),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.sports_gymnastics,
-                            size: sizes.iconSubtitleFontSize,
-                          ),
-                          Flexible(
-                            child: Text(
-                              ' ${displayGoal.exercise!.name}',
-                              style: TextStyle(
-                                fontSize: sizes.subtitleFontSize,
-                                fontWeight: FontWeight.bold,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                    if (displayGoal.name != null &&
-                        displayGoal.name!.trim().isNotEmpty) ...[
-                      SizedBox(height: sizes.halfSpacing),
-                      Text(
-                        displayGoal.name!,
+                    SizedBox(width: sizes.quarterSpacing),
+                    AppDeleteIconButton(
+                      key: const ValueKey('active-strength-goal-delete-btn'),
+                      isLoading: state.isLoading,
+                      onDelete: () {
+                        showAppConfirmationDialog(
+                          context: context,
+                          title: 'Delete Strength Goal',
+                          icon: Icons.delete,
+                          content: 'Are you sure you want to delete this strength goal?',
+                          confirmLabel: 'Delete',
+                          isDestructive: true,
+                          onConfirm: () {
+                            context
+                                .read<ExerciseRecordCubit>()
+                                .deleteStrengthGoal(goal.id);
+                          },
+                        );
+                      },
+                    ),
+                  ],
+                )
+              : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (displayGoal.exercise != null) ...[
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.sports_gymnastics, size: sizes.subtitleIconSize),
+                    Flexible(
+                      child: Text(
+                        ' ${displayGoal.exercise!.name}',
                         style: TextStyle(
-                          fontSize: displayGoal.exercise != null
-                              ? sizes.fontSize
-                              : sizes.subtitleFontSize,
-                          fontWeight: displayGoal.exercise != null
-                              ? FontWeight.w600
-                              : FontWeight.bold,
+                          fontSize: sizes.subtitleFontSize,
+                          fontWeight: FontWeight.bold,
                         ),
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    ],
-                    SizedBox(height: sizes.spacing),
-                    SizedBox(
-                      width: double.infinity,
-                      child: Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: sizes.spacing,
-                        runSpacing: sizes.halfSpacing,
-                        children: [
-                          RelativeDateLabel(
-                            units: effectiveUnits,
-                            date: displayGoal.startDate,
-                            fontSize: sizes.fontSize,
-                            prefix: 'Started: ',
-                            fontWeight: FontWeight.w600,
-                          ),
-                          ProgressStatusBadge(
-                            status: displayGoal.status,
-                            sizes: sizes,
-                          ),
-                        ],
-                      ),
-                    ),
-                    SizedBox(height: sizes.spacing),
-                    LayoutBuilder(
-                      builder: (context, constraints) => FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            minWidth: constraints.maxWidth.isFinite
-                                ? constraints.maxWidth
-                                : 0,
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            spacing: sizes.halfSpacing,
-                            children: [
-                              ExerciseRecordReps(
-                                units: effectiveUnits,
-                                fontSize: sizes.fontSize,
-                                reps: displayGoal.targetReps,
-                                weight: displayGoal.targetWeight,
-                              ),
-                              MaxStrengthLabel(
-                                units: effectiveUnits,
-                                maxStrength: displayGoal.targetMaxStrength,
-                                fontSize: sizes.fontSize,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    SizedBox(height: sizes.spacing),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: SizedBox(
-                            width: double.infinity,
-                            child: AppElevatedButton(
-                              key: const ValueKey(
-                                'active-strength-goal-records-add-btn',
-                              ),
-                              isLoading: state.isLoading,
-                              sizes: sizes,
-                              label: 'Add a Record',
-                              icon: Icons.add,
-                              isDense: true,
-                              onPressed: isSkeleton || goal == null
-                                  ? null
-                                  : () {
-                                      showDialog(
-                                        context: context,
-                                        builder: (ctx) =>
-                                            CreateExerciseRecordModal(
-                                              sizes: sizes,
-                                              units: effectiveUnits,
-                                              exerciseId:
-                                                  displayGoal.exerciseId,
-                                            ),
-                                      );
-                                    },
-                            ),
-                          ),
-                        ),
-                        SizedBox(width: sizes.spacing),
-                        Expanded(
-                          child: AppOutlinedButton(
-                            key: const ValueKey(
-                              'active-strength-goal-records-btn',
-                            ),
-                            isLoading: state.isLoading,
-                            sizes: sizes,
-                            label: 'Records',
-                            icon: Icons.history,
-                            isDense: true,
-                            filled: true,
-                            color: theme.colorScheme.secondary,
-                            onPressed: isSkeleton || goal == null
-                                ? null
-                                : () {
-                                    context.push(
-                                      Routes.exerciseRecords.name.replaceFirst(
-                                        ':id',
-                                        displayGoal.exerciseId.toString(),
-                                      ),
-                                    );
-                                  },
-                          ),
-                        ),
-                      ],
                     ),
                   ],
                 ),
+              ],
+              if (displayGoal.name != null &&
+                  displayGoal.name!.trim().isNotEmpty) ...[
+                SizedBox(height: sizes.halfSpacing),
+                Text(
+                  displayGoal.name!,
+                  style: TextStyle(
+                    fontSize: displayGoal.exercise != null
+                        ? sizes.fontSize
+                        : sizes.subtitleFontSize,
+                    fontWeight: displayGoal.exercise != null
+                        ? FontWeight.w600
+                        : FontWeight.bold,
+                  ),
+                ),
+              ],
+              SizedBox(height: sizes.spacing),
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: sizes.spacing,
+                  runSpacing: sizes.halfSpacing,
+                  children: [
+                    RelativeDateLabel(
+                      units: effectiveUnits,
+                      date: displayGoal.startDate,
+                      prefix: 'Started: ',
+                      fontWeight: FontWeight.w600,
+                    ),
+                    ProgressStatusBadge(status: displayGoal.status),
+                  ],
+                ),
               ),
-            ),
+              SizedBox(height: sizes.spacing),
+              LayoutBuilder(
+                builder: (context, constraints) => FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minWidth: constraints.maxWidth.isFinite
+                          ? constraints.maxWidth
+                          : 0,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      spacing: sizes.halfSpacing,
+                      children: [
+                        ExerciseRecordReps(
+                          units: effectiveUnits,
+                          reps: displayGoal.targetReps,
+                          weight: displayGoal.targetWeight,
+                        ),
+                        MaxStrengthLabel(
+                          units: effectiveUnits,
+                          maxStrength: displayGoal.targetMaxStrength,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              SizedBox(height: sizes.spacing),
+              Row(
+                children: [
+                  Expanded(
+                    child: AppElevatedButton(
+                      key: const ValueKey(
+                        'active-strength-goal-records-add-btn',
+                      ),
+                      isLoading: state.isLoading,
+                      fullWidth: true,
+                      label: 'Add a Record',
+                      icon: Icons.add,
+                      isDense: true,
+                      onPressed: isSkeleton || goal == null
+                          ? null
+                          : () {
+                              showAppModal(
+                                context: context,
+                                builder: (_) => CreateExerciseRecordModal(
+                                  units: effectiveUnits,
+                                  exerciseId: displayGoal.exerciseId,
+                                ),
+                              );
+                            },
+                    ),
+                  ),
+                  SizedBox(width: sizes.spacing),
+                  Expanded(
+                    child: AppOutlinedButton(
+                      key: const ValueKey('active-strength-goal-records-btn'),
+                      isLoading: state.isLoading,
+                      label: 'Records',
+                      icon: Icons.history,
+                      isDense: true,
+                      filled: true,
+                      color: theme.colorScheme.secondary,
+                      onPressed: isSkeleton || goal == null
+                          ? null
+                          : () {
+                              context.push(
+                                Routes.exerciseRecords.name.replaceFirst(
+                                  ':id',
+                                  displayGoal.exerciseId.toString(),
+                                ),
+                              );
+                            },
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
         );
       },

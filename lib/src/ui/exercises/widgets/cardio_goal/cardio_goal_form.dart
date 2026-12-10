@@ -22,14 +22,10 @@ import '../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../data/utils/display_names.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/exercise_details.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_dropdown.dart';
-import '../../../core/widgets/layout/app_elevated_button.dart';
-import '../../../core/widgets/layout/app_text_form_field.dart';
-import '../../../core/widgets/layout/cardio_duration_input.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 
 class CardioGoalForm extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final String? initialName;
   final CardioBaseMode initialMode;
   final int initialQuantity;
@@ -52,7 +48,6 @@ class CardioGoalForm extends StatefulWidget {
 
   const CardioGoalForm({
     super.key,
-    required this.sizes,
     this.initialName,
     this.initialMode = CardioBaseMode.units,
     this.initialQuantity = 0,
@@ -168,6 +163,7 @@ class _CardioGoalFormState extends State<CardioGoalForm> {
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
     final unitLabel = _resolvedUnitLabel();
     final exerciseNamesById = {
       for (final exercise in widget.exercises) exercise.id: exercise.name,
@@ -188,8 +184,6 @@ class _CardioGoalFormState extends State<CardioGoalForm> {
               emptyLabel: 'Exercise',
               labelText: 'Exercise',
               items: widget.exercises.map((e) => e.id).toList(),
-              fontSize: widget.sizes.subtitleFontSize,
-              padding: widget.sizes.padding,
               labelBuilder: (id) => exerciseNamesById[id] ?? '$id',
               onChanged: _onExerciseChanged,
               onSaved: (value) {
@@ -198,68 +192,56 @@ class _CardioGoalFormState extends State<CardioGoalForm> {
               validator: (value) =>
                   value == null ? 'Please select an exercise' : null,
             ),
-            SizedBox(height: widget.sizes.spacing),
+            SizedBox(height: sizes.spacing),
           ],
           SizedBox(
             width: double.infinity,
-            child: SegmentedButton<CardioBaseMode>(
+            child: AppSegmentedButton<CardioBaseMode>(
               key: const ValueKey('cardio-goal-mode-toggle'),
               showSelectedIcon: false,
-              style: const ButtonStyle(
-                shape: WidgetStatePropertyAll(BeveledRectangleBorder()),
-              ),
+              enabled: !widget.isLoading,
               segments: [
                 ButtonSegment<CardioBaseMode>(
                   value: CardioBaseMode.units,
-                  icon: Icon(
-                    Icons.flag_outlined,
-                    size: widget.sizes.iconSmallSize,
-                  ),
+                  icon: Icon(Icons.flag_outlined, size: sizes.iconXs),
                   label: Text(
                     EnumDisplayNames.getCardioBaseModeDisplayName(
                       CardioBaseMode.units,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: widget.sizes.smallFontSize),
+                    style: TextStyle(fontSize: sizes.smallFontSize),
                   ),
                 ),
                 ButtonSegment<CardioBaseMode>(
                   value: CardioBaseMode.time,
-                  icon: Icon(
-                    Icons.timer_outlined,
-                    size: widget.sizes.iconSmallSize,
-                  ),
+                  icon: Icon(Icons.timer_outlined, size: sizes.iconXs),
                   label: Text(
                     EnumDisplayNames.getCardioBaseModeDisplayName(
                       CardioBaseMode.time,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: widget.sizes.smallFontSize),
+                    style: TextStyle(fontSize: sizes.smallFontSize),
                   ),
                 ),
               ],
               selected: {_mode},
-              onSelectionChanged: widget.isLoading
-                  ? null
-                  : (selection) {
-                      if (selection.isEmpty) return;
-                      final nextMode = selection.first;
-                      if (nextMode != _mode) {
-                        setState(() {
-                          _mode = nextMode;
-                        });
-                      }
-                    },
+              onSelectionChanged: (selection) {
+                if (selection.isEmpty) return;
+                final nextMode = selection.first;
+                if (nextMode != _mode) {
+                  setState(() {
+                    _mode = nextMode;
+                  });
+                }
+              },
             ),
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppTextFormField(
             key: const ValueKey('cardio-goal-quantity-input'),
             filled: true,
-            fontSize: widget.sizes.subtitleFontSize,
-            padding: widget.sizes.padding,
             isLoading: widget.isLoading,
             controller: _quantityController,
             keyboardType: TextInputType.number,
@@ -285,15 +267,13 @@ class _CardioGoalFormState extends State<CardioGoalForm> {
               return null;
             },
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           CardioDurationInput(
             key: const ValueKey('cardio-goal-duration-input'),
-            sizes: widget.sizes,
             seconds: _durationSecs,
             allowHours: true,
             minSeconds: 0,
             enabled: !widget.isLoading,
-            fontSize: widget.sizes.subtitleFontSize,
             labelText: _mode == CardioBaseMode.time
                 ? 'Target Duration'
                 : 'Max Time (optional)',
@@ -310,22 +290,19 @@ class _CardioGoalFormState extends State<CardioGoalForm> {
               });
             },
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppTextFormField(
             key: const ValueKey('cardio-goal-name-input'),
             filled: true,
-            fontSize: widget.sizes.subtitleFontSize,
-            padding: widget.sizes.padding,
             isLoading: widget.isLoading,
             controller: _nameController,
             labelText: 'Goal Name (optional)',
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppElevatedButton(
             key: const ValueKey('cardio-goal-submit-button'),
             isLoading: widget.isLoading,
             onPressed: _handleSubmit,
-            sizes: widget.sizes,
             label: widget.submitLabel,
             icon: widget.submitIcon ?? Icons.add,
           ),

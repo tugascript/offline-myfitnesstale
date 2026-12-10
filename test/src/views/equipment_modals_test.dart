@@ -29,13 +29,9 @@ import 'package:myfitnesstale/src/data/repositories/exercises/exercise_repositor
 import 'package:myfitnesstale/src/data/repositories/exercises/inputs/equipment_input.dart';
 import 'package:myfitnesstale/src/data/services/storage/local_file_storage_service.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/created_by_checkbox.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/favourite_checkbox.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/picture/app_picture.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/search_form_button.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/equipment_details_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/equipments_list_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_cubit.dart';
@@ -397,7 +393,6 @@ void main() {
     (tester) async {
       final cubit = _FakeExerciseCubit();
       addTearDown(cubit.close);
-      final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
       final theme = ThemeData();
 
       await tester.pumpWidget(
@@ -410,7 +405,7 @@ void main() {
                 builder: (context) => ElevatedButton(
                   onPressed: () => showDialog<void>(
                     context: context,
-                    builder: (_) => CreateEquipmentModal(sizes: sizes),
+                    builder: (_) => const CreateEquipmentModal(),
                   ),
                   child: const Text('Open'),
                 ),
@@ -485,7 +480,6 @@ void main() {
       );
       final cubit = _FakeExerciseCubit();
       addTearDown(cubit.close);
-      final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
       final theme = ThemeData();
       final jpgBytes = _testJpgBytes();
 
@@ -500,7 +494,6 @@ void main() {
                   onPressed: () => showDialog<void>(
                     context: context,
                     builder: (_) => CreateEquipmentModal(
-                      sizes: sizes,
                       storageService: storage,
                       pickImageBytes: (_) async => jpgBytes,
                       editPictureBytes: (raw) async => raw,
@@ -616,11 +609,11 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField), 'Bar');
-      await tester.tap(find.byType(HeartCheckbox));
+      await tester.tap(find.byType(FavoriteCheckbox));
       await tester.pump();
       await tester.tap(find.byType(CreatedByCheckbox));
       await tester.pump();
-      await tester.tap(find.byType(SearchFormButton));
+      await tester.tap(find.byType(AppSearchButton));
       await tester.pump();
 
       expect(cubit.getEquipmentsCalls, [

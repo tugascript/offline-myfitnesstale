@@ -20,11 +20,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/sizes/screen_size.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/formatters.dart';
-import '../../../core/widgets/layout/app_text_form_field.dart';
-import '../../../core/widgets/not_found_list.dart';
 import '../../view_models/exercise_record_cubit.dart';
 import '../../view_models/states/exercise_record_state.dart';
 import './exercise_progress_error_card.dart';
@@ -33,8 +31,6 @@ import './exercise_progress_records_list.dart';
 class ExerciseProgressHistory extends StatefulWidget {
   static const int pageSize = 20;
 
-  final BreakPoint breakPoint;
-  final DataDisplaySizesList sizes;
   final Units units;
   final DateTimeRange dateRange;
   final ValueChanged<DateTimeRange> onDateRangeChanged;
@@ -42,8 +38,6 @@ class ExerciseProgressHistory extends StatefulWidget {
 
   const ExerciseProgressHistory({
     super.key,
-    required this.breakPoint,
-    required this.sizes,
     required this.units,
     required this.dateRange,
     required this.onDateRangeChanged,
@@ -101,47 +95,17 @@ class _ExerciseProgressHistoryState extends State<ExerciseProgressHistory> {
     }
   }
 
-  Future<void> _selectDateRange() async {
-    final DateTimeRange? picked = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(2025),
-      lastDate: DateTime.now(),
-      initialDateRange: widget.dateRange,
-      initialEntryMode: DatePickerEntryMode.calendarOnly,
-      builder: (context, child) {
-        final theme = Theme.of(context);
-        final bodyLarge = theme.textTheme.bodyLarge;
-        return Theme(
-          data: theme.copyWith(
-            textTheme: theme.textTheme.copyWith(
-              displayLarge: bodyLarge,
-              displayMedium: bodyLarge,
-              displaySmall: bodyLarge,
-              headlineLarge: bodyLarge,
-              headlineMedium: bodyLarge,
-              headlineSmall: bodyLarge,
-              titleLarge: bodyLarge,
-              titleMedium: bodyLarge,
-            ),
-            datePickerTheme: theme.datePickerTheme.copyWith(
-              rangePickerHeaderHeadlineStyle: bodyLarge,
-              headerHeadlineStyle: bodyLarge,
-            ),
-          ),
-          child: child!,
-        );
-      },
-    );
-
-    if (picked != null && picked != widget.dateRange) {
-      widget.onDateRangeChanged(picked);
-      if (mounted) {
-        await context.read<ExerciseRecordCubit>().getExerciseRecords(
-          dateRange: (picked.start, picked.end),
-          limit: ExerciseProgressHistory.pageSize,
-          offset: 0,
-        );
-      }
+  Future<void> _onRangeSelected(DateTimeRange picked) async {
+    if (picked == widget.dateRange) {
+      return;
+    }
+    widget.onDateRangeChanged(picked);
+    if (mounted) {
+      await context.read<ExerciseRecordCubit>().getExerciseRecords(
+        dateRange: (picked.start, picked.end),
+        limit: ExerciseProgressHistory.pageSize,
+        offset: 0,
+      );
     }
   }
 
@@ -156,111 +120,86 @@ class _ExerciseProgressHistoryState extends State<ExerciseProgressHistory> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final breakPoint = AppBreakPoint.fromContext(context);
     final dateRangeText =
         "${Formatters.formatDate(widget.units, widget.dateRange.start)} - ${Formatters.formatDate(widget.units, widget.dateRange.end)}";
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Exercise Records',
-          style: TextStyle(
-            fontSize: widget.sizes.titleFontSize,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        SizedBox(height: widget.sizes.spacing),
-        AppTextFormField(
-          fontSize: widget.sizes.subtitleFontSize,
-          padding: widget.sizes.padding * 2,
-          isLoading: false,
-          readOnly: true,
-          hintText: dateRangeText,
-          suffixIconConstraints: BoxConstraints(
-            minWidth: widget.sizes.subtitleFontSize * 4,
-            minHeight: widget.sizes.subtitleFontSize * 1.5,
-          ),
-          suffixIcon: Icon(
-            Icons.date_range,
-            color: theme.colorScheme.primary,
-            size: widget.sizes.subtitleFontSize * 2,
-          ),
-          onTap: _selectDateRange,
-        ),
-        SizedBox(height: widget.sizes.spacing),
-        BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
-          builder: (context, state) {
-            final isLoading = state.isRecordsLoading;
-            final isScoped = state.recordPagination.exerciseId != null;
-            final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
-            if (!isScoped) {
-              _refetchTriggered = false;
+    return RecordHistorySection(
+      title: 'Exercise Records',
+      wrapInCard: false,
+      filterBar: AppDateRangeFilterBar(
+        selectedRange: widget.dateRange,
+        formattedRange: dateRangeText,
+        firstDate: DateTime(2025),
+        lastDate: DateTime.now(),
+        onRangeSelected: _onRangeSelected,
+      ),
+      child: BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
+        builder: (context, state) {
+          final isLoading = state.isRecordsLoading;
+          final isScoped = state.recordPagination.exerciseId != null;
+          final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
+          if (!isScoped) {
+            _refetchTriggered = false;
+            _waitingForPostFrame = false;
+          } else if (!isLoading && isCurrentRoute && !_refetchTriggered) {
+            _refetchTriggered = true;
+            _waitingForPostFrame = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted) return;
               _waitingForPostFrame = false;
-            } else if (!isLoading && isCurrentRoute && !_refetchTriggered) {
-              _refetchTriggered = true;
-              _waitingForPostFrame = true;
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (!mounted) return;
-                _waitingForPostFrame = false;
+              context.read<ExerciseRecordCubit>().getExerciseRecords(
+                dateRange: (widget.dateRange.start, widget.dateRange.end),
+                limit: ExerciseProgressHistory.pageSize,
+                offset: 0,
+              );
+            });
+          }
+
+          final records = !isScoped
+              ? state.exerciseRecords
+              : const <ExerciseRecordDto>[];
+          final effectiveLoading =
+              isLoading ||
+              _waitingForPostFrame ||
+              (isScoped && state.recordsError == null);
+          if (!effectiveLoading &&
+              state.recordsError != null &&
+              (isScoped || records.isEmpty)) {
+            return ExerciseProgressErrorCard(
+              message: state.recordsError!.description,
+              onRetry: _retryLoad,
+            );
+          }
+          if (!effectiveLoading && records.isEmpty) {
+            return AppEmptyState.list(
+              height: breakPoint.height / 3,
+              message: 'Empty history',
+              icon: Icons.history,
+            );
+          }
+
+          return SizedBox(
+            height: breakPoint.height / 2.35,
+            child: ExerciseProgressRecordsList(
+              units: widget.units,
+              isLoading: effectiveLoading,
+              exerciseRecords: records,
+              pagination: state.recordPagination,
+              scrollController: _scrollController,
+              onTapExercise: widget.onOpenExerciseRecords,
+              loadMoreError: !isScoped ? state.recordsError?.description : null,
+              onRetryLoadMore: () {
                 context.read<ExerciseRecordCubit>().getExerciseRecords(
                   dateRange: (widget.dateRange.start, widget.dateRange.end),
-                  limit: ExerciseProgressHistory.pageSize,
-                  offset: 0,
+                  limit: state.recordPagination.limit,
+                  offset: state.exerciseRecords.length,
                 );
-              });
-            }
-
-            final records = !isScoped
-                ? state.exerciseRecords
-                : const <ExerciseRecordDto>[];
-            final effectiveLoading =
-                isLoading ||
-                _waitingForPostFrame ||
-                (isScoped && state.recordsError == null);
-            if (!effectiveLoading &&
-                state.recordsError != null &&
-                (isScoped || records.isEmpty)) {
-              return ExerciseProgressErrorCard(
-                sizes: widget.sizes,
-                message: state.recordsError!.description,
-                onRetry: _retryLoad,
-              );
-            }
-            if (!effectiveLoading && records.isEmpty) {
-              return NotFoundList(
-                height: widget.breakPoint.height / 3,
-                sizes: widget.sizes,
-                message: "Empty history",
-                icon: Icons.history,
-              );
-            }
-
-            return SizedBox(
-              height: widget.breakPoint.height / 2.35,
-              child: ExerciseProgressRecordsList(
-                sizes: widget.sizes,
-                units: widget.units,
-                isLoading: effectiveLoading,
-                exerciseRecords: records,
-                pagination: state.recordPagination,
-                scrollController: _scrollController,
-                onTapExercise: widget.onOpenExerciseRecords,
-                loadMoreError: !isScoped
-                    ? state.recordsError?.description
-                    : null,
-                onRetryLoadMore: () {
-                  context.read<ExerciseRecordCubit>().getExerciseRecords(
-                    dateRange: (widget.dateRange.start, widget.dateRange.end),
-                    limit: state.recordPagination.limit,
-                    offset: state.exerciseRecords.length,
-                  );
-                },
-              ),
-            );
-          },
-        ),
-      ],
+              },
+            ),
+          );
+        },
+      ),
     );
   }
 }

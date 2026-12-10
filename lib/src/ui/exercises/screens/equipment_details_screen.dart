@@ -18,7 +18,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../data/repositories/exercises/dtos/equipment_dto.dart';
 import '../../../data/repositories/exercises/dtos/exercise_dto.dart';
@@ -26,11 +25,7 @@ import '../../../data/utils/enums.dart';
 import '../../../data/utils/exercise_details.dart';
 import '../../../data/utils/json_data.dart';
 import '../../../routing/routes.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/sizes/screen_size.dart';
-import '../../core/widgets/confirmation_dialog.dart';
-import '../../core/widgets/layout/app_scaffold.dart';
-import '../../core/widgets/mutation_buttons.dart';
+import '../../core/design_system/design_system.dart';
 import '../view_models/exercise_cubit.dart';
 import '../view_models/states/exercise_state.dart';
 import '../widgets/equipments/edit_equipment_modal.dart';
@@ -119,10 +114,8 @@ class _EquipmentDetailsScreenState extends State<EquipmentDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDarkTheme = theme.brightness == Brightness.dark;
-    final breakpoints = BreakPoint.fromContext(context);
-    final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
+    final sizes = context.appSizes;
+    final colors = context.appColors;
 
     return BlocConsumer<ExerciseCubit, ExerciseState>(
       listenWhen: (previous, current) =>
@@ -135,8 +128,7 @@ class _EquipmentDetailsScreenState extends State<EquipmentDetailsScreen> {
         }
 
         if (state.error != null) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(state.error!.description)));
+          AppSnackBar.showError(context, state.error!.description);
         }
       },
       builder: (context, state) {
@@ -148,26 +140,9 @@ class _EquipmentDetailsScreenState extends State<EquipmentDetailsScreen> {
         if (!isSkeletonLoading &&
             (state.selectedEquipment == null ||
                 state.selectedEquipment!.equipment.id != widget.equipmentId)) {
-          return AppScaffold(
-            title: "Unknown Equipment",
-            body: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.error_outline, size: 64, color: Colors.grey),
-                  const SizedBox(height: 16),
-                  Text(
-                    state.error?.description ?? 'Equipment not found',
-                    style: const TextStyle(fontSize: 16, color: Colors.grey),
-                  ),
-                  const SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: () => context.pop(),
-                    child: const Text('Go Back'),
-                  ),
-                ],
-              ),
-            ),
+          return AppEntityErrorScreen(
+            entityName: 'Equipment',
+            errorDescription: state.error?.description,
           );
         }
 
@@ -179,91 +154,80 @@ class _EquipmentDetailsScreenState extends State<EquipmentDetailsScreen> {
         return AppScaffold(
           title: isSkeletonLoading ? "Equipment details" : equipment.name,
           isEntity: !isSkeletonLoading,
-          body: Skeletonizer(
+          body: AppSkeleton(
             enabled: isSkeletonLoading,
-            child: SafeArea(
-              child: Padding(
-                padding: EdgeInsets.all(sizes.viewPadding),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: SingleChildScrollView(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            EquipmentHeaderCard(
-                              sizes: sizes,
-                              equipment: equipment,
-                              relatedExercisesCount: relatedExercises.length,
-                              onFavoriteToggle: () =>
-                                  _toggleFavorite(equipment.isFavorite),
+            child: Padding(
+              padding: EdgeInsets.all(sizes.viewPadding),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          EquipmentHeaderCard(
+                            equipment: equipment,
+                            relatedExercisesCount: relatedExercises.length,
+                            onFavoriteToggle: () =>
+                                _toggleFavorite(equipment.isFavorite),
+                          ),
+                          SizedBox(height: sizes.betweenSpacing),
+                          Text(
+                            'Related Exercises',
+                            style: TextStyle(
+                              fontSize: sizes.titleFontSize,
+                              fontWeight: FontWeight.bold,
+                              color: colors.textMuted,
                             ),
-                            SizedBox(height: sizes.spacing * 1.25),
-                            Text(
-                              'Related Exercises',
-                              style: TextStyle(
-                                fontSize: sizes.titleFontSize,
-                                fontWeight: FontWeight.bold,
-                                color: isDarkTheme
-                                    ? Colors.grey[200]
-                                    : Colors.grey[800],
-                              ),
-                            ),
-                            SizedBox(height: sizes.spacing),
-                            ExercisesList(
-                              sizes: sizes,
-                              isLoading: isSkeletonLoading
-                                  ? false
-                                  : state.isLoading,
-                              exercises: relatedExercises,
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(),
-                              emptyHeight: sizes.buttonSize * 3,
-                            ),
-                          ],
-                        ),
+                          ),
+                          SizedBox(height: sizes.spacing),
+                          ExercisesList(
+                            isLoading: isSkeletonLoading
+                                ? false
+                                : state.isLoading,
+                            exercises: relatedExercises,
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            emptyHeight: sizes.buttonSize * 3,
+                          ),
+                        ],
                       ),
                     ),
-                    if (equipment.createdBy == CreatedBy.user) ...[
-                      SizedBox(height: sizes.spacing),
-                      MutationButtons(
-                        isLoading: state.isLoading,
-                        sizes: sizes,
-                        onEdit: () {
-                          showDialog(
-                            context: context,
-                            builder: (context) => EditEquipmentModal(
-                              sizes: sizes,
-                              equipment: equipment,
-                            ),
-                          );
-                        },
-                        onDelete: () {
-                          showDialog(
-                            context: context,
-                            builder: (context) => ConfirmationDialog(
-                              title: 'Delete ${equipment.name}',
-                              icon: Icons.delete,
-                              isDestructive: true,
-                              content: 'Are you sure you want to delete this equipment? This action cannot be undone.',
-                              onConfirm: () {
-                                context.read<ExerciseCubit>().deleteEquipment(
-                                  equipment.id,
-                                );
-                                if (context.canPop()) {
-                                  context.pop();
-                                } else {
-                                  context.go(Routes.equipments.name);
-                                }
-                              },
-                            ),
-                          );
-                        },
-                      ),
-                    ],
+                  ),
+                  if (equipment.createdBy == CreatedBy.user) ...[
+                    SizedBox(height: sizes.spacing),
+                    AppMutationButtons(
+                      isLoading: state.isLoading,
+                      onEdit: () {
+                        showAppModal(
+                          context: context,
+                          builder: (_) =>
+                              EditEquipmentModal(equipment: equipment),
+                        );
+                      },
+                      onDelete: () {
+                        showAppConfirmationDialog(
+                          context: context,
+                          title: 'Delete ${equipment.name}',
+                          icon: Icons.delete,
+                          isDestructive: true,
+                          content: 'Are you sure you want to delete this equipment? This action cannot be undone.',
+                          onConfirm: () {
+                            context.read<ExerciseCubit>().deleteEquipment(
+                              equipment.id,
+                            );
+                            if (context.canPop()) {
+                              context.pop();
+                            } else {
+                              context.go(Routes.equipments.name);
+                            }
+                          },
+                        );
+                      },
+                    ),
                   ],
-                ),
+                ],
               ),
             ),
           ),

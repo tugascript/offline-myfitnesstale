@@ -21,12 +21,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/sizes/screen_size.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/formatters.dart';
-import '../../../core/widgets/icons_switch.dart';
-import '../../../core/widgets/layout/app_text_form_field.dart';
-import '../../../core/widgets/not_found_list.dart';
 import '../../view_models/exercise_record_cubit.dart';
 import '../../view_models/states/exercise_record_state.dart';
 import '../progress/exercise_progress_error_card.dart';
@@ -34,16 +31,11 @@ import './exercise_records_chart.dart';
 import './exercise_records_list.dart';
 
 class ExerciseRecordsHistory extends StatefulWidget {
-  final BreakPoint breakPoint;
-  final DataDisplaySizesList sizes;
   final Units units;
-
   final ExerciseDto exercise;
 
   const ExerciseRecordsHistory({
     super.key,
-    required this.breakPoint,
-    required this.sizes,
     required this.units,
     required this.exercise,
   });
@@ -53,7 +45,7 @@ class ExerciseRecordsHistory extends StatefulWidget {
 }
 
 class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
-  bool _showList = false;
+  bool _showChart = true;
   late DateTimeRange _dateRange;
 
   @override
@@ -88,202 +80,127 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
     }
   }
 
-  Future<void> _selectDateRange() async {
-    final DateTime now = DateTime.now();
-    final DateTime oneYearAgo = now.subtract(const Duration(days: 365));
-    final DateTime firstDate = DateTime(2025).isAfter(oneYearAgo)
-        ? DateTime(2025)
-        : oneYearAgo;
-    final DateTime initialStart = _dateRange.start.isBefore(firstDate)
-        ? firstDate
-        : (_dateRange.start.isAfter(now) ? now : _dateRange.start);
-    final DateTime initialEnd = _dateRange.end.isAfter(now)
-        ? now
-        : (_dateRange.end.isBefore(initialStart)
-              ? initialStart
-              : _dateRange.end);
+  Future<void> _onRangeSelected(DateTimeRange picked) async {
+    if (picked == _dateRange) {
+      return;
+    }
 
-    final DateTimeRange? picked = await showDateRangePicker(
-      context: context,
-      firstDate: firstDate,
-      lastDate: now,
-      initialDateRange: DateTimeRange(start: initialStart, end: initialEnd),
-      initialEntryMode: DatePickerEntryMode.calendarOnly,
-      builder: (context, child) {
-        final theme = Theme.of(context);
-        final bodyLarge = theme.textTheme.bodyLarge;
-        return Theme(
-          data: theme.copyWith(
-            textTheme: theme.textTheme.copyWith(
-              displayLarge: bodyLarge,
-              displayMedium: bodyLarge,
-              displaySmall: bodyLarge,
-              headlineLarge: bodyLarge,
-              headlineMedium: bodyLarge,
-              headlineSmall: bodyLarge,
-              titleLarge: bodyLarge,
-              titleMedium: bodyLarge,
-            ),
-            datePickerTheme: theme.datePickerTheme.copyWith(
-              rangePickerHeaderHeadlineStyle: bodyLarge,
-              headerHeadlineStyle: bodyLarge,
-            ),
-          ),
-          child: child!,
-        );
-      },
-    );
-
-    // Limit: Selected range must be <= 365 days
-    if (picked != null && picked != _dateRange) {
-      final difference = picked.end.difference(picked.start).inDays;
-      if (difference > 365) {
-        if (mounted) {
-          final theme = Theme.of(context);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Please select a range of one year or less.'),
-              backgroundColor: theme.colorScheme.error,
-            ),
-          );
-        }
-        return;
-      }
-
-      setState(() {
-        _dateRange = picked;
-      });
+    final difference = picked.end.difference(picked.start).inDays;
+    if (difference > 365) {
       if (mounted) {
-        await context.read<ExerciseRecordCubit>().getExerciseRecords(
-          exerciseId: widget.exercise.id,
-          dateRange: (_dateRange.start, _dateRange.end),
-          limit: 1000,
-          offset: 0,
+        AppSnackBar.showError(
+          context,
+          'Please select a range of one year or less.',
         );
       }
+      return;
+    }
+
+    setState(() {
+      _dateRange = picked;
+    });
+    if (mounted) {
+      await context.read<ExerciseRecordCubit>().getExerciseRecords(
+        exerciseId: widget.exercise.id,
+        dateRange: (_dateRange.start, _dateRange.end),
+        limit: 1000,
+        offset: 0,
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final sizes = context.appSizes;
+    final breakPoint = AppBreakPoint.fromContext(context);
+    final now = DateTime.now();
+    final oneYearAgo = now.subtract(const Duration(days: 365));
+    final firstDate = DateTime(2025).isAfter(oneYearAgo)
+        ? DateTime(2025)
+        : oneYearAgo;
+    final initialStart = _dateRange.start.isBefore(firstDate)
+        ? firstDate
+        : (_dateRange.start.isAfter(now) ? now : _dateRange.start);
+    final initialEnd = _dateRange.end.isAfter(now)
+        ? now
+        : (_dateRange.end.isBefore(initialStart)
+              ? initialStart
+              : _dateRange.end);
     final dateRangeText =
         "${Formatters.formatDate(widget.units, _dateRange.start)} - ${Formatters.formatDate(widget.units, _dateRange.end)}";
-    return Column(
-      children: [
-        Row(
-          mainAxisSize: MainAxisSize.max,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              "Records History",
-              style: TextStyle(
-                fontSize: widget.sizes.titleFontSize,
-                fontWeight: FontWeight.bold,
-              ),
-              textAlign: TextAlign.start,
-              softWrap: true,
-              overflow: TextOverflow.ellipsis,
-            ),
-            IconsSwitch(
-              offIcon: Icons.show_chart,
-              onIcon: Icons.list,
-              switchOn: _showList,
-              spacing: widget.sizes.spacing / 2,
-              switchPadding: widget.sizes.padding / 4,
-              thumbSize: widget.sizes.subtitleFontSize * 1.1,
-              iconSize: widget.sizes.titleFontSize,
-              onChanged: (bool value) {
-                setState(() {
-                  _showList = value;
-                });
+
+    return RecordHistorySection(
+      title: 'Records History',
+      wrapInCard: false,
+      showChart: _showChart,
+      onShowChartChanged: (value) {
+        setState(() {
+          _showChart = value;
+        });
+      },
+      filterBar: AppDateRangeFilterBar(
+        selectedRange: DateTimeRange(start: initialStart, end: initialEnd),
+        formattedRange: dateRangeText,
+        firstDate: firstDate,
+        lastDate: now,
+        onRangeSelected: _onRangeSelected,
+      ),
+      child: BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
+        builder: (context, state) {
+          final isLoading = state.isRecordsLoading;
+          final records =
+              state.recordPagination.exerciseId == widget.exercise.id
+              ? state.exerciseRecords
+              : const <ExerciseRecordDto>[];
+
+          if (!isLoading && state.recordsError != null) {
+            return ExerciseProgressErrorCard(
+              message: state.recordsError!.description,
+              onRetry: () {
+                context.read<ExerciseRecordCubit>().getExerciseRecords(
+                  dateRange: (_dateRange.start, _dateRange.end),
+                  exerciseId: widget.exercise.id,
+                  limit: 1000,
+                  offset: 0,
+                );
               },
-            ),
-          ],
-        ),
-        SizedBox(height: widget.sizes.spacing),
-        AppTextFormField(
-          fontSize: widget.sizes.subtitleFontSize,
-          padding: widget.sizes.padding * 2,
-          isLoading: false,
-          readOnly: true,
-          hintText: dateRangeText,
-          suffixIconConstraints: BoxConstraints(
-            minWidth: widget.sizes.subtitleFontSize * 4,
-            minHeight: widget.sizes.subtitleFontSize * 1.5,
-          ),
-          suffixIcon: Icon(
-            Icons.date_range,
-            color: theme.colorScheme.primary,
-            size: widget.sizes.subtitleFontSize * 2,
-          ),
-          onTap: _selectDateRange,
-        ),
-        SizedBox(height: widget.sizes.spacing),
-        BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
-          builder: (context, state) {
-            final isLoading = state.isRecordsLoading;
-            final records =
-                state.recordPagination.exerciseId == widget.exercise.id
-                ? state.exerciseRecords
-                : const <ExerciseRecordDto>[];
+            );
+          }
 
-            if (!isLoading && state.recordsError != null) {
-              return ExerciseProgressErrorCard(
-                sizes: widget.sizes,
-                message: state.recordsError!.description,
-                onRetry: () {
-                  context.read<ExerciseRecordCubit>().getExerciseRecords(
-                    dateRange: (_dateRange.start, _dateRange.end),
-                    exerciseId: widget.exercise.id,
-                    limit: 1000,
-                    offset: 0,
-                  );
-                },
-              );
-            }
+          if (!isLoading && records.isEmpty) {
+            return AppEmptyState.list(
+              height: breakPoint.height / 3,
+              message: 'Empty history',
+              icon: _showChart ? Icons.auto_graph : Icons.history,
+            );
+          }
 
-            if (!isLoading && records.isEmpty) {
-              return NotFoundList(
-                height: widget.breakPoint.height / 3,
-                sizes: widget.sizes,
-                message: "Empty history",
-                icon: _showList ? Icons.history : Icons.auto_graph,
-              );
-            }
-
-            return SizedBox(
-              height: widget.breakPoint.height / 2.375,
-              width: double.infinity,
-              child: _showList
-                  ? ExerciseRecordsList(
-                      sizes: widget.sizes,
-                      units: widget.units,
+          return SizedBox(
+            height: breakPoint.height / 2.375,
+            width: double.infinity,
+            child: !_showChart
+                ? ExerciseRecordsList(
+                    units: widget.units,
+                    exercise: widget.exercise,
+                    records: records,
+                    isLoading: isLoading,
+                    isMutating: state.isLoading,
+                  )
+                : AppCard(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: sizes.padding,
+                      vertical: sizes.doublePadding,
+                    ),
+                    child: ExerciseRecordsChart(
                       exercise: widget.exercise,
                       records: records,
+                      units: widget.units,
                       isLoading: isLoading,
-                      isMutating: state.isLoading,
-                    )
-                  : Card(
-                      margin: EdgeInsets.zero,
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: widget.sizes.padding,
-                          vertical: widget.sizes.padding * 2,
-                        ),
-                        child: ExerciseRecordsChart(
-                          exercise: widget.exercise,
-                          sizes: widget.sizes,
-                          records: records,
-                          units: widget.units,
-                          isLoading: isLoading,
-                        ),
-                      ),
                     ),
-            );
-          },
-        ),
-      ],
+                  ),
+          );
+        },
+      ),
     );
   }
 }

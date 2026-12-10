@@ -19,40 +19,27 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/display_names.dart';
 import '../../../../data/utils/enums.dart';
+import '../../../core/design_system/design_system.dart';
 
 class EquipmentRarityBadge extends StatelessWidget {
   final EquipmentRarity? rarity;
-  final double spacing;
-  final double fontSize;
-  final FontWeight fontWeight;
+  final bool isCompact;
+  final FontWeight? fontWeight;
 
   const EquipmentRarityBadge({
     super.key,
     required this.rarity,
-    required this.spacing,
-    required this.fontSize,
-    required this.fontWeight,
+    this.isCompact = true,
+    this.fontWeight = FontWeight.w600,
   });
 
   @override
   Widget build(BuildContext context) {
-    final rarityColor = _rarityColor(rarity);
-
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: spacing, vertical: spacing / 2),
-      decoration: BoxDecoration(
-        color: rarityColor.withValues(alpha: 0.2),
-        border: Border.all(color: rarityColor, width: 1),
-      ),
-      child: Text(
-        EnumDisplayNames.getEquipmentRarityDisplayName(rarity),
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          fontSize: fontSize,
-          fontWeight: fontWeight,
-          color: rarityColor,
-        ),
-      ),
+    return AppBadge(
+      label: EnumDisplayNames.getEquipmentRarityDisplayName(rarity),
+      color: _rarityColor(rarity),
+      isCompact: isCompact,
+      fontWeight: fontWeight,
     );
   }
 

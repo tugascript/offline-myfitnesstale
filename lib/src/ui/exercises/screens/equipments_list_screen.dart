@@ -19,9 +19,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/enums.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/sizes/screen_size.dart';
-import '../../core/widgets/layout/app_scaffold.dart';
+import '../../core/design_system/design_system.dart';
 import '../view_models/exercise_cubit.dart';
 import '../view_models/states/exercise_state.dart';
 import '../widgets/equipments/create_equipment_modal.dart';
@@ -38,8 +36,6 @@ class EquipmentsListScreen extends StatefulWidget {
 }
 
 class _EquipmentsListScreenState extends State<EquipmentsListScreen> {
-  final ScrollController _scrollController = ScrollController();
-
   @override
   void initState() {
     super.initState();
@@ -55,45 +51,29 @@ class _EquipmentsListScreenState extends State<EquipmentsListScreen> {
         offset: 0,
       );
     }
-    _scrollController.addListener(_onScroll);
   }
 
-  void _onScroll() {
-    if (_isBottom) {
-      final cubit = context.read<ExerciseCubit>();
-      if (!cubit.state.isLoading &&
-          cubit.state.equipmentPagination.total >
-              cubit.state.equipments.length) {
-        final pagination = cubit.state.equipmentPagination;
-        cubit.getEquipments(
-          name: pagination.name,
-          rarity: pagination.rarity,
-          isFavorite: pagination.isFavorite,
-          createdBy: pagination.createdBy,
-          offset: cubit.state.equipments.length,
-          limit: 50,
-        );
-      }
+  void _loadMore() {
+    final cubit = context.read<ExerciseCubit>();
+    if (cubit.state.isLoading ||
+        cubit.state.equipmentPagination.total <=
+            cubit.state.equipments.length) {
+      return;
     }
-  }
-
-  bool get _isBottom {
-    if (!_scrollController.hasClients) return false;
-    final maxScroll = _scrollController.position.maxScrollExtent;
-    final currentScroll = _scrollController.offset;
-    return currentScroll >= (maxScroll * 0.9);
-  }
-
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    super.dispose();
+    final pagination = cubit.state.equipmentPagination;
+    cubit.getEquipments(
+      name: pagination.name,
+      rarity: pagination.rarity,
+      isFavorite: pagination.isFavorite,
+      createdBy: pagination.createdBy,
+      offset: cubit.state.equipments.length,
+      limit: 50,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final breakPoints = BreakPoint.fromContext(context);
-    final sizes = DataDisplaySizes.getDataDisplaySizes(breakPoints.screenSize);
+    final sizes = context.appSizes;
 
     return AppScaffold(
       title: "Equipments",
@@ -107,16 +87,13 @@ class _EquipmentsListScreenState extends State<EquipmentsListScreen> {
             if (state.isLoading || state.error == null) {
               return;
             }
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(SnackBar(content: Text(state.error!.description)));
+            AppSnackBar.showError(context, state.error!.description);
           },
           builder: (context, state) {
             return Column(
               mainAxisAlignment: MainAxisAlignment.start,
               children: [
                 EquipmentsSearchForm(
-                  sizes: sizes,
                   isLoading: state.isLoading,
                   initialName: state.equipmentPagination.name,
                   initialRarity: state.equipmentPagination.rarity,
@@ -142,10 +119,12 @@ class _EquipmentsListScreenState extends State<EquipmentsListScreen> {
                 SizedBox(height: sizes.inputSpacing),
                 Expanded(
                   child: EquipmentsGrid(
-                    sizes: sizes,
                     isLoading: state.isLoading,
+                    hasMore:
+                        state.equipmentPagination.total >
+                        state.equipments.length,
+                    onLoadMore: _loadMore,
                     equipments: state.equipments,
-                    scrollController: _scrollController,
                   ),
                 ),
               ],
@@ -153,21 +132,15 @@ class _EquipmentsListScreenState extends State<EquipmentsListScreen> {
           },
         ),
       ),
-      floatingActionButton: SizedBox(
-        width: sizes.buttonSize,
-        height: sizes.buttonSize,
-        child: FloatingActionButton(
-          key: const ValueKey('equipment-add'),
-          elevation: sizes.elevation,
-          onPressed: () {
-            showDialog(
-              context: context,
-              builder: (context) => CreateEquipmentModal(sizes: sizes),
-            );
-          },
-          shape: BeveledRectangleBorder(),
-          child: Icon(Icons.add, size: sizes.buttonIconSize),
-        ),
+      floatingActionButton: AppFab(
+        key: const ValueKey('equipment-add'),
+        tooltip: 'Create equipment',
+        onPressed: () {
+          showAppModal(
+            context: context,
+            builder: (_) => const CreateEquipmentModal(),
+          );
+        },
       ),
     );
   }

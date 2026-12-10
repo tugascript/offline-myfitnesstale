@@ -17,14 +17,12 @@
 
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../data/utils/enums.dart';
 import '../../../data/utils/exercise_details.dart';
 import '../../../data/utils/json_data.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/widgets/not_found_list.dart';
+import '../../core/design_system/design_system.dart';
 import '../screens/exercise_detail_screen.dart';
 import './exercise_card.dart';
 
@@ -59,7 +57,6 @@ const _skeletonCardioExercise = ExerciseDto(
 void _noopTap() {}
 
 class ExercisesList extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final bool isLoading;
   final bool isReloading;
   final ExerciseType skeletonType;
@@ -71,7 +68,6 @@ class ExercisesList extends StatelessWidget {
 
   const ExercisesList({
     super.key,
-    required this.sizes,
     required this.isLoading,
     this.isReloading = false,
     this.skeletonType = ExerciseType.strength,
@@ -87,7 +83,7 @@ class ExercisesList extends StatelessWidget {
     final showSkeletonList = isReloading || (isLoading && exercises.isEmpty);
 
     if (!showSkeletonList && exercises.isEmpty) {
-      return NotFoundList(sizes: sizes, name: 'exercises', height: emptyHeight);
+      return AppEmptyState.list(entityName: 'exercises', height: emptyHeight);
     }
 
     final skeletonExercise = skeletonType == ExerciseType.cardio
@@ -101,28 +97,19 @@ class ExercisesList extends StatelessWidget {
       itemCount: showSkeletonList ? 3 : exercises.length + (isLoading ? 1 : 0),
       itemBuilder: (context, index) {
         if (showSkeletonList) {
-          return ExerciseCard(
-            exercise: skeletonExercise,
-            sizes: sizes,
-            onTap: _noopTap,
-          );
+          return ExerciseCard(exercise: skeletonExercise, onTap: _noopTap);
         }
 
         if (index == exercises.length) {
-          return Skeletonizer(
+          return AppSkeleton(
             enabled: true,
-            child: ExerciseCard(
-              exercise: skeletonExercise,
-              sizes: sizes,
-              onTap: _noopTap,
-            ),
+            child: ExerciseCard(exercise: skeletonExercise, onTap: _noopTap),
           );
         }
 
         final exercise = exercises[index];
         return ExerciseCard(
           exercise: exercise,
-          sizes: sizes,
           onTap: () => context.push(
             ExerciseDetailScreen.location(exercise.id, type: exercise.type),
           ),
@@ -131,7 +118,7 @@ class ExercisesList extends StatelessWidget {
     );
 
     if (showSkeletonList) {
-      return Skeletonizer(enabled: true, child: listView);
+      return AppSkeleton(enabled: true, child: listView);
     }
 
     return listView;

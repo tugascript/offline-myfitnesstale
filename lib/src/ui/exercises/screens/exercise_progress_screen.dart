@@ -21,9 +21,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/enums.dart';
 import '../../../routing/routes.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/sizes/screen_size.dart';
-import '../../core/widgets/layout/responsive_scaffold.dart';
+import '../../core/design_system/design_system.dart';
 import '../../home/view_models/profile_cubit.dart';
 import '../../home/view_models/states/profile_state.dart';
 import '../view_models/exercise_record_cubit.dart';
@@ -75,12 +73,11 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final breakpoints = BreakPoint.fromContext(context);
-    final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
+    final sizes = context.appSizes;
 
-    return ResponsiveScaffold(
+    return AppScaffold(
       title: 'Exercise Progress',
+      scrollable: true,
       body: BlocBuilder<ProfileCubit, ProfileState>(
         builder: (context, profileState) {
           final units = profileState.system?.units ?? Units.metric;
@@ -92,12 +89,7 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
                   current.error != null && current.error != previous.error,
               listener: (context, state) {
                 if (state.error != null) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(state.error!.description),
-                      backgroundColor: theme.colorScheme.error,
-                    ),
-                  );
+                  AppSnackBar.showError(context, state.error!.description);
                 }
               },
               builder: (context, state) {
@@ -106,14 +98,11 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     LatestExerciseProgressRecord(
-                      sizes: sizes,
                       units: units,
                       onOpenExerciseRecords: _openExerciseRecords,
                     ),
                     SizedBox(height: sizes.spacing),
                     ExerciseProgressHistory(
-                      breakPoint: breakpoints,
-                      sizes: sizes,
                       units: units,
                       dateRange: _dateRange,
                       onDateRangeChanged: (range) {

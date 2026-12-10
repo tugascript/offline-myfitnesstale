@@ -22,9 +22,8 @@ import '../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../data/repositories/exercises/inputs/strength_goal_input.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../utils/nullable.dart';
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/converters.dart';
-import '../../../core/widgets/layout/app_modal.dart';
 import '../../../home/view_models/profile_cubit.dart';
 import '../../view_models/exercise_cubit.dart';
 import '../../view_models/exercise_record_cubit.dart';
@@ -32,14 +31,9 @@ import '../../view_models/states/exercise_record_state.dart';
 import 'strength_goal_form.dart';
 
 class CreateStrengthGoalModal extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final int? exerciseId;
 
-  const CreateStrengthGoalModal({
-    super.key,
-    required this.sizes,
-    this.exerciseId,
-  });
+  const CreateStrengthGoalModal({super.key, this.exerciseId});
 
   @override
   State<CreateStrengthGoalModal> createState() =>
@@ -92,15 +86,9 @@ class _CreateStrengthGoalModalState extends State<CreateStrengthGoalModal> {
       return;
     }
 
-    final theme = Theme.of(context);
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(
-        content: Text(
-          cubit.state.error?.description ?? 'Failed to save strength goal',
-          style: TextStyle(fontSize: widget.sizes.fontSize),
-        ),
-        backgroundColor: theme.colorScheme.error,
-      ),
+    AppSnackBar.showError(
+      context,
+      cubit.state.error?.description ?? 'Failed to save strength goal',
     );
   }
 
@@ -119,12 +107,10 @@ class _CreateStrengthGoalModalState extends State<CreateStrengthGoalModal> {
         : const <ExerciseDto>[];
 
     return AppModal(
-      sizes: widget.sizes,
       title: 'Create Strength Goal',
       icon: Icons.emoji_events_outlined,
       child: BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
         builder: (context, state) => StrengthGoalForm(
-          sizes: widget.sizes,
           initialExerciseId: widget.exerciseId,
           exercises: exercises,
           showExerciseSelection: showExerciseSelection,

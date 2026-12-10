@@ -18,22 +18,24 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/enums.dart';
+import '../../core/design_system/design_system.dart';
 import '../../core/utils/converters.dart';
 
 class MaxStrengthLabel extends StatelessWidget {
   final Units units;
   final int maxStrength;
-  final double fontSize;
+  final double? fontSize;
 
   const MaxStrengthLabel({
     super.key,
     required this.units,
     required this.maxStrength,
-    required this.fontSize,
+    this.fontSize,
   });
 
   @override
   Widget build(BuildContext context) {
+    final resolvedFontSize = fontSize ?? context.appSizes.fontSize;
     final isMetric = units == Units.metric;
     final weightUnit = isMetric ? 'KG' : 'LBS';
     final maxStrengthValue = isMetric
@@ -45,10 +47,13 @@ class MaxStrengthLabel extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('💪', style: TextStyle(fontSize: fontSize * 1.15)),
+          Text('💪', style: TextStyle(fontSize: resolvedFontSize * 1.15)),
           Text(
             ' $maxStrengthValue $weightUnit',
-            style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w600),
+            style: TextStyle(
+              fontSize: resolvedFontSize,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ],
       ),

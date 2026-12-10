@@ -35,10 +35,8 @@ import 'package:myfitnesstale/src/data/utils/dates.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/layout/app_icon_button.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_cubit.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_record_cubit.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/states/exercise_record_state.dart';
@@ -145,7 +143,6 @@ class _ControlledExerciseRecordCubit extends ExerciseRecordCubit {
 }
 
 void main() {
-  const testBreakPoint = BreakPoint(400, 800);
   const emptyMuscles = TargetMuscles(primary: {}, secondary: {});
   const exerciseA = ExerciseDto(
     id: 1,
@@ -184,13 +181,10 @@ void main() {
     tester,
   ) async {
     var tapped = false;
-    final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
-
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: AppIconButton(
-            sizes: sizes,
             isLoading: true,
             color: Colors.red,
             icon: Icons.delete,
@@ -220,15 +214,12 @@ void main() {
       );
       addTearDown(cubit.close);
 
-      final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
-
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: BlocProvider<ExerciseRecordCubit>.value(
               value: cubit,
               child: LatestExerciseRecord(
-                sizes: sizes,
                 units: Units.metric,
                 exercise: exerciseB,
               ),
@@ -267,16 +258,12 @@ void main() {
       );
       addTearDown(cubit.close);
 
-      final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
-
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: BlocProvider<ExerciseRecordCubit>.value(
               value: cubit,
               child: ExerciseRecordsHistory(
-                breakPoint: testBreakPoint,
-                sizes: sizes,
                 units: Units.metric,
                 exercise: exerciseB,
               ),
@@ -296,13 +283,10 @@ void main() {
   testWidgets(
     'ExerciseProgressRecordsList shows skeleton when loading with empty list and does not force skeleton with stale exerciseId when not loading',
     (tester) async {
-      final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
-
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: ExerciseProgressRecordsList(
-              sizes: sizes,
               units: Units.metric,
               isLoading: true,
               exerciseRecords: const [],
@@ -408,15 +392,12 @@ void main() {
       );
       addTearDown(cubit.close);
 
-      final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
-
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: BlocProvider<ExerciseRecordCubit>.value(
               value: cubit,
               child: LatestExerciseProgressRecord(
-                sizes: sizes,
                 units: Units.metric,
                 onOpenExerciseRecords: (_) async {},
               ),
@@ -653,8 +634,6 @@ void main() {
       );
       addTearDown(cubit.close);
 
-      final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
-
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -663,14 +642,11 @@ void main() {
               child: Column(
                 children: [
                   LatestExerciseProgressRecord(
-                    sizes: sizes,
                     units: Units.metric,
                     onOpenExerciseRecords: (_) async {},
                   ),
                   Expanded(
                     child: ExerciseProgressHistory(
-                      breakPoint: testBreakPoint,
-                      sizes: sizes,
                       units: Units.metric,
                       dateRange: DateTimeRange(
                         start: DateTime(2026, 1, 1),
@@ -835,8 +811,6 @@ void main() {
       );
       addTearDown(cubit.close);
 
-      final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
-
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -845,14 +819,11 @@ void main() {
               child: Column(
                 children: [
                   LatestExerciseProgressRecord(
-                    sizes: sizes,
                     units: Units.metric,
                     onOpenExerciseRecords: (_) async {},
                   ),
                   Expanded(
                     child: ExerciseProgressHistory(
-                      breakPoint: testBreakPoint,
-                      sizes: sizes,
                       units: Units.metric,
                       dateRange: DateTimeRange(
                         start: DateTime(2026, 1, 1),

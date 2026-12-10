@@ -21,20 +21,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../data/repositories/exercises/dtos/cardio_goal_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/exercise_details.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/confirmation_dialog.dart';
-import '../../../core/widgets/layout/app_icon_button.dart';
-import '../../../core/widgets/layout/delete_icon_button.dart';
-import '../../../core/widgets/layout/edit_icon_button.dart';
-import '../../../core/widgets/layout/list_card.dart';
-import '../../../core/widgets/progress_status_badge.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/exercise_record_cubit.dart';
 import '../cardio_metrics_label.dart';
 import '../relative_date_label.dart';
 import 'edit_cardio_goal_modal.dart';
 
 class CardioGoalHistoryCard extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
   final CardioGoalDto goal;
   final bool isSkeleton;
@@ -42,7 +36,6 @@ class CardioGoalHistoryCard extends StatelessWidget {
 
   const CardioGoalHistoryCard({
     super.key,
-    required this.sizes,
     required this.units,
     required this.goal,
     this.isSkeleton = false,
@@ -51,7 +44,8 @@ class CardioGoalHistoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = context.appTheme;
+    final sizes = context.appSizes;
     final hasExercise = goal.exercise != null;
     final hasName = goal.name != null && goal.name!.trim().isNotEmpty;
     final displayDate = goal.completedAt ?? goal.startDate;
@@ -59,10 +53,9 @@ class CardioGoalHistoryCard extends StatelessWidget {
     final details = goal.exercise?.details;
     final cardioUnit = details is CardioExerciseDetails ? details.unit : null;
 
-    return ListCard(
+    return AppCard.listItem(
       key: isSkeleton ? null : ValueKey('cardio-goal-history-${goal.id}'),
-      margin: sizes.margins / 2,
-      padding: sizes.padding,
+      margin: EdgeInsets.symmetric(vertical: sizes.margins / 2),
       children: [
         if (hasExercise || hasName) ...[
           Row(
@@ -76,9 +69,7 @@ class CardioGoalHistoryCard extends StatelessWidget {
                       hasExercise
                           ? Icons.directions_run
                           : Icons.emoji_events_outlined,
-                      size: hasExercise
-                          ? sizes.subtitleFontSize * 1.2
-                          : sizes.iconSubtitleFontSize,
+                      size: sizes.subtitleIconSize,
                     ),
                     Flexible(
                       child: Text(
@@ -96,7 +87,7 @@ class CardioGoalHistoryCard extends StatelessWidget {
                 ),
               ),
               SizedBox(width: sizes.halfSpacing),
-              ProgressStatusBadge(status: goal.status, sizes: sizes),
+              ProgressStatusBadge(status: goal.status),
             ],
           ),
           if (hasExercise && hasName) ...[
@@ -120,19 +111,14 @@ class CardioGoalHistoryCard extends StatelessWidget {
             spacing: sizes.spacing,
             runSpacing: sizes.halfSpacing,
             children: [
-              RelativeDateLabel(
-                units: units,
-                date: displayDate,
-                fontSize: sizes.fontSize,
-              ),
+              RelativeDateLabel(units: units, date: displayDate),
               if (!hasExercise && !hasName)
-                ProgressStatusBadge(status: goal.status, sizes: sizes),
+                ProgressStatusBadge(status: goal.status),
               CardioMetricsLabel(
                 mode: goal.mode,
                 quantity: goal.targetQuantity,
                 durationSecs: goal.targetDurationSecs,
                 unit: cardioUnit,
-                sizes: sizes,
               ),
             ],
           ),
@@ -146,8 +132,7 @@ class CardioGoalHistoryCard extends StatelessWidget {
                 key: isSkeleton
                     ? null
                     : ValueKey('cardio-goal-history-complete-${goal.id}'),
-                sizes: sizes,
-                small: true,
+                size: AppIconButtonSize.small,
                 isLoading: disableActions,
                 color: theme.colorScheme.primary,
                 icon: Icons.check,
@@ -155,60 +140,53 @@ class CardioGoalHistoryCard extends StatelessWidget {
                 onPressed: disableActions
                     ? null
                     : () {
-                        showDialog(
+                        showAppConfirmationDialog(
                           context: context,
-                          builder: (ctx) => ConfirmationDialog(
-                            title: 'Complete Cardio Goal',
-                            content: 'Mark this cardio goal as completed?',
-                            confirmLabel: 'Complete',
-                            onConfirm: () {
-                              context
-                                  .read<ExerciseRecordCubit>()
-                                  .completeCardioGoal(goal.id);
-                            },
-                          ),
+                          title: 'Complete Cardio Goal',
+                          content: 'Mark this cardio goal as completed?',
+                          confirmLabel: 'Complete',
+                          onConfirm: () {
+                            context
+                                .read<ExerciseRecordCubit>()
+                                .completeCardioGoal(goal.id);
+                          },
                         );
                       },
               ),
-            EditIconButton(
+            AppEditIconButton(
               key: isSkeleton
                   ? null
                   : ValueKey('cardio-goal-history-edit-${goal.id}'),
-              sizes: sizes,
-              small: true,
+              size: AppIconButtonSize.small,
               isLoading: disableActions,
               onEdit: () {
                 if (disableActions) return;
-                showDialog(
+                showAppModal(
                   context: context,
-                  builder: (ctx) =>
-                      EditCardioGoalModal(sizes: sizes, existingGoal: goal),
+                  builder: (_) => EditCardioGoalModal(existingGoal: goal),
                 );
               },
             ),
-            DeleteIconButton(
+            AppDeleteIconButton(
               key: isSkeleton
                   ? null
                   : ValueKey('cardio-goal-history-delete-${goal.id}'),
-              sizes: sizes,
-              small: true,
+              size: AppIconButtonSize.small,
               isLoading: disableActions,
               onDelete: () {
                 if (disableActions) return;
-                showDialog(
+                showAppConfirmationDialog(
                   context: context,
-                  builder: (ctx) => ConfirmationDialog(
-                    title: 'Delete Past Goal',
-                    icon: Icons.delete,
-                    content: 'Are you sure you want to delete this historical cardio goal?',
-                    confirmLabel: 'Delete',
-                    isDestructive: true,
-                    onConfirm: () {
-                      context.read<ExerciseRecordCubit>().deleteCardioGoal(
-                        goal.id,
-                      );
-                    },
-                  ),
+                  title: 'Delete Past Goal',
+                  icon: Icons.delete,
+                  content: 'Are you sure you want to delete this historical cardio goal?',
+                  confirmLabel: 'Delete',
+                  isDestructive: true,
+                  onConfirm: () {
+                    context.read<ExerciseRecordCubit>().deleteCardioGoal(
+                      goal.id,
+                    );
+                  },
                 );
               },
             ),

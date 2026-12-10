@@ -19,17 +19,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:myfitnesstale/src/data/utils/enums.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/created_by_checkbox.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/favourite_checkbox.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/layout/app_dropdown.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/search_form_button.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/equipments/equipments_search_form.dart';
 
 void main() {
-  final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
-
   Widget buildTestWidget({
     String initialName = '',
     EquipmentRarity? initialRarity,
@@ -46,10 +40,9 @@ void main() {
     return MaterialApp(
       home: Scaffold(
         body: Padding(
-          padding: EdgeInsets.all(sizes.padding),
+          padding: const EdgeInsets.all(16),
           child: Builder(
             builder: (context) => EquipmentsSearchForm(
-              sizes: sizes,
               isLoading: false,
               initialName: initialName,
               initialRarity: initialRarity,
@@ -80,11 +73,11 @@ void main() {
 
       expect(find.byType(TextField), findsOneWidget);
       expect(find.text('Search Equipments...'), findsOneWidget);
-      expect(find.byType(HeartCheckbox), findsOneWidget);
+      expect(find.byType(FavoriteCheckbox), findsOneWidget);
       expect(find.byType(CreatedByCheckbox), findsOneWidget);
       expect(find.byType(AppDropdown<EquipmentRarity>), findsOneWidget);
       expect(find.text('All Rarities'), findsOneWidget);
-      expect(find.byType(SearchFormButton), findsOneWidget);
+      expect(find.byType(AppSearchButton), findsOneWidget);
       expect(find.byIcon(Icons.favorite_border), findsOneWidget);
       expect(find.byIcon(Icons.person_outline), findsOneWidget);
     },
@@ -141,7 +134,7 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.byType(HeartCheckbox));
+    await tester.tap(find.byType(FavoriteCheckbox));
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.favorite), findsOneWidget);
 
@@ -157,7 +150,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Barbell');
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byType(SearchFormButton));
+    await tester.tap(find.byType(AppSearchButton));
     await tester.pumpAndSettle();
 
     expect(submittedName, 'Barbell');
@@ -165,7 +158,7 @@ void main() {
     expect(submittedFavorite, isTrue);
     expect(submittedCreatedBy, CreatedBy.user);
 
-    await tester.tap(find.byType(HeartCheckbox));
+    await tester.tap(find.byType(FavoriteCheckbox));
     await tester.pumpAndSettle();
     await tester.tap(find.byType(CreatedByCheckbox));
     await tester.pumpAndSettle();
@@ -175,7 +168,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.clear));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(SearchFormButton));
+    await tester.tap(find.byType(AppSearchButton));
     await tester.pumpAndSettle();
 
     expect(submittedName, '');
@@ -230,7 +223,6 @@ void main() {
 
   testWidgets('fits narrow phone with 200% text scaling', (tester) async {
     const phoneSize = Size(320, 568);
-    final xsSizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
     await tester.binding.setSurfaceSize(phoneSize);
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -245,10 +237,9 @@ void main() {
           ),
           child: Scaffold(
             body: Padding(
-              padding: EdgeInsets.all(xsSizes.viewPadding),
+              padding: EdgeInsets.all(AppSizes.xs.viewPadding),
               child: Builder(
                 builder: (context) => EquipmentsSearchForm(
-                  sizes: xsSizes,
                   isLoading: false,
                   initialName: '',
                   initialIsFavorite: false,
@@ -271,11 +262,11 @@ void main() {
     );
 
     expect(tester.takeException(), isNull);
-    await tester.tap(find.byType(HeartCheckbox));
+    await tester.tap(find.byType(FavoriteCheckbox));
     await tester.pumpAndSettle();
     await tester.tap(find.byType(CreatedByCheckbox));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(SearchFormButton));
+    await tester.tap(find.byType(AppSearchButton));
     await tester.pump();
     expect(submittedFavorite, isTrue);
     expect(submittedCreatedBy, CreatedBy.user);

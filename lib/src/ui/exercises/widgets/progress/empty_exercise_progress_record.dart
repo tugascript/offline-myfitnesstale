@@ -19,64 +19,30 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../routing/routes.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_text_button.dart';
+import '../../../core/design_system/design_system.dart';
 
 class EmptyExerciseProgressRecord extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final bool isLoading;
 
-  const EmptyExerciseProgressRecord({
-    super.key,
-    required this.sizes,
-    required this.isLoading,
-  });
+  const EmptyExerciseProgressRecord({super.key, required this.isLoading});
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: EdgeInsets.zero,
-      child: SizedBox(
-        width: double.infinity,
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: sizes.padding,
-            vertical: sizes.padding * 2,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                "💪",
-                style: TextStyle(
-                  fontSize: sizes.titleFontSize * 2,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              SizedBox(height: sizes.spacing),
-              Text(
-                "No exercise records",
-                style: TextStyle(
-                  fontSize: sizes.titleFontSize,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              SizedBox(height: sizes.spacing),
-              SizedBox(
-                width: double.infinity,
-                child: AppTextButton(
-                  isLoading: isLoading,
-                  sizes: sizes,
-                  isDense: true,
-                  onPressed: () => context.push(Routes.exercises.name),
-                  label: 'Browse Exercises',
-                  icon: Icons.sports_gymnastics,
-                ),
-              ),
-            ],
+    return AppEmptyState(
+      emoji: '💪',
+      title: 'No exercise records',
+      actions: [
+        SizedBox(
+          width: double.infinity,
+          child: AppTextButton(
+            isLoading: isLoading,
+            isDense: true,
+            onPressed: () => context.push(Routes.exercises.name),
+            label: 'Browse Exercises',
+            icon: Icons.sports_gymnastics,
           ),
         ),
-      ),
+      ],
     );
   }
 }

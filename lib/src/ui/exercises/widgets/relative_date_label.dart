@@ -18,12 +18,13 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/enums.dart';
+import '../../core/design_system/design_system.dart';
 import '../../core/utils/formatters.dart';
 
 class RelativeDateLabel extends StatelessWidget {
   final Units units;
   final DateTime date;
-  final double fontSize;
+  final double? fontSize;
   final String? prefix;
   final FontWeight fontWeight;
   final Color? color;
@@ -32,7 +33,7 @@ class RelativeDateLabel extends StatelessWidget {
     super.key,
     required this.units,
     required this.date,
-    required this.fontSize,
+    this.fontSize,
     this.prefix,
     this.fontWeight = FontWeight.w400,
     this.color,
@@ -40,6 +41,7 @@ class RelativeDateLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final resolvedFontSize = fontSize ?? context.appSizes.fontSize;
     final label = prefix == null
         ? ' ${Formatters.formatRelativeDate(units, date)}'
         : ' $prefix${Formatters.formatRelativeDate(units, date)}';
@@ -49,11 +51,15 @@ class RelativeDateLabel extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.calendar_today, size: fontSize * 1.15, color: color),
+          Icon(
+            Icons.calendar_today,
+            size: resolvedFontSize * 1.15,
+            color: color,
+          ),
           Text(
             label,
             style: TextStyle(
-              fontSize: fontSize,
+              fontSize: resolvedFontSize,
               fontWeight: fontWeight,
               color: color,
             ),

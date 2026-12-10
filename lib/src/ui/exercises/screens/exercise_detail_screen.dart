@@ -18,21 +18,14 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../data/utils/enums.dart';
 import '../../../data/utils/exercise_details.dart';
 import '../../../data/utils/json_data.dart';
 import '../../../routing/routes.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/sizes/screen_size.dart';
-import '../../core/widgets/confirmation_dialog.dart';
-import '../../core/widgets/layout/app_elevated_button.dart';
-import '../../core/widgets/layout/app_outlined_button.dart';
-import '../../core/widgets/layout/app_scaffold.dart';
-import '../../core/widgets/layout/responsive_scaffold.dart';
-import '../../core/widgets/video/app_video_player.dart';
+import '../../common/common.dart';
+import '../../core/design_system/design_system.dart';
 import '../view_models/exercise_cubit.dart';
 import '../view_models/states/exercise_state.dart';
 import '../widgets/details/edit_exercise_modal.dart';
@@ -129,30 +122,27 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
   }
 
   void _deleteExercise() {
-    showDialog(
+    showAppConfirmationDialog(
       context: context,
-      builder: (context) => ConfirmationDialog(
-        title: 'Delete Exercise',
-        icon: Icons.delete,
-        content: 'Are you sure you want to delete this exercise? This action cannot be undone.',
-        confirmLabel: 'Delete',
-        isDestructive: true,
-        onConfirm: () {
-          context.read<ExerciseCubit>().deleteExercise(widget.exerciseId);
-          if (context.canPop()) {
-            context.pop();
-          } else {
-            context.go(Routes.exercises.name);
-          }
-        },
-      ),
+      title: 'Delete Exercise',
+      icon: Icons.delete,
+      content: 'Are you sure you want to delete this exercise? This action cannot be undone.',
+      confirmLabel: 'Delete',
+      isDestructive: true,
+      onConfirm: () {
+        context.read<ExerciseCubit>().deleteExercise(widget.exerciseId);
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          context.go(Routes.exercises.name);
+        }
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final breakpoints = BreakPoint.fromContext(context);
-    final sizes = DataDisplaySizes.getDataDisplaySizes(breakpoints.screenSize);
+    final sizes = context.appSizes;
 
     return BlocConsumer<ExerciseCubit, ExerciseState>(
       listenWhen: (previous, current) {
@@ -167,12 +157,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
       },
       listener: (context, state) {
         if (state.error != null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(state.error!.description),
-              backgroundColor: Colors.red,
-            ),
-          );
+          AppSnackBar.showError(context, state.error!.description);
           return;
         }
         // Navigate back if exercise was deleted
@@ -180,12 +165,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
             state.exercises.isEmpty &&
             !state.isLoading) {
           context.pop();
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Exercise deleted successfully'),
-              backgroundColor: Colors.green,
-            ),
-          );
+          AppSnackBar.showSuccess(context, 'Exercise deleted successfully');
         }
       },
       builder: (context, exerciseState) {
@@ -197,26 +177,10 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
         if (!isSkeletonLoading &&
             (exerciseState.selectedExercise == null ||
                 exerciseState.selectedExercise!.id != widget.exerciseId)) {
-          return AppScaffold(
-            title: "Exercise Not Found",
-            body: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.error_outline, size: 64, color: Colors.grey),
-                  const SizedBox(height: 16),
-                  Text(
-                    exerciseState.error?.description ?? 'Exercise not found',
-                    style: const TextStyle(fontSize: 16, color: Colors.grey),
-                  ),
-                  const SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: () => context.pop(),
-                    child: const Text('Go Back'),
-                  ),
-                ],
-              ),
-            ),
+          return AppEntityErrorScreen(
+            entityName: 'Exercise',
+            title: 'Exercise Not Found',
+            errorDescription: exerciseState.error?.description,
           );
         }
 
@@ -225,13 +189,14 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
             : null;
 
         if (isSkeletonLoading && skeletonType == null) {
-          return ResponsiveScaffold(
+          return const AppScaffold(
             title: "Exercise Details",
             isEntity: false,
             showBackButton: true,
-            body: Skeletonizer(
+            scrollable: true,
+            body: AppSkeleton(
               enabled: true,
-              child: ExerciseSkeletonPlaceholder(sizes: sizes),
+              child: ExerciseSkeletonPlaceholder(),
             ),
           );
         }
@@ -242,11 +207,12 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                   : _skeletonStrengthExercise)
             : exerciseState.selectedExercise!;
 
-        return ResponsiveScaffold(
+        return AppScaffold(
           title: isSkeletonLoading ? "Exercise Details" : exercise.name,
           isEntity: !isSkeletonLoading,
           showBackButton: true,
-          body: Skeletonizer(
+          scrollable: true,
+          body: AppSkeleton(
             enabled: isSkeletonLoading,
             child: Padding(
               padding: EdgeInsets.all(sizes.viewPadding),
@@ -255,19 +221,18 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                 children: [
                   // Exercise Header
                   ExerciseHeaderCard(
-                    sizes: sizes,
                     exerciseDto: exercise,
                     onFavoriteToggle: () =>
                         _toggleFavorite(exercise.isFavorite),
                   ),
 
-                  SizedBox(height: sizes.spacing * 1.25),
+                  SizedBox(height: sizes.betweenSpacing),
 
                   // Video Player
                   if (exercise.video != null &&
                       exercise.video!.uri.isNotEmpty) ...[
-                    AppVideoPlayer(video: exercise.video!, sizes: sizes),
-                    SizedBox(height: sizes.spacing * 1.25),
+                    AppVideoPlayer(video: exercise.video!),
+                    SizedBox(height: sizes.betweenSpacing),
                   ],
 
                   // Action Buttons (Strength-only progress & goal tracking)
@@ -278,7 +243,6 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                         Expanded(
                           child: AppElevatedButton(
                             isLoading: exerciseState.isLoading,
-                            sizes: sizes,
                             onPressed: () {
                               context.push(
                                 Routes.exerciseRecords.name.replaceFirst(
@@ -297,12 +261,10 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                             key: const ValueKey('exercise-create-goal-button'),
                             isLoading: exerciseState.isLoading,
                             isSecondary: true,
-                            sizes: sizes,
                             onPressed: () async {
-                              final created = await showDialog<bool>(
+                              final created = await showAppModal<bool>(
                                 context: context,
-                                builder: (context) => CreateStrengthGoalModal(
-                                  sizes: sizes,
+                                builder: (_) => CreateStrengthGoalModal(
                                   exerciseId: exercise.id,
                                 ),
                               );
@@ -320,40 +282,19 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                       SizedBox(height: sizes.spacing),
                   ],
                   if (exercise.createdBy == CreatedBy.user) ...[
-                    Row(
-                      children: [
-                        Expanded(
-                          child: AppOutlinedButton(
-                            isLoading: exerciseState.isLoading,
-                            sizes: sizes,
-                            onPressed: () {
-                              showDialog(
-                                context: context,
-                                builder: (context) => EditExerciseModal(
-                                  sizes: sizes,
-                                  exercise: exercise,
-                                ),
-                              );
-                            },
-                            label: 'EDIT',
-                            icon: Icons.edit,
-                          ),
-                        ),
-                        SizedBox(width: sizes.spacing),
-                        Expanded(
-                          child: AppOutlinedButton(
-                            isLoading: exerciseState.isLoading,
-                            sizes: sizes,
-                            onPressed: _deleteExercise,
-                            label: 'DELETE',
-                            icon: Icons.delete,
-                            color: Colors.red,
-                          ),
-                        ),
-                      ],
+                    AppMutationButtons(
+                      horizontalPadding: 0,
+                      isLoading: exerciseState.isLoading,
+                      onEdit: () {
+                        showAppModal(
+                          context: context,
+                          builder: (_) => EditExerciseModal(exercise: exercise),
+                        );
+                      },
+                      onDelete: _deleteExercise,
                     ),
                   ],
-                  SizedBox(height: sizes.spacing * 2),
+                  SizedBox(height: sizes.doubleSpacing),
                 ],
               ),
             ),

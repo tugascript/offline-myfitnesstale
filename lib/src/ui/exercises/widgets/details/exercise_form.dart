@@ -23,17 +23,12 @@ import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/exercise_details.dart';
 import '../../../../data/utils/json_data.dart';
 import '../../../../data/utils/youtube_video_utils.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_dropdown.dart';
-import '../../../core/widgets/layout/app_elevated_button.dart';
-import '../../../core/widgets/layout/app_text_form_field.dart';
-import '../../../core/widgets/layout/dynamic_list_input.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/exercise_cubit.dart';
 import '../../view_models/states/exercise_state.dart';
-import '../exercise_type_toggle.dart';
 
 class ExerciseForm extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final bool isLoading;
   final String submitLabel;
   final IconData? submitIcon;
@@ -68,7 +63,6 @@ class ExerciseForm extends StatefulWidget {
 
   const ExerciseForm({
     super.key,
-    required this.sizes,
     required this.isLoading,
     required this.submitLabel,
     this.submitIcon,
@@ -198,12 +192,10 @@ class _ExerciseFormState extends State<ExerciseForm> {
   }
 
   Widget _buildTypeHeader() {
-    final theme = Theme.of(context);
     if (widget.allowTypeSelection) {
       return ExerciseTypeToggle(
         key: const ValueKey('exercise-form-type-toggle'),
         selectedType: _data.type,
-        sizes: widget.sizes,
         enabled: !widget.isLoading,
         onChanged: (nextType) {
           setState(() {
@@ -215,26 +207,18 @@ class _ExerciseFormState extends State<ExerciseForm> {
 
     return Align(
       alignment: Alignment.centerLeft,
-      child: Chip(
+      child: AppChip(
         key: const ValueKey('exercise-form-locked-type'),
-        shape: const BeveledRectangleBorder(),
-        side: BorderSide(color: theme.colorScheme.outlineVariant, width: 0.5),
-        visualDensity: VisualDensity.compact,
-        avatar: Icon(
-          _data.type == ExerciseType.cardio
-              ? Icons.directions_run
-              : Icons.fitness_center,
-          size: widget.sizes.iconSmallSize,
-        ),
-        label: Text(
-          EnumDisplayNames.getExerciseTypeDisplayName(_data.type),
-          style: TextStyle(fontSize: widget.sizes.smallFontSize),
-        ),
+        isCompact: true,
+        icon: _data.type == ExerciseType.cardio
+            ? Icons.directions_run
+            : Icons.fitness_center,
+        label: EnumDisplayNames.getExerciseTypeDisplayName(_data.type),
       ),
     );
   }
 
-  List<Widget> _buildStrengthFields() {
+  List<Widget> _buildStrengthFields(AppSizes sizes) {
     return [
       AppDropdown<MuscleGroup>(
         isLoading: widget.isLoading,
@@ -243,8 +227,6 @@ class _ExerciseFormState extends State<ExerciseForm> {
         emptyLabel: 'Muscle Group',
         labelText: 'Muscle Group',
         items: MuscleGroup.values,
-        fontSize: widget.sizes.subtitleFontSize,
-        padding: widget.sizes.padding,
         labelBuilder: (d) => EnumDisplayNames.getMuscleGroupDisplayName(d),
         onChanged: (value) {
           setState(() {
@@ -269,7 +251,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
         validator: (value) =>
             value == null ? 'Please select a muscle group' : null,
       ),
-      SizedBox(height: widget.sizes.spacing),
+      SizedBox(height: sizes.spacing),
       AppDropdown<ExerciseWeightProgress>(
         isLoading: widget.isLoading,
         value: _data.weightProgress,
@@ -277,8 +259,6 @@ class _ExerciseFormState extends State<ExerciseForm> {
         emptyLabel: 'Weight Progress',
         showEmptyValue: false,
         items: ExerciseWeightProgress.values,
-        fontSize: widget.sizes.subtitleFontSize,
-        padding: widget.sizes.padding,
         labelText: 'Weight Progress',
         labelBuilder: (d) =>
             EnumDisplayNames.getExerciseWeightProgressDisplayName(d),
@@ -297,18 +277,17 @@ class _ExerciseFormState extends State<ExerciseForm> {
           }
         },
       ),
-      SizedBox(height: widget.sizes.spacing),
+      SizedBox(height: sizes.spacing),
       Text(
         "🥇 Primary Muscles",
         style: TextStyle(
-          fontSize: widget.sizes.subtitleFontSize,
+          fontSize: sizes.subtitleFontSize,
           fontWeight: FontWeight.w600,
         ),
       ),
-      SizedBox(height: widget.sizes.spacing),
-      DynamicListInput<Muscle>(
+      SizedBox(height: sizes.spacing),
+      AppDynamicListInput<Muscle>(
         filled: true,
-        handlesPadding: widget.sizes.thirdPadding,
         items: _data.primaryMuscles.toList(),
         addEnabled: _hasAvailableGroupMuscles,
         itemBuilder: (context, index, item) {
@@ -321,8 +300,6 @@ class _ExerciseFormState extends State<ExerciseForm> {
               currentItem: item,
               excludedMuscles: _data.secondaryMuscles,
             ),
-            fontSize: widget.sizes.subtitleFontSize,
-            padding: widget.sizes.padding,
             labelBuilder: (d) => EnumDisplayNames.getMuscleDisplayName(d),
             onChanged: (value) {
               setState(() {
@@ -349,22 +326,18 @@ class _ExerciseFormState extends State<ExerciseForm> {
         onAdd: () => _addMuscle(_data.primaryMuscles),
         keyBuilder: (item) => ValueKey(item),
         addLabel: 'Add Muscle',
-        fontSize: widget.sizes.subtitleFontSize,
-        padding: widget.sizes.padding,
-        spacing: widget.sizes.spacing,
         isLoading: widget.isLoading,
       ),
-      SizedBox(height: widget.sizes.spacing),
+      SizedBox(height: sizes.spacing),
       Text(
         "🥈 Secondary Muscles",
         style: TextStyle(
-          fontSize: widget.sizes.subtitleFontSize,
+          fontSize: sizes.subtitleFontSize,
           fontWeight: FontWeight.w600,
         ),
       ),
-      SizedBox(height: widget.sizes.spacing),
-      DynamicListInput<Muscle>(
-        handlesPadding: widget.sizes.thirdPadding,
+      SizedBox(height: sizes.spacing),
+      AppDynamicListInput<Muscle>(
         items: _data.secondaryMuscles.toList(),
         filled: true,
         addEnabled: _hasAvailableGroupMuscles,
@@ -378,8 +351,6 @@ class _ExerciseFormState extends State<ExerciseForm> {
               currentItem: item,
               excludedMuscles: _data.primaryMuscles,
             ),
-            fontSize: widget.sizes.subtitleFontSize,
-            padding: widget.sizes.padding,
             labelBuilder: (d) => EnumDisplayNames.getMuscleDisplayName(d),
             onChanged: (value) {
               setState(() {
@@ -406,16 +377,13 @@ class _ExerciseFormState extends State<ExerciseForm> {
         onAdd: () => _addMuscle(_data.secondaryMuscles),
         keyBuilder: (item) => ValueKey(item),
         addLabel: 'Add Muscle',
-        fontSize: widget.sizes.subtitleFontSize,
-        padding: widget.sizes.padding,
-        spacing: widget.sizes.spacing,
         isLoading: widget.isLoading,
       ),
     ];
   }
 
-  List<Widget> _buildCardioFields() {
-    final theme = Theme.of(context);
+  List<Widget> _buildCardioFields(AppSizes sizes) {
+    final theme = context.appTheme;
     return [
       AppDropdown<CardioBaseMode>(
         key: const ValueKey('exercise-form-cardio-mode'),
@@ -426,8 +394,6 @@ class _ExerciseFormState extends State<ExerciseForm> {
         labelText: 'Default Mode',
         showEmptyValue: false,
         items: CardioBaseMode.values,
-        fontSize: widget.sizes.subtitleFontSize,
-        padding: widget.sizes.padding,
         labelBuilder: EnumDisplayNames.getCardioBaseModeDisplayName,
         onChanged: (value) {
           if (value != null) {
@@ -444,7 +410,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
           }
         },
       ),
-      SizedBox(height: widget.sizes.spacing),
+      SizedBox(height: sizes.spacing),
       AppDropdown<CardioUnitType>(
         key: const ValueKey('exercise-form-cardio-unit-type'),
         isLoading: widget.isLoading,
@@ -455,8 +421,6 @@ class _ExerciseFormState extends State<ExerciseForm> {
         labelText: 'Unit Type',
         showEmptyValue: false,
         items: CardioUnitType.values,
-        fontSize: widget.sizes.subtitleFontSize,
-        padding: widget.sizes.padding,
         labelBuilder: EnumDisplayNames.getCardioUnitTypeDisplayName,
         onChanged: (value) {
           if (value != null && widget.allowCardioUnitEditing) {
@@ -473,7 +437,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
           }
         },
       ),
-      SizedBox(height: widget.sizes.spacing),
+      SizedBox(height: sizes.spacing),
       AppTextFormField(
         key: const ValueKey('exercise-form-cardio-unit'),
         filled: true,
@@ -483,8 +447,6 @@ class _ExerciseFormState extends State<ExerciseForm> {
         controller: _cardioUnitController,
         labelText: 'Unit',
         hintText: 'e.g., km, m, laps, steps',
-        fontSize: widget.sizes.subtitleFontSize,
-        padding: widget.sizes.padding,
         onChanged: (value) {
           if (!widget.allowCardioUnitEditing) {
             return;
@@ -511,14 +473,14 @@ class _ExerciseFormState extends State<ExerciseForm> {
         },
       ),
       if (!widget.allowCardioUnitEditing) ...[
-        SizedBox(height: widget.sizes.spacing / 2),
+        SizedBox(height: sizes.halfSpacing),
         Align(
           alignment: Alignment.centerLeft,
           child: Text(
             key: const ValueKey('exercise-form-locked-cardio-unit-note'),
             'Unit type and unit cannot be changed while this exercise is used in workouts, workout history, or cardio goals.',
             style: TextStyle(
-              fontSize: widget.sizes.smallFontSize,
+              fontSize: sizes.smallFontSize,
               color: theme.colorScheme.secondary,
             ),
           ),
@@ -529,7 +491,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final sizes = context.appSizes;
     return Form(
       key: _formKey,
       child: Column(
@@ -537,7 +499,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildTypeHeader(),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           Row(
             mainAxisAlignment: MainAxisAlignment.start,
             mainAxisSize: MainAxisSize.max,
@@ -550,8 +512,6 @@ class _ExerciseFormState extends State<ExerciseForm> {
                   controller: _nameController,
                   labelText: "Name",
                   hintText: "Enter exercise name",
-                  fontSize: widget.sizes.subtitleFontSize,
-                  padding: widget.sizes.padding,
                   onChanged: (value) {
                     setState(() {
                       _data.name = value;
@@ -572,23 +532,17 @@ class _ExerciseFormState extends State<ExerciseForm> {
                   },
                 ),
               ),
-              IconButton(
-                icon: Icon(
-                  _data.isFavorite ? Icons.favorite : Icons.favorite_border,
-                  color: theme.colorScheme.secondary,
-                ),
-                onPressed: () {
+              FavoriteIconButton(
+                isFavorite: _data.isFavorite,
+                onFavoriteToggle: () {
                   setState(() {
                     _data.isFavorite = !_data.isFavorite;
                   });
                 },
-                tooltip: _data.isFavorite
-                    ? 'Remove from favorites'
-                    : 'Add to favorites',
               ),
             ],
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppTextFormField(
             filled: true,
             isLoading: widget.isLoading,
@@ -596,8 +550,6 @@ class _ExerciseFormState extends State<ExerciseForm> {
             labelText: "Description",
             hintText: "Enter exercise description",
             maxLines: 4,
-            fontSize: widget.sizes.subtitleFontSize,
-            padding: widget.sizes.padding,
             onChanged: (value) {
               setState(() {
                 _data.description = value;
@@ -611,7 +563,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
               }
             },
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppTextFormField(
             filled: true,
             isLoading: widget.isLoading,
@@ -620,32 +572,24 @@ class _ExerciseFormState extends State<ExerciseForm> {
             hintText: "https://www.youtube.com/watch?v=...",
             maxLines: 1,
             keyboardType: TextInputType.url,
-            fontSize: widget.sizes.subtitleFontSize,
-            padding: widget.sizes.padding,
             prefixIcon: Icon(
               Icons.ondemand_video,
-              size: widget.sizes.subtitleFontSize,
-            ),
-            suffixIconConstraints: BoxConstraints.tightFor(
-              width: widget.sizes.subtitleFontSize * 2.2,
-              height: widget.sizes.subtitleFontSize * 2.2,
+              size: sizes.subtitleFontSize,
             ),
             suffixIcon: _data.videoUrl.isNotEmpty
-                ? IconButton(
-                    padding: EdgeInsets.zero,
-                    icon: Icon(
-                      Icons.clear,
-                      size: widget.sizes.subtitleFontSize,
-                    ),
+                ? AppIconButton(
+                    icon: Icons.clear,
+                    tooltip: 'Clear video URL',
+                    size: AppIconButtonSize.small,
                     onPressed: () {
                       _videoUrlController.clear();
                       setState(() {
                         _data.videoUrl = '';
                       });
                     },
-                    tooltip: 'Clear video URL',
                   )
                 : null,
+            suffixIconConstraints: const BoxConstraints(),
             onChanged: (value) {
               setState(() {
                 _data.videoUrl = value;
@@ -660,7 +604,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
             },
             validator: YoutubeVideoUtils.validateOptionalUrl,
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppDropdown<Difficulty>(
             isLoading: widget.isLoading,
             value: _data.difficulty,
@@ -668,8 +612,6 @@ class _ExerciseFormState extends State<ExerciseForm> {
             emptyLabel: 'Difficulty',
             labelText: 'Difficulty',
             items: Difficulty.values,
-            fontSize: widget.sizes.subtitleFontSize,
-            padding: widget.sizes.padding,
             labelBuilder: (d) => EnumDisplayNames.getDifficultyDisplayName(d),
             onChanged: (value) {
               setState(() {
@@ -684,27 +626,27 @@ class _ExerciseFormState extends State<ExerciseForm> {
               }
             },
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           if (_data.type == ExerciseType.cardio)
-            ..._buildCardioFields()
+            ..._buildCardioFields(sizes)
           else
-            ..._buildStrengthFields(),
-          SizedBox(height: widget.sizes.spacing),
+            ..._buildStrengthFields(sizes),
+          SizedBox(height: sizes.spacing),
           Row(
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.start,
             children: [
-              Icon(Icons.fitness_center, size: widget.sizes.subtitleFontSize),
+              Icon(Icons.fitness_center, size: sizes.subtitleFontSize),
               Text(
                 " Equipments",
                 style: TextStyle(
-                  fontSize: widget.sizes.subtitleFontSize,
+                  fontSize: sizes.subtitleFontSize,
                   fontWeight: FontWeight.w600,
                 ),
               ),
             ],
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           BlocBuilder<ExerciseCubit, ExerciseState>(
             builder: (context, state) {
               final equipmentIds = state.equipmentSelection.keys.toList();
@@ -712,8 +654,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
                 return const SizedBox.shrink();
               }
 
-              return DynamicListInput<int>(
-                handlesPadding: widget.sizes.thirdPadding,
+              return AppDynamicListInput<int>(
                 items: _data.equipmentIds.toList(),
                 filled: true,
                 itemBuilder: (context, index, item) {
@@ -723,8 +664,6 @@ class _ExerciseFormState extends State<ExerciseForm> {
                     filled: true,
                     emptyLabel: 'Equipment',
                     items: equipmentIds,
-                    fontSize: widget.sizes.subtitleFontSize,
-                    padding: widget.sizes.padding,
                     labelBuilder: (d) => state.equipmentSelection[d]!,
                     onChanged: (value) {
                       setState(() {
@@ -765,14 +704,11 @@ class _ExerciseFormState extends State<ExerciseForm> {
                 },
                 keyBuilder: (item) => ValueKey(item),
                 addLabel: 'Add Equipment',
-                fontSize: widget.sizes.subtitleFontSize,
-                padding: widget.sizes.padding,
-                spacing: widget.sizes.spacing,
                 isLoading: state.isLoading,
               );
             },
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppElevatedButton(
             onPressed: () {
               if (!_formKey.currentState!.validate()) {
@@ -819,7 +755,6 @@ class _ExerciseFormState extends State<ExerciseForm> {
               );
             },
             isLoading: widget.isLoading,
-            sizes: widget.sizes,
             label: widget.submitLabel,
             icon: widget.submitIcon ?? Icons.add,
           ),

@@ -20,7 +20,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
 import '../../view_models/exercise_record_cubit.dart';
 import '../../view_models/states/exercise_record_state.dart';
 import '../progress/exercise_progress_error_card.dart';
@@ -29,13 +28,11 @@ import './empty_exercise_record.dart';
 import './latest_exercise_record_card.dart';
 
 class LatestExerciseRecord extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
   final ExerciseDto exercise;
 
   const LatestExerciseRecord({
     super.key,
-    required this.sizes,
     required this.units,
     required this.exercise,
   });
@@ -78,7 +75,6 @@ class _LatestExerciseRecordState extends State<LatestExerciseRecord> {
 
         if (!isLoading && state.latestError != null && record == null) {
           return ExerciseProgressErrorCard(
-            sizes: widget.sizes,
             message: state.latestError!.description,
             onRetry: () {
               context.read<ExerciseRecordCubit>().getLatestExerciseRecord(
@@ -90,7 +86,6 @@ class _LatestExerciseRecordState extends State<LatestExerciseRecord> {
 
         if (!isLoading && record == null) {
           return EmptyExerciseRecord(
-            sizes: widget.sizes,
             exerciseName: widget.exercise.name,
             units: widget.units,
             exerciseId: widget.exercise.id,
@@ -99,7 +94,6 @@ class _LatestExerciseRecordState extends State<LatestExerciseRecord> {
 
         if (_editOpen && record != null) {
           return UpdateExerciseRecordCard(
-            sizes: widget.sizes,
             units: widget.units,
             isLoading: state.isLoading,
             exercise: widget.exercise,
@@ -113,7 +107,6 @@ class _LatestExerciseRecordState extends State<LatestExerciseRecord> {
         }
 
         return LatestExerciseRecordCard(
-          sizes: widget.sizes,
           units: widget.units,
           isLoading: isLoading,
           isMutating: state.isLoading,

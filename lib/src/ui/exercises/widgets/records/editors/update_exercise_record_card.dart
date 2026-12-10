@@ -24,15 +24,11 @@ import '../../../../../data/repositories/exercises/inputs/exercise_record_input.
 import '../../../../../data/utils/enums.dart';
 import '../../../../../data/utils/json_data.dart';
 import '../../../../../utils/nullable.dart';
-import '../../../../core/sizes/data_display_sizes.dart';
-import '../../../../core/themes/colors.dart';
-import '../../../../core/widgets/layout/app_icon_button.dart';
+import '../../../../core/design_system/design_system.dart';
 import '../../../view_models/exercise_record_cubit.dart';
 import './exercise_record_form.dart';
 
 class UpdateExerciseRecordCard extends StatelessWidget {
-  final DataDisplaySizesList sizes;
-
   final bool isLoading;
   final Units units;
   final ExerciseDto exercise;
@@ -42,7 +38,6 @@ class UpdateExerciseRecordCard extends StatelessWidget {
 
   const UpdateExerciseRecordCard({
     super.key,
-    required this.sizes,
     required this.onClose,
     required this.isLoading,
     required this.record,
@@ -52,100 +47,94 @@ class UpdateExerciseRecordCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      child: SizedBox(
-        width: double.infinity,
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: sizes.padding,
-            vertical: sizes.padding * 2,
-          ),
-          child: Column(
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+
+    return AppCard(
+      fullWidth: true,
+      padding: EdgeInsets.symmetric(
+        horizontal: sizes.padding,
+        vertical: sizes.doublePadding,
+      ),
+      child: Column(
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.max,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                mainAxisSize: MainAxisSize.max,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Flexible(
-                    child: Text(
-                      "Update ${exercise.name} Record",
-                      style: TextStyle(
-                        fontSize: sizes.titleFontSize,
-                        fontWeight: FontWeight.bold,
-                      ),
-                      softWrap: true,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+              Flexible(
+                child: Text(
+                  "Update ${exercise.name} Record",
+                  style: TextStyle(
+                    fontSize: sizes.titleFontSize,
+                    fontWeight: FontWeight.bold,
                   ),
-                  AppIconButton(
-                    sizes: sizes,
-                    isLoading: isLoading,
-                    color: ThemedColors.themedGrey.fromBrightness(
-                      theme.brightness,
-                    ),
-                    icon: Icons.close,
-                    tooltip: 'Close',
-                    onPressed: onClose,
-                  ),
-                ],
+                  softWrap: true,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-              SizedBox(height: sizes.spacing),
-              ExerciseRecordForm(
-                sizes: sizes,
+              AppIconButton(
                 isLoading: isLoading,
-                submitLabel: "UPDATE",
-                submitIcon: Icons.save,
-                units: units,
-                exerciseId: exercise.id,
-                initialDate: record.recordDate,
-                initialWeight: record.weight,
-                initialReps: record.reps,
-                onSubmit:
-                    ({
-                      required int exerciseId,
-                      required int weight,
-                      required int reps,
-                      required DateTime date,
-                    }) async {
-                      final existingPicture = record.picture;
-                      final existingVideo = record.video;
-                      final updated = await context
-                          .read<ExerciseRecordCubit>()
-                          .updateExerciseRecord(
-                            record.id,
-                            ExerciseRecordInput(
-                              exerciseId: exerciseId,
-                              weight: weight,
-                              reps: reps,
-                              recordDate: date,
-                              picture: Nullable(
-                                existingPicture != null
-                                    ? PictureData(
-                                        uri: existingPicture.uri,
-                                        storage: existingPicture.storage,
-                                      )
-                                    : null,
-                              ),
-                              video: Nullable(
-                                existingVideo != null
-                                    ? VideoData(
-                                        uri: existingVideo.uri,
-                                        platform: existingVideo.platform,
-                                      )
-                                    : null,
-                              ),
-                            ),
-                          );
-                      if (updated && context.mounted) {
-                        onClose();
-                      }
-                    },
+                color: colors.textMuted,
+                icon: Icons.close,
+                tooltip: 'Close',
+                onPressed: onClose,
               ),
             ],
           ),
-        ),
+          SizedBox(height: sizes.spacing),
+          ExerciseRecordForm(
+            isLoading: isLoading,
+            submitLabel: "UPDATE",
+            submitIcon: Icons.save,
+            units: units,
+            exerciseId: exercise.id,
+            initialDate: record.recordDate,
+            initialWeight: record.weight,
+            initialReps: record.reps,
+            onSubmit:
+                ({
+                  required int exerciseId,
+                  required int weight,
+                  required int reps,
+                  required DateTime date,
+                }) async {
+                  final existingPicture = record.picture;
+                  final existingVideo = record.video;
+                  final updated = await context
+                      .read<ExerciseRecordCubit>()
+                      .updateExerciseRecord(
+                        record.id,
+                        ExerciseRecordInput(
+                          exerciseId: exerciseId,
+                          weight: weight,
+                          reps: reps,
+                          recordDate: date,
+                          picture: Nullable(
+                            existingPicture != null
+                                ? PictureData(
+                                    uri: existingPicture.uri,
+                                    storage: existingPicture.storage,
+                                  )
+                                : null,
+                          ),
+                          video: Nullable(
+                            existingVideo != null
+                                ? VideoData(
+                                    uri: existingVideo.uri,
+                                    platform: existingVideo.platform,
+                                  )
+                                : null,
+                          ),
+                        ),
+                      );
+                  if (updated && context.mounted) {
+                    onClose();
+                  }
+                },
+          ),
+        ],
       ),
     );
   }
