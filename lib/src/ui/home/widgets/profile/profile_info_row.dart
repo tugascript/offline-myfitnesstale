@@ -17,35 +17,30 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 
 class ProfileInfoRow extends StatelessWidget {
   final String name;
-  final Color titleColor;
-  final DataDisplaySizesList sizes;
   final String value;
 
-  const ProfileInfoRow({
-    super.key,
-    required this.name,
-    required this.titleColor,
-    required this.value,
-    required this.sizes,
-  });
+  const ProfileInfoRow({super.key, required this.name, required this.value});
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
-          width: sizes.profileLabelWidth,
+          width: sizes.subtitleFontSize * 9.5,
           child: Text(
             name,
             style: TextStyle(
               fontSize: sizes.subtitleFontSize,
               fontWeight: FontWeight.w600,
-              color: titleColor,
+              color: colors.textMuted,
             ),
           ),
         ),

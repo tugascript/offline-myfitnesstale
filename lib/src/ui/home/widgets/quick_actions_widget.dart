@@ -19,16 +19,13 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../routing/routes.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/widgets/layout/titled_section.dart';
+import '../../core/design_system/design_system.dart';
 import './quick_action_category.dart';
 import './quick_action_category_card.dart';
 import './quick_action_destination_sheet.dart';
 
 class QuickActionsWidget extends StatelessWidget {
-  final DataDisplaySizesList sizes;
-
-  const QuickActionsWidget({super.key, required this.sizes});
+  const QuickActionsWidget({super.key});
 
   static final categories = [
     QuickActionCategory(
@@ -148,6 +145,7 @@ class QuickActionsWidget extends StatelessWidget {
     QuickActionCategory category,
   ) async {
     final navigator = Navigator.of(context, rootNavigator: true);
+    // design-system-allow: awaits sheet route completion before navigation
     final sheet = ModalBottomSheetRoute<String>(
       capturedThemes: InheritedTheme.capture(
         from: context,
@@ -157,9 +155,8 @@ class QuickActionsWidget extends StatelessWidget {
       useSafeArea: true,
       isScrollControlled: true,
       showDragHandle: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-      builder: (context) =>
-          QuickActionDestinationSheet(category: category, sizes: sizes),
+      shape: const BeveledRectangleBorder(),
+      builder: (context) => QuickActionDestinationSheet(category: category),
     );
     final route = await navigator.push(sheet);
     await sheet.completed;
@@ -170,46 +167,52 @@ class QuickActionsWidget extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => TitledSection(
-    title: 'Quick Actions',
-    sizes: sizes,
-    child: LayoutBuilder(
-      builder: (context, constraints) {
-        final minimumWidth = MediaQuery.textScalerOf(context)
-            .scale(sizes.formFieldMinWidth);
-        final columns = constraints.maxWidth >= minimumWidth * 2 + sizes.spacing
-            ? 2
-            : 1;
-        return Column(
-          children: [
-            for (
-              var start = 0;
-              start < categories.length;
-              start += columns
-            ) ...[
-              if (start > 0) SizedBox(height: sizes.halfSpacing),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (var index = start; index < start + columns; index++) ...[
-                    if (index > start) SizedBox(width: sizes.halfSpacing),
-                    Expanded(
-                      child: QuickActionCategoryCard(
-                        key: ValueKey(
-                          'quick-action-category-${categories[index].id}',
+  Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+
+    return AppSection(
+      title: 'Quick Actions',
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final minimumWidth = MediaQuery.textScalerOf(context)
+              .scale(sizes.formFieldMinWidth);
+          final columns =
+              constraints.maxWidth >= minimumWidth * 2 + sizes.spacing ? 2 : 1;
+          return Column(
+            children: [
+              for (
+                var start = 0;
+                start < categories.length;
+                start += columns
+              ) ...[
+                if (start > 0) SizedBox(height: sizes.halfSpacing),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (
+                      var index = start;
+                      index < start + columns;
+                      index++
+                    ) ...[
+                      if (index > start) SizedBox(width: sizes.halfSpacing),
+                      Expanded(
+                        child: QuickActionCategoryCard(
+                          key: ValueKey(
+                            'quick-action-category-${categories[index].id}',
+                          ),
+                          category: categories[index],
+                          onTap: () =>
+                              _openCategory(context, categories[index]),
                         ),
-                        category: categories[index],
-                        sizes: sizes,
-                        onTap: () => _openCategory(context, categories[index]),
                       ),
-                    ),
+                    ],
                   ],
-                ],
-              ),
+                ),
+              ],
             ],
-          ],
-        );
-      },
-    ),
-  );
+          );
+        },
+      ),
+    );
+  }
 }

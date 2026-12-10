@@ -18,9 +18,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/sizes/screen_size.dart';
-import '../../../core/widgets/layout/responsive_scaffold.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/profile_cubit.dart';
 import '../../view_models/states/profile_state.dart';
 import '../../widgets/profile/profile_info.dart';
@@ -33,99 +31,69 @@ class ProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final breakPoints = BreakPoint.fromContext(context);
-    final sizes = DataDisplaySizes.getDataDisplaySizes(breakPoints.screenSize);
+    final sizes = context.appSizes;
+    final colors = context.appColors;
 
-    return ResponsiveScaffold(
+    return AppScaffold(
       title: "Profile",
-      body: Padding(
-        padding: EdgeInsets.all(sizes.viewPadding),
-        child: BlocConsumer<ProfileCubit, ProfileState>(
-          listenWhen: (previous, current) =>
-              previous.isLoading && !current.isLoading && current.error != null,
-          listener: (context, state) {
-            final error = state.error;
-            if (error == null ||
-                state.profile == null ||
-                state.system == null ||
-                state.remindersConfig == null) {
-              return;
-            }
+      scrollable: true,
+      body: BlocConsumer<ProfileCubit, ProfileState>(
+        listenWhen: (previous, current) =>
+            previous.isLoading && !current.isLoading && current.error != null,
+        listener: (context, state) {
+          final error = state.error;
+          if (error == null ||
+              state.profile == null ||
+              state.system == null ||
+              state.remindersConfig == null) {
+            return;
+          }
 
-            ScaffoldMessenger.of(context)
-              ..hideCurrentSnackBar()
-              ..showSnackBar(SnackBar(content: Text(error.description)));
-          },
-          buildWhen: (previous, current) {
-            // Only rebuild when the profile data changes, not on minor UI updates.
-            return previous.profile != current.profile ||
-                previous.system != current.system ||
-                previous.remindersConfig != current.remindersConfig ||
-                previous.isLoading != current.isLoading ||
-                previous.error != current.error;
-          },
-          builder: (context, state) {
-            if (state.isLoading &&
-                (state.profile == null ||
-                    state.system == null ||
-                    state.remindersConfig == null)) {
-              return const Center(child: CircularProgressIndicator());
-            }
+          AppSnackBar.showError(context, error.description);
+        },
+        buildWhen: (previous, current) {
+          // Only rebuild when the profile data changes, not on minor UI updates.
+          return previous.profile != current.profile ||
+              previous.system != current.system ||
+              previous.remindersConfig != current.remindersConfig ||
+              previous.isLoading != current.isLoading ||
+              previous.error != current.error;
+        },
+        builder: (context, state) {
+          if (state.isLoading &&
+              (state.profile == null ||
+                  state.system == null ||
+                  state.remindersConfig == null)) {
+            return AppSkeleton.detailPlaceholder();
+          }
 
-            final profile = state.profile;
-            final system = state.system;
-            final remindersConfig = state.remindersConfig;
+          final profile = state.profile;
+          final system = state.system;
+          final remindersConfig = state.remindersConfig;
 
-            if (state.error != null &&
-                (profile == null ||
-                    system == null ||
-                    remindersConfig == null)) {
-              return Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.error, size: 64, color: Colors.red),
-                    const SizedBox(height: 16),
-                    Text(
-                      "Error: ${state.error}",
-                      style: const TextStyle(color: Colors.red),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                ),
-              );
-            }
+          if (state.error != null &&
+              (profile == null || system == null || remindersConfig == null)) {
+            return AppErrorState(
+              title: "Error: ${state.error}",
+              icon: Icons.error,
+            );
+          }
 
-            if (profile == null || system == null || remindersConfig == null) {
-              return const Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.person_add, size: 64, color: Colors.grey),
-                    SizedBox(height: 16),
-                    Text(
-                      "No Profile Found",
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w500,
-                        color: Colors.grey,
-                      ),
-                    ),
-                    SizedBox(height: 8),
-                    Text(
-                      "Create a profile to get started",
-                      style: TextStyle(fontSize: 14, color: Colors.grey),
-                    ),
-                  ],
-                ),
-              );
-            }
+          if (profile == null || system == null || remindersConfig == null) {
+            return AppErrorState(
+              title: "No Profile Found",
+              description: "Create a profile to get started",
+              icon: Icons.person_add,
+              iconColor: colors.textSubtle,
+            );
+          }
 
-            return Column(
+          return Padding(
+            padding: EdgeInsets.all(sizes.viewPadding),
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 ProfileInfo(
-                  sizes: sizes,
                   profile: profile,
                   system: system,
                   isLoading: state.isLoading,
@@ -134,14 +102,13 @@ class ProfileScreen extends StatelessWidget {
                 SettingsConfig(
                   profileId: profile.id,
                   isLoading: state.isLoading,
-                  sizes: sizes,
                   system: system,
                   remindersConfig: remindersConfig,
                 ),
               ],
-            );
-          },
-        ),
+            ),
+          );
+        },
       ),
     );
   }

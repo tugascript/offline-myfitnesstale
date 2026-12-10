@@ -20,31 +20,25 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/profile/dtos/system_dto.dart';
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/themes/colors.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/profile_cubit.dart';
 import 'app_settings_selector.dart';
 
 class AppSettingsConfig extends StatelessWidget {
   final SystemDto system;
   final bool isLoading;
-  final DataDisplaySizesList sizes;
-  final bool isDarkTheme;
 
   const AppSettingsConfig({
     super.key,
     required this.system,
     required this.isLoading,
-    required this.sizes,
-    required this.isDarkTheme,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
+    final theme = context.appTheme;
+    final sizes = context.appSizes;
     final cubit = context.read<ProfileCubit>();
-    final titleColor = ThemedColors.themedGrey.fromBrightness(theme.brightness);
 
     return Column(
       key: const ValueKey('profile-app-settings'),
@@ -53,7 +47,7 @@ class AppSettingsConfig extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.start,
           children: [
-            Icon(Icons.settings, size: sizes.iconSubtitleFontSize),
+            Icon(Icons.settings, size: sizes.subtitleIconSize),
             Text(
               " App Settings",
               style: TextStyle(
@@ -68,8 +62,7 @@ class AppSettingsConfig extends StatelessWidget {
           key: const ValueKey('profile-units-selector'),
           value: system.units,
           values: Units.values,
-          sizes: sizes,
-          titleColor: titleColor,
+          isLoading: isLoading,
           onChanged: (Units? newValue) {
             if (!isLoading && newValue != null) {
               cubit.updateSystem(units: newValue);
@@ -86,8 +79,7 @@ class AppSettingsConfig extends StatelessWidget {
           value: system.theme,
           values: ThemeType.values,
           label: "Theme",
-          sizes: sizes,
-          titleColor: titleColor,
+          isLoading: isLoading,
           onChanged: (ThemeType? newValue) {
             if (!isLoading && newValue != null) {
               cubit.updateSystem(theme: newValue);

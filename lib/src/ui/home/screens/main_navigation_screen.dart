@@ -22,8 +22,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../routing/routes.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/sizes/screen_size.dart';
+import '../../core/design_system/design_system.dart';
 import '../../macros/screens/macro_tracker_screen.dart';
 import '../../macros/view_models/macro_tracking_cubit.dart';
 import '../../workout_plans/screens/current_workout_plan_screen.dart';
@@ -166,8 +165,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final breakPoint = BreakPoint.fromContext(context);
-    final sizes = DataDisplaySizes.getDataDisplaySizes(breakPoint.screenSize);
+    final sizes = context.appSizes;
+    final colors = context.appColors;
 
     return BlocConsumer<ProfileCubit, ProfileState>(
       listener: (context, state) {
@@ -188,7 +187,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             !isHomeLoading &&
             !state.isLoading &&
             state.profile == null) {
-          return Scaffold(body: CreateProfileButtonScreen());
+          return const CreateProfileButtonScreen();
         }
 
         if (!hasStartupError &&
@@ -200,6 +199,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
         final activeIndex = isHomeLoading ? 0 : _currentIndex;
 
+        // design-system-allow: root navigation shell
         return Scaffold(
           body: IndexedStack(
             index: activeIndex,
@@ -231,25 +231,25 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                 }
               });
             },
-            selectedItemColor: Theme.of(context).primaryColor,
-            unselectedItemColor: Colors.grey,
+            selectedItemColor: colors.primary,
+            unselectedItemColor: colors.textSubtle,
             selectedFontSize: sizes.fontSize,
             unselectedFontSize: sizes.fontSize,
             items: [
               BottomNavigationBarItem(
-                icon: Icon(Icons.home, size: sizes.mediumIconSize),
+                icon: Icon(Icons.home, size: sizes.iconLg),
                 label: 'Home',
               ),
               BottomNavigationBarItem(
-                icon: Icon(Icons.fitness_center, size: sizes.mediumIconSize),
+                icon: Icon(Icons.fitness_center, size: sizes.iconLg),
                 label: 'Plan',
               ),
               BottomNavigationBarItem(
-                icon: Icon(Icons.restaurant_menu, size: sizes.mediumIconSize),
+                icon: Icon(Icons.restaurant_menu, size: sizes.iconLg),
                 label: 'Macros',
               ),
               BottomNavigationBarItem(
-                icon: Icon(Icons.person, size: sizes.mediumIconSize),
+                icon: Icon(Icons.person, size: sizes.iconLg),
                 label: 'Profile',
               ),
             ],

@@ -17,22 +17,19 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/sizes/data_display_sizes.dart';
+import '../../core/design_system/design_system.dart';
 import './quick_action_category.dart';
 
 class QuickActionDestinationSheet extends StatelessWidget {
   final QuickActionCategory category;
-  final DataDisplaySizesList sizes;
 
-  const QuickActionDestinationSheet({
-    super.key,
-    required this.category,
-    required this.sizes,
-  });
+  const QuickActionDestinationSheet({super.key, required this.category});
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+
     return SafeArea(
       top: false,
       child: Padding(
@@ -56,15 +53,15 @@ class QuickActionDestinationSheet extends StatelessWidget {
                     ),
                   ),
                 ),
-                IconButton(
+                AppIconButton(
                   key: const ValueKey('quick-action-sheet-close'),
                   tooltip: 'Close menu',
-                  icon: Icon(Icons.close, size: sizes.buttonIconSize),
+                  icon: Icons.close,
                   onPressed: () => Navigator.of(context).pop(),
                 ),
               ],
             ),
-            SizedBox(height: sizes.spacing / 2),
+            SizedBox(height: sizes.halfSpacing),
             Flexible(
               child: SingleChildScrollView(
                 child: Column(
@@ -74,21 +71,18 @@ class QuickActionDestinationSheet extends StatelessWidget {
                         key: ValueKey('quick-action-${destination.id}'),
                         contentPadding: EdgeInsets.symmetric(
                           horizontal: sizes.padding,
-                          vertical: sizes.spacing / 2,
+                          vertical: sizes.halfSpacing,
                         ),
                         leading: Icon(
                           destination.icon,
-                          size: sizes.buttonIconSize,
-                          color: theme.colorScheme.primary,
+                          size: sizes.iconMd,
+                          color: colors.primary,
                         ),
                         title: Text(
                           destination.label,
                           style: TextStyle(fontSize: sizes.fontSize),
                         ),
-                        trailing: Icon(
-                          Icons.chevron_right,
-                          size: sizes.buttonIconSize,
-                        ),
+                        trailing: Icon(Icons.chevron_right, size: sizes.iconMd),
                         onTap: () =>
                             Navigator.of(context).pop(destination.route),
                       ),

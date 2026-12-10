@@ -19,8 +19,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/quick_action_category_card.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/quick_action_destination_sheet.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/quick_actions_widget.dart';
@@ -72,13 +70,9 @@ void main() {
               controller: scroll,
               children: [
                 const SizedBox(height: 300),
-                Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: QuickActionsWidget(
-                    sizes: DataDisplaySizes.getDataDisplaySizes(
-                      BreakPoint.fromContext(context).screenSize,
-                    ),
-                  ),
+                const Padding(
+                  padding: EdgeInsets.all(10),
+                  child: QuickActionsWidget(),
                 ),
                 const SizedBox(height: 500),
               ],

@@ -36,15 +36,13 @@ import 'package:myfitnesstale/src/data/services/notifications/local_notification
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/time_of_day_value.dart';
 import 'package:myfitnesstale/src/data/utils/weekday_time_of_day_value.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/home/screens/profile/profile_screen.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/backup_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/states/profile_state.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/profile/reminders_settings_config.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/profile/settings_config.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/layout/sharp_switch.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
 
 import '../../support/test_database.dart';
@@ -192,9 +190,9 @@ void main() {
 
   Widget buildSubject(
     _ProfileCubit cubit, {
-    ScreenSize screenSize = ScreenSize.md,
+    AppScreenSize screenSize = AppScreenSize.md,
   }) {
-    final sizes = DataDisplaySizes.getDataDisplaySizes(screenSize);
+    final sizes = AppSizes.forScreenSize(screenSize);
     return MultiBlocProvider(
       providers: [
         BlocProvider<ProfileCubit>.value(value: cubit),
@@ -204,20 +202,22 @@ void main() {
         ),
       ],
       child: MaterialApp(
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: Padding(
-              padding: EdgeInsets.all(sizes.viewPadding),
-              child: BlocBuilder<ProfileCubit, ProfileState>(
-                builder: (context, state) {
-                  return SettingsConfig(
-                    profileId: state.profile!.id,
-                    sizes: sizes,
-                    system: state.system!,
-                    remindersConfig: state.remindersConfig!,
-                    isLoading: state.isLoading,
-                  );
-                },
+        home: AppSizesScope(
+          sizes: sizes,
+          child: Scaffold(
+            body: SingleChildScrollView(
+              child: Padding(
+                padding: EdgeInsets.all(sizes.viewPadding),
+                child: BlocBuilder<ProfileCubit, ProfileState>(
+                  builder: (context, state) {
+                    return SettingsConfig(
+                      profileId: state.profile!.id,
+                      system: state.system!,
+                      remindersConfig: state.remindersConfig!,
+                      isLoading: state.isLoading,
+                    );
+                  },
+                ),
               ),
             ),
           ),
@@ -329,7 +329,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(permissionRequests, 1);
-      expect(tester.widget<SharpSwitch>(toggle).value, isFalse);
+      expect(tester.widget<AppSwitch>(toggle).value, isFalse);
       expect(cubit.updatedWorkoutsOn, isNull);
       expect(cubit.updatedMacroTrackingOn, isNull);
       expect(cubit.updatedWeightRecordsOn, isNull);
@@ -361,7 +361,7 @@ void main() {
       await tester.ensureVisible(toggle);
       await tester.tap(toggle);
       await tester.pumpAndSettle();
-      expect(tester.widget<SharpSwitch>(toggle).value, isFalse);
+      expect(tester.widget<AppSwitch>(toggle).value, isFalse);
     }
     expect(permissionRequests, 0);
   });
@@ -382,7 +382,7 @@ void main() {
         'reminder-weight-records',
       ]) {
         expect(
-          tester.widget<SharpSwitch>(find.byKey(ValueKey(key))).enabled,
+          tester.widget<AppSwitch>(find.byKey(ValueKey(key))).enabled,
           isFalse,
         );
       }
@@ -523,7 +523,7 @@ void main() {
     );
     addTearDown(cubit.close);
 
-    await tester.pumpWidget(buildSubject(cubit, screenSize: ScreenSize.xs));
+    await tester.pumpWidget(buildSubject(cubit, screenSize: AppScreenSize.xs));
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
@@ -609,7 +609,7 @@ void main() {
         expect(spy.scheduledIds, {
           LocalNotificationsService.workoutsReminderId,
         });
-        expect(tester.widget<SharpSwitch>(workoutsToggle).value, isTrue);
+        expect(tester.widget<AppSwitch>(workoutsToggle).value, isTrue);
 
         // Simulate OS scheduling error when enabling macro tracking
         spy.shouldFailSchedule = true;
@@ -625,7 +625,7 @@ void main() {
           await completed;
         });
         await tester.pumpAndSettle();
-        expect(tester.widget<SharpSwitch>(macroToggle).value, isFalse);
+        expect(tester.widget<AppSwitch>(macroToggle).value, isFalse);
         expect(find.text('Failed to schedule reminders'), findsOneWidget);
       },
     );

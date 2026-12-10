@@ -23,8 +23,7 @@ import 'package:myfitnesstale/src/data/repositories/backup/backup_binary_codec.d
 import 'package:myfitnesstale/src/data/repositories/backup/backup_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/dtos/staged_import_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/profile_repository.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/home/screens/profile/onboarding_screen.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/backup_cubit.dart';
@@ -112,7 +111,6 @@ void main() {
   testWidgets(
     'ImportPasswordModal validates empty/oversized input, toggles visibility, shows error, and returns password',
     (tester) async {
-      final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
       String? result;
 
       await tester.pumpWidget(
@@ -123,8 +121,7 @@ void main() {
                 onPressed: () async {
                   result = await showDialog<String>(
                     context: context,
-                    builder: (_) => ImportPasswordModal(
-                      sizes: sizes,
+                    builder: (_) => const ImportPasswordModal(
                       fileName: 'backup.emftbackup',
                       errorMessage: 'Incorrect backup password',
                     ),
@@ -198,7 +195,6 @@ void main() {
         tester.view.resetDevicePixelRatio();
       });
 
-      final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
       await tester.pumpWidget(
         MaterialApp(
           builder: (context, child) => MediaQuery(
@@ -206,14 +202,16 @@ void main() {
                 .copyWith(textScaler: const TextScaler.linear(2.0)),
             child: child!,
           ),
-          home: Scaffold(
-            body: Center(
-              child: ImportPasswordModal(
-                sizes: sizes,
-                fileName:
-                    'very_long_my_fitness_tale_backup_20261207.emftbackup',
-                errorMessage:
-                    'Incorrect backup password or corrupted backup file',
+          home: const AppSizesScope(
+            sizes: AppSizes.xs,
+            child: Scaffold(
+              body: Center(
+                child: ImportPasswordModal(
+                  fileName:
+                      'very_long_my_fitness_tale_backup_20261207.emftbackup',
+                  errorMessage:
+                      'Incorrect backup password or corrupted backup file',
+                ),
               ),
             ),
           ),

@@ -20,15 +20,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../data/repositories/profile/dtos/profile_dto.dart';
 import '../../../../data/repositories/profile/dtos/system_dto.dart';
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_elevated_button.dart';
-import '../../../core/widgets/layout/app_outlined_button.dart';
+import '../../../core/design_system/design_system.dart';
 import 'height_input.dart';
 
 class ProfileEditForm extends StatefulWidget {
   final ProfileDto profile;
   final SystemDto system;
-  final DataDisplaySizesList sizes;
   final bool isLoading;
   final VoidCallback onCancel;
   final void Function({
@@ -43,7 +40,6 @@ class ProfileEditForm extends StatefulWidget {
     super.key,
     required this.profile,
     required this.system,
-    required this.sizes,
     required this.isLoading,
     required this.onCancel,
     required this.onSave,
@@ -93,20 +89,18 @@ class _ProfileEditFormState extends State<ProfileEditForm> {
 
   @override
   Widget build(BuildContext context) {
-    final sizes = widget.sizes;
+    final sizes = context.appSizes;
 
     return Form(
       key: _formKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TextFormField(
+          AppTextFormField(
             controller: _nameController,
-            enabled: !widget.isLoading,
-            decoration: const InputDecoration(
-              labelText: "Name",
-              border: OutlineInputBorder(),
-            ),
+            isLoading: widget.isLoading,
+            labelText: "Name",
+            prefixIcon: Icon(Icons.person_outline, size: sizes.bodyIconSize),
             validator: (value) {
               if (value == null || value.isEmpty) {
                 return "Please enter your name";
@@ -116,7 +110,6 @@ class _ProfileEditFormState extends State<ProfileEditForm> {
           ),
           SizedBox(height: sizes.spacing),
           HeightInput(
-            sizes: sizes,
             isLoading: widget.isLoading,
             initialHeight: widget.profile.height,
             isMetric: widget.system.units == Units.metric,
@@ -132,16 +125,14 @@ class _ProfileEditFormState extends State<ProfileEditForm> {
             },
           ),
           SizedBox(height: sizes.spacing),
-          DropdownButtonFormField<Gender>(
-            enabled: !widget.isLoading,
-            initialValue: _selectedGender,
-            decoration: const InputDecoration(
-              labelText: "Gender",
-              border: OutlineInputBorder(),
-            ),
-            items: Gender.values.map((gender) {
-              return DropdownMenuItem(value: gender, child: Text(gender.name));
-            }).toList(),
+          AppDropdown<Gender>(
+            isLoading: widget.isLoading,
+            value: _selectedGender,
+            labelText: "Gender",
+            showEmptyValue: false,
+            prefixIcon: Icon(Icons.people_outline, size: sizes.bodyIconSize),
+            items: Gender.values,
+            labelBuilder: (gender) => gender.name,
             onChanged: (value) {
               if (value != null) {
                 setState(() {
@@ -151,28 +142,21 @@ class _ProfileEditFormState extends State<ProfileEditForm> {
             },
           ),
           SizedBox(height: sizes.spacing),
-          TextFormField(
+          AppDatePickerField(
             controller: _birthdateController,
-            enabled: !widget.isLoading,
-            readOnly: true,
-            decoration: const InputDecoration(
-              labelText: "Birthdate",
-              border: OutlineInputBorder(),
-              prefixIcon: Icon(Icons.cake_outlined),
-              suffixIcon: Icon(Icons.calendar_today),
+            labelText: "Birthdate",
+            displayValue: _birthdateController.text,
+            prefixIcon: Icons.cake_outlined,
+            isLoading: widget.isLoading,
+            initialDate: _birthdate,
+            firstDate: DateTime.now().subtract(
+              Duration(days: (365.25 * 125).floor()),
             ),
-            onTap: () async {
-              final DateTime? picked = await showDatePicker(
-                context: context,
-                initialDate: _birthdate,
-                firstDate: DateTime.now().subtract(
-                  Duration(days: (365.25 * 125).floor()),
-                ),
-                lastDate: DateTime.now().subtract(
-                  Duration(days: (365.25 * 16).floor()),
-                ),
-              );
-              if (mounted && picked != null && picked != _birthdate) {
+            lastDate: DateTime.now().subtract(
+              Duration(days: (365.25 * 16).floor()),
+            ),
+            onDateSelected: (picked) {
+              if (picked != _birthdate) {
                 setState(() {
                   _birthdate = picked;
                   _birthdateController.text =
@@ -186,7 +170,6 @@ class _ProfileEditFormState extends State<ProfileEditForm> {
             builder: (context, constraints) {
               final cancel = AppOutlinedButton(
                 onPressed: widget.onCancel,
-                sizes: sizes,
                 isLoading: widget.isLoading,
                 label: "Cancel",
                 icon: Icons.close,
@@ -194,7 +177,6 @@ class _ProfileEditFormState extends State<ProfileEditForm> {
               final save = AppElevatedButton(
                 onPressed: _save,
                 isLoading: widget.isLoading,
-                sizes: sizes,
                 label: "Save",
                 icon: Icons.save,
               );
@@ -203,7 +185,7 @@ class _ProfileEditFormState extends State<ProfileEditForm> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     cancel,
-                    SizedBox(height: sizes.spacing / 2),
+                    SizedBox(height: sizes.halfSpacing),
                     save,
                   ],
                 );

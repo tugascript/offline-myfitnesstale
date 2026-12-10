@@ -20,53 +20,37 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../data/repositories/profile/dtos/profile_dto.dart';
 import '../../../../data/repositories/profile/dtos/system_dto.dart';
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/themes/colors.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/converters.dart';
 import 'profile_info_row.dart';
 
 class ProfileInfoDisplay extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final ProfileDto profile;
   final SystemDto system;
 
   const ProfileInfoDisplay({
     super.key,
-    required this.sizes,
     required this.profile,
     required this.system,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final color = ThemedColors.themedGrey.fromBrightness(theme.brightness);
+    final sizes = context.appSizes;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ProfileInfoRow(
-          name: "Name",
-          value: profile.name,
-          sizes: sizes,
-          titleColor: color,
-        ),
+        ProfileInfoRow(name: "Name", value: profile.name),
         SizedBox(height: sizes.halfSpacing),
         ProfileInfoRow(
           name: "Height",
           value: system.units == Units.metric
               ? "${profile.height}cm"
               : Converters.formatImperialHeight(profile.height),
-          sizes: sizes,
-          titleColor: color,
         ),
         SizedBox(height: sizes.halfSpacing),
-        ProfileInfoRow(
-          name: "Gender",
-          value: profile.gender.name,
-          sizes: sizes,
-          titleColor: color,
-        ),
+        ProfileInfoRow(name: "Gender", value: profile.gender.name),
         SizedBox(height: sizes.halfSpacing),
         ProfileInfoRow(
           name: "Birthdate",
@@ -74,8 +58,6 @@ class ProfileInfoDisplay extends StatelessWidget {
             profile.birthdate,
             imperial: system.units == Units.imperial,
           ),
-          sizes: sizes,
-          titleColor: color,
         ),
       ],
     );

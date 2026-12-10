@@ -19,12 +19,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_dropdown.dart';
-import '../../../core/widgets/layout/app_elevated_button.dart';
-import '../../../core/widgets/layout/app_text_form_field.dart';
-import '../../../core/widgets/layout/sharp_switch_title.dart';
-import '../../../core/widgets/layout/titled_section.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/profile_cubit.dart';
 import './height_input.dart';
 
@@ -51,7 +46,6 @@ final class _FormData {
 }
 
 class OnboardingForm extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final Units initialUnits;
   final ThemeType initialThemeMode;
   final String initialName;
@@ -76,7 +70,6 @@ class OnboardingForm extends StatefulWidget {
 
   const OnboardingForm({
     super.key,
-    required this.sizes,
     required this.initialUnits,
     required this.initialThemeMode,
     required this.initialName,
@@ -128,14 +121,15 @@ class _OnboardingFormState extends State<OnboardingForm> {
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
     final cubit = context.read<ProfileCubit>();
+
     return Form(
       key: _formKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TitledSection(
-            sizes: widget.sizes,
+          AppSection(
             title: "Settings",
             icon: Icons.settings,
             child: Column(
@@ -148,12 +142,7 @@ class _OnboardingFormState extends State<OnboardingForm> {
                   showEmptyValue: false,
                   labelText: 'Units',
                   items: Units.values,
-                  fontSize: widget.sizes.fontSize,
-                  padding: widget.sizes.padding,
-                  prefixIcon: Icon(
-                    Icons.straighten,
-                    size: widget.sizes.iconFontSize,
-                  ),
+                  prefixIcon: Icon(Icons.straighten, size: sizes.bodyIconSize),
                   labelBuilder: (units) => units == Units.imperial
                       ? 'Imperial (lbs, ft)'
                       : 'Metric (kg, cm)',
@@ -177,7 +166,7 @@ class _OnboardingFormState extends State<OnboardingForm> {
                     }
                   },
                 ),
-                SizedBox(height: widget.sizes.halfSpacing),
+                SizedBox(height: sizes.halfSpacing),
                 AppDropdown<ThemeType>(
                   isLoading: widget.isLoading,
                   value: _data.themeMode,
@@ -185,12 +174,7 @@ class _OnboardingFormState extends State<OnboardingForm> {
                   showEmptyValue: false,
                   labelText: 'Theme',
                   items: ThemeType.values,
-                  fontSize: widget.sizes.fontSize,
-                  padding: widget.sizes.padding,
-                  prefixIcon: Icon(
-                    Icons.palette,
-                    size: widget.sizes.iconFontSize,
-                  ),
+                  prefixIcon: Icon(Icons.palette, size: sizes.bodyIconSize),
                   labelBuilder: _getThemeDisplayName,
                   onChanged: (value) {
                     if (value != null) {
@@ -212,16 +196,13 @@ class _OnboardingFormState extends State<OnboardingForm> {
                     }
                   },
                 ),
-                SizedBox(height: widget.sizes.halfSpacing),
-                SharpSwitchTitle(
+                SizedBox(height: sizes.halfSpacing),
+                AppSwitchTile(
                   contentPadding: EdgeInsets.zero,
                   title: 'Allow Notifications',
-                  titleStyle: TextStyle(
-                    fontSize: widget.sizes.subtitleFontSize,
-                  ),
+                  titleStyle: TextStyle(fontSize: sizes.subtitleFontSize),
                   value: _data.notificationsOn,
-                  thumbSize: widget.sizes.subtitleFontSize,
-                  switchPadding: EdgeInsets.all(widget.sizes.quarterSpacing),
+                  thumbSize: sizes.subtitleFontSize,
                   enabled: !widget.isLoading && !_isRequestingPermission,
                   onChanged: (bool value) async {
                     if (widget.isLoading || _isRequestingPermission) return;
@@ -239,12 +220,9 @@ class _OnboardingFormState extends State<OnboardingForm> {
                       _data.notificationsOn = granted;
                     });
                     if (!granted && context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            cubit.state.error?.description ?? 'Permission denied. Please enable notifications in settings.',
-                          ),
-                        ),
+                      AppSnackBar.showError(
+                        context,
+                        cubit.state.error?.description ?? 'Permission denied. Please enable notifications in settings.',
                       );
                     }
                   },
@@ -252,9 +230,8 @@ class _OnboardingFormState extends State<OnboardingForm> {
               ],
             ),
           ),
-          SizedBox(height: widget.sizes.betweenSpacing),
-          TitledSection(
-            sizes: widget.sizes,
+          SizedBox(height: sizes.betweenSpacing),
+          AppSection(
             title: 'Profile Information',
             icon: Icons.person,
             child: Column(
@@ -264,12 +241,10 @@ class _OnboardingFormState extends State<OnboardingForm> {
                   isLoading: widget.isLoading,
                   controller: _nameController,
                   labelText: 'Name',
-                  fontSize: widget.sizes.fontSize,
-                  padding: widget.sizes.padding,
                   textInputAction: TextInputAction.next,
                   prefixIcon: Icon(
                     Icons.person_outline,
-                    size: widget.sizes.iconFontSize,
+                    size: sizes.bodyIconSize,
                   ),
                   validator: (value) {
                     if (value == null || value.isEmpty) {
@@ -294,9 +269,8 @@ class _OnboardingFormState extends State<OnboardingForm> {
                     FocusScope.of(context).nextFocus();
                   },
                 ),
-                SizedBox(height: widget.sizes.halfSpacing),
+                SizedBox(height: sizes.halfSpacing),
                 HeightInput(
-                  sizes: widget.sizes,
                   isLoading: widget.isLoading,
                   initialHeight: _data.height,
                   isMetric: _data.units == Units.metric,
@@ -315,34 +289,22 @@ class _OnboardingFormState extends State<OnboardingForm> {
                     });
                   },
                 ),
-                SizedBox(height: widget.sizes.halfSpacing),
-                AppTextFormField(
-                  isLoading: widget.isLoading,
+                SizedBox(height: sizes.halfSpacing),
+                AppDatePickerField(
                   controller: _birthdayController,
                   labelText: 'Birthday',
-                  fontSize: widget.sizes.fontSize,
-                  padding: widget.sizes.padding,
-                  readOnly: true,
-                  prefixIcon: Icon(
-                    Icons.cake_outlined,
-                    size: widget.sizes.iconFontSize,
+                  displayValue: _birthdayController.text,
+                  prefixIcon: Icons.cake_outlined,
+                  isLoading: widget.isLoading,
+                  initialDate: _data.birthday,
+                  firstDate: DateTime.now().subtract(
+                    Duration(days: (365.25 * 125).floor()),
                   ),
-                  suffixIcon: Icon(
-                    Icons.calendar_today,
-                    size: widget.sizes.iconFontSize,
+                  lastDate: DateTime.now().subtract(
+                    Duration(days: (365.25 * 16).floor()),
                   ),
-                  onTap: () async {
-                    final DateTime? picked = await showDatePicker(
-                      context: context,
-                      initialDate: _data.birthday,
-                      firstDate: DateTime.now().subtract(
-                        Duration(days: (365.25 * 125).floor()),
-                      ),
-                      lastDate: DateTime.now().subtract(
-                        Duration(days: (365.25 * 16).floor()),
-                      ),
-                    );
-                    if (picked != null && picked != _data.birthday) {
+                  onDateSelected: (picked) {
+                    if (picked != _data.birthday) {
                       setState(() {
                         _data.birthday = picked;
                         _birthdayController.text =
@@ -351,7 +313,7 @@ class _OnboardingFormState extends State<OnboardingForm> {
                     }
                   },
                 ),
-                SizedBox(height: widget.sizes.halfSpacing),
+                SizedBox(height: sizes.halfSpacing),
                 AppDropdown<Gender>(
                   isLoading: widget.isLoading,
                   value: _data.gender,
@@ -359,11 +321,9 @@ class _OnboardingFormState extends State<OnboardingForm> {
                   showEmptyValue: false,
                   labelText: 'Gender',
                   items: Gender.values,
-                  fontSize: widget.sizes.fontSize,
-                  padding: widget.sizes.padding,
                   prefixIcon: Icon(
                     Icons.people_outline,
-                    size: widget.sizes.iconFontSize,
+                    size: sizes.bodyIconSize,
                   ),
                   labelBuilder: (gender) =>
                       "${gender.name[0].toUpperCase()}${gender.name.substring(1)}",
@@ -385,19 +345,17 @@ class _OnboardingFormState extends State<OnboardingForm> {
               ],
             ),
           ),
-          SizedBox(height: widget.sizes.betweenSpacing),
-          TitledSection(
-            sizes: widget.sizes,
+          SizedBox(height: sizes.betweenSpacing),
+          AppSection(
             title: 'Initial Data',
             icon: Icons.fitness_center,
-            child: SharpSwitchTitle(
+            child: AppSwitchTile(
               key: const ValueKey('onboarding-preload-workouts'),
               contentPadding: EdgeInsets.zero,
               title: 'Pre-built Workout & Plans',
-              titleStyle: TextStyle(fontSize: widget.sizes.subtitleFontSize),
+              titleStyle: TextStyle(fontSize: sizes.subtitleFontSize),
               value: _data.preLoadWorkouts,
-              thumbSize: widget.sizes.subtitleFontSize,
-              switchPadding: EdgeInsets.all(widget.sizes.quarterSpacing),
+              thumbSize: sizes.subtitleFontSize,
               enabled: !widget.isLoading,
               onChanged: (checked) {
                 setState(() {
@@ -406,11 +364,10 @@ class _OnboardingFormState extends State<OnboardingForm> {
               },
             ),
           ),
-          SizedBox(height: widget.sizes.betweenSpacing),
+          SizedBox(height: sizes.betweenSpacing),
           AppElevatedButton(
             key: const ValueKey('onboarding-submit'),
             isLoading: widget.isLoading || _isRequestingPermission,
-            sizes: widget.sizes,
             icon: Icons.check,
             label: widget.submitButtonLabel,
             onPressed: () {

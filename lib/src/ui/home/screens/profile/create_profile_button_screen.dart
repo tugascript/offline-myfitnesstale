@@ -19,7 +19,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../routing/routes.dart';
-import '../../../core/widgets/layout/app_scaffold.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../widgets/profile/create_profile_card.dart';
 
 class CreateProfileButtonScreen extends StatelessWidget {

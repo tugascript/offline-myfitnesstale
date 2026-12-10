@@ -18,7 +18,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 import './height_input.dart';
 
 final class _FormData {
@@ -30,7 +30,6 @@ final class _FormData {
 }
 
 final class ProfileForm extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final String initialName;
   final int initialHeight;
   final Gender initialGender;
@@ -47,7 +46,6 @@ final class ProfileForm extends StatefulWidget {
 
   const ProfileForm({
     super.key,
-    required this.sizes,
     required this.initialName,
     required this.initialHeight,
     required this.initialGender,
@@ -75,6 +73,7 @@ class _ProfileFormState extends State<ProfileForm> {
       height: widget.initialHeight,
       gender: widget.initialGender,
     );
+    _nameController.text = _data.name;
   }
 
   @override
@@ -85,14 +84,17 @@ class _ProfileFormState extends State<ProfileForm> {
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+
     return Form(
       key: _formKey,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TextFormField(
+          AppTextFormField(
             controller: _nameController,
-            initialValue: _data.name,
-            decoration: const InputDecoration(labelText: 'Name'),
+            labelText: 'Name',
+            isLoading: widget.isLoading,
             validator: (value) {
               if (value == null || value.isEmpty) {
                 return 'Please enter a name';
@@ -111,17 +113,15 @@ class _ProfileFormState extends State<ProfileForm> {
                 });
               }
             },
-            enabled: !widget.isLoading,
           ),
-          DropdownButtonFormField<Gender>(
-            initialValue: _data.gender,
-            decoration: InputDecoration(labelText: 'Gender'),
-            items: Gender.values.map((Gender gender) {
-              return DropdownMenuItem<Gender>(
-                value: gender,
-                child: Text(gender.value),
-              );
-            }).toList(),
+          SizedBox(height: sizes.spacing),
+          AppDropdown<Gender>(
+            value: _data.gender,
+            labelText: 'Gender',
+            showEmptyValue: false,
+            isLoading: widget.isLoading,
+            items: Gender.values,
+            labelBuilder: (gender) => gender.value,
             onChanged: (Gender? newValue) {
               if (widget.isLoading) return;
 
@@ -132,17 +132,19 @@ class _ProfileFormState extends State<ProfileForm> {
               }
             },
           ),
-          SwitchListTile(
-            title: const Text('Use Metric Units'),
+          SizedBox(height: sizes.spacing),
+          AppSwitchTile(
+            title: 'Use Metric Units',
             value: widget.units == Units.metric,
+            enabled: !widget.isLoading,
             onChanged: (bool value) {
               if (widget.isLoading) return;
 
               widget.onUnitsChanged(value ? Units.metric : Units.imperial);
             },
           ),
+          SizedBox(height: sizes.spacing),
           HeightInput(
-            sizes: widget.sizes,
             isLoading: widget.isLoading,
             initialHeight: _data.height,
             isMetric: widget.units == Units.metric,
@@ -159,7 +161,10 @@ class _ProfileFormState extends State<ProfileForm> {
               });
             },
           ),
-          ElevatedButton(
+          SizedBox(height: sizes.betweenSpacing),
+          AppElevatedButton(
+            isLoading: widget.isLoading,
+            label: widget.submitButtonLabel,
             onPressed: () {
               if (widget.isLoading) return;
 
@@ -174,9 +179,6 @@ class _ProfileFormState extends State<ProfileForm> {
                 );
               }
             },
-            child: widget.isLoading
-                ? CircularProgressIndicator()
-                : Text(widget.submitButtonLabel),
           ),
         ],
       ),

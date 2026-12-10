@@ -693,9 +693,7 @@ void main() {
           buildAppHarness(
             child: Scaffold(
               body: SingleChildScrollView(
-                child: QuickActionsWidget(
-                  sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.md),
-                ),
+                child: const QuickActionsWidget(),
               ),
             ),
           ),
@@ -740,9 +738,7 @@ void main() {
             textScaler: TextScaler.linear(scale),
             child: Scaffold(
               body: SingleChildScrollView(
-                child: ActivePlansCarousel(
-                  sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs),
-                ),
+                child: const ActivePlansCarousel(),
               ),
             ),
           ),

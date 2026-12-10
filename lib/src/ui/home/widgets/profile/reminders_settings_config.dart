@@ -21,9 +21,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../data/repositories/profile/dtos/reminders_config_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/time_of_day_value.dart';
-import '../../../../data/utils/weekday_time_of_day_value.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/themes/colors.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/formatters.dart';
 import '../../view_models/profile_cubit.dart';
 import 'reminder_toggle_row.dart';
@@ -33,16 +31,12 @@ class RemindersSettingsConfig extends StatefulWidget {
   final RemindersConfigDto remindersConfig;
   final bool isLoading;
   final int profileId;
-  final DataDisplaySizesList sizes;
-  final bool isDarkTheme;
 
   const RemindersSettingsConfig({
     super.key,
     required this.remindersConfig,
     required this.isLoading,
     required this.profileId,
-    required this.sizes,
-    required this.isDarkTheme,
   });
 
   @override
@@ -65,12 +59,9 @@ class _RemindersSettingsConfigState extends State<RemindersSettingsConfig> {
         final granted = await cubit.requestNotificationPermission();
         if (!mounted) return;
         if (!granted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                cubit.state.error?.description ?? 'Please enable notifications in settings before enabling reminders.',
-              ),
-            ),
+          AppSnackBar.showError(
+            context,
+            cubit.state.error?.description ?? 'Please enable notifications in settings before enabling reminders.',
           );
           return;
         }
@@ -84,11 +75,9 @@ class _RemindersSettingsConfigState extends State<RemindersSettingsConfig> {
   @override
   Widget build(BuildContext context) {
     final remindersConfig = widget.remindersConfig;
-    final sizes = widget.sizes;
-    final theme = Theme.of(context);
+    final sizes = context.appSizes;
     final isLoading = widget.isLoading || _isUpdatingReminder;
     final cubit = context.read<ProfileCubit>();
-    final titleColor = ThemedColors.themedGrey.fromBrightness(theme.brightness);
 
     return Column(
       key: const ValueKey('profile-reminders-settings'),
@@ -97,7 +86,7 @@ class _RemindersSettingsConfigState extends State<RemindersSettingsConfig> {
         Row(
           mainAxisAlignment: MainAxisAlignment.start,
           children: [
-            Icon(Icons.notifications, size: sizes.iconSubtitleFontSize),
+            Icon(Icons.notifications, size: sizes.subtitleIconSize),
             Text(
               " Reminders",
               style: TextStyle(
@@ -116,20 +105,23 @@ class _RemindersSettingsConfigState extends State<RemindersSettingsConfig> {
           timeLabel: Formatters.formatTimeOfDay(
             remindersConfig.workoutsReminderTime,
           ),
-          sizes: sizes,
-          titleColor: titleColor,
+          initialTime: TimeOfDay(
+            hour: remindersConfig.workoutsReminderTime.hour,
+            minute: remindersConfig.workoutsReminderTime.minute,
+          ),
           isLoading: isLoading,
           onChanged: (value) => _updateReminder(
             value,
             (enabled) => cubit.updateRemindersConfig(workoutsOn: enabled),
           ),
-          onTimeTap: () => _pickClockTime(
-            context: context,
-            currentTime: remindersConfig.workoutsReminderTime,
-            onSelected: (updated) {
-              cubit.updateRemindersConfig(workoutsReminderTime: updated);
-            },
-          ),
+          onTimeSelected: (picked) {
+            cubit.updateRemindersConfig(
+              workoutsReminderTime: TimeOfDayValue(
+                hour: picked.hour,
+                minute: picked.minute,
+              ),
+            );
+          },
         ),
         SizedBox(height: sizes.spacing),
         ReminderToggleRow(
@@ -140,20 +132,23 @@ class _RemindersSettingsConfigState extends State<RemindersSettingsConfig> {
           timeLabel: Formatters.formatTimeOfDay(
             remindersConfig.macroTrackingReminderTime,
           ),
-          sizes: sizes,
-          titleColor: titleColor,
+          initialTime: TimeOfDay(
+            hour: remindersConfig.macroTrackingReminderTime.hour,
+            minute: remindersConfig.macroTrackingReminderTime.minute,
+          ),
           isLoading: isLoading,
           onChanged: (value) => _updateReminder(
             value,
             (enabled) => cubit.updateRemindersConfig(macroTrackingOn: enabled),
           ),
-          onTimeTap: () => _pickClockTime(
-            context: context,
-            currentTime: remindersConfig.macroTrackingReminderTime,
-            onSelected: (updated) {
-              cubit.updateRemindersConfig(macroTrackingReminderTime: updated);
-            },
-          ),
+          onTimeSelected: (picked) {
+            cubit.updateRemindersConfig(
+              macroTrackingReminderTime: TimeOfDayValue(
+                hour: picked.hour,
+                minute: picked.minute,
+              ),
+            );
+          },
         ),
         SizedBox(height: sizes.spacing),
         ReminderWeekdayToggleRow(
@@ -166,8 +161,10 @@ class _RemindersSettingsConfigState extends State<RemindersSettingsConfig> {
           timeLabel: Formatters.formatTimeOfDay(
             remindersConfig.weightRecordsReminderTime.timeOfDay,
           ),
-          sizes: sizes,
-          titleColor: titleColor,
+          initialTime: TimeOfDay(
+            hour: remindersConfig.weightRecordsReminderTime.hour,
+            minute: remindersConfig.weightRecordsReminderTime.minute,
+          ),
           isLoading: isLoading,
           onChanged: (value) => _updateReminder(
             value,
@@ -180,58 +177,20 @@ class _RemindersSettingsConfigState extends State<RemindersSettingsConfig> {
                   .copyWith(dayOfWeek: newDay),
             );
           },
-          onTimeTap: () => _pickWeekdayClockTime(
-            context: context,
-            current: remindersConfig.weightRecordsReminderTime,
-            onSelected: (updated) {
-              cubit.updateRemindersConfig(weightRecordsReminderTime: updated);
-            },
-          ),
+          onTimeSelected: (picked) {
+            cubit.updateRemindersConfig(
+              weightRecordsReminderTime: remindersConfig
+                  .weightRecordsReminderTime
+                  .copyWith(
+                    timeOfDay: TimeOfDayValue(
+                      hour: picked.hour,
+                      minute: picked.minute,
+                    ),
+                  ),
+            );
+          },
         ),
       ],
     );
-  }
-
-  Future<void> _pickClockTime({
-    required BuildContext context,
-    required TimeOfDayValue currentTime,
-    required ValueChanged<TimeOfDayValue> onSelected,
-  }) async {
-    if (widget.isLoading || _isUpdatingReminder) {
-      return;
-    }
-
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay(
-        hour: currentTime.hour,
-        minute: currentTime.minute,
-      ),
-    );
-    if (picked != null && context.mounted) {
-      onSelected(TimeOfDayValue(hour: picked.hour, minute: picked.minute));
-    }
-  }
-
-  Future<void> _pickWeekdayClockTime({
-    required BuildContext context,
-    required WeekdayTimeOfDayValue current,
-    required ValueChanged<WeekdayTimeOfDayValue> onSelected,
-  }) async {
-    if (widget.isLoading || _isUpdatingReminder) {
-      return;
-    }
-
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay(hour: current.hour, minute: current.minute),
-    );
-    if (picked != null && context.mounted) {
-      onSelected(
-        current.copyWith(
-          timeOfDay: TimeOfDayValue(hour: picked.hour, minute: picked.minute),
-        ),
-      );
-    }
   }
 }

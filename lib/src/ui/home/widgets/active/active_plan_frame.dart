@@ -17,26 +17,25 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 
 /// Lets carousel cards stretch while standalone cards keep their heading.
 class ActivePlanFrame extends StatelessWidget {
   final String title;
   final bool showTitle;
-  final DataDisplaySizesList sizes;
   final Widget child;
 
   const ActivePlanFrame({
     super.key,
     required this.title,
     required this.showTitle,
-    required this.sizes,
     required this.child,
   });
 
   @override
   Widget build(BuildContext context) {
     if (!showTitle) return child;
+    final sizes = context.appSizes;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

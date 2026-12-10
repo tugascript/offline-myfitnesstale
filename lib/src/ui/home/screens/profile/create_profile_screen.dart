@@ -21,9 +21,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
 import '../../../../routing/routes.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/sizes/screen_size.dart';
-import '../../../core/widgets/layout/responsive_scaffold.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/profile_cubit.dart';
 import '../../view_models/states/profile_state.dart';
 import '../../widgets/profile/profile_form.dart';
@@ -43,73 +41,75 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final breakPoint = BreakPoint.fromContext(context);
-    final sizes = DataDisplaySizes.getDataDisplaySizes(breakPoint.screenSize);
-    return ResponsiveScaffold(
+    final sizes = context.appSizes;
+
+    return AppScaffold(
       title: "Create Profile",
       showBackButton: true,
-      body: BlocConsumer<ProfileCubit, ProfileState>(
-        listener: (context, state) {
-          if (state.isLoading || state.profile == null) {
-            return;
-          }
+      scrollable: true,
+      body: Padding(
+        padding: EdgeInsets.all(sizes.viewPadding),
+        child: BlocConsumer<ProfileCubit, ProfileState>(
+          listener: (context, state) {
+            if (state.isLoading || state.profile == null) {
+              return;
+            }
 
-          if (state.system == null) {
-            showDialog(
-              context: context,
-              barrierDismissible: false,
-              builder: (ctx) => SystemForm(
-                ctx: ctx,
-                initialUnits: _units,
-                initialThemeMode: ThemeType.system,
-                initialNotificationsOn: false,
-                onSubmit:
-                    ({
-                      required Units units,
-                      required ThemeType themeMode,
-                      required bool notificationsOn,
-                    }) {
-                      context.read<ProfileCubit>().createSystem(
-                        theme: themeMode,
-                        units: units,
-                        notificationsOn: notificationsOn,
-                      );
-                    },
-                isLoading: state.isLoading,
-              ),
+            if (state.system == null) {
+              showAppModal(
+                context: context,
+                barrierDismissible: false,
+                builder: (_) => SystemForm(
+                  initialUnits: _units,
+                  initialThemeMode: ThemeType.system,
+                  initialNotificationsOn: false,
+                  onSubmit:
+                      ({
+                        required Units units,
+                        required ThemeType themeMode,
+                        required bool notificationsOn,
+                      }) {
+                        context.read<ProfileCubit>().createSystem(
+                          theme: themeMode,
+                          units: units,
+                          notificationsOn: notificationsOn,
+                        );
+                      },
+                  isLoading: state.isLoading,
+                ),
+              );
+            }
+
+            context.go(Routes.home.name);
+          },
+          builder: (context, state) {
+            return ProfileForm(
+              initialName: "",
+              initialHeight: 0,
+              initialGender: Gender.male,
+              units: Units.metric,
+              onUnitsChanged: (unit) {
+                setState(() {
+                  _units = unit;
+                });
+              },
+              onSubmit:
+                  ({
+                    required String name,
+                    required int height,
+                    required Gender gender,
+                  }) {
+                    context.read<ProfileCubit>().createProfile(
+                      name: name,
+                      height: height,
+                      gender: gender,
+                    );
+                  },
+              submitButtonLabel: "Create Profile",
+              isLoading: state.isLoading,
             );
-          }
-
-          context.go(Routes.home.name);
-        },
-        builder: (context, state) {
-          return ProfileForm(
-            sizes: sizes,
-            initialName: "",
-            initialHeight: 0,
-            initialGender: Gender.male,
-            units: Units.metric,
-            onUnitsChanged: (unit) {
-              setState(() {
-                _units = unit;
-              });
-            },
-            onSubmit:
-                ({
-                  required String name,
-                  required int height,
-                  required Gender gender,
-                }) {
-                  context.read<ProfileCubit>().createProfile(
-                    name: name,
-                    height: height,
-                    gender: gender,
-                  );
-                },
-            submitButtonLabel: "Create Profile",
-            isLoading: state.isLoading,
-          );
-        },
+          },
+        ),
       ),
     );
   }

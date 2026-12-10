@@ -21,13 +21,12 @@ import '../../../../data/repositories/profile/dtos/profile_dto.dart';
 import '../../../../data/repositories/profile/dtos/system_dto.dart';
 import '../../../../data/utils/display_names.dart';
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/converters.dart';
 
 class ProfileHeader extends StatelessWidget {
   final ProfileDto profile;
   final SystemDto system;
-  final DataDisplaySizesList sizes;
   final bool isEditing;
   final void Function() editOnPress;
 
@@ -35,106 +34,103 @@ class ProfileHeader extends StatelessWidget {
     super.key,
     required this.profile,
     required this.system,
-    required this.sizes,
     required this.isEditing,
     required this.editOnPress,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = context.appTheme;
+    final sizes = context.appSizes;
+    final colors = context.appColors;
     final isDarkTheme = theme.brightness == Brightness.dark;
-    final grey = isDarkTheme ? Colors.grey[400] : Colors.grey[600];
+    final grey = colors.textSubtle;
 
-    return Card(
-      child: Padding(
-        padding: EdgeInsets.all(sizes.padding),
-        child: Row(
-          mainAxisSize: MainAxisSize.max,
-          children: [
-            CircleAvatar(
-              radius: sizes.titleFontSize * 1.65,
-              backgroundColor: theme.primaryColor.withValues(
-                alpha: isDarkTheme ? 0.2 : 0.1,
+    return AppCard(
+      child: Row(
+        mainAxisSize: MainAxisSize.max,
+        children: [
+          CircleAvatar(
+            radius: sizes.titleFontSize * 1.65,
+            backgroundColor: colors.primary.withValues(
+              alpha: isDarkTheme ? 0.2 : 0.1,
+            ),
+            child: Text(
+              _getNameInitials(profile.name),
+              style: TextStyle(
+                fontSize: sizes.titleFontSize,
+                fontWeight: FontWeight.bold,
+                color: colors.primary,
               ),
-              child: Text(
-                _getNameInitials(profile.name),
-                style: TextStyle(
-                  fontSize: sizes.titleFontSize,
-                  fontWeight: FontWeight.bold,
-                  color: theme.primaryColor,
+            ),
+          ),
+          SizedBox(width: sizes.spacing * 2.5),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  profile.name,
+                  style: TextStyle(
+                    fontSize: sizes.titleFontSize,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  softWrap: true,
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 2,
                 ),
-              ),
-            ),
-            SizedBox(width: sizes.spacing * 2.5),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    profile.name,
-                    style: TextStyle(
-                      fontSize: sizes.titleFontSize,
-                      fontWeight: FontWeight.bold,
+                SizedBox(height: sizes.quarterSpacing),
+                Wrap(
+                  spacing: sizes.spacing,
+                  runSpacing: sizes.spacing / 3,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.height,
+                          size: sizes.subtitleFontSize,
+                          color: grey,
+                        ),
+                        Text(
+                          " ${system.units == Units.metric ? "${profile.height}cm" : Converters.formatImperialHeight(profile.height)}",
+                          style: TextStyle(
+                            fontSize: sizes.subtitleFontSize,
+                            color: grey,
+                          ),
+                        ),
+                      ],
                     ),
-                    softWrap: true,
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 2,
-                  ),
-                  SizedBox(height: sizes.spacing / 4),
-                  Wrap(
-                    spacing: sizes.spacing,
-                    runSpacing: sizes.spacing / 3,
-                    children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.height,
-                            size: sizes.subtitleFontSize,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          _getGenderIcon(profile.gender),
+                          size: sizes.subtitleFontSize,
+                          color: grey,
+                        ),
+                        Text(
+                          " ${EnumDisplayNames.getGenderDisplayName(profile.gender)}",
+                          style: TextStyle(
+                            fontSize: sizes.subtitleFontSize,
                             color: grey,
                           ),
-                          Text(
-                            " ${system.units == Units.metric ? "${profile.height}cm" : Converters.formatImperialHeight(profile.height)}",
-                            style: TextStyle(
-                              fontSize: sizes.subtitleFontSize,
-                              color: grey,
-                            ),
-                          ),
-                        ],
-                      ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            _getGenderIcon(profile.gender),
-                            size: sizes.subtitleFontSize,
-                            color: grey,
-                          ),
-                          Text(
-                            " ${EnumDisplayNames.getGenderDisplayName(profile.gender)}",
-                            style: TextStyle(
-                              fontSize: sizes.subtitleFontSize,
-                              color: grey,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
             ),
-            if (!isEditing)
-              IconButton(
-                key: const ValueKey('profile-edit'),
-                onPressed: editOnPress,
-                icon: Icon(Icons.edit, size: sizes.titleFontSize),
-                color: theme.primaryColor,
-                tooltip: "Edit Profile",
-              ),
-          ],
-        ),
+          ),
+          if (!isEditing)
+            AppEditIconButton(
+              key: const ValueKey('profile-edit'),
+              onEdit: editOnPress,
+              size: AppIconButtonSize.large,
+              tooltip: "Edit Profile",
+            ),
+        ],
       ),
     );
   }

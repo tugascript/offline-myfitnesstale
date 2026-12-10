@@ -19,25 +19,22 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/difficulty_badge.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../../workout_plans/view_models/states/workout_plan_record_state.dart';
 import '../../../workout_plans/view_models/workout_plan_record_cubit.dart';
 import './active_plan_frame.dart';
 import './empty_active_plan.dart';
 
 class ActivePlanWidget extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final bool showTitle;
 
-  const ActivePlanWidget({
-    super.key,
-    required this.sizes,
-    this.showTitle = true,
-  });
+  const ActivePlanWidget({super.key, this.showTitle = true});
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+
     return BlocBuilder<WorkoutPlanRecordCubit, WorkoutPlanRecordState>(
       builder: (context, state) {
         final theme = Theme.of(context);
@@ -45,7 +42,7 @@ class ActivePlanWidget extends StatelessWidget {
         final currentPlanRecord = state.currentPlanRecord;
 
         if (currentPlanRecord.workoutPlan == null) {
-          return EmptyActivePlan(sizes: sizes, showTitle: showTitle);
+          return EmptyActivePlan(showTitle: showTitle);
         }
 
         final plan = currentPlanRecord.workoutPlan!;
@@ -57,7 +54,6 @@ class ActivePlanWidget extends StatelessWidget {
 
         return ActivePlanFrame(
           title: 'Active Workout Plan',
-          sizes: sizes,
           showTitle: showTitle,
           child: InkWell(
             onTap: () {
@@ -83,10 +79,7 @@ class ActivePlanWidget extends StatelessWidget {
                         ),
                       ),
                       SizedBox(height: sizes.halfSpacing),
-                      DifficultyBadge(
-                        difficulty: plan.difficulty,
-                        sizes: sizes,
-                      ),
+                      DifficultyBadge(difficulty: plan.difficulty),
                     ],
                   ),
                   SizedBox(height: sizes.spacing),
@@ -119,13 +112,10 @@ class ActivePlanWidget extends StatelessWidget {
                         ],
                       ),
                       SizedBox(height: sizes.halfSpacing),
-                      LinearProgressIndicator(
+                      AppLinearProgressBar(
                         value: progressFraction,
-                        minHeight: 6,
+                        color: colors.primary,
                         backgroundColor: colors.surfaceContainerHighest,
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          colors.primary,
-                        ),
                       ),
                       SizedBox(height: sizes.halfSpacing),
                       Text(
@@ -176,12 +166,10 @@ class ActivePlanWidget extends StatelessWidget {
                               ],
                             ),
                           ),
-                          IconButton(
-                            icon: Icon(
-                              Icons.play_arrow,
-                              color: colors.onPrimaryContainer,
-                              size: sizes.fontSize * 2,
-                            ),
+                          AppIconButton(
+                            icon: Icons.play_arrow,
+                            color: colors.onPrimaryContainer,
+                            iconSize: sizes.fontSize * 2,
                             onPressed: () {
                               context.push(
                                 '/workout-plans/${plan.id}/active?preserveBonus=true',
@@ -199,18 +187,14 @@ class ActivePlanWidget extends StatelessWidget {
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
+                      child: AppTextButton(
                         onPressed: () {
                           context.push('/workout-plans/${plan.id}');
                         },
-                        icon: Icon(
-                          Icons.arrow_forward,
-                          size: sizes.fontSize * 1.2,
-                        ),
-                        label: Text(
-                          'View Plan Details',
-                          style: TextStyle(fontSize: sizes.fontSize),
-                        ),
+                        icon: Icons.arrow_forward,
+                        label: 'View Plan Details',
+                        isDense: true,
+                        uppercase: false,
                       ),
                     ),
                   ),

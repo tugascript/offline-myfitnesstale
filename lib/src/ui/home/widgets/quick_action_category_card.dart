@@ -17,61 +17,51 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/themes/colors.dart';
+import '../../core/design_system/design_system.dart';
 import './quick_action_category.dart';
 
 class QuickActionCategoryCard extends StatelessWidget {
   final QuickActionCategory category;
-  final DataDisplaySizesList sizes;
   final VoidCallback onTap;
 
   const QuickActionCategoryCard({
     super.key,
     required this.category,
-    required this.sizes,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final sizes = context.appSizes;
+    final color = context.appColors.primaryEmphasis;
 
-    final color = theme.colorScheme.brightness == Brightness.light
-        ? kPrimaryOrangeSwatch.shade900
-        : theme.colorScheme.primary;
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      shape: BeveledRectangleBorder(side: BorderSide(color: color, width: 1)),
-      child: InkWell(
-        onTap: onTap,
-        overlayColor: WidgetStatePropertyAll(color.withValues(alpha: 0.2)),
-        child: Padding(
-          padding: EdgeInsets.all(sizes.padding),
-          child: Column(
-            children: [
-              Icon(category.icon, size: sizes.mediumIconSize, color: color),
-              SizedBox(height: sizes.spacing / 2),
-              Text(
-                category.title,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: sizes.subtitleFontSize,
-                  fontWeight: FontWeight.w600,
-                  color: color,
-                ),
-              ),
-              SizedBox(height: sizes.spacing / 6),
-              Text(
-                category.subtitle,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: sizes.fontSize, color: color),
-              ),
-            ],
+    return AppCard(
+      borderColor: color,
+      borderWidth: 1,
+      onTap: onTap,
+      splashColor: color.withValues(alpha: 0.2),
+      child: Column(
+        children: [
+          Icon(category.icon, size: sizes.iconLg, color: color),
+          SizedBox(height: sizes.halfSpacing),
+          Text(
+            category.title,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: sizes.subtitleFontSize,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
           ),
-        ),
+          SizedBox(height: sizes.spacing / 6),
+          Text(
+            category.subtitle,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: sizes.fontSize, color: color),
+          ),
+        ],
       ),
     );
   }
