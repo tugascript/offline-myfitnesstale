@@ -112,7 +112,6 @@ class _SingleWorkoutRecordCard extends StatelessWidget {
         isCardio ?? workoutRecord.workout?.isCardio ?? false;
 
     return AppCard.listItem(
-      padding: EdgeInsets.all(sizes.padding),
       onTap: () {
         final targetWorkoutId = workoutId ?? workoutRecord.workoutId;
         context.push(

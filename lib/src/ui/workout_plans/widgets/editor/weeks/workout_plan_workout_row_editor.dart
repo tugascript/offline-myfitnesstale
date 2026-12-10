@@ -63,20 +63,20 @@ class _WorkoutPlanWorkoutRowEditorState
   Future<void> _openWorkoutPicker(BuildContext context) async {
     final selected = await showAppModal<WorkoutDto>(
       context: context,
-      builder: (_) {
+      builder: (dialogContext) {
         return WorkoutPlanWorkoutSearchModal(
           isLoading: widget.isLoading,
           initialType: widget.workout.isCardio
               ? ExerciseType.cardio
               : ExerciseType.strength,
           onWorkoutSelected: (workoutDto) {
-            Navigator.of(context).pop(workoutDto);
+            Navigator.of(dialogContext).pop(workoutDto);
           },
         );
       },
     );
 
-    if (selected == null) {
+    if (!mounted || selected == null) {
       return;
     }
 

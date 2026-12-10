@@ -30,6 +30,7 @@ import '../../relative_date_label.dart';
 import './edit_exercise_record_modal.dart';
 
 class ExerciseRecordPointDetailsModal extends StatelessWidget {
+  final BuildContext parentContext;
   final Units units;
   final ExerciseDto exercise;
   final ExerciseRecordDto record;
@@ -37,6 +38,7 @@ class ExerciseRecordPointDetailsModal extends StatelessWidget {
 
   const ExerciseRecordPointDetailsModal({
     super.key,
+    required this.parentContext,
     required this.units,
     required this.exercise,
     required this.record,
@@ -50,9 +52,11 @@ class ExerciseRecordPointDetailsModal extends StatelessWidget {
     required ExerciseDto exercise,
     required bool isLoading,
   }) {
+    final parentContext = context;
     return showAppModal(
       context: context,
       builder: (_) => ExerciseRecordPointDetailsModal(
+        parentContext: parentContext,
         isLoading: isLoading,
         units: units,
         record: record,
@@ -99,7 +103,7 @@ class ExerciseRecordPointDetailsModal extends StatelessWidget {
       onEdit: () {
         Navigator.of(context).pop();
         showAppModal(
-          context: context,
+          context: parentContext,
           builder: (_) => EditExerciseRecordModal(
             isLoading: isLoading,
             units: units,
@@ -109,16 +113,17 @@ class ExerciseRecordPointDetailsModal extends StatelessWidget {
         );
       },
       onDelete: () {
+        final cubit = parentContext.read<ExerciseRecordCubit>();
         Navigator.of(context).pop();
         showAppConfirmationDialog(
-          context: context,
+          context: parentContext,
           title: "Delete Exercise Record",
           icon: Icons.delete,
           content: "Are you sure you want to delete this exercise record?",
           confirmLabel: "Delete",
           isDestructive: true,
           onConfirm: () {
-            context.read<ExerciseRecordCubit>().deleteExerciseRecord(record.id);
+            cubit.deleteExerciseRecord(record.id);
           },
         );
       },

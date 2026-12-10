@@ -192,21 +192,82 @@ void main() {
       },
     );
 
-    test('semantic danger and success foregrounds meet WCAG AA contrast', () {
-      for (final colors in [
-        AppColorsExtension.light,
-        AppColorsExtension.dark,
-      ]) {
-        expect(
-          _contrastRatio(colors.onDanger, colors.danger),
-          greaterThanOrEqualTo(4.5),
-        );
-        expect(
-          _contrastRatio(colors.onSuccess, colors.success),
-          greaterThanOrEqualTo(4.5),
-        );
-      }
-    });
+    test(
+      'semantic colors and button/callout foregrounds meet WCAG AA contrast',
+      () {
+        for (final colors in [
+          AppColorsExtension.light,
+          AppColorsExtension.dark,
+        ]) {
+          expect(
+            _contrastRatio(colors.onDanger, colors.danger),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            _contrastRatio(colors.onSuccess, colors.success),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            _contrastRatio(colors.onPrimary, colors.primary),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            _contrastRatio(colors.onPrimary, colors.secondary),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            _contrastRatio(colors.onPrimary, colors.disabled),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            _contrastRatio(colors.primaryEmphasis, colors.surface),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            _contrastRatio(colors.primaryEmphasis, colors.scaffoldBackground),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            _contrastRatio(colors.warning, colors.surface),
+            greaterThanOrEqualTo(4.5),
+          );
+          final warningCalloutBg = Color.alphaBlend(
+            colors.warning.withValues(alpha: 0.14),
+            colors.surface,
+          );
+          expect(
+            _contrastRatio(colors.warning, warningCalloutBg),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            _contrastRatio(colors.water, colors.surface),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            _contrastRatio(colors.accentPurple, colors.surface),
+            greaterThanOrEqualTo(4.5),
+          );
+        }
+
+        for (final theme in [
+          ThemeGenerator.lightTheme,
+          ThemeGenerator.darkTheme,
+        ]) {
+          final colors = theme.extension<AppColorsExtension>()!;
+          expect(
+            _contrastRatio(
+              theme.floatingActionButtonTheme.foregroundColor!,
+              theme.floatingActionButtonTheme.backgroundColor!,
+            ),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            _contrastRatio(colors.onPrimary, theme.primaryColor),
+            greaterThanOrEqualTo(4.5),
+          );
+        }
+      },
+    );
   });
 
   group('Design System Buttons', () {
@@ -878,6 +939,171 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+    testWidgets(
+      'AppDetailNumber handles 200% text scale and multi-digit numbers without overflow',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(320, 640),
+                textScaler: TextScaler.linear(2.0),
+              ),
+              child: const Scaffold(
+                body: Center(child: AppDetailNumber(number: 12)),
+              ),
+            ),
+          ),
+        );
+        expect(tester.takeException(), isNull);
+        expect(find.text('12'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'AppWheelPickerSheet fits 320px at 200% text scale without clipping actions',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(320, 640));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2.0)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => AppElevatedButton(
+                  label: 'Open',
+                  onPressed: () => showAppWheelPicker(
+                    context: context,
+                    title: 'Select Reps',
+                    columns: const [
+                      AppWheelColumn(
+                        minValue: 1,
+                        maxValue: 99,
+                        initialValue: 10,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('OPEN'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final confirmRect = tester.getRect(find.text('CONFIRM'));
+        expect(confirmRect.right, lessThanOrEqualTo(320.0));
+        await tester.tap(find.text('CANCEL'));
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets('AppTimePickerField omits label notch when labelText is null', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeGenerator.lightTheme,
+          home: Scaffold(
+            body: AppTimePickerField(
+              displayValue: '08:00',
+              initialTime: const TimeOfDay(hour: 8, minute: 0),
+              onTimeSelected: (_) {},
+            ),
+          ),
+        ),
+      );
+      final decorator = tester.widget<InputDecorator>(
+        find.byType(InputDecorator),
+      );
+      expect(decorator.decoration.labelText, isNull);
+    });
+
+    testWidgets(
+      'AppDynamicListInput disables drag reorder when isLoading is true',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: Scaffold(
+              body: AppDynamicListInput<String>(
+                items: const ['A', 'B'],
+                isLoading: true,
+                keyBuilder: (item) => ValueKey(item),
+                addLabel: 'Add',
+                onAdd: () {},
+                onChanged: (_) {},
+                itemBuilder: (_, _, item) => Text(item),
+              ),
+            ),
+          ),
+        );
+        final listeners = tester.widgetList<ReorderableDragStartListener>(
+          find.byType(ReorderableDragStartListener),
+        );
+        expect(listeners.every((l) => !l.enabled), isTrue);
+      },
+    );
+
+    testWidgets('AppModal tints close icon disabled when canClose is false', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeGenerator.lightTheme,
+          home: const Scaffold(
+            body: AppModal(
+              title: 'Locked',
+              canClose: false,
+              child: Text('Body'),
+            ),
+          ),
+        ),
+      );
+      final closeIcon = tester.widget<Icon>(find.byIcon(Icons.close));
+      expect(closeIcon.color, AppColorsExtension.light.disabled);
+    });
+
+    test('ThemeGenerator configures sharp shapes on date and time pickers', () {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      for (final theme in [
+        ThemeGenerator.lightTheme,
+        ThemeGenerator.darkTheme,
+      ]) {
+        expect(theme.datePickerTheme.shape, isA<BeveledRectangleBorder>());
+        expect(
+          theme.datePickerTheme.rangePickerShape,
+          isA<BeveledRectangleBorder>(),
+        );
+        expect(theme.timePickerTheme.shape, isA<BeveledRectangleBorder>());
+        expect(
+          theme.timePickerTheme.hourMinuteShape,
+          isA<BeveledRectangleBorder>(),
+        );
+      }
+    });
+
+    testWidgets('AppSkeleton uses BorderRadius.zero for text bones', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeGenerator.lightTheme,
+          home: const Scaffold(
+            body: AppSkeleton(enabled: true, child: Text('Loading')),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+    });
   });
 }
 

@@ -111,7 +111,7 @@ sealed class ThemeGenerator {
         enabledBorder: appSharpInputBorder(appColors.secondary),
         focusedBorder: appSharpInputBorder(appColors.secondary, width: 2.0),
         disabledBorder: appSharpInputBorder(appColors.disabled),
-        labelStyle: TextStyle(color: appColors.primary),
+        labelStyle: TextStyle(color: appColors.primaryEmphasis),
         isDense: true,
       ),
       buttonTheme: ButtonThemeData(
@@ -166,7 +166,7 @@ sealed class ThemeGenerator {
         type: BottomNavigationBarType.shifting,
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        foregroundColor: isDark ? Colors.black : Colors.white,
+        foregroundColor: appColors.onPrimary,
         backgroundColor: appColors.secondary,
         shape: sharpShape,
       ),
@@ -217,6 +217,20 @@ sealed class ThemeGenerator {
         shape: sharpShape,
       ),
       dividerTheme: DividerThemeData(color: appColors.divider, thickness: 1),
+      datePickerTheme: DatePickerThemeData(
+        backgroundColor: appColors.surface,
+        shape: sharpShape,
+        rangePickerBackgroundColor: appColors.surface,
+        rangePickerShape: sharpShape,
+        dayShape: const WidgetStatePropertyAll(sharpShape),
+        yearShape: const WidgetStatePropertyAll(sharpShape),
+      ),
+      timePickerTheme: TimePickerThemeData(
+        backgroundColor: appColors.surface,
+        shape: sharpShape,
+        hourMinuteShape: sharpShape,
+        dayPeriodShape: sharpShape,
+      ),
     );
   }
 

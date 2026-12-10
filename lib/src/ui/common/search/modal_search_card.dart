@@ -24,14 +24,12 @@ class ModalSearchCard extends StatelessWidget {
   final String name;
   final bool isFavorite;
   final VoidCallback onTap;
-  final Widget? subtitle;
 
   const ModalSearchCard({
     super.key,
     required this.name,
     required this.isFavorite,
     required this.onTap,
-    this.subtitle,
   });
 
   @override
@@ -45,17 +43,7 @@ class ModalSearchCard extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ModalSearchEntityName(name: name, isFavorite: isFavorite),
-                if (subtitle != null) ...[
-                  SizedBox(height: sizes.quarterSpacing),
-                  subtitle!,
-                ],
-              ],
-            ),
+            child: ModalSearchEntityName(name: name, isFavorite: isFavorite),
           ),
           SizedBox(width: sizes.halfSpacing),
           Icon(Icons.add, color: colors.primary, size: sizes.iconMd),

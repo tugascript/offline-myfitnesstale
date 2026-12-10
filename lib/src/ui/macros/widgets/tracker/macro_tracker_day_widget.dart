@@ -157,7 +157,7 @@ class MacroTrackerDayWidget extends StatelessWidget {
                     children: [
                       Icon(
                         Icons.water_drop,
-                        color: Colors.cyan,
+                        color: colors.water,
                         size: sizes.buttonIconSize,
                       ),
                       SizedBox(width: sizes.spacing),
@@ -211,8 +211,8 @@ class MacroTrackerDayWidget extends StatelessWidget {
                     value: targetWater > 0
                         ? (currentWater / targetWater).clamp(0.0, 1.0)
                         : 0.0,
-                    color: Colors.cyan,
-                    backgroundColor: Colors.cyan.withValues(alpha: 0.1),
+                    color: colors.water,
+                    backgroundColor: colors.water.withValues(alpha: 0.1),
                   ),
                 ],
               ),

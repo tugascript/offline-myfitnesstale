@@ -54,13 +54,7 @@ final class AppBreakPoint {
   bool get isAtLeastLg => width >= AppScreenSize.lg.minWidth;
   bool get isAtLeastXl => width >= AppScreenSize.xl.minWidth;
 
-  AppScreenSize get screenSize {
-    if (isAtLeastXl) return AppScreenSize.xl;
-    if (isAtLeastLg) return AppScreenSize.lg;
-    if (isAtLeastMd) return AppScreenSize.md;
-    if (isAtLeastSm) return AppScreenSize.sm;
-    return AppScreenSize.xs;
-  }
+  AppScreenSize get screenSize => AppScreenSize.fromWidth(width);
 }
 
 /// Responsive layout, spacing, typography, and icon scale tokens.
@@ -191,6 +185,7 @@ final class AppSizes {
   double get mediaMaxHeight => buttonSize * 5;
   double get progressBarHeight => spacing * 0.45;
   double get switchThumbSize => fontSize * 1.5;
+  double get profileLabelWidth => subtitleFontSize * 9.5;
   double get chartAxisNameSize => padding * 1.75;
   double get chartBottomReservedSize => padding * 2;
   double get chartLeftReservedSize => padding * 2.5;

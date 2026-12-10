@@ -285,6 +285,7 @@ class _DifficultyTypeInput extends StatelessWidget {
                 ],
               );
 
+              if (!context.mounted) return;
               if (result != null) {
                 onChanged?.call(result.first.toString());
               }

@@ -216,4 +216,81 @@ void main() {
       expect(find.text('Equipment Form'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'showPictureEditorDialog keeps close disabled across MediaQuery resize while saving',
+    (tester) async {
+      final sample = _sampleJpgBytes(400, 300);
+      final compressCompleter = Completer<Uint8List>();
+      final widthNotifier = ValueNotifier<double>(390);
+      addTearDown(widthNotifier.dispose);
+
+      await tester.pumpWidget(
+        ValueListenableBuilder<double>(
+          valueListenable: widthNotifier,
+          builder: (_, width, child) => MediaQuery(
+            data: MediaQueryData(size: Size(width, 844)),
+            child: child!,
+          ),
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => ElevatedButton(
+                  onPressed: () {
+                    showPictureEditorDialog(
+                      context: context,
+                      imageBytes: sample,
+                      preparePicture: (bytes) async => bytes,
+                      compressPicture: (_) => compressCompleter.future,
+                    );
+                  },
+                  child: const Text('OPEN CROP'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('OPEN CROP'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      for (var i = 0; i < 30; i++) {
+        await tester.pump();
+        final saveBtn = tester.widget<ElevatedButton>(
+          find.ancestor(
+            of: find.text('SAVE'),
+            matching: find.byType(ElevatedButton),
+          ),
+        );
+        if (saveBtn.onPressed != null) break;
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+      }
+
+      await tester.tap(find.text('SAVE'));
+      await tester.pump();
+
+      final closeFinder = find.byKey(const ValueKey('picture-editor-close'));
+      expect(tester.widget<InkWell>(closeFinder).onTap, isNull);
+
+      // Resize viewport while compression is in flight.
+      widthNotifier.value = 412;
+      await tester.pump();
+      expect(tester.widget<InkWell>(closeFinder).onTap, isNull);
+
+      // Let Crop's async crop() isolate/microtask reach compressPicture.
+      for (var i = 0; i < 30; i++) {
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+      }
+
+      compressCompleter.complete(sample);
+      await tester.pumpAndSettle();
+    },
+  );
 }

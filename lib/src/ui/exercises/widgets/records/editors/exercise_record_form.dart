@@ -224,8 +224,11 @@ class _ExerciseRecordFormState extends State<ExerciseRecordForm> {
             labelText: 'Date',
             displayValue: Formatters.formatDate(widget.units, _data.date),
             initialDate: _data.date,
-            firstDate: now.subtract(const Duration(days: 365)),
-            lastDate: now,
+            firstDate:
+                _data.date.isBefore(now.subtract(const Duration(days: 365)))
+                ? _data.date
+                : now.subtract(const Duration(days: 365)),
+            lastDate: _data.date.isAfter(now) ? _data.date : now,
             prefixIcon: Icons.calendar_month,
             filled: true,
             isLoading: widget.isLoading,

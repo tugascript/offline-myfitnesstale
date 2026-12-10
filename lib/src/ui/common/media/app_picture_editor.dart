@@ -36,52 +36,79 @@ Future<Uint8List?> showPictureEditorDialog({
   return showAppModal<Uint8List>(
     context: context,
     barrierDismissible: false,
-    builder: (dialogContext) {
-      final mediaSize = MediaQuery.sizeOf(dialogContext);
-      final maxHeight = (mediaSize.height * 0.72).clamp(280.0, 620.0);
-      final maxWidth = (mediaSize.width * 0.92).clamp(280.0, 620.0);
-      var isProcessing = false;
+    builder: (dialogContext) => _PictureEditorDialog(
+      imageBytes: imageBytes,
+      hintText: hintText,
+      preparePicture: preparePicture,
+      rotatePicture: rotatePicture,
+      compressPicture: compressPicture,
+    ),
+  );
+}
 
-      void popIfCurrent([Uint8List? result]) {
-        if (!dialogContext.mounted) return;
-        final route = ModalRoute.of(dialogContext);
-        if (route == null || !route.isCurrent) return;
-        Navigator.of(dialogContext).pop(result);
-      }
+class _PictureEditorDialog extends StatefulWidget {
+  final Uint8List imageBytes;
+  final String hintText;
+  final PictureTransformCallback? preparePicture;
+  final PictureTransformCallback? rotatePicture;
+  final PictureTransformCallback? compressPicture;
 
-      return StatefulBuilder(
-        builder: (modalContext, setModalState) => PopScope(
-          canPop: !isProcessing,
-          child: AppModal(
-            title: 'Crop Photo (4:3)',
-            scrollable: false,
-            canClose: !isProcessing,
-            closeButtonKey: const ValueKey('picture-editor-close'),
-            maxWidth: maxWidth,
-            child: SizedBox(
-              height: maxHeight,
-              child: AppPictureEditor(
-                imageBytes: imageBytes,
-                hintText: hintText,
-                showHeader: false,
-                preparePicture: preparePicture,
-                rotatePicture: rotatePicture,
-                compressPicture: compressPicture,
-                onProcessingChanged: (processing) {
-                  if (!modalContext.mounted || isProcessing == processing) {
-                    return;
-                  }
-                  setModalState(() => isProcessing = processing);
-                },
-                onCancel: () => popIfCurrent(),
-                onSaved: (compressed) => popIfCurrent(compressed),
-              ),
-            ),
+  const _PictureEditorDialog({
+    required this.imageBytes,
+    required this.hintText,
+    this.preparePicture,
+    this.rotatePicture,
+    this.compressPicture,
+  });
+
+  @override
+  State<_PictureEditorDialog> createState() => _PictureEditorDialogState();
+}
+
+class _PictureEditorDialogState extends State<_PictureEditorDialog> {
+  bool _isProcessing = false;
+
+  void _popIfCurrent([Uint8List? result]) {
+    if (!mounted) return;
+    final route = ModalRoute.of(context);
+    if (route == null || !route.isCurrent) return;
+    Navigator.of(context).pop(result);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mediaSize = MediaQuery.sizeOf(context);
+    final maxHeight = (mediaSize.height * 0.72).clamp(280.0, 620.0);
+    final maxWidth = (mediaSize.width * 0.92).clamp(280.0, 620.0);
+
+    return PopScope(
+      canPop: !_isProcessing,
+      child: AppModal(
+        title: 'Crop Photo (4:3)',
+        scrollable: false,
+        canClose: !_isProcessing,
+        closeButtonKey: const ValueKey('picture-editor-close'),
+        maxWidth: maxWidth,
+        child: SizedBox(
+          height: maxHeight,
+          child: AppPictureEditor(
+            imageBytes: widget.imageBytes,
+            hintText: widget.hintText,
+            showHeader: false,
+            preparePicture: widget.preparePicture,
+            rotatePicture: widget.rotatePicture,
+            compressPicture: widget.compressPicture,
+            onProcessingChanged: (processing) {
+              if (!mounted || _isProcessing == processing) return;
+              setState(() => _isProcessing = processing);
+            },
+            onCancel: () => _popIfCurrent(),
+            onSaved: (compressed) => _popIfCurrent(compressed),
           ),
         ),
-      );
-    },
-  );
+      ),
+    );
+  }
 }
 
 class AppPictureEditor extends StatefulWidget {
@@ -120,6 +147,7 @@ class _AppPictureEditorState extends State<AppPictureEditor> {
   bool _isCropReady = false;
   bool _isProcessing = false;
   String? _errorMessage;
+  int _prepareGeneration = 0;
 
   @override
   void initState() {
@@ -127,18 +155,32 @@ class _AppPictureEditorState extends State<AppPictureEditor> {
     _prepareImage();
   }
 
+  @override
+  void didUpdateWidget(covariant AppPictureEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.imageBytes != widget.imageBytes) {
+      _prepareGeneration++;
+      _isPreparing = true;
+      _preparedBytes = null;
+      _isCropReady = false;
+      _errorMessage = null;
+      _prepareImage();
+    }
+  }
+
   Future<void> _prepareImage() async {
+    final generation = _prepareGeneration;
     try {
       final prepare = widget.preparePicture ?? PictureUtils.prepareForCropping;
       final prepared = await prepare(widget.imageBytes);
-      if (!mounted) return;
+      if (!mounted || generation != _prepareGeneration) return;
       setState(() {
         _preparedBytes = prepared;
         _isPreparing = false;
         _errorMessage = null;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || generation != _prepareGeneration) return;
       setState(() {
         _isPreparing = false;
         _errorMessage = 'Could not load this image for cropping.';
@@ -146,9 +188,7 @@ class _AppPictureEditorState extends State<AppPictureEditor> {
     }
   }
 
-  void _setProcessing(bool value) {
-    if (_isProcessing == value) return;
-    _isProcessing = value;
+  void _notifyProcessingChanged(bool value) {
     widget.onProcessingChanged?.call(value);
   }
 
@@ -157,9 +197,10 @@ class _AppPictureEditorState extends State<AppPictureEditor> {
     if (current == null || _isProcessing) return;
 
     setState(() {
-      _setProcessing(true);
+      _isProcessing = true;
       _errorMessage = null;
     });
+    _notifyProcessingChanged(true);
 
     try {
       final rotate = widget.rotatePicture ?? PictureUtils.rotateClockwise90;
@@ -168,15 +209,17 @@ class _AppPictureEditorState extends State<AppPictureEditor> {
       setState(() {
         _preparedBytes = rotated;
         _isCropReady = false;
-        _setProcessing(false);
+        _isProcessing = false;
       });
+      _notifyProcessingChanged(false);
       _cropController.image = rotated;
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _setProcessing(false);
+        _isProcessing = false;
         _errorMessage = 'Failed to rotate image.';
       });
+      _notifyProcessingChanged(false);
     }
   }
 
@@ -185,9 +228,10 @@ class _AppPictureEditorState extends State<AppPictureEditor> {
       return;
     }
     setState(() {
-      _setProcessing(true);
+      _isProcessing = true;
       _errorMessage = null;
     });
+    _notifyProcessingChanged(true);
     _cropController.crop();
   }
 
@@ -200,19 +244,29 @@ class _AppPictureEditorState extends State<AppPictureEditor> {
           final compressed = await compress(croppedImage);
           if (!mounted) return;
           widget.onSaved(compressed);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || !_isProcessing) return;
+            final route = ModalRoute.of(context);
+            if (route == null || route.isCurrent) {
+              setState(() => _isProcessing = false);
+              _notifyProcessingChanged(false);
+            }
+          });
         } catch (_) {
           if (!mounted) return;
           setState(() {
-            _setProcessing(false);
+            _isProcessing = false;
             _errorMessage = 'Failed to compress cropped photo.';
           });
+          _notifyProcessingChanged(false);
         }
       case CropFailure():
         if (!mounted) return;
         setState(() {
-          _setProcessing(false);
+          _isProcessing = false;
           _errorMessage = 'Failed to crop photo.';
         });
+        _notifyProcessingChanged(false);
     }
   }
 

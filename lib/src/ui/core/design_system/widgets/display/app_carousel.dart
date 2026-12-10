@@ -97,6 +97,10 @@ class _AppCarouselState extends State<AppCarousel> {
     final clamped = _clampedPage(_pageNotifier.value);
     if (clamped != _pageNotifier.value) {
       _pageNotifier.value = clamped;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_controller.hasClients) return;
+        _controller.jumpTo(clamped * _controller.position.viewportDimension);
+      });
     }
   }
 
@@ -128,7 +132,7 @@ class _AppCarouselState extends State<AppCarousel> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        if (width <= 0) return const SizedBox.shrink();
+        if (width <= 0 || !width.isFinite) return const SizedBox.shrink();
 
         return Column(
           mainAxisSize: MainAxisSize.min,

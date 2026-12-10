@@ -111,7 +111,7 @@ void main() {
       await tester.ensureVisible(find.text('START PLAN'));
       await tester.tap(find.text('START PLAN'));
       await harness.pumpUntilFound(tester, find.text(workoutNames[0]));
-      await harness.pumpUntilFound(tester, find.text('Start'));
+      await harness.pumpUntilFound(tester, find.text('START'));
       expect(
         await _countWhere(
           db,
@@ -126,7 +126,7 @@ void main() {
       db = await DatabaseHelper().db;
       await harness.selectBottomNavigation(tester, 'Plan');
       await harness.pumpUntilFound(tester, find.text(workoutNames[0]));
-      await harness.pumpUntilFound(tester, find.text('Start'));
+      await harness.pumpUntilFound(tester, find.text('START'));
       expect(
         await _countWhere(
           db,
@@ -137,7 +137,7 @@ void main() {
         1,
       );
 
-      await tester.tap(find.text('Start').first);
+      await tester.tap(find.text('START').first);
       await harness.pumpUntilFound(tester, find.text('COMPLETE'));
       await tester.ensureVisible(find.text('COMPLETE'));
       await harness.pumpUntilFound(tester, find.text('COMPLETE').hitTestable());
@@ -145,7 +145,7 @@ void main() {
       await harness.pumpUntilFound(tester, find.text('COMPLETE WORKOUT'));
       await tester.tap(find.text('YES'));
       await harness.pumpUntilFound(tester, find.text('Completed'));
-      await harness.pumpUntilFound(tester, find.text('Log'));
+      await harness.pumpUntilFound(tester, find.text('LOG'));
       expect(
         await _countWhere(
           db,
@@ -156,7 +156,7 @@ void main() {
         1,
       );
 
-      final logWorkout = find.text('Log');
+      final logWorkout = find.text('LOG');
       await Scrollable.ensureVisible(
         tester.element(logWorkout),
         alignment: 0.5,

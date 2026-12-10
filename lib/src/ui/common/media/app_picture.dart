@@ -225,20 +225,22 @@ class _AppPictureState extends State<AppPicture> {
     return Padding(
       padding: EdgeInsets.all(sizes.padding),
       child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: sizes.iconXl * 0.65, color: colors.textSubtle),
-            SizedBox(height: sizes.halfSpacing),
-            Text(
-              message,
-              style: TextStyle(
-                fontSize: sizes.smallFontSize,
-                color: colors.textMuted,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: sizes.iconXl * 0.65, color: colors.textSubtle),
+              SizedBox(height: sizes.halfSpacing),
+              Text(
+                message,
+                style: TextStyle(
+                  fontSize: sizes.smallFontSize,
+                  color: colors.textMuted,
+                ),
+                textAlign: TextAlign.center,
               ),
-              textAlign: TextAlign.center,
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

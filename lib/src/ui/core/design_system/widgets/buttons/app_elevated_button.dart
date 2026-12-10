@@ -60,9 +60,7 @@ class AppElevatedButton extends StatelessWidget {
             : theme.primaryColor);
     final isDisabled = isLoading || onPressed == null;
     final resolvedBg = isDisabled ? colors.disabled : baseColor;
-    final resolvedFg = isDestructive
-        ? colors.onDanger
-        : theme.scaffoldBackgroundColor;
+    final resolvedFg = isDestructive ? colors.onDanger : colors.onPrimary;
 
     final style = ElevatedButton.styleFrom(
       padding: EdgeInsets.symmetric(

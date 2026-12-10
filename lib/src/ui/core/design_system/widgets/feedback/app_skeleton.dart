@@ -53,6 +53,7 @@ class AppSkeleton extends StatelessWidget {
     return Skeletonizer(
       enabled: enabled,
       ignoreContainers: ignoreContainers,
+      textBoneBorderRadius: const TextBoneBorderRadius(BorderRadius.zero),
       child: child,
     );
   }

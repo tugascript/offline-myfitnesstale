@@ -103,7 +103,9 @@ class _ActiveRestTimerState extends State<ActiveRestTimer>
   }
 
   double get _progress {
-    final value = _elapsedSeconds / (widget.maxSecs ?? widget.recommendedSecs);
+    final target = widget.maxSecs ?? widget.recommendedSecs;
+    if (target <= 0) return 1.0;
+    final value = _elapsedSeconds / target;
     return value > 1.0 ? 1.0 : value;
   }
 
@@ -164,36 +166,39 @@ class _ActiveRestTimerState extends State<ActiveRestTimer>
             ),
             Padding(
               padding: EdgeInsets.all(sizes.padding),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    'Rest',
-                    style: TextStyle(
-                      fontSize: sizes.subtitleFontSize,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      'Rest',
+                      style: TextStyle(
+                        fontSize: sizes.subtitleFontSize,
+                        fontWeight: FontWeight.bold,
+                        color: progressColor,
+                      ),
+                    ),
+                    SizedBox(height: sizes.halfSpacing),
+                    Text(
+                      _formatRestTime(_elapsedSeconds),
+                      style: TextStyle(
+                        fontSize: sizes.fontSize,
+                        fontWeight: FontWeight.w600,
+                        color: progressColor,
+                      ),
+                    ),
+                    AppTextButton(
+                      label: 'Next',
+                      uppercase: false,
+                      color: progressColor,
                       fontWeight: FontWeight.bold,
-                      color: progressColor,
+                      isLoading: _isSubmitting || widget.isLoading,
+                      onPressed: _handleNext,
                     ),
-                  ),
-                  SizedBox(height: sizes.halfSpacing),
-                  Text(
-                    _formatRestTime(_elapsedSeconds),
-                    style: TextStyle(
-                      fontSize: sizes.fontSize,
-                      fontWeight: FontWeight.w600,
-                      color: progressColor,
-                    ),
-                  ),
-                  AppTextButton(
-                    label: 'Next',
-                    uppercase: false,
-                    color: progressColor,
-                    fontWeight: FontWeight.bold,
-                    isLoading: _isSubmitting || widget.isLoading,
-                    onPressed: _handleNext,
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ],

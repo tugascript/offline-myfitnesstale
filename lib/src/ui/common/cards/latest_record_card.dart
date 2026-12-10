@@ -52,7 +52,7 @@ class LatestRecordCard extends StatelessWidget {
 
     return AppCard(
       fullWidth: true,
-      onTap: onTap,
+      onTap: isLoading ? null : onTap,
       padding: EdgeInsets.symmetric(
         horizontal: sizes.padding,
         vertical: sizes.doublePadding,
@@ -84,7 +84,7 @@ class LatestRecordCard extends StatelessWidget {
                 if (showChevron)
                   Icon(
                     Icons.arrow_forward_ios,
-                    size: sizes.titleFontSize,
+                    size: sizes.titleIconSize,
                     color: colors.textSubtle,
                   ),
               ],

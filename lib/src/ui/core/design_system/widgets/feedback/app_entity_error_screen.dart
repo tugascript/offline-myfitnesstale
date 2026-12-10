@@ -45,6 +45,7 @@ class AppEntityErrorScreen extends StatelessWidget {
 
     return AppScaffold(
       title: title ?? 'Unknown $entityName',
+      scrollable: true,
       body: AppErrorState(
         title: errorDescription ?? '$entityName not found',
         iconColor: colors.textSubtle,
@@ -52,11 +53,16 @@ class AppEntityErrorScreen extends StatelessWidget {
         onAction:
             onAction ??
             () {
-              if (context.canPop()) {
-                context.pop();
-              } else {
-                context.go('/');
+              final router = GoRouter.maybeOf(context);
+              if (router != null) {
+                if (router.canPop()) {
+                  router.pop();
+                } else {
+                  router.go('/');
+                }
+                return;
               }
+              Navigator.of(context).maybePop();
             },
       ),
     );

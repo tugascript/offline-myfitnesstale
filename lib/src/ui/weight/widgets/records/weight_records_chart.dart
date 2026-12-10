@@ -39,12 +39,7 @@ class WeightRecordsChart extends StatelessWidget {
     final sizes = context.appSizes;
     final isMetric = units == Units.metric;
 
-    final oneYearAgo = DateTime.now().subtract(const Duration(days: 365));
-    final chartRecords = records
-        .where((r) => r.recordDate.isAfter(oneYearAgo))
-        .toList();
-
-    final points = chartRecords
+    final points = records
         .map(
           (r) => AppLineChartPoint<WeightRecordDto>(
             date: r.recordDate,

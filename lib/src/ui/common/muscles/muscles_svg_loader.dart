@@ -25,6 +25,9 @@ import '../../../data/utils/json_data.dart';
 class MusclesSvgLoader extends SvgAssetLoader {
   static const String defaultAssetPath = 'assets/svgs/muscles.svg';
   static const String frontBackAssetPath = 'assets/svgs/muscles-front-back.svg';
+  static final RegExp _musclePathPattern = RegExp(
+    r'id="([a-z_]+)" fill="#[0-9a-fA-F]{6}"',
+  );
   static const Color defaultPrimaryColor = Color(0xFFC14B23);
   static const Color defaultSecondaryColor = Color(0xFFEDB8A9);
 
@@ -107,20 +110,17 @@ class MusclesSvgLoader extends SvgAssetLoader {
     final primaryHex = colorToHex(primaryColor);
     final secondaryHex = colorToHex(secondaryColor);
 
-    var painted = rawSvg;
-    for (final id in primaryRegions) {
-      painted = painted.replaceAllMapped(
-        RegExp('id="$id" fill="#[0-9a-fA-F]{6}"'),
-        (_) => 'id="$id" fill="$primaryHex"',
-      );
-    }
-    for (final id in secondaryRegions) {
-      painted = painted.replaceAllMapped(
-        RegExp('id="$id" fill="#[0-9a-fA-F]{6}"'),
-        (_) => 'id="$id" fill="$secondaryHex"',
-      );
-    }
-    return painted;
+    return rawSvg.replaceAllMapped(_musclePathPattern, (match) {
+      final id = match.group(1);
+      if (id == null) return match.group(0)!;
+      if (primaryRegions.contains(id)) {
+        return 'id="$id" fill="$primaryHex"';
+      }
+      if (secondaryRegions.contains(id)) {
+        return 'id="$id" fill="$secondaryHex"';
+      }
+      return match.group(0)!;
+    });
   }
 
   @override

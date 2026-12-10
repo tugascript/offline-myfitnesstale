@@ -210,7 +210,7 @@ class CurrentMacroGoal extends StatelessWidget {
                 MacroGoalChip(
                   label: 'Water',
                   value: '${displayGoal.targetWaterIntakeMl}ml',
-                  color: Colors.cyan,
+                  color: colors.water,
                 ),
             ],
           ),

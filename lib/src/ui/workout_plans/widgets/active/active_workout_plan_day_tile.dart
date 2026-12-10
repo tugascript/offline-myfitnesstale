@@ -148,7 +148,7 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
                             style: TextStyle(
                               fontSize: sizes.smallFontSize,
                               fontWeight: FontWeight.bold,
-                              color: Colors.white,
+                              color: colors.onPrimary,
                             ),
                           ),
                         ),

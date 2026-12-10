@@ -92,7 +92,7 @@ class _EquipmentFormState extends State<EquipmentForm> {
   bool get _isBusy => widget.isLoading || _isPickingOrEditing || _isSubmitting;
 
   LocalFileStorageService get _storageService =>
-      widget.storageService ?? LocalFileStorageService.create();
+      widget.storageService ?? const LocalFileStorageService();
 
   @override
   void initState() {
@@ -486,8 +486,10 @@ class _EquipmentFormState extends State<EquipmentForm> {
                 ),
               ),
               SizedBox(height: sizes.halfSpacing),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: sizes.halfSpacing,
+                runSpacing: sizes.quarterSpacing,
                 children: [
                   AppTextButton(
                     key: const ValueKey('equipment-photo-recrop'),
@@ -522,8 +524,10 @@ class _EquipmentFormState extends State<EquipmentForm> {
                 ),
               ),
               SizedBox(height: sizes.halfSpacing),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: sizes.halfSpacing,
+                runSpacing: sizes.quarterSpacing,
                 children: [
                   if (_existingLocalPicture!.storage == PictureStorage.files)
                     AppTextButton(

@@ -54,12 +54,12 @@ class MacroGoalTypeBadge extends StatelessWidget {
   }
 
   Color _typeColor(BuildContext context) {
-    final isDark = context.appTheme.brightness == Brightness.dark;
+    final colors = context.appColors;
     switch (goalType) {
       case MacroGoalType.flat:
-        return context.appColors.info;
+        return colors.info;
       case MacroGoalType.calorieCycling:
-        return isDark ? Colors.purple.shade300 : Colors.purple.shade700;
+        return colors.accentPurple;
     }
   }
 

@@ -92,7 +92,22 @@ class _AppPaginatedListState<T> extends State<AppPaginatedList<T>>
     }
 
     if (widget.items.isEmpty) {
-      return widget.emptyState ?? AppEmptyState.list();
+      final empty = widget.emptyState ?? AppEmptyState.list();
+      if (widget.onRefresh == null) {
+        return empty;
+      }
+      return RefreshIndicator(
+        onRefresh: widget.onRefresh!,
+        child: LayoutBuilder(
+          builder: (_, constraints) => SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: Center(child: empty),
+            ),
+          ),
+        ),
+      );
     }
 
     final showFooter = widget.isLoadingMore;

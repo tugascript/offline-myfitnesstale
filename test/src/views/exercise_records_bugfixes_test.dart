@@ -44,6 +44,7 @@ import 'package:myfitnesstale/src/ui/exercises/widgets/progress/exercise_progres
 import 'package:myfitnesstale/src/ui/exercises/widgets/progress/exercise_progress_history.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/progress/exercise_progress_records_list.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/progress/latest_exercise_progress_record.dart';
+import 'package:myfitnesstale/src/ui/exercises/widgets/records/editors/exercise_record_point_details_modal.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/records/exercise_records_history.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/records/latest_exercise_record.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
@@ -65,6 +66,14 @@ class _ControlledExerciseRecordCubit extends ExerciseRecordCubit {
   final Completer<void>? pendingRecords;
   bool failLatest;
   bool failRecords;
+  final List<int> deletedRecordIds = [];
+
+  @override
+  Future<bool> deleteExerciseRecord(int id) async {
+    deletedRecordIds.add(id);
+    return true;
+  }
+
   int latestCalls = 0;
   int listCalls = 0;
 
@@ -878,4 +887,51 @@ void main() {
     expect(exerciseCubit.state.equipments.single.id, id);
     expect(exerciseCubit.state.equipmentPagination.total, 1);
   });
+
+  testWidgets(
+    'ExerciseRecordPointDetailsModal confirms deletion without deactivated context error',
+    (tester) async {
+      final cubit = _ControlledExerciseRecordCubit(
+        ExerciseRecordState.initial(),
+      );
+      addTearDown(cubit.close);
+
+      await tester.pumpWidget(
+        BlocProvider<ExerciseRecordCubit>.value(
+          value: cubit,
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => AppElevatedButton(
+                  label: 'Show Record',
+                  onPressed: () {
+                    ExerciseRecordPointDetailsModal.show(
+                      context: context,
+                      units: Units.metric,
+                      record: recordA,
+                      exercise: exerciseA,
+                      isLoading: false,
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('SHOW RECORD'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('DELETE'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppConfirmationDialog), findsOneWidget);
+
+      await tester.tap(find.text('DELETE'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(cubit.deletedRecordIds, [recordA.id]);
+    },
+  );
 }

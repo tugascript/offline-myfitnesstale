@@ -22,14 +22,12 @@ import '../../core/design_system/design_system.dart';
 /// Shared editable header card shell used by `WorkoutHeaderEditCard` and
 /// `WorkoutPlanHeaderEditCard`.
 class EntityHeaderEditCard extends StatelessWidget {
-  final String title;
   final bool isLoading;
   final VoidCallback onCancel;
   final Widget child;
 
   const EntityHeaderEditCard({
     super.key,
-    this.title = 'Details',
     required this.isLoading,
     required this.onCancel,
     required this.child,
@@ -49,7 +47,7 @@ class EntityHeaderEditCard extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  title,
+                  'Details',
                   style: TextStyle(
                     fontSize: sizes.titleFontSize,
                     fontWeight: FontWeight.w600,

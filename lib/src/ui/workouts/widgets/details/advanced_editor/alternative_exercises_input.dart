@@ -15,12 +15,9 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/design_system/design_system.dart';
-import '../../../../exercises/view_models/exercise_cubit.dart';
-import '../../../../exercises/view_models/states/exercise_state.dart';
 import '../editors/set_exercise_search_modal.dart';
 import './complex_set_editor_data.dart';
 
@@ -87,37 +84,31 @@ class AlternativeExercisesInput extends StatelessWidget {
             onAlternativesChanged?.call(items.toSet());
           },
           itemBuilder: (context, index, exerciseId) {
-            return BlocBuilder<ExerciseCubit, ExerciseState>(
-              builder: (context, state) {
-                return AppSelectionButton(
-                  label: exerciseData.alternativeExercises
-                      .elementAt(index)
-                      .name,
-                  icon: Icons.fitness_center,
-                  isSelected: true,
-                  color: context.appTheme.colorScheme.primary,
-                  onPressed: () {
-                    showAppModal<void>(
-                      context: context,
-                      builder: (dialogContext) {
-                        return SetExerciseSearchModal(
-                          isLoading: isLoading,
-                          initialMuscleGroup: exerciseData.exerciseMuscleGroup,
-                          onExerciseSelected: (exercise) {
-                            if (onAlternativesChanged != null) {
-                              final newAlternatives =
-                                  List<AlternativeExerciseData>.from(
-                                    exerciseData.alternativeExercises,
-                                  );
-                              newAlternatives[index] = AlternativeExerciseData(
-                                id: exercise.id,
-                                name: exercise.name,
+            return AppSelectionButton(
+              label: exerciseData.alternativeExercises.elementAt(index).name,
+              icon: Icons.fitness_center,
+              isSelected: true,
+              color: context.appTheme.colorScheme.primary,
+              onPressed: () {
+                showAppModal<void>(
+                  context: context,
+                  builder: (dialogContext) {
+                    return SetExerciseSearchModal(
+                      isLoading: isLoading,
+                      initialMuscleGroup: exerciseData.exerciseMuscleGroup,
+                      onExerciseSelected: (exercise) {
+                        if (onAlternativesChanged != null) {
+                          final newAlternatives =
+                              List<AlternativeExerciseData>.from(
+                                exerciseData.alternativeExercises,
                               );
-                              onAlternativesChanged!(newAlternatives.toSet());
-                            }
-                            Navigator.of(dialogContext).pop();
-                          },
-                        );
+                          newAlternatives[index] = AlternativeExerciseData(
+                            id: exercise.id,
+                            name: exercise.name,
+                          );
+                          onAlternativesChanged!(newAlternatives.toSet());
+                        }
+                        Navigator.of(dialogContext).pop();
                       },
                     );
                   },

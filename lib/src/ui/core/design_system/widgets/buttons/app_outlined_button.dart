@@ -52,7 +52,7 @@ class AppOutlinedButton extends StatelessWidget {
     final sizes = context.appSizes;
 
     final baseColor =
-        color ?? (isDestructive ? colors.danger : theme.colorScheme.primary);
+        color ?? (isDestructive ? colors.danger : colors.primaryEmphasis);
     final isDisabled = isLoading || onPressed == null;
     final btnColor = isDisabled ? colors.disabled : baseColor;
 

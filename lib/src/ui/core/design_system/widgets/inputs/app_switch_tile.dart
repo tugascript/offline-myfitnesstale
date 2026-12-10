@@ -82,6 +82,7 @@ class AppSwitchTile extends StatelessWidget {
                           TextStyle(
                             fontSize: sizes.fontSize,
                             fontWeight: FontWeight.w500,
+                            color: isInteractive ? null : colors.disabled,
                           ),
                     ),
                     if (subtitle != null) ...[

@@ -34,7 +34,6 @@ class WorkoutCard extends StatelessWidget {
     final sizes = context.appSizes;
 
     return AppCard.listItem(
-      padding: EdgeInsets.all(sizes.padding),
       onTap: onTap,
       children: [
         Text(

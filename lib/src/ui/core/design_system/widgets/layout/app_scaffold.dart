@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:math' as math;
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -49,15 +51,42 @@ class AppScaffold extends StatelessWidget {
     this.onBack,
   });
 
+  bool _canPopContext(BuildContext context) {
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      return router.canPop();
+    }
+    return Navigator.of(context).canPop();
+  }
+
+  void _popContext(BuildContext context) {
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      if (router.canPop()) {
+        router.pop();
+      } else {
+        router.go('/');
+      }
+      return;
+    }
+    Navigator.of(context).maybePop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
+    final sizes = context.appSizes;
     final barTokens = context.appBarTokens;
-    final canGoBack = showBackButton ?? context.canPop();
+    final canGoBack = showBackButton ?? _canPopContext(context);
+    final toolbarHeight = math.max(
+      barTokens.height,
+      MediaQuery.textScalerOf(context).scale(barTokens.titleFontSize) +
+          sizes.padding,
+    );
 
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: barTokens.height,
+        toolbarHeight: toolbarHeight,
         automaticallyImplyLeading: false,
         leading: canGoBack
             ? IconButton(
@@ -67,15 +96,7 @@ class AppScaffold extends StatelessWidget {
                   Icons.arrow_back_ios,
                   size: barTokens.backButtonSize,
                 ),
-                onPressed:
-                    onBack ??
-                    () {
-                      if (context.canPop()) {
-                        context.pop();
-                      } else {
-                        context.go('/');
-                      }
-                    },
+                onPressed: onBack ?? () => _popContext(context),
               )
             : null,
         title: Row(

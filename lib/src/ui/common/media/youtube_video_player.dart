@@ -83,6 +83,13 @@ class _YoutubeVideoPlayerState extends State<YoutubeVideoPlayer> {
     _controller = controller;
   }
 
+  void _disposeController() {
+    unawaited(_playerSub?.cancel());
+    _playerSub = null;
+    _controller?.close();
+    _controller = null;
+  }
+
   @override
   void didUpdateWidget(covariant YoutubeVideoPlayer oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -91,46 +98,40 @@ class _YoutubeVideoPlayerState extends State<YoutubeVideoPlayer> {
     final nextId = YoutubeVideoUtils.extractVideoId(widget.videoUrl);
     if (nextId == _videoId) return;
 
+    final hadError = _hasLoadError;
     _videoId = nextId;
     _hasLoadError = false;
 
     if (nextId == null) {
-      unawaited(_playerSub?.cancel());
-      _playerSub = null;
-      _controller?.close();
-      _controller = null;
+      _disposeController();
       return;
     }
 
-    if (_controller != null && _controller!.value.loadError == null) {
+    if (_controller != null &&
+        !hadError &&
+        _controller!.value.loadError == null &&
+        !_controller!.value.hasError) {
       if (widget.autoPlay) {
         _controller!.loadVideoById(videoId: nextId);
       } else {
         _controller!.cueVideoById(videoId: nextId);
       }
     } else {
-      unawaited(_playerSub?.cancel());
-      _playerSub = null;
-      _controller?.close();
-      _controller = null;
+      _disposeController();
       _initForUrl(widget.videoUrl);
     }
   }
 
   @override
   void dispose() {
-    unawaited(_playerSub?.cancel());
-    _controller?.close();
+    _disposeController();
     super.dispose();
   }
 
   void _retry() {
     final id = _videoId;
     if (id == null) return;
-    unawaited(_playerSub?.cancel());
-    _playerSub = null;
-    _controller?.close();
-    _controller = null;
+    _disposeController();
     setState(() => _initForUrl(widget.videoUrl));
   }
 
@@ -148,36 +149,38 @@ class _YoutubeVideoPlayerState extends State<YoutubeVideoPlayer> {
           color: colors.surfaceVariant,
           padding: EdgeInsets.all(sizes.padding),
           child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  isInvalid ? Icons.link_off : Icons.wifi_off,
-                  size: sizes.iconXl * 0.75,
-                  color: colors.textSubtle,
-                ),
-                SizedBox(height: sizes.halfSpacing),
-                Text(
-                  isInvalid
-                      ? 'Invalid YouTube video URL'
-                      : 'Unable to load YouTube video',
-                  style: TextStyle(
-                    fontSize: sizes.fontSize,
-                    color: colors.textMuted,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    isInvalid ? Icons.link_off : Icons.wifi_off,
+                    size: sizes.iconXl * 0.75,
+                    color: colors.textSubtle,
                   ),
-                  textAlign: TextAlign.center,
-                ),
-                if (!isInvalid) ...[
                   SizedBox(height: sizes.halfSpacing),
-                  AppTextButton(
-                    label: 'Retry',
-                    icon: Icons.refresh,
-                    isDense: true,
-                    uppercase: false,
-                    onPressed: _retry,
+                  Text(
+                    isInvalid
+                        ? 'Invalid YouTube video URL'
+                        : 'Unable to load YouTube video',
+                    style: TextStyle(
+                      fontSize: sizes.fontSize,
+                      color: colors.textMuted,
+                    ),
+                    textAlign: TextAlign.center,
                   ),
+                  if (!isInvalid) ...[
+                    SizedBox(height: sizes.halfSpacing),
+                    AppTextButton(
+                      label: 'Retry',
+                      icon: Icons.refresh,
+                      isDense: true,
+                      uppercase: false,
+                      onPressed: _retry,
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),

@@ -130,7 +130,7 @@ class _ExerciseGoalsListScreenState extends State<ExerciseGoalsListScreen> {
 
           return Padding(
             padding: EdgeInsets.all(sizes.viewPadding),
-            child: BlocConsumer<ExerciseRecordCubit, ExerciseRecordState>(
+            child: BlocListener<ExerciseRecordCubit, ExerciseRecordState>(
               listenWhen: (previous, current) =>
                   current.error != null &&
                   current.error != previous.error &&
@@ -140,29 +140,27 @@ class _ExerciseGoalsListScreenState extends State<ExerciseGoalsListScreen> {
                   AppSnackBar.showError(context, state.error!.description);
                 }
               },
-              builder: (context, state) {
-                return Column(
-                  mainAxisSize: MainAxisSize.max,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ExerciseTypeToggle(
-                      key: const ValueKey('exercise-goals-type-toggle'),
-                      selectedType: _selectedType,
-                      onChanged: _onTypeChanged,
-                    ),
+              child: Column(
+                mainAxisSize: MainAxisSize.max,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ExerciseTypeToggle(
+                    key: const ValueKey('exercise-goals-type-toggle'),
+                    selectedType: _selectedType,
+                    onChanged: _onTypeChanged,
+                  ),
+                  SizedBox(height: sizes.spacing),
+                  if (_selectedType == ExerciseType.strength) ...[
+                    ActiveStrengthGoalCard(units: units),
                     SizedBox(height: sizes.spacing),
-                    if (_selectedType == ExerciseType.strength) ...[
-                      ActiveStrengthGoalCard(units: units),
-                      SizedBox(height: sizes.spacing),
-                      StrengthGoalHistory(units: units),
-                    ] else ...[
-                      ActiveCardioGoalCard(units: units),
-                      SizedBox(height: sizes.spacing),
-                      CardioGoalHistory(units: units),
-                    ],
+                    StrengthGoalHistory(units: units),
+                  ] else ...[
+                    ActiveCardioGoalCard(units: units),
+                    SizedBox(height: sizes.spacing),
+                    CardioGoalHistory(units: units),
                   ],
-                );
-              },
+                ],
+              ),
             ),
           );
         },

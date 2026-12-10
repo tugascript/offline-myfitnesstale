@@ -15,12 +15,14 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
 import '../../../core/design_system/design_system.dart';
 
-class ReminderWeekdayToggleRow extends StatefulWidget {
+class ReminderWeekdayToggleRow extends StatelessWidget {
   final bool value;
   final String label;
   final DayOfWeek dayOfWeek;
@@ -55,47 +57,18 @@ class ReminderWeekdayToggleRow extends StatefulWidget {
     return '${name[0].toUpperCase()}${name.substring(1, 3)}';
   }
 
-  @override
-  State<ReminderWeekdayToggleRow> createState() =>
-      _ReminderWeekdayToggleRowState();
-}
-
-class _ReminderWeekdayToggleRowState extends State<ReminderWeekdayToggleRow> {
-  late final TextEditingController _timeController;
-
-  @override
-  void initState() {
-    super.initState();
-    _timeController = TextEditingController(text: widget.timeLabel);
-  }
-
-  @override
-  void didUpdateWidget(ReminderWeekdayToggleRow oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.timeLabel != widget.timeLabel &&
-        _timeController.text != widget.timeLabel) {
-      _timeController.text = widget.timeLabel;
-    }
-  }
-
-  @override
-  void dispose() {
-    _timeController.dispose();
-    super.dispose();
-  }
-
   Widget _buildSwitch(AppSizes sizes) {
     return Semantics(
-      label: widget.label,
-      toggled: widget.value,
-      enabled: !widget.isLoading,
-      onTap: !widget.isLoading ? () => widget.onChanged(!widget.value) : null,
+      label: label,
+      toggled: value,
+      enabled: !isLoading,
+      onTap: !isLoading ? () => onChanged(!value) : null,
       excludeSemantics: true,
       child: AppSwitch(
-        key: widget.switchKey,
-        value: widget.value,
-        enabled: !widget.isLoading,
-        onChanged: widget.onChanged,
+        key: switchKey,
+        value: value,
+        enabled: !isLoading,
+        onChanged: onChanged,
         thumbSize: sizes.subtitleFontSize,
         padding: EdgeInsets.all(sizes.halfSpacing),
       ),
@@ -104,21 +77,21 @@ class _ReminderWeekdayToggleRowState extends State<ReminderWeekdayToggleRow> {
 
   Widget _buildDayDropdown(AppSizes sizes) {
     return KeyedSubtree(
-      key: widget.dayKey,
+      key: dayKey,
       child: AppDropdown<DayOfWeek>(
-        key: ValueKey(widget.dayOfWeek),
+        key: ValueKey(dayOfWeek),
         filled: true,
-        value: widget.dayOfWeek,
+        value: dayOfWeek,
         emptyLabel: '',
         showEmptyValue: false,
         items: DayOfWeek.values,
         labelBuilder: ReminderWeekdayToggleRow.abbreviateDay,
-        isLoading: widget.isLoading,
-        enabled: widget.value,
+        isLoading: isLoading,
+        enabled: value,
         prefixIcon: Icon(Icons.calendar_today, size: sizes.bodyIconSize),
         onChanged: (day) {
           if (day != null) {
-            widget.onDayChanged(day);
+            onDayChanged(day);
           }
         },
       ),
@@ -127,15 +100,13 @@ class _ReminderWeekdayToggleRowState extends State<ReminderWeekdayToggleRow> {
 
   Widget _buildTimeField() {
     return AppTimePickerField(
-      key: widget.timeKey,
-      controller: _timeController,
-      labelText: '',
-      displayValue: widget.timeLabel,
-      initialTime: widget.initialTime,
-      isLoading: widget.isLoading,
-      enabled: widget.value,
+      key: timeKey,
+      displayValue: timeLabel,
+      initialTime: initialTime,
+      isLoading: isLoading,
+      enabled: value,
       filled: true,
-      onTimeSelected: widget.value ? widget.onTimeSelected : null,
+      onTimeSelected: value ? onTimeSelected : null,
     );
   }
 
@@ -143,9 +114,12 @@ class _ReminderWeekdayToggleRowState extends State<ReminderWeekdayToggleRow> {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final colors = context.appColors;
-    final labelWidth = sizes.subtitleFontSize * 9.5;
+    final labelWidth = sizes.profileLabelWidth;
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-    final switchWidth = sizes.subtitleFontSize * 2 + sizes.halfSpacing * 2;
+    final switchWidth = math.max(
+      sizes.minTapTarget,
+      sizes.subtitleFontSize * 2 + sizes.halfSpacing * 2,
+    );
     final singleRowUsed = labelWidth + switchWidth + sizes.halfSpacing * 2;
 
     return LayoutBuilder(
@@ -157,7 +131,7 @@ class _ReminderWeekdayToggleRowState extends State<ReminderWeekdayToggleRow> {
         final labelWidget = SizedBox(
           width: labelWidth,
           child: Text(
-            widget.label,
+            label,
             style: TextStyle(
               fontSize: sizes.subtitleFontSize,
               fontWeight: FontWeight.w600,
