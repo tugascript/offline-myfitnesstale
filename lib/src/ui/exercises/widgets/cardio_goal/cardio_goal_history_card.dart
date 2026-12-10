@@ -55,7 +55,6 @@ class CardioGoalHistoryCard extends StatelessWidget {
 
     return AppCard.listItem(
       key: isSkeleton ? null : ValueKey('cardio-goal-history-${goal.id}'),
-      margin: EdgeInsets.symmetric(vertical: sizes.margins / 2),
       children: [
         if (hasExercise || hasName) ...[
           Row(

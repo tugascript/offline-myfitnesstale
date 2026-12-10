@@ -44,7 +44,6 @@ class ExerciseCard extends StatelessWidget {
     };
 
     return AppCard.listItem(
-      margin: EdgeInsets.symmetric(vertical: sizes.margins / 2),
       onTap: onTap,
       children: [
         ModalSearchEntityName(

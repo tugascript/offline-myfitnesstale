@@ -191,6 +191,9 @@ final class AppSizes {
   double get mediaMaxHeight => buttonSize * 5;
   double get progressBarHeight => spacing * 0.45;
   double get switchThumbSize => fontSize * 1.5;
+  double get chartAxisNameSize => padding * 1.75;
+  double get chartBottomReservedSize => padding * 2;
+  double get chartLeftReservedSize => padding * 2.5;
 
   double get minTapTarget {
     final scaled = buttonSize * 0.75;

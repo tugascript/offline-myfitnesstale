@@ -33,6 +33,7 @@ class AppCard extends StatelessWidget {
   final double? elevation;
   final bool fullWidth;
   final Color? splashColor;
+  final bool _useListItemMargin;
 
   const AppCard({
     super.key,
@@ -46,9 +47,24 @@ class AppCard extends StatelessWidget {
     this.elevation,
     this.fullWidth = false,
     this.splashColor,
-  });
+  }) : _useListItemMargin = false;
 
-  /// Convenience constructor matching list item cards (`vertical` margin).
+  const AppCard._listItem({
+    super.key,
+    required this.child,
+    this.padding,
+    this.margin,
+    this.onTap,
+    this.borderColor,
+  }) : color = null,
+       borderWidth = 1.0,
+       elevation = null,
+       fullWidth = false,
+       splashColor = null,
+       _useListItemMargin = true;
+
+  /// Convenience constructor matching list item cards
+  /// (defaults to `EdgeInsets.symmetric(vertical: sizes.margins / 2)`).
   factory AppCard.listItem({
     Key? key,
     required List<Widget> children,
@@ -58,7 +74,7 @@ class AppCard extends StatelessWidget {
     EdgeInsetsGeometry? padding,
     EdgeInsetsGeometry? margin,
   }) {
-    return AppCard(
+    return AppCard._listItem(
       key: key,
       onTap: onTap,
       borderColor: borderColor,
@@ -76,7 +92,11 @@ class AppCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final resolvedPadding = padding ?? EdgeInsets.all(sizes.padding);
-    final resolvedMargin = margin ?? EdgeInsets.zero;
+    final resolvedMargin =
+        margin ??
+        (_useListItemMargin
+            ? EdgeInsets.symmetric(vertical: sizes.margins / 2)
+            : EdgeInsets.zero);
 
     Widget content = Padding(padding: resolvedPadding, child: child);
     if (fullWidth) {
