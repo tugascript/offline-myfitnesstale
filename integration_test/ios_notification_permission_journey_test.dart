@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/layout/sharp_switch_title.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'support/device_test_harness.dart';
@@ -21,13 +21,13 @@ void main() {
     await harness.launchFresh(tester);
 
     final notificationSwitch = find.widgetWithText(
-      SharpSwitchTitle,
+      AppSwitchTile,
       'Allow Notifications',
     );
     await harness.pumpUntilFound(tester, notificationSwitch);
     await tester.ensureVisible(notificationSwitch);
     await tester.pumpAndSettle();
-    expect(tester.widget<SharpSwitchTitle>(notificationSwitch).value, isFalse);
+    expect(tester.widget<AppSwitchTile>(notificationSwitch).value, isFalse);
     // The iOS plugin reports not-determined as denied and an explicit
     // system denial as permanentlyDenied.
     expect(await Permission.notification.status, PermissionStatus.denied);
@@ -35,7 +35,7 @@ void main() {
     await tester.tap(notificationSwitch);
     final pendingSwitch = find.byWidgetPredicate(
       (widget) =>
-          widget is SharpSwitchTitle &&
+          widget is AppSwitchTile &&
           widget.title == 'Allow Notifications' &&
           !widget.enabled,
     );
@@ -50,6 +50,6 @@ void main() {
       await Permission.notification.status,
       granted ? PermissionStatus.granted : PermissionStatus.permanentlyDenied,
     );
-    expect(tester.widget<SharpSwitchTitle>(notificationSwitch).value, granted);
+    expect(tester.widget<AppSwitchTile>(notificationSwitch).value, granted);
   }, skip: !Platform.isIOS || decision.isEmpty);
 }

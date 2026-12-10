@@ -264,8 +264,8 @@ class _AppPictureEditorState extends State<AppPictureEditor> {
                   maskColor: Colors.black.withValues(alpha: 0.55),
                   cornerDotBuilder: (_, _) =>
                       DotControl(color: theme.colorScheme.primary),
-                  // design-system-allow: crop_your_image internal progress indicator
                   progressIndicator: const Center(
+                    // design-system-allow: crop_your_image internal progress indicator
                     child: CircularProgressIndicator(),
                   ),
                   onStatusChanged: (status) {

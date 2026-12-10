@@ -37,9 +37,9 @@ import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
-import 'package:myfitnesstale/src/ui/core/screens/loading_screen.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/muscles_carousel.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/equipment_details_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercise_detail_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_cubit.dart';
@@ -255,7 +255,7 @@ void main() {
     }
 
     testWidgets(
-      'shows enabled Skeletonizer instead of LoadingScreen while loading, then renders loaded plan',
+      'shows enabled AppSkeleton instead of spinner while loading, then renders loaded plan',
       (tester) async {
         final cubit = _TestWorkoutPlanCubit()
           ..pending = Completer<void>()
@@ -263,8 +263,13 @@ void main() {
 
         await pumpPlanScreen(tester, cubit: cubit);
 
-        expect(find.byType(LoadingScreen), findsNothing);
         expect(find.byType(CircularProgressIndicator), findsNothing);
+        expect(
+          find.byWidgetPredicate(
+            (widget) => widget is AppSkeleton && widget.enabled,
+          ),
+          findsOneWidget,
+        );
         expect(find.textContaining('Workout Plan details'), findsOneWidget);
         expect(
           find.byWidgetPredicate(
@@ -390,7 +395,7 @@ void main() {
     }
 
     testWidgets(
-      'shows enabled Skeletonizer instead of LoadingScreen while loading, then renders loaded workout',
+      'shows enabled AppSkeleton instead of spinner while loading, then renders loaded workout',
       (tester) async {
         final cubit = _TestWorkoutCubit()
           ..pending = Completer<void>()
@@ -398,8 +403,13 @@ void main() {
 
         await pumpWorkoutScreen(tester, cubit: cubit);
 
-        expect(find.byType(LoadingScreen), findsNothing);
         expect(find.byType(CircularProgressIndicator), findsNothing);
+        expect(
+          find.byWidgetPredicate(
+            (widget) => widget is AppSkeleton && widget.enabled,
+          ),
+          findsOneWidget,
+        );
         expect(find.textContaining('Workout details'), findsOneWidget);
         expect(
           find.byWidgetPredicate(
@@ -584,7 +594,7 @@ void main() {
     }
 
     testWidgets(
-      'shows enabled Skeletonizer instead of LoadingScreen while loading, then renders loaded exercise',
+      'shows enabled AppSkeleton instead of spinner while loading, then renders loaded exercise',
       (tester) async {
         final cubit = _TestExerciseCubit()
           ..pending = Completer<void>()
@@ -592,8 +602,13 @@ void main() {
 
         await pumpExerciseScreen(tester, cubit: cubit);
 
-        expect(find.byType(LoadingScreen), findsNothing);
         expect(find.byType(CircularProgressIndicator), findsNothing);
+        expect(
+          find.byWidgetPredicate(
+            (widget) => widget is AppSkeleton && widget.enabled,
+          ),
+          findsOneWidget,
+        );
         expect(find.textContaining('Exercise Details'), findsOneWidget);
         expect(
           find.byWidgetPredicate(
@@ -992,7 +1007,7 @@ void main() {
     }
 
     testWidgets(
-      'shows enabled Skeletonizer instead of LoadingScreen while loading, then renders loaded equipment',
+      'shows enabled AppSkeleton instead of spinner while loading, then renders loaded equipment',
       (tester) async {
         final cubit = _TestExerciseCubit()
           ..pending = Completer<void>()
@@ -1000,8 +1015,13 @@ void main() {
 
         await pumpEquipmentScreen(tester, cubit: cubit);
 
-        expect(find.byType(LoadingScreen), findsNothing);
         expect(find.byType(CircularProgressIndicator), findsNothing);
+        expect(
+          find.byWidgetPredicate(
+            (widget) => widget is AppSkeleton && widget.enabled,
+          ),
+          findsOneWidget,
+        );
         expect(find.textContaining('Equipment details'), findsOneWidget);
         expect(
           find.byWidgetPredicate(

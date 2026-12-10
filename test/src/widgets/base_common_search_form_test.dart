@@ -19,15 +19,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:myfitnesstale/src/data/utils/enums.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/base_common_search_form.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/created_by_checkbox.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/favourite_checkbox.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/search_form_button.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 
 void main() {
-  final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
+  const sizes = AppSizes.md;
 
   Widget buildTestWidget({
     String nameLabel = 'Workouts',
@@ -53,11 +49,8 @@ void main() {
         body: Padding(
           padding: EdgeInsets.all(sizes.padding),
           child: Builder(
-            builder: (context) => BaseCommonSearchForm(
+            builder: (context) => CommonEntitySearchForm(
               nameLabel: nameLabel,
-              padding: sizes.padding,
-              fontSize: sizes.fontSize,
-              spacing: sizes.inputSpacing,
               isLoading: false,
               initialName: initialName,
               initialDifficulty: initialDifficulty,
@@ -91,7 +84,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.byType(HeartCheckbox), findsOneWidget);
+    expect(find.byType(FavoriteCheckbox), findsOneWidget);
     expect(find.byType(CreatedByCheckbox), findsOneWidget);
     expect(find.byIcon(Icons.person_outline), findsOneWidget);
     expect(find.byIcon(Icons.person), findsNothing);
@@ -147,7 +140,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.person), findsOneWidget);
 
-    await tester.tap(find.byType(SearchFormButton));
+    await tester.tap(find.byType(AppSearchButton));
     await tester.pumpAndSettle();
     expect(submittedCreatedBy, CreatedBy.user);
 
@@ -155,7 +148,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.person_outline), findsOneWidget);
 
-    await tester.tap(find.byType(SearchFormButton));
+    await tester.tap(find.byType(AppSearchButton));
     await tester.pumpAndSettle();
     expect(submittedCreatedBy, isNull);
   });
@@ -211,7 +204,7 @@ void main() {
     'fits narrow phone with 200% text scaling when createdBy and muscleGroup are shown',
     (tester) async {
       const phoneSize = Size(320, 568);
-      final xsSizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
+      const xsSizes = AppSizes.xs;
       await tester.binding.setSurfaceSize(phoneSize);
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -227,11 +220,8 @@ void main() {
               body: Padding(
                 padding: EdgeInsets.all(xsSizes.viewPadding),
                 child: Builder(
-                  builder: (context) => BaseCommonSearchForm(
+                  builder: (context) => CommonEntitySearchForm(
                     nameLabel: 'Workouts',
-                    padding: xsSizes.padding,
-                    fontSize: xsSizes.fontSize,
-                    spacing: xsSizes.inputSpacing,
                     isLoading: false,
                     initialName: '',
                     initialDifficulty: null,
@@ -260,7 +250,7 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.tap(find.byType(CreatedByCheckbox));
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(SearchFormButton));
+      await tester.tap(find.byType(AppSearchButton));
       await tester.pump();
       expect(submittedCreatedBy, CreatedBy.user);
       expect(tester.takeException(), isNull);

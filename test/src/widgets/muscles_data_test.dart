@@ -21,23 +21,27 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/equipment_dto.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/muscle_badge.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/muscle_group_badge.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/muscles_data.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 
 void main() {
-  final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
+  const sizes = AppSizes.md;
 
-  Widget buildTestableWidget(Widget child, {TextScaler? textScaler}) {
+  Widget buildTestableWidget(
+    Widget child, {
+    TextScaler? textScaler,
+    AppSizes? scopedSizes,
+  }) {
+    final content = scopedSizes != null
+        ? AppSizesScope(sizes: scopedSizes, child: child)
+        : child;
     return MaterialApp(
       home: Scaffold(
         body: MediaQuery(
           data: MediaQueryData(
             textScaler: textScaler ?? const TextScaler.linear(1.0),
           ),
-          child: child,
+          child: content,
         ),
       ),
     );
@@ -50,7 +54,6 @@ void main() {
       await tester.pumpWidget(
         buildTestableWidget(
           MusclesData(
-            sizes: sizes,
             muscleGroup: MuscleGroup.push,
             primaryMuscles: const {Muscle.chest, Muscle.upperChest},
             secondaryMuscles: const {Muscle.triceps, Muscle.frontDelts},
@@ -91,9 +94,7 @@ void main() {
       'renders only muscle group when primary/secondary muscles and equipment are empty',
       (tester) async {
         await tester.pumpWidget(
-          buildTestableWidget(
-            MusclesData(sizes: sizes, muscleGroup: MuscleGroup.legs),
-          ),
+          buildTestableWidget(MusclesData(muscleGroup: MuscleGroup.legs)),
         );
         await tester.pumpAndSettle();
 
@@ -112,7 +113,6 @@ void main() {
       await tester.pumpWidget(
         buildTestableWidget(
           MusclesData(
-            sizes: sizes,
             muscleGroup: MuscleGroup.pull,
             primaryMuscles: const {Muscle.lats, Muscle.biceps},
           ),
@@ -134,7 +134,6 @@ void main() {
         await tester.pumpWidget(
           buildTestableWidget(
             MusclesData(
-              sizes: sizes,
               muscleGroup: MuscleGroup.core,
               secondaryMuscles: const {Muscle.abdominals},
             ),
@@ -154,7 +153,6 @@ void main() {
         await tester.pumpWidget(
           buildTestableWidget(
             MusclesData(
-              sizes: sizes,
               muscleGroup: MuscleGroup.push,
               equipments: const [
                 EquipmentDto(
@@ -183,7 +181,6 @@ void main() {
         );
 
         final widget = MusclesData.fromTargetMuscles(
-          sizes: sizes,
           muscleGroup: MuscleGroup.legs,
           muscles: targetMuscles,
         );
@@ -203,21 +200,23 @@ void main() {
       },
     );
 
-    testWidgets('constrains max height to sizes.svgMaxHeight', (tester) async {
+    testWidgets('constrains max height to sizes.mediaMaxHeight', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         buildTestableWidget(
           MusclesData(
-            sizes: sizes,
             muscleGroup: MuscleGroup.push,
             primaryMuscles: const {Muscle.chest},
           ),
+          scopedSizes: sizes,
         ),
       );
       await tester.pumpAndSettle();
 
       final constrainedBoxes = tester
           .widgetList<ConstrainedBox>(find.byType(ConstrainedBox))
-          .where((box) => box.constraints.maxHeight == sizes.svgMaxHeight);
+          .where((box) => box.constraints.maxHeight == sizes.mediaMaxHeight);
 
       expect(constrainedBoxes, isNotEmpty);
     });
@@ -235,7 +234,6 @@ void main() {
         await tester.pumpWidget(
           buildTestableWidget(
             MusclesData(
-              sizes: sizes,
               muscleGroup: MuscleGroup.push,
               primaryMuscles: const {
                 Muscle.chest,
@@ -274,7 +272,6 @@ void main() {
       await tester.pumpWidget(
         buildTestableWidget(
           MusclesData(
-            sizes: sizes,
             muscleGroups: const {MuscleGroup.push, MuscleGroup.pull},
             primaryMuscles: const {Muscle.chest, Muscle.lats},
           ),

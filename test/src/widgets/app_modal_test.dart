@@ -17,24 +17,16 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/layout/app_modal.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 
 void main() {
-  final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
-
   testWidgets('renders title before close button and child content', (
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(
+      const MaterialApp(
         home: Scaffold(
-          body: AppModal(
-            sizes: sizes,
-            title: 'Create Exercise',
-            child: const Text('Modal Body'),
-          ),
+          body: AppModal(title: 'Create Exercise', child: Text('Modal Body')),
         ),
       ),
     );
@@ -55,13 +47,12 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(
+      const MaterialApp(
         home: Scaffold(
           body: AppModal(
-            sizes: sizes,
             title: 'Set Backup Passkey',
             icon: Icons.lock,
-            child: const Text('Passkey Body'),
+            child: Text('Passkey Body'),
           ),
         ),
       ),
@@ -92,11 +83,8 @@ void main() {
               onPressed: () {
                 showDialog<void>(
                   context: context,
-                  builder: (_) => AppModal(
-                    sizes: sizes,
-                    title: 'Test Modal',
-                    child: const Text('Body'),
-                  ),
+                  builder: (_) =>
+                      const AppModal(title: 'Test Modal', child: Text('Body')),
                 );
               },
               child: const Text('Open'),
@@ -123,8 +111,6 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final xsSizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
-
     await tester.pumpWidget(
       MaterialApp(
         builder: (context, child) => MediaQuery(
@@ -132,12 +118,14 @@ void main() {
               .copyWith(textScaler: const TextScaler.linear(2.0)),
           child: child!,
         ),
-        home: Scaffold(
-          body: AppModal(
-            sizes: xsSizes,
-            title: 'Edit Very Long Exercise Name Record Title',
-            icon: Icons.lock,
-            child: const Text('Body'),
+        home: const AppSizesScope(
+          sizes: AppSizes.xs,
+          child: Scaffold(
+            body: AppModal(
+              title: 'Edit Very Long Exercise Name Record Title',
+              icon: Icons.lock,
+              child: Text('Body'),
+            ),
           ),
         ),
       ),
@@ -159,12 +147,8 @@ void main() {
           cardColor: Colors.white,
           scaffoldBackgroundColor: Colors.grey[100],
         ),
-        home: Scaffold(
-          body: AppModal(
-            sizes: sizes,
-            title: 'Create Food',
-            child: const Text('Body'),
-          ),
+        home: const Scaffold(
+          body: AppModal(title: 'Create Food', child: Text('Body')),
         ),
       ),
     );
@@ -187,7 +171,6 @@ void main() {
                     builder: (context, setModalState) => PopScope(
                       canPop: canPop,
                       child: AppModal(
-                        sizes: sizes,
                         title: 'Guarded Modal',
                         child: TextButton(
                           onPressed: () => setModalState(() => canPop = true),
@@ -224,19 +207,20 @@ void main() {
     'closeButtonKey and canClose control InkWell, tap target, and semantics',
     (tester) async {
       const closeKey = ValueKey('custom-close-btn');
-      final xsSizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs);
       final semanticsHandle = tester.ensureSemantics();
       try {
         await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: AppModal(
-                sizes: xsSizes,
-                title: 'Unlocked Modal',
-                icon: Icons.lock_open,
-                closeButtonKey: closeKey,
-                canClose: true,
-                child: const Text('Unlocked Body'),
+          const MaterialApp(
+            home: AppSizesScope(
+              sizes: AppSizes.xs,
+              child: Scaffold(
+                body: AppModal(
+                  title: 'Unlocked Modal',
+                  icon: Icons.lock_open,
+                  closeButtonKey: closeKey,
+                  canClose: true,
+                  child: Text('Unlocked Body'),
+                ),
               ),
             ),
           ),
@@ -262,15 +246,17 @@ void main() {
         );
 
         await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: AppModal(
-                sizes: xsSizes,
-                title: 'Locked Modal',
-                icon: Icons.lock,
-                closeButtonKey: closeKey,
-                canClose: false,
-                child: const Text('Locked Body'),
+          const MaterialApp(
+            home: AppSizesScope(
+              sizes: AppSizes.xs,
+              child: Scaffold(
+                body: AppModal(
+                  title: 'Locked Modal',
+                  icon: Icons.lock,
+                  closeButtonKey: closeKey,
+                  canClose: false,
+                  child: Text('Locked Body'),
+                ),
               ),
             ),
           ),

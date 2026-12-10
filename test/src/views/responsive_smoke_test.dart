@@ -19,9 +19,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:myfitnesstale/src/data/utils/enums.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/muscles_wrap.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 
 void main() {
   testWidgets('muscle groups render in a narrow workout column', (
@@ -29,16 +28,18 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: Align(
-            alignment: Alignment.topLeft,
-            child: SizedBox(
-              width: 180.2,
-              child: MusclesWrap(
-                sizes: DataDisplaySizes.getDataDisplaySizes(ScreenSize.xs),
-                leading: const Icon(Icons.fitness_center),
-                title: 'Primary Muscles',
-                muscles: const {Muscle.hamstrings},
+        home: AppSizesScope(
+          sizes: AppSizes.xs,
+          child: Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: 180.2,
+                child: MusclesWrap(
+                  leading: const Icon(Icons.fitness_center),
+                  title: 'Primary Muscles',
+                  muscles: const {Muscle.hamstrings},
+                ),
               ),
             ),
           ),

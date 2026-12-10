@@ -23,8 +23,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/created_by_checkbox.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/search_form_button.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/screens/workout_plans_list_screen.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/view_models/workout_plan_cubit.dart';
 import 'package:myfitnesstale/src/ui/workouts/screens/workouts_list_screen.dart';
@@ -104,7 +104,7 @@ void main() {
       await tester.pump();
       expect(find.byIcon(Icons.person), findsOneWidget);
 
-      await tester.tap(find.byType(SearchFormButton));
+      await tester.tap(find.byType(AppSearchButton));
       await tester.pump();
       expect(cubit.requestedCreatedBy, [null, CreatedBy.user]);
     },
@@ -141,7 +141,7 @@ void main() {
       await tester.pump();
       expect(find.byIcon(Icons.person), findsOneWidget);
 
-      await tester.tap(find.byType(SearchFormButton));
+      await tester.tap(find.byType(AppSearchButton));
       await tester.pump();
       expect(cubit.requestedCreatedBy, [null, CreatedBy.user]);
     },

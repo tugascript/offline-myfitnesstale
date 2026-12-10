@@ -24,9 +24,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/data/repositories/core/dtos/picture_dto.dart';
 import 'package:myfitnesstale/src/data/services/storage/local_file_storage_service.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/picture/app_picture.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
 
 Uint8List _tinyValidJpg() {
   final image = img.Image(width: 80, height: 60);
@@ -35,8 +33,6 @@ Uint8List _tinyValidJpg() {
 }
 
 void main() {
-  final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
-
   testWidgets(
     'AppPicture.memory enforces 4:3 AspectRatio and renders Image.memory',
     (tester) async {
@@ -45,10 +41,7 @@ void main() {
           home: Scaffold(
             body: SizedBox(
               width: 300,
-              child: AppPicture.memory(
-                memoryBytes: _tinyValidJpg(),
-                sizes: sizes,
-              ),
+              child: AppPicture.memory(memoryBytes: _tinyValidJpg()),
             ),
           ),
         ),
@@ -92,7 +85,6 @@ void main() {
                   storage: PictureStorage.files,
                   uri: savedUri,
                 ),
-                sizes: sizes,
                 storageService: storage,
               ),
             ),
@@ -119,7 +111,6 @@ void main() {
                   storage: PictureStorage.files,
                   uri: 'missing.jpg',
                 ),
-                sizes: sizes,
                 storageService: storage,
               ),
             ),
@@ -156,7 +147,6 @@ void main() {
                       storage: PictureStorage.assets,
                       uri: 'assets/nonexistent.png',
                     ),
-                    sizes: sizes,
                   ),
                 ),
                 SizedBox(
@@ -166,7 +156,6 @@ void main() {
                       storage: PictureStorage.network,
                       uri: 'https://example.com/equip.jpg',
                     ),
-                    sizes: sizes,
                   ),
                 ),
               ],

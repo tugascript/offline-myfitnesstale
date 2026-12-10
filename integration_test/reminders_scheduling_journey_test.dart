@@ -23,7 +23,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/data/services/notifications/local_notifications_service.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/layout/sharp_switch.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'support/device_test_harness.dart';
@@ -177,15 +177,13 @@ void main() {
 
       expect(
         tester
-            .widget<SharpSwitch>(
-              find.byKey(const ValueKey('reminder-workouts')),
-            )
+            .widget<AppSwitch>(find.byKey(const ValueKey('reminder-workouts')))
             .value,
         isTrue,
       );
       expect(
         tester
-            .widget<SharpSwitch>(
+            .widget<AppSwitch>(
               find.byKey(const ValueKey('reminder-macro-tracking')),
             )
             .value,
@@ -193,7 +191,7 @@ void main() {
       );
       expect(
         tester
-            .widget<SharpSwitch>(
+            .widget<AppSwitch>(
               find.byKey(const ValueKey('reminder-weight-records')),
             )
             .value,
@@ -229,5 +227,5 @@ Future<void> _toggleReminderSwitch(
   await tester.pumpAndSettle();
   await tester.tap(finder);
   await tester.pumpAndSettle();
-  expect(tester.widget<SharpSwitch>(finder).value, expected);
+  expect(tester.widget<AppSwitch>(finder).value, expected);
 }

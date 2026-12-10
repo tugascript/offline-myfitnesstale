@@ -41,8 +41,6 @@ import 'package:myfitnesstale/src/data/repositories/recipes/dtos/recipe_dto.dart
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/cardio_goal_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/strength_goal_dto.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercise_goals_list_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/progress/exercise_progress_head.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/progress/exercise_progress_record_card.dart';
@@ -346,81 +344,71 @@ class _Macros extends MacroTrackingCubit {
   }) async {}
 }
 
-typedef _Content = Widget Function(DataDisplaySizesList sizes, ThemeData theme);
+typedef _Content = Widget Function();
 
 void main() {
   final contents = <String, _Content>{
-    'foods screen': (_, _) => const FoodsScreen(),
-    'create food dialog': (_, _) => const CreateFoodModal(),
-    'edit food dialog': (_, _) => const EditFoodModal(food: _food),
-    'food details screen': (_, _) => const FoodDetailsScreen(foodId: 1),
-    'recipes screen': (_, _) => const RecipesScreen(),
-    'create recipe dialog': (_, _) => const CreateRecipeModal(),
-    'edit recipe dialog': (_, _) => const EditRecipeModal(recipe: _recipe),
-    'recipe details screen': (_, _) => const RecipeDetailsScreen(recipeId: 1),
-    'macro-goals screen': (_, _) => const MacroGoalsScreen(),
-    'macro-tracker screen': (_, _) => const MacroTrackerScreen(),
-    'food editor': (_, _) => SingleChildScrollView(
+    'foods screen': () => const FoodsScreen(),
+    'create food dialog': () => const CreateFoodModal(),
+    'edit food dialog': () => const EditFoodModal(food: _food),
+    'food details screen': () => const FoodDetailsScreen(foodId: 1),
+    'recipes screen': () => const RecipesScreen(),
+    'create recipe dialog': () => const CreateRecipeModal(),
+    'edit recipe dialog': () => const EditRecipeModal(recipe: _recipe),
+    'recipe details screen': () => const RecipeDetailsScreen(recipeId: 1),
+    'macro-goals screen': () => const MacroGoalsScreen(),
+    'macro-tracker screen': () => const MacroTrackerScreen(),
+    'food editor': () => SingleChildScrollView(
       child: FoodFormWidget(initialFood: _food, onSubmit: (_) {}),
     ),
-    'recipe editor': (_, _) => SingleChildScrollView(
+    'recipe editor': () => SingleChildScrollView(
       child: RecipeFormWidget(initialRecipe: _recipe, onSubmit: (_) {}),
     ),
-    'macro-goal dialog': (sizes, theme) =>
+    'macro-goal dialog': () =>
         const MacroGoalFormModal(existingGoal: _macroGoal),
-    'strength-goal dialog': (sizes, theme) =>
-        EditStrengthGoalModal(sizes: sizes, existingGoal: _strengthGoal),
-    'meal-log dialog': (sizes, theme) => LogFoodModal(selectedDate: _date),
-    'day tracker': (sizes, theme) => MacroTrackerDayWidget(selectedDate: _date),
-    'week tracker': (sizes, theme) =>
+    'strength-goal dialog': () =>
+        EditStrengthGoalModal(existingGoal: _strengthGoal),
+    'meal-log dialog': () => LogFoodModal(selectedDate: _date),
+    'day tracker': () => MacroTrackerDayWidget(selectedDate: _date),
+    'week tracker': () =>
         MacroTrackerWeekWidget(selectedDate: _date, onSelectDate: (_) {}),
-    'month tracker': (sizes, theme) =>
+    'month tracker': () =>
         MacroTrackerMonthWidget(selectedDate: _date, onSelectDate: (_) {}),
-    'dashboard': (sizes, theme) => SingleChildScrollView(
+    'dashboard': () => const SingleChildScrollView(
+      child: Column(children: [ActivePlansCarousel(), QuickActionsWidget()]),
+    ),
+    'populated strength goals screen': () =>
+        const ExerciseGoalsListScreen(initialType: ExerciseType.strength),
+    'populated cardio goals screen': () =>
+        const ExerciseGoalsListScreen(initialType: ExerciseType.cardio),
+    'exercise records & progress cards': () => SingleChildScrollView(
       child: Column(
         children: [
-          ActivePlansCarousel(sizes: sizes),
-          QuickActionsWidget(sizes: sizes),
+          ExerciseProgressHead(
+            units: Units.metric,
+            isLoading: false,
+            exerciseRecord: _exerciseRecord,
+          ),
+          ExerciseProgressRecordCard(
+            units: Units.metric,
+            record: _exerciseRecord,
+            onTapExercise: (_) {},
+          ),
+          LatestExerciseRecordCard(
+            units: Units.metric,
+            isLoading: false,
+            exercise: _exercise,
+            exerciseRecord: _exerciseRecord,
+            onEdit: () {},
+          ),
+          ExerciseRecordCard(
+            units: Units.metric,
+            exercise: _exercise,
+            record: _exerciseRecord,
+          ),
         ],
       ),
     ),
-    'populated strength goals screen': (sizes, theme) =>
-        const ExerciseGoalsListScreen(initialType: ExerciseType.strength),
-    'populated cardio goals screen': (sizes, theme) =>
-        const ExerciseGoalsListScreen(initialType: ExerciseType.cardio),
-    'exercise records & progress cards': (sizes, theme) =>
-        SingleChildScrollView(
-          child: Column(
-            children: [
-              ExerciseProgressHead(
-                sizes: sizes,
-                units: Units.metric,
-                isLoading: false,
-                exerciseRecord: _exerciseRecord,
-              ),
-              ExerciseProgressRecordCard(
-                sizes: sizes,
-                units: Units.metric,
-                record: _exerciseRecord,
-                onTapExercise: (_) {},
-              ),
-              LatestExerciseRecordCard(
-                sizes: sizes,
-                units: Units.metric,
-                isLoading: false,
-                exercise: _exercise,
-                exerciseRecord: _exerciseRecord,
-                onEdit: () {},
-              ),
-              ExerciseRecordCard(
-                sizes: sizes,
-                units: Units.metric,
-                exercise: _exercise,
-                record: _exerciseRecord,
-              ),
-            ],
-          ),
-        ),
   };
   for (final entry in contents.entries) {
     for (final width in [320.0, 600.0, 1200.0]) {
@@ -465,12 +453,7 @@ void main() {
                     GoRoute(
                       path: '/',
                       builder: (context, state) {
-                        final sizes = DataDisplaySizes.getDataDisplaySizes(
-                          BreakPoint.fromContext(context).screenSize,
-                        );
-                        return Scaffold(
-                          body: entry.value(sizes, Theme.of(context)),
-                        );
+                        return Scaffold(body: entry.value());
                       },
                     ),
                   ],

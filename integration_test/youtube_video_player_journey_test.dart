@@ -5,10 +5,8 @@ import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/data/repositories/core/dtos/video_dto.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/video/app_video_player.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/video/youtube_video_player.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:youtube_player_flutter/youtube_player_flutter.dart';
 
 Widget _buildHarness({required String videoUrl, bool autoPlay = false}) {
@@ -16,14 +14,10 @@ Widget _buildHarness({required String videoUrl, bool autoPlay = false}) {
     home: Scaffold(
       body: Builder(
         builder: (context) {
-          final sizes = DataDisplaySizes.getDataDisplaySizes(
-            BreakPoint.fromContext(context).screenSize,
-          );
           return SingleChildScrollView(
-            padding: EdgeInsets.all(sizes.padding),
+            padding: EdgeInsets.all(context.appSizes.padding),
             child: AppVideoPlayer(
               video: VideoDto(platform: VideoPlatform.youtube, uri: videoUrl),
-              sizes: sizes,
               autoPlay: autoPlay,
             ),
           );

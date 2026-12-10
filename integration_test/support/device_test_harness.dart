@@ -6,7 +6,7 @@ import 'package:myfitnesstale/my_app.dart';
 
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/routing/app_router.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/layout/sharp_switch_title.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 
 final class DeviceTestHarness {
   GoRouter? _router;
@@ -53,7 +53,7 @@ final class DeviceTestHarness {
     );
     final preloadWidget = tester.widget(preloadFinder);
     final currentPreloadValue = switch (preloadWidget) {
-      SharpSwitchTitle(:final value) => value,
+      AppSwitchTile(:final value) => value,
       CheckboxListTile(:final value) => value ?? false,
       _ => throw StateError(
         'Unexpected preload toggle widget: ${preloadWidget.runtimeType}',

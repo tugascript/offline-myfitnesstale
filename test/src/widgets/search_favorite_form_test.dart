@@ -18,14 +18,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/favourite_checkbox.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/search_favorite_form.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/search_form_button.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 
 void main() {
-  final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
+  const sizes = AppSizes.md;
 
   Widget buildTestWidget({
     String initialName = '',
@@ -40,9 +37,6 @@ void main() {
           padding: EdgeInsets.all(sizes.padding),
           child: SearchFavoriteForm(
             nameLabel: 'recipes',
-            padding: sizes.padding,
-            fontSize: sizes.fontSize,
-            spacing: sizes.inputSpacing,
             isLoading: isLoading,
             initialName: initialName,
             initialIsFavorite: initialIsFavorite,
@@ -63,8 +57,8 @@ void main() {
 
     expect(find.byType(TextField), findsOneWidget);
     expect(find.text('Search recipes...'), findsOneWidget);
-    expect(find.byType(HeartCheckbox), findsOneWidget);
-    expect(find.byType(SearchFormButton), findsOneWidget);
+    expect(find.byType(FavoriteCheckbox), findsOneWidget);
+    expect(find.byType(AppSearchButton), findsOneWidget);
     expect(find.byIcon(Icons.favorite_border), findsOneWidget);
     expect(find.byTooltip('Filter favorite recipes'), findsOneWidget);
   });
@@ -101,7 +95,7 @@ void main() {
 
     expect(find.byIcon(Icons.favorite_border), findsOneWidget);
 
-    await tester.tap(find.byType(HeartCheckbox));
+    await tester.tap(find.byType(FavoriteCheckbox));
     await tester.pumpAndSettle();
 
     expect(find.byIcon(Icons.favorite), findsOneWidget);
@@ -109,7 +103,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Pasta');
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byType(SearchFormButton));
+    await tester.tap(find.byType(AppSearchButton));
     await tester.pumpAndSettle();
 
     expect(submittedName, 'Pasta');

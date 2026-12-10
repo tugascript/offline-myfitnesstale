@@ -21,15 +21,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/equipment_dto.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/muscles_carousel.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/muscles_data.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/muscles_diagram.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
 
 void main() {
-  final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
-
   Widget buildTestableWidget(Widget child, {TextScaler? textScaler}) {
     return MaterialApp(
       home: Scaffold(
@@ -55,7 +49,6 @@ void main() {
         await tester.pumpWidget(
           buildTestableWidget(
             MusclesCarousel(
-              sizes: sizes,
               muscleGroup: MuscleGroup.push,
               muscles: muscles,
               equipments: const [
@@ -88,11 +81,7 @@ void main() {
 
       await tester.pumpWidget(
         buildTestableWidget(
-          MusclesCarousel(
-            sizes: sizes,
-            muscleGroup: MuscleGroup.pull,
-            muscles: muscles,
-          ),
+          MusclesCarousel(muscleGroup: MuscleGroup.pull, muscles: muscles),
         ),
       );
       await tester.pumpAndSettle();
@@ -131,11 +120,7 @@ void main() {
 
       await tester.pumpWidget(
         buildTestableWidget(
-          MusclesCarousel(
-            sizes: sizes,
-            muscleGroup: MuscleGroup.legs,
-            muscles: muscles,
-          ),
+          MusclesCarousel(muscleGroup: MuscleGroup.legs, muscles: muscles),
         ),
       );
       await tester.pumpAndSettle();
@@ -168,7 +153,6 @@ void main() {
         await tester.pumpWidget(
           buildTestableWidget(
             MusclesCarousel(
-              sizes: sizes,
               muscleGroup: MuscleGroup.push,
               muscles: const TargetMuscles(
                 primary: {Muscle.chest, Muscle.upperChest, Muscle.lowerChest},
@@ -205,7 +189,6 @@ void main() {
       tester,
     ) async {
       final widget = MusclesCarousel.fromMuscles(
-        sizes: sizes,
         muscleGroup: MuscleGroup.core,
         primaryMuscles: const {Muscle.abdominals},
         secondaryMuscles: const {Muscle.obliques},
@@ -225,7 +208,6 @@ void main() {
 
     testWidgets('supports muscleGroups set parameter', (tester) async {
       final widget = MusclesCarousel(
-        sizes: sizes,
         muscleGroups: const {MuscleGroup.push, MuscleGroup.pull},
         muscles: const TargetMuscles(
           primary: {Muscle.chest, Muscle.lats},
