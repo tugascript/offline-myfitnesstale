@@ -128,7 +128,6 @@ class _WorkoutPlanWorkoutRowEditorState
                     final updated = widget.workout.copy()..timeOfDay = value;
                     widget.onChanged(updated);
                   },
-            onSaved: (_) {},
           ),
           SizedBox(height: sizes.halfSpacing),
           AppSwitchTile(

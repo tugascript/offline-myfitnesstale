@@ -28,6 +28,7 @@ class ModalSearchForm extends StatefulWidget {
   final MuscleGroup? initialMuscleGroup;
   final bool initialIsFavorite;
   final bool showMuscleGroup;
+  final Widget? extraFilter;
   final String hintText;
   final ValueChanged<String>? onNameChanged;
   final ValueChanged<bool>? onIsFavoriteChanged;
@@ -45,6 +46,7 @@ class ModalSearchForm extends StatefulWidget {
     required this.initialMuscleGroup,
     required this.initialIsFavorite,
     this.showMuscleGroup = true,
+    this.extraFilter,
     this.hintText = 'Search...',
     this.onNameChanged,
     this.onIsFavoriteChanged,
@@ -119,7 +121,11 @@ class _ModalSearchFormState extends State<ModalSearchForm> {
               widget.onNameChanged?.call('');
             },
             onChanged: (value) {
-              setState(() => _name = value);
+              final wasEmpty = _name.isEmpty;
+              _name = value;
+              if (wasEmpty != value.isEmpty) {
+                setState(() {});
+              }
               widget.onNameChanged?.call(value);
             },
             onSaved: (value) {
@@ -148,9 +154,11 @@ class _ModalSearchFormState extends State<ModalSearchForm> {
                     items: MuscleGroup.values,
                     labelBuilder: EnumDisplayNames.getMuscleGroupDisplayName,
                     onChanged: (value) => setState(() => _muscleGroup = value),
-                    onSaved: (value) => setState(() => _muscleGroup = value),
+                    onSaved: (value) => _muscleGroup = value,
                   ),
                 )
+              else if (widget.extraFilter != null)
+                Expanded(child: widget.extraFilter!)
               else
                 const Spacer(),
               SizedBox(width: sizes.halfSpacing),

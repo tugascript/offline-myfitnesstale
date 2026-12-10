@@ -121,7 +121,6 @@ class _ReminderWeekdayToggleRowState extends State<ReminderWeekdayToggleRow> {
             widget.onDayChanged(day);
           }
         },
-        onSaved: (_) {},
       ),
     );
   }

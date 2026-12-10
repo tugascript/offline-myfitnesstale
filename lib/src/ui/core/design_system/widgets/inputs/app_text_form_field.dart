@@ -20,6 +20,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../tokens/build_context_tokens.dart';
 import '../buttons/app_icon_button.dart';
+import 'input_decoration_helpers.dart';
 
 class AppTextFormField extends StatefulWidget {
   final TextEditingController? controller;
@@ -49,6 +50,10 @@ class AppTextFormField extends StatefulWidget {
   final List<TextInputFormatter>? inputFormatters;
   final bool obscureText;
   final bool showObscureToggle;
+  final Key? obscureToggleKey;
+  final String showObscureTooltip;
+  final String hideObscureTooltip;
+  final double? obscureToggleIconSize;
   final VoidCallback? onClear;
   final bool showClearButton;
   final AutovalidateMode? autovalidateMode;
@@ -84,6 +89,10 @@ class AppTextFormField extends StatefulWidget {
     this.inputFormatters,
     this.obscureText = false,
     this.showObscureToggle = false,
+    this.obscureToggleKey,
+    this.showObscureTooltip = 'Show password',
+    this.hideObscureTooltip = 'Hide password',
+    this.obscureToggleIconSize,
     this.onClear,
     this.showClearButton = false,
     this.autovalidateMode,
@@ -123,9 +132,13 @@ class _AppTextFormFieldState extends State<AppTextFormField> {
     Widget? resolvedSuffix = widget.suffixIcon;
     if (resolvedSuffix == null && widget.showObscureToggle) {
       resolvedSuffix = AppIconButton(
+        key: widget.obscureToggleKey,
         icon: _obscured ? Icons.visibility : Icons.visibility_off,
-        tooltip: _obscured ? 'Show password' : 'Hide password',
+        tooltip: _obscured
+            ? widget.showObscureTooltip
+            : widget.hideObscureTooltip,
         size: AppIconButtonSize.small,
+        iconSize: widget.obscureToggleIconSize,
         onPressed: isEnabled
             ? () => setState(() => _obscured = !_obscured)
             : null,
@@ -169,37 +182,21 @@ class _AppTextFormFieldState extends State<AppTextFormField> {
         suffixText: widget.suffixText,
         alignLabelWithHint: true,
         prefixIconConstraints:
-            widget.prefixIconConstraints ??
-            BoxConstraints.tightFor(
-              width: sizes.fontSize * 2,
-              height: sizes.fontSize * 1.5,
-            ),
+            widget.prefixIconConstraints ?? appInputIconConstraints(sizes),
         prefixIcon: widget.prefixIcon,
         suffixIconConstraints:
             widget.suffixIconConstraints ??
             (widget.showObscureToggle || widget.showClearButton
                 ? null
-                : BoxConstraints.tightFor(
-                    width: sizes.fontSize * 2,
-                    height: sizes.fontSize * 1.5,
-                  )),
+                : appInputIconConstraints(sizes)),
         suffixIcon: resolvedSuffix,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.zero,
-          borderSide: BorderSide(color: theme.colorScheme.secondary, width: 1),
+        border: appSharpInputBorder(theme.colorScheme.secondary),
+        enabledBorder: appSharpInputBorder(theme.colorScheme.secondary),
+        focusedBorder: appSharpInputBorder(
+          theme.colorScheme.secondary,
+          width: 2,
         ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.zero,
-          borderSide: BorderSide(color: theme.colorScheme.secondary, width: 1),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.zero,
-          borderSide: BorderSide(color: theme.colorScheme.secondary, width: 2),
-        ),
-        disabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.zero,
-          borderSide: BorderSide(color: colors.disabled, width: 1),
-        ),
+        disabledBorder: appSharpInputBorder(colors.disabled),
         isDense: true,
         filled: widget.filled,
         fillColor: theme.scaffoldBackgroundColor,

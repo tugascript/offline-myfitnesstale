@@ -20,6 +20,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../tokens/build_context_tokens.dart';
+import 'input_decoration_helpers.dart';
 
 const double _kDenseButtonHeight = 24.0;
 const double _kDenseHeightCompensation = 0.7;
@@ -99,34 +100,17 @@ class AppDropdown<T> extends StatelessWidget {
         labelText: labelText,
         prefixIcon: prefixIcon,
         prefixIconConstraints:
-            prefixIconConstraints ??
-            BoxConstraints.tightFor(
-              width: sizes.fontSize * 2,
-              height: sizes.fontSize * 1.5,
-            ),
+            prefixIconConstraints ?? appInputIconConstraints(sizes),
         suffixIcon: suffixIcon,
         suffixIconConstraints:
-            suffixIconConstraints ??
-            BoxConstraints.tightFor(
-              width: sizes.fontSize * 2,
-              height: sizes.fontSize * 1.5,
-            ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.zero,
-          borderSide: BorderSide(color: theme.colorScheme.secondary, width: 1),
+            suffixIconConstraints ?? appInputIconConstraints(sizes),
+        border: appSharpInputBorder(theme.colorScheme.secondary),
+        enabledBorder: appSharpInputBorder(theme.colorScheme.secondary),
+        focusedBorder: appSharpInputBorder(
+          theme.colorScheme.secondary,
+          width: 2,
         ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.zero,
-          borderSide: BorderSide(color: theme.colorScheme.secondary, width: 1),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.zero,
-          borderSide: BorderSide(color: theme.colorScheme.secondary, width: 2),
-        ),
-        disabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.zero,
-          borderSide: BorderSide(color: colors.disabled, width: 1),
-        ),
+        disabledBorder: appSharpInputBorder(colors.disabled),
         isDense: true,
         filled: filled,
         fillColor: theme.scaffoldBackgroundColor,

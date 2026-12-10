@@ -20,6 +20,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../tokens/build_context_tokens.dart';
 import '../feedback/app_empty_state.dart';
 import '../feedback/app_skeleton.dart';
+import 'paginated_scroll_mixin.dart';
 
 /// Infinite-scroll list view consolidating scroll-threshold pagination,
 /// skeleton initial loading, empty state, and consistent loading footer.
@@ -63,52 +64,23 @@ class AppPaginatedList<T> extends StatefulWidget {
   State<AppPaginatedList<T>> createState() => _AppPaginatedListState<T>();
 }
 
-class _AppPaginatedListState<T> extends State<AppPaginatedList<T>> {
-  ScrollController? _internalController;
-
-  ScrollController get _effectiveController =>
-      widget.controller ?? (_internalController ??= ScrollController());
+class _AppPaginatedListState<T> extends State<AppPaginatedList<T>>
+    with PaginatedScrollMixin<AppPaginatedList<T>> {
+  @override
+  ScrollController? get externalScrollController => widget.controller;
 
   @override
-  void initState() {
-    super.initState();
-    _effectiveController.addListener(_handleScroll);
-  }
+  bool get shouldAttachScrollController => !widget.shrinkWrap;
 
   @override
-  void didUpdateWidget(covariant AppPaginatedList<T> oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller) {
-      (oldWidget.controller ?? _internalController)?.removeListener(
-        _handleScroll,
-      );
-      _effectiveController.addListener(_handleScroll);
-    }
-  }
+  bool get canLoadMore =>
+      widget.hasMore && !widget.isLoading && !widget.isLoadingMore;
 
   @override
-  void dispose() {
-    _effectiveController.removeListener(_handleScroll);
-    _internalController?.dispose();
-    super.dispose();
-  }
+  double get loadMoreThreshold => widget.loadMoreThreshold;
 
-  void _handleScroll() {
-    if (!widget.hasMore ||
-        widget.isLoading ||
-        widget.isLoadingMore ||
-        widget.onLoadMore == null) {
-      return;
-    }
-    if (!_effectiveController.hasClients) {
-      return;
-    }
-    final position = _effectiveController.position;
-    if (position.pixels >=
-        position.maxScrollExtent - widget.loadMoreThreshold) {
-      widget.onLoadMore!();
-    }
-  }
+  @override
+  VoidCallback? get onLoadMore => widget.onLoadMore;
 
   @override
   Widget build(BuildContext context) {
@@ -128,7 +100,7 @@ class _AppPaginatedListState<T> extends State<AppPaginatedList<T>> {
     final spacing = widget.separatorSpacing ?? sizes.spacing;
 
     final list = ListView.separated(
-      controller: widget.shrinkWrap ? null : _effectiveController,
+      controller: widget.shrinkWrap ? null : effectiveScrollController,
       shrinkWrap: widget.shrinkWrap,
       physics: widget.physics,
       padding: widget.padding ?? EdgeInsets.all(sizes.viewPadding),

@@ -301,7 +301,6 @@ class _CardioSetEditorState extends State<CardioSetEditor> {
                     );
                   });
                 },
-                onReorder: (oldIndex, newIndex) {},
                 itemBuilder: (context, index, exerciseData) {
                   return CardioSetExerciseEditor(
                     exerciseData: exerciseData,

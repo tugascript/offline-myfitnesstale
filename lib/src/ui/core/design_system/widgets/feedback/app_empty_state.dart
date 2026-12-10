@@ -67,102 +67,70 @@ class AppEmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final colors = context.appColors;
+    final isInline = variant == AppEmptyStateVariant.inline;
 
-    if (variant == AppEmptyStateVariant.inline) {
-      final content = Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (emoji != null)
-            Text(emoji!, style: TextStyle(fontSize: sizes.doubleTitleFontSize))
-          else if (icon != null)
-            Icon(icon, size: sizes.iconXl, color: colors.textSubtle),
-          SizedBox(height: sizes.spacing),
+    final content = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (emoji != null)
           Text(
-            title,
+            emoji!,
+            style: TextStyle(
+              fontSize: sizes.doubleTitleFontSize,
+              fontWeight: isInline ? null : FontWeight.bold,
+            ),
+          )
+        else if (icon != null)
+          Icon(
+            icon,
+            size: sizes.iconXl,
+            color: isInline ? colors.textSubtle : colors.textMuted,
+          ),
+        SizedBox(height: sizes.spacing),
+        Text(
+          title,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: isInline ? sizes.subtitleFontSize : sizes.titleFontSize,
+            fontWeight: isInline ? null : FontWeight.bold,
+            color: isInline ? colors.textSubtle : null,
+          ),
+        ),
+        if (subtitle != null) ...[
+          SizedBox(height: sizes.halfSpacing),
+          Text(
+            subtitle!,
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: sizes.subtitleFontSize,
+              fontSize: sizes.fontSize,
               color: colors.textSubtle,
             ),
           ),
-          if (subtitle != null) ...[
-            SizedBox(height: sizes.halfSpacing),
-            Text(
-              subtitle!,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: sizes.fontSize,
-                color: colors.textSubtle,
-              ),
-            ),
-          ],
-          if (actions.isNotEmpty) ...[
-            SizedBox(height: sizes.spacing),
-            ...actions,
-          ],
         ],
-      );
+        if (actions.isNotEmpty) ...[
+          SizedBox(height: sizes.spacing),
+          ...actions,
+        ],
+      ],
+    );
 
-      final scrollableContent = SingleChildScrollView(child: content);
-      if (height != null) {
-        return SizedBox(
-          height: height,
-          child: Center(child: scrollableContent),
-        );
-      }
-
-      return Padding(
-        padding: EdgeInsets.all(sizes.padding),
-        child: Center(child: scrollableContent),
+    if (!isInline) {
+      return AppCard(
+        fullWidth: true,
+        padding: EdgeInsets.symmetric(
+          horizontal: sizes.padding,
+          vertical: sizes.doublePadding,
+        ),
+        child: content,
       );
     }
 
-    return AppCard(
-      fullWidth: true,
-      padding: EdgeInsets.symmetric(
-        horizontal: sizes.padding,
-        vertical: sizes.doublePadding,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (emoji != null)
-            Text(
-              emoji!,
-              style: TextStyle(
-                fontSize: sizes.doubleTitleFontSize,
-                fontWeight: FontWeight.bold,
-              ),
-            )
-          else if (icon != null)
-            Icon(icon, size: sizes.iconXl, color: colors.textMuted),
-          SizedBox(height: sizes.spacing),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: sizes.titleFontSize,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          if (subtitle != null) ...[
-            SizedBox(height: sizes.halfSpacing),
-            Text(
-              subtitle!,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: sizes.fontSize,
-                color: colors.textSubtle,
-              ),
-            ),
-          ],
-          if (actions.isNotEmpty) ...[
-            SizedBox(height: sizes.spacing),
-            ...actions,
-          ],
-        ],
-      ),
-    );
+    final centered = Center(child: SingleChildScrollView(child: content));
+    if (height != null) {
+      return SizedBox(height: height, child: centered);
+    }
+
+    return Padding(padding: EdgeInsets.all(sizes.padding), child: centered);
   }
 }

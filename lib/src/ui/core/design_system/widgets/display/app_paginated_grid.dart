@@ -20,6 +20,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../tokens/build_context_tokens.dart';
 import '../feedback/app_empty_state.dart';
 import '../feedback/app_skeleton.dart';
+import 'paginated_scroll_mixin.dart';
 
 class AppPaginatedGrid<T> extends StatefulWidget {
   final List<T> items;
@@ -55,52 +56,20 @@ class AppPaginatedGrid<T> extends StatefulWidget {
   State<AppPaginatedGrid<T>> createState() => _AppPaginatedGridState<T>();
 }
 
-class _AppPaginatedGridState<T> extends State<AppPaginatedGrid<T>> {
-  ScrollController? _internalController;
-
-  ScrollController get _effectiveController =>
-      widget.controller ?? (_internalController ??= ScrollController());
+class _AppPaginatedGridState<T> extends State<AppPaginatedGrid<T>>
+    with PaginatedScrollMixin<AppPaginatedGrid<T>> {
+  @override
+  ScrollController? get externalScrollController => widget.controller;
 
   @override
-  void initState() {
-    super.initState();
-    _effectiveController.addListener(_handleScroll);
-  }
+  bool get canLoadMore =>
+      widget.hasMore && !widget.isLoading && !widget.isLoadingMore;
 
   @override
-  void didUpdateWidget(covariant AppPaginatedGrid<T> oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller) {
-      (oldWidget.controller ?? _internalController)?.removeListener(
-        _handleScroll,
-      );
-      _effectiveController.addListener(_handleScroll);
-    }
-  }
+  double get loadMoreThreshold => widget.loadMoreThreshold;
 
   @override
-  void dispose() {
-    _effectiveController.removeListener(_handleScroll);
-    _internalController?.dispose();
-    super.dispose();
-  }
-
-  void _handleScroll() {
-    if (!widget.hasMore ||
-        widget.isLoading ||
-        widget.isLoadingMore ||
-        widget.onLoadMore == null) {
-      return;
-    }
-    if (!_effectiveController.hasClients) {
-      return;
-    }
-    final position = _effectiveController.position;
-    if (position.pixels >=
-        position.maxScrollExtent - widget.loadMoreThreshold) {
-      widget.onLoadMore!();
-    }
-  }
+  VoidCallback? get onLoadMore => widget.onLoadMore;
 
   @override
   Widget build(BuildContext context) {
@@ -118,7 +87,7 @@ class _AppPaginatedGridState<T> extends State<AppPaginatedGrid<T>> {
     final totalCount = widget.items.length + (widget.isLoadingMore ? 1 : 0);
 
     return GridView.builder(
-      controller: _effectiveController,
+      controller: effectiveScrollController,
       padding: widget.padding ?? EdgeInsets.all(sizes.viewPadding),
       gridDelegate: widget.gridDelegate,
       itemCount: totalCount,

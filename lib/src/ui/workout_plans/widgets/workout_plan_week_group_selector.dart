@@ -71,7 +71,6 @@ class WorkoutPlanWeekGroupSelector extends StatelessWidget {
             onChanged: (newIndex) {
               if (newIndex != null) onSelectGroup(newIndex);
             },
-            onSaved: (_) {},
           ),
         SizedBox(height: sizes.halfSpacing),
         Row(

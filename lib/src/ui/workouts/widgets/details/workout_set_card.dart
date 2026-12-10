@@ -75,6 +75,31 @@ class WorkoutSetCard extends StatelessWidget {
     return '$rounds×$reps';
   }
 
+  Widget _buildIconLabel(
+    BuildContext context, {
+    required IconData icon,
+    required String text,
+    Color? textColor,
+    FontWeight? fontWeight,
+  }) {
+    final sizes = context.appSizes;
+    final mutedColor = context.appTheme.colorScheme.onSurfaceVariant;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: sizes.mediumSmallFontSize, color: mutedColor),
+        Text(
+          ' $text',
+          style: TextStyle(
+            fontSize: sizes.fontSize,
+            fontWeight: fontWeight,
+            color: textColor ?? mutedColor,
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isStandardSingle =
@@ -135,39 +160,15 @@ class WorkoutSetCard extends StatelessWidget {
                         color: colors.onSurface,
                       ),
                     ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.repeat,
-                          size: sizes.mediumSmallFontSize,
-                          color: mutedColor,
-                        ),
-                        Text(
-                          ' $roundsAndReps',
-                          style: TextStyle(
-                            fontSize: sizes.fontSize,
-                            color: mutedColor,
-                          ),
-                        ),
-                      ],
+                    _buildIconLabel(
+                      context,
+                      icon: Icons.repeat,
+                      text: roundsAndReps,
                     ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.timer_outlined,
-                          size: sizes.mediumSmallFontSize,
-                          color: mutedColor,
-                        ),
-                        Text(
-                          ' $rest',
-                          style: TextStyle(
-                            fontSize: sizes.fontSize,
-                            color: mutedColor,
-                          ),
-                        ),
-                      ],
+                    _buildIconLabel(
+                      context,
+                      icon: Icons.timer_outlined,
+                      text: rest,
                     ),
                   ],
                 ),
@@ -228,42 +229,19 @@ class WorkoutSetCard extends StatelessWidget {
                       runSpacing: sizes.quarterSpacing,
                       children: [
                         SetTypeBadge(setType: set.setType),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.repeat,
-                              size: sizes.mediumSmallFontSize,
-                              color: mutedColor,
-                            ),
-                            Text(
-                              ' $rounds',
-                              style: TextStyle(
-                                fontSize: sizes.fontSize,
-                                fontWeight: FontWeight.w600,
-                                color: colors.onSurface,
-                              ),
-                            ),
-                          ],
+                        _buildIconLabel(
+                          context,
+                          icon: Icons.repeat,
+                          text: rounds,
+                          textColor: colors.onSurface,
+                          fontWeight: FontWeight.w600,
                         ),
                       ],
                     ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.timer_outlined,
-                          size: sizes.mediumSmallFontSize,
-                          color: mutedColor,
-                        ),
-                        Text(
-                          ' $rest',
-                          style: TextStyle(
-                            fontSize: sizes.fontSize,
-                            color: mutedColor,
-                          ),
-                        ),
-                      ],
+                    _buildIconLabel(
+                      context,
+                      icon: Icons.timer_outlined,
+                      text: rest,
                     ),
                   ],
                 ),

@@ -37,7 +37,6 @@ class ImportPasswordModal extends StatefulWidget {
 class _ImportPasswordModalState extends State<ImportPasswordModal> {
   final _formKey = GlobalKey<FormState>();
   final _passwordController = TextEditingController();
-  bool _obscurePassword = true;
 
   @override
   void dispose() {
@@ -94,25 +93,13 @@ class _ImportPasswordModalState extends State<ImportPasswordModal> {
               hintText: 'Enter password',
               isLoading: false,
               filled: true,
-              obscureText: _obscurePassword,
+              obscureText: true,
+              showObscureToggle: true,
+              obscureToggleKey: const ValueKey('import-password-visibility'),
+              obscureToggleIconSize: sizes.bodyIconSize,
               textInputAction: TextInputAction.done,
               onFieldSubmitted: (_) => _onSubmit(),
               prefixIcon: Icon(Icons.key, size: sizes.bodyIconSize),
-              suffixIcon: AppIconButton(
-                key: const ValueKey('import-password-visibility'),
-                tooltip: _obscurePassword ? 'Show password' : 'Hide password',
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                icon: _obscurePassword
-                    ? Icons.visibility
-                    : Icons.visibility_off,
-                iconSize: sizes.bodyIconSize,
-                onPressed: () {
-                  setState(() {
-                    _obscurePassword = !_obscurePassword;
-                  });
-                },
-              ),
               validator: (value) {
                 if (value == null || value.isEmpty) {
                   return 'Please enter the backup password';

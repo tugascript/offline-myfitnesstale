@@ -30,7 +30,6 @@ class AppOutlinedButton extends StatelessWidget {
   final bool isDestructive;
   final bool fullWidth;
   final bool uppercase;
-  final Widget? child;
 
   const AppOutlinedButton({
     super.key,
@@ -44,7 +43,6 @@ class AppOutlinedButton extends StatelessWidget {
     this.isDestructive = false,
     this.fullWidth = false,
     this.uppercase = true,
-    this.child,
   });
 
   @override
@@ -71,16 +69,14 @@ class AppOutlinedButton extends StatelessWidget {
       shape: const BeveledRectangleBorder(),
     );
 
-    final labelWidget =
-        child ??
-        Text(
-          uppercase ? label.toUpperCase() : label,
-          style: TextStyle(
-            fontSize: isDense ? sizes.fontSize : sizes.subtitleFontSize,
-            fontWeight: FontWeight.w600,
-          ),
-          overflow: TextOverflow.ellipsis,
-        );
+    final labelWidget = Text(
+      uppercase ? label.toUpperCase() : label,
+      style: TextStyle(
+        fontSize: isDense ? sizes.fontSize : sizes.subtitleFontSize,
+        fontWeight: FontWeight.w600,
+      ),
+      overflow: TextOverflow.ellipsis,
+    );
 
     final button = icon != null
         ? OutlinedButton.icon(

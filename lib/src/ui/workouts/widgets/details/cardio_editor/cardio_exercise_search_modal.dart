@@ -43,9 +43,6 @@ class CardioExerciseSearchModal extends StatefulWidget {
 }
 
 class _CardioExerciseSearchModalState extends State<CardioExerciseSearchModal> {
-  final _nameController = TextEditingController();
-  String _name = '';
-  bool _isFavorite = false;
   CardioBaseMode? _baseMode;
 
   @override
@@ -53,29 +50,21 @@ class _CardioExerciseSearchModalState extends State<CardioExerciseSearchModal> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _search();
+      _search(name: '', isFavorite: false);
     });
   }
 
-  @override
-  void dispose() {
-    _nameController.dispose();
-    super.dispose();
-  }
-
-  void _search() {
+  void _search({required String name, required bool isFavorite}) {
     context.read<ExerciseCubit>().getSelectionExercises(
       type: ExerciseType.cardio,
-      name: _name,
-      isFavorite: _isFavorite,
+      name: name,
+      isFavorite: isFavorite,
       cardioBaseMode: _baseMode,
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final sizes = context.appSizes;
-
     return BlocConsumer<ExerciseCubit, ExerciseState>(
       listenWhen: (previous, current) =>
           previous.isLoading && !current.isLoading,
@@ -99,61 +88,26 @@ class _CardioExerciseSearchModalState extends State<CardioExerciseSearchModal> {
         return EntitySearchModal(
           title: 'Select Cardio Exercise',
           icon: Icons.directions_run,
-          searchForm: Column(
-            children: [
-              AppTextFormField(
-                isLoading: isBusy,
-                controller: _nameController,
-                hintText: 'Search Cardio Exercises...',
-                maxLines: 1,
-                keyboardType: TextInputType.text,
-                textInputAction: TextInputAction.search,
-                showClearButton: _name.isNotEmpty,
-                onClear: () {
-                  setState(() => _name = '');
-                  _nameController.clear();
-                },
-                onChanged: (value) {
-                  setState(() => _name = value);
-                },
-                onFieldSubmitted: (_) => _search(),
-                prefixIcon: Icon(Icons.search, size: sizes.bodyIconSize),
-              ),
-              SizedBox(height: sizes.halfSpacing),
-              Row(
-                children: [
-                  FavoriteCheckbox(
-                    value: _isFavorite,
-                    onChanged: (value) {
-                      setState(() => _isFavorite = value);
-                    },
-                  ),
-                  SizedBox(width: sizes.halfSpacing),
-                  Expanded(
-                    child: AppDropdown<CardioBaseMode>(
-                      isLoading: isBusy,
-                      value: _baseMode,
-                      emptyLabel: 'All Modes',
-                      items: CardioBaseMode.values,
-                      labelBuilder:
-                          EnumDisplayNames.getCardioBaseModeDisplayName,
-                      onChanged: (value) {
-                        setState(() => _baseMode = value);
-                      },
-                      onSaved: (value) {
-                        setState(() => _baseMode = value);
-                      },
-                    ),
-                  ),
-                  SizedBox(width: sizes.halfSpacing),
-                  AppSearchButton(
-                    isLoading: isBusy,
-                    compact: true,
-                    onPressed: _search,
-                  ),
-                ],
-              ),
-            ],
+          searchForm: ModalSearchForm(
+            isLoading: isBusy,
+            initialName: '',
+            initialMuscleGroup: null,
+            initialIsFavorite: false,
+            showMuscleGroup: false,
+            hintText: 'Search Cardio Exercises...',
+            extraFilter: AppDropdown<CardioBaseMode>(
+              isLoading: isBusy,
+              value: _baseMode,
+              emptyLabel: 'All Modes',
+              items: CardioBaseMode.values,
+              labelBuilder: EnumDisplayNames.getCardioBaseModeDisplayName,
+              onChanged: (value) {
+                setState(() => _baseMode = value);
+              },
+            ),
+            onSubmit: ({required name, muscleGroup, required isFavorite}) {
+              _search(name: name, isFavorite: isFavorite);
+            },
           ),
           results: AbsorbPointer(
             absorbing: isBusy,

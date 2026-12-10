@@ -90,7 +90,6 @@ class WorkoutPlanWeekEditor extends StatelessWidget {
                           final updated = week.copy()..phase = value;
                           onChanged(updated);
                         },
-                  onSaved: (_) {},
                 ),
               ),
             ],

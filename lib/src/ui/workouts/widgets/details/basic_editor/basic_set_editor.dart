@@ -27,12 +27,6 @@ import './set_editor_data.dart';
 
 class BasicSetEditor extends StatelessWidget {
   final SetEditorData setData;
-  final TextEditingController? minSetsController;
-  final TextEditingController? maxSetsController;
-  final TextEditingController? minRepsController;
-  final TextEditingController? maxRepsController;
-  final TextEditingController? restController;
-  final TextEditingController? maxRestController;
   final ValueChanged<(int, String)>? onExerciseChanged;
   final ValueChanged<String>? onMinSetsChanged;
   final ValueChanged<String>? onMaxSetsChanged;
@@ -45,12 +39,6 @@ class BasicSetEditor extends StatelessWidget {
   const BasicSetEditor({
     super.key,
     required this.setData,
-    this.minSetsController,
-    this.maxSetsController,
-    this.minRepsController,
-    this.maxRepsController,
-    this.restController,
-    this.maxRestController,
     this.onToMaxRepsChanged,
     this.onExerciseChanged,
     this.onMinSetsChanged,
@@ -76,9 +64,7 @@ class BasicSetEditor extends StatelessWidget {
                 child: SetsInput(
                   initialMinSets: setData.minSets,
                   initialMaxSets: setData.maxSets,
-                  minSetsController: minSetsController,
                   minSetsOnChanged: onMinSetsChanged,
-                  maxSetsController: maxSetsController,
                   maxSetsOnChanged: onMaxSetsChanged,
                 ),
               ),
@@ -87,9 +73,7 @@ class BasicSetEditor extends StatelessWidget {
                 child: RepsInput(
                   initialMinReps: setData.minReps,
                   initialMaxReps: setData.maxReps,
-                  minRepsController: minRepsController,
                   minRepsOnChanged: onMinRepsChanged,
-                  maxRepsController: maxRepsController,
                   maxRepsOnChanged: onMaxRepsChanged,
                   toMaxReps: setData.toMaxReps,
                   onToMaxRepsChanged: onToMaxRepsChanged,
@@ -123,9 +107,7 @@ class BasicSetEditor extends StatelessWidget {
           RestInput(
             initialRest: setData.recommendedRestSecs,
             initialMaxRest: setData.maxRestSecs,
-            restController: restController,
             restOnChanged: onRestChanged,
-            maxRestController: maxRestController,
             maxRestOnChanged: onMaxRestChanged,
           ),
         ],

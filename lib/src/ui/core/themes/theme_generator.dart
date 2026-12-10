@@ -20,6 +20,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/enums.dart';
 import '../design_system/tokens/app_colors.dart';
+import '../design_system/widgets/inputs/input_decoration_helpers.dart';
 
 sealed class ThemeGenerator {
   // google_fonts 9 types its TextTheme against material_ui. Apply individual
@@ -62,24 +63,6 @@ sealed class ThemeGenerator {
   static ThemeData get lightTheme => _lightTheme;
 
   static ThemeData get darkTheme => _darkTheme;
-
-  static ThemeData themeFromSystemSettings({
-    required BuildContext context,
-    ThemeType? savedTheme,
-  }) {
-    if (savedTheme == null) {
-      return themeFromContext(context);
-    }
-
-    switch (savedTheme) {
-      case ThemeType.light:
-        return _lightTheme;
-      case ThemeType.dark:
-        return _darkTheme;
-      case ThemeType.system:
-        return themeFromContext(context);
-    }
-  }
 
   static ThemeData _buildTheme({
     required Brightness brightness,
@@ -124,22 +107,10 @@ sealed class ThemeGenerator {
         bodyMedium: GoogleFonts.robotoMono(fontSize: 14.0),
       ),
       inputDecorationTheme: InputDecorationTheme(
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.zero,
-          borderSide: BorderSide(color: appColors.secondary, width: 1.0),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.zero,
-          borderSide: BorderSide(color: appColors.secondary, width: 1.0),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.zero,
-          borderSide: BorderSide(color: appColors.secondary, width: 2.0),
-        ),
-        disabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.zero,
-          borderSide: BorderSide(color: appColors.disabled, width: 1.0),
-        ),
+        border: appSharpInputBorder(appColors.secondary),
+        enabledBorder: appSharpInputBorder(appColors.secondary),
+        focusedBorder: appSharpInputBorder(appColors.secondary, width: 2.0),
+        disabledBorder: appSharpInputBorder(appColors.disabled),
         labelStyle: TextStyle(color: appColors.primary),
         isDense: true,
       ),

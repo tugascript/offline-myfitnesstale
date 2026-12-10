@@ -38,38 +38,56 @@ class AppIconsSwitch extends StatelessWidget {
     this.onTooltip,
   });
 
+  Widget _buildIconTarget(
+    BuildContext context, {
+    required IconData icon,
+    required bool selected,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    final theme = context.appTheme;
+    final sizes = context.appSizes;
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minWidth: sizes.minTapTarget,
+            minHeight: sizes.minTapTarget,
+          ),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Icon(
+              icon,
+              size: sizes.iconMd,
+              color: selected
+                  ? theme.colorScheme.primary
+                  : theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = context.appTheme;
     final sizes = context.appSizes;
 
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Semantics(
-          button: true,
+        _buildIconTarget(
+          context,
+          icon: offIcon,
           selected: !switchOn,
           label: offTooltip ?? 'Switch off',
-          child: InkWell(
-            onTap: () => onChanged(false),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minWidth: sizes.minTapTarget,
-                minHeight: sizes.minTapTarget,
-              ),
-              child: Center(
-                widthFactor: 1,
-                heightFactor: 1,
-                child: Icon(
-                  offIcon,
-                  size: sizes.iconMd,
-                  color: switchOn
-                      ? theme.colorScheme.onSurfaceVariant
-                      : theme.colorScheme.primary,
-                ),
-              ),
-            ),
-          ),
+          onTap: () => onChanged(false),
         ),
         SizedBox(width: sizes.quarterSpacing),
         AppSwitch(
@@ -78,30 +96,12 @@ class AppIconsSwitch extends StatelessWidget {
           thumbSize: sizes.fontSize * 1.25,
         ),
         SizedBox(width: sizes.quarterSpacing),
-        Semantics(
-          button: true,
+        _buildIconTarget(
+          context,
+          icon: onIcon,
           selected: switchOn,
           label: onTooltip ?? 'Switch on',
-          child: InkWell(
-            onTap: () => onChanged(true),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minWidth: sizes.minTapTarget,
-                minHeight: sizes.minTapTarget,
-              ),
-              child: Center(
-                widthFactor: 1,
-                heightFactor: 1,
-                child: Icon(
-                  onIcon,
-                  size: sizes.iconMd,
-                  color: switchOn
-                      ? theme.colorScheme.primary
-                      : theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ),
+          onTap: () => onChanged(true),
         ),
       ],
     );

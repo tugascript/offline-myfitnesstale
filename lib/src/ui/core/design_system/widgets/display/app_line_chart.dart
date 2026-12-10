@@ -85,37 +85,7 @@ class AppLineChart<T> extends StatelessWidget {
 
     final sorted = List<AppLineChartPoint<T>>.from(points)
       ..sort((a, b) => a.date.compareTo(b.date));
-
-    final spots = <FlSpot>[];
-    var minY = sorted.first.value;
-    var maxY = sorted.first.value;
-    for (final p in sorted) {
-      spots.add(FlSpot(p.date.millisecondsSinceEpoch.toDouble(), p.value));
-      if (p.value < minY) minY = p.value;
-      if (p.value > maxY) maxY = p.value;
-    }
-
-    final minX = spots.first.x;
-    final maxX = spots.last.x;
-
-    final yRange = maxY - minY;
-    final yBuffer = yRange * 0.1;
-    final adjustedMinY = minY - (yBuffer == 0 ? _fallbackYBuffer : yBuffer);
-    final adjustedMaxY = maxY + (yBuffer == 0 ? _fallbackYBuffer : yBuffer);
-
-    final hasSingleXValue = minX == maxX;
-    final chartMinX = hasSingleXValue ? minX - _fallbackXAxisPaddingMs : minX;
-    final chartMaxX = hasSingleXValue ? maxX + _fallbackXAxisPaddingMs : maxX;
-
-    final xRange = chartMaxX - chartMinX;
-    final xInterval = _safePositiveInterval(
-      xRange / 4,
-      fallback: _fallbackXAxisIntervalMs,
-    );
-    final yInterval = _safePositiveInterval(
-      yRange / 4,
-      fallback: _fallbackYAxisInterval,
-    );
+    final bounds = _computeBounds(sorted);
 
     final isLightTheme = theme.colorScheme.brightness == Brightness.light;
     final horizontalGuideColor = theme.colorScheme.onSurface.withValues(
@@ -133,14 +103,14 @@ class AppLineChart<T> extends StatelessWidget {
         child: RepaintBoundary(
           child: LineChart(
             LineChartData(
-              minX: chartMinX,
-              maxX: chartMaxX,
-              minY: adjustedMinY,
-              maxY: adjustedMaxY,
+              minX: bounds.minX,
+              maxX: bounds.maxX,
+              minY: bounds.minY,
+              maxY: bounds.maxY,
               gridData: FlGridData(
                 show: true,
                 drawVerticalLine: false,
-                horizontalInterval: yInterval,
+                horizontalInterval: bounds.yInterval,
                 getDrawingHorizontalLine: (_) =>
                     FlLine(color: horizontalGuideColor, strokeWidth: 1),
               ),
@@ -151,72 +121,8 @@ class AppLineChart<T> extends StatelessWidget {
                 rightTitles: const AxisTitles(
                   sideTitles: SideTitles(showTitles: false),
                 ),
-                bottomTitles: AxisTitles(
-                  axisNameWidget:
-                      xAxisLabel ??
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.calendar_today, size: sizes.iconSm),
-                          Text(
-                            ' Date',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                              fontWeight: FontWeight.w600,
-                              fontSize: sizes.fontSize,
-                            ),
-                          ),
-                        ],
-                      ),
-                  axisNameSize: sizes.padding * 1.75,
-                  sideTitles: SideTitles(
-                    showTitles: true,
-                    reservedSize: sizes.padding * 2,
-                    interval: xInterval,
-                    getTitlesWidget: (value, meta) {
-                      if (value == chartMaxX || value == chartMinX) {
-                        return const SizedBox.shrink();
-                      }
-                      final date = DateTime.fromMillisecondsSinceEpoch(
-                        value.toInt(),
-                      );
-                      final formatted =
-                          xDateFormatter?.call(date) ??
-                          _defaultDateFormat.format(date);
-                      return Padding(
-                        padding: EdgeInsets.only(top: sizes.halfPadding),
-                        child: Text(
-                          formatted,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                            fontSize: sizes.smallFontSize,
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                leftTitles: AxisTitles(
-                  axisNameWidget: yAxisLabel,
-                  axisNameSize: sizes.padding * 1.75,
-                  sideTitles: SideTitles(
-                    showTitles: true,
-                    reservedSize: sizes.padding * 2.5,
-                    interval: yInterval,
-                    getTitlesWidget: (value, meta) {
-                      if (value == adjustedMinY || value == adjustedMaxY) {
-                        return const SizedBox.shrink();
-                      }
-                      return Text(
-                        value.toStringAsFixed(yFractionDigits),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                          fontSize: sizes.smallFontSize,
-                        ),
-                      );
-                    },
-                  ),
-                ),
+                bottomTitles: _buildBottomTitles(context, bounds),
+                leftTitles: _buildLeftTitles(context, bounds),
               ),
               borderData: FlBorderData(
                 show: true,
@@ -227,7 +133,7 @@ class AppLineChart<T> extends StatelessWidget {
               ),
               lineBarsData: [
                 LineChartBarData(
-                  spots: spots,
+                  spots: bounds.spots,
                   isCurved: true,
                   color: theme.colorScheme.primary,
                   barWidth: 3,
@@ -274,6 +180,116 @@ class AppLineChart<T> extends StatelessWidget {
     );
   }
 
+  _ChartBounds _computeBounds(List<AppLineChartPoint<T>> sorted) {
+    final spots = <FlSpot>[];
+    var minY = sorted.first.value;
+    var maxY = sorted.first.value;
+    for (final p in sorted) {
+      spots.add(FlSpot(p.date.millisecondsSinceEpoch.toDouble(), p.value));
+      if (p.value < minY) minY = p.value;
+      if (p.value > maxY) maxY = p.value;
+    }
+
+    final minX = spots.first.x;
+    final maxX = spots.last.x;
+    final yRange = maxY - minY;
+    final yBuffer = yRange == 0 ? _fallbackYBuffer : yRange * 0.1;
+    final hasSingleXValue = minX == maxX;
+    final chartMinX = hasSingleXValue ? minX - _fallbackXAxisPaddingMs : minX;
+    final chartMaxX = hasSingleXValue ? maxX + _fallbackXAxisPaddingMs : maxX;
+
+    return (
+      spots: spots,
+      minX: chartMinX,
+      maxX: chartMaxX,
+      minY: minY - yBuffer,
+      maxY: maxY + yBuffer,
+      xInterval: _safePositiveInterval(
+        (chartMaxX - chartMinX) / 4,
+        fallback: _fallbackXAxisIntervalMs,
+      ),
+      yInterval: _safePositiveInterval(
+        yRange / 4,
+        fallback: _fallbackYAxisInterval,
+      ),
+    );
+  }
+
+  AxisTitles _buildBottomTitles(BuildContext context, _ChartBounds bounds) {
+    final theme = context.appTheme;
+    final sizes = context.appSizes;
+
+    return AxisTitles(
+      axisNameWidget:
+          xAxisLabel ??
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.calendar_today, size: sizes.iconSm),
+              Text(
+                ' Date',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                  fontSize: sizes.fontSize,
+                ),
+              ),
+            ],
+          ),
+      axisNameSize: sizes.padding * 1.75,
+      sideTitles: SideTitles(
+        showTitles: true,
+        reservedSize: sizes.padding * 2,
+        interval: bounds.xInterval,
+        getTitlesWidget: (value, meta) {
+          if (value == bounds.maxX || value == bounds.minX) {
+            return const SizedBox.shrink();
+          }
+          final date = DateTime.fromMillisecondsSinceEpoch(value.toInt());
+          final formatted =
+              xDateFormatter?.call(date) ?? _defaultDateFormat.format(date);
+          return Padding(
+            padding: EdgeInsets.only(top: sizes.halfPadding),
+            child: Text(
+              formatted,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontSize: sizes.smallFontSize,
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  AxisTitles _buildLeftTitles(BuildContext context, _ChartBounds bounds) {
+    final theme = context.appTheme;
+    final sizes = context.appSizes;
+
+    return AxisTitles(
+      axisNameWidget: yAxisLabel,
+      axisNameSize: sizes.padding * 1.75,
+      sideTitles: SideTitles(
+        showTitles: true,
+        reservedSize: sizes.padding * 2.5,
+        interval: bounds.yInterval,
+        getTitlesWidget: (value, meta) {
+          if (value == bounds.minY || value == bounds.maxY) {
+            return const SizedBox.shrink();
+          }
+          return Text(
+            value.toStringAsFixed(yFractionDigits),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+              fontSize: sizes.smallFontSize,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   double _safePositiveInterval(double value, {required double fallback}) {
     if (!value.isFinite || value <= 0) {
       return fallback;
@@ -281,3 +297,13 @@ class AppLineChart<T> extends StatelessWidget {
     return value;
   }
 }
+
+typedef _ChartBounds = ({
+  List<FlSpot> spots,
+  double minX,
+  double maxX,
+  double minY,
+  double maxY,
+  double xInterval,
+  double yInterval,
+});
