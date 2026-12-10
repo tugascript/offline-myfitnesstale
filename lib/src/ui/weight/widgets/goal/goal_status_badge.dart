@@ -19,58 +19,43 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/display_names.dart';
 import '../../../../data/utils/enums.dart';
+import '../../../core/design_system/design_system.dart';
 
 class GoalStatusBadge extends StatelessWidget {
   final ProgressStatus? status;
-  final double fontSize;
-  final double spacing;
+  final bool isCompact;
   final FontWeight fontWeight;
 
   const GoalStatusBadge({
     super.key,
     required this.status,
-    required this.fontSize,
-    required this.spacing,
+    this.isCompact = false,
     this.fontWeight = FontWeight.normal,
   });
 
   @override
   Widget build(BuildContext context) {
-    final color = _statusColor();
-    return Container(
-      alignment: Alignment.center,
-      padding: EdgeInsets.symmetric(horizontal: spacing, vertical: spacing / 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.2),
-        border: Border.all(color: color, width: 1),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(_statusIcon(), size: fontSize * 1.2, color: color),
-          Text(
-            " ${EnumDisplayNames.getProgressStatusDisplayName(status)}",
-            style: TextStyle(
-              fontSize: fontSize,
-              fontWeight: fontWeight,
-              color: color,
-            ),
-          ),
-        ],
-      ),
+    final colors = context.appColors;
+
+    return AppBadge(
+      label: EnumDisplayNames.getProgressStatusDisplayName(status),
+      icon: _statusIcon(),
+      color: _statusColor(colors),
+      isCompact: isCompact,
+      fontWeight: fontWeight,
     );
   }
 
-  Color _statusColor() {
+  Color _statusColor(AppColorsExtension colors) {
     switch (status) {
       case ProgressStatus.inProgress:
-        return Colors.yellow;
+        return colors.warning;
       case ProgressStatus.abandoned:
-        return Colors.red;
+        return colors.danger;
       case ProgressStatus.completed:
-        return Colors.green;
+        return colors.success;
       default:
-        return Colors.grey;
+        return colors.textSubtle;
     }
   }
 

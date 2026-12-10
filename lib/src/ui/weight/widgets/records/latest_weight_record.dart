@@ -19,9 +19,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_text_button.dart';
-import '../../../core/widgets/layout/empty_card.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/states/weight_record_state.dart';
 import '../../view_models/weight_record_cubit.dart';
 import './editor/edit_weight_record_modal.dart';
@@ -29,15 +27,9 @@ import './empty_weight_record.dart';
 import './latest_weight_record_card.dart';
 
 class LatestWeightRecord extends StatefulWidget {
-  final DataDisplaySizesList sizes;
-
   final Units units;
 
-  const LatestWeightRecord({
-    super.key,
-    required this.sizes,
-    required this.units,
-  });
+  const LatestWeightRecord({super.key, required this.units});
 
   @override
   State<LatestWeightRecord> createState() => _LatestWeightRecordState();
@@ -55,15 +47,13 @@ class _LatestWeightRecordState extends State<LatestWeightRecord> {
     return BlocBuilder<WeightRecordCubit, WeightRecordState>(
       builder: (context, state) {
         if (!state.isLoadingLatest && state.latestError != null) {
-          return EmptyCard(
-            sizes: widget.sizes,
+          return AppEmptyState(
             emoji: '⚠️',
-            emptyText: state.latestError!.description,
+            title: state.latestError!.description,
             actions: [
               AppTextButton(
                 key: const ValueKey('latest-weight-record-retry'),
                 isLoading: false,
-                sizes: widget.sizes,
                 isDense: true,
                 label: 'Retry',
                 icon: Icons.refresh,
@@ -78,20 +68,18 @@ class _LatestWeightRecordState extends State<LatestWeightRecord> {
         }
 
         if (!state.isLoadingLatest && state.latestWeightRecord == null) {
-          return EmptyWeightRecord(sizes: widget.sizes);
+          return const EmptyWeightRecord();
         }
 
         return LatestWeightRecordCard(
-          sizes: widget.sizes,
           units: widget.units,
           isLoading: state.isLoadingLatest,
           weightRecord: state.latestWeightRecord,
           onEdit: () {
             if (state.latestWeightRecord != null) {
-              showDialog(
+              showAppModal(
                 context: context,
-                builder: (context) => EditWeightRecordModal(
-                  sizes: widget.sizes,
+                builder: (_) => EditWeightRecordModal(
                   units: widget.units,
                   record: state.latestWeightRecord!,
                 ),

@@ -20,134 +20,101 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../data/repositories/weight/dtos/weight_goal_dto.dart';
 import '../../../../../data/utils/enums.dart';
-import '../../../../core/sizes/data_display_sizes.dart';
+import '../../../../common/common.dart';
+import '../../../../core/design_system/design_system.dart';
 import '../../../../core/utils/converters.dart';
-import '../../../../core/widgets/confirmation_dialog.dart';
-import '../../../../core/widgets/goal_phase_badge.dart';
 import '../../../view_models/weight_record_cubit.dart';
 import '../goal_date.dart';
 import '../goal_status_badge.dart';
 
 class WeightGoalCard extends StatelessWidget {
-  final DataDisplaySizesList sizes;
-
   final Units units;
   final WeightGoalDto weightGoal;
 
   const WeightGoalCard({
     super.key,
-    required this.sizes,
     required this.units,
     required this.weightGoal,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final sizes = context.appSizes;
 
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      margin: EdgeInsets.symmetric(vertical: sizes.margins / 2),
-      child: Padding(
-        padding: EdgeInsets.all(sizes.padding),
-        child: Column(
-          children: [
-            Row(
-              mainAxisSize: MainAxisSize.max,
-              children: [
-                Expanded(
-                  child: Text(
-                    _displayWeight(),
-                    style: TextStyle(
-                      fontSize: sizes.subtitleFontSize,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    softWrap: true,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-                SizedBox(height: sizes.spacing),
-                Expanded(
-                  child: GoalPhaseBadge(
-                    phase: weightGoal.phase,
-                    spacing: sizes.spacing / 2,
-                    fontSize: sizes.fontSize,
+    return AppCard(
+      fullWidth: true,
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _displayWeight(),
+                  style: TextStyle(
+                    fontSize: sizes.subtitleFontSize,
                     fontWeight: FontWeight.bold,
                   ),
+                  softWrap: true,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
                 ),
-              ],
-            ),
-            SizedBox(height: sizes.spacing),
-            Row(
-              mainAxisSize: MainAxisSize.max,
-              children: [
-                Expanded(
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceEvenly,
-                    spacing: sizes.spacing,
-                    runSpacing: sizes.spacing,
-                    children: [
-                      GoalDate(
-                        icon: Icons.flag_outlined,
-                        units: units,
-                        date: weightGoal.startDate,
-                        fontSize: sizes.fontSize,
-                      ),
-                      if (weightGoal.completedAt != null)
-                        GoalDate(
-                          icon: Icons.emoji_events_outlined,
-                          units: units,
-                          date: weightGoal.completedAt,
-                          fontSize: sizes.fontSize,
-                        ),
-                    ],
-                  ),
+              ),
+              SizedBox(width: sizes.spacing),
+              Expanded(
+                child: GoalPhaseBadge(
+                  phase: weightGoal.phase,
+                  fontWeight: FontWeight.bold,
                 ),
-              ],
-            ),
-            SizedBox(height: sizes.spacing),
-            Row(
-              children: [
-                Expanded(
-                  child: GoalStatusBadge(
-                    status: weightGoal.status,
-                    spacing: sizes.spacing / 2,
-                    fontSize: sizes.fontSize,
-                    fontWeight: FontWeight.bold,
-                  ),
+              ),
+            ],
+          ),
+          SizedBox(height: sizes.spacing),
+          Wrap(
+            alignment: WrapAlignment.spaceEvenly,
+            spacing: sizes.spacing,
+            runSpacing: sizes.halfSpacing,
+            children: [
+              GoalDate(
+                icon: Icons.flag_outlined,
+                units: units,
+                date: weightGoal.startDate,
+              ),
+              if (weightGoal.completedAt != null)
+                GoalDate(
+                  icon: Icons.emoji_events_outlined,
+                  units: units,
+                  date: weightGoal.completedAt,
                 ),
-                SizedBox(width: sizes.spacing),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  icon: Icon(
-                    Icons.delete,
-                    size: sizes.titleFontSize,
-                    color: theme.colorScheme.brightness == Brightness.dark
-                        ? Colors.red[400]
-                        : Colors.red[600],
-                  ),
-                  onPressed: () {
-                    showDialog(
-                      context: context,
-                      builder: (context) => ConfirmationDialog(
-                        title: 'Delete Weight Goal',
-                        icon: Icons.delete,
-                        isDestructive: true,
-                        content: 'Are you sure you want to delete this weight goal? This action cannot be undone.',
-                        onConfirm: () async {
-                          await context
-                              .read<WeightRecordCubit>()
-                              .deleteWeightGoal(weightGoal.id);
-                        },
-                      ),
-                    );
-                  },
+            ],
+          ),
+          SizedBox(height: sizes.spacing),
+          Row(
+            children: [
+              Expanded(
+                child: GoalStatusBadge(
+                  status: weightGoal.status,
+                  fontWeight: FontWeight.bold,
                 ),
-              ],
-            ),
-          ],
-        ),
+              ),
+              SizedBox(width: sizes.spacing),
+              AppDeleteIconButton(
+                onDelete: () {
+                  final cubit = context.read<WeightRecordCubit>();
+                  showAppConfirmationDialog(
+                    context: context,
+                    title: 'Delete Weight Goal',
+                    icon: Icons.delete,
+                    isDestructive: true,
+                    content: 'Are you sure you want to delete this weight goal? This action cannot be undone.',
+                    onConfirm: () {
+                      cubit.deleteWeightGoal(weightGoal.id);
+                    },
+                  );
+                },
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -155,9 +122,9 @@ class WeightGoalCard extends StatelessWidget {
   String _displayWeight() {
     switch (units) {
       case Units.metric:
-        return "${Converters.gramsToKg(weightGoal.targetWeight).toStringAsFixed(2)}KG";
+        return '${Converters.gramsToKg(weightGoal.targetWeight).toStringAsFixed(2)}KG';
       case Units.imperial:
-        return "${Converters.gramsToLbs(weightGoal.targetWeight).toStringAsFixed(2)}LBS";
+        return '${Converters.gramsToLbs(weightGoal.targetWeight).toStringAsFixed(2)}LBS';
     }
   }
 }

@@ -18,11 +18,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
+import '../../../core/design_system/design_system.dart';
 
 class GoalDate extends StatelessWidget {
   final Units units;
   final DateTime? date;
-  final double fontSize;
   final IconData icon;
 
   const GoalDate({
@@ -30,22 +30,28 @@ class GoalDate extends StatelessWidget {
     required this.icon,
     required this.units,
     required this.date,
-    required this.fontSize,
   });
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+
     return Row(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Icon(icon, size: fontSize * 1.2),
-        SizedBox(width: fontSize / 2),
-        Text(
-          " ${_displayDate(units, date)}",
-          style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w600),
-          softWrap: true,
-          overflow: TextOverflow.ellipsis,
+        Icon(icon, size: sizes.iconSm),
+        SizedBox(width: sizes.quarterSpacing),
+        Flexible(
+          child: Text(
+            _displayDate(units, date),
+            style: TextStyle(
+              fontSize: sizes.fontSize,
+              fontWeight: FontWeight.w600,
+            ),
+            softWrap: true,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
       ],
     );

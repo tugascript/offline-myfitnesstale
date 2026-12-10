@@ -21,8 +21,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../data/repositories/weight/inputs/weight_goal_input.dart';
 import '../../../../../data/utils/enums.dart';
 import '../../../../../utils/nullable.dart';
-import '../../../../core/sizes/data_display_sizes.dart';
-import '../../../../core/widgets/layout/app_modal.dart';
+import '../../../../core/design_system/design_system.dart';
 import '../../../../home/view_models/profile_cubit.dart';
 import '../../../../home/view_models/states/profile_state.dart';
 import '../../../view_models/states/weight_record_state.dart';
@@ -30,24 +29,23 @@ import '../../../view_models/weight_record_cubit.dart';
 import './weight_goal_form.dart';
 
 class CreateWeightGoalModal extends StatelessWidget {
-  final DataDisplaySizesList sizes;
-
-  const CreateWeightGoalModal({super.key, required this.sizes});
+  const CreateWeightGoalModal({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+
     return AppModal(
-      sizes: sizes,
       title: 'Create Weight Goal',
       icon: Icons.flag_outlined,
+      maxWidth: sizes.modalMaxWidth,
       child: BlocBuilder<ProfileCubit, ProfileState>(
         builder: (context, profileState) {
           return BlocBuilder<WeightRecordCubit, WeightRecordState>(
             builder: (context, weightRecordState) {
               return WeightGoalForm(
-                sizes: sizes,
                 isLoading: weightRecordState.isMutating,
-                submitLabel: "CREATE WEIGHT GOAL",
+                submitLabel: 'CREATE WEIGHT GOAL',
                 initialWeight: 0,
                 initialPhase: WeightGoalPhase.cut,
                 onSubmit:

@@ -20,41 +20,35 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../data/repositories/weight/dtos/weight_record_dto.dart';
 import '../../../../../data/utils/enums.dart';
-import '../../../../core/sizes/data_display_sizes.dart';
+import '../../../../common/common.dart';
+import '../../../../core/design_system/design_system.dart';
 import '../../../../core/utils/converters.dart';
 import '../../../../core/utils/formatters.dart';
-import '../../../../core/widgets/confirmation_dialog.dart';
-import '../../../../core/widgets/layout/app_modal.dart';
-import '../../../../core/widgets/mutation_buttons.dart';
 import '../../../view_models/weight_record_cubit.dart';
 import './edit_weight_record_modal.dart';
 
 class WeightRecordPointDetailsModal extends StatelessWidget {
   final BuildContext parentContext;
-  final DataDisplaySizesList sizes;
   final Units units;
   final WeightRecordDto record;
 
   const WeightRecordPointDetailsModal({
     super.key,
     required this.parentContext,
-    required this.sizes,
     required this.units,
     required this.record,
   });
 
   static Future<void> show({
     required BuildContext context,
-    required DataDisplaySizesList sizes,
     required Units units,
     required WeightRecordDto record,
   }) {
     final parentContext = context;
-    return showDialog(
+    return showAppModal(
       context: context,
-      builder: (context) => WeightRecordPointDetailsModal(
+      builder: (_) => WeightRecordPointDetailsModal(
         parentContext: parentContext,
-        sizes: sizes,
         units: units,
         record: record,
       ),
@@ -63,99 +57,92 @@ class WeightRecordPointDetailsModal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final sizes = context.appSizes;
+    final colors = context.appColors;
 
     final weightValue = units == Units.metric
         ? Converters.gramsToKg(record.weight).toStringAsFixed(2)
         : Converters.gramsToLbs(record.weight).toStringAsFixed(1);
-    final weightUnit = units == Units.metric ? "KG" : "LBS";
+    final weightUnit = units == Units.metric ? 'KG' : 'LBS';
 
-    return AppModal(
-      sizes: sizes,
+    return ChartPointDetailsModal(
       title: 'Weight Log',
       icon: Icons.monitor_weight_outlined,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.monitor_weight, size: sizes.subtitleFontSize * 1.25),
-              Text(
-                " $weightValue $weightUnit",
-                style: TextStyle(
-                  fontSize: sizes.subtitleFontSize * 1.1,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              if (record.fatPercentage != null) ...[
-                SizedBox(width: sizes.spacing * 2),
-                Icon(
-                  Icons.water_drop_outlined,
-                  size: sizes.subtitleFontSize * 1.2,
-                ),
+      details: [
+        Wrap(
+          spacing: sizes.doubleSpacing,
+          runSpacing: sizes.halfSpacing,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.monitor_weight, size: sizes.subtitleIconSize),
+                SizedBox(width: sizes.quarterSpacing),
                 Text(
-                  " ${Converters.intPercentToDouble(record.fatPercentage!).toStringAsFixed(2)} %",
-                  textAlign: TextAlign.center,
+                  '$weightValue $weightUnit',
                   style: TextStyle(
                     fontSize: sizes.subtitleFontSize,
-                    fontWeight: FontWeight.w400,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ],
-            ],
-          ),
-          SizedBox(height: sizes.spacing),
-          Row(
-            children: [
-              Icon(Icons.calendar_today, size: sizes.subtitleFontSize * 1.2),
-              Text(
-                " ${Formatters.formatRelativeDate(units, record.recordDate)}",
+            ),
+            if (record.fatPercentage != null)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.water_drop_outlined, size: sizes.subtitleIconSize),
+                  SizedBox(width: sizes.quarterSpacing),
+                  Text(
+                    '${Converters.intPercentToDouble(record.fatPercentage!).toStringAsFixed(2)} %',
+                    style: TextStyle(
+                      fontSize: sizes.subtitleFontSize,
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
+        Row(
+          children: [
+            Icon(Icons.calendar_today, size: sizes.subtitleIconSize),
+            SizedBox(width: sizes.quarterSpacing),
+            Flexible(
+              child: Text(
+                Formatters.formatRelativeDate(units, record.recordDate),
                 style: TextStyle(
                   fontSize: sizes.fontSize,
-                  color: theme.colorScheme.onSurfaceVariant,
+                  color: colors.textSubtle,
                 ),
               ),
-            ],
-          ),
-          SizedBox(height: sizes.spacing),
-          MutationButtons(
-            padding: 0,
-            sizes: sizes,
-            isLoading: false,
-            onEdit: () {
-              Navigator.of(context).pop();
-              showDialog(
-                context: parentContext,
-                builder: (context) => EditWeightRecordModal(
-                  sizes: sizes,
-                  units: units,
-                  record: record,
-                ),
-              );
-            },
-            onDelete: () {
-              Navigator.of(context).pop();
-              showDialog(
-                context: parentContext,
-                builder: (context) => ConfirmationDialog(
-                  title: "Delete Weight Record",
-                  icon: Icons.delete,
-                  content:
-                      "Are you sure you want to delete this weight record?",
-                  confirmLabel: "Delete",
-                  isDestructive: true,
-                  onConfirm: () async {
-                    await context.read<WeightRecordCubit>().deleteWeightRecord(
-                      record.id,
-                    );
-                  },
-                ),
-              );
-            },
-          ),
-        ],
-      ),
+            ),
+          ],
+        ),
+      ],
+      onEdit: () {
+        Navigator.of(context).pop();
+        showAppModal(
+          context: parentContext,
+          builder: (_) => EditWeightRecordModal(units: units, record: record),
+        );
+      },
+      onDelete: () {
+        final cubit = parentContext.read<WeightRecordCubit>();
+        Navigator.of(context).pop();
+        showAppConfirmationDialog(
+          context: parentContext,
+          title: 'Delete Weight Record',
+          icon: Icons.delete,
+          content: 'Are you sure you want to delete this weight record?',
+          confirmLabel: 'Delete',
+          isDestructive: true,
+          onConfirm: () {
+            cubit.deleteWeightRecord(record.id);
+          },
+        );
+      },
     );
   }
 }
