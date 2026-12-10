@@ -20,13 +20,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../data/repositories/foods/dtos/food_dto.dart';
 import '../../../data/repositories/recipes/dtos/recipe_dto.dart';
 import '../../../data/repositories/recipes/inputs/recipe_item_input.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/widgets/layout/app_dropdown.dart';
-import '../../core/widgets/layout/app_text_form_field.dart';
-import '../../core/widgets/layout/responsive_fields.dart';
+import '../../core/design_system/design_system.dart';
 
 class RecipeIngredientsInput extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final List<FoodDto> foods;
   final List<RecipeItemDto> initialItems;
   final bool isLoading;
@@ -35,7 +31,6 @@ class RecipeIngredientsInput extends StatefulWidget {
 
   const RecipeIngredientsInput({
     super.key,
-    required this.sizes,
     required this.foods,
     this.initialItems = const [],
     this.isLoading = false,
@@ -149,8 +144,8 @@ class _RecipeIngredientsInputState extends State<RecipeIngredientsInput> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final fontSize = widget.sizes.subtitleFontSize;
+    final sizes = context.appSizes;
+    final colors = context.appColors;
     final foodById = {for (final f in widget.foods) f.id: f};
 
     return Column(
@@ -159,42 +154,45 @@ class _RecipeIngredientsInputState extends State<RecipeIngredientsInput> {
         Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: widget.sizes.halfSpacing,
-          runSpacing: widget.sizes.halfSpacing,
+          spacing: sizes.halfSpacing,
+          runSpacing: sizes.halfSpacing,
           children: [
             Text(
               'Ingredients',
-              style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w600),
-            ),
-            TextButton.icon(
-              key: const ValueKey('recipe-form-add-item-btn'),
-              icon: Icon(Icons.add, size: widget.sizes.buttonIconSize),
-              label: Text(
-                'Add Ingredient',
-                style: TextStyle(fontSize: fontSize),
+              style: TextStyle(
+                fontSize: sizes.subtitleFontSize,
+                fontWeight: FontWeight.w600,
               ),
-              onPressed: widget.isLoading ? null : _addItem,
+            ),
+            AppTextButton(
+              key: const ValueKey('recipe-form-add-item-btn'),
+              icon: Icons.add,
+              label: 'Add Ingredient',
+              isDense: true,
+              uppercase: false,
+              isLoading: widget.isLoading,
+              onPressed: _addItem,
             ),
           ],
         ),
         if (_itemRows.isEmpty)
           Padding(
-            padding: EdgeInsets.symmetric(vertical: widget.sizes.padding),
+            padding: EdgeInsets.symmetric(vertical: sizes.padding),
             child: Text(
               'No ingredients added. Tap "Add Ingredient" to include foods in this recipe.',
-              style: TextStyle(fontSize: fontSize * 0.9, color: Colors.grey),
+              style: TextStyle(
+                fontSize: sizes.fontSize,
+                color: colors.textSubtle,
+              ),
             ),
           ),
         if (widget.errorText != null)
           Padding(
             key: const ValueKey('recipe-form-ingredients-error'),
-            padding: EdgeInsets.only(bottom: widget.sizes.halfPadding),
+            padding: EdgeInsets.only(bottom: sizes.halfPadding),
             child: Text(
               widget.errorText!,
-              style: TextStyle(
-                fontSize: widget.sizes.fontSize,
-                color: theme.colorScheme.error,
-              ),
+              style: TextStyle(fontSize: sizes.fontSize, color: colors.danger),
             ),
           ),
         ..._itemRows.asMap().entries.map((entry) {
@@ -217,8 +215,8 @@ class _RecipeIngredientsInputState extends State<RecipeIngredientsInput> {
             key: ObjectKey(row),
             padding: EdgeInsets.only(
               bottom: idx < _itemRows.length - 1
-                  ? widget.sizes.spacing
-                  : widget.sizes.halfPadding,
+                  ? sizes.spacing
+                  : sizes.halfPadding,
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -238,8 +236,6 @@ class _RecipeIngredientsInputState extends State<RecipeIngredientsInput> {
                           labelText: 'Food',
                           showEmptyValue: validFoodId == null,
                           items: widget.foods.map((f) => f.id).toList(),
-                          fontSize: fontSize,
-                          padding: widget.sizes.padding,
                           labelBuilder: (id) => foodById[id]?.name ?? '',
                           validator: (val) => val == null ? 'Required' : null,
                           onChanged: (val) {
@@ -262,9 +258,8 @@ class _RecipeIngredientsInputState extends State<RecipeIngredientsInput> {
                           },
                         ),
                       ),
-                      SizedBox(height: widget.sizes.inputSpacing),
-                      ResponsiveFields(
-                        sizes: widget.sizes,
+                      SizedBox(height: sizes.inputSpacing),
+                      AppResponsiveFields(
                         children: [
                           KeyedSubtree(
                             key: ValueKey('${validFoodId}_$validPortionId'),
@@ -282,8 +277,6 @@ class _RecipeIngredientsInputState extends State<RecipeIngredientsInput> {
                                         .map((p) => p.id)
                                         .toList()
                                   : const [],
-                              fontSize: fontSize,
-                              padding: widget.sizes.padding,
                               labelBuilder: (id) {
                                 final portion = portionById[id];
                                 if (portion == null) return '';
@@ -317,8 +310,6 @@ class _RecipeIngredientsInputState extends State<RecipeIngredientsInput> {
                             key: ValueKey('recipe-form-item-amount-$idx'),
                             filled: true,
                             maxLines: 1,
-                            fontSize: fontSize,
-                            padding: widget.sizes.padding,
                             isLoading: widget.isLoading,
                             controller: row.amountController,
                             keyboardType: TextInputType.number,
@@ -341,20 +332,14 @@ class _RecipeIngredientsInputState extends State<RecipeIngredientsInput> {
                     ],
                   ),
                 ),
-                InkWell(
+                AppIconButton(
                   key: ValueKey('recipe-form-remove-item-$idx'),
-                  customBorder: const CircleBorder(),
-                  onTap: widget.isLoading ? null : () => _removeItem(idx),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: widget.sizes.thirdPadding,
-                    ),
-                    child: Icon(
-                      Icons.close,
-                      color: Colors.red,
-                      size: widget.sizes.btnMediumIconSize,
-                    ),
-                  ),
+                  icon: Icons.close,
+                  tooltip: 'Remove ingredient',
+                  color: colors.danger,
+                  size: AppIconButtonSize.small,
+                  isLoading: widget.isLoading,
+                  onPressed: () => _removeItem(idx),
                 ),
               ],
             ),

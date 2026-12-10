@@ -27,9 +27,8 @@ import 'package:myfitnesstale/src/routing/routes.dart';
 import 'package:myfitnesstale/src/data/repositories/recipes/dtos/recipe_dto.dart';
 import 'package:myfitnesstale/src/ui/recipes/screens/recipe_details_screen.dart';
 import 'package:myfitnesstale/src/ui/recipes/screens/recipes_screen.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/favourite_checkbox.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/search_favorite_form.dart';
-import 'package:myfitnesstale/src/ui/core/widgets/search_form_button.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/data/repositories/recipes/recipe_repository.dart';
 
 class _FakeRecipeCubit extends RecipeCubit {
@@ -132,11 +131,11 @@ void main() {
       expect(find.text('Protein Oatmeal'), findsOneWidget);
 
       // Toggle favorite filter in SearchFavoriteForm
-      await tester.tap(find.byType(HeartCheckbox));
+      await tester.tap(find.byType(FavoriteCheckbox));
       await tester.pumpAndSettle();
 
       // Submit search
-      await tester.tap(find.byType(SearchFormButton));
+      await tester.tap(find.byType(AppSearchButton));
       await tester.pumpAndSettle();
 
       expect(cubit.lastIsFavorite, isTrue);

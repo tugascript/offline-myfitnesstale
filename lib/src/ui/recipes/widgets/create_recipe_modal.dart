@@ -19,16 +19,13 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/recipes/inputs/recipe_input.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/widgets/layout/app_modal.dart';
+import '../../core/design_system/design_system.dart';
 import '../view_models/recipe_cubit.dart';
 import '../view_models/states/recipe_state.dart';
 import './recipe_form_widget.dart';
 
 class CreateRecipeModal extends StatefulWidget {
-  final DataDisplaySizesList sizes;
-
-  const CreateRecipeModal({super.key, required this.sizes});
+  const CreateRecipeModal({super.key});
 
   @override
   State<CreateRecipeModal> createState() => _CreateRecipeModalState();
@@ -65,12 +62,15 @@ class _CreateRecipeModalState extends State<CreateRecipeModal> {
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+
     return PopScope(
       canPop: !_isSubmitting,
       child: AppModal(
-        sizes: widget.sizes,
         title: 'Create Recipe',
         icon: Icons.menu_book,
+        canClose: !_isSubmitting,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -80,16 +80,15 @@ class _CreateRecipeModalState extends State<CreateRecipeModal> {
                 _submitError!,
                 key: const ValueKey('create-recipe-submit-error'),
                 style: TextStyle(
-                  fontSize: widget.sizes.smallFontSize,
-                  color: Theme.of(context).colorScheme.error,
+                  fontSize: sizes.smallFontSize,
+                  color: colors.danger,
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              SizedBox(height: widget.sizes.spacing),
+              SizedBox(height: sizes.spacing),
             ],
             BlocBuilder<RecipeCubit, RecipeState>(
               builder: (context, state) => RecipeFormWidget(
-                sizes: widget.sizes,
                 isLoading: _isSubmitting || state.isLoading,
                 onSubmit: _submit,
               ),

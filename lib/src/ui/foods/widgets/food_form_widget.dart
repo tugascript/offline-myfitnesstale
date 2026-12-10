@@ -24,24 +24,17 @@ import '../../../data/utils/display_names.dart';
 import '../../../data/utils/enums.dart';
 import '../../../data/utils/json_data.dart';
 import '../../../utils/nullable.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/widgets/layout/app_dropdown.dart';
-import '../../core/widgets/layout/app_elevated_button.dart';
-import '../../core/widgets/layout/app_text_form_field.dart';
-import '../../core/widgets/layout/expanding_section.dart';
-import '../../core/widgets/layout/responsive_fields.dart';
+import '../../core/design_system/design_system.dart';
 import '../utils/micronutrient_fields.dart';
 import './food_portions_input.dart';
 
 class FoodFormWidget extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final FoodDto? initialFood;
   final bool isLoading;
   final ValueChanged<FoodInput> onSubmit;
 
   const FoodFormWidget({
     super.key,
-    required this.sizes,
     this.initialFood,
     this.isLoading = false,
     required this.onSubmit,
@@ -216,7 +209,8 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final fontSize = widget.sizes.subtitleFontSize;
+    final sizes = context.appSizes;
+    final colors = context.appColors;
 
     return Form(
       key: _formKey,
@@ -227,8 +221,6 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
             key: const ValueKey('food-form-name-input'),
             filled: true,
             maxLines: 1,
-            fontSize: fontSize,
-            padding: widget.sizes.padding,
             isLoading: widget.isLoading,
             controller: _nameController,
             labelText: 'Name',
@@ -249,13 +241,11 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
                 ? 'Please enter a name'
                 : null,
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppTextFormField(
             key: const ValueKey('food-form-brand-input'),
             filled: true,
             maxLines: 1,
-            fontSize: fontSize,
-            padding: widget.sizes.padding,
             isLoading: widget.isLoading,
             controller: _brandController,
             labelText: 'Brand',
@@ -273,7 +263,7 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
               }
             },
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppDropdown<FoodCategory>(
             key: const ValueKey('food-form-category-dropdown'),
             isLoading: widget.isLoading,
@@ -282,8 +272,6 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
             emptyLabel: 'Category',
             showEmptyValue: false,
             items: FoodCategory.values,
-            fontSize: fontSize,
-            padding: widget.sizes.padding,
             labelBuilder: EnumDisplayNames.getFoodCategoryDisplayName,
             onChanged: (value) {
               if (value != null) {
@@ -300,13 +288,11 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
               }
             },
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppTextFormField(
             key: const ValueKey('food-form-serving-size-input'),
             filled: true,
             maxLines: 1,
-            fontSize: fontSize,
-            padding: widget.sizes.padding,
             isLoading: widget.isLoading,
             controller: _servingSizeController,
             keyboardType: TextInputType.number,
@@ -331,21 +317,21 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
               return null;
             },
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           Text(
             'Nutrition per Serving',
-            style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w600),
+            style: TextStyle(
+              fontSize: sizes.subtitleFontSize,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-          SizedBox(height: widget.sizes.spacing),
-          ResponsiveFields(
-            sizes: widget.sizes,
+          SizedBox(height: sizes.spacing),
+          AppResponsiveFields(
             children: [
               AppTextFormField(
                 key: const ValueKey('food-form-calories-input'),
                 filled: true,
                 maxLines: 1,
-                fontSize: fontSize,
-                padding: widget.sizes.padding,
                 isLoading: widget.isLoading,
                 controller: _caloriesController,
                 keyboardType: TextInputType.number,
@@ -368,8 +354,6 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
                 key: const ValueKey('food-form-protein-input'),
                 filled: true,
                 maxLines: 1,
-                fontSize: fontSize,
-                padding: widget.sizes.padding,
                 isLoading: widget.isLoading,
                 controller: _proteinController,
                 keyboardType: TextInputType.number,
@@ -390,16 +374,13 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
               ),
             ],
           ),
-          SizedBox(height: widget.sizes.spacing),
-          ResponsiveFields(
-            sizes: widget.sizes,
+          SizedBox(height: sizes.spacing),
+          AppResponsiveFields(
             children: [
               AppTextFormField(
                 key: const ValueKey('food-form-carbs-input'),
                 filled: true,
                 maxLines: 1,
-                fontSize: fontSize,
-                padding: widget.sizes.padding,
                 isLoading: widget.isLoading,
                 controller: _carbsController,
                 keyboardType: TextInputType.number,
@@ -422,8 +403,6 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
                 key: const ValueKey('food-form-fat-input'),
                 filled: true,
                 maxLines: 1,
-                fontSize: fontSize,
-                padding: widget.sizes.padding,
                 isLoading: widget.isLoading,
                 controller: _fatController,
                 keyboardType: TextInputType.number,
@@ -444,16 +423,13 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
               ),
             ],
           ),
-          SizedBox(height: widget.sizes.spacing),
-          ResponsiveFields(
-            sizes: widget.sizes,
+          SizedBox(height: sizes.spacing),
+          AppResponsiveFields(
             children: [
               AppTextFormField(
                 key: const ValueKey('food-form-fiber-input'),
                 filled: true,
                 maxLines: 1,
-                fontSize: fontSize,
-                padding: widget.sizes.padding,
                 isLoading: widget.isLoading,
                 controller: _fiberController,
                 keyboardType: TextInputType.number,
@@ -475,8 +451,6 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
                 key: const ValueKey('food-form-sodium-input'),
                 filled: true,
                 maxLines: 1,
-                fontSize: fontSize,
-                padding: widget.sizes.padding,
                 isLoading: widget.isLoading,
                 controller: _sodiumController,
                 keyboardType: TextInputType.number,
@@ -496,10 +470,10 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
               ),
             ],
           ),
-          SizedBox(height: widget.sizes.spacing),
-          Card(
-            margin: EdgeInsets.zero,
-            child: ExpandingSection(
+          SizedBox(height: sizes.spacing),
+          AppCard(
+            padding: EdgeInsets.zero,
+            child: AppExpandingSection(
               key: const ValueKey('food-form-micros-section'),
               controller: _microsController,
               icon: Icons.science_outlined,
@@ -507,15 +481,12 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
               subtitle: _populatedMicrosCount > 0
                   ? '$_populatedMicrosCount added (optional)'
                   : 'Optional vitamins & minerals',
-              titleFountSize: fontSize,
-              subtitleFontSize: widget.sizes.smallFontSize,
-              padding: widget.sizes.halfPadding,
+              contentPadding: EdgeInsets.all(sizes.halfPadding),
               dense: true,
               children: [
                 for (var i = 0; i < micronutrientFieldSpecs.length; i += 2) ...[
-                  if (i > 0) SizedBox(height: widget.sizes.inputSpacing),
-                  ResponsiveFields(
-                    sizes: widget.sizes,
+                  if (i > 0) SizedBox(height: sizes.inputSpacing),
+                  AppResponsiveFields(
                     children: [
                       for (final spec in micronutrientFieldSpecs.sublist(
                         i,
@@ -525,8 +496,6 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
                           key: ValueKey('food-form-micro-${spec.key}'),
                           filled: true,
                           maxLines: 1,
-                          fontSize: fontSize,
-                          padding: widget.sizes.padding,
                           isLoading: widget.isLoading,
                           controller: _microControllers[spec.key],
                           keyboardType: TextInputType.number,
@@ -556,18 +525,17 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
           if (_microsError != null)
             Padding(
               key: const ValueKey('food-form-micros-error'),
-              padding: EdgeInsets.only(top: widget.sizes.thirdPadding),
+              padding: EdgeInsets.only(top: sizes.thirdPadding),
               child: Text(
                 _microsError!,
                 style: TextStyle(
-                  fontSize: widget.sizes.smallFontSize,
-                  color: Theme.of(context).colorScheme.error,
+                  fontSize: sizes.smallFontSize,
+                  color: colors.danger,
                 ),
               ),
             ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           FoodPortionsInput(
-            sizes: widget.sizes,
             initialPortions: widget.initialFood?.portions ?? const [],
             defaultServingGrams: _data.servingSizeBaseGrams,
             isLoading: widget.isLoading,
@@ -575,11 +543,10 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
               _portions = portions;
             },
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppElevatedButton(
             key: const ValueKey('food-form-save-btn'),
             isLoading: widget.isLoading,
-            sizes: widget.sizes,
             onPressed: _submit,
             label: widget.initialFood != null ? 'Update Food' : 'Create Food',
             icon: Icons.save,

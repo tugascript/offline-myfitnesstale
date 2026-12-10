@@ -19,17 +19,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/display_names.dart';
 import '../../../data/utils/enums.dart';
-import '../../core/widgets/favourite_checkbox.dart';
-import '../../core/widgets/layout/app_dropdown.dart';
-import '../../core/widgets/layout/app_text_form_field.dart';
-import '../../core/widgets/search_form_button.dart';
+import '../../common/common.dart';
+import '../../core/design_system/design_system.dart';
 
 class FoodSearchForm extends StatefulWidget {
   final String nameLabel;
-  final double fontSize;
-  final double padding;
-  final double spacing;
-
   final bool isLoading;
   final String initialName;
   final FoodCategory? initialCategory;
@@ -44,9 +38,6 @@ class FoodSearchForm extends StatefulWidget {
   const FoodSearchForm({
     super.key,
     this.nameLabel = 'foods',
-    required this.padding,
-    required this.fontSize,
-    required this.spacing,
     required this.isLoading,
     required this.initialName,
     required this.initialCategory,
@@ -75,6 +66,24 @@ class _FoodSearchFormState extends State<FoodSearchForm> {
   }
 
   @override
+  void didUpdateWidget(FoodSearchForm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialName != widget.initialName &&
+        widget.initialName != _data.name) {
+      _data.name = widget.initialName;
+      _nameController.text = widget.initialName;
+    }
+    if (oldWidget.initialCategory != widget.initialCategory &&
+        widget.initialCategory != _data.category) {
+      _data.category = widget.initialCategory;
+    }
+    if (oldWidget.initialIsFavorite != widget.initialIsFavorite &&
+        widget.initialIsFavorite != _data.isFavorite) {
+      _data.isFavorite = widget.initialIsFavorite;
+    }
+  }
+
+  @override
   void dispose() {
     _nameController.dispose();
     super.dispose();
@@ -82,7 +91,7 @@ class _FoodSearchFormState extends State<FoodSearchForm> {
 
   @override
   Widget build(BuildContext context) {
-    final loadingSize = widget.fontSize * 2;
+    final sizes = context.appSizes;
 
     return Form(
       key: _formKey,
@@ -93,8 +102,13 @@ class _FoodSearchFormState extends State<FoodSearchForm> {
             isLoading: widget.isLoading,
             controller: _nameController,
             hintText: 'Search ${widget.nameLabel}...',
-            fontSize: widget.fontSize,
-            padding: widget.padding,
+            showClearButton: _data.name.isNotEmpty,
+            onClear: () {
+              setState(() {
+                _data.name = '';
+              });
+              _nameController.clear();
+            },
             onChanged: (value) {
               setState(() {
                 _data.name = value;
@@ -108,28 +122,12 @@ class _FoodSearchFormState extends State<FoodSearchForm> {
               }
             },
             onFieldSubmitted: (_) => _submit(),
-            prefixIcon: Padding(
-              padding: EdgeInsets.symmetric(horizontal: widget.padding * 0.65),
-              child: Icon(Icons.search, size: widget.fontSize),
-            ),
-            suffixIcon: _data.name.isNotEmpty
-                ? IconButton(
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                    icon: Icon(Icons.clear, size: widget.fontSize),
-                    onPressed: () {
-                      setState(() {
-                        _data.name = '';
-                      });
-                      _nameController.clear();
-                    },
-                  )
-                : null,
+            prefixIcon: Icon(Icons.search, size: sizes.bodyIconSize),
           ),
-          SizedBox(height: widget.spacing),
+          SizedBox(height: sizes.inputSpacing),
           Row(
             children: [
-              HeartCheckbox(
+              FavoriteCheckbox(
                 key: const ValueKey('foods-filter-favorites'),
                 value: _data.isFavorite,
                 tooltip: _data.isFavorite
@@ -141,7 +139,7 @@ class _FoodSearchFormState extends State<FoodSearchForm> {
                   });
                 },
               ),
-              SizedBox(width: widget.spacing),
+              SizedBox(width: sizes.halfSpacing),
               Expanded(
                 child: AppDropdown<FoodCategory>(
                   key: const ValueKey('foods-filter-category'),
@@ -149,11 +147,7 @@ class _FoodSearchFormState extends State<FoodSearchForm> {
                   value: _data.category,
                   emptyLabel: 'All Categories',
                   items: FoodCategory.values,
-                  fontSize: widget.fontSize,
-                  padding: widget.padding / 2,
-                  labelBuilder: (c) {
-                    return EnumDisplayNames.getFoodCategoryDisplayName(c);
-                  },
+                  labelBuilder: EnumDisplayNames.getFoodCategoryDisplayName,
                   onChanged: (value) {
                     setState(() {
                       _data.category = value;
@@ -166,9 +160,9 @@ class _FoodSearchFormState extends State<FoodSearchForm> {
                   },
                 ),
               ),
-              SearchFormButton(
+              SizedBox(width: sizes.halfSpacing),
+              AppSearchButton(
                 key: const ValueKey('foods-search-button'),
-                loadingSize: loadingSize,
                 isLoading: widget.isLoading,
                 onPressed: _submit,
               ),

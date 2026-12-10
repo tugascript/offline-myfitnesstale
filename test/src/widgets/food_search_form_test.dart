@@ -19,13 +19,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:myfitnesstale/src/data/utils/enums.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
 import 'package:myfitnesstale/src/ui/foods/widgets/food_search_form.dart';
 
 void main() {
-  final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.md);
-
   Widget buildTestWidget({
     String initialName = '',
     FoodCategory? initialCategory,
@@ -41,11 +37,8 @@ void main() {
     return MaterialApp(
       home: Scaffold(
         body: Padding(
-          padding: EdgeInsets.all(sizes.padding),
+          padding: const EdgeInsets.all(16),
           child: FoodSearchForm(
-            padding: sizes.padding,
-            fontSize: sizes.fontSize,
-            spacing: sizes.inputSpacing,
             isLoading: isLoading,
             initialName: initialName,
             initialCategory: initialCategory,
