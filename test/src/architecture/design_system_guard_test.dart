@@ -392,5 +392,39 @@ void main() {
 
       expect(violations, isEmpty, reason: violations.join('\n'));
     });
+
+    test('common/ and feature UI files use AppColorsExtension instead of hardcoded Colors.*', () {
+      final violations = <String>[];
+      final colorPattern = RegExp(r'\bColors\.(?!transparent\b)[a-zA-Z_]\w*');
+      final uiRoots = [
+        'lib/src/ui/common',
+        for (final feature in _featureFolders) 'lib/src/ui/$feature',
+      ];
+
+      for (final root in uiRoots) {
+        for (final file in _dartFilesIn(root)) {
+          final source = file.readAsStringSync();
+          final rawLines = source.split('\n');
+          final strippedLines = _stripCommentsAndStrings(source).split('\n');
+
+          for (var i = 0; i < strippedLines.length; i++) {
+            final line = strippedLines[i];
+            if (line.trim().isEmpty) continue;
+            if (colorPattern.hasMatch(line) && !_hasAllowComment(rawLines, i)) {
+              violations.add(
+                '${file.path}:${i + 1}: hardcoded Colors.* detected -> use context.appColors / AppColorsExtension',
+              );
+            }
+          }
+        }
+      }
+
+      expect(
+        violations,
+        isEmpty,
+        reason:
+            'Found ${violations.length} hardcoded Colors.* violation(s):\n${violations.join('\n')}',
+      );
+    });
   });
 }

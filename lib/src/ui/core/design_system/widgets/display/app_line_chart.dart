@@ -58,7 +58,7 @@ class AppLineChart<T> extends StatefulWidget {
   final List<AppLineChartPoint<T>> points;
   final Widget yAxisLabel;
   final Widget? xAxisLabel;
-  final String defaultXAxisTitle;
+  final String? defaultXAxisTitle;
   final String emptyMessage;
   final ValueChanged<AppLineChartPoint<T>>? onPointTap;
   final double aspectRatio;
@@ -70,13 +70,16 @@ class AppLineChart<T> extends StatefulWidget {
     required this.points,
     required this.yAxisLabel,
     this.xAxisLabel,
-    this.defaultXAxisTitle = 'Date',
-    this.emptyMessage = 'No data available',
+    this.defaultXAxisTitle,
+    required this.emptyMessage,
     this.onPointTap,
     this.aspectRatio = 1.7,
     this.yFractionDigits = 1,
     this.xDateFormatter,
-  });
+  }) : assert(
+         xAxisLabel != null || defaultXAxisTitle != null,
+         'Provide either xAxisLabel or defaultXAxisTitle.',
+       );
 
   @override
   State<AppLineChart<T>> createState() => _AppLineChartState<T>();
@@ -163,8 +166,10 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
                 show: true,
                 drawVerticalLine: false,
                 horizontalInterval: _bounds.yInterval,
-                getDrawingHorizontalLine: (_) =>
-                    FlLine(color: horizontalGuideColor, strokeWidth: 1),
+                getDrawingHorizontalLine: (_) => FlLine(
+                  color: horizontalGuideColor,
+                  strokeWidth: sizes.chartGridStrokeWidth,
+                ),
               ),
               titlesData: FlTitlesData(
                 topTitles: const AxisTitles(
@@ -179,8 +184,14 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
               borderData: FlBorderData(
                 show: true,
                 border: Border(
-                  left: BorderSide(color: axisBorderColor, width: 1),
-                  bottom: BorderSide(color: axisBorderColor, width: 1),
+                  left: BorderSide(
+                    color: axisBorderColor,
+                    width: sizes.chartAxisBorderWidth,
+                  ),
+                  bottom: BorderSide(
+                    color: axisBorderColor,
+                    width: sizes.chartAxisBorderWidth,
+                  ),
                 ),
               ),
               lineBarsData: [
@@ -188,7 +199,7 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
                   spots: _bounds.spots,
                   isCurved: true,
                   color: theme.colorScheme.primary,
-                  barWidth: 3,
+                  barWidth: sizes.chartLineBarWidth,
                   isStrokeCapRound: true,
                   dotData: FlDotData(
                     show: true,
@@ -196,7 +207,7 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
                       return FlDotCirclePainter(
                         radius: dotRadius,
                         color: theme.colorScheme.primary,
-                        strokeWidth: 2,
+                        strokeWidth: sizes.chartDotStrokeWidth,
                         strokeColor: theme.colorScheme.surface,
                       );
                     },
@@ -284,7 +295,7 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
             children: [
               Icon(Icons.calendar_today, size: sizes.iconSm),
               Text(
-                ' ${widget.defaultXAxisTitle}',
+                ' ${widget.defaultXAxisTitle ?? ''}',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                   fontWeight: FontWeight.w600,

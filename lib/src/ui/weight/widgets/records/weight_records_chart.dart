@@ -53,6 +53,7 @@ class WeightRecordsChart extends StatelessWidget {
 
     return AppLineChart<WeightRecordDto>(
       points: points,
+      defaultXAxisTitle: 'Date',
       emptyMessage: records.isEmpty ? 'No data available' : 'No weight logs',
       yAxisLabel: Row(
         mainAxisSize: MainAxisSize.min,

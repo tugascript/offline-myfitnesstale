@@ -18,6 +18,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/enums.dart';
+import '../../core/design_system/design_system.dart';
 
 @immutable
 final class CreatedByPresentation {
@@ -26,14 +27,20 @@ final class CreatedByPresentation {
 
   const CreatedByPresentation({required this.icon, required this.color});
 
-  factory CreatedByPresentation.fromCreatedBy(CreatedBy cb) => switch (cb) {
-    CreatedBy.system => const CreatedByPresentation(
-      icon: Icons.public,
-      color: Colors.grey,
-    ),
-    CreatedBy.user => const CreatedByPresentation(
-      icon: Icons.person,
-      color: Colors.blue,
-    ),
-  };
+  factory CreatedByPresentation.fromCreatedBy(
+    CreatedBy cb, [
+    Brightness brightness = Brightness.light,
+  ]) {
+    final colors = AppColorsExtension.fromBrightness(brightness);
+    return switch (cb) {
+      CreatedBy.system => CreatedByPresentation(
+        icon: Icons.public,
+        color: colors.disabled,
+      ),
+      CreatedBy.user => CreatedByPresentation(
+        icon: Icons.person,
+        color: colors.info,
+      ),
+    };
+  }
 }

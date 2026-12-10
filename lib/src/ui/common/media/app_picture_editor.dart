@@ -140,6 +140,9 @@ class AppPictureEditor extends StatefulWidget {
 }
 
 class _AppPictureEditorState extends State<AppPictureEditor> {
+  /// Leaves a 5% margin on each edge so corner drag handles remain easy to grab.
+  static const double _initialCropRectFraction = 0.9;
+
   final CropController _cropController = CropController();
 
   Uint8List? _preparedBytes;
@@ -337,11 +340,11 @@ class _AppPictureEditorState extends State<AppPictureEditor> {
                   image: _preparedBytes!,
                   aspectRatio: PictureUtils.horizontalAspectRatio,
                   initialRectBuilder: InitialRectBuilder.withSizeAndRatio(
-                    size: 0.9,
+                    size: _initialCropRectFraction,
                     aspectRatio: PictureUtils.horizontalAspectRatio,
                   ),
                   baseColor: theme.scaffoldBackgroundColor,
-                  maskColor: Colors.black.withValues(alpha: 0.55),
+                  maskColor: colors.scrim.withValues(alpha: 0.55),
                   cornerDotBuilder: (_, _) =>
                       DotControl(color: theme.colorScheme.primary),
                   progressIndicator: const Center(
@@ -367,7 +370,7 @@ class _AppPictureEditorState extends State<AppPictureEditor> {
                 ),
               if (_isProcessing)
                 ColoredBox(
-                  color: Colors.black.withValues(alpha: 0.45),
+                  color: colors.scrim.withValues(alpha: 0.45),
                   // design-system-allow: image crop processing overlay
                   child: const Center(child: CircularProgressIndicator()),
                 ),

@@ -35,18 +35,19 @@ class DifficultyBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppBadge(
       label: EnumDisplayNames.getDifficultyDisplayName(difficulty),
-      color: _difficultyColor(difficulty),
+      color: _difficultyColor(difficulty, context.appColors),
       textColor: context.appTheme.colorScheme.onSurface,
       isCompact: isCompact,
     );
   }
 
-  Color _difficultyColor(Difficulty? d) => switch (d) {
-    Difficulty.beginner => Colors.green,
-    Difficulty.beginnerIntermediate => Colors.lightGreen,
-    Difficulty.intermediate => Colors.orange,
-    Difficulty.intermediateAdvanced => Colors.deepOrange,
-    Difficulty.advanced => Colors.red,
-    null => Colors.grey,
-  };
+  Color _difficultyColor(Difficulty? d, AppColorsExtension colors) =>
+      switch (d) {
+        Difficulty.beginner => colors.success,
+        Difficulty.beginnerIntermediate => colors.accentLightGreen,
+        Difficulty.intermediate => colors.accentOrange,
+        Difficulty.intermediateAdvanced => colors.accentDeepOrange,
+        Difficulty.advanced => colors.danger,
+        null => colors.disabled,
+      };
 }

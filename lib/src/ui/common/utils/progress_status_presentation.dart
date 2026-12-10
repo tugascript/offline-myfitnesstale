@@ -36,29 +36,27 @@ final class ProgressStatusPresentation {
     ProgressStatus status, [
     Brightness brightness = Brightness.light,
   ]) {
-    final isDark = brightness == Brightness.dark;
+    final colors = AppColorsExtension.fromBrightness(brightness);
     return switch (status) {
       ProgressStatus.inProgress => ProgressStatusPresentation(
         label: 'In Progress',
         icon: Icons.play_circle_outline,
-        color: isDark ? Colors.blue.shade300 : Colors.blue.shade800,
+        color: colors.info,
       ),
       ProgressStatus.completed => ProgressStatusPresentation(
         label: 'Completed',
         icon: Icons.check_circle_outline,
-        color: isDark ? Colors.green.shade300 : Colors.green.shade800,
+        color: colors.success,
       ),
       ProgressStatus.skipped => ProgressStatusPresentation(
         label: 'Skipped',
         icon: Icons.skip_next_outlined,
-        color: isDark
-            ? kPrimaryOrangeSwatch.shade300
-            : kPrimaryOrangeSwatch.shade900,
+        color: colors.primaryEmphasis,
       ),
       ProgressStatus.abandoned => ProgressStatusPresentation(
         label: 'Abandoned',
         icon: Icons.cancel_outlined,
-        color: isDark ? Colors.red.shade300 : Colors.red.shade700,
+        color: colors.danger,
       ),
     };
   }

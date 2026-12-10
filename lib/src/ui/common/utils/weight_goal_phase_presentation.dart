@@ -19,6 +19,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/display_names.dart';
 import '../../../data/utils/enums.dart';
+import '../../core/design_system/design_system.dart';
 
 @immutable
 final class WeightGoalPhasePresentation {
@@ -36,28 +37,28 @@ final class WeightGoalPhasePresentation {
     WeightGoalPhase? phase, [
     Brightness brightness = Brightness.light,
   ]) {
-    final isDark = brightness == Brightness.dark;
+    final colors = AppColorsExtension.fromBrightness(brightness);
     final label = EnumDisplayNames.getWeightGoalPhaseDisplayName(phase);
     return switch (phase) {
       WeightGoalPhase.cut => WeightGoalPhasePresentation(
         label: label,
         icon: Icons.trending_down,
-        color: isDark ? Colors.green.shade300 : Colors.green.shade800,
+        color: colors.success,
       ),
       WeightGoalPhase.maintain => WeightGoalPhasePresentation(
         label: label,
         icon: Icons.trending_flat,
-        color: isDark ? Colors.orange.shade300 : Colors.orange.shade800,
+        color: colors.accentOrange,
       ),
       WeightGoalPhase.bulk => WeightGoalPhasePresentation(
         label: label,
         icon: Icons.trending_up,
-        color: isDark ? Colors.red.shade300 : Colors.red.shade700,
+        color: colors.danger,
       ),
       null => WeightGoalPhasePresentation(
         label: label,
         icon: Icons.help,
-        color: isDark ? Colors.grey.shade400 : Colors.grey.shade700,
+        color: colors.disabled,
       ),
     };
   }

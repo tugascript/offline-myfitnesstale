@@ -247,6 +247,26 @@ void main() {
             _contrastRatio(colors.accentPurple, colors.surface),
             greaterThanOrEqualTo(4.5),
           );
+          expect(
+            _contrastRatio(colors.accentTeal, colors.surface),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            _contrastRatio(colors.accentOrange, colors.surface),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            _contrastRatio(colors.accentDeepOrange, colors.surface),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            _contrastRatio(colors.accentLightGreen, colors.surface),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            _contrastRatio(colors.accentAmber, colors.surface),
+            greaterThanOrEqualTo(4.5),
+          );
         }
 
         for (final theme in [
@@ -1104,6 +1124,54 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'AppLineChart renders required emptyMessage and chart with defaultXAxisTitle',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: const Scaffold(
+              body: AppLineChart<int>(
+                points: [],
+                yAxisLabel: Text('Weight (kg)'),
+                defaultXAxisTitle: 'Date',
+                emptyMessage: 'No weight logs',
+              ),
+            ),
+          ),
+        );
+        expect(find.text('No weight logs'), findsOneWidget);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: Scaffold(
+              body: AppLineChart<int>(
+                points: [
+                  AppLineChartPoint(
+                    date: DateTime(2026, 3, 1),
+                    value: 70.0,
+                    payload: 1,
+                  ),
+                  AppLineChartPoint(
+                    date: DateTime(2026, 3, 5),
+                    value: 71.5,
+                    payload: 2,
+                  ),
+                ],
+                yAxisLabel: const Text('Weight (kg)'),
+                defaultXAxisTitle: 'Date',
+                emptyMessage: 'No weight logs',
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(find.text(' Date'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }
 

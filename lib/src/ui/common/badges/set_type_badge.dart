@@ -27,20 +27,21 @@ class SetTypeBadge extends StatelessWidget {
 
   const SetTypeBadge({super.key, required this.setType, this.isCompact = true});
 
-  Color _getSetTypeColor(WorkoutSetType type) => switch (type) {
-    WorkoutSetType.standard => Colors.blue,
-    WorkoutSetType.drop => Colors.red,
-    WorkoutSetType.superSet => Colors.purple,
-    WorkoutSetType.giant => Colors.green,
-    WorkoutSetType.pyramid => Colors.amber,
-    WorkoutSetType.circuit => Colors.teal,
-  };
+  Color _getSetTypeColor(WorkoutSetType type, AppColorsExtension colors) =>
+      switch (type) {
+        WorkoutSetType.standard => colors.info,
+        WorkoutSetType.drop => colors.danger,
+        WorkoutSetType.superSet => colors.accentPurple,
+        WorkoutSetType.giant => colors.success,
+        WorkoutSetType.pyramid => colors.accentAmber,
+        WorkoutSetType.circuit => colors.accentTeal,
+      };
 
   @override
   Widget build(BuildContext context) {
     return AppBadge(
       label: EnumDisplayNames.getSetTypeDisplayName(setType),
-      color: _getSetTypeColor(setType),
+      color: _getSetTypeColor(setType, context.appColors),
       textColor: context.appTheme.colorScheme.onSurface,
       isCompact: isCompact,
     );

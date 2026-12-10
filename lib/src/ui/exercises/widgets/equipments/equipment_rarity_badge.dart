@@ -37,26 +37,26 @@ class EquipmentRarityBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppBadge(
       label: EnumDisplayNames.getEquipmentRarityDisplayName(rarity),
-      color: _rarityColor(rarity),
+      color: _rarityColor(rarity, context.appColors),
       isCompact: isCompact,
       fontWeight: fontWeight,
     );
   }
 
-  Color _rarityColor(EquipmentRarity? r) {
+  Color _rarityColor(EquipmentRarity? r, AppColorsExtension colors) {
     switch (r) {
       case EquipmentRarity.veryCommon:
-        return Colors.grey;
+        return colors.disabled;
       case EquipmentRarity.common:
-        return Colors.green;
+        return colors.success;
       case EquipmentRarity.uncommon:
-        return Colors.blue;
+        return colors.info;
       case EquipmentRarity.rare:
-        return Colors.purple;
+        return colors.accentPurple;
       case EquipmentRarity.legendary:
-        return Colors.amber;
+        return colors.accentAmber;
       case null:
-        return Colors.grey;
+        return colors.disabled;
     }
   }
 }

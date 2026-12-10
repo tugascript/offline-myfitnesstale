@@ -189,6 +189,10 @@ final class AppSizes {
   double get chartAxisNameSize => padding * 1.75;
   double get chartBottomReservedSize => padding * 2;
   double get chartLeftReservedSize => padding * 2.5;
+  double get chartGridStrokeWidth => 1.0;
+  double get chartAxisBorderWidth => 1.0;
+  double get chartDotStrokeWidth => 2.0;
+  double get chartLineBarWidth => 3.0;
 
   double get minTapTarget {
     final scaled = buttonSize * 0.75;
