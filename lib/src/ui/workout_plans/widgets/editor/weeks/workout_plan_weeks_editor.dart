@@ -25,9 +25,7 @@ import '../../../../../data/repositories/workout_plans/inputs/workout_plan_week_
 import '../../../../../data/repositories/workout_plans/inputs/workout_plan_workout_batch_create_input.dart';
 import '../../../../../data/repositories/workout_plans/utils/workout_plan_schedule_utils.dart';
 import '../../../../../data/utils/enums.dart';
-import '../../../../core/sizes/data_display_sizes.dart';
-import '../../../../core/widgets/editors/save_buttons.dart';
-import '../../../../core/widgets/layout/dynamic_list_input.dart';
+import '../../../../core/design_system/design_system.dart';
 import '../../../../workouts/view_models/workout_cubit.dart';
 import '../../../view_models/states/workout_plan_state.dart';
 import '../../../view_models/workout_plan_cubit.dart';
@@ -35,7 +33,6 @@ import './workout_plan_editor_data.dart';
 import './workout_plan_week_editor.dart';
 
 class WorkoutPlanWeeksEditor extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final int workoutPlanId;
   final int currentVersion;
   final WorkoutPlanScheduleType scheduleType;
@@ -43,7 +40,6 @@ class WorkoutPlanWeeksEditor extends StatefulWidget {
 
   const WorkoutPlanWeeksEditor({
     super.key,
-    required this.sizes,
     required this.workoutPlanId,
     required this.currentVersion,
     this.scheduleType = WorkoutPlanScheduleType.fixed,
@@ -253,16 +249,15 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
     }).toList();
   }
 
-  void _showSnackBar(String message, {Color? backgroundColor}) {
+  void _showError(String message) {
     if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: backgroundColor),
-    );
+    AppSnackBar.showError(context, message);
   }
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+
     return BlocConsumer<WorkoutPlanCubit, WorkoutPlanState>(
       listenWhen: (previous, current) =>
           previous.selectedWorkoutPlan != current.selectedWorkoutPlan ||
@@ -271,13 +266,9 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DynamicListInput<WorkoutPlanWeekEditorData>(
+            AppDynamicListInput<WorkoutPlanWeekEditorData>(
               filled: true,
               items: _weeks,
-              fontSize: widget.sizes.fontSize,
-              padding: widget.sizes.padding,
-              spacing: widget.sizes.spacing,
-              handlesPadding: widget.sizes.padding / 2,
               isLoading: state.isLoading || _isSaving,
               addLabel: 'Add Week Block',
               keyBuilder: (item) => ValueKey(item.internalId),
@@ -318,7 +309,6 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
               },
               itemBuilder: (context, index, week) {
                 return WorkoutPlanWeekEditor(
-                  sizes: widget.sizes,
                   isLoading: state.isLoading || _isSaving,
                   index: index,
                   scheduleType: widget.scheduleType,
@@ -347,9 +337,8 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
                 );
               },
             ),
-            SizedBox(height: widget.sizes.spacing / 2),
-            SaveButtons(
-              sizes: widget.sizes,
+            SizedBox(height: sizes.halfSpacing),
+            AppSaveButtons(
               isLoading: state.isLoading || _isSaving,
               onCancel: () {
                 if (_isSaving || state.isLoading) {
@@ -361,7 +350,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
                   return;
                 }
 
-                context.go("/workout-plans/${widget.workoutPlanId}");
+                context.go('/workout-plans/${widget.workoutPlanId}');
               },
               onSave: () async {
                 if (_isSaving || state.isLoading) {
@@ -370,7 +359,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
 
                 final validationError = _validateWeeks(_weeks);
                 if (validationError != null) {
-                  _showSnackBar(validationError, backgroundColor: Colors.red);
+                  _showError(validationError);
                   return;
                 }
 
@@ -381,7 +370,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
                     return;
                   }
 
-                  context.go("/workout-plans/${widget.workoutPlanId}");
+                  context.go('/workout-plans/${widget.workoutPlanId}');
                   return;
                 }
 
@@ -409,7 +398,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
                     return;
                   }
 
-                  context.go("/workout-plans/${widget.workoutPlanId}");
+                  context.go('/workout-plans/${widget.workoutPlanId}');
                 }
               },
             ),
@@ -422,7 +411,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
         }
 
         if (state.error != null) {
-          _showSnackBar(state.error!.description, backgroundColor: Colors.red);
+          _showError(state.error!.description);
         }
       },
     );

@@ -18,122 +18,64 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/workout_plans/dtos/workout_plan_dto.dart';
-import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/base_details_header.dart';
-import '../../../core/widgets/difficulty_badge.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 import '../workout_plan_schedule_type_badge.dart';
 
 class WorkoutPlanHeader extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final WorkoutPlanDto plan;
-  final Widget? actionButtonIcon;
+  final bool isEditAction;
   final VoidCallback actionButtonPress;
 
   const WorkoutPlanHeader({
     super.key,
-    required this.sizes,
     required this.plan,
-    this.actionButtonIcon,
+    this.isEditAction = false,
     required this.actionButtonPress,
   });
 
   @override
   Widget build(BuildContext context) {
-    final boxSpacing = sizes.spacing / 2;
-    return BaseDetailsHeader(
-      padding: sizes.padding,
-      children: [
-        Row(
-          children: [
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: sizes.spacing),
-              child: Icon(
-                plan.createdBy == CreatedBy.user ? Icons.person : Icons.public,
-                color: plan.createdBy == CreatedBy.user
-                    ? Colors.blue
-                    : Colors.grey,
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+    final boxSpacing = sizes.halfSpacing;
+
+    return AppCard(
+      fullWidth: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CreatedByIcon(createdBy: plan.createdBy),
+              Expanded(
+                child: Wrap(
+                  spacing: sizes.halfSpacing,
+                  runSpacing: sizes.halfSpacing,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    DifficultyBadge(difficulty: plan.difficulty),
+                    WorkoutPlanScheduleTypeBadge(
+                      scheduleType: plan.scheduleType,
+                    ),
+                  ],
+                ),
               ),
-            ),
-            Expanded(
-              child: Wrap(
-                spacing: sizes.halfSpacing,
-                runSpacing: sizes.halfSpacing,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  DifficultyBadge(difficulty: plan.difficulty, sizes: sizes),
-                  WorkoutPlanScheduleTypeBadge(
-                    scheduleType: plan.scheduleType,
-                    sizes: sizes,
-                  ),
-                ],
-              ),
-            ),
-            IconButton(
-              key: ValueKey(
-                actionButtonIcon == null
-                    ? 'workout-plan-favorite'
-                    : 'workout-plan-header-edit',
-              ),
-              icon:
-                  actionButtonIcon ??
-                  Icon(
-                    plan.isFavorite ? Icons.favorite : Icons.favorite_border,
-                    color: plan.isFavorite ? Colors.red : null,
-                  ),
-              onPressed: actionButtonPress,
-              tooltip: plan.isFavorite
-                  ? 'Remove from favorites'
-                  : 'Add to favorites',
-            ),
-          ],
-        ),
-        Text(
-          'Totals',
-          style: TextStyle(
-            fontSize: sizes.subtitleFontSize,
-            fontWeight: FontWeight.w600,
+              if (isEditAction)
+                AppEditIconButton(
+                  key: const ValueKey('workout-plan-header-edit'),
+                  onEdit: actionButtonPress,
+                )
+              else
+                FavoriteIconButton(
+                  key: const ValueKey('workout-plan-favorite'),
+                  isFavorite: plan.isFavorite,
+                  onFavoriteToggle: actionButtonPress,
+                ),
+            ],
           ),
-        ),
-        SizedBox(height: boxSpacing),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            _TotalString(
-              sizes: sizes,
-              icon: Icons.calendar_month,
-              name: 'Weeks',
-              total: plan.totalWeeks,
-            ),
-            _TotalString(
-              sizes: sizes,
-              icon: Icons.calendar_today,
-              name: 'Days',
-              total: plan.totalDays,
-            ),
-            Row(
-              children: [
-                Text("🏋️", style: TextStyle(fontSize: sizes.fontSize * 1.2)),
-                SizedBox(width: sizes.spacing / 2),
-                Text(
-                  " Workouts: ",
-                  style: TextStyle(
-                    fontSize: sizes.fontSize,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                Text(
-                  plan.totalWorkouts.toString(),
-                  style: TextStyle(fontSize: sizes.fontSize),
-                ),
-              ],
-            ),
-          ],
-        ),
-        if (plan.description != null && plan.description!.isNotEmpty) ...[
-          SizedBox(height: sizes.spacing),
           Text(
-            'Description',
+            'Totals',
             style: TextStyle(
               fontSize: sizes.subtitleFontSize,
               fontWeight: FontWeight.w600,
@@ -141,49 +83,51 @@ class WorkoutPlanHeader extends StatelessWidget {
           ),
           SizedBox(height: boxSpacing),
           Wrap(
-            spacing: boxSpacing,
-            runSpacing: boxSpacing,
+            spacing: sizes.spacing,
+            runSpacing: sizes.halfSpacing,
             children: [
-              Text(
-                plan.description!,
-                style: TextStyle(fontSize: sizes.fontSize),
+              AppMetricTile(
+                icon: Icons.calendar_month,
+                iconColor: colors.textPrimary,
+                label: 'Weeks',
+                value: plan.totalWeeks.toString(),
+              ),
+              AppMetricTile(
+                icon: Icons.calendar_today,
+                iconColor: colors.textPrimary,
+                label: 'Days',
+                value: plan.totalDays.toString(),
+              ),
+              AppMetricTile(
+                leading: Text('🏋️', style: TextStyle(fontSize: sizes.iconSm)),
+                label: 'Workouts',
+                value: plan.totalWorkouts.toString(),
               ),
             ],
           ),
+          if (plan.description != null && plan.description!.isNotEmpty) ...[
+            SizedBox(height: sizes.spacing),
+            Text(
+              'Description',
+              style: TextStyle(
+                fontSize: sizes.subtitleFontSize,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            SizedBox(height: boxSpacing),
+            Wrap(
+              spacing: boxSpacing,
+              runSpacing: boxSpacing,
+              children: [
+                Text(
+                  plan.description!,
+                  style: TextStyle(fontSize: sizes.fontSize),
+                ),
+              ],
+            ),
+          ],
         ],
-      ],
-    );
-  }
-}
-
-class _TotalString extends StatelessWidget {
-  final DataDisplaySizesList sizes;
-  final IconData icon;
-  final String name;
-  final int total;
-
-  const _TotalString({
-    required this.sizes,
-    required this.icon,
-    required this.name,
-    required this.total,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(icon, size: sizes.fontSize * 1.2),
-        SizedBox(width: sizes.spacing / 2),
-        Text(
-          " $name: ",
-          style: TextStyle(
-            fontSize: sizes.fontSize,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        Text(total.toString(), style: TextStyle(fontSize: sizes.fontSize)),
-      ],
+      ),
     );
   }
 }

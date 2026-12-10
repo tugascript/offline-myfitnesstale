@@ -19,18 +19,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/display_names.dart';
 import '../../../data/utils/enums.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/widgets/base_badge.dart';
+import '../../core/design_system/design_system.dart';
 
 class WorkoutPhaseBadge extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final WorkoutPhase? phase;
 
-  const WorkoutPhaseBadge({
-    super.key,
-    required this.sizes,
-    required this.phase,
-  });
+  const WorkoutPhaseBadge({super.key, required this.phase});
 
   Color _getPhaseColor(WorkoutPhase? phase) {
     switch (phase) {
@@ -49,10 +43,9 @@ class WorkoutPhaseBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BaseBadge(
+    return AppBadge(
       label: EnumDisplayNames.getWorkoutPhaseDisplayName(phase),
       color: _getPhaseColor(phase),
-      sizes: sizes,
       isCompact: true,
     );
   }

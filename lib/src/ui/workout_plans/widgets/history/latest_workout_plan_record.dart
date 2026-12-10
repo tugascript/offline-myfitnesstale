@@ -19,23 +19,19 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_text_button.dart';
-import '../../../core/widgets/layout/empty_card.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/states/workout_plan_record_state.dart';
 import '../../view_models/workout_plan_record_cubit.dart';
 import './empty_workout_plan_record.dart';
 import './latest_workout_plan_record_card.dart';
 
 class LatestWorkoutPlanRecord extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final Units units;
   final int? workoutPlanId;
   final int? workoutPlanVersion;
 
   const LatestWorkoutPlanRecord({
     super.key,
-    required this.sizes,
     required this.units,
     this.workoutPlanId,
     this.workoutPlanVersion,
@@ -77,15 +73,13 @@ class _LatestWorkoutPlanRecordState extends State<LatestWorkoutPlanRecord> {
             : record;
 
         if (!state.isLoadingLatest && state.latestError != null) {
-          return EmptyCard(
-            sizes: widget.sizes,
+          return AppEmptyState(
             emoji: '⚠️',
-            emptyText: 'Could not load latest workout plan record',
+            title: 'Could not load latest workout plan record',
             actions: [
               AppTextButton(
                 key: const ValueKey('latest-workout-plan-record-retry'),
                 isLoading: false,
-                sizes: widget.sizes,
                 isDense: true,
                 label: 'Retry',
                 icon: Icons.refresh,
@@ -101,14 +95,12 @@ class _LatestWorkoutPlanRecordState extends State<LatestWorkoutPlanRecord> {
 
         if (!state.isLoadingLatest && matchingRecord == null) {
           return EmptyWorkoutPlanRecord(
-            sizes: widget.sizes,
             isLoading: false,
             workoutPlanId: widget.workoutPlanId,
           );
         }
 
         return LatestWorkoutPlanRecordCard(
-          sizes: widget.sizes,
           units: widget.units,
           isLoading: state.isLoadingLatest,
           isMutating: state.isLoading,

@@ -18,29 +18,23 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/workout_plans/dtos/workout_plan_dto.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/widgets/difficulty_badge.dart';
-import '../../core/widgets/layout/list_card.dart';
+import '../../common/common.dart';
+import '../../core/design_system/design_system.dart';
 import './workout_plan_schedule_type_badge.dart';
-import '../../core/widgets/total_numeric_string.dart';
 
 class WorkoutPlanCard extends StatelessWidget {
   final WorkoutPlanDto plan;
-  final DataDisplaySizesList sizes;
   final VoidCallback onTap;
 
-  const WorkoutPlanCard({
-    super.key,
-    required this.plan,
-    required this.sizes,
-    required this.onTap,
-  });
+  const WorkoutPlanCard({super.key, required this.plan, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return ListCard(
-      margin: sizes.margins / 2,
-      padding: sizes.padding,
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+
+    return AppCard.listItem(
+      margin: EdgeInsets.symmetric(vertical: sizes.margins / 2),
       onTap: onTap,
       children: [
         Text(
@@ -57,32 +51,20 @@ class WorkoutPlanCard extends StatelessWidget {
             spacing: sizes.spacing,
             runSpacing: sizes.spacing,
             children: [
-              TotalNumericString(
-                leading: Text(
-                  '📅',
-                  style: TextStyle(fontSize: sizes.fontSize * 1.2),
-                ),
-                name: "Weeks",
-                total: plan.totalWeeks,
-                fontSize: sizes.fontSize,
+              AppMetricTile(
+                leading: Text('📅', style: TextStyle(fontSize: sizes.iconSm)),
+                label: 'Total Weeks',
+                value: plan.totalWeeks.toString(),
               ),
-              TotalNumericString(
-                leading: Text(
-                  '☀️',
-                  style: TextStyle(fontSize: sizes.fontSize * 1.2),
-                ),
-                name: "Days",
-                total: plan.totalDays,
-                fontSize: sizes.fontSize,
+              AppMetricTile(
+                leading: Text('☀️', style: TextStyle(fontSize: sizes.iconSm)),
+                label: 'Total Days',
+                value: plan.totalDays.toString(),
               ),
-              TotalNumericString(
-                leading: Text(
-                  '🏋️',
-                  style: TextStyle(fontSize: sizes.fontSize * 1.2),
-                ),
-                name: "Workouts",
-                total: plan.totalWorkouts,
-                fontSize: sizes.fontSize,
+              AppMetricTile(
+                leading: Text('🏋️', style: TextStyle(fontSize: sizes.iconSm)),
+                label: 'Total Workouts',
+                value: plan.totalWorkouts.toString(),
               ),
             ],
           ),
@@ -97,18 +79,15 @@ class WorkoutPlanCard extends StatelessWidget {
                 runSpacing: sizes.halfSpacing,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  DifficultyBadge(difficulty: plan.difficulty, sizes: sizes),
-                  WorkoutPlanScheduleTypeBadge(
-                    scheduleType: plan.scheduleType,
-                    sizes: sizes,
-                  ),
+                  DifficultyBadge(difficulty: plan.difficulty),
+                  WorkoutPlanScheduleTypeBadge(scheduleType: plan.scheduleType),
                 ],
               ),
             ),
             Icon(
               Icons.arrow_forward_ios,
-              size: sizes.fontSize * 1.2,
-              color: Colors.grey,
+              size: sizes.iconSm,
+              color: colors.textSubtle,
             ),
           ],
         ),

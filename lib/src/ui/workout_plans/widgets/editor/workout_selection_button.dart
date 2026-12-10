@@ -17,49 +17,28 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../core/design_system/design_system.dart';
 
 class WorkoutSelectionButton extends StatelessWidget {
   final String? workoutName;
   final bool isCardio;
-  final DataDisplaySizesList sizes;
   final VoidCallback onPressed;
 
   const WorkoutSelectionButton({
     super.key,
     required this.workoutName,
     this.isCardio = false,
-    required this.sizes,
     required this.onPressed,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return SizedBox(
-      height: sizes.fontSize * 3,
-      width: double.infinity,
-      child: OutlinedButton.icon(
-        icon: Text(
-          isCardio ? '🏃' : '🏋️',
-          style: TextStyle(fontSize: sizes.fontSize * 1.2),
-        ),
-        label: Text(
-          workoutName == null ? "Select Workout" : workoutName!,
-          softWrap: true,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: sizes.subtitleFontSize,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        style: OutlinedButton.styleFrom(
-          backgroundColor: theme.scaffoldBackgroundColor,
-          foregroundColor: theme.colorScheme.primary,
-          side: BorderSide(color: theme.colorScheme.primary, width: 0.5),
-        ),
-        onPressed: onPressed,
-      ),
+    return AppSelectionButton(
+      label: workoutName ?? 'Select Workout',
+      icon: isCardio ? Icons.directions_run : Icons.fitness_center,
+      isSelected: workoutName != null,
+      color: context.appTheme.colorScheme.primary,
+      onPressed: onPressed,
     );
   }
 }

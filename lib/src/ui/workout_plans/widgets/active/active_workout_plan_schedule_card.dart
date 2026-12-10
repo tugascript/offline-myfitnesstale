@@ -24,9 +24,7 @@ import '../../../../data/repositories/workout_plans/dtos/workout_plan_week_dto.d
 import '../../../../data/repositories/workout_plans/dtos/workout_plan_workout_dto.dart';
 import '../../../../data/repositories/workout_plans/dtos/workout_plan_workout_record_dto.dart';
 import '../../../../data/repositories/workout_plans/utils/workout_plan_schedule_utils.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/confirmation_dialog.dart';
-import '../../../core/widgets/layout/app_outlined_button.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/workout_plan_record_cubit.dart';
 import '../workout_plan_week_group_selector.dart';
 import '../workout_plan_week_strip.dart';
@@ -34,8 +32,6 @@ import '../workout_plan_weeks_strip.dart';
 import './active_workout_plan_day_tile.dart';
 
 class ActiveWorkoutPlanScheduleCard extends StatefulWidget {
-  final DataDisplaySizesList sizes;
-  final bool isDarkTheme;
   final List<WorkoutPlanWeekDto> weeks;
   final int currentWeekNum;
   final int relativeDayIndex;
@@ -43,8 +39,6 @@ class ActiveWorkoutPlanScheduleCard extends StatefulWidget {
 
   const ActiveWorkoutPlanScheduleCard({
     super.key,
-    required this.sizes,
-    required this.isDarkTheme,
     required this.weeks,
     required this.currentWeekNum,
     required this.relativeDayIndex,
@@ -239,6 +233,8 @@ class _ActiveWorkoutPlanScheduleCardState
   Widget build(BuildContext context) {
     if (widget.weeks.isEmpty) return const SizedBox.shrink();
 
+    final sizes = context.appSizes;
+    final theme = context.appTheme;
     final safeGroupIndex = _selectedGroupIndex.clamp(
       0,
       widget.weeks.length - 1,
@@ -258,179 +254,167 @@ class _ActiveWorkoutPlanScheduleCardState
         ),
     };
 
-    return Card(
-      margin: EdgeInsets.only(bottom: widget.sizes.margins),
-      shape: BeveledRectangleBorder(
-        side: isCurrentWeek
-            ? BorderSide(
-                color: Theme.of(context).primaryColor.withValues(alpha: 0.5),
-                width: 1,
-              )
-            : BorderSide.none,
-      ),
-      child: Padding(
-        padding: EdgeInsets.all(widget.sizes.padding),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            WorkoutPlanWeekGroupSelector(
-              weekGroups: widget.weeks,
-              selectedGroupIndex: safeGroupIndex,
-              onSelectGroup: (newIndex) {
-                setState(() {
-                  _selectedGroupIndex = newIndex;
-                  _selectedWeek = _initialSelectedWeek(newIndex);
-                  if (!_selectedDayByWeek.containsKey(_selectedWeek)) {
-                    _selectedDayByWeek[_selectedWeek] = _initialSelectedDay(
-                      _selectedGroupIndex,
-                      _selectedWeek,
-                      effective: effective,
-                    );
-                  }
-                });
-                // Reposition after the new group's pages have been laid out.
-                _initializedScroll = false;
-                _lastWidth = 0;
-              },
-              sizes: widget.sizes,
-              isDarkTheme: widget.isDarkTheme,
-            ),
-            SizedBox(height: widget.sizes.spacing),
-            WorkoutPlanWeeksStrip(
-              startWeek: currentGroup.startWeek,
-              endWeek: currentGroup.endWeek,
-              selectedWeek: _selectedWeek,
-              onSelectWeek: (weekNum) {
-                final targetPage = (weekNum - currentGroup.startWeek).clamp(
-                  0,
-                  weekCount - 1,
-                );
-                if (_carouselController.hasClients && _lastWidth > 0) {
-                  _carouselController.animateTo(
-                    targetPage * _lastWidth,
-                    duration: const Duration(milliseconds: 250),
-                    curve: Curves.easeOut,
+    return AppCard(
+      margin: EdgeInsets.only(bottom: sizes.margins),
+      borderColor: isCurrentWeek
+          ? theme.primaryColor.withValues(alpha: 0.5)
+          : null,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          WorkoutPlanWeekGroupSelector(
+            weekGroups: widget.weeks,
+            selectedGroupIndex: safeGroupIndex,
+            onSelectGroup: (newIndex) {
+              setState(() {
+                _selectedGroupIndex = newIndex;
+                _selectedWeek = _initialSelectedWeek(newIndex);
+                if (!_selectedDayByWeek.containsKey(_selectedWeek)) {
+                  _selectedDayByWeek[_selectedWeek] = _initialSelectedDay(
+                    _selectedGroupIndex,
+                    _selectedWeek,
+                    effective: effective,
                   );
                 }
-                setState(() {
-                  _selectedWeek = weekNum;
-                  if (!_selectedDayByWeek.containsKey(weekNum)) {
-                    _selectedDayByWeek[weekNum] = _initialSelectedDay(
-                      _selectedGroupIndex,
-                      weekNum,
-                      effective: effective,
-                      projectedDays: projectedDaysByWeek[weekNum],
-                    );
-                  }
-                });
-              },
-              sizes: widget.sizes,
-              isDarkTheme: widget.isDarkTheme,
-              currentWeekNum: effectiveWeekNum,
-              isWeekCompleted: _isWeekCompleted,
-              getWeekWorkoutCount: (weekNum) {
-                final days = projectedDaysByWeek[weekNum];
-                if (days != null) {
-                  return WorkoutPlanScheduleUtils.countScheduledWorkouts(days);
-                }
-                return WorkoutPlanScheduleUtils.getScheduledWorkoutsCountForWeek(
-                  week: currentGroup,
-                  weekNum: weekNum,
+              });
+              // Reposition after the new group's pages have been laid out.
+              _initializedScroll = false;
+              _lastWidth = 0;
+            },
+          ),
+          SizedBox(height: sizes.spacing),
+          WorkoutPlanWeeksStrip(
+            startWeek: currentGroup.startWeek,
+            endWeek: currentGroup.endWeek,
+            selectedWeek: _selectedWeek,
+            onSelectWeek: (weekNum) {
+              final targetPage = (weekNum - currentGroup.startWeek).clamp(
+                0,
+                weekCount - 1,
+              );
+              if (_carouselController.hasClients && _lastWidth > 0) {
+                _carouselController.animateTo(
+                  targetPage * _lastWidth,
+                  duration: const Duration(milliseconds: 250),
+                  curve: Curves.easeOut,
                 );
-              },
-            ),
-            SizedBox(height: widget.sizes.spacing),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.maxWidth;
-                if (width <= 0) return const SizedBox.shrink();
-
-                if (_lastWidth != width) {
-                  _lastWidth = width;
-                  if (_carouselController.hasClients) {
-                    final targetPage = (_selectedWeek - currentGroup.startWeek)
-                        .clamp(0, weekCount - 1);
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (!mounted || !_carouselController.hasClients) return;
-                      _carouselController.jumpTo(targetPage * width);
-                    });
-                  }
+              }
+              setState(() {
+                _selectedWeek = weekNum;
+                if (!_selectedDayByWeek.containsKey(weekNum)) {
+                  _selectedDayByWeek[weekNum] = _initialSelectedDay(
+                    _selectedGroupIndex,
+                    weekNum,
+                    effective: effective,
+                    projectedDays: projectedDaysByWeek[weekNum],
+                  );
                 }
+              });
+            },
+            currentWeekNum: effectiveWeekNum,
+            isWeekCompleted: _isWeekCompleted,
+            getWeekWorkoutCount: (weekNum) {
+              final days = projectedDaysByWeek[weekNum];
+              if (days != null) {
+                return WorkoutPlanScheduleUtils.countScheduledWorkouts(days);
+              }
+              return WorkoutPlanScheduleUtils.getScheduledWorkoutsCountForWeek(
+                week: currentGroup,
+                weekNum: weekNum,
+              );
+            },
+          ),
+          SizedBox(height: sizes.spacing),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              if (width <= 0) return const SizedBox.shrink();
 
-                if (!_initializedScroll) {
-                  _initializedScroll = true;
+              if (_lastWidth != width) {
+                _lastWidth = width;
+                if (_carouselController.hasClients) {
                   final targetPage = (_selectedWeek - currentGroup.startWeek)
                       .clamp(0, weekCount - 1);
-                  if (targetPage > 0) {
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (!mounted || !_carouselController.hasClients) return;
-                      _carouselController.jumpTo(targetPage * width);
-                    });
-                  }
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (!mounted || !_carouselController.hasClients) return;
+                    _carouselController.jumpTo(targetPage * width);
+                  });
                 }
+              }
 
-                return NotificationListener<ScrollNotification>(
-                  onNotification: (notification) {
-                    if (_selectedGroupIndex != safeGroupIndex) return false;
-                    if (notification.depth == 0 &&
-                        notification.metrics.axis == Axis.horizontal &&
-                        width > 0) {
-                      final page = (notification.metrics.pixels / width)
-                          .round()
-                          .clamp(0, weekCount - 1);
-                      final newWeek = currentGroup.startWeek + page;
-                      if (newWeek != _selectedWeek) {
-                        setState(() {
-                          _selectedWeek = newWeek;
-                          if (!_selectedDayByWeek.containsKey(newWeek)) {
-                            _selectedDayByWeek[newWeek] = _initialSelectedDay(
-                              _selectedGroupIndex,
-                              newWeek,
-                              effective: effective,
-                              projectedDays: projectedDaysByWeek[newWeek],
-                            );
-                          }
-                        });
-                      }
+              if (!_initializedScroll) {
+                _initializedScroll = true;
+                final targetPage = (_selectedWeek - currentGroup.startWeek)
+                    .clamp(0, weekCount - 1);
+                if (targetPage > 0) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (!mounted || !_carouselController.hasClients) return;
+                    _carouselController.jumpTo(targetPage * width);
+                  });
+                }
+              }
+
+              return NotificationListener<ScrollNotification>(
+                onNotification: (notification) {
+                  if (_selectedGroupIndex != safeGroupIndex) return false;
+                  if (notification.depth == 0 &&
+                      notification.metrics.axis == Axis.horizontal &&
+                      width > 0) {
+                    final page = (notification.metrics.pixels / width)
+                        .round()
+                        .clamp(0, weekCount - 1);
+                    final newWeek = currentGroup.startWeek + page;
+                    if (newWeek != _selectedWeek) {
+                      setState(() {
+                        _selectedWeek = newWeek;
+                        if (!_selectedDayByWeek.containsKey(newWeek)) {
+                          _selectedDayByWeek[newWeek] = _initialSelectedDay(
+                            _selectedGroupIndex,
+                            newWeek,
+                            effective: effective,
+                            projectedDays: projectedDaysByWeek[newWeek],
+                          );
+                        }
+                      });
                     }
-                    return false;
-                  },
-                  child: SingleChildScrollView(
-                    controller: _carouselController,
-                    scrollDirection: Axis.horizontal,
-                    physics: const PageScrollPhysics(),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        for (int i = 0; i < weekCount; i++)
-                          SizedBox(
-                            width: width,
-                            child: IgnorePointer(
-                              ignoring:
+                  }
+                  return false;
+                },
+                child: SingleChildScrollView(
+                  controller: _carouselController,
+                  scrollDirection: Axis.horizontal,
+                  physics: const PageScrollPhysics(),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (int i = 0; i < weekCount; i++)
+                        SizedBox(
+                          width: width,
+                          child: IgnorePointer(
+                            ignoring:
+                                currentGroup.startWeek + i != _selectedWeek,
+                            child: ExcludeSemantics(
+                              excluding:
                                   currentGroup.startWeek + i != _selectedWeek,
-                              child: ExcludeSemantics(
-                                excluding:
-                                    currentGroup.startWeek + i != _selectedWeek,
-                                child: _buildWeekContent(
-                                  context,
-                                  currentGroup.startWeek + i,
-                                  effective,
-                                  projectedDaysByWeek[currentGroup.startWeek +
-                                          i] ??
-                                      const [],
-                                ),
+                              child: _buildWeekContent(
+                                context,
+                                currentGroup.startWeek + i,
+                                effective,
+                                projectedDaysByWeek[currentGroup.startWeek +
+                                        i] ??
+                                    const [],
                               ),
                             ),
                           ),
-                      ],
-                    ),
+                        ),
+                    ],
                   ),
-                );
-              },
-            ),
-          ],
-        ),
+                ),
+              );
+            },
+          ),
+        ],
       ),
     );
   }
@@ -441,6 +425,8 @@ class _ActiveWorkoutPlanScheduleCardState
     ({int currentWeekNum, int relativeDayIndex}) effective,
     List<WorkoutPlanDayDto> projectedDays,
   ) {
+    final sizes = context.appSizes;
+    final theme = context.appTheme;
     final byDay = {for (final d in projectedDays) d.day: d};
     final selectedDay =
         _selectedDayByWeek[weekNum] ??
@@ -463,35 +449,30 @@ class _ActiveWorkoutPlanScheduleCardState
               _selectedDayByWeek[weekNum] = dayNum;
             });
           },
-          sizes: widget.sizes,
-          isDarkTheme: widget.isDarkTheme,
           getDayProgressStatus: (d) =>
               _getDayProgressStatus(d, weekNum, effective),
           isDayCompleted: (d) => _isDayCompleted(byDay[d], weekNum),
           isDayMissed: (d) => _isDayMissed(byDay[d], weekNum, effective),
         ),
         if (_canSkipWeek(weekNum, effective, projectedDays)) ...[
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppOutlinedButton(
-            sizes: widget.sizes,
             isLoading: false,
             isDense: true,
-            onPressed: () => showDialog<void>(
+            onPressed: () => showAppConfirmationDialog(
               context: context,
-              builder: (_) => ConfirmationDialog(
-                title: 'Skip Week',
-                content:
-                    'Skip all unfinished workouts for Week $weekNum? Completed workouts will be kept.',
-                confirmLabel: 'Skip Week',
-                onConfirm: () => _skipWeek(context, weekNum, projectedDays),
-              ),
+              title: 'Skip Week',
+              content:
+                  'Skip all unfinished workouts for Week $weekNum? Completed workouts will be kept.',
+              confirmLabel: 'Skip Week',
+              onConfirm: () => _skipWeek(context, weekNum, projectedDays),
             ),
             label: 'Skip Week',
             icon: Icons.skip_next,
-            color: Theme.of(context).colorScheme.secondary,
+            color: theme.colorScheme.secondary,
           ),
         ],
-        SizedBox(height: widget.sizes.spacing),
+        SizedBox(height: sizes.spacing),
         _buildSelectedDayPanel(context, byDay, weekNum, selectedDay, effective),
       ],
     );
@@ -504,30 +485,23 @@ class _ActiveWorkoutPlanScheduleCardState
     int selectedDayNum,
     ({int currentWeekNum, int relativeDayIndex}) effective,
   ) {
+    final sizes = context.appSizes;
+    final colors = context.appColors;
     final selectedDay = byDay[selectedDayNum];
 
     if (selectedDay == null) {
       return Container(
-        padding: EdgeInsets.all(widget.sizes.padding),
+        padding: EdgeInsets.all(sizes.padding),
         decoration: BoxDecoration(
-          color: widget.isDarkTheme
-              ? Colors.white.withValues(alpha: 0.03)
-              : Colors.black.withValues(alpha: 0.03),
-          border: Border.all(
-            color: widget.isDarkTheme
-                ? Colors.grey.shade800
-                : Colors.grey.shade300,
-          ),
-          borderRadius: BorderRadius.zero,
+          color: colors.surfaceVariant.withValues(alpha: 0.35),
+          border: Border.all(color: colors.borderSubtle),
         ),
         child: Center(
           child: Text(
             'No workout scheduled for Day $selectedDayNum',
             style: TextStyle(
-              fontSize: widget.sizes.fontSize,
-              color: widget.isDarkTheme
-                  ? Colors.grey.shade400
-                  : Colors.grey.shade600,
+              fontSize: sizes.fontSize,
+              color: colors.textSubtle,
               fontStyle: FontStyle.italic,
             ),
           ),
@@ -540,9 +514,7 @@ class _ActiveWorkoutPlanScheduleCardState
     final planRecordId = widget.workoutPlanRecord?.id ?? 0;
 
     return ActiveWorkoutPlanDayTile(
-      sizes: widget.sizes,
       day: selectedDay,
-      isDarkTheme: widget.isDarkTheme,
       status: status,
       week: weekNum,
       workoutPlanRecordId: planRecordId,

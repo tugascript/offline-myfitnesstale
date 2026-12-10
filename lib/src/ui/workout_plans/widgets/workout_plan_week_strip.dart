@@ -19,16 +19,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/workout_plans/dtos/workout_plan_day_dto.dart';
 import '../../../data/repositories/workout_plans/utils/workout_plan_schedule_utils.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/widgets/icon_numeric_string.dart';
+import '../../core/design_system/design_system.dart';
 import 'active/active_workout_plan_day_tile.dart';
 
 class WorkoutPlanWeekStrip extends StatelessWidget {
   final List<WorkoutPlanDayDto> days;
   final int selectedDay;
   final ValueChanged<int> onSelectDay;
-  final DataDisplaySizesList sizes;
-  final bool isDarkTheme;
   final DayProgressStatus? Function(int dayNum)? getDayProgressStatus;
   final bool Function(int dayNum)? isDayCompleted;
   final bool Function(int dayNum)? isDayMissed;
@@ -38,8 +35,6 @@ class WorkoutPlanWeekStrip extends StatelessWidget {
     required this.days,
     required this.selectedDay,
     required this.onSelectDay,
-    required this.sizes,
-    required this.isDarkTheme,
     this.getDayProgressStatus,
     this.isDayCompleted,
     this.isDayMissed,
@@ -72,7 +67,9 @@ class WorkoutPlanWeekStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = context.appTheme;
+    final colors = context.appColors;
+    final sizes = context.appSizes;
     final byDay = {for (final d in days) d.day: d};
 
     return Row(
@@ -88,14 +85,9 @@ class WorkoutPlanWeekStrip extends StatelessWidget {
         final isOptional =
             day != null && WorkoutPlanScheduleUtils.isDayOptional(day);
 
-        Color labelColor;
-        if (isSelected || isToday) {
-          labelColor = theme.primaryColor;
-        } else {
-          labelColor = isDarkTheme
-              ? Colors.grey.shade400
-              : Colors.grey.shade600;
-        }
+        final labelColor = (isSelected || isToday)
+            ? theme.primaryColor
+            : colors.textSubtle;
 
         final semanticLabel = _daySemanticLabel(
           dayNum: dayNum,
@@ -132,17 +124,14 @@ class WorkoutPlanWeekStrip extends StatelessWidget {
                         ),
                       ),
                     ),
-                    SizedBox(height: sizes.spacing / 2),
+                    SizedBox(height: sizes.halfSpacing),
                     _WeekDayCell(
-                      dayNumber: dayNum,
                       day: day,
                       isSelected: isSelected,
                       status: status,
                       isCompleted: completed,
                       isMissed: missed,
                       isOptional: isOptional,
-                      sizes: sizes,
-                      isDarkTheme: isDarkTheme,
                     ),
                   ],
                 ),
@@ -156,31 +145,27 @@ class WorkoutPlanWeekStrip extends StatelessWidget {
 }
 
 class _WeekDayCell extends StatelessWidget {
-  final int dayNumber;
   final WorkoutPlanDayDto? day;
   final bool isSelected;
   final DayProgressStatus? status;
   final bool isCompleted;
   final bool isMissed;
   final bool isOptional;
-  final DataDisplaySizesList sizes;
-  final bool isDarkTheme;
 
   const _WeekDayCell({
-    required this.dayNumber,
     required this.day,
     required this.isSelected,
     required this.status,
     required this.isCompleted,
     required this.isMissed,
     required this.isOptional,
-    required this.sizes,
-    required this.isDarkTheme,
   });
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = context.appTheme;
+    final colors = context.appColors;
+    final sizes = context.appSizes;
     final isToday = status == DayProgressStatus.current;
     final isWorkoutDay = day != null && !day!.isRestDay;
     final isRestDay = day != null && day!.isRestDay;
@@ -196,15 +181,15 @@ class _WeekDayCell extends StatelessWidget {
       backgroundColor = theme.primaryColor.withValues(alpha: 0.1);
       border = Border.all(color: theme.primaryColor, width: 2);
     } else if (isCompleted) {
-      backgroundColor = Colors.green.withValues(alpha: 0.15);
+      backgroundColor = colors.success.withValues(alpha: 0.15);
       border = Border.all(
-        color: Colors.green.withValues(alpha: 0.7),
+        color: colors.success.withValues(alpha: 0.7),
         width: 1.5,
       );
     } else if (isMissed) {
-      backgroundColor = Colors.orange.withValues(alpha: 0.15);
+      backgroundColor = colors.warning.withValues(alpha: 0.15);
       border = Border.all(
-        color: Colors.orange.withValues(alpha: 0.7),
+        color: colors.warning.withValues(alpha: 0.7),
         width: 1.5,
       );
     } else if (isOptional) {
@@ -220,19 +205,12 @@ class _WeekDayCell extends StatelessWidget {
         width: 1,
       );
     } else if (isRestDay) {
-      backgroundColor = isDarkTheme
-          ? Colors.white.withValues(alpha: 0.05)
-          : Colors.black.withValues(alpha: 0.04);
-      border = Border.all(
-        color: isDarkTheme ? Colors.grey.shade800 : Colors.grey.shade300,
-        width: 1,
-      );
+      backgroundColor = colors.surfaceVariant.withValues(alpha: 0.35);
+      border = Border.all(color: colors.borderSubtle, width: 1);
     } else {
-      // Empty
       backgroundColor = Colors.transparent;
       border = Border.all(
-        color: (isDarkTheme ? Colors.grey.shade800 : Colors.grey.shade300)
-            .withValues(alpha: 0.5),
+        color: colors.borderSubtle.withValues(alpha: 0.5),
         width: 1,
       );
     }
@@ -242,7 +220,7 @@ class _WeekDayCell extends StatelessWidget {
       cellContent = Text(
         '—',
         style: TextStyle(
-          color: Colors.grey,
+          color: colors.textSubtle,
           fontSize: sizes.fontSize,
           fontWeight: FontWeight.bold,
         ),
@@ -250,16 +228,14 @@ class _WeekDayCell extends StatelessWidget {
     } else if (isRestDay) {
       cellContent = Icon(
         Icons.snooze,
-        size: sizes.fontSize * 1.25,
-        color: isSelected
-            ? theme.primaryColor
-            : (isDarkTheme ? Colors.grey.shade400 : Colors.grey.shade600),
+        size: sizes.iconSm,
+        color: isSelected ? theme.primaryColor : colors.textSubtle,
       );
     } else if (isCompleted) {
       cellContent = Icon(
         Icons.check_circle,
-        size: sizes.buttonIconSize,
-        color: Colors.green,
+        size: sizes.iconMd,
+        color: colors.success,
       );
     } else {
       final totalWorkouts = day?.totalWorkouts ?? 0;
@@ -269,20 +245,19 @@ class _WeekDayCell extends StatelessWidget {
       } else if (isOptional) {
         contentColor = theme.colorScheme.secondary;
       } else {
-        contentColor = isDarkTheme
-            ? Colors.grey.shade200
-            : Colors.grey.shade800;
+        contentColor = colors.textMuted;
       }
 
       cellContent = FittedBox(
         fit: BoxFit.scaleDown,
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: sizes.spacing / 8),
-          child: IconNumericString(
-            sizes: sizes,
+          child: AppMetricTile(
             icon: Icons.fitness_center,
-            color: contentColor,
-            number: totalWorkouts,
+            iconColor: contentColor,
+            value: totalWorkouts.toString(),
+            valueColor: contentColor,
+            compact: true,
           ),
         ),
       );

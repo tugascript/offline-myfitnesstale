@@ -17,12 +17,10 @@
 
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../data/repositories/workout_plans/dtos/workout_plan_dto.dart';
 import '../../../data/utils/enums.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/widgets/not_found_list.dart';
+import '../../core/design_system/design_system.dart';
 import './workout_plan_card.dart';
 
 const _skeletonWorkoutPlan = WorkoutPlanDto(
@@ -40,14 +38,12 @@ const _skeletonWorkoutPlan = WorkoutPlanDto(
 void _noopTap() {}
 
 class WorkoutPlansList extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final bool isLoading;
   final List<WorkoutPlanDto> workoutPlans;
   final ScrollController? scrollController;
 
   const WorkoutPlansList({
     super.key,
-    required this.sizes,
     required this.isLoading,
     required this.workoutPlans,
     this.scrollController,
@@ -56,8 +52,7 @@ class WorkoutPlansList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!isLoading && workoutPlans.isEmpty) {
-      return NotFoundList(
-        sizes: sizes,
+      return AppEmptyState.list(
         message: 'No workout plans found',
         icon: Icons.calendar_today,
       );
@@ -65,7 +60,7 @@ class WorkoutPlansList extends StatelessWidget {
 
     final isInitialLoading = isLoading && workoutPlans.isEmpty;
 
-    return Skeletonizer(
+    return AppSkeleton(
       enabled: isInitialLoading,
       child: ListView.builder(
         controller: scrollController,
@@ -74,19 +69,17 @@ class WorkoutPlansList extends StatelessWidget {
             : workoutPlans.length + (isLoading ? 1 : 0),
         itemBuilder: (context, index) {
           if (isInitialLoading) {
-            return WorkoutPlanCard(
+            return const WorkoutPlanCard(
               plan: _skeletonWorkoutPlan,
-              sizes: sizes,
               onTap: _noopTap,
             );
           }
 
           if (index == workoutPlans.length) {
-            return Skeletonizer(
+            return const AppSkeleton(
               enabled: true,
               child: WorkoutPlanCard(
                 plan: _skeletonWorkoutPlan,
-                sizes: sizes,
                 onTap: _noopTap,
               ),
             );
@@ -95,7 +88,6 @@ class WorkoutPlansList extends StatelessWidget {
           final plan = workoutPlans[index];
           return WorkoutPlanCard(
             plan: plan,
-            sizes: sizes,
             onTap: () => context.push('/workout-plans/${plan.id}'),
           );
         },

@@ -18,25 +18,19 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/workout_plans/dtos/workout_plan_week_dto.dart';
-import '../../core/sizes/data_display_sizes.dart';
-import '../../core/widgets/icon_numeric_string.dart';
-import '../../core/widgets/layout/app_dropdown.dart';
+import '../../core/design_system/design_system.dart';
 import './workout_phase_badge.dart';
 
 class WorkoutPlanWeekGroupSelector extends StatelessWidget {
   final List<WorkoutPlanWeekDto> weekGroups;
   final int selectedGroupIndex;
   final ValueChanged<int> onSelectGroup;
-  final DataDisplaySizesList sizes;
-  final bool isDarkTheme;
 
   const WorkoutPlanWeekGroupSelector({
     super.key,
     required this.weekGroups,
     required this.selectedGroupIndex,
     required this.onSelectGroup,
-    required this.sizes,
-    required this.isDarkTheme,
   });
 
   String _groupLabel(WorkoutPlanWeekDto group) {
@@ -47,12 +41,12 @@ class WorkoutPlanWeekGroupSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     if (weekGroups.isEmpty) return const SizedBox.shrink();
 
+    final sizes = context.appSizes;
     final safeIndex = selectedGroupIndex.clamp(0, weekGroups.length - 1);
     final currentGroup = weekGroups[safeIndex];
-    final metaColor = theme.colorScheme.onSurfaceVariant;
+    final metaColor = context.appTheme.colorScheme.onSurfaceVariant;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -74,8 +68,6 @@ class WorkoutPlanWeekGroupSelector extends StatelessWidget {
             showEmptyValue: false,
             items: List.generate(weekGroups.length, (index) => index),
             labelBuilder: (index) => _groupLabel(weekGroups[index]),
-            fontSize: sizes.fontSize,
-            padding: sizes.padding * 0.4,
             onChanged: (newIndex) {
               if (newIndex != null) onSelectGroup(newIndex);
             },
@@ -88,26 +80,25 @@ class WorkoutPlanWeekGroupSelector extends StatelessWidget {
             Expanded(
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: WorkoutPhaseBadge(
-                  sizes: sizes,
-                  phase: currentGroup.phase,
-                ),
+                child: WorkoutPhaseBadge(phase: currentGroup.phase),
               ),
             ),
-            IconNumericString(
-              sizes: sizes,
+            AppMetricTile(
               icon: Icons.calendar_today,
-              color: metaColor,
-              number: currentGroup.totalDays,
+              iconColor: metaColor,
+              value: currentGroup.totalDays.toString(),
+              valueColor: metaColor,
+              compact: true,
             ),
             Expanded(
               child: Align(
                 alignment: Alignment.centerRight,
-                child: IconNumericString(
-                  sizes: sizes,
+                child: AppMetricTile(
                   icon: Icons.fitness_center,
-                  color: metaColor,
-                  number: currentGroup.totalWorkouts,
+                  iconColor: metaColor,
+                  value: currentGroup.totalWorkouts.toString(),
+                  valueColor: metaColor,
+                  compact: true,
                 ),
               ),
             ),

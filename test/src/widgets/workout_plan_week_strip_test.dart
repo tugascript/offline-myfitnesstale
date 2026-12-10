@@ -23,27 +23,11 @@ import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_p
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_dto.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/active/active_workout_plan_day_tile.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/active/active_workout_plan_schedule_card.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/workout_plan_week_strip.dart';
 
 void main() {
-  const sizes = DataDisplaySizesList(
-    viewPadding: 10,
-    subtitleFontSize: 14,
-    titleFontSize: 20,
-    fontSize: 12,
-    smallFontSize: 10,
-    buttonIconSize: 18,
-    buttonSize: 40,
-    margins: 16,
-    padding: 12,
-    spacing: 12,
-    inputSpacing: 8,
-    elevation: 1,
-  );
-
   final workout = WorkoutDto(
     id: 1,
     name: 'Upper Body Blast',
@@ -99,8 +83,6 @@ void main() {
               days: days,
               selectedDay: selectedDay,
               onSelectDay: onSelectDay,
-              sizes: sizes,
-              isDarkTheme: false,
               getDayProgressStatus: getDayProgressStatus,
               isDayCompleted: isDayCompleted,
               isDayMissed: isDayMissed,
@@ -136,7 +118,7 @@ void main() {
       );
 
       // Day 1 has 1 workout with fitness icon
-      expect(find.text(' 1'), findsOneWidget);
+      expect(find.text('1', findRichText: true), findsOneWidget);
       expect(find.byIcon(Icons.fitness_center), findsOneWidget);
       // Day 2 has snooze icon for rest
       expect(find.byIcon(Icons.snooze), findsOneWidget);
@@ -197,8 +179,6 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: ActiveWorkoutPlanScheduleCard(
-              sizes: sizes,
-              isDarkTheme: false,
               weeks: [week],
               currentWeekNum: 1,
               relativeDayIndex: 2,
@@ -222,8 +202,6 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: ActiveWorkoutPlanScheduleCard(
-              sizes: sizes,
-              isDarkTheme: false,
               weeks: [week],
               currentWeekNum: 1,
               relativeDayIndex: 1,
@@ -276,8 +254,6 @@ void main() {
           MaterialApp(
             home: Scaffold(
               body: ActiveWorkoutPlanScheduleCard(
-                sizes: sizes,
-                isDarkTheme: false,
                 weeks: [movingWeek],
                 currentWeekNum: 2,
                 relativeDayIndex: 2,

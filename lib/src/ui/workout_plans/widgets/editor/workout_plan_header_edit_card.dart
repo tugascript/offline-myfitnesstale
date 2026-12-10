@@ -19,12 +19,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/workout_plans/dtos/workout_plan_dto.dart';
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
+import '../../../common/common.dart';
 import './workout_plan_base_form.dart';
 
 class WorkoutPlanHeaderEditCard extends StatelessWidget {
-  final DataDisplaySizesList sizes;
-
   final WorkoutPlanDto plan;
   final bool isLoading;
   final VoidCallback onCancel;
@@ -39,7 +37,6 @@ class WorkoutPlanHeaderEditCard extends StatelessWidget {
 
   const WorkoutPlanHeaderEditCard({
     super.key,
-    required this.sizes,
     required this.plan,
     required this.isLoading,
     required this.onCancel,
@@ -48,52 +45,20 @@ class WorkoutPlanHeaderEditCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final textColor = theme.brightness == Brightness.dark
-        ? Colors.grey[200]
-        : Colors.grey[800];
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: EdgeInsets.all(sizes.padding),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Text(
-                  'Details',
-                  style: TextStyle(
-                    fontSize: sizes.titleFontSize,
-                    fontWeight: FontWeight.w600,
-                    color: textColor,
-                  ),
-                ),
-                const Spacer(),
-                IconButton(
-                  onPressed: isLoading ? null : onCancel,
-                  tooltip: 'Close editor',
-                  icon: const Icon(Icons.close),
-                  color: textColor,
-                ),
-              ],
-            ),
-            SizedBox(height: sizes.spacing / 2),
-            WorkoutPlanBaseForm(
-              sizes: sizes,
-              isLoading: isLoading,
-              submitLabel: 'UPDATE WORKOUT PLAN',
-              initialName: plan.name,
-              initialIsFavorite: plan.isFavorite,
-              initialDifficulty: plan.difficulty,
-              initialScheduleType: plan.scheduleType,
-              canChangeScheduleType:
-                  plan.totalWeeks == 0 && (plan.weeks?.isEmpty ?? true),
-              initialDescription: plan.description,
-              onSubmit: onSubmit,
-            ),
-          ],
-        ),
+    return EntityHeaderEditCard(
+      isLoading: isLoading,
+      onCancel: onCancel,
+      child: WorkoutPlanBaseForm(
+        isLoading: isLoading,
+        submitLabel: 'UPDATE WORKOUT PLAN',
+        initialName: plan.name,
+        initialIsFavorite: plan.isFavorite,
+        initialDifficulty: plan.difficulty,
+        initialScheduleType: plan.scheduleType,
+        canChangeScheduleType:
+            plan.totalWeeks == 0 && (plan.weeks?.isEmpty ?? true),
+        initialDescription: plan.description,
+        onSubmit: onSubmit,
       ),
     );
   }

@@ -18,19 +18,16 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../data/repositories/workouts/dtos/workout_dto.dart';
-import '../../../../core/sizes/data_display_sizes.dart';
-import '../../../../core/widgets/modal_search/modal_search_card.dart';
-import '../../../../core/widgets/not_found_list.dart';
+import '../../../../common/common.dart';
+import '../../../../core/design_system/design_system.dart';
 
 class WorkoutPlanWorkoutSearchList extends StatelessWidget {
-  final DataDisplaySizesList sizes;
   final bool isLoading;
   final List<WorkoutDto> workouts;
   final void Function(WorkoutDto workout) onWorkoutSelected;
 
   const WorkoutPlanWorkoutSearchList({
     super.key,
-    required this.sizes,
     required this.isLoading,
     required this.workouts,
     required this.onWorkoutSelected,
@@ -38,24 +35,22 @@ class WorkoutPlanWorkoutSearchList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (isLoading && workouts.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
-    }
+    final sizes = context.appSizes;
 
-    if (workouts.isEmpty) {
-      return NotFoundList(sizes: sizes, name: 'workouts');
-    }
-
-    return ListView.builder(
-      itemCount: workouts.length,
-      itemBuilder: (context, index) {
-        final workout = workouts[index];
+    return AppPaginatedList<WorkoutDto>(
+      items: workouts,
+      isLoading: isLoading,
+      padding: EdgeInsets.zero,
+      separatorSpacing: sizes.halfSpacing,
+      loadingPlaceholder: AppSkeleton.listPlaceholder(
+        itemCount: 3,
+        padding: EdgeInsets.zero,
+      ),
+      emptyState: AppEmptyState.list(entityName: 'workouts'),
+      itemBuilder: (context, workout, index) {
         return ModalSearchCard(
           name: workout.name,
           isFavorite: workout.isFavorite,
-          margins: sizes.margins / 2,
-          padding: sizes.padding / 2,
-          fontSize: sizes.smallFontSize,
           onTap: () => onWorkoutSelected(workout),
         );
       },

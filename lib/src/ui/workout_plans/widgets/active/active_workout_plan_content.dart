@@ -16,11 +16,9 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../../../data/repositories/workout_plans/utils/workout_plan_schedule_utils.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/delete_icon_button.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/states/workout_plan_record_state.dart';
 import '../plan_statistics_widget.dart';
 import './active_workout_plan_dummy_data.dart';
@@ -29,7 +27,6 @@ import 'active_workout_description.dart';
 
 class ActiveWorkoutPlanContent extends StatelessWidget {
   final CurrentWorkoutPlanRecordState state;
-  final DataDisplaySizesList sizes;
   final bool isLoading;
   final VoidCallback? onDelete;
   final Key deleteButtonKey;
@@ -37,7 +34,6 @@ class ActiveWorkoutPlanContent extends StatelessWidget {
   const ActiveWorkoutPlanContent({
     super.key,
     required this.state,
-    required this.sizes,
     required this.isLoading,
     this.onDelete,
     this.deleteButtonKey = const ValueKey('current-workout-plan-record-delete'),
@@ -45,9 +41,9 @@ class ActiveWorkoutPlanContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final sizes = context.appSizes;
+    final colors = context.appColors;
     // If we are loading and don't have a plan yet, use dummy data for the skeleton.
-    final isDarkTheme = theme.brightness == Brightness.dark;
     final displayState = (isLoading && state.workoutPlan == null)
         ? ActiveWorkoutPlanDummyData.dummyState
         : state;
@@ -87,7 +83,7 @@ class ActiveWorkoutPlanContent extends StatelessWidget {
           (displayState.completedWorkouts / displayState.totalWorkouts) * 100;
     }
 
-    return Skeletonizer(
+    return AppSkeleton(
       enabled: isLoading,
       child: CustomScrollView(
         slivers: [
@@ -109,9 +105,8 @@ class ActiveWorkoutPlanContent extends StatelessWidget {
                     ),
                     if (onDelete != null && !isLoading && record != null) ...[
                       SizedBox(width: sizes.halfSpacing),
-                      DeleteIconButton(
+                      AppDeleteIconButton(
                         key: deleteButtonKey,
-                        sizes: sizes,
                         isLoading: isLoading,
                         onDelete: onDelete!,
                       ),
@@ -121,16 +116,10 @@ class ActiveWorkoutPlanContent extends StatelessWidget {
                 if (plan.description != null &&
                     plan.description!.isNotEmpty) ...[
                   SizedBox(height: sizes.spacing),
-                  ActiveWorkoutDescription(
-                    description: plan.description!,
-                    sizes: sizes,
-                    isDarkTheme: isDarkTheme,
-                  ),
+                  ActiveWorkoutDescription(description: plan.description!),
                 ],
-                SizedBox(height: sizes.spacing * 2),
+                SizedBox(height: sizes.doubleSpacing),
                 PlanStatisticsWidget(
-                  sizes: sizes,
-                  isDarkTheme: isDarkTheme,
                   completedWorkouts: displayState.completedWorkouts,
                   totalWorkouts: displayState.totalWorkouts,
                   progressPercentage: progressPercentage,
@@ -140,15 +129,13 @@ class ActiveWorkoutPlanContent extends StatelessWidget {
                   ).clamp(0, plan.totalWeeks),
                   totalWeeks: plan.totalWeeks,
                 ),
-                SizedBox(height: sizes.spacing * 2),
+                SizedBox(height: sizes.doubleSpacing),
                 Text(
                   'Schedule',
                   style: TextStyle(
                     fontSize: sizes.subtitleFontSize,
                     fontWeight: FontWeight.bold,
-                    color: isDarkTheme
-                        ? Colors.grey.shade300
-                        : Colors.grey.shade700,
+                    color: colors.textMuted,
                   ),
                 ),
                 SizedBox(height: sizes.spacing),
@@ -158,15 +145,13 @@ class ActiveWorkoutPlanContent extends StatelessWidget {
           if (plan.weeks != null && plan.weeks!.isNotEmpty)
             SliverToBoxAdapter(
               child: ActiveWorkoutPlanScheduleCard(
-                sizes: sizes,
-                isDarkTheme: isDarkTheme,
                 weeks: plan.weeks!,
                 currentWeekNum: currentWeekNum,
                 relativeDayIndex: relativeDayIndex,
                 workoutPlanRecord: record,
               ),
             ),
-          SliverPadding(padding: EdgeInsets.only(bottom: sizes.spacing * 2)),
+          SliverPadding(padding: EdgeInsets.only(bottom: sizes.doubleSpacing)),
         ],
       ),
     );

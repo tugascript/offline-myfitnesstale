@@ -25,8 +25,7 @@ import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_r
 import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_record_repository.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/data_display_sizes.dart';
-import 'package:myfitnesstale/src/ui/core/sizes/screen_size.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/view_models/states/workout_plan_record_state.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/view_models/workout_plan_record_cubit.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/history/latest_workout_plan_record.dart';
@@ -59,8 +58,6 @@ class _FakeWorkoutPlanRecordCubit extends WorkoutPlanRecordCubit {
 }
 
 void main() {
-  final sizes = DataDisplaySizes.getDataDisplaySizes(ScreenSize.sm);
-
   WorkoutPlanDto samplePlan(String name) => WorkoutPlanDto(
     id: 1,
     name: name,
@@ -106,7 +103,6 @@ void main() {
         home: Scaffold(
           body: Builder(
             builder: (context) => WorkoutPlanRecordHead(
-              sizes: sizes,
               units: Units.metric,
               isLoading: false,
               workoutPlanRecord: record,
@@ -139,7 +135,6 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: SingleWorkoutPlanRecordList(
-            sizes: sizes,
             units: Units.metric,
             isLoading: false,
             planRecords: const [],
@@ -162,7 +157,6 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: SingleWorkoutPlanRecordList(
-            sizes: sizes,
             units: Units.metric,
             isLoading: false,
             planRecords: records,
@@ -195,7 +189,6 @@ void main() {
               value: emptyCubit,
               child: Builder(
                 builder: (context) => LatestWorkoutPlanRecord(
-                  sizes: sizes,
                   units: Units.metric,
                   workoutPlanId: 1,
                 ),
@@ -226,7 +219,6 @@ void main() {
               value: loadedCubit,
               child: Builder(
                 builder: (context) => LatestWorkoutPlanRecord(
-                  sizes: sizes,
                   units: Units.metric,
                   workoutPlanId: 1,
                 ),
@@ -268,8 +260,6 @@ void main() {
             value: cubit,
             child: Builder(
               builder: (context) => WorkoutPlanRecordHistory(
-                breakPoint: BreakPoint.fromContext(context),
-                sizes: sizes,
                 units: Units.metric,
                 workoutPlanId: 1,
               ),
@@ -280,7 +270,7 @@ void main() {
     );
 
     expect(find.text('Plan Records'), findsOneWidget);
-    expect(find.byType(TextFormField), findsOneWidget);
+    expect(find.byType(AppDateRangeFilterBar), findsOneWidget);
     expect(find.text('Upper Lower'), findsOneWidget);
   });
 
@@ -314,7 +304,6 @@ void main() {
                     value: cubit,
                     child: Builder(
                       builder: (context) => LatestWorkoutPlanRecord(
-                        sizes: sizes,
                         units: Units.metric,
                         workoutPlanId: 1,
                       ),
@@ -357,7 +346,6 @@ void main() {
                 width: 320,
                 height: 400,
                 child: SingleWorkoutPlanRecordList(
-                  sizes: sizes,
                   units: Units.metric,
                   isLoading: false,
                   planRecords: [rec],
@@ -390,7 +378,6 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: SingleWorkoutPlanRecordList(
-              sizes: sizes,
               units: Units.metric,
               isLoading: false,
               isMutating: true,

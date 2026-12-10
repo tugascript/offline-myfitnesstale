@@ -20,13 +20,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../data/repositories/workout_plans/utils/workout_plan_schedule_utils.dart';
 import '../../../../data/utils/display_names.dart';
 import '../../../../data/utils/enums.dart';
-import '../../../core/sizes/data_display_sizes.dart';
-import '../../../core/widgets/layout/app_dropdown.dart';
-import '../../../core/widgets/layout/app_elevated_button.dart';
-import '../../../core/widgets/layout/app_text_form_field.dart';
+import '../../../common/common.dart';
+import '../../../core/design_system/design_system.dart';
 
 class WorkoutPlanBaseForm extends StatefulWidget {
-  final DataDisplaySizesList sizes;
   final bool isLoading;
   final String submitLabel;
 
@@ -48,7 +45,6 @@ class WorkoutPlanBaseForm extends StatefulWidget {
 
   const WorkoutPlanBaseForm({
     super.key,
-    required this.sizes,
     required this.isLoading,
     required this.submitLabel,
     required this.initialName,
@@ -125,6 +121,9 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+
     return Form(
       key: _formKey,
       child: Column(
@@ -139,13 +138,11 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
                   maxLines: 1,
                   isLoading: widget.isLoading,
                   controller: _nameController,
-                  labelText: "Name",
-                  hintText: "Enter the name of the workout plan",
-                  fontSize: widget.sizes.subtitleFontSize,
-                  padding: widget.sizes.padding,
+                  labelText: 'Name',
+                  hintText: 'Enter the name of the workout plan',
                   validator: (value) {
                     if (value == null || value.isEmpty) {
-                      return "Please enter the name of the workout plan";
+                      return 'Please enter the name of the workout plan';
                     }
                     return null;
                   },
@@ -161,32 +158,25 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
                   },
                 ),
               ),
-              IconButton(
-                icon: Icon(
-                  _data.isFavorite ? Icons.favorite : Icons.favorite_border,
-                  color: Theme.of(context).colorScheme.secondary,
-                ),
-                onPressed: () {
+              FavoriteIconButton(
+                isFavorite: _data.isFavorite,
+                isLoading: widget.isLoading,
+                onFavoriteToggle: () {
                   setState(() {
                     _data.isFavorite = !_data.isFavorite;
                   });
                 },
-                tooltip: _data.isFavorite
-                    ? 'Remove from favorites'
-                    : 'Add to favorites',
               ),
             ],
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppTextFormField(
             filled: true,
             isLoading: widget.isLoading,
             controller: _descriptionController,
-            labelText: "Description",
-            hintText: "Enter workout plan description",
+            labelText: 'Description',
+            hintText: 'Enter workout plan description',
             maxLines: 4,
-            fontSize: widget.sizes.subtitleFontSize,
-            padding: widget.sizes.padding,
             onChanged: (value) {
               setState(() {
                 _data.description = value;
@@ -198,7 +188,7 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
               }
             },
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppDropdown<Difficulty>(
             isLoading: widget.isLoading,
             value: _data.difficulty,
@@ -207,8 +197,6 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
             emptyLabel: 'Difficulty',
             showEmptyValue: false,
             items: Difficulty.values,
-            fontSize: widget.sizes.subtitleFontSize,
-            padding: widget.sizes.padding,
             labelBuilder: EnumDisplayNames.getDifficultyDisplayName,
             onChanged: (value) {
               if (value != null) {
@@ -223,7 +211,7 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
               }
             },
           ),
-          SizedBox(height: widget.sizes.spacing),
+          SizedBox(height: sizes.spacing),
           AppDropdown<WorkoutPlanScheduleType>(
             key: ValueKey((
               widget.canChangeScheduleType,
@@ -237,8 +225,6 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
             emptyLabel: 'Schedule Type',
             showEmptyValue: false,
             items: WorkoutPlanScheduleType.values,
-            fontSize: widget.sizes.subtitleFontSize,
-            padding: widget.sizes.padding,
             labelBuilder:
                 EnumDisplayNames.getWorkoutPlanScheduleTypeDisplayName,
             onChanged: (value) {
@@ -254,27 +240,24 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
               }
             },
           ),
-          SizedBox(height: widget.sizes.halfSpacing),
+          SizedBox(height: sizes.halfSpacing),
           Align(
             alignment: Alignment.centerLeft,
             child: Text(
               _scheduleTypeHelperText,
               style: TextStyle(
-                fontSize: widget.sizes.smallFontSize,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: sizes.smallFontSize,
+                color: colors.textSubtle,
               ),
             ),
           ),
-          SizedBox(height: widget.sizes.spacing),
-          SizedBox(
-            width: double.infinity,
-            child: AppElevatedButton(
-              isLoading: widget.isLoading,
-              sizes: widget.sizes,
-              onPressed: _submit,
-              label: widget.submitLabel,
-              icon: Icons.save,
-            ),
+          SizedBox(height: sizes.spacing),
+          AppElevatedButton(
+            isLoading: widget.isLoading,
+            fullWidth: true,
+            onPressed: _submit,
+            label: widget.submitLabel,
+            icon: Icons.save,
           ),
         ],
       ),
