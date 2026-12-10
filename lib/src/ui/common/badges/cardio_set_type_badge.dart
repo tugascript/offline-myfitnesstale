@@ -42,7 +42,6 @@ class CardioSetTypeBadge extends StatelessWidget {
     return AppBadge(
       label: EnumDisplayNames.getCardioSetTypeDisplayName(setType),
       color: color,
-      textColor: context.appTheme.colorScheme.onSurface,
       isCompact: isCompact,
     );
   }

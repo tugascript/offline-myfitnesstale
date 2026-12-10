@@ -22,6 +22,8 @@ import '../../../data/repositories/macros/dtos/macro_tracking_dto.dart';
 import '../../core/design_system/design_system.dart';
 
 class NutritionLogEntry extends StatelessWidget {
+  static final DateFormat _timeFormat = DateFormat('HH:mm');
+
   final MealLogItemDto item;
   final DateTime logTime;
   final VoidCallback onDelete;
@@ -55,7 +57,7 @@ class NutritionLogEntry extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    DateFormat('HH:mm').format(logTime.toLocal()),
+                    _timeFormat.format(logTime.toLocal()),
                     style: TextStyle(
                       fontSize: sizes.smallFontSize,
                       color: colors.textSubtle,

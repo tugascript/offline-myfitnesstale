@@ -33,12 +33,9 @@ class CreateWeightRecordModal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sizes = context.appSizes;
-
     return AppModal(
       title: 'Log Weight',
       icon: Icons.monitor_weight_outlined,
-      maxWidth: sizes.modalMaxWidth,
       child: BlocBuilder<ProfileCubit, ProfileState>(
         builder: (context, profileState) =>
             BlocBuilder<WeightRecordCubit, WeightRecordState>(

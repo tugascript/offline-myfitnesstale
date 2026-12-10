@@ -32,7 +32,6 @@ class ExportDataModal extends StatelessWidget {
     return AppModal(
       title: 'Export Data',
       icon: Icons.file_download_outlined,
-      maxWidth: sizes.modalMaxWidth,
       child: Column(
         key: const ValueKey('export-data-modal'),
         mainAxisSize: MainAxisSize.min,

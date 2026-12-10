@@ -34,7 +34,7 @@ class ProfileInfoRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
-          width: sizes.profileLabelWidth,
+          width: sizes.settingsLabelWidth,
           child: Text(
             name,
             style: TextStyle(

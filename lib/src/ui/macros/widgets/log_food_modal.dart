@@ -47,6 +47,9 @@ class LogFoodModal extends StatefulWidget {
 
 class _LogFoodModalState extends State<LogFoodModal>
     with SingleTickerProviderStateMixin {
+  static final DateFormat _dateFormat = DateFormat('EEE, MMM d, yyyy');
+  static final DateFormat _timeFormat = DateFormat('HH:mm');
+
   final _foodFormKey = GlobalKey<FormState>();
   final _recipeFormKey = GlobalKey<FormState>();
   late TabController _tabController;
@@ -477,13 +480,12 @@ class _LogFoodModalState extends State<LogFoodModal>
         title: 'Log Nutrition',
         icon: Icons.restaurant_menu,
         canClose: !_isSubmitting,
-        maxWidth: sizes.modalMaxWidth,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              DateFormat('EEE, MMM d, yyyy').format(_logDateTime),
+              _dateFormat.format(_logDateTime),
               style: TextStyle(
                 fontSize: sizes.fontSize,
                 color: colors.textSubtle,
@@ -493,7 +495,7 @@ class _LogFoodModalState extends State<LogFoodModal>
             AppTimePickerField(
               key: const ValueKey('log-food-time-btn'),
               labelText: 'Time',
-              displayValue: DateFormat('HH:mm').format(_logDateTime),
+              displayValue: _timeFormat.format(_logDateTime),
               initialTime: TimeOfDay.fromDateTime(_logDateTime),
               isLoading: _isSubmitting,
               onTimeSelected: _onTimeSelected,

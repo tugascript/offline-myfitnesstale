@@ -78,9 +78,7 @@ class AppCallout extends StatelessWidget {
                 message!,
                 style: TextStyle(
                   fontSize: sizes.fontSize,
-                  color: tone == AppCalloutTone.neutral
-                      ? colors.textPrimary
-                      : resolvedColor,
+                  color: colors.textPrimary,
                 ),
               ),
             ),

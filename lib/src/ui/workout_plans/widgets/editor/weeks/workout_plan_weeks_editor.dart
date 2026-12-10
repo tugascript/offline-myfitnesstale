@@ -268,6 +268,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
           children: [
             AppDynamicListInput<WorkoutPlanWeekEditorData>(
               filled: true,
+              stackControlsOnCompact: true,
               items: _weeks,
               isLoading: state.isLoading || _isSaving,
               addLabel: 'Add Week Block',

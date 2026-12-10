@@ -53,7 +53,6 @@ class _BackupPasskeyModalState extends State<BackupPasskeyModal> {
     return AppModal(
       title: 'Set Backup Passkey',
       icon: Icons.lock,
-      maxWidth: sizes.modalMaxWidth,
       child: Form(
         key: _formKey,
         child: Column(

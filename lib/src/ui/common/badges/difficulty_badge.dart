@@ -36,7 +36,6 @@ class DifficultyBadge extends StatelessWidget {
     return AppBadge(
       label: EnumDisplayNames.getDifficultyDisplayName(difficulty),
       color: _difficultyColor(difficulty, context.appColors),
-      textColor: context.appTheme.colorScheme.onSurface,
       isCompact: isCompact,
     );
   }

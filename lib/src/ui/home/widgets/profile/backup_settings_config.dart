@@ -74,7 +74,7 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final colors = context.appColors;
-    final labelWidth = sizes.profileLabelWidth;
+    final labelWidth = sizes.settingsLabelWidth;
 
     return Column(
       key: const ValueKey('profile-backup-settings'),

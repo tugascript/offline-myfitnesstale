@@ -21,6 +21,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/enums.dart';
 import '../../../data/utils/json_data.dart';
+import '../../core/design_system/design_system.dart';
 
 class MusclesSvgLoader extends SvgAssetLoader {
   static const String defaultAssetPath = 'assets/svgs/muscles.svg';
@@ -28,8 +29,8 @@ class MusclesSvgLoader extends SvgAssetLoader {
   static final RegExp _musclePathPattern = RegExp(
     r'id="([a-z_]+)" fill="#[0-9a-fA-F]{6}"',
   );
-  static const Color defaultPrimaryColor = Color(0xFFC14B23);
-  static const Color defaultSecondaryColor = Color(0xFFEDB8A9);
+  static const Color defaultPrimaryColor = kPrimaryOrange900;
+  static const Color defaultSecondaryColor = kPrimaryOrange200;
 
   static const Map<Muscle, Set<String>> muscleToSvgRegionIds = {
     Muscle.chest: {'chest'},

@@ -370,7 +370,7 @@ void main() {
     test('UI widgets do not accept ThemeData, AppSizes, or AppColorsExtension as constructor fields', () {
       final violations = <String>[];
       final tokenFieldPattern = RegExp(
-        r'(?<!static\s)\bfinal\s+(?:ThemeData|AppSizes|AppColorsExtension)\b',
+        r'(?<!static\s)\bfinal\s+(?:ThemeData|AppSizes|AppBarTokens|AppColorsExtension)\b',
       );
 
       for (final file in _dartFilesIn('lib/src/ui')) {
@@ -393,9 +393,11 @@ void main() {
       expect(violations, isEmpty, reason: violations.join('\n'));
     });
 
-    test('common/ and feature UI files use AppColorsExtension instead of hardcoded Colors.*', () {
+    test('common/ and feature UI files use AppColorsExtension instead of hardcoded Colors.* or Color(0x...)', () {
       final violations = <String>[];
-      final colorPattern = RegExp(r'\bColors\.(?!transparent\b)[a-zA-Z_]\w*');
+      final colorPattern = RegExp(
+        r'\bColors\.(?!transparent\b)[a-zA-Z_]\w*|\bColor\s*\(\s*0x[0-9a-fA-F]+\s*\)',
+      );
       final uiRoots = [
         'lib/src/ui/common',
         for (final feature in _featureFolders) 'lib/src/ui/$feature',

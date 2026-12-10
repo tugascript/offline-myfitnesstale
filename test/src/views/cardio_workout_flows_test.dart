@@ -33,6 +33,7 @@ import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/core/utils/converters.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_cubit.dart';
@@ -1286,7 +1287,7 @@ void main() {
     );
 
     testWidgets(
-      'CardioSetTypeBadge uses contrasting theme onSurface foreground on light and dark themes',
+      'CardioSetTypeBadge uses contrasting textPrimary foreground on light and dark themes',
       (tester) async {
         for (final theme in [ThemeData.light(), ThemeData.dark()]) {
           await tester.pumpWidget(
@@ -1304,10 +1305,13 @@ void main() {
           );
           await tester.pumpAndSettle();
 
+          final expectedColor = AppColorsExtension.fromBrightness(
+            theme.brightness,
+          ).textPrimary;
           final constantText = tester.widget<Text>(find.text('Constant'));
           final intervalText = tester.widget<Text>(find.text('Interval'));
-          expect(constantText.style?.color, theme.colorScheme.onSurface);
-          expect(intervalText.style?.color, theme.colorScheme.onSurface);
+          expect(constantText.style?.color, expectedColor);
+          expect(intervalText.style?.color, expectedColor);
         }
       },
     );

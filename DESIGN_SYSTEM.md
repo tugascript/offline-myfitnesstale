@@ -91,6 +91,12 @@ Never branch on `theme.brightness == Brightness.dark ? Colors.grey[...] : ...` o
 | `info` | `blue.shade700` | `blue.shade400` | Informational callouts and badges |
 | `water` | `cyan.shade900` | `cyan.shade300` | Water intake progress and chips |
 | `accentPurple` | `purple.shade700` | `purple.shade300` | Calorie cycling badges and accents |
+| `accentTeal` | `teal.shade800` | `teal.shade300` | Cardio/statistics accents |
+| `accentOrange` | `#B34700` | `orange.shade300` | Intermediate/maintain accents |
+| `accentDeepOrange` | `deepOrange.shade900` | `deepOrange.shade300` | Intermediate-advanced accents |
+| `accentLightGreen` | `lightGreen.shade900` | `lightGreen.shade300` | Beginner-intermediate accents |
+| `accentAmber` | `#8C6200` | `amber.shade300` | Hypertrophy/amber accents |
+| `scrim` | `Colors.black` | `Colors.black` | Modal/crop overlay scrims |
 
 ### 3.2 Responsive Scale (`context.appSizes` / `AppSizes`)
 
@@ -102,7 +108,7 @@ BreakPoint ratios: `xs` (<600dp: `0.8`), `sm` (≥600dp: `0.9`), `md` (≥900dp:
 | **Spacing** | `quarterSpacing` (3.5), `halfSpacing` (7), `spacing` (14), `betweenSpacing` (17.5), `doubleSpacing` (28), `inputSpacing` (15) |
 | **Typography** | `smallFontSize` (13), `mediumSmallFontSize` (15.6), `fontSize` (16), `subtitleFontSize` (18), `titleFontSize` (26), `mainTitleFontSize` (32.5), `doubleTitleFontSize` (52) |
 | **Icons** | `iconXs` (15), `iconSm` (19.2), `iconMd` (25), `iconLg` (30), `iconXl` (62.5), `iconHero` (100); text-paired: `bodyIconSize`, `subtitleIconSize`, `titleIconSize`, `compactIconSize` |
-| **Constraints** | `minTapTarget` (≥48), `formFieldMinWidth` (192), `modalMaxWidth` (520), `mediaMaxHeight` (325), `progressBarHeight`, `switchThumbSize`, `elevation` (2) |
+| **Constraints** | `minTapTarget` (≥48), `formFieldMinWidth` (192), `modalMaxWidth` (520), `mediaMaxHeight` (325), `progressBarHeight`, `switchThumbSize`, `settingsLabelWidth` (171), `chartAxisNameSize` (28), `chartBottomReservedSize` (32), `chartLeftReservedSize` (40), `elevation` (2) |
 
 ---
 

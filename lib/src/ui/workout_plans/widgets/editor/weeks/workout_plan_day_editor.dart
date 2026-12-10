@@ -88,6 +88,7 @@ class WorkoutPlanDayEditor extends StatelessWidget {
               ),
               child: AppDynamicListInput<WorkoutPlanWorkoutEditorData>(
                 filled: true,
+                stackControlsOnCompact: true,
                 items: day.workouts,
                 addButtonHeight: sizes.fontSize * 3,
                 isLoading: isLoading,

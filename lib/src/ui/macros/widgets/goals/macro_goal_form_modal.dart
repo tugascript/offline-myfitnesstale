@@ -126,7 +126,6 @@ class _MacroGoalFormModalState extends State<MacroGoalFormModal> {
         icon: Icons.pie_chart_outline,
         closeButtonKey: const ValueKey('macro-goal-modal-close-btn'),
         canClose: !_isSubmitting,
-        maxWidth: sizes.modalMaxWidth,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

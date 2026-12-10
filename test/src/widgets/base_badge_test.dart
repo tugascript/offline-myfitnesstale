@@ -63,11 +63,26 @@ void main() {
 
         final text = tester.widget<Text>(find.text('Sample'));
         expect(text.textAlign, TextAlign.center);
-        expect(text.style?.color, color);
+        expect(text.style?.color, AppColorsExtension.light.textPrimary);
         expect(text.style?.fontSize, sizes.fontSize);
         expect(text.style?.fontWeight, FontWeight.w600);
       },
     );
+
+    testWidgets('honors explicit textColor override', (tester) async {
+      const explicitTextColor = Colors.deepPurple;
+      await tester.pumpWidget(
+        wrapWithMaterialApp(
+          const AppBadge(
+            label: 'Override',
+            color: Colors.teal,
+            textColor: explicitTextColor,
+          ),
+        ),
+      );
+      final text = tester.widget<Text>(find.text('Override'));
+      expect(text.style?.color, explicitTextColor);
+    });
 
     testWidgets('renders compact sizing when isCompact is true', (
       tester,

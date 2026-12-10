@@ -267,6 +267,42 @@ void main() {
             _contrastRatio(colors.accentAmber, colors.surface),
             greaterThanOrEqualTo(4.5),
           );
+
+          final badgeAndCalloutTokens = [
+            colors.primary,
+            colors.primaryEmphasis,
+            colors.secondary,
+            colors.disabled,
+            colors.danger,
+            colors.success,
+            colors.warning,
+            colors.info,
+            colors.water,
+            colors.accentPurple,
+            colors.accentTeal,
+            colors.accentOrange,
+            colors.accentDeepOrange,
+            colors.accentLightGreen,
+            colors.accentAmber,
+          ];
+          for (final token in badgeAndCalloutTokens) {
+            final badgeBg = Color.alphaBlend(
+              token.withValues(alpha: 0.2),
+              colors.surface,
+            );
+            expect(
+              _contrastRatio(colors.textPrimary, badgeBg),
+              greaterThanOrEqualTo(4.5),
+            );
+            final calloutBg = Color.alphaBlend(
+              token.withValues(alpha: 0.14),
+              colors.surface,
+            );
+            expect(
+              _contrastRatio(colors.textPrimary, calloutBg),
+              greaterThanOrEqualTo(4.5),
+            );
+          }
         }
 
         for (final theme in [
@@ -1048,6 +1084,56 @@ void main() {
     });
 
     testWidgets(
+      'AppDynamicListInput stacks controls above content on narrow screens when stackControlsOnCompact is true',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        var items = ['First Item', 'Second Item'];
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: AppSizesScope(
+              sizes: AppSizes.xs,
+              child: Scaffold(
+                body: StatefulBuilder(
+                  builder: (context, setState) => AppDynamicListInput<String>(
+                    items: items,
+                    stackControlsOnCompact: true,
+                    keyBuilder: (item) => ValueKey(item),
+                    addLabel: 'Add',
+                    onAdd: () {},
+                    onChanged: (next) => setState(() => items = next),
+                    itemBuilder: (_, _, item) => Text(item),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        expect(
+          tester.getBottomLeft(find.byIcon(Icons.drag_indicator).first).dy,
+          lessThanOrEqualTo(tester.getTopLeft(find.text('First Item')).dy),
+        );
+        final removeSize = tester.getSize(
+          find.bySemanticsLabel('Remove item').first,
+        );
+        expect(removeSize.width, greaterThanOrEqualTo(48));
+        expect(removeSize.height, greaterThanOrEqualTo(48));
+
+        final reorderable = tester.widget<ReorderableListView>(
+          find.byType(ReorderableListView),
+        );
+        reorderable.onReorderItem!(0, 1);
+        await tester.pump();
+        expect(items, ['Second Item', 'First Item']);
+      },
+    );
+
+    testWidgets(
       'AppDynamicListInput disables drag reorder when isLoading is true',
       (tester) async {
         await tester.pumpWidget(
@@ -1168,7 +1254,7 @@ void main() {
           ),
         );
         await tester.pump();
-        expect(find.text(' Date'), findsOneWidget);
+        expect(find.text('Date'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

@@ -35,7 +35,6 @@ class ImportDataModal extends StatelessWidget {
     return AppModal(
       title: 'Import Data',
       icon: Icons.file_upload_outlined,
-      maxWidth: sizes.modalMaxWidth,
       child: Column(
         key: const ValueKey('import-data-modal'),
         mainAxisSize: MainAxisSize.min,

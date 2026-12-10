@@ -60,7 +60,7 @@ class ProfileHeader extends StatelessWidget {
               style: TextStyle(
                 fontSize: sizes.titleFontSize,
                 fontWeight: FontWeight.bold,
-                color: colors.primary,
+                color: colors.primaryEmphasis,
               ),
             ),
           ),
