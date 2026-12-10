@@ -33,8 +33,12 @@ const List<String> _featureFolders = [
 final RegExp _allowPattern = RegExp(r'//\s*design-system-allow:\s*\S+');
 
 final Map<RegExp, String> _bannedPrimitives = {
+  RegExp(r'(?<![\w.])Scaffold\s*\('): 'AppScaffold',
+  RegExp(r'(?<![\w.])ExpansionTile\s*\('): 'AppExpandingSection',
   RegExp(r'(?<![\w.])Card\s*\('): 'AppCard',
   RegExp(r'(?<![\w.])ElevatedButton(?:\.icon)?\s*\('): 'AppElevatedButton',
+  RegExp(r'(?<![\w.])FilledButton(?:\.icon)?\s*\('):
+      'AppElevatedButton / AppOutlinedButton',
   RegExp(r'(?<![\w.])OutlinedButton(?:\.icon)?\s*\('): 'AppOutlinedButton',
   RegExp(r'(?<![\w.])TextButton(?:\.icon)?\s*\('): 'AppTextButton',
   RegExp(r'(?<![\w.])IconButton(?:\.\w+)?\s*\('):
@@ -43,14 +47,20 @@ final Map<RegExp, String> _bannedPrimitives = {
   RegExp(r'(?<![\w.])TextFormField\s*\('): 'AppTextFormField',
   RegExp(r'(?<![\w.])DropdownButton(?:FormField)?(?:<[^>]+>)?\s*\('):
       'AppDropdown',
-  RegExp(r'(?<![\w.])SwitchListTile\s*\('): 'AppSwitchTile',
-  RegExp(r'(?<![\w.])CheckboxListTile\s*\('): 'AppCheckboxTile',
+  RegExp(r'(?<![\w.])Switch(?:ListTile)?\s*\('):
+      'AppSwitch / AppSwitchTile / AppIconsSwitch',
+  RegExp(r'(?<![\w.])Checkbox(?:ListTile)?\s*\('):
+      'AppCheckbox / AppCheckboxTile',
   RegExp(r'(?<![\w.])(?:Alert)?Dialog\s*\('):
       'AppModal / AppConfirmationDialog',
   RegExp(r'(?<![\w.])showDialog(?:<[^>]+>)?\s*\('):
       'showAppModal / showAppConfirmationDialog',
   RegExp(r'(?<![\w.])showModalBottomSheet(?:<[^>]+>)?\s*\('):
       'showAppBottomSheet / showAppWheelPicker',
+  RegExp(r'(?<![\w.])ModalBottomSheetRoute(?:<[^>]+>)?\s*\('):
+      'showAppBottomSheet / showAppWheelPicker',
+  RegExp(r'(?<![\w.])ScaffoldMessenger\b'):
+      'AppSnackBar.showInfo / showSuccess / showError',
   RegExp(r'(?<![\w.])SnackBar\s*\('):
       'AppSnackBar.showInfo / showSuccess / showError',
   RegExp(r'(?<![\w.])SegmentedButton(?:<[^>]+>)?\s*\('): 'AppSegmentedButton',
@@ -120,6 +130,39 @@ String _stripCommentsAndStrings(String source) {
       continue;
     }
 
+    // Raw strings (r'...', r"...", r'''...''', r"""...""")
+    if (c == 'r' && (next == "'" || next == '"')) {
+      final quote = next;
+      final isTriple =
+          i + 3 < len && source[i + 2] == quote && source[i + 3] == quote;
+      out.write(isTriple ? '    ' : '  ');
+      i += isTriple ? 4 : 2;
+      while (i < len) {
+        if (isTriple) {
+          if (source[i] == quote &&
+              i + 2 < len &&
+              source[i + 1] == quote &&
+              source[i + 2] == quote) {
+            out.write('   ');
+            i += 3;
+            break;
+          }
+          out.write(source[i] == '\n' ? '\n' : ' ');
+          i++;
+        } else {
+          if (source[i] == '\n') break;
+          if (source[i] == quote) {
+            out.write(' ');
+            i++;
+            break;
+          }
+          out.write(' ');
+          i++;
+        }
+      }
+      continue;
+    }
+
     // Triple-quoted strings
     if ((c == "'" || c == '"') &&
         i + 2 < len &&
@@ -182,7 +225,7 @@ void main() {
     test('lib/src/ui/core/design_system/ has zero domain, common, or feature imports', () {
       final violations = <String>[];
       final forbiddenImport = RegExp(
-        r'''import\s+['"][^'"]*(data/(models|repositories|services)/|ui/common/|common/|ui/(exercises|foods|home|macros|recipes|weight|workout_plans|workouts)/)''',
+        r'''(?:import|export)\s+['"][^'"]*(data/|ui/common/|common/|ui/(exercises|foods|home|macros|recipes|weight|workout_plans|workouts)/)''',
       );
 
       for (final file in _dartFilesIn('lib/src/ui/core/design_system')) {
@@ -205,7 +248,7 @@ void main() {
     test('lib/src/ui/common/ never imports feature folders', () {
       final violations = <String>[];
       final featureImport = RegExp(
-        r'''import\s+['"][^'"]*(?:^|/)(exercises|foods|home|macros|recipes|weight|workout_plans|workouts)/''',
+        r'''(?:import|export)\s+['"][^'"]*(?:^|/)(exercises|foods|home|macros|recipes|weight|workout_plans|workouts)/''',
       );
 
       for (final file in _dartFilesIn('lib/src/ui/common')) {
@@ -229,9 +272,11 @@ void main() {
       );
     });
 
-    test('lib/src/ui/ has zero BorderRadius.circular usages', () {
+    test('lib/src/ui/ has zero rounded-corner or circular geometry usages', () {
       final violations = <String>[];
-      final circularPattern = RegExp(r'BorderRadius\.circular\s*\(');
+      final roundedPattern = RegExp(
+        r'BorderRadius\.(?!zero\b)|Radius\.circular\s*\(|RoundedRectangleBorder\s*\(|StadiumBorder\s*\(|CircleBorder\s*\(|BoxShape\.circle\b',
+      );
 
       for (final file in _dartFilesIn('lib/src/ui')) {
         final source = file.readAsStringSync();
@@ -239,10 +284,32 @@ void main() {
         final strippedLines = _stripCommentsAndStrings(source).split('\n');
 
         for (var i = 0; i < strippedLines.length; i++) {
-          if (circularPattern.hasMatch(strippedLines[i]) &&
+          if (roundedPattern.hasMatch(strippedLines[i]) &&
               !_hasAllowComment(rawLines, i)) {
             violations.add(
-              '${file.path}:${i + 1}: BorderRadius.circular is forbidden (keep surfaces square)',
+              '${file.path}:${i + 1}: rounded/circular geometry is forbidden (keep surfaces square)',
+            );
+          }
+        }
+      }
+
+      expect(violations, isEmpty, reason: violations.join('\n'));
+    });
+
+    test('lib/src/ui/ uses aspect-specific MediaQuery.*Of instead of MediaQuery.of', () {
+      final violations = <String>[];
+      final mediaQueryOfPattern = RegExp(r'\bMediaQuery\.of\s*\(');
+
+      for (final file in _dartFilesIn('lib/src/ui')) {
+        final source = file.readAsStringSync();
+        final rawLines = source.split('\n');
+        final strippedLines = _stripCommentsAndStrings(source).split('\n');
+
+        for (var i = 0; i < strippedLines.length; i++) {
+          if (mediaQueryOfPattern.hasMatch(strippedLines[i]) &&
+              !_hasAllowComment(rawLines, i)) {
+            violations.add(
+              '${file.path}:${i + 1}: use aspect-specific MediaQuery.*Of(context) instead of MediaQuery.of(context)',
             );
           }
         }

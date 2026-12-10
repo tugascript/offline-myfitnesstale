@@ -56,7 +56,9 @@ final class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
   final Color onPrimary;
   final Color disabled;
   final Color danger;
+  final Color onDanger;
   final Color success;
+  final Color onSuccess;
   final Color warning;
   final Color info;
 
@@ -76,7 +78,9 @@ final class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
     required this.onPrimary,
     required this.disabled,
     required this.danger,
+    required this.onDanger,
     required this.success,
+    required this.onSuccess,
     required this.warning,
     required this.info,
   });
@@ -96,8 +100,10 @@ final class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
     textSubtle: Colors.grey.shade600,
     onPrimary: Colors.white,
     disabled: Colors.grey.shade600,
-    danger: Colors.red.shade600,
-    success: Colors.green.shade700,
+    danger: Colors.red.shade700,
+    onDanger: Colors.white,
+    success: Colors.green.shade800,
+    onSuccess: Colors.white,
     warning: Colors.amber.shade800,
     info: Colors.blue.shade700,
   );
@@ -118,7 +124,9 @@ final class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
     onPrimary: Colors.black,
     disabled: Colors.grey.shade400,
     danger: Colors.red.shade400,
+    onDanger: Colors.black,
     success: Colors.green.shade400,
+    onSuccess: Colors.black,
     warning: Colors.amber.shade400,
     info: Colors.blue.shade400,
   );
@@ -143,7 +151,9 @@ final class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
     Color? onPrimary,
     Color? disabled,
     Color? danger,
+    Color? onDanger,
     Color? success,
+    Color? onSuccess,
     Color? warning,
     Color? info,
   }) {
@@ -163,7 +173,9 @@ final class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
       onPrimary: onPrimary ?? this.onPrimary,
       disabled: disabled ?? this.disabled,
       danger: danger ?? this.danger,
+      onDanger: onDanger ?? this.onDanger,
       success: success ?? this.success,
+      onSuccess: onSuccess ?? this.onSuccess,
       warning: warning ?? this.warning,
       info: info ?? this.info,
     );
@@ -196,7 +208,9 @@ final class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
       onPrimary: Color.lerp(onPrimary, other.onPrimary, t) ?? onPrimary,
       disabled: Color.lerp(disabled, other.disabled, t) ?? disabled,
       danger: Color.lerp(danger, other.danger, t) ?? danger,
+      onDanger: Color.lerp(onDanger, other.onDanger, t) ?? onDanger,
       success: Color.lerp(success, other.success, t) ?? success,
+      onSuccess: Color.lerp(onSuccess, other.onSuccess, t) ?? onSuccess,
       warning: Color.lerp(warning, other.warning, t) ?? warning,
       info: Color.lerp(info, other.info, t) ?? info,
     );

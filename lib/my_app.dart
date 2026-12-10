@@ -34,6 +34,7 @@ import 'src/data/repositories/workouts/workout_record_repository.dart';
 import 'src/data/repositories/workouts/workout_repository.dart';
 import 'src/data/services/notifications/local_notifications_service.dart';
 import 'src/routing/app_router.dart';
+import 'src/ui/core/design_system/tokens/app_sizes.dart';
 import 'src/ui/core/themes/theme_generator.dart';
 import 'src/ui/exercises/view_models/exercise_cubit.dart';
 import 'src/ui/exercises/view_models/exercise_record_cubit.dart';
@@ -163,6 +164,16 @@ class MyApp extends StatelessWidget {
               themeOverride: state.system?.theme,
             ),
             routerConfig: routerConfig ?? AppRouter.router,
+            builder: (context, child) {
+              final screenSize = AppScreenSize.fromWidth(
+                MediaQuery.sizeOf(context).width,
+              );
+              return AppSizesScope(
+                sizes: AppSizes.forScreenSize(screenSize),
+                appBarTokens: AppBarTokens.forScreenSize(screenSize),
+                child: child ?? const SizedBox.shrink(),
+              );
+            },
           );
         },
       ),

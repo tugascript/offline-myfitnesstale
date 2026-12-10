@@ -15,11 +15,21 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/core/themes/theme_generator.dart';
+
+double _contrastRatio(Color a, Color b) {
+  final la = a.computeLuminance();
+  final lb = b.computeLuminance();
+  final lighter = la > lb ? la : lb;
+  final darker = la > lb ? lb : la;
+  return (lighter + 0.05) / (darker + 0.05);
+}
 
 void main() {
   setUpAll(() {
@@ -94,6 +104,108 @@ void main() {
         ),
       );
       expect(resolved, AppSizes.xl);
+    });
+
+    testWidgets(
+      'AppSizesScope prevents leaf rebuilds on intra-breakpoint width changes',
+      (tester) async {
+        var leafBuilds = 0;
+        final widthNotifier = ValueNotifier<double>(390);
+        addTearDown(widthNotifier.dispose);
+
+        await tester.pumpWidget(
+          ValueListenableBuilder<double>(
+            valueListenable: widthNotifier,
+            builder: (context, width, child) {
+              return MediaQuery(
+                data: MediaQueryData(size: Size(width, 844)),
+                child: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Builder(
+                    builder: (innerContext) {
+                      final screenSize = AppScreenSize.fromWidth(
+                        MediaQuery.sizeOf(innerContext).width,
+                      );
+                      return AppSizesScope(
+                        sizes: AppSizes.forScreenSize(screenSize),
+                        appBarTokens: AppBarTokens.forScreenSize(screenSize),
+                        child: child!,
+                      );
+                    },
+                  ),
+                ),
+              );
+            },
+            child: _CountingSizesLeaf(onBuild: () => leafBuilds++),
+          ),
+        );
+        expect(leafBuilds, 1);
+
+        // Resize within xs (< 600): leaf must not rebuild.
+        widthNotifier.value = 412;
+        await tester.pump();
+        expect(leafBuilds, 1);
+
+        // Cross into sm (>= 600): leaf must rebuild once.
+        widthNotifier.value = 620;
+        await tester.pump();
+        expect(leafBuilds, 2);
+      },
+    );
+
+    testWidgets(
+      'ThemeGenerator.themeFromContext does not rebuild on MediaQuery viewInsets',
+      (tester) async {
+        var builds = 0;
+        final insetNotifier = ValueNotifier<double>(0);
+        addTearDown(insetNotifier.dispose);
+
+        await tester.pumpWidget(
+          ValueListenableBuilder<double>(
+            valueListenable: insetNotifier,
+            builder: (context, bottomInset, child) {
+              return MediaQuery(
+                data: MediaQueryData(
+                  size: const Size(390, 844),
+                  viewInsets: EdgeInsets.only(bottom: bottomInset),
+                ),
+                child: child!,
+              );
+            },
+            child: Builder(
+              builder: (context) {
+                builds++;
+                final theme = ThemeGenerator.themeFromContext(
+                  context,
+                  themeOverride: ThemeType.system,
+                );
+                return MaterialApp(theme: theme, home: const SizedBox.shrink());
+              },
+            ),
+          ),
+        );
+
+        expect(builds, 1);
+        insetNotifier.value = 300;
+        await tester.pump();
+        expect(builds, 1);
+      },
+    );
+
+    test('semantic danger and success foregrounds meet WCAG AA contrast', () {
+      for (final colors in [
+        AppColorsExtension.light,
+        AppColorsExtension.dark,
+      ]) {
+        expect(
+          _contrastRatio(colors.onDanger, colors.danger),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          _contrastRatio(colors.onSuccess, colors.success),
+          greaterThanOrEqualTo(4.5),
+        );
+      }
     });
   });
 
@@ -203,9 +315,42 @@ void main() {
         ),
       );
 
-      await tester.tap(find.text('Enable Reminders'));
-      await tester.pumpAndSettle();
-      expect(value, isTrue);
+      final semanticsHandle = tester.ensureSemantics();
+      try {
+        expect(
+          tester.getSemantics(find.byType(AppSwitchTile)),
+          matchesSemantics(
+            isToggled: false,
+            hasToggledState: true,
+            isEnabled: true,
+            hasEnabledState: true,
+            isFocusable: true,
+            hasFocusAction: true,
+            hasTapAction: true,
+            label: 'Enable Reminders',
+          ),
+        );
+
+        await tester.tap(find.text('Enable Reminders'));
+        await tester.pumpAndSettle();
+        expect(value, isTrue);
+
+        expect(
+          tester.getSemantics(find.byType(AppSwitchTile)),
+          matchesSemantics(
+            isToggled: true,
+            hasToggledState: true,
+            isEnabled: true,
+            hasEnabledState: true,
+            isFocusable: true,
+            hasFocusAction: true,
+            hasTapAction: true,
+            label: 'Enable Reminders',
+          ),
+        );
+      } finally {
+        semanticsHandle.dispose();
+      }
     });
 
     testWidgets('showAppConfirmationDialog confirms and pops', (tester) async {
@@ -260,6 +405,43 @@ void main() {
       expect(find.text('Something failed'), findsOneWidget);
     });
 
+    testWidgets(
+      'AppSnackBar and destructive AppElevatedButton use dark-mode onDanger/onSuccess',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.darkTheme,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => Column(
+                  children: [
+                    AppElevatedButton(
+                      label: 'Delete',
+                      isDestructive: true,
+                      onPressed: () =>
+                          AppSnackBar.showSuccess(context, 'Saved!'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+
+        final button = tester.widget<ElevatedButton>(
+          find.byType(ElevatedButton),
+        );
+        final fg = button.style?.foregroundColor?.resolve({});
+        expect(fg, AppColorsExtension.dark.onDanger);
+
+        await tester.tap(find.text('DELETE'));
+        await tester.pump();
+
+        final text = tester.widget<Text>(find.text('Saved!'));
+        expect(text.style?.color, AppColorsExtension.dark.onSuccess);
+      },
+    );
+
     testWidgets('showAppWheelPicker returns selected wheel values', (
       tester,
     ) async {
@@ -298,6 +480,221 @@ void main() {
       expect(picked, [4]);
     });
 
+    testWidgets(
+      'AppWheelPickerSheet avoids per-tick rebuilds, validates, and supports cancel',
+      (tester) async {
+        var headerBuilds = 0;
+        List<int>? picked = const [-1];
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => AppElevatedButton(
+                  label: 'Pick',
+                  onPressed: () async {
+                    picked = await showAppWheelPicker(
+                      context: context,
+                      title: 'Select Value',
+                      columns: const [
+                        AppWheelColumn(
+                          minValue: 0,
+                          maxValue: 60,
+                          initialValue: 0,
+                        ),
+                      ],
+                      validator: (values) =>
+                          values.first == 0 ? 'Must be > 0' : null,
+                      headerExtra: Builder(
+                        builder: (_) {
+                          headerBuilds++;
+                          return const Text('Extra');
+                        },
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('PICK'));
+        await tester.pumpAndSettle();
+        final buildsAfterOpen = headerBuilds;
+
+        // Scroll wheel when there is no error: sheet must not rebuild.
+        final picker = tester.widget<CupertinoPicker>(
+          find.byType(CupertinoPicker),
+        );
+        picker.onSelectedItemChanged?.call(2);
+        await tester.pump();
+        expect(headerBuilds, buildsAfterOpen);
+
+        // Scroll back to 0 and trigger validation error.
+        picker.onSelectedItemChanged?.call(0);
+        await tester.tap(find.text('CONFIRM'));
+        await tester.pump();
+        expect(find.text('Must be > 0'), findsOneWidget);
+
+        // Scrolling away clears the error.
+        picker.onSelectedItemChanged?.call(3);
+        await tester.pump();
+        expect(find.text('Must be > 0'), findsNothing);
+
+        // Cancel returns null.
+        await tester.tap(find.text('CANCEL'));
+        await tester.pumpAndSettle();
+        expect(picked, isNull);
+      },
+    );
+
+    testWidgets('AppDynamicListInput reorders downward and upward accurately', (
+      tester,
+    ) async {
+      var items = ['A', 'B', 'C'];
+      (int, int)? lastReorder;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeGenerator.lightTheme,
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => AppDynamicListInput<String>(
+                items: items,
+                keyBuilder: (item) => ValueKey(item),
+                addLabel: 'Add',
+                onAdd: () {},
+                onChanged: (next) => setState(() => items = next),
+                onReorder: (oldIndex, newIndex) =>
+                    lastReorder = (oldIndex, newIndex),
+                itemBuilder: (_, _, item) => Text(item),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final reorderable = tester.widget<ReorderableListView>(
+        find.byType(ReorderableListView),
+      );
+      // Downward move: index 0 -> index 1 must swap A and B (not no-op).
+      reorderable.onReorderItem!(0, 1);
+      await tester.pump();
+      expect(items, ['B', 'A', 'C']);
+      expect(lastReorder, (0, 1));
+
+      // Upward move: index 2 -> index 0 moves C to front.
+      tester
+          .widget<ReorderableListView>(find.byType(ReorderableListView))
+          .onReorderItem!(2, 0);
+      await tester.pump();
+      expect(items, ['C', 'B', 'A']);
+      expect(lastReorder, (2, 0));
+    });
+
+    testWidgets(
+      'AppCarousel handles empty children and avoids rebuilding pages on indicator change',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: Scaffold(
+              body: AppCarousel(labels: const [], children: const []),
+            ),
+          ),
+        );
+        expect(tester.takeException(), isNull);
+
+        var page0Builds = 0;
+        var page1Builds = 0;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: Scaffold(
+              body: AppCarousel(
+                keyPrefix: 'test-carousel',
+                labels: const ['First', 'Second'],
+                children: [
+                  _CountingSizesLeaf(
+                    onBuild: () => page0Builds++,
+                    label: 'Page 0',
+                  ),
+                  _CountingSizesLeaf(
+                    onBuild: () => page1Builds++,
+                    label: 'Page 1',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+
+        expect(page0Builds, 1);
+        expect(page1Builds, 1);
+
+        await tester.tap(find.byKey(const ValueKey('test-carousel-page-1')));
+        await tester.pumpAndSettle();
+
+        expect(page0Builds, 1);
+        expect(page1Builds, 1);
+      },
+    );
+
+    testWidgets('AppExpandingSection supports custom titleWidget', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeGenerator.lightTheme,
+          home: const Scaffold(
+            body: AppExpandingSection(
+              initiallyExpanded: true,
+              contentPadding: EdgeInsets.zero,
+              titleWidget: Text('Custom Header'),
+              children: [Text('Body Row')],
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Custom Header'), findsOneWidget);
+      expect(find.text('Body Row'), findsOneWidget);
+    });
+
+    testWidgets('AppDateRangeFilterBar forwards selectableDayPredicate', (
+      tester,
+    ) async {
+      var predicateCalls = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeGenerator.lightTheme,
+          home: Scaffold(
+            body: AppDateRangeFilterBar(
+              selectedRange: DateTimeRange(
+                start: DateTime(2026, 3, 1),
+                end: DateTime(2026, 3, 10),
+              ),
+              formattedRange: '01/03/2026 - 10/03/2026',
+              firstDate: DateTime(2026, 1, 1),
+              lastDate: DateTime(2026, 12, 31),
+              selectableDayPredicate: (day, start, end) {
+                predicateCalls++;
+                return true;
+              },
+              onRangeSelected: (_) {},
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('01/03/2026 - 10/03/2026'));
+      await tester.pumpAndSettle();
+      expect(predicateCalls, greaterThan(0));
+    });
+
     testWidgets('AppPaginatedList renders loading, empty, and items states', (
       tester,
     ) async {
@@ -331,6 +728,26 @@ void main() {
 
       expect(find.text('Oats'), findsOneWidget);
       expect(find.text('Eggs'), findsOneWidget);
+
+      var loadMoreCalls = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeGenerator.lightTheme,
+          home: Scaffold(
+            body: AppPaginatedList<String>(
+              items: List.generate(30, (i) => 'Item $i'),
+              hasMore: true,
+              onLoadMore: () => loadMoreCalls++,
+              itemBuilder: (_, item, _) =>
+                  SizedBox(height: 60, child: Text(item)),
+            ),
+          ),
+        ),
+      );
+
+      await tester.drag(find.byType(ListView), const Offset(0, -2500));
+      await tester.pump();
+      expect(loadMoreCalls, greaterThan(0));
     });
 
     testWidgets(
@@ -391,4 +808,18 @@ void main() {
       },
     );
   });
+}
+
+class _CountingSizesLeaf extends StatelessWidget {
+  final VoidCallback onBuild;
+  final String? label;
+
+  const _CountingSizesLeaf({required this.onBuild, this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    onBuild();
+    return Text(label ?? 'leaf', style: TextStyle(fontSize: sizes.fontSize));
+  }
 }

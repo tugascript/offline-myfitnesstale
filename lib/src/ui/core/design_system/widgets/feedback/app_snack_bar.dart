@@ -45,7 +45,8 @@ sealed class AppSnackBar {
 
     final textColor = switch (tone) {
       AppSnackBarTone.info => null,
-      AppSnackBarTone.success || AppSnackBarTone.error => Colors.white,
+      AppSnackBarTone.success => colors.onSuccess,
+      AppSnackBarTone.error => colors.onDanger,
     };
 
     messenger

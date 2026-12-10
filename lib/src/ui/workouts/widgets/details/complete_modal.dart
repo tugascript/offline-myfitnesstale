@@ -35,9 +35,7 @@ class CompleteWorkoutDialog extends StatelessWidget {
       confirmLabel: 'Yes',
       cancelLabel: 'No',
       onConfirm: () async {
-        if (context.mounted) {
-          await cubit.completeWorkout();
-        }
+        await cubit.completeWorkout();
       },
     );
   }

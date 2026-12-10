@@ -69,24 +69,41 @@ class AppCarousel extends StatefulWidget {
 
 class _AppCarouselState extends State<AppCarousel> {
   late final ScrollController _controller;
-  late int _page;
+  late final ValueNotifier<int> _pageNotifier;
+
+  int _clampedPage(int page) {
+    if (widget.children.isEmpty) return 0;
+    return page.clamp(0, widget.children.length - 1);
+  }
 
   @override
   void initState() {
     super.initState();
-    _page = widget.initialPage;
+    _pageNotifier = ValueNotifier<int>(_clampedPage(widget.initialPage));
     _controller = ScrollController();
-    if (_page != 0) {
+    if (_pageNotifier.value != 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_controller.hasClients) return;
-        _controller.jumpTo(_page * _controller.position.viewportDimension);
+        _controller.jumpTo(
+          _pageNotifier.value * _controller.position.viewportDimension,
+        );
       });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant AppCarousel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final clamped = _clampedPage(_pageNotifier.value);
+    if (clamped != _pageNotifier.value) {
+      _pageNotifier.value = clamped;
     }
   }
 
   @override
   void dispose() {
     _controller.dispose();
+    _pageNotifier.dispose();
     super.dispose();
   }
 
@@ -99,6 +116,10 @@ class _AppCarouselState extends State<AppCarousel> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.children.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
     final theme = context.appTheme;
     final colors = theme.colorScheme;
     final sizes = context.appSizes;
@@ -130,11 +151,11 @@ class _AppCarouselState extends State<AppCarousel> {
               onNotification: (notification) {
                 if (notification.depth == 0 &&
                     notification.metrics.axis == Axis.horizontal) {
-                  final page = (notification.metrics.pixels / width)
-                      .round()
-                      .clamp(0, widget.children.length - 1);
-                  if (page != _page) {
-                    setState(() => _page = page);
+                  final page = _clampedPage(
+                    (notification.metrics.pixels / width).round(),
+                  );
+                  if (page != _pageNotifier.value) {
+                    _pageNotifier.value = page;
                     widget.onPageChanged?.call(page);
                   }
                 }
@@ -162,60 +183,67 @@ class _AppCarouselState extends State<AppCarousel> {
               ),
             ),
             SizedBox(height: sizes.halfSpacing),
-            Row(
-              children: [
-                for (final (index, label) in widget.labels.indexed)
-                  Expanded(
-                    child: Semantics(
-                      selected: _page == index,
-                      label: _buildSemanticLabel(
-                        label,
-                        index,
-                        widget.children.length,
-                      ),
-                      child: TextButton(
-                        key: prefix != null
-                            ? ValueKey('$prefix-page-$index')
-                            : null,
-                        onPressed: () => _controller.animateTo(
-                          index * width,
-                          duration: widget.animationDuration,
-                          curve: widget.animationCurve,
-                        ),
-                        style: TextButton.styleFrom(
-                          padding: EdgeInsets.symmetric(
-                            vertical: sizes.halfSpacing,
+            ValueListenableBuilder<int>(
+              valueListenable: _pageNotifier,
+              builder: (context, activePage, _) {
+                return Row(
+                  children: [
+                    for (final (index, label) in widget.labels.indexed)
+                      Expanded(
+                        child: Semantics(
+                          selected: activePage == index,
+                          label: _buildSemanticLabel(
+                            label,
+                            index,
+                            widget.children.length,
                           ),
-                          foregroundColor: _page == index
-                              ? colors.primary
-                              : colors.onSurfaceVariant,
-                          shape: const BeveledRectangleBorder(),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Container(
-                              key: prefix != null
-                                  ? ValueKey('$prefix-line-$index')
-                                  : null,
-                              height: sizes.quarterSpacing,
-                              color: _page == index
+                          child: TextButton(
+                            key: prefix != null
+                                ? ValueKey('$prefix-page-$index')
+                                : null,
+                            onPressed: () => _controller.animateTo(
+                              index * width,
+                              duration: widget.animationDuration,
+                              curve: widget.animationCurve,
+                            ),
+                            style: TextButton.styleFrom(
+                              padding: EdgeInsets.symmetric(
+                                vertical: sizes.halfSpacing,
+                              ),
+                              foregroundColor: activePage == index
                                   ? colors.primary
-                                  : colors.outlineVariant,
+                                  : colors.onSurfaceVariant,
+                              shape: const BeveledRectangleBorder(),
                             ),
-                            SizedBox(height: sizes.halfSpacing),
-                            Text(
-                              label,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(fontSize: sizes.smallFontSize),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Container(
+                                  key: prefix != null
+                                      ? ValueKey('$prefix-line-$index')
+                                      : null,
+                                  height: sizes.quarterSpacing,
+                                  color: activePage == index
+                                      ? colors.primary
+                                      : colors.outlineVariant,
+                                ),
+                                SizedBox(height: sizes.halfSpacing),
+                                Text(
+                                  label,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: sizes.smallFontSize,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-              ],
+                  ],
+                );
+              },
             ),
           ],
         );
@@ -333,12 +361,11 @@ class _RenderAppCarouselPages extends RenderBox
       return;
     }
 
-    final targetHeight = _computeMaxChildHeight();
     final childConstraints = _crossAxisAlignment == CrossAxisAlignment.stretch
         ? BoxConstraints(
             minWidth: _pageWidth,
             maxWidth: _pageWidth,
-            minHeight: targetHeight,
+            minHeight: _computeMaxChildHeight(),
           )
         : BoxConstraints.tightFor(width: _pageWidth);
 

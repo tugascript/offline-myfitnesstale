@@ -55,7 +55,6 @@ class AppSwitchTile extends StatelessWidget {
     return Semantics(
       toggled: value,
       enabled: isInteractive,
-      label: title,
       child: InkWell(
         onTap: isInteractive ? () => onChanged!(!value) : null,
         child: Padding(

@@ -48,11 +48,12 @@ class WorkoutCardioRecordSetGroup extends StatelessWidget {
     return AppCard(
       margin: EdgeInsets.symmetric(vertical: sizes.margins / 2),
       padding: EdgeInsets.zero,
-      child: ExpansionTile(
+      child: AppExpandingSection(
         dense: true,
         initiallyExpanded: initiallyExpanded,
         visualDensity: VisualDensity.compact,
-        title: Wrap(
+        contentPadding: EdgeInsets.zero,
+        titleWidget: Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: sizes.halfSpacing,
           runSpacing: sizes.quarterSpacing,
