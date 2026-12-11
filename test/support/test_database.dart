@@ -45,6 +45,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_workout_model.
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_workout_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_option_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_target_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_record_model.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
@@ -111,6 +112,7 @@ class TestDatabase {
       await txn.delete(WorkoutRecord.table);
       await txn.delete(WorkoutCardioSetExercise.table);
       await txn.delete(WorkoutCardioSet.table);
+      await txn.delete(WorkoutSetExerciseTarget.table);
       await txn.delete(WorkoutSetExerciseOption.table);
       await txn.delete(WorkoutSetExercise.table);
       await txn.delete(WorkoutSet.table);
@@ -147,6 +149,7 @@ class TestDatabase {
       await txn.delete(WorkoutPlanDay.table);
       await txn.delete(WorkoutPlanWeek.table);
       await txn.delete(WorkoutPlan.table);
+      await txn.delete(WorkoutSetExerciseTarget.table);
       await txn.delete(WorkoutSetExerciseOption.table);
       await txn.delete(WorkoutSetExercise.table);
       await txn.delete(WorkoutSet.table);

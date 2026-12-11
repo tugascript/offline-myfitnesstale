@@ -255,6 +255,17 @@ records.
   `workout_cardio_set_exercises`) with time or exercise-unit targets, rounds,
   and set/exercise rest durations, all offline without paywalls or entitlement
   gates.
+- Supports time-versioned expected reps and weights (`workout_set_exercise_targets`)
+  at the `WorkoutRepository` data layer: `WorkoutSetExerciseTargetInput` and
+  `WorkoutSetExerciseTargetUpsertInput` wire into `createWorkouts`,
+  `batchUpsertWorkoutSets` (inline create, in-place preservation/pruning or
+  replacement, and `v -> v + 1` active-target carry-forward),
+  `upsertWorkoutTargets` (post-edit timeline-append / same-timestamp upsert /
+  unchanged no-op without bumping `workout.version`), `deleteWorkoutTarget`,
+  `getWorkout` / `getWorkoutSets` (`targetsAsOf` active target hydration on
+  `WorkoutSetExerciseDto.targets` via `WorkoutSetExerciseTargetDto`), and
+  `getWorkoutSetExerciseTargetHistory` (`WorkoutCubit` pass-through and UI
+  editors remain pending).
 - Starts live strength and cardio workout records, persisting strength records
   via `WorkoutRecordInput`, `WorkoutSetRecordInput`, and
   `WorkoutSetExerciseRecordInput` and cardio records via

@@ -20,6 +20,7 @@ import 'package:equatable/equatable.dart';
 import '../../../utils/json_data.dart';
 import '../../core/inputs/input.dart';
 import '../../exercises/dtos/exercise_dto.dart';
+import 'workout_set_exercise_target_input.dart';
 
 final class WorkoutSetExerciseRegistrationInput extends Equatable
     implements Input {
@@ -28,6 +29,7 @@ final class WorkoutSetExerciseRegistrationInput extends Equatable
   final int? maxReps;
   final WorkoutSetExerciseDifficulty? difficulty;
   final List<ExerciseDto> alternativeExercises;
+  final List<WorkoutSetExerciseTargetInput> targets;
 
   const WorkoutSetExerciseRegistrationInput({
     required this.exercise,
@@ -35,6 +37,7 @@ final class WorkoutSetExerciseRegistrationInput extends Equatable
     this.maxReps,
     this.difficulty,
     this.alternativeExercises = const [],
+    this.targets = const [],
   });
 
   @override
@@ -44,5 +47,6 @@ final class WorkoutSetExerciseRegistrationInput extends Equatable
     maxReps,
     difficulty,
     alternativeExercises,
+    targets,
   ];
 }
