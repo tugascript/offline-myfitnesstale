@@ -18,6 +18,7 @@
 import 'package:equatable/equatable.dart';
 
 import '../../core/inputs/input.dart';
+import 'workout_set_exercise_target_input.dart';
 
 final class StandardSetInput extends Equatable implements Input {
   final int? id;
@@ -30,6 +31,7 @@ final class StandardSetInput extends Equatable implements Input {
   final int maxRestSecs;
   final int exerciseId;
   final int? setExerciseId;
+  final List<WorkoutSetExerciseTargetInput>? targets;
 
   const StandardSetInput({
     this.id,
@@ -42,6 +44,7 @@ final class StandardSetInput extends Equatable implements Input {
     required this.maxRestSecs,
     required this.exerciseId,
     this.setExerciseId,
+    this.targets,
   });
 
   @override
@@ -56,5 +59,6 @@ final class StandardSetInput extends Equatable implements Input {
     maxRestSecs,
     exerciseId,
     setExerciseId,
+    targets,
   ];
 }
