@@ -116,16 +116,14 @@ final class WorkoutSetExerciseTarget extends Equatable implements Model {
   CREATE UNIQUE INDEX IF NOT EXISTS uidx_workout_set_exercise_targets_set_number
     ON $_table (${WorkoutSetExerciseTargetColumns.workoutSetExerciseId.value}, ${WorkoutSetExerciseTargetColumns.exerciseId.value}, ${WorkoutSetExerciseTargetColumns.setNumber.value}, ${WorkoutSetExerciseTargetColumns.effectiveFrom.value})
     WHERE ${WorkoutSetExerciseTargetColumns.setNumber.value} IS NOT NULL;
-  CREATE INDEX IF NOT EXISTS idx_workout_set_exercise_targets_workout_id_version
-    ON $_table (${WorkoutSetExerciseTargetColumns.workoutId.value}, ${WorkoutSetExerciseTargetColumns.workoutVersion.value});
+  CREATE INDEX IF NOT EXISTS idx_workout_set_exercise_targets_workout_id_version_scope
+    ON $_table (${WorkoutSetExerciseTargetColumns.workoutId.value}, ${WorkoutSetExerciseTargetColumns.workoutVersion.value}, ${WorkoutSetExerciseTargetColumns.workoutSetExerciseId.value}, ${WorkoutSetExerciseTargetColumns.exerciseId.value}, ${WorkoutSetExerciseTargetColumns.setNumber.value}, ${WorkoutSetExerciseTargetColumns.effectiveFrom.value});
   CREATE INDEX IF NOT EXISTS idx_workout_set_exercise_targets_set_id
     ON $_table (${WorkoutSetExerciseTargetColumns.workoutSetId.value});
-  CREATE INDEX IF NOT EXISTS idx_workout_set_exercise_targets_set_exercise_id
-    ON $_table (${WorkoutSetExerciseTargetColumns.workoutSetExerciseId.value});
+  CREATE INDEX IF NOT EXISTS idx_workout_set_exercise_targets_set_exercise_effective_from
+    ON $_table (${WorkoutSetExerciseTargetColumns.workoutSetExerciseId.value}, ${WorkoutSetExerciseTargetColumns.effectiveFrom.value});
   CREATE INDEX IF NOT EXISTS idx_workout_set_exercise_targets_exercise_id
     ON $_table (${WorkoutSetExerciseTargetColumns.exerciseId.value});
-  CREATE INDEX IF NOT EXISTS idx_workout_set_exercise_targets_effective_from
-    ON $_table (${WorkoutSetExerciseTargetColumns.effectiveFrom.value});
   ''';
 
   @override

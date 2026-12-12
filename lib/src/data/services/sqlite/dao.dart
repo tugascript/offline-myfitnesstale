@@ -67,6 +67,7 @@ final class Dao<T extends Model> {
     List<Object?>? whereArgs,
     List<String>? orderBy,
     int? limit,
+    int? offset,
     Transaction? trx,
   }) async {
     _logger.info("selectAll: $where, $whereArgs, $orderBy");
@@ -77,6 +78,7 @@ final class Dao<T extends Model> {
       whereArgs: whereArgs,
       orderBy: orderBy?.join(", "),
       limit: limit,
+      offset: offset,
     );
 
     _logger.info("selectMany: ${maps.length}");
@@ -143,6 +145,17 @@ final class Dao<T extends Model> {
       whereArgs: whereArgs,
     );
     return rows.map((row) => row[column] as String).toList(growable: false);
+  }
+
+  Future<List<T>> rawSelect(
+    String query, [
+    List<Object?>? arguments,
+    Transaction? trx,
+  ]) async {
+    _logger.info("rawSelect: $query, $arguments");
+    final DatabaseExecutor db = trx ?? await _databaseHelper.db;
+    final List<Map<String, dynamic>> maps = await db.rawQuery(query, arguments);
+    return maps.map((map) => _fromMap(map)).toList();
   }
 
   Future<int> insert(T model, [Transaction? trx]) async {
