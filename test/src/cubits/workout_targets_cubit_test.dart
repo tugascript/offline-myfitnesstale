@@ -143,7 +143,6 @@ void main() {
       );
       expect(cubit.state.error, isNull);
       expect(cubit.state.selectedWorkout?.id, complexWorkoutId);
-      expect(cubit.state.selectedWorkout!.sets!.single.hasTargets, isTrue);
       final complexTargets =
           cubit.state.selectedWorkout!.sets!.single.exercises!.single.targets!;
       expect(complexTargets, hasLength(2));
@@ -204,7 +203,10 @@ void main() {
       expect(ok1, isTrue);
       expect(emitted.any((s) => s.isSavingTargets && !s.isLoading), isTrue);
       expect(cubit.state.isSavingTargets, isFalse);
-      expect(cubit.state.selectedWorkout!.sets!.single.hasTargets, isTrue);
+      expect(
+        cubit.state.selectedWorkout!.sets!.single.exercises!.single.targets,
+        isNotEmpty,
+      );
       expect(cubit.state.targetHistory, hasLength(1));
 
       // Append a newer target at t2.
@@ -436,7 +438,10 @@ void main() {
       expect(upsertEmissions, hasLength(2));
       expect(upsertEmissions.first.isSavingTargets, isTrue);
       expect(upsertEmissions.last.isSavingTargets, isFalse);
-      expect(cubit.state.selectedWorkout!.sets!.single.hasTargets, isTrue);
+      expect(
+        cubit.state.selectedWorkout!.sets!.single.exercises!.single.targets,
+        isNotEmpty,
+      );
       expect(cubit.state.targetHistory, hasLength(1));
 
       final targetId = cubit.state.targetHistory.single.id;
@@ -453,7 +458,10 @@ void main() {
       expect(deleteEmissions, hasLength(2));
       expect(deleteEmissions.first.isSavingTargets, isTrue);
       expect(deleteEmissions.last.isSavingTargets, isFalse);
-      expect(cubit.state.selectedWorkout!.sets!.single.hasTargets, isFalse);
+      expect(
+        cubit.state.selectedWorkout!.sets!.single.exercises!.single.targets,
+        isNull,
+      );
       expect(cubit.state.targetHistory, isEmpty);
     });
 
@@ -536,6 +544,7 @@ void main() {
           setNumber: null,
           limit: 1,
           offset: 1,
+          total: 2,
         ),
       );
       expect(cubit.state.targetHistory, hasLength(1));

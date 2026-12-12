@@ -267,11 +267,11 @@ records.
   `workoutId` ownership), `getWorkout` / `getWorkoutSets` (`targetsAsOf` active
   target hydration on `WorkoutSetExerciseDto.targets` via
   `WorkoutSetExerciseTargetDto`), `getActiveWorkoutTargets`, and paginated
-  `getWorkoutSetExerciseTargetHistory`; `WorkoutSetExerciseDto.resolveTarget`
-  and `WorkoutSetDto.hasTargets` provide resolved targets with option
-  reps-only fallback, `WorkoutCubit`/`WorkoutState` (`targetHistoryQuery`,
-  `getWorkout(targetsAsOf:)`, `refreshWorkoutSets`) plus
-  `ActiveWorkoutCubit`/`ActiveWorkoutState` (`targetsAsOf: startedAt`,
+  `getWorkoutSetExerciseTargetHistory` (returning `PaginatedDto` with `total`);
+  `WorkoutSetExerciseDto.resolveTarget` provides resolved targets with option
+  reps-only fallback, `WorkoutCubit`/`WorkoutState` (`targetHistoryQuery` with
+  `limit`/`offset`/`total`/`hasMore`, `getWorkout(targetsAsOf:)`,
+  `refreshWorkoutSets`) plus `ActiveWorkoutCubit`/`ActiveWorkoutState` (`targetsAsOf: startedAt`,
   `currentTarget`) are wired, and backup import validates parent-column
   consistency on `workout_set_exercise_targets` (UI editors/modals remain pending).
 - Starts live strength and cardio workout records, persisting strength records

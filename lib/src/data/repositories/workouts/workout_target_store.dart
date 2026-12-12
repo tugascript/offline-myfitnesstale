@@ -26,10 +26,12 @@ import '../../models/sqlite/workout_set_exercise_model.dart';
 import '../../models/sqlite/workout_set_exercise_option_model.dart';
 import '../../models/sqlite/workout_set_exercise_target_model.dart';
 import '../../models/sqlite/workout_set_model.dart';
+import '../../services/common.dart';
 import '../../services/sqlite/dao.dart';
 import '../../utils/dates.dart';
 import '../../utils/enums.dart';
 import '../../utils/where_builder.dart';
+import '../core/dtos/paginated_dto.dart';
 import '../core/repository_helpers.dart';
 import './dtos/workout_set_exercise_target_dto.dart';
 import './inputs/workout_set_exercise_target_input.dart';
@@ -180,7 +182,6 @@ final class WorkoutTargetStore {
     required E invalidInputType,
   }) {
     for (final entry in entries) {
-      if (entry.targets.isEmpty) continue;
       final result = validateInlineTargets(
         targets: entry.targets,
         primaryExerciseId: entry.primaryExerciseId,
@@ -459,16 +460,19 @@ final class WorkoutTargetStore {
   }
 
   Future<
-    Result<List<WorkoutSetExerciseTargetDto>, ServiceError<SingleErrorTypes>>
+    Result<
+      PaginatedDto<WorkoutSetExerciseTargetDto, WorkoutSetExerciseTarget>,
+      ServiceError<SingleErrorTypes>
+    >
   >
   getHistory({
     required int workoutSetExerciseId,
     int? exerciseId,
     Nullable<int>? setNumber,
-    int? limit,
-    int? offset,
+    int limit = kDefaultLimit,
+    int offset = kDefaultOffset,
   }) async {
-    if (limit != null && limit <= 0) {
+    if (limit <= 0) {
       return err(
         const ServiceError(
           type: SingleErrorTypes.invalidInput,
@@ -476,7 +480,7 @@ final class WorkoutTargetStore {
         ),
       );
     }
-    if (offset != null && offset < 0) {
+    if (offset < 0) {
       return err(
         const ServiceError(
           type: SingleErrorTypes.invalidInput,
@@ -514,17 +518,29 @@ final class WorkoutTargetStore {
         }
       }
 
-      final rows = await _setExerciseTargetDao.selectMany(
+      final pageResult = await fetchPaginatedWithTotal(
+        failureType: SingleErrorTypes.operationFailure,
+        dao: _setExerciseTargetDao,
+        limit: limit,
+        offset: offset,
         where: query.where,
         whereArgs: query.args,
         orderBy: [
           WorkoutSetExerciseTargetColumns.effectiveFrom.orderDesc,
           WorkoutSetExerciseTargetColumns.id.orderDesc,
         ],
-        limit: limit,
-        offset: offset,
       );
-      return ok(rows.map(WorkoutSetExerciseTargetDto.fromModel).toList());
+      if (pageResult.isErr()) return err(pageResult.error);
+      final (rows, total) = pageResult.value;
+      return ok(
+        PaginatedDto.mapData(
+          data: rows,
+          mapper: WorkoutSetExerciseTargetDto.fromModel,
+          total: total,
+          limit: limit,
+          offset: offset,
+        ),
+      );
     } catch (e, st) {
       _logger.severe(
         'Failed to get workout set exercise target history',
@@ -603,15 +619,15 @@ final class WorkoutTargetStore {
     }
   }
 
-  int _enqueueTargets(Batch batch, Iterable<WorkoutSetExerciseTarget> targets) {
-    int count = 0;
+  void _enqueueTargets(
+    Batch batch,
+    Iterable<WorkoutSetExerciseTarget> targets,
+  ) {
     for (final target in targets) {
       // Use batch.insert directly (default ConflictAlgorithm.abort) instead of
       // Dao.insert/insertMany, which hardcode ConflictAlgorithm.ignore.
       batch.insert(WorkoutSetExerciseTarget.table, target.toMap());
-      count++;
     }
-    return count;
   }
 
   List<WorkoutSetExerciseTarget> _buildInlineTargetModels({
@@ -686,7 +702,7 @@ final class WorkoutTargetStore {
     }
   }
 
-  int enqueueInlineTargets({
+  void enqueueInlineTargets({
     required Batch batch,
     required List<WorkoutSetExerciseTargetInput> targets,
     required int workoutId,
@@ -697,7 +713,6 @@ final class WorkoutTargetStore {
     required CreatedBy createdBy,
     required int now,
   }) {
-    if (targets.isEmpty) return 0;
     final built = _buildInlineTargetModels(
       targets: targets,
       workoutId: workoutId,
@@ -708,10 +723,10 @@ final class WorkoutTargetStore {
       createdBy: createdBy,
       now: now,
     );
-    return _enqueueTargets(batch, built);
+    _enqueueTargets(batch, built);
   }
 
-  int enqueueCarryForwardTargets({
+  void enqueueCarryForwardTargets({
     required Batch batch,
     required List<WorkoutSetExerciseTarget> previousTargets,
     required int workoutId,
@@ -722,7 +737,6 @@ final class WorkoutTargetStore {
     required int maxAllowedSets,
     required int now,
   }) {
-    if (previousTargets.isEmpty) return 0;
     final List<WorkoutSetExerciseTarget> carried = [
       for (final prev in previousTargets)
         if (_isTargetCompatible(
@@ -745,7 +759,7 @@ final class WorkoutTargetStore {
             updatedAt: now,
           ),
     ];
-    return _enqueueTargets(batch, carried);
+    _enqueueTargets(batch, carried);
   }
 
   Future<Result<void, ServiceError<SingleErrorTypes>>> pruneOrphanedTargets({
@@ -1089,31 +1103,44 @@ final class WorkoutTargetStore {
     required List<_ValidatedTargetUpsert> validatedEntries,
     required Transaction txn,
   }) async {
-    final Set<int> touchedSetExerciseIds = {
+    final List<int> touchedSetExerciseIds = {
       for (final entry in validatedEntries) entry.setExercise.id!,
-    };
-    final rowsResult = await selectManyInChunks(
-      failureType: SingleErrorTypes.operationFailure,
-      dao: _setExerciseTargetDao,
-      column: WorkoutSetExerciseTargetColumns.workoutSetExerciseId,
-      values: touchedSetExerciseIds,
-      trx: txn,
-    );
-    if (rowsResult.isErr()) return err(rowsResult.error);
+    }.toList();
+    int maxEffectiveFrom = validatedEntries.first.resolvedEffectiveFrom;
+    for (final entry in validatedEntries.skip(1)) {
+      if (entry.resolvedEffectiveFrom > maxEffectiveFrom) {
+        maxEffectiveFrom = entry.resolvedEffectiveFrom;
+      }
+    }
 
+    const int chunkSize = kMaxSqlVariables - 1;
     final Map<
       _TargetScope,
       List<({WorkoutSetExerciseTarget model, int? insertOpIndex})>
     >
     rowsByScope = {};
-    for (final row in rowsResult.value) {
-      rowsByScope
-          .putIfAbsent((
-            row.workoutSetExerciseId,
-            row.exerciseId,
-            row.setNumber,
-          ), () => [])
-          .add((model: row, insertOpIndex: null));
+
+    for (int i = 0; i < touchedSetExerciseIds.length; i += chunkSize) {
+      final int end = i + chunkSize < touchedSetExerciseIds.length
+          ? i + chunkSize
+          : touchedSetExerciseIds.length;
+      final chunk = touchedSetExerciseIds.sublist(i, end);
+      final rows = await _setExerciseTargetDao.selectMany(
+        where:
+            '${WorkoutSetExerciseTargetColumns.workoutSetExerciseId.inList(chunk.length)} '
+            'AND ${WorkoutSetExerciseTargetColumns.effectiveFrom.lessThanOrEqual}',
+        whereArgs: [...chunk, maxEffectiveFrom],
+        trx: txn,
+      );
+      for (final row in rows) {
+        rowsByScope
+            .putIfAbsent((
+              row.workoutSetExerciseId,
+              row.exerciseId,
+              row.setNumber,
+            ), () => [])
+            .add((model: row, insertOpIndex: null));
+      }
     }
     return ok(rowsByScope);
   }
@@ -1134,7 +1161,6 @@ final class WorkoutTargetStore {
     required Transaction txn,
   }) async {
     final Batch batch = txn.batch();
-    int batchOpCount = 0;
     final List<({WorkoutSetExerciseTarget model, int? insertOpIndex})>
     outputSlots = [];
 
@@ -1162,7 +1188,6 @@ final class WorkoutTargetStore {
       }
 
       if (latest != null &&
-          latest.insertOpIndex == null &&
           latest.model.effectiveFrom == entry.resolvedEffectiveFrom) {
         final updated = latest.model.copyWith(
           targetReps: entry.targetReps,
@@ -1175,10 +1200,8 @@ final class WorkoutTargetStore {
           where: '${WorkoutSetExerciseTargetColumns.id.value} = ?',
           whereArgs: [updated.id],
         );
-        batchOpCount++;
-        final int idx = scopeRows.indexOf(latest);
         final slot = (model: updated, insertOpIndex: null);
-        if (idx >= 0) scopeRows[idx] = slot;
+        scopeRows[scopeRows.indexOf(latest)] = slot;
         outputSlots.add(slot);
         continue;
       }
@@ -1197,14 +1220,14 @@ final class WorkoutTargetStore {
         createdAt: now,
         updatedAt: now,
       );
-      final int opIndex = batchOpCount++;
+      final int opIndex = batch.length;
       batch.insert(WorkoutSetExerciseTarget.table, newTarget.toMap());
       final slot = (model: newTarget, insertOpIndex: opIndex);
       scopeRows.add(slot);
       outputSlots.add(slot);
     }
 
-    final List<Object?> batchResults = batchOpCount == 0
+    final List<Object?> batchResults = batch.length == 0
         ? const []
         : await batch.commit(noResult: false);
 

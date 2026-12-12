@@ -16,10 +16,8 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_exercise_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_exercise_target_dto.dart';
-import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
 
 void main() {
@@ -159,22 +157,5 @@ void main() {
         ));
       },
     );
-
-    test('WorkoutSetDto.hasTargets reflects child exercise targets', () {
-      const emptySet = WorkoutSetDto(
-        id: 1,
-        position: 1,
-        setType: WorkoutSetType.standard,
-        minSets: 3,
-        recommendedRestSecs: 90,
-        totalExercises: 1,
-        totalReps: 30,
-      );
-      expect(emptySet.hasTargets, isFalse);
-      expect(
-        emptySet.copyWith(exercises: const Nullable([exercise])).hasTargets,
-        isTrue,
-      );
-    });
   });
 }
