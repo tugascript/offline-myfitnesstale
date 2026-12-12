@@ -62,6 +62,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/workout_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_option_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_record_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_target_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_record_model.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
@@ -490,6 +491,47 @@ void main() {
       expect(
         WorkoutSetExerciseOption.fromJson(_encodeDecode(option.toJson())),
         option,
+      );
+
+      const perSetTarget = WorkoutSetExerciseTarget(
+        id: 1,
+        workoutId: 1,
+        workoutVersion: 2,
+        workoutSetId: 1,
+        workoutSetExerciseId: 1,
+        exerciseId: 2,
+        setNumber: 1,
+        targetReps: 10,
+        targetWeight: 80000,
+        effectiveFrom: now,
+        createdBy: CreatedBy.user,
+        createdAt: now,
+        updatedAt: now,
+      );
+      expect(
+        WorkoutSetExerciseTarget.fromJson(_encodeDecode(perSetTarget.toJson())),
+        perSetTarget,
+      );
+
+      const defaultTarget = WorkoutSetExerciseTarget(
+        id: 2,
+        workoutId: 1,
+        workoutVersion: 2,
+        workoutSetId: 1,
+        workoutSetExerciseId: 1,
+        exerciseId: 2,
+        targetReps: 12,
+        targetWeight: 75000,
+        effectiveFrom: now,
+        createdBy: CreatedBy.user,
+        createdAt: now,
+        updatedAt: now,
+      );
+      expect(
+        WorkoutSetExerciseTarget.fromJson(
+          _encodeDecode(defaultTarget.toJson()),
+        ),
+        defaultTarget,
       );
 
       const cardioSet = WorkoutCardioSet(

@@ -23,6 +23,7 @@ import '../../../utils/json_data.dart';
 import '../../core/dtos/dto.dart';
 import '../../exercises/dtos/exercise_dto.dart';
 import './workout_set_exercise_option_dto.dart';
+import './workout_set_exercise_target_dto.dart';
 
 final class WorkoutSetExerciseDto extends Equatable
     implements ModelDto<WorkoutSetExercise> {
@@ -38,6 +39,7 @@ final class WorkoutSetExerciseDto extends Equatable
   // Related Data
   final ExerciseDto? exercise;
   final List<WorkoutSetExerciseOptionDto>? options;
+  final List<WorkoutSetExerciseTargetDto>? targets;
 
   const WorkoutSetExerciseDto({
     required this.id,
@@ -49,12 +51,14 @@ final class WorkoutSetExerciseDto extends Equatable
     required this.toMaxReps,
     this.exercise,
     this.options,
+    this.targets,
   });
 
   factory WorkoutSetExerciseDto.fromModel(
     WorkoutSetExercise model, {
     ExerciseDto? exercise,
     List<WorkoutSetExerciseOptionDto>? options,
+    List<WorkoutSetExerciseTargetDto>? targets,
   }) {
     return WorkoutSetExerciseDto(
       id: model.id!,
@@ -66,6 +70,7 @@ final class WorkoutSetExerciseDto extends Equatable
       toMaxReps: model.toMaxReps,
       exercise: exercise,
       options: options,
+      targets: targets,
     );
   }
 
@@ -80,6 +85,7 @@ final class WorkoutSetExerciseDto extends Equatable
     bool? toMaxReps,
     Nullable<ExerciseDto>? exercise,
     Nullable<List<WorkoutSetExerciseOptionDto>>? options,
+    Nullable<List<WorkoutSetExerciseTargetDto>>? targets,
   }) {
     return WorkoutSetExerciseDto(
       id: id ?? this.id,
@@ -91,6 +97,7 @@ final class WorkoutSetExerciseDto extends Equatable
       toMaxReps: toMaxReps ?? this.toMaxReps,
       exercise: exercise != null ? exercise.value : this.exercise,
       options: options != null ? options.value : this.options,
+      targets: targets != null ? targets.value : this.targets,
     );
   }
 
@@ -105,5 +112,6 @@ final class WorkoutSetExerciseDto extends Equatable
     difficulty,
     exercise,
     options,
+    targets,
   ];
 }

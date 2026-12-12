@@ -44,6 +44,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/workout_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_option_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_record_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_target_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_record_model.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/cardio_goal_dto.dart';
@@ -68,6 +69,7 @@ import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_record
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_exercise_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_exercise_option_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_exercise_target_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_exercise_record_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_record_dto.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
@@ -572,10 +574,38 @@ void main() {
       expect(option.copyWith().id, 4);
       expect(option.copyWith(id: const Nullable(null)).id, isNull);
 
+      final target = WorkoutSetExerciseTarget.create(
+        workoutId: 1,
+        workoutVersion: 1,
+        workoutSetId: 2,
+        workoutSetExerciseId: 3,
+        exerciseId: 11,
+        setNumber: 2,
+        targetReps: 10,
+        targetWeight: 60000,
+      ).copyWith(id: const Nullable(5));
+      expect(target.copyWith().id, 5);
+      expect(target.copyWith().setNumber, 2);
+      expect(target.copyWith(id: const Nullable(null)).id, isNull);
+      expect(
+        target.copyWith(setNumber: const Nullable(null)).setNumber,
+        isNull,
+      );
+
       final optionDto = WorkoutSetExerciseOptionDto.fromModel(option);
+      final targetDto = WorkoutSetExerciseTargetDto.fromModel(
+        target.copyWith(id: const Nullable(5)),
+      );
+      expect(targetDto.copyWith().setNumber, 2);
+      expect(
+        targetDto.copyWith(setNumber: const Nullable(null)).setNumber,
+        isNull,
+      );
+
       final setExerciseDto = WorkoutSetExerciseDto.fromModel(
         setExercise,
         options: [optionDto],
+        targets: [targetDto],
       );
       expect(setExerciseDto.copyWith().maxReps, 12);
       expect(
@@ -588,6 +618,11 @@ void main() {
       );
       expect(
         setExerciseDto.copyWith(options: const Nullable(null)).options,
+        isNull,
+      );
+      expect(setExerciseDto.copyWith().targets, [targetDto]);
+      expect(
+        setExerciseDto.copyWith(targets: const Nullable(null)).targets,
         isNull,
       );
 

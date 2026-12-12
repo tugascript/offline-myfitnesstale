@@ -64,6 +64,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/workout_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_option_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_record_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_target_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_record_model.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/backup_binary_codec.dart';
@@ -101,6 +102,7 @@ void main() {
     WorkoutSet.table,
     WorkoutSetExercise.table,
     WorkoutSetExerciseOption.table,
+    WorkoutSetExerciseTarget.table,
     WorkoutCardioSet.table,
     WorkoutCardioSetExercise.table,
     WorkoutRecord.table,
@@ -146,7 +148,7 @@ void main() {
     }
   });
 
-  test('exportDataToJson writes expected schema, all 41 tables, and excludes backup/migration tables', () async {
+  test('exportDataToJson writes expected schema, all 42 tables, and excludes backup/migration tables', () async {
     final result = await repository.exportDataToJson();
 
     expect(result.isOk(), isTrue);
@@ -154,7 +156,7 @@ void main() {
     expect(dto.migrationVersion, 1);
     expect(dto.totalRows, 0);
     expect(dto.tableCounts.keys, containsAll(expectedTableKeys));
-    expect(dto.tableCounts.length, 41);
+    expect(dto.tableCounts.length, 42);
 
     final exportedFile = File(dto.filePath!);
     expect(await exportedFile.exists(), isTrue);
@@ -968,6 +970,90 @@ void main() {
         createdAt: now,
       ).toMap(),
     );
+    final workoutId = await db.insert(
+      Workout.table,
+      const Workout(
+        name: 'Kettlebell Session',
+        muscleGroups: {MuscleGroup.legs},
+        muscles: TargetMuscles(
+          primary: {Muscle.glutes},
+          secondary: {Muscle.hamstrings},
+        ),
+        isFavorite: false,
+        difficulty: Difficulty.intermediate,
+        version: 1,
+        totalSets: 1,
+        totalReps: 10,
+        editorType: EditorType.basic,
+        createdBy: CreatedBy.user,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    final workoutSetId = await db.insert(
+      WorkoutSet.table,
+      WorkoutSet(
+        position: 1,
+        workoutId: workoutId,
+        workoutVersion: 1,
+        setType: WorkoutSetType.standard,
+        minSets: 3,
+        recommendedRestSecs: 90,
+        totalExercises: 1,
+        totalReps: 30,
+        createdBy: CreatedBy.user,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    final workoutSetExerciseId = await db.insert(
+      WorkoutSetExercise.table,
+      WorkoutSetExercise(
+        position: 1,
+        workoutId: workoutId,
+        workoutVersion: 1,
+        workoutSetId: workoutSetId,
+        exerciseId: exerciseId,
+        minReps: 10,
+        toMaxReps: false,
+        createdBy: CreatedBy.user,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    await db.insert(
+      WorkoutSetExerciseTarget.table,
+      WorkoutSetExerciseTarget(
+        workoutId: workoutId,
+        workoutVersion: 1,
+        workoutSetId: workoutSetId,
+        workoutSetExerciseId: workoutSetExerciseId,
+        exerciseId: exerciseId,
+        targetReps: 10,
+        targetWeight: 24000,
+        effectiveFrom: now,
+        createdBy: CreatedBy.user,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    await db.insert(
+      WorkoutSetExerciseTarget.table,
+      WorkoutSetExerciseTarget(
+        workoutId: workoutId,
+        workoutVersion: 1,
+        workoutSetId: workoutSetId,
+        workoutSetExerciseId: workoutSetExerciseId,
+        exerciseId: exerciseId,
+        setNumber: 1,
+        targetReps: 12,
+        targetWeight: 28000,
+        effectiveFrom: now,
+        createdBy: CreatedBy.user,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
 
     final exportResult = await repository.exportDataToJson();
     expect(exportResult.isOk(), isTrue);
@@ -1001,6 +1087,7 @@ void main() {
     expect(importDto.tableCounts[WeightGoal.table], 1);
     expect(importDto.tableCounts[WeightRecord.table], 1);
     expect(importDto.tableCounts[ExerciseEquipment.table], 1);
+    expect(importDto.tableCounts[WorkoutSetExerciseTarget.table], 2);
 
     final restoredDb = await database.db;
     final profiles = await restoredDb.query(Profile.table);
@@ -1013,6 +1100,16 @@ void main() {
       weightRecords.single[WeightRecordColumns.weightGoalId.value],
       weightGoalId,
     );
+
+    final restoredTargets = (await restoredDb.query(
+      WorkoutSetExerciseTarget.table,
+      orderBy: WorkoutSetExerciseTargetColumns.id.orderAsc,
+    )).map(WorkoutSetExerciseTarget.fromMap).toList();
+    expect(restoredTargets, hasLength(2));
+    expect(restoredTargets[0].setNumber, isNull);
+    expect(restoredTargets[0].targetWeight, 24000);
+    expect(restoredTargets[1].setNumber, 1);
+    expect(restoredTargets[1].targetWeight, 28000);
 
     final fkCheck = await restoredDb.rawQuery('PRAGMA foreign_key_check');
     expect(fkCheck, isEmpty);
@@ -1443,6 +1540,27 @@ void main() {
     await expectRejected({
       Profile.table: [validProfile],
       System.table: [validSystem],
+      WorkoutSetExerciseTarget.table: [
+        const WorkoutSetExerciseTarget(
+          id: 1,
+          workoutId: 1,
+          workoutVersion: 1,
+          workoutSetId: 1,
+          workoutSetExerciseId: 1,
+          exerciseId: 1,
+          targetReps: 10,
+          targetWeight: 50000,
+          effectiveFrom: 9000000000000,
+          createdBy: CreatedBy.user,
+          createdAt: now,
+          updatedAt: now,
+        ).toJson(),
+      ],
+    }, WorkoutSetExerciseTarget.table);
+
+    await expectRejected({
+      Profile.table: [validProfile],
+      System.table: [validSystem],
       MealLog.table: [
         const MealLog(
           id: 1,
@@ -1811,6 +1929,75 @@ void main() {
           exerciseId: 2,
           minReps: 10,
           toMaxReps: false,
+          createdBy: CreatedBy.user,
+          createdAt: now,
+          updatedAt: now,
+        ).toJson(),
+      ],
+    });
+
+    // Strength WorkoutSetExerciseTarget referencing a cardio exercise.
+    await expectIncompatible({
+      Workout.table: [
+        const Workout(
+          id: 1,
+          name: 'Push Day',
+          phase: WorkoutPhase.hypertrophy,
+          muscleGroups: {MuscleGroup.push},
+          muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+          isFavorite: false,
+          difficulty: Difficulty.beginner,
+          version: 1,
+          totalSets: 1,
+          totalReps: 10,
+          editorType: EditorType.basic,
+          createdBy: CreatedBy.user,
+          createdAt: now,
+          updatedAt: now,
+        ).toJson(),
+      ],
+      WorkoutSet.table: [
+        const WorkoutSet(
+          id: 1,
+          position: 1,
+          workoutId: 1,
+          workoutVersion: 1,
+          setType: WorkoutSetType.standard,
+          minSets: 3,
+          recommendedRestSecs: 90,
+          totalExercises: 1,
+          totalReps: 30,
+          createdBy: CreatedBy.user,
+          createdAt: now,
+          updatedAt: now,
+        ).toJson(),
+      ],
+      WorkoutSetExercise.table: [
+        const WorkoutSetExercise(
+          id: 1,
+          position: 1,
+          workoutId: 1,
+          workoutVersion: 1,
+          workoutSetId: 1,
+          exerciseId: 1,
+          minReps: 10,
+          toMaxReps: false,
+          createdBy: CreatedBy.user,
+          createdAt: now,
+          updatedAt: now,
+        ).toJson(),
+      ],
+      WorkoutSetExerciseTarget.table: [
+        const WorkoutSetExerciseTarget(
+          id: 1,
+          workoutId: 1,
+          workoutVersion: 1,
+          workoutSetId: 1,
+          workoutSetExerciseId: 1,
+          exerciseId: 2,
+          targetReps: 10,
+          targetWeight: 50000,
+          effectiveFrom: now,
           createdBy: CreatedBy.user,
           createdAt: now,
           updatedAt: now,
