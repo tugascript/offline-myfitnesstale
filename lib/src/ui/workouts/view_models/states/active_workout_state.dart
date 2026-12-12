@@ -26,6 +26,7 @@ import '../../../../data/repositories/workouts/dtos/workout_record_dto.dart';
 import '../../../../data/repositories/workouts/dtos/workout_set_dto.dart';
 import '../../../../data/repositories/workouts/dtos/workout_set_exercise_dto.dart';
 import '../../../../data/repositories/workouts/dtos/workout_set_exercise_record_dto.dart';
+import '../../../../data/repositories/workouts/dtos/workout_set_exercise_target_dto.dart';
 import '../../../../utils/nullable.dart';
 import '../../../core/view_models/states/common_state.dart';
 
@@ -129,6 +130,14 @@ class ActiveWorkoutState extends Equatable {
     final options = exercise.options;
     if (options == null || options.isEmpty) return false;
     return options.any((opt) => opt.exerciseId != exercise.exerciseId);
+  }
+
+  ResolvedWorkoutSetExerciseTarget? get currentTarget {
+    if (isCardio) return null;
+    return currentExercise?.resolveTarget(
+      exerciseId: currentSelectedExerciseId,
+      setNumber: currentSetNumber,
+    );
   }
 
   WorkoutCardioSetDto? get currentCardioSet {

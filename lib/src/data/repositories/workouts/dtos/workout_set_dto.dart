@@ -38,6 +38,10 @@ final class WorkoutSetDto extends Equatable implements ModelDto<WorkoutSet> {
   // related data
   final List<WorkoutSetExerciseDto>? exercises;
 
+  bool get hasTargets =>
+      exercises?.any((e) => e.targets != null && e.targets!.isNotEmpty) ??
+      false;
+
   const WorkoutSetDto({
     required this.id,
     required this.position,

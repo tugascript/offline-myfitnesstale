@@ -74,6 +74,51 @@ final class WorkoutSetExerciseDto extends Equatable
     );
   }
 
+  ResolvedWorkoutSetExerciseTarget? resolveTarget({
+    int? exerciseId,
+    int? setNumber,
+  }) {
+    final targetList = targets;
+    if (targetList == null || targetList.isEmpty) return null;
+
+    WorkoutSetExerciseTargetDto? findForExercise(int targetExerciseId) {
+      WorkoutSetExerciseTargetDto? defaultMatch;
+      for (final target in targetList) {
+        if (target.exerciseId != targetExerciseId) continue;
+        if (setNumber != null && target.setNumber == setNumber) {
+          return target;
+        }
+        if (target.setNumber == null) {
+          defaultMatch = target;
+        }
+      }
+      return defaultMatch;
+    }
+
+    final int resolvedExerciseId = exerciseId ?? this.exerciseId;
+    final directMatch = findForExercise(resolvedExerciseId);
+    if (directMatch != null) {
+      return (
+        targetReps: directMatch.targetReps,
+        targetWeight: directMatch.targetWeight,
+        effectiveFrom: directMatch.effectiveFrom,
+      );
+    }
+
+    if (resolvedExerciseId != this.exerciseId) {
+      final primaryFallback = findForExercise(this.exerciseId);
+      if (primaryFallback != null) {
+        return (
+          targetReps: primaryFallback.targetReps,
+          targetWeight: null,
+          effectiveFrom: primaryFallback.effectiveFrom,
+        );
+      }
+    }
+
+    return null;
+  }
+
   @override
   WorkoutSetExerciseDto copyWith({
     int? id,

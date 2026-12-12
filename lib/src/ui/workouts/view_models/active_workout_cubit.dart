@@ -33,6 +33,7 @@ import '../../../data/repositories/workouts/inputs/workout_set_exercise_record_i
 import '../../../data/repositories/workouts/inputs/workout_set_record_input.dart';
 import '../../../data/repositories/workouts/workout_record_repository.dart';
 import '../../../data/repositories/workouts/workout_repository.dart';
+import '../../../data/utils/dates.dart';
 import '../../../data/utils/enums.dart';
 import '../../../data/utils/json_data.dart';
 import '../../../utils/errors.dart';
@@ -154,6 +155,9 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
     final workoutResult = await _workoutService.getWorkout(
       workoutId,
       version: workoutRecordResult.value.version,
+      targetsAsOf: DateUtilities.getDateUnix(
+        workoutRecordResult.value.startedAt,
+      ),
     );
     if (workoutResult.isErr()) {
       final error = workoutResult.error;
