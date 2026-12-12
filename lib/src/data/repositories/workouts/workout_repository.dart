@@ -1480,14 +1480,17 @@ final class WorkoutRepository implements Repository {
   }
 
   Future<
-    Result<List<WorkoutSetExerciseTargetDto>, ServiceError<SingleErrorTypes>>
+    Result<
+      PaginatedDto<WorkoutSetExerciseTargetDto, WorkoutSetExerciseTarget>,
+      ServiceError<SingleErrorTypes>
+    >
   >
   getWorkoutSetExerciseTargetHistory({
     required int workoutSetExerciseId,
     int? exerciseId,
     Nullable<int>? setNumber,
-    int? limit,
-    int? offset,
+    int limit = kDefaultLimit,
+    int offset = kDefaultOffset,
   }) {
     _logger.info(
       'Getting target history for workout set exercise $workoutSetExerciseId',
@@ -1664,7 +1667,6 @@ final class WorkoutRepository implements Repository {
         }
 
         final Batch targetInsertBatch = txn.batch();
-        int queuedTargetInserts = 0;
 
         int currentSetCount = updateVersion
             ? 0
@@ -1688,7 +1690,6 @@ final class WorkoutRepository implements Repository {
             targetInsertBatch: targetInsertBatch,
           );
           if (result.isErr()) throw result.error;
-          queuedTargetInserts += result.value;
           currentSetCount++;
         }
 
@@ -1823,7 +1824,6 @@ final class WorkoutRepository implements Repository {
                 targetInsertBatch: targetInsertBatch,
               );
               if (result.isErr()) throw result.error;
-              queuedTargetInserts += result.value;
             }
           }
 
@@ -1843,12 +1843,11 @@ final class WorkoutRepository implements Repository {
                 targetInsertBatch: targetInsertBatch,
               );
               if (result.isErr()) throw result.error;
-              queuedTargetInserts += result.value;
             }
           }
         }
 
-        if (queuedTargetInserts > 0) {
+        if (targetInsertBatch.length > 0) {
           await targetInsertBatch.commit(noResult: true);
         }
 
@@ -2009,7 +2008,7 @@ final class WorkoutRepository implements Repository {
     }
   }
 
-  Future<Result<int, ServiceError<SingleErrorTypes>>> _batchUpdateSetExercise({
+  Future<Result<void, ServiceError<SingleErrorTypes>>> _batchUpdateSetExercise({
     required WorkoutSetExerciseUpsertInput exerciseInput,
     required Transaction txn,
     required WorkoutSet workoutSet,
@@ -2101,7 +2100,6 @@ final class WorkoutRepository implements Repository {
         ...?exerciseInput.alternativeExerciseIds,
       };
       final int maxAllowedSets = workoutSet.maxSets ?? workoutSet.minSets;
-      int queuedTargetInserts = 0;
       final inlineTargets = exerciseInput.targets;
       if (inlineTargets != null) {
         // In-place replacement is only reachable when the workout has no
@@ -2112,7 +2110,7 @@ final class WorkoutRepository implements Repository {
           whereArgs: [setExercise.id!],
           trx: txn,
         );
-        queuedTargetInserts = _targetStore.enqueueInlineTargets(
+        _targetStore.enqueueInlineTargets(
           batch: targetInsertBatch,
           targets: inlineTargets,
           workoutId: workoutSet.workoutId,
@@ -2134,14 +2132,14 @@ final class WorkoutRepository implements Repository {
       }
 
       await _setExerciseDao.update(updatedSetExercise, txn);
-      return ok(queuedTargetInserts);
+      return ok(null);
     } catch (error, stackTrace) {
       _logger.severe(failure.description, error, stackTrace);
       return err(failure);
     }
   }
 
-  Future<Result<int, ServiceError<SingleErrorTypes>>> _batchCreateSetExercise({
+  Future<Result<void, ServiceError<SingleErrorTypes>>> _batchCreateSetExercise({
     required WorkoutSetExerciseUpsertInput exerciseInput,
     required int index,
     required int setCount,
@@ -2196,27 +2194,27 @@ final class WorkoutRepository implements Repository {
       if (optionsResult.isErr()) return err(optionsResult.error);
 
       final inlineTargets = exerciseInput.targets;
-      final int queuedTargetInserts = inlineTargets == null
-          ? 0
-          : _targetStore.enqueueInlineTargets(
-              batch: targetInsertBatch,
-              targets: inlineTargets,
-              workoutId: workoutId,
-              workoutVersion: workoutSet.workoutVersion,
-              workoutSetId: workoutSet.id!,
-              workoutSetExerciseId: setExerciseId,
-              primaryExerciseId: exerciseInput.exerciseId,
-              createdBy: CreatedBy.user,
-              now: now,
-            );
-      return ok(queuedTargetInserts);
+      if (inlineTargets != null) {
+        _targetStore.enqueueInlineTargets(
+          batch: targetInsertBatch,
+          targets: inlineTargets,
+          workoutId: workoutId,
+          workoutVersion: workoutSet.workoutVersion,
+          workoutSetId: workoutSet.id!,
+          workoutSetExerciseId: setExerciseId,
+          primaryExerciseId: exerciseInput.exerciseId,
+          createdBy: CreatedBy.user,
+          now: now,
+        );
+      }
+      return ok(null);
     } catch (error, stackTrace) {
       _logger.severe(failure.description, error, stackTrace);
       return err(failure);
     }
   }
 
-  Future<Result<int, ServiceError<SingleErrorTypes>>> _doBatchSetCreate({
+  Future<Result<void, ServiceError<SingleErrorTypes>>> _doBatchSetCreate({
     required WorkoutSetUpsertInput input,
     required Transaction txn,
     required int workoutId,
@@ -2269,7 +2267,6 @@ final class WorkoutRepository implements Repository {
       );
       final int setId = await _setDao.insert(workoutSet, txn);
 
-      int queuedTargetInserts = 0;
       for (int i = 0; i < input.exercises.length; i++) {
         final exerciseInput = input.exercises[i];
         if (!exerciseMap.containsKey(exerciseInput.exerciseId)) {
@@ -2308,7 +2305,7 @@ final class WorkoutRepository implements Repository {
 
         final inlineTargets = exerciseInput.targets;
         if (inlineTargets != null) {
-          queuedTargetInserts += _targetStore.enqueueInlineTargets(
+          _targetStore.enqueueInlineTargets(
             batch: targetInsertBatch,
             targets: inlineTargets,
             workoutId: workoutId,
@@ -2323,7 +2320,7 @@ final class WorkoutRepository implements Repository {
           final previousTargets =
               carriedForwardTargetsByOldSetExerciseId[exerciseInput.id!];
           if (previousTargets != null) {
-            queuedTargetInserts += _targetStore.enqueueCarryForwardTargets(
+            _targetStore.enqueueCarryForwardTargets(
               batch: targetInsertBatch,
               previousTargets: previousTargets,
               workoutId: workoutId,
@@ -2340,7 +2337,7 @@ final class WorkoutRepository implements Repository {
           }
         }
       }
-      return ok(queuedTargetInserts);
+      return ok(null);
     } catch (error, stackTrace) {
       _logger.severe(failure.description, error, stackTrace);
       return err(failure);

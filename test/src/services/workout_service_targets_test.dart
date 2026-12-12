@@ -637,7 +637,7 @@ void main() {
     final fullHistory =
         (await workoutRepository.getWorkoutSetExerciseTargetHistory(
           workoutSetExerciseId: setExerciseId,
-        )).value;
+        )).value.data;
     expect(fullHistory, hasLength(3));
 
     final defaultOnlyHistory =
@@ -645,7 +645,7 @@ void main() {
           workoutSetExerciseId: setExerciseId,
           exerciseId: primaryId,
           setNumber: const Nullable(null),
-        )).value;
+        )).value.data;
     expect(defaultOnlyHistory, hasLength(2));
     expect(defaultOnlyHistory.first.effectiveFrom, 1700200000);
     expect(defaultOnlyHistory.last.effectiveFrom, 1700000000);
@@ -655,7 +655,7 @@ void main() {
           workoutSetExerciseId: setExerciseId,
           exerciseId: altId,
           setNumber: const Nullable(2),
-        )).value;
+        )).value.data;
     expect(altSet2History, hasLength(1));
 
     // Delete target + notFound.
@@ -837,7 +837,7 @@ void main() {
 
     final history = (await workoutRepository.getWorkoutSetExerciseTargetHistory(
       workoutSetExerciseId: setExerciseId,
-    )).value;
+    )).value.data;
     expect(history, hasLength(2));
     expect(history.first.targetWeight, 65000);
     expect(history.last.targetWeight, 60000);
@@ -1066,7 +1066,11 @@ void main() {
       offset: 0,
     );
     expect(page1.isOk(), isTrue);
-    expect(page1.value.map((t) => t.targetWeight).toList(), [60000, 55000]);
+    expect(page1.value.data.map((t) => t.targetWeight).toList(), [
+      60000,
+      55000,
+    ]);
+    expect(page1.value.total, 3);
 
     final page2 = await workoutRepository.getWorkoutSetExerciseTargetHistory(
       workoutSetExerciseId: setExerciseId,
@@ -1074,7 +1078,8 @@ void main() {
       offset: 2,
     );
     expect(page2.isOk(), isTrue);
-    expect(page2.value.map((t) => t.targetWeight).toList(), [50000]);
+    expect(page2.value.data.map((t) => t.targetWeight).toList(), [50000]);
+    expect(page2.value.total, 3);
 
     final badLimit = await workoutRepository.getWorkoutSetExerciseTargetHistory(
       workoutSetExerciseId: setExerciseId,
@@ -1425,7 +1430,7 @@ void main() {
     final v2History =
         (await workoutRepository.getWorkoutSetExerciseTargetHistory(
           workoutSetExerciseId: v2SetExId,
-        )).value;
+        )).value.data;
     // Superseded 50kg row dropped; latest <= now (60kg) + both future rows (70kg, 80kg) carried.
     expect(v2History.map((t) => t.targetWeight).toList(), [
       80000,
@@ -1493,7 +1498,7 @@ void main() {
 
     final history = (await workoutRepository.getWorkoutSetExerciseTargetHistory(
       workoutSetExerciseId: setEx1.id,
-    )).value;
+    )).value.data;
     expect(history.map((t) => t.setNumber).toList(), [2, null]);
   });
 

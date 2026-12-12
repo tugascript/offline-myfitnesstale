@@ -31,6 +31,7 @@ import '../../../data/repositories/workouts/inputs/workout_set_exercise_target_u
 import '../../../data/repositories/workouts/inputs/workout_set_exercise_upsert_input.dart';
 import '../../../data/repositories/workouts/inputs/workout_set_upsert_input.dart';
 import '../../../data/repositories/workouts/workout_repository.dart';
+import '../../../data/services/common.dart';
 import '../../../data/utils/enums.dart';
 import '../../../utils/errors.dart';
 import '../../../utils/nullable.dart';
@@ -225,8 +226,9 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     bool clearTargetHistory = false,
   }) async {
     _logger.info('Getting workout with id $id');
-    final bool switchingWorkout =
-        state.selectedWorkout != null && state.selectedWorkout!.id != id;
+    final bool shouldClearHistory =
+        clearTargetHistory ||
+        (state.selectedWorkout != null && state.selectedWorkout!.id != id);
     final prefetched = _prefetchedWorkout;
     if (!refresh &&
         version == null &&
@@ -235,7 +237,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
         prefetched.id == id) {
       _prefetchedWorkout = null;
       emit(
-        (switchingWorkout || clearTargetHistory)
+        shouldClearHistory
             ? state.withClearedTargetHistory(
                 selectedWorkout: Nullable(prefetched),
                 isLoading: false,
@@ -252,11 +254,11 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     _prefetchedWorkout = null;
     if (!refresh) {
       emit(
-        switchingWorkout || clearTargetHistory
+        shouldClearHistory
             ? state.withClearedTargetHistory(isLoading: true)
             : state.copyWith(isLoading: true),
       );
-    } else if (switchingWorkout) {
+    } else if (shouldClearHistory) {
       emit(state.withClearedTargetHistory());
     }
 
@@ -273,44 +275,29 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
       switch (error.type) {
         case SingleErrorTypes.invalidInput:
         case SingleErrorTypes.notFound:
-          final errState = ErrorState(
-            type: error.type.name,
-            description: error.description,
-          );
           emit(
-            clearTargetHistory
-                ? state.withClearedTargetHistory(
-                    error: Nullable(errState),
-                    isLoading: false,
-                  )
-                : state.copyWith(error: Nullable(errState), isLoading: false),
+            state.copyWith(
+              error: Nullable(
+                ErrorState(
+                  type: error.type.name,
+                  description: error.description,
+                ),
+              ),
+              isLoading: false,
+            ),
           );
           return;
         case SingleErrorTypes.operationFailure:
-          const errState = ErrorState(
-            type: 'operationFailure',
-            description: "Failed to get workout",
-          );
           emit(
-            clearTargetHistory
-                ? state.withClearedTargetHistory(
-                    error: Nullable(
-                      ErrorState(
-                        type: error.type.name,
-                        description: errState.description,
-                      ),
-                    ),
-                    isLoading: false,
-                  )
-                : state.copyWith(
-                    error: Nullable(
-                      ErrorState(
-                        type: error.type.name,
-                        description: "Failed to get workout",
-                      ),
-                    ),
-                    isLoading: false,
-                  ),
+            state.copyWith(
+              error: Nullable(
+                ErrorState(
+                  type: error.type.name,
+                  description: "Failed to get workout",
+                ),
+              ),
+              isLoading: false,
+            ),
           );
           return;
       }
@@ -318,17 +305,11 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
 
     _logger.info("Workout got successfully");
     emit(
-      clearTargetHistory
-          ? state.withClearedTargetHistory(
-              selectedWorkout: Nullable(result.value),
-              isLoading: false,
-              error: const Nullable(null),
-            )
-          : state.copyWith(
-              selectedWorkout: Nullable(result.value),
-              isLoading: false,
-              error: const Nullable(null),
-            ),
+      state.copyWith(
+        selectedWorkout: Nullable(result.value),
+        isLoading: false,
+        error: const Nullable(null),
+      ),
     );
   }
 
@@ -871,13 +852,16 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     required int workoutSetExerciseId,
     int? exerciseId,
     Nullable<int>? setNumber,
-    int? limit,
-    int? offset,
+    int limit = kDefaultLimit,
+    int offset = kDefaultOffset,
   }) async {
     _logger.info(
       'Getting target history for workout set exercise $workoutSetExerciseId',
     );
     final int requestId = state.targetHistoryRequestId + 1;
+    final previousQuery = state.targetHistoryQuery;
+    final bool sameScope =
+        previousQuery?.workoutSetExerciseId == workoutSetExerciseId;
     final historyQuery = WorkoutTargetHistoryQuery(
       workoutSetExerciseId: workoutSetExerciseId,
       exerciseId: exerciseId,
@@ -885,14 +869,13 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
       setNumber: setNumber?.value,
       limit: limit,
       offset: offset,
+      total: sameScope ? previousQuery!.total : 0,
     );
     emit(
       state.copyWith(
         targetHistoryRequestId: requestId,
         targetHistoryQuery: Nullable(historyQuery),
-        targetHistory: state.targetHistorySetExerciseId == workoutSetExerciseId
-            ? null
-            : const [],
+        targetHistory: sameScope ? null : const [],
         isLoadingTargetHistory: true,
         error: const Nullable(null),
       ),
@@ -923,7 +906,10 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
 
     emit(
       state.copyWith(
-        targetHistory: result.value,
+        targetHistory: result.value.data,
+        targetHistoryQuery: Nullable(
+          historyQuery.copyWith(total: result.value.total),
+        ),
         isLoadingTargetHistory: false,
         error: const Nullable(null),
       ),
@@ -1043,8 +1029,10 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     }
 
     List<WorkoutSetExerciseTargetDto>? refreshedHistory;
+    WorkoutTargetHistoryQuery? refreshedHistoryQuery;
     int? refreshedHistoryRequestId;
     final historyQuery = state.targetHistoryQuery;
+    final int historyRequestId = state.targetHistoryRequestId;
     if (loadedSetExerciseId != null &&
         historyQuery != null &&
         historyQuery.workoutSetExerciseId == loadedSetExerciseId &&
@@ -1059,9 +1047,13 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
           );
       if (isClosed) return false;
       if (historyResult.isOk() &&
-          state.targetHistorySetExerciseId == loadedSetExerciseId) {
-        refreshedHistory = historyResult.value;
-        refreshedHistoryRequestId = state.targetHistoryRequestId + 1;
+          state.targetHistoryQuery == historyQuery &&
+          state.targetHistoryRequestId == historyRequestId) {
+        refreshedHistory = historyResult.value.data;
+        refreshedHistoryQuery = historyQuery.copyWith(
+          total: historyResult.value.total,
+        );
+        refreshedHistoryRequestId = historyRequestId + 1;
       }
     }
 
@@ -1071,6 +1063,9 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
             ? Nullable(updatedSelectedWorkout)
             : null,
         targetHistoryRequestId: refreshedHistoryRequestId,
+        targetHistoryQuery: refreshedHistoryQuery != null
+            ? Nullable(refreshedHistoryQuery)
+            : null,
         targetHistory: refreshedHistory,
         isLoadingTargetHistory: refreshedHistory != null ? false : null,
         isSavingTargets: false,

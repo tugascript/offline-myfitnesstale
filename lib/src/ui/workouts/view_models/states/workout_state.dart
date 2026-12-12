@@ -19,6 +19,7 @@ import 'package:equatable/equatable.dart';
 
 import '../../../../data/repositories/workouts/dtos/workout_dto.dart';
 import '../../../../data/repositories/workouts/dtos/workout_set_exercise_target_dto.dart';
+import '../../../../data/services/common.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../utils/nullable.dart';
 import '../../../core/view_models/states/common_state.dart';
@@ -100,20 +101,44 @@ final class WorkoutTargetHistoryQuery extends Equatable {
   final int? exerciseId;
   final bool filterBySetNumber;
   final int? setNumber;
-  final int? limit;
-  final int? offset;
+  final int limit;
+  final int offset;
+  final int total;
 
   const WorkoutTargetHistoryQuery({
     required this.workoutSetExerciseId,
     this.exerciseId,
     this.filterBySetNumber = false,
     this.setNumber,
-    this.limit,
-    this.offset,
+    this.limit = kDefaultLimit,
+    this.offset = kDefaultOffset,
+    this.total = 0,
   });
+
+  bool get hasMore => offset + limit < total;
 
   Nullable<int>? get setNumberFilter =>
       filterBySetNumber ? Nullable(setNumber) : null;
+
+  WorkoutTargetHistoryQuery copyWith({
+    int? workoutSetExerciseId,
+    Nullable<int>? exerciseId,
+    bool? filterBySetNumber,
+    Nullable<int>? setNumber,
+    int? limit,
+    int? offset,
+    int? total,
+  }) {
+    return WorkoutTargetHistoryQuery(
+      workoutSetExerciseId: workoutSetExerciseId ?? this.workoutSetExerciseId,
+      exerciseId: exerciseId != null ? exerciseId.value : this.exerciseId,
+      filterBySetNumber: filterBySetNumber ?? this.filterBySetNumber,
+      setNumber: setNumber != null ? setNumber.value : this.setNumber,
+      limit: limit ?? this.limit,
+      offset: offset ?? this.offset,
+      total: total ?? this.total,
+    );
+  }
 
   @override
   List<Object?> get props => [
@@ -123,6 +148,7 @@ final class WorkoutTargetHistoryQuery extends Equatable {
     setNumber,
     limit,
     offset,
+    total,
   ];
 }
 
