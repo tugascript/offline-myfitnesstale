@@ -95,6 +95,37 @@ final class WorkoutPagination extends Equatable {
   ];
 }
 
+final class WorkoutTargetHistoryQuery extends Equatable {
+  final int workoutSetExerciseId;
+  final int? exerciseId;
+  final bool filterBySetNumber;
+  final int? setNumber;
+  final int? limit;
+  final int? offset;
+
+  const WorkoutTargetHistoryQuery({
+    required this.workoutSetExerciseId,
+    this.exerciseId,
+    this.filterBySetNumber = false,
+    this.setNumber,
+    this.limit,
+    this.offset,
+  });
+
+  Nullable<int>? get setNumberFilter =>
+      filterBySetNumber ? Nullable(setNumber) : null;
+
+  @override
+  List<Object?> get props => [
+    workoutSetExerciseId,
+    exerciseId,
+    filterBySetNumber,
+    setNumber,
+    limit,
+    offset,
+  ];
+}
+
 final class WorkoutState extends Equatable {
   final int workoutsRequestId;
   final int selectionWorkoutsRequestId;
@@ -104,11 +135,14 @@ final class WorkoutState extends Equatable {
   final WorkoutDto? selectedWorkout;
   final List<WorkoutDto> workoutSelection;
   final WorkoutPagination? pendingWorkoutsQuery;
-  final int? targetHistorySetExerciseId;
+  final WorkoutTargetHistoryQuery? targetHistoryQuery;
   final List<WorkoutSetExerciseTargetDto> targetHistory;
   final bool isLoadingTargetHistory;
   final bool isSavingTargets;
   final bool _isLoading;
+
+  int? get targetHistorySetExerciseId =>
+      targetHistoryQuery?.workoutSetExerciseId;
 
   bool get isLoading => _isLoading || pendingWorkoutsQuery != null;
   bool get isDetailLoading => _isLoading;
@@ -124,7 +158,7 @@ final class WorkoutState extends Equatable {
     this.selectedWorkout,
     required this._isLoading,
     required this.workoutSelection,
-    this.targetHistorySetExerciseId,
+    this.targetHistoryQuery,
     this.targetHistory = const [],
     this.isLoadingTargetHistory = false,
     this.isSavingTargets = false,
@@ -140,6 +174,20 @@ final class WorkoutState extends Equatable {
     );
   }
 
+  WorkoutState withClearedTargetHistory({
+    Nullable<WorkoutDto>? selectedWorkout,
+    bool? isLoading,
+    Nullable<ErrorState>? error,
+  }) => copyWith(
+    selectedWorkout: selectedWorkout,
+    isLoading: isLoading,
+    error: error,
+    targetHistoryRequestId: targetHistoryRequestId + 1,
+    targetHistoryQuery: const Nullable(null),
+    targetHistory: const [],
+    isLoadingTargetHistory: false,
+  );
+
   WorkoutState copyWith({
     int? workoutsRequestId,
     int? selectionWorkoutsRequestId,
@@ -151,7 +199,7 @@ final class WorkoutState extends Equatable {
     Nullable<WorkoutPagination>? pendingWorkoutsQuery,
     Nullable<ErrorState>? error,
     List<WorkoutDto>? workoutSelection,
-    Nullable<int>? targetHistorySetExerciseId,
+    Nullable<WorkoutTargetHistoryQuery>? targetHistoryQuery,
     List<WorkoutSetExerciseTargetDto>? targetHistory,
     bool? isLoadingTargetHistory,
     bool? isSavingTargets,
@@ -172,9 +220,9 @@ final class WorkoutState extends Equatable {
           ? pendingWorkoutsQuery.value
           : this.pendingWorkoutsQuery,
       workoutSelection: workoutSelection ?? this.workoutSelection,
-      targetHistorySetExerciseId: targetHistorySetExerciseId != null
-          ? targetHistorySetExerciseId.value
-          : this.targetHistorySetExerciseId,
+      targetHistoryQuery: targetHistoryQuery != null
+          ? targetHistoryQuery.value
+          : this.targetHistoryQuery,
       targetHistory: targetHistory ?? this.targetHistory,
       isLoadingTargetHistory:
           isLoadingTargetHistory ?? this.isLoadingTargetHistory,
@@ -192,7 +240,7 @@ final class WorkoutState extends Equatable {
     pagination,
     selectedWorkout,
     workoutSelection,
-    targetHistorySetExerciseId,
+    targetHistoryQuery,
     targetHistory,
     isLoadingTargetHistory,
     isSavingTargets,

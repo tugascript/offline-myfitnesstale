@@ -44,17 +44,6 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
 
   final Logger _logger = Logger('WorkoutCubit');
   WorkoutDto? _prefetchedWorkout;
-  int? _targetHistoryExerciseId;
-  Nullable<int>? _targetHistorySetNumber;
-  int? _targetHistoryLimit;
-  int? _targetHistoryOffset;
-
-  void _resetTargetHistoryFields() {
-    _targetHistoryExerciseId = null;
-    _targetHistorySetNumber = null;
-    _targetHistoryLimit = null;
-    _targetHistoryOffset = null;
-  }
 
   void clearPrefetchedWorkout() {
     _prefetchedWorkout = null;
@@ -221,13 +210,23 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     int? version,
     int? targetsAsOf,
     bool refresh = false,
+  }) => _getWorkout(
+    id,
+    version: version,
+    targetsAsOf: targetsAsOf,
+    refresh: refresh,
+  );
+
+  Future<void> _getWorkout(
+    int id, {
+    int? version,
+    int? targetsAsOf,
+    bool refresh = false,
+    bool clearTargetHistory = false,
   }) async {
     _logger.info('Getting workout with id $id');
     final bool switchingWorkout =
         state.selectedWorkout != null && state.selectedWorkout!.id != id;
-    if (switchingWorkout) {
-      _resetTargetHistoryFields();
-    }
     final prefetched = _prefetchedWorkout;
     if (!refresh &&
         version == null &&
@@ -236,37 +235,29 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
         prefetched.id == id) {
       _prefetchedWorkout = null;
       emit(
-        state.copyWith(
-          selectedWorkout: Nullable(prefetched),
-          isLoading: false,
-          error: const Nullable(null),
-          targetHistoryRequestId: switchingWorkout
-              ? state.targetHistoryRequestId + 1
-              : null,
-          targetHistorySetExerciseId: switchingWorkout
-              ? const Nullable(null)
-              : null,
-          targetHistory: switchingWorkout ? const [] : null,
-          isLoadingTargetHistory: switchingWorkout ? false : null,
-        ),
+        (switchingWorkout || clearTargetHistory)
+            ? state.withClearedTargetHistory(
+                selectedWorkout: Nullable(prefetched),
+                isLoading: false,
+                error: const Nullable(null),
+              )
+            : state.copyWith(
+                selectedWorkout: Nullable(prefetched),
+                isLoading: false,
+                error: const Nullable(null),
+              ),
       );
       return;
     }
     _prefetchedWorkout = null;
-    if (!refresh || switchingWorkout) {
+    if (!refresh) {
       emit(
-        state.copyWith(
-          isLoading: !refresh ? true : null,
-          targetHistoryRequestId: switchingWorkout
-              ? state.targetHistoryRequestId + 1
-              : null,
-          targetHistorySetExerciseId: switchingWorkout
-              ? const Nullable(null)
-              : null,
-          targetHistory: switchingWorkout ? const [] : null,
-          isLoadingTargetHistory: switchingWorkout ? false : null,
-        ),
+        switchingWorkout || clearTargetHistory
+            ? state.withClearedTargetHistory(isLoading: true)
+            : state.copyWith(isLoading: true),
       );
+    } else if (switchingWorkout) {
+      emit(state.withClearedTargetHistory());
     }
 
     final result = await _workoutService.getWorkout(
@@ -282,29 +273,44 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
       switch (error.type) {
         case SingleErrorTypes.invalidInput:
         case SingleErrorTypes.notFound:
+          final errState = ErrorState(
+            type: error.type.name,
+            description: error.description,
+          );
           emit(
-            state.copyWith(
-              error: Nullable(
-                ErrorState(
-                  type: error.type.name,
-                  description: error.description,
-                ),
-              ),
-              isLoading: false,
-            ),
+            clearTargetHistory
+                ? state.withClearedTargetHistory(
+                    error: Nullable(errState),
+                    isLoading: false,
+                  )
+                : state.copyWith(error: Nullable(errState), isLoading: false),
           );
           return;
         case SingleErrorTypes.operationFailure:
+          const errState = ErrorState(
+            type: 'operationFailure',
+            description: "Failed to get workout",
+          );
           emit(
-            state.copyWith(
-              error: Nullable(
-                ErrorState(
-                  type: error.type.name,
-                  description: "Failed to get workout",
-                ),
-              ),
-              isLoading: false,
-            ),
+            clearTargetHistory
+                ? state.withClearedTargetHistory(
+                    error: Nullable(
+                      ErrorState(
+                        type: error.type.name,
+                        description: errState.description,
+                      ),
+                    ),
+                    isLoading: false,
+                  )
+                : state.copyWith(
+                    error: Nullable(
+                      ErrorState(
+                        type: error.type.name,
+                        description: "Failed to get workout",
+                      ),
+                    ),
+                    isLoading: false,
+                  ),
           );
           return;
       }
@@ -312,11 +318,17 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
 
     _logger.info("Workout got successfully");
     emit(
-      state.copyWith(
-        selectedWorkout: Nullable(result.value),
-        isLoading: false,
-        error: const Nullable(null),
-      ),
+      clearTargetHistory
+          ? state.withClearedTargetHistory(
+              selectedWorkout: Nullable(result.value),
+              isLoading: false,
+              error: const Nullable(null),
+            )
+          : state.copyWith(
+              selectedWorkout: Nullable(result.value),
+              isLoading: false,
+              error: const Nullable(null),
+            ),
     );
   }
 
@@ -500,14 +512,9 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
 
     _logger.info("Workout deleted successfully");
     if (isClosed) return;
-    _resetTargetHistoryFields();
     await _refreshWorkouts(
-      state.copyWith(
+      state.withClearedTargetHistory(
         selectedWorkout: const Nullable(null),
-        targetHistoryRequestId: state.targetHistoryRequestId + 1,
-        targetHistorySetExerciseId: const Nullable(null),
-        targetHistory: const [],
-        isLoadingTargetHistory: false,
         isLoading: false,
         error: const Nullable(null),
       ),
@@ -688,16 +695,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
       return;
     }
 
-    _resetTargetHistoryFields();
-    emit(
-      state.copyWith(
-        targetHistoryRequestId: state.targetHistoryRequestId + 1,
-        targetHistorySetExerciseId: const Nullable(null),
-        targetHistory: const [],
-        isLoadingTargetHistory: false,
-      ),
-    );
-    await getWorkout(workoutId, refresh: true);
+    await _getWorkout(workoutId, refresh: true, clearTargetHistory: true);
   }
 
   Future<void> batchUpsertComplexWorkoutSets({
@@ -771,16 +769,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
       return;
     }
 
-    _resetTargetHistoryFields();
-    emit(
-      state.copyWith(
-        targetHistoryRequestId: state.targetHistoryRequestId + 1,
-        targetHistorySetExerciseId: const Nullable(null),
-        targetHistory: const [],
-        isLoadingTargetHistory: false,
-      ),
-    );
-    await getWorkout(workoutId, refresh: true);
+    await _getWorkout(workoutId, refresh: true, clearTargetHistory: true);
   }
 
   Future<void> batchUpsertCardioWorkoutSets({
@@ -889,14 +878,18 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
       'Getting target history for workout set exercise $workoutSetExerciseId',
     );
     final int requestId = state.targetHistoryRequestId + 1;
-    _targetHistoryExerciseId = exerciseId;
-    _targetHistorySetNumber = setNumber;
-    _targetHistoryLimit = limit;
-    _targetHistoryOffset = offset;
+    final historyQuery = WorkoutTargetHistoryQuery(
+      workoutSetExerciseId: workoutSetExerciseId,
+      exerciseId: exerciseId,
+      filterBySetNumber: setNumber != null,
+      setNumber: setNumber?.value,
+      limit: limit,
+      offset: offset,
+    );
     emit(
       state.copyWith(
         targetHistoryRequestId: requestId,
-        targetHistorySetExerciseId: Nullable(workoutSetExerciseId),
+        targetHistoryQuery: Nullable(historyQuery),
         targetHistory: state.targetHistorySetExerciseId == workoutSetExerciseId
             ? null
             : const [],
@@ -938,15 +931,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
   }
 
   void clearTargetHistory() {
-    _resetTargetHistoryFields();
-    emit(
-      state.copyWith(
-        targetHistoryRequestId: state.targetHistoryRequestId + 1,
-        targetHistorySetExerciseId: const Nullable(null),
-        targetHistory: const [],
-        isLoadingTargetHistory: false,
-      ),
-    );
+    emit(state.withClearedTargetHistory());
   }
 
   Future<bool> upsertWorkoutTargets({
@@ -1059,16 +1044,18 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
 
     List<WorkoutSetExerciseTargetDto>? refreshedHistory;
     int? refreshedHistoryRequestId;
+    final historyQuery = state.targetHistoryQuery;
     if (loadedSetExerciseId != null &&
-        state.targetHistorySetExerciseId == loadedSetExerciseId &&
+        historyQuery != null &&
+        historyQuery.workoutSetExerciseId == loadedSetExerciseId &&
         shouldRefreshHistory(loadedSetExerciseId, wasLoadingHistory)) {
       final historyResult = await _workoutService
           .getWorkoutSetExerciseTargetHistory(
             workoutSetExerciseId: loadedSetExerciseId,
-            exerciseId: _targetHistoryExerciseId,
-            setNumber: _targetHistorySetNumber,
-            limit: _targetHistoryLimit,
-            offset: _targetHistoryOffset,
+            exerciseId: historyQuery.exerciseId,
+            setNumber: historyQuery.setNumberFilter,
+            limit: historyQuery.limit,
+            offset: historyQuery.offset,
           );
       if (isClosed) return false;
       if (historyResult.isOk() &&
