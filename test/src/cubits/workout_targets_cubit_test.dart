@@ -150,7 +150,7 @@ void main() {
       expect(complexTargets[1].exerciseId, exB);
     });
 
-    test('upsertWorkoutTargets, deleteWorkoutTarget, getWorkoutSetExerciseTargetHistory, clearTargetHistory, and targetsAsOf', () async {
+    test('upsertWorkoutTargets, deleteWorkoutTarget, and clearTargetHistory update state and errors', () async {
       final db = await testDatabase.db;
       final workoutId = await createWorkout(db, editorType: EditorType.basic);
       final exId = await createStrengthExercise(db);
@@ -176,18 +176,12 @@ void main() {
       final setExerciseId =
           cubit.state.selectedWorkout!.sets!.single.exercises!.single.id;
 
-      // Load empty history for setExerciseId.
       await cubit.getWorkoutSetExerciseTargetHistory(
         workoutSetExerciseId: setExerciseId,
       );
       expect(cubit.state.targetHistorySetExerciseId, setExerciseId);
       expect(cubit.state.targetHistory, isEmpty);
       expect(cubit.state.isLoadingTargetHistory, isFalse);
-
-      // Watch emitted states to verify isSavingTargets toggles without flipping isLoading.
-      final List<WorkoutState> emitted = [];
-      final sub = cubit.stream.listen(emitted.add);
-      addTearDown(sub.cancel);
 
       final ok1 = await cubit.upsertWorkoutTargets(
         workoutId: workoutId,
@@ -201,7 +195,6 @@ void main() {
         ],
       );
       expect(ok1, isTrue);
-      expect(emitted.any((s) => s.isSavingTargets && !s.isLoading), isTrue);
       expect(cubit.state.isSavingTargets, isFalse);
       expect(
         cubit.state.selectedWorkout!.sets!.single.exercises!.single.targets,
@@ -209,53 +202,6 @@ void main() {
       );
       expect(cubit.state.targetHistory, hasLength(1));
 
-      // Append a newer target at t2.
-      final ok2 = await cubit.upsertWorkoutTargets(
-        workoutId: workoutId,
-        targets: [
-          WorkoutSetExerciseTargetUpsertInput(
-            workoutSetExerciseId: setExerciseId,
-            targetReps: 8,
-            targetWeight: 70000,
-            effectiveFrom: 1700200000,
-          ),
-        ],
-      );
-      expect(ok2, isTrue);
-      expect(cubit.state.targetHistory, hasLength(2));
-      expect(cubit.state.targetHistory.first.targetWeight, 70000);
-
-      // targetsAsOf on refreshWorkoutSets resolves historical snapshot.
-      await cubit.refreshWorkoutSets(workoutId, targetsAsOf: 1700100000);
-      expect(
-        cubit
-            .state
-            .selectedWorkout!
-            .sets!
-            .single
-            .exercises!
-            .single
-            .targets!
-            .single
-            .targetWeight,
-        60000,
-      );
-      await cubit.refreshWorkoutSets(workoutId, targetsAsOf: 1700200000);
-      expect(
-        cubit
-            .state
-            .selectedWorkout!
-            .sets!
-            .single
-            .exercises!
-            .single
-            .targets!
-            .single
-            .targetWeight,
-        70000,
-      );
-
-      // Invalid upsert returns false, sets error, clears isSavingTargets.
       final invalidOk = await cubit.upsertWorkoutTargets(
         workoutId: workoutId,
         targets: [
@@ -271,15 +217,13 @@ void main() {
       expect(cubit.state.isSavingTargets, isFalse);
       expect(cubit.state.error, isNotNull);
 
-      // Delete target refreshes selectedWorkout and targetHistory.
-      final latestTargetId = cubit.state.targetHistory.first.id;
+      final targetId = cubit.state.targetHistory.single.id;
       final delOk = await cubit.deleteWorkoutTarget(
         workoutId: workoutId,
-        targetId: latestTargetId,
+        targetId: targetId,
       );
       expect(delOk, isTrue);
-      expect(cubit.state.targetHistory, hasLength(1));
-      expect(cubit.state.targetHistory.single.targetWeight, 60000);
+      expect(cubit.state.targetHistory, isEmpty);
 
       final delMissing = await cubit.deleteWorkoutTarget(
         workoutId: workoutId,
@@ -288,11 +232,86 @@ void main() {
       expect(delMissing, isFalse);
       expect(cubit.state.error, isNotNull);
 
-      // clearTargetHistory resets state.
       cubit.clearTargetHistory();
       expect(cubit.state.targetHistorySetExerciseId, isNull);
+      expect(cubit.state.targetHistoryQuery, isNull);
       expect(cubit.state.targetHistory, isEmpty);
       expect(cubit.state.isLoadingTargetHistory, isFalse);
+    });
+
+    test('refreshWorkoutSets and getWorkout support targetsAsOf', () async {
+      final db = await testDatabase.db;
+      final workoutId = await createWorkout(db, editorType: EditorType.basic);
+      final exId = await createStrengthExercise(db);
+
+      final cubit = WorkoutCubit(workoutRepository: workoutRepository);
+      addTearDown(cubit.close);
+
+      await cubit.batchUpsertBasicWorkoutSets(
+        workoutId: workoutId,
+        sets: [
+          StandardSetInput(
+            minSets: 3,
+            maxSets: 3,
+            minReps: 8,
+            maxReps: 10,
+            toMaxReps: false,
+            recommendedRestSecs: 90,
+            maxRestSecs: 90,
+            exerciseId: exId,
+          ),
+        ],
+      );
+      final setExerciseId =
+          cubit.state.selectedWorkout!.sets!.single.exercises!.single.id;
+
+      await cubit.upsertWorkoutTargets(
+        workoutId: workoutId,
+        targets: [
+          WorkoutSetExerciseTargetUpsertInput(
+            workoutSetExerciseId: setExerciseId,
+            targetReps: 10,
+            targetWeight: 60000,
+            effectiveFrom: 1700000000,
+          ),
+          WorkoutSetExerciseTargetUpsertInput(
+            workoutSetExerciseId: setExerciseId,
+            targetReps: 8,
+            targetWeight: 70000,
+            effectiveFrom: 1700200000,
+          ),
+        ],
+      );
+
+      await cubit.refreshWorkoutSets(workoutId, targetsAsOf: 1700100000);
+      expect(
+        cubit
+            .state
+            .selectedWorkout!
+            .sets!
+            .single
+            .exercises!
+            .single
+            .targets!
+            .single
+            .targetWeight,
+        60000,
+      );
+
+      await cubit.getWorkout(workoutId, targetsAsOf: 1700200000);
+      expect(
+        cubit
+            .state
+            .selectedWorkout!
+            .sets!
+            .single
+            .exercises!
+            .single
+            .targets!
+            .single
+            .targetWeight,
+        70000,
+      );
     });
 
     test('getWorkoutSetExerciseTargetHistory drops stale responses when superseded or cleared', () async {
@@ -350,7 +369,6 @@ void main() {
       final setEx1Id = exercises[0].id;
       final setEx2Id = exercises[1].id;
 
-      // Issue overlapping requests: f1 is superseded by f2 via targetHistoryRequestId.
       final f1 = cubit.getWorkoutSetExerciseTargetHistory(
         workoutSetExerciseId: setEx1Id,
       );
@@ -364,7 +382,6 @@ void main() {
       expect(cubit.state.targetHistory.single.exerciseId, ex2);
       expect(cubit.state.isLoadingTargetHistory, isFalse);
 
-      // clearTargetHistory invalidates an in-flight load.
       final f3 = cubit.getWorkoutSetExerciseTargetHistory(
         workoutSetExerciseId: setEx1Id,
       );
@@ -376,7 +393,7 @@ void main() {
       expect(cubit.state.isLoadingTargetHistory, isFalse);
     });
 
-    test('upsertWorkoutTargets and deleteWorkoutTarget emit <= 2 states, guard concurrent saves, and clear hasTargets on last delete', () async {
+    test('upsertWorkoutTargets and deleteWorkoutTarget emit <= 2 states and clear targets on last delete', () async {
       final db = await testDatabase.db;
       final workoutId = await createWorkout(db, editorType: EditorType.basic);
       final exId = await createStrengthExercise(db);
@@ -409,6 +426,80 @@ void main() {
       final sub = cubit.stream.listen(upsertEmissions.add);
       addTearDown(sub.cancel);
 
+      expect(
+        await cubit.upsertWorkoutTargets(
+          workoutId: workoutId,
+          targets: [
+            WorkoutSetExerciseTargetUpsertInput(
+              workoutSetExerciseId: setExerciseId,
+              targetReps: 10,
+              targetWeight: 60000,
+              effectiveFrom: 1700000000,
+            ),
+          ],
+        ),
+        isTrue,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(upsertEmissions, hasLength(2));
+      expect(
+        upsertEmissions.first.isSavingTargets &&
+            !upsertEmissions.first.isLoading,
+        isTrue,
+      );
+      expect(upsertEmissions.last.isSavingTargets, isFalse);
+      expect(cubit.state.targetHistoryQuery?.total, 1);
+
+      final targetId = cubit.state.targetHistory.single.id;
+      final List<WorkoutState> deleteEmissions = [];
+      final sub2 = cubit.stream.listen(deleteEmissions.add);
+      addTearDown(sub2.cancel);
+
+      expect(
+        await cubit.deleteWorkoutTarget(
+          workoutId: workoutId,
+          targetId: targetId,
+        ),
+        isTrue,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(deleteEmissions, hasLength(2));
+      expect(deleteEmissions.first.isSavingTargets, isTrue);
+      expect(deleteEmissions.last.isSavingTargets, isFalse);
+      expect(
+        cubit.state.selectedWorkout!.sets!.single.exercises!.single.targets,
+        isNull,
+      );
+      expect(cubit.state.targetHistory, isEmpty);
+      expect(cubit.state.targetHistoryQuery?.total, 0);
+    });
+
+    test('concurrent upsertWorkoutTargets while isSavingTargets is true returns false', () async {
+      final db = await testDatabase.db;
+      final workoutId = await createWorkout(db, editorType: EditorType.basic);
+      final exId = await createStrengthExercise(db);
+
+      final cubit = WorkoutCubit(workoutRepository: workoutRepository);
+      addTearDown(cubit.close);
+
+      await cubit.batchUpsertBasicWorkoutSets(
+        workoutId: workoutId,
+        sets: [
+          StandardSetInput(
+            minSets: 2,
+            maxSets: 2,
+            minReps: 8,
+            maxReps: 10,
+            toMaxReps: false,
+            recommendedRestSecs: 90,
+            maxRestSecs: 90,
+            exerciseId: exId,
+          ),
+        ],
+      );
+      final setExerciseId =
+          cubit.state.selectedWorkout!.sets!.single.exercises!.single.id;
+
       final f1 = cubit.upsertWorkoutTargets(
         workoutId: workoutId,
         targets: [
@@ -420,7 +511,6 @@ void main() {
           ),
         ],
       );
-      // Concurrent save while isSavingTargets == true is rejected immediately.
       final f2 = cubit.upsertWorkoutTargets(
         workoutId: workoutId,
         targets: [
@@ -434,38 +524,9 @@ void main() {
       );
       expect(await f1, isTrue);
       expect(await f2, isFalse);
-      await Future<void>.delayed(Duration.zero);
-      expect(upsertEmissions, hasLength(2));
-      expect(upsertEmissions.first.isSavingTargets, isTrue);
-      expect(upsertEmissions.last.isSavingTargets, isFalse);
-      expect(
-        cubit.state.selectedWorkout!.sets!.single.exercises!.single.targets,
-        isNotEmpty,
-      );
-      expect(cubit.state.targetHistory, hasLength(1));
-
-      final targetId = cubit.state.targetHistory.single.id;
-      final List<WorkoutState> deleteEmissions = [];
-      final sub2 = cubit.stream.listen(deleteEmissions.add);
-      addTearDown(sub2.cancel);
-
-      final delOk = await cubit.deleteWorkoutTarget(
-        workoutId: workoutId,
-        targetId: targetId,
-      );
-      expect(delOk, isTrue);
-      await Future<void>.delayed(Duration.zero);
-      expect(deleteEmissions, hasLength(2));
-      expect(deleteEmissions.first.isSavingTargets, isTrue);
-      expect(deleteEmissions.last.isSavingTargets, isFalse);
-      expect(
-        cubit.state.selectedWorkout!.sets!.single.exercises!.single.targets,
-        isNull,
-      );
-      expect(cubit.state.targetHistory, isEmpty);
     });
 
-    test('getWorkout supports targetsAsOf, history pagination, and clears targetHistory on workout switch/delete/batchUpsert', () async {
+    test('getWorkoutSetExerciseTargetHistory stores pagination total and clears on workout switch, batchUpsert, and delete', () async {
       final db = await testDatabase.db;
       final workoutA = await createWorkout(db, editorType: EditorType.basic);
       final workoutB = await createWorkout(db, editorType: EditorType.basic);
@@ -510,23 +571,6 @@ void main() {
         ],
       );
 
-      // getWorkout(targetsAsOf:) resolves historical snapshot.
-      await cubit.getWorkout(workoutA, targetsAsOf: 1700100000);
-      expect(
-        cubit
-            .state
-            .selectedWorkout!
-            .sets!
-            .single
-            .exercises!
-            .single
-            .targets!
-            .single
-            .targetWeight,
-        60000,
-      );
-
-      // Pagination and filter metadata are persisted in WorkoutState.targetHistoryQuery.
       await cubit.getWorkoutSetExerciseTargetHistory(
         workoutSetExerciseId: setExA,
         exerciseId: exId,
@@ -550,13 +594,11 @@ void main() {
       expect(cubit.state.targetHistory, hasLength(1));
       expect(cubit.state.targetHistory.single.targetWeight, 60000);
 
-      // Switching workout clears targetHistory and targetHistoryQuery.
       await cubit.getWorkout(workoutB);
       expect(cubit.state.targetHistorySetExerciseId, isNull);
       expect(cubit.state.targetHistoryQuery, isNull);
       expect(cubit.state.targetHistory, isEmpty);
 
-      // batchUpsertBasicWorkoutSets clears targetHistory and targetHistoryQuery.
       await cubit.getWorkoutSetExerciseTargetHistory(
         workoutSetExerciseId: setExA,
       );
@@ -580,7 +622,6 @@ void main() {
       expect(cubit.state.targetHistoryQuery, isNull);
       expect(cubit.state.targetHistory, isEmpty);
 
-      // deleteWorkout clears targetHistory and targetHistoryQuery.
       final setExA2 =
           cubit.state.selectedWorkout!.sets!.single.exercises!.single.id;
       await cubit.getWorkoutSetExerciseTargetHistory(
@@ -590,6 +631,60 @@ void main() {
       await cubit.deleteWorkout(workoutA);
       expect(cubit.state.targetHistorySetExerciseId, isNull);
       expect(cubit.state.targetHistoryQuery, isNull);
+      expect(cubit.state.targetHistory, isEmpty);
+    });
+
+    test('concurrent filter/page change during upsertWorkoutTargets is not overwritten', () async {
+      final db = await testDatabase.db;
+      final workoutId = await createWorkout(db, editorType: EditorType.basic);
+      final exId = await createStrengthExercise(db);
+
+      final cubit = WorkoutCubit(workoutRepository: workoutRepository);
+      addTearDown(cubit.close);
+
+      await cubit.batchUpsertBasicWorkoutSets(
+        workoutId: workoutId,
+        sets: [
+          StandardSetInput(
+            minSets: 2,
+            maxSets: 2,
+            minReps: 8,
+            maxReps: 10,
+            toMaxReps: false,
+            recommendedRestSecs: 90,
+            maxRestSecs: 90,
+            exerciseId: exId,
+          ),
+        ],
+      );
+      final setExerciseId =
+          cubit.state.selectedWorkout!.sets!.single.exercises!.single.id;
+
+      await cubit.getWorkoutSetExerciseTargetHistory(
+        workoutSetExerciseId: setExerciseId,
+      );
+
+      final saveFuture = cubit.upsertWorkoutTargets(
+        workoutId: workoutId,
+        targets: [
+          WorkoutSetExerciseTargetUpsertInput(
+            workoutSetExerciseId: setExerciseId,
+            setNumber: 1,
+            targetReps: 8,
+            targetWeight: 70000,
+            effectiveFrom: 1700000000,
+          ),
+        ],
+      );
+      final filterFuture = cubit.getWorkoutSetExerciseTargetHistory(
+        workoutSetExerciseId: setExerciseId,
+        setNumber: const Nullable(2),
+      );
+
+      expect(await saveFuture, isTrue);
+      await filterFuture;
+      expect(cubit.state.targetHistoryQuery?.filterBySetNumber, isTrue);
+      expect(cubit.state.targetHistoryQuery?.setNumber, 2);
       expect(cubit.state.targetHistory, isEmpty);
     });
   });
