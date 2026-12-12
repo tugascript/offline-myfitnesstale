@@ -264,8 +264,11 @@ records.
   unchanged no-op without bumping `workout.version`), `deleteWorkoutTarget`,
   `getWorkout` / `getWorkoutSets` (`targetsAsOf` active target hydration on
   `WorkoutSetExerciseDto.targets` via `WorkoutSetExerciseTargetDto`), and
-  `getWorkoutSetExerciseTargetHistory` (`WorkoutCubit` pass-through and UI
-  editors remain pending).
+  `getWorkoutSetExerciseTargetHistory`; `WorkoutSetExerciseDto.resolveTarget`
+  and `WorkoutSetDto.hasTargets` provide resolved targets with option
+  reps-only fallback, and `WorkoutCubit`/`WorkoutState` plus
+  `ActiveWorkoutCubit`/`ActiveWorkoutState` (`targetsAsOf: startedAt`,
+  `currentTarget`) are wired (UI editors/modals remain pending).
 - Starts live strength and cardio workout records, persisting strength records
   via `WorkoutRecordInput`, `WorkoutSetRecordInput`, and
   `WorkoutSetExerciseRecordInput` and cardio records via

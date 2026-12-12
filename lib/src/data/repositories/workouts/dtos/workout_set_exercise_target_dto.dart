@@ -21,6 +21,12 @@ import '../../../../utils/nullable.dart';
 import '../../../models/sqlite/workout_set_exercise_target_model.dart';
 import '../../core/dtos/dto.dart';
 
+typedef ResolvedWorkoutSetExerciseTarget = ({
+  int targetReps,
+  int? targetWeight,
+  int effectiveFrom,
+});
+
 final class WorkoutSetExerciseTargetDto extends Equatable
     implements ModelDto<WorkoutSetExerciseTarget> {
   @override

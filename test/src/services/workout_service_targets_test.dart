@@ -868,72 +868,72 @@ void main() {
     expect(history.last.targetWeight, 60000);
   });
 
-  test(
-    'upsertWorkoutTargets resolves multiple timestamps in one batch using bulk-loaded cache',
-    () async {
-      final db = await testDatabase.db;
-      final workoutId = await createWorkout(db, editorType: EditorType.basic);
-      final exId = await createStrengthExercise(db);
+  test('upsertWorkoutTargets resolves multiple timestamps in one batch using bulk-loaded cache', () async {
+    final db = await testDatabase.db;
+    final workoutId = await createWorkout(db, editorType: EditorType.basic);
+    final exId = await createStrengthExercise(db);
 
-      await workoutRepository.batchUpsertWorkoutSets(
-        workoutId: workoutId,
-        inputs: [
-          WorkoutSetUpsertInput(
-            setType: WorkoutSetType.standard,
-            minSets: 2,
-            recommendedRestSecs: 60,
-            position: 1,
-            exercises: [
-              WorkoutSetExerciseUpsertInput(
-                exerciseId: exId,
-                position: 1,
-                minReps: 10,
-              ),
-            ],
-          ),
-        ],
-      );
-      final setExerciseId = (await workoutRepository.getWorkout(
-        workoutId,
-      )).value.sets!.single.exercises!.single.id;
+    await workoutRepository.batchUpsertWorkoutSets(
+      workoutId: workoutId,
+      inputs: [
+        WorkoutSetUpsertInput(
+          setType: WorkoutSetType.standard,
+          minSets: 2,
+          recommendedRestSecs: 60,
+          position: 1,
+          exercises: [
+            WorkoutSetExerciseUpsertInput(
+              exerciseId: exId,
+              position: 1,
+              minReps: 10,
+            ),
+          ],
+        ),
+      ],
+    );
+    final setExerciseId = (await workoutRepository.getWorkout(workoutId))
+        .value
+        .sets!
+        .single
+        .exercises!
+        .single
+        .id;
 
-      final batchResult = await workoutRepository.upsertWorkoutTargets(
-        workoutId: workoutId,
-        targets: [
-          WorkoutSetExerciseTargetUpsertInput(
-            workoutSetExerciseId: setExerciseId,
-            targetReps: 10,
-            targetWeight: 60000,
-            effectiveFrom: 1700000000,
-          ),
-          // Same values at a later timestamp within the same batch -> no-op.
-          WorkoutSetExerciseTargetUpsertInput(
-            workoutSetExerciseId: setExerciseId,
-            targetReps: 10,
-            targetWeight: 60000,
-            effectiveFrom: 1700100000,
-          ),
-          // Changed values at a later timestamp within the same batch -> append.
-          WorkoutSetExerciseTargetUpsertInput(
-            workoutSetExerciseId: setExerciseId,
-            targetReps: 10,
-            targetWeight: 65000,
-            effectiveFrom: 1700200000,
-          ),
-        ],
-      );
-      expect(batchResult.isOk(), isTrue);
-      expect(batchResult.value, hasLength(3));
-      expect(batchResult.value[1].id, batchResult.value[0].id);
-      expect(batchResult.value[2].id, isNot(batchResult.value[0].id));
+    final batchResult = await workoutRepository.upsertWorkoutTargets(
+      workoutId: workoutId,
+      targets: [
+        WorkoutSetExerciseTargetUpsertInput(
+          workoutSetExerciseId: setExerciseId,
+          targetReps: 10,
+          targetWeight: 60000,
+          effectiveFrom: 1700000000,
+        ),
+        // Same values at a later timestamp within the same batch -> no-op.
+        WorkoutSetExerciseTargetUpsertInput(
+          workoutSetExerciseId: setExerciseId,
+          targetReps: 10,
+          targetWeight: 60000,
+          effectiveFrom: 1700100000,
+        ),
+        // Changed values at a later timestamp within the same batch -> append.
+        WorkoutSetExerciseTargetUpsertInput(
+          workoutSetExerciseId: setExerciseId,
+          targetReps: 10,
+          targetWeight: 65000,
+          effectiveFrom: 1700200000,
+        ),
+      ],
+    );
+    expect(batchResult.isOk(), isTrue);
+    expect(batchResult.value, hasLength(3));
+    expect(batchResult.value[1].id, batchResult.value[0].id);
+    expect(batchResult.value[2].id, isNot(batchResult.value[0].id));
 
-      final history = (await workoutRepository
-          .getWorkoutSetExerciseTargetHistory(
-            workoutSetExerciseId: setExerciseId,
-          )).value;
-      expect(history, hasLength(2));
-      expect(history.first.targetWeight, 65000);
-      expect(history.last.targetWeight, 60000);
-    },
-  );
+    final history = (await workoutRepository.getWorkoutSetExerciseTargetHistory(
+      workoutSetExerciseId: setExerciseId,
+    )).value;
+    expect(history, hasLength(2));
+    expect(history.first.targetWeight, 65000);
+    expect(history.last.targetWeight, 60000);
+  });
 }

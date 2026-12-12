@@ -30,8 +30,11 @@ import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_dt
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_exercise_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_exercise_option_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_exercise_record_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_exercise_target_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_record_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_exercise_target_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_exercise_target_upsert_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_exercise_upsert_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_upsert_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_record_repository.dart';
@@ -601,6 +604,118 @@ void main() {
       expect(invalidSelected.currentSelectedExercise?.name, 'Back Squat');
       expect(invalidSelected.latestMatchingExerciseRecord, isNull);
     });
+
+    test('ActiveWorkoutState.currentTarget resolves main and option targets cleanly', () {
+      const targetPrimaryDefault = WorkoutSetExerciseTargetDto(
+        id: 1,
+        workoutSetExerciseId: 11,
+        exerciseId: 100,
+        targetReps: 8,
+        targetWeight: 100000,
+        effectiveFrom: 1700000000,
+      );
+      const targetPrimarySet1 = WorkoutSetExerciseTargetDto(
+        id: 2,
+        workoutSetExerciseId: 11,
+        exerciseId: 100,
+        setNumber: 1,
+        targetReps: 5,
+        targetWeight: 120000,
+        effectiveFrom: 1700000000,
+      );
+      const targetFrontSquat = WorkoutSetExerciseTargetDto(
+        id: 3,
+        workoutSetExerciseId: 11,
+        exerciseId: 200,
+        targetReps: 10,
+        targetWeight: 75000,
+        effectiveFrom: 1700000000,
+      );
+      const legPressOption = WorkoutSetExerciseOptionDto(
+        id: 2,
+        workoutSetExerciseId: 11,
+        exerciseId: 300,
+        position: 2,
+      );
+
+      final exerciseWithTargets = squat.copyWith(
+        options: const Nullable([
+          WorkoutSetExerciseOptionDto(
+            id: 1,
+            workoutSetExerciseId: 11,
+            exerciseId: 200,
+            position: 1,
+          ),
+          legPressOption,
+        ]),
+        targets: const Nullable([
+          targetPrimaryDefault,
+          targetPrimarySet1,
+          targetFrontSquat,
+        ]),
+      );
+      final workout = WorkoutDto(
+        id: 1,
+        name: 'Leg Day',
+        muscleGroups: const {MuscleGroup.legs},
+        muscles: const TargetMuscles(
+          primary: {Muscle.quadriceps},
+          secondary: {},
+        ),
+        isFavorite: false,
+        difficulty: Difficulty.intermediate,
+        version: 1,
+        totalSets: 3,
+        totalReps: 24,
+        editorType: EditorType.advanced,
+        createdBy: CreatedBy.user,
+        sets: [
+          WorkoutSetDto(
+            id: 1,
+            position: 1,
+            setType: WorkoutSetType.standard,
+            minSets: 3,
+            recommendedRestSecs: 90,
+            totalExercises: 1,
+            totalReps: 24,
+            exercises: [exerciseWithTargets],
+          ),
+        ],
+      );
+
+      final set1Main = ActiveWorkoutState.initial().copyWith(
+        workout: Nullable(workout),
+        currentSetNumber: 1,
+      );
+      expect(set1Main.currentTarget, (
+        targetReps: 5,
+        targetWeight: 120000,
+        effectiveFrom: 1700000000,
+      ));
+
+      final set2Main = set1Main.copyWith(currentSetNumber: 2);
+      expect(set2Main.currentTarget, (
+        targetReps: 8,
+        targetWeight: 100000,
+        effectiveFrom: 1700000000,
+      ));
+
+      final swappedOwnTarget = set1Main.copyWith(
+        selectedExerciseIds: {11: 200},
+      );
+      expect(swappedOwnTarget.currentTarget, (
+        targetReps: 10,
+        targetWeight: 75000,
+        effectiveFrom: 1700000000,
+      ));
+
+      final swappedRepsOnly = set1Main.copyWith(selectedExerciseIds: {11: 300});
+      expect(swappedRepsOnly.currentTarget, (
+        targetReps: 5,
+        targetWeight: null,
+        effectiveFrom: 1700000000,
+      ));
+    });
   });
 
   group('ActiveWorkoutCubit exercise option lifecycle', () {
@@ -776,5 +891,103 @@ void main() {
       await resumedCubit.cancelWorkout();
       expect(resumedCubit.state.selectedExerciseIds, isEmpty);
     });
+
+    test(
+      'startWorkout loads targets asOf workoutRecord.startedAt across resume',
+      () async {
+        final db = await testDatabase.db;
+        final exId = await insertExerciseWithDetails(
+          db,
+          exercise: Exercise.create(
+            name: 'Barbell Squat',
+            type: ExerciseType.strength,
+            difficulty: Difficulty.intermediate,
+          ),
+          details: const StrengthExerciseDetails(
+            muscleGroup: MuscleGroup.legs,
+            muscles: TargetMuscles(
+              primary: {Muscle.quadriceps},
+              secondary: {Muscle.glutes},
+            ),
+            weightProgress: ExerciseWeightProgress.positive,
+          ),
+        );
+        final created = await workoutRepository.createWorkout(
+          const WorkoutInput(
+            name: 'Squat Session',
+            difficulty: Difficulty.intermediate,
+          ),
+        );
+        final workoutId = created.value.id;
+        await workoutRepository.batchUpsertWorkoutSets(
+          workoutId: workoutId,
+          inputs: [
+            WorkoutSetUpsertInput(
+              position: 1,
+              setType: WorkoutSetType.standard,
+              minSets: 2,
+              recommendedRestSecs: 90,
+              exercises: [
+                WorkoutSetExerciseUpsertInput(
+                  exerciseId: exId,
+                  position: 1,
+                  minReps: 8,
+                  targets: const [
+                    WorkoutSetExerciseTargetInput(
+                      targetReps: 8,
+                      targetWeight: 60000,
+                      effectiveFrom: 1700000000,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        );
+        final setExerciseId = (await workoutRepository.getWorkout(workoutId))
+            .value
+            .sets!
+            .single
+            .exercises!
+            .single
+            .id;
+
+        final cubit = ActiveWorkoutCubit(
+          workoutRepository: workoutRepository,
+          workoutRecordRepository: workoutRecordRepository,
+          workoutPlanRecordRepository: workoutPlanRecordRepository,
+        );
+        addTearDown(cubit.close);
+
+        await cubit.startWorkout(workoutId);
+        expect(cubit.state.currentTarget?.targetWeight, 60000);
+        final startedUnix =
+            cubit.state.workoutRecord!.startedAt.millisecondsSinceEpoch ~/ 1000;
+
+        // Add a future target after the session started.
+        await workoutRepository.upsertWorkoutTargets(
+          workoutId: workoutId,
+          targets: [
+            WorkoutSetExerciseTargetUpsertInput(
+              workoutSetExerciseId: setExerciseId,
+              targetReps: 8,
+              targetWeight: 80000,
+              effectiveFrom: startedUnix + 3600,
+            ),
+          ],
+        );
+
+        // Resuming still resolves the target active at workoutRecord.startedAt.
+        final resumed = ActiveWorkoutCubit(
+          workoutRepository: workoutRepository,
+          workoutRecordRepository: workoutRecordRepository,
+          workoutPlanRecordRepository: workoutPlanRecordRepository,
+        );
+        addTearDown(resumed.close);
+
+        await resumed.startWorkout(workoutId);
+        expect(resumed.state.currentTarget?.targetWeight, 60000);
+      },
+    );
   });
 }

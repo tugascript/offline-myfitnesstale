@@ -54,6 +54,7 @@ import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_record
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_exercise_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_exercise_record_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_exercise_target_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_record_dto.dart';
 import 'package:myfitnesstale/src/data/services/common.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/dao.dart';
@@ -206,6 +207,36 @@ void main() {
 
       expect(stateA == stateB, isFalse);
       expect(stateA == stateC, isFalse);
+
+      const historyEntry = WorkoutSetExerciseTargetDto(
+        id: 1,
+        workoutSetExerciseId: 10,
+        exerciseId: 2,
+        targetReps: 10,
+        targetWeight: 60000,
+        effectiveFrom: 1700000000,
+      );
+      final targetState = WorkoutState.initial().copyWith(
+        targetHistoryRequestId: 1,
+        targetHistorySetExerciseId: const Nullable(10),
+        targetHistory: const [historyEntry],
+        isLoadingTargetHistory: true,
+        isSavingTargets: true,
+      );
+      expect(targetState.targetHistorySetExerciseId, 10);
+      expect(targetState.targetHistory, [historyEntry]);
+      expect(targetState.isLoadingTargetHistory, isTrue);
+      expect(targetState.isSavingTargets, isTrue);
+      expect(
+        targetState
+            .copyWith(targetHistorySetExerciseId: const Nullable(null))
+            .targetHistorySetExerciseId,
+        isNull,
+      );
+      expect(
+        targetState == targetState.copyWith(isSavingTargets: false),
+        isFalse,
+      );
 
       const basePagination = WorkoutPagination(
         name: 'Push',
