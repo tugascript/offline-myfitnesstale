@@ -24,9 +24,7 @@ import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_regi
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_exercise_registration_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_exercise_target_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_exercise_target_upsert_input.dart';
-import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_exercise_upsert_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_registration_input.dart';
-import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_upsert_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
@@ -92,16 +90,12 @@ void main() {
     final result = await workoutRepository.batchUpsertWorkoutSets(
       workoutId: workoutId,
       inputs: [
-        WorkoutSetUpsertInput(
-          setType: WorkoutSetType.standard,
+        buildStandardSetUpsert(
           minSets: 3,
           recommendedRestSecs: 90,
-          position: 1,
           exercises: [
-            WorkoutSetExerciseUpsertInput(
+            buildSetExerciseUpsert(
               exerciseId: primaryId,
-              position: 1,
-              minReps: 8,
               maxReps: 12,
               alternativeExerciseIds: [altId],
               targets: const [
@@ -120,15 +114,11 @@ void main() {
             ),
           ],
         ),
-        WorkoutSetUpsertInput(
-          setType: WorkoutSetType.standard,
-          minSets: 2,
-          recommendedRestSecs: 60,
+        buildStandardSetUpsert(
           position: 2,
           exercises: [
-            WorkoutSetExerciseUpsertInput(
+            buildSetExerciseUpsert(
               exerciseId: altId,
-              position: 1,
               minReps: 10,
               targets: [
                 WorkoutSetExerciseTargetInput(
@@ -167,7 +157,7 @@ void main() {
     expect(secondTargets.single.targetWeight, 0);
   });
 
-  test('batchUpsertWorkoutSets in-place edit preserves targets when omitted, prunes orphans, and replaces when provided', () async {
+  test('batchUpsertWorkoutSets in-place edit preserves targets when omitted and prunes orphans', () async {
     final db = await testDatabase.db;
     final workoutId = await createWorkout(db, editorType: EditorType.advanced);
     final primaryId = await createStrengthExercise(db);
@@ -176,17 +166,13 @@ void main() {
     await workoutRepository.batchUpsertWorkoutSets(
       workoutId: workoutId,
       inputs: [
-        WorkoutSetUpsertInput(
-          setType: WorkoutSetType.standard,
+        buildStandardSetUpsert(
           minSets: 3,
           maxSets: 4,
           recommendedRestSecs: 90,
-          position: 1,
           exercises: [
-            WorkoutSetExerciseUpsertInput(
+            buildSetExerciseUpsert(
               exerciseId: primaryId,
-              position: 1,
-              minReps: 8,
               alternativeExerciseIds: [altId],
               targets: [
                 const WorkoutSetExerciseTargetInput(
@@ -218,24 +204,15 @@ void main() {
     final setId = initialWorkout.sets!.single.id;
     final setExerciseId = initialWorkout.sets!.single.exercises!.single.id;
 
-    // Shrink maxSets to 2 and remove altId while omitting targets -> prunes setNumber 4 & altId, keeps default.
     final pruneResult = await workoutRepository.batchUpsertWorkoutSets(
       workoutId: workoutId,
       inputs: [
-        WorkoutSetUpsertInput(
+        buildStandardSetUpsert(
           id: setId,
-          setType: WorkoutSetType.standard,
-          minSets: 2,
           maxSets: 2,
           recommendedRestSecs: 90,
-          position: 1,
           exercises: [
-            WorkoutSetExerciseUpsertInput(
-              id: setExerciseId,
-              exerciseId: primaryId,
-              position: 1,
-              minReps: 8,
-            ),
+            buildSetExerciseUpsert(id: setExerciseId, exerciseId: primaryId),
           ],
         ),
       ],
@@ -248,24 +225,46 @@ void main() {
     expect(prunedTargets.single.exerciseId, primaryId);
     expect(prunedTargets.single.setNumber, isNull);
     expect(prunedTargets.single.targetWeight, 70000);
+  });
 
-    // Explicit empty targets replaces and clears existing targets.
+  test('batchUpsertWorkoutSets in-place edit with explicit empty targets clears existing targets', () async {
+    final db = await testDatabase.db;
+    final workoutId = await createWorkout(db, editorType: EditorType.basic);
+    final primaryId = await createStrengthExercise(db);
+
+    await workoutRepository.batchUpsertWorkoutSets(
+      workoutId: workoutId,
+      inputs: [
+        buildStandardSetUpsert(
+          exercises: [
+            buildSetExerciseUpsert(
+              exerciseId: primaryId,
+              targets: const [
+                WorkoutSetExerciseTargetInput(
+                  targetReps: 10,
+                  targetWeight: 70000,
+                  effectiveFrom: 1700000000,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+
+    final seeded = (await workoutRepository.getWorkout(workoutId)).value;
+    final setId = seeded.sets!.single.id;
+    final setExerciseId = seeded.sets!.single.exercises!.single.id;
+
     final clearResult = await workoutRepository.batchUpsertWorkoutSets(
       workoutId: workoutId,
       inputs: [
-        WorkoutSetUpsertInput(
+        buildStandardSetUpsert(
           id: setId,
-          setType: WorkoutSetType.standard,
-          minSets: 2,
-          maxSets: 2,
-          recommendedRestSecs: 90,
-          position: 1,
           exercises: [
-            WorkoutSetExerciseUpsertInput(
+            buildSetExerciseUpsert(
               id: setExerciseId,
               exerciseId: primaryId,
-              position: 1,
-              minReps: 8,
               targets: const [],
             ),
           ],
@@ -287,16 +286,12 @@ void main() {
     await workoutRepository.batchUpsertWorkoutSets(
       workoutId: workoutId,
       inputs: [
-        WorkoutSetUpsertInput(
-          setType: WorkoutSetType.standard,
+        buildStandardSetUpsert(
           minSets: 3,
           recommendedRestSecs: 90,
-          position: 1,
           exercises: [
-            WorkoutSetExerciseUpsertInput(
+            buildSetExerciseUpsert(
               exerciseId: exA,
-              position: 1,
-              minReps: 8,
               targets: const [
                 WorkoutSetExerciseTargetInput(
                   targetReps: 8,
@@ -313,15 +308,11 @@ void main() {
             ),
           ],
         ),
-        WorkoutSetUpsertInput(
-          setType: WorkoutSetType.standard,
-          minSets: 2,
-          recommendedRestSecs: 60,
+        buildStandardSetUpsert(
           position: 2,
           exercises: [
-            WorkoutSetExerciseUpsertInput(
+            buildSetExerciseUpsert(
               exerciseId: exB,
-              position: 1,
               minReps: 10,
               targets: const [
                 WorkoutSetExerciseTargetInput(
@@ -341,36 +332,26 @@ void main() {
     final v1Set2 = v1Workout.sets![1];
     await createWorkoutRecord(db, workoutId: workoutId, version: 1);
 
-    // Version bump: set 1 omits targets (carries forward filtered to minSets=2), set 2 provides fresh targets.
     final bumpResult = await workoutRepository.batchUpsertWorkoutSets(
       workoutId: workoutId,
       inputs: [
-        WorkoutSetUpsertInput(
+        buildStandardSetUpsert(
           id: v1Set1.id,
-          setType: WorkoutSetType.standard,
-          minSets: 2,
           recommendedRestSecs: 90,
-          position: 1,
           exercises: [
-            WorkoutSetExerciseUpsertInput(
+            buildSetExerciseUpsert(
               id: v1Set1.exercises!.single.id,
               exerciseId: exA,
-              position: 1,
-              minReps: 8,
             ),
           ],
         ),
-        WorkoutSetUpsertInput(
+        buildStandardSetUpsert(
           id: v1Set2.id,
-          setType: WorkoutSetType.standard,
-          minSets: 2,
-          recommendedRestSecs: 60,
           position: 2,
           exercises: [
-            WorkoutSetExerciseUpsertInput(
+            buildSetExerciseUpsert(
               id: v1Set2.exercises!.single.id,
               exerciseId: exB,
-              position: 1,
               minReps: 10,
               targets: const [
                 WorkoutSetExerciseTargetInput(
@@ -386,7 +367,6 @@ void main() {
     );
     expect(bumpResult.isOk(), isTrue);
 
-    // v1 remains completely intact.
     final v1Reloaded = (await workoutRepository.getWorkout(
       workoutId,
       version: 1,
@@ -398,7 +378,6 @@ void main() {
       40000,
     );
 
-    // v2 carried forward set 1 default (pruned setNumber 3 > 2) and wrote fresh set 2 targets.
     final v2Reloaded = (await workoutRepository.getWorkout(
       workoutId,
       version: 2,
@@ -503,7 +482,7 @@ void main() {
     },
   );
 
-  test('upsertWorkoutTargets supports post-edit on seeded/recorded workouts without version bump, appends/updates/no-ops, and deleteWorkoutTarget works', () async {
+  test('upsertWorkoutTargets appends, updates same-timestamp, no-ops unchanged, and preserves workout.version', () async {
     final db = await testDatabase.db;
     final workoutId = await createWorkout(
       db,
@@ -516,16 +495,12 @@ void main() {
     await workoutRepository.batchUpsertWorkoutSets(
       workoutId: workoutId,
       inputs: [
-        WorkoutSetUpsertInput(
-          setType: WorkoutSetType.standard,
+        buildStandardSetUpsert(
           minSets: 3,
           recommendedRestSecs: 90,
-          position: 1,
           exercises: [
-            WorkoutSetExerciseUpsertInput(
+            buildSetExerciseUpsert(
               exerciseId: primaryId,
-              position: 1,
-              minReps: 8,
               alternativeExerciseIds: [altId],
             ),
           ],
@@ -537,7 +512,6 @@ void main() {
     final workout = (await workoutRepository.getWorkout(workoutId)).value;
     final setExerciseId = workout.sets!.single.exercises!.single.id;
 
-    // 1. Insert initial target at t1 (exerciseId omitted -> defaults to primaryId).
     final r1 = await workoutRepository.upsertWorkoutTargets(
       workoutId: workoutId,
       targets: [
@@ -552,7 +526,6 @@ void main() {
     expect(r1.isOk(), isTrue);
     expect(r1.value.single.exerciseId, primaryId);
 
-    // 2. Same effectiveFrom -> updates in place.
     final r2 = await workoutRepository.upsertWorkoutTargets(
       workoutId: workoutId,
       targets: [
@@ -568,7 +541,6 @@ void main() {
     expect(r2.value.single.id, r1.value.single.id);
     expect(r2.value.single.targetWeight, 62500);
 
-    // 3. Different effectiveFrom with identical active values -> no-op (no duplicate row).
     final r3 = await workoutRepository.upsertWorkoutTargets(
       workoutId: workoutId,
       targets: [
@@ -583,7 +555,6 @@ void main() {
     expect(r3.isOk(), isTrue);
     expect(r3.value.single.id, r1.value.single.id);
 
-    // 4. Later effectiveFrom with changed values + altId per-set -> appends new rows.
     final r4 = await workoutRepository.upsertWorkoutTargets(
       workoutId: workoutId,
       targets: [
@@ -607,58 +578,9 @@ void main() {
     expect(r4.value, hasLength(2));
     expect(r4.value.first.id, isNot(r1.value.single.id));
 
-    // Version must remain 1!
     final reloaded = (await workoutRepository.getWorkout(workoutId)).value;
     expect(reloaded.version, 1);
 
-    // History queries & targetsAsOf.
-    final asOfEarly = (await workoutRepository.getWorkoutSets(
-      workoutId,
-      targetsAsOf: 1700050000,
-    )).value;
-    expect(asOfEarly.single.exercises!.single.targets, hasLength(1));
-    expect(
-      asOfEarly.single.exercises!.single.targets!.single.targetWeight,
-      62500,
-    );
-
-    final asOfBeforeFirst = (await workoutRepository.getWorkoutSets(
-      workoutId,
-      targetsAsOf: 1699999999,
-    )).value;
-    expect(asOfBeforeFirst.single.exercises!.single.targets, isNull);
-
-    final asOfLatest = (await workoutRepository.getWorkoutSets(
-      workoutId,
-      targetsAsOf: 1700200000,
-    )).value;
-    expect(asOfLatest.single.exercises!.single.targets, hasLength(2));
-
-    final fullHistory =
-        (await workoutRepository.getWorkoutSetExerciseTargetHistory(
-          workoutSetExerciseId: setExerciseId,
-        )).value.data;
-    expect(fullHistory, hasLength(3));
-
-    final defaultOnlyHistory =
-        (await workoutRepository.getWorkoutSetExerciseTargetHistory(
-          workoutSetExerciseId: setExerciseId,
-          exerciseId: primaryId,
-          setNumber: const Nullable(null),
-        )).value.data;
-    expect(defaultOnlyHistory, hasLength(2));
-    expect(defaultOnlyHistory.first.effectiveFrom, 1700200000);
-    expect(defaultOnlyHistory.last.effectiveFrom, 1700000000);
-
-    final altSet2History =
-        (await workoutRepository.getWorkoutSetExerciseTargetHistory(
-          workoutSetExerciseId: setExerciseId,
-          exerciseId: altId,
-          setNumber: const Nullable(2),
-        )).value.data;
-    expect(altSet2History, hasLength(1));
-
-    // Delete target + notFound.
     final delOk = await workoutRepository.deleteWorkoutTarget(
       workoutId: workoutId,
       targetId: r4.value.last.id,
@@ -670,6 +592,110 @@ void main() {
     );
     expect(delMissing.isErr(), isTrue);
     expect(delMissing.error.type, SingleErrorTypes.notFound);
+  });
+
+  test('getWorkoutSets(targetsAsOf:) and getWorkoutSetExerciseTargetHistory filter by timestamp, exercise, and setNumber', () async {
+    final db = await testDatabase.db;
+    final workoutId = await createWorkout(db, editorType: EditorType.basic);
+    final primaryId = await createStrengthExercise(db);
+    final altId = await createStrengthExercise(db);
+
+    await workoutRepository.batchUpsertWorkoutSets(
+      workoutId: workoutId,
+      inputs: [
+        buildStandardSetUpsert(
+          minSets: 3,
+          recommendedRestSecs: 90,
+          exercises: [
+            buildSetExerciseUpsert(
+              exerciseId: primaryId,
+              alternativeExerciseIds: [altId],
+            ),
+          ],
+        ),
+      ],
+    );
+    final setExerciseId = (await workoutRepository.getWorkout(workoutId))
+        .value
+        .sets!
+        .single
+        .exercises!
+        .single
+        .id;
+
+    await workoutRepository.upsertWorkoutTargets(
+      workoutId: workoutId,
+      targets: [
+        WorkoutSetExerciseTargetUpsertInput(
+          workoutSetExerciseId: setExerciseId,
+          targetReps: 12,
+          targetWeight: 62500,
+          effectiveFrom: 1700000000,
+        ),
+        WorkoutSetExerciseTargetUpsertInput(
+          workoutSetExerciseId: setExerciseId,
+          targetReps: 10,
+          targetWeight: 67500,
+          effectiveFrom: 1700200000,
+        ),
+        WorkoutSetExerciseTargetUpsertInput(
+          workoutSetExerciseId: setExerciseId,
+          exerciseId: altId,
+          setNumber: 2,
+          targetReps: 12,
+          targetWeight: 25000,
+          effectiveFrom: 1700200000,
+        ),
+      ],
+    );
+
+    final asOfBefore = (await workoutRepository.getWorkoutSets(
+      workoutId,
+      targetsAsOf: 1699999999,
+    )).value;
+    expect(asOfBefore.single.exercises!.single.targets, isNull);
+
+    final asOfEarly = (await workoutRepository.getWorkoutSets(
+      workoutId,
+      targetsAsOf: 1700050000,
+    )).value;
+    expect(
+      asOfEarly.single.exercises!.single.targets!.single.targetWeight,
+      62500,
+    );
+
+    final asOfLatest = (await workoutRepository.getWorkoutSets(
+      workoutId,
+      targetsAsOf: 1700200000,
+    )).value;
+    expect(asOfLatest.single.exercises!.single.targets, hasLength(2));
+
+    final fullHistory =
+        (await workoutRepository.getWorkoutSetExerciseTargetHistory(
+          workoutSetExerciseId: setExerciseId,
+        )).value;
+    expect(fullHistory.data, hasLength(3));
+    expect(fullHistory.total, 3);
+
+    final defaultOnlyHistory =
+        (await workoutRepository.getWorkoutSetExerciseTargetHistory(
+          workoutSetExerciseId: setExerciseId,
+          exerciseId: primaryId,
+          setNumber: const Nullable(null),
+        )).value;
+    expect(defaultOnlyHistory.data, hasLength(2));
+    expect(defaultOnlyHistory.total, 2);
+    expect(defaultOnlyHistory.data.first.effectiveFrom, 1700200000);
+    expect(defaultOnlyHistory.data.last.effectiveFrom, 1700000000);
+
+    final altSet2History =
+        (await workoutRepository.getWorkoutSetExerciseTargetHistory(
+          workoutSetExerciseId: setExerciseId,
+          exerciseId: altId,
+          setNumber: const Nullable(2),
+        )).value;
+    expect(altSet2History.data, hasLength(1));
+    expect(altSet2History.total, 1);
   });
 
   test('upsertWorkoutTargets validates inputs and rolls back atomically on failure', () async {
@@ -688,18 +714,8 @@ void main() {
     await workoutRepository.batchUpsertWorkoutSets(
       workoutId: strengthWorkoutId,
       inputs: [
-        WorkoutSetUpsertInput(
-          setType: WorkoutSetType.standard,
-          minSets: 2,
-          recommendedRestSecs: 60,
-          position: 1,
-          exercises: [
-            WorkoutSetExerciseUpsertInput(
-              exerciseId: exId,
-              position: 1,
-              minReps: 10,
-            ),
-          ],
+        buildStandardSetUpsert(
+          exercises: [buildSetExerciseUpsert(exerciseId: exId, minReps: 10)],
         ),
       ],
     );
@@ -782,18 +798,8 @@ void main() {
     await workoutRepository.batchUpsertWorkoutSets(
       workoutId: workoutId,
       inputs: [
-        WorkoutSetUpsertInput(
-          setType: WorkoutSetType.standard,
-          minSets: 2,
-          recommendedRestSecs: 60,
-          position: 1,
-          exercises: [
-            WorkoutSetExerciseUpsertInput(
-              exerciseId: exId,
-              position: 1,
-              minReps: 10,
-            ),
-          ],
+        buildStandardSetUpsert(
+          exercises: [buildSetExerciseUpsert(exerciseId: exId, minReps: 10)],
         ),
       ],
     );
@@ -852,16 +858,10 @@ void main() {
     await workoutRepository.batchUpsertWorkoutSets(
       workoutId: workoutA,
       inputs: [
-        WorkoutSetUpsertInput(
-          setType: WorkoutSetType.standard,
-          minSets: 2,
-          recommendedRestSecs: 60,
-          position: 1,
+        buildStandardSetUpsert(
           exercises: [
-            WorkoutSetExerciseUpsertInput(
+            buildSetExerciseUpsert(
               exerciseId: exId,
-              position: 1,
-              minReps: 8,
               targets: const [
                 WorkoutSetExerciseTargetInput(
                   targetReps: 8,
@@ -892,18 +892,13 @@ void main() {
     await workoutRepository.batchUpsertWorkoutSets(
       workoutId: workoutA,
       inputs: [
-        WorkoutSetUpsertInput(
+        buildStandardSetUpsert(
           id: v1Set.id,
-          setType: WorkoutSetType.standard,
           minSets: 3,
-          recommendedRestSecs: 60,
-          position: 1,
           exercises: [
-            WorkoutSetExerciseUpsertInput(
+            buildSetExerciseUpsert(
               id: v1Set.exercises!.single.id,
               exerciseId: exId,
-              position: 1,
-              minReps: 8,
             ),
           ],
         ),
@@ -1013,18 +1008,8 @@ void main() {
     await workoutRepository.batchUpsertWorkoutSets(
       workoutId: workoutId,
       inputs: [
-        WorkoutSetUpsertInput(
-          setType: WorkoutSetType.standard,
-          minSets: 2,
-          recommendedRestSecs: 60,
-          position: 1,
-          exercises: [
-            WorkoutSetExerciseUpsertInput(
-              exerciseId: exId,
-              position: 1,
-              minReps: 10,
-            ),
-          ],
+        buildStandardSetUpsert(
+          exercises: [buildSetExerciseUpsert(exerciseId: exId, minReps: 10)],
         ),
       ],
     );
@@ -1104,14 +1089,12 @@ void main() {
     expect(activeAtMid.value[setExerciseId]!.single.targetWeight, 55000);
   });
 
-  test('batchUpsertWorkoutSets validates inline targets, handles deletions/additions, and prunes incompatible carry-forward targets', () async {
+  test('batchUpsertWorkoutSets validates inline target scalar fields, exercise assignment, and duplicates', () async {
     final db = await testDatabase.db;
     final workoutId = await createWorkout(db, editorType: EditorType.advanced);
     final exA = await createStrengthExercise(db);
-    final exB = await createStrengthExercise(db);
     final unassigned = await createStrengthExercise(db);
 
-    // Inline validation failures.
     for (final invalidTarget in [
       const WorkoutSetExerciseTargetInput(
         setNumber: 0,
@@ -1139,18 +1122,9 @@ void main() {
       final res = await workoutRepository.batchUpsertWorkoutSets(
         workoutId: workoutId,
         inputs: [
-          WorkoutSetUpsertInput(
-            setType: WorkoutSetType.standard,
-            minSets: 2,
-            recommendedRestSecs: 60,
-            position: 1,
+          buildStandardSetUpsert(
             exercises: [
-              WorkoutSetExerciseUpsertInput(
-                exerciseId: exA,
-                position: 1,
-                minReps: 8,
-                targets: [invalidTarget],
-              ),
+              buildSetExerciseUpsert(exerciseId: exA, targets: [invalidTarget]),
             ],
           ),
         ],
@@ -1162,16 +1136,10 @@ void main() {
     final dupInline = await workoutRepository.batchUpsertWorkoutSets(
       workoutId: workoutId,
       inputs: [
-        WorkoutSetUpsertInput(
-          setType: WorkoutSetType.standard,
-          minSets: 2,
-          recommendedRestSecs: 60,
-          position: 1,
+        buildStandardSetUpsert(
           exercises: [
-            WorkoutSetExerciseUpsertInput(
+            buildSetExerciseUpsert(
               exerciseId: exA,
-              position: 1,
-              minReps: 8,
               targets: const [
                 WorkoutSetExerciseTargetInput(
                   targetReps: 8,
@@ -1191,21 +1159,21 @@ void main() {
     );
     expect(dupInline.isErr(), isTrue);
     expect(dupInline.error.type, SingleErrorTypes.invalidInput);
+  });
 
-    // Seed two sets; set 1 has exA with alt exB and targets on both.
+  test('batchUpsertWorkoutSets handles set/exercise deletion, new set-exercise targets, and carry-forward option pruning', () async {
+    final db = await testDatabase.db;
+    final workoutId = await createWorkout(db, editorType: EditorType.advanced);
+    final exA = await createStrengthExercise(db);
+    final exB = await createStrengthExercise(db);
+
     await workoutRepository.batchUpsertWorkoutSets(
       workoutId: workoutId,
       inputs: [
-        WorkoutSetUpsertInput(
-          setType: WorkoutSetType.standard,
-          minSets: 2,
-          recommendedRestSecs: 60,
-          position: 1,
+        buildStandardSetUpsert(
           exercises: [
-            WorkoutSetExerciseUpsertInput(
+            buildSetExerciseUpsert(
               exerciseId: exA,
-              position: 1,
-              minReps: 8,
               alternativeExerciseIds: [exB],
               targets: [
                 const WorkoutSetExerciseTargetInput(
@@ -1223,15 +1191,11 @@ void main() {
             ),
           ],
         ),
-        WorkoutSetUpsertInput(
-          setType: WorkoutSetType.standard,
-          minSets: 2,
-          recommendedRestSecs: 60,
+        buildStandardSetUpsert(
           position: 2,
           exercises: [
-            WorkoutSetExerciseUpsertInput(
+            buildSetExerciseUpsert(
               exerciseId: exB,
-              position: 1,
               minReps: 10,
               targets: const [
                 WorkoutSetExerciseTargetInput(
@@ -1250,25 +1214,19 @@ void main() {
     final set1 = seeded.sets![0];
     final set1Ex = set1.exercises!.single;
 
-    // In-place: delete set 2, add new set-exercise with inline targets to set 1.
     final inPlaceRes = await workoutRepository.batchUpsertWorkoutSets(
       workoutId: workoutId,
       inputs: [
-        WorkoutSetUpsertInput(
+        buildStandardSetUpsert(
           id: set1.id,
           setType: WorkoutSetType.superSet,
-          minSets: 2,
-          recommendedRestSecs: 60,
-          position: 1,
           exercises: [
-            WorkoutSetExerciseUpsertInput(
+            buildSetExerciseUpsert(
               id: set1Ex.id,
               exerciseId: exA,
-              position: 1,
-              minReps: 8,
               alternativeExerciseIds: [exB],
             ),
-            WorkoutSetExerciseUpsertInput(
+            buildSetExerciseUpsert(
               exerciseId: exB,
               position: 2,
               minReps: 12,
@@ -1293,25 +1251,13 @@ void main() {
       40000,
     );
 
-    // Record v1, then bump to v2 removing exB from set1Ex.alternativeExerciseIds.
     await createWorkoutRecord(db, workoutId: workoutId, version: 1);
     final bumpRes = await workoutRepository.batchUpsertWorkoutSets(
       workoutId: workoutId,
       inputs: [
-        WorkoutSetUpsertInput(
+        buildStandardSetUpsert(
           id: afterInPlace.sets!.single.id,
-          setType: WorkoutSetType.standard,
-          minSets: 2,
-          recommendedRestSecs: 60,
-          position: 1,
-          exercises: [
-            WorkoutSetExerciseUpsertInput(
-              id: set1Ex.id,
-              exerciseId: exA,
-              position: 1,
-              minReps: 8,
-            ),
-          ],
+          exercises: [buildSetExerciseUpsert(id: set1Ex.id, exerciseId: exA)],
         ),
       ],
     );
@@ -1322,7 +1268,6 @@ void main() {
     expect(v2Targets, hasLength(1));
     expect(v2Targets.single.exerciseId, exA);
 
-    // Upserting against v1 setExerciseId fails, and duplicate batch keys fail.
     final v1RefReject = await workoutRepository.upsertWorkoutTargets(
       workoutId: workoutId,
       targets: [
