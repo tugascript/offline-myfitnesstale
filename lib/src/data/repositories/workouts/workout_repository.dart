@@ -74,8 +74,8 @@ final class WorkoutRepository implements Repository {
   final Dao<CardioExercise> _cardioExerciseDao;
   final Dao<WorkoutRecord> _workoutRecordDao;
 
-  final Logger _logger = Logger('Workout Repository');
-  late final WorkoutTargetStore _targetStore;
+  static final Logger _logger = Logger('Workout Repository');
+  final WorkoutTargetStore _targetStore;
 
   WorkoutRepository({
     required this._workoutDao,
@@ -89,16 +89,14 @@ final class WorkoutRepository implements Repository {
     required this._strengthExerciseDao,
     required this._cardioExerciseDao,
     required this._workoutRecordDao,
-  }) {
-    _targetStore = WorkoutTargetStore(
-      workoutDao: _workoutDao,
-      setDao: _setDao,
-      setExerciseDao: _setExerciseDao,
-      setExerciseOptionDao: _setExerciseOptionDao,
-      setExerciseTargetDao: _setExerciseTargetDao,
-      logger: _logger,
-    );
-  }
+  }) : _targetStore = WorkoutTargetStore(
+         workoutDao: _workoutDao,
+         setDao: _setDao,
+         setExerciseDao: _setExerciseDao,
+         setExerciseOptionDao: _setExerciseOptionDao,
+         setExerciseTargetDao: _setExerciseTargetDao,
+         logger: _logger,
+       );
 
   factory WorkoutRepository.create([DatabaseHelper? databaseHelper]) {
     final helper = databaseHelper ?? DatabaseHelper();
@@ -394,27 +392,25 @@ final class WorkoutRepository implements Repository {
   }) async {
     _logger.info("Creating ${workouts.length} workouts...");
     final int now = DateUtilities.getNowUtcUnix();
-    for (final workoutInput in workouts) {
-      for (final setInput in workoutInput.sets) {
-        final int maxAllowedSets = setInput.maxSets ?? setInput.minSets;
-        for (final exerciseInput in setInput.exercises) {
-          if (exerciseInput.targets.isEmpty) continue;
-          final Set<int> allowedExerciseIds = <int>{
-            exerciseInput.exercise.id,
-            ...exerciseInput.alternativeExercises.map((e) => e.id),
-          };
-          final validationResult = _targetStore.validateInlineTargets(
-            targets: exerciseInput.targets,
-            primaryExerciseId: exerciseInput.exercise.id,
-            allowedExerciseIds: allowedExerciseIds,
-            maxAllowedSets: maxAllowedSets,
-            fallbackEffectiveFrom: now,
-            invalidInputType: OperationErrorTypes.invalidInput,
-          );
-          if (validationResult.isErr()) return err(validationResult.error);
-        }
-      }
-    }
+    final validationResult = _targetStore.validateInlineTargetEntries(
+      entries: [
+        for (final workoutInput in workouts)
+          for (final setInput in workoutInput.sets)
+            for (final exerciseInput in setInput.exercises)
+              (
+                targets: exerciseInput.targets,
+                primaryExerciseId: exerciseInput.exercise.id,
+                allowedExerciseIds: <int>{
+                  exerciseInput.exercise.id,
+                  ...exerciseInput.alternativeExercises.map((e) => e.id),
+                },
+                maxAllowedSets: setInput.maxSets ?? setInput.minSets,
+              ),
+      ],
+      now: now,
+      invalidInputType: OperationErrorTypes.invalidInput,
+    );
+    if (validationResult.isErr()) return err(validationResult.error);
     try {
       Future<Result<List<WorkoutDto>, ServiceError<OperationErrorTypes>>>
       create(Transaction txn) async {
@@ -541,63 +537,41 @@ final class WorkoutRepository implements Repository {
                   );
                 }
 
-                List<WorkoutSetExerciseTargetDto> resolvedTargets = const [];
-                if (exerciseInput.targets.isNotEmpty) {
-                  final targetsResult = await _targetStore
-                      .insertTargetsForSetExercise(
-                        targets: exerciseInput.targets,
-                        workoutId: workoutId,
-                        workoutVersion: workout.version,
-                        workoutSetId: setId,
-                        workoutSetExerciseId: setExerciseId,
-                        primaryExerciseId: exerciseInput.exercise.id,
-                        fallbackEffectiveFrom: now,
-                        createdBy: createdBy,
-                        now: now,
-                        txn: txn,
-                        failureType: OperationErrorTypes.operationFailure,
-                        returnDtos: true,
-                      );
-                  if (targetsResult.isErr()) return err(targetsResult.error);
+                final targetsResult = await _targetStore
+                    .insertTargetsForSetExercise(
+                      targets: exerciseInput.targets,
+                      workoutId: workoutId,
+                      workoutVersion: workout.version,
+                      workoutSetId: setId,
+                      workoutSetExerciseId: setExerciseId,
+                      primaryExerciseId: exerciseInput.exercise.id,
+                      createdBy: createdBy,
+                      now: now,
+                      txn: txn,
+                      failureType: OperationErrorTypes.operationFailure,
+                    );
+                if (targetsResult.isErr()) return err(targetsResult.error);
 
-                  final activeModels = targetsResult.value
-                      .where((dto) => dto.effectiveFrom <= now)
-                      .map(
-                        (dto) => WorkoutSetExerciseTarget(
-                          id: dto.id,
-                          workoutId: workoutId,
-                          workoutVersion: workout.version,
-                          workoutSetId: setId,
-                          workoutSetExerciseId: setExerciseId,
-                          exerciseId: dto.exerciseId,
-                          setNumber: dto.setNumber,
-                          targetReps: dto.targetReps,
-                          targetWeight: dto.targetWeight,
-                          effectiveFrom: dto.effectiveFrom,
-                          createdBy: createdBy,
-                          createdAt: now,
-                          updatedAt: now,
-                        ),
-                      )
-                      .toList();
-                  final resolvedMap = _targetStore
-                      .resolveActiveTargetsBySetExercise(
-                        activeModels,
-                        primaryExerciseIdBySetExerciseId: {
-                          setExerciseId: exerciseInput.exercise.id,
-                        },
-                        optionExerciseIdsBySetExerciseId: {
-                          setExerciseId: exerciseInput.alternativeExercises
-                              .map((e) => e.id)
-                              .toList(),
-                        },
-                      );
-                  resolvedTargets =
-                      resolvedMap[setExerciseId]
-                          ?.map(WorkoutSetExerciseTargetDto.fromModel)
-                          .toList() ??
-                      const [];
-                }
+                final activeModels = targetsResult.value
+                    .where((target) => target.effectiveFrom <= now)
+                    .toList();
+                final resolvedMap = _targetStore
+                    .resolveActiveTargetsBySetExercise(
+                      activeModels,
+                      primaryExerciseIdBySetExerciseId: {
+                        setExerciseId: exerciseInput.exercise.id,
+                      },
+                      optionExerciseIdsBySetExerciseId: {
+                        setExerciseId: exerciseInput.alternativeExercises
+                            .map((e) => e.id)
+                            .toList(),
+                      },
+                    );
+                final resolvedTargets =
+                    resolvedMap[setExerciseId]
+                        ?.map(WorkoutSetExerciseTargetDto.fromModel)
+                        .toList() ??
+                    const <WorkoutSetExerciseTargetDto>[];
 
                 createdSetExercises.add(
                   WorkoutSetExerciseDto.fromModel(
@@ -1533,26 +1507,25 @@ final class WorkoutRepository implements Repository {
   }) async {
     _logger.info('Batch upserting workout sets');
     final int now = DateUtilities.getNowUtcUnix();
-    for (final setInput in inputs) {
-      final int maxAllowedSets = setInput.maxSets ?? setInput.minSets;
-      for (final exerciseInput in setInput.exercises) {
-        final targets = exerciseInput.targets;
-        if (targets == null || targets.isEmpty) continue;
-        final Set<int> allowedExerciseIds = <int>{
-          exerciseInput.exerciseId,
-          ...?exerciseInput.alternativeExerciseIds,
-        };
-        final validationResult = _targetStore.validateInlineTargets(
-          targets: targets,
-          primaryExerciseId: exerciseInput.exerciseId,
-          allowedExerciseIds: allowedExerciseIds,
-          maxAllowedSets: maxAllowedSets,
-          fallbackEffectiveFrom: now,
-          invalidInputType: SingleErrorTypes.invalidInput,
-        );
-        if (validationResult.isErr()) return err(validationResult.error);
-      }
-    }
+    final validationResult = _targetStore.validateInlineTargetEntries(
+      entries: [
+        for (final setInput in inputs)
+          for (final exerciseInput in setInput.exercises)
+            if (exerciseInput.targets != null)
+              (
+                targets: exerciseInput.targets!,
+                primaryExerciseId: exerciseInput.exerciseId,
+                allowedExerciseIds: <int>{
+                  exerciseInput.exerciseId,
+                  ...?exerciseInput.alternativeExerciseIds,
+                },
+                maxAllowedSets: setInput.maxSets ?? setInput.minSets,
+              ),
+      ],
+      now: now,
+      invalidInputType: SingleErrorTypes.invalidInput,
+    );
+    if (validationResult.isErr()) return err(validationResult.error);
     final exerciseIds = inputs.fold(<int>{}, (previousValue, element) {
       for (final exercise in element.exercises) {
         previousValue.add(exercise.exerciseId);
@@ -1674,22 +1647,25 @@ final class WorkoutRepository implements Repository {
         final int workoutVersion = updateVersion
             ? workout.version + 1
             : workout.version;
-        final targetContextResult = await _targetStore
-            .prepareBatchTargetContext(
-              workoutId: workoutId,
-              sourceVersion: workout.version,
-              targetVersion: workoutVersion,
-              updateVersion: updateVersion,
-              setsToCreate: setsToCreate,
-              setsToUpdate: setsToUpdate,
-              now: now,
-              txn: txn,
-            );
-        if (targetContextResult.isErr()) throw targetContextResult.error;
-        final carriedForwardTargetsByOldSetExerciseId =
-            targetContextResult.value.carriedForwardTargetsByOldSetExerciseId;
-        final existingTargetsBySetExerciseId =
-            targetContextResult.value.existingTargetsBySetExerciseId;
+        final Map<int, List<WorkoutSetExerciseTarget>>
+        carriedForwardTargetsByOldSetExerciseId;
+        if (updateVersion) {
+          final carryResult = await _targetStore.loadCarryForwardTargets(
+            workoutId: workoutId,
+            sourceVersion: workout.version,
+            setsToCreate: setsToCreate,
+            now: now,
+            txn: txn,
+          );
+          if (carryResult.isErr()) throw carryResult.error;
+          carriedForwardTargetsByOldSetExerciseId = carryResult.value;
+        } else {
+          carriedForwardTargetsByOldSetExerciseId = const {};
+        }
+
+        final Batch targetInsertBatch = txn.batch();
+        int queuedTargetInserts = 0;
+
         int currentSetCount = updateVersion
             ? 0
             : existingSets.length - idsToDelete.length;
@@ -1709,8 +1685,10 @@ final class WorkoutRepository implements Repository {
             now: now,
             carriedForwardTargetsByOldSetExerciseId:
                 carriedForwardTargetsByOldSetExerciseId,
+            targetInsertBatch: targetInsertBatch,
           );
           if (result.isErr()) throw result.error;
+          queuedTargetInserts += result.value;
           currentSetCount++;
         }
 
@@ -1842,8 +1820,10 @@ final class WorkoutRepository implements Repository {
                 txn: txn,
                 updatedWorkoutSet: updatedWorkoutSet,
                 now: now,
+                targetInsertBatch: targetInsertBatch,
               );
               if (result.isErr()) throw result.error;
+              queuedTargetInserts += result.value;
             }
           }
 
@@ -1860,13 +1840,16 @@ final class WorkoutRepository implements Repository {
                 txn: txn,
                 workoutSet: updatedWorkoutSet,
                 now: now,
-                existingTargets:
-                    existingTargetsBySetExerciseId[exerciseInput.id!] ??
-                    const [],
+                targetInsertBatch: targetInsertBatch,
               );
               if (result.isErr()) throw result.error;
+              queuedTargetInserts += result.value;
             }
           }
+        }
+
+        if (queuedTargetInserts > 0) {
+          await targetInsertBatch.commit(noResult: true);
         }
 
         final updatedSetQuery = WhereBuilder()
@@ -2026,12 +2009,12 @@ final class WorkoutRepository implements Repository {
     }
   }
 
-  Future<Result<void, ServiceError<SingleErrorTypes>>> _batchUpdateSetExercise({
+  Future<Result<int, ServiceError<SingleErrorTypes>>> _batchUpdateSetExercise({
     required WorkoutSetExerciseUpsertInput exerciseInput,
     required Transaction txn,
     required WorkoutSet workoutSet,
     required int now,
-    List<WorkoutSetExerciseTarget> existingTargets = const [],
+    required Batch targetInsertBatch,
   }) async {
     const failure = ServiceError(
       type: SingleErrorTypes.operationFailure,
@@ -2118,32 +2101,31 @@ final class WorkoutRepository implements Repository {
         ...?exerciseInput.alternativeExerciseIds,
       };
       final int maxAllowedSets = workoutSet.maxSets ?? workoutSet.minSets;
+      int queuedTargetInserts = 0;
       final inlineTargets = exerciseInput.targets;
       if (inlineTargets != null) {
+        // In-place replacement is only reachable when the workout has no
+        // recorded sessions (updateVersion == false); recorded workouts bump
+        // versions or append via upsertWorkoutTargets.
         await _setExerciseTargetDao.deleteMany(
           where: WorkoutSetExerciseTargetColumns.workoutSetExerciseId.equal,
           whereArgs: [setExercise.id!],
           trx: txn,
         );
-        if (inlineTargets.isNotEmpty) {
-          final insertResult = await _targetStore.insertTargetsForSetExercise(
-            targets: inlineTargets,
-            workoutId: workoutSet.workoutId,
-            workoutVersion: workoutSet.workoutVersion,
-            workoutSetId: workoutSet.id!,
-            workoutSetExerciseId: setExercise.id!,
-            primaryExerciseId: exerciseInput.exerciseId,
-            fallbackEffectiveFrom: now,
-            createdBy: CreatedBy.user,
-            now: now,
-            txn: txn,
-            failureType: SingleErrorTypes.operationFailure,
-          );
-          if (insertResult.isErr()) return err(insertResult.error);
-        }
+        queuedTargetInserts = _targetStore.enqueueInlineTargets(
+          batch: targetInsertBatch,
+          targets: inlineTargets,
+          workoutId: workoutSet.workoutId,
+          workoutVersion: workoutSet.workoutVersion,
+          workoutSetId: workoutSet.id!,
+          workoutSetExerciseId: setExercise.id!,
+          primaryExerciseId: exerciseInput.exerciseId,
+          createdBy: CreatedBy.user,
+          now: now,
+        );
       } else {
         final pruneResult = await _targetStore.pruneOrphanedTargets(
-          existingTargets: existingTargets,
+          workoutSetExerciseId: setExercise.id!,
           allowedExerciseIds: allowedExerciseIds,
           maxAllowedSets: maxAllowedSets,
           txn: txn,
@@ -2152,14 +2134,14 @@ final class WorkoutRepository implements Repository {
       }
 
       await _setExerciseDao.update(updatedSetExercise, txn);
-      return ok(null);
+      return ok(queuedTargetInserts);
     } catch (error, stackTrace) {
       _logger.severe(failure.description, error, stackTrace);
       return err(failure);
     }
   }
 
-  Future<Result<void, ServiceError<SingleErrorTypes>>> _batchCreateSetExercise({
+  Future<Result<int, ServiceError<SingleErrorTypes>>> _batchCreateSetExercise({
     required WorkoutSetExerciseUpsertInput exerciseInput,
     required int index,
     required int setCount,
@@ -2168,6 +2150,7 @@ final class WorkoutRepository implements Repository {
     required Transaction txn,
     required WorkoutSet updatedWorkoutSet,
     required int now,
+    required Batch targetInsertBatch,
   }) async {
     const failure = ServiceError(
       type: SingleErrorTypes.operationFailure,
@@ -2213,30 +2196,27 @@ final class WorkoutRepository implements Repository {
       if (optionsResult.isErr()) return err(optionsResult.error);
 
       final inlineTargets = exerciseInput.targets;
-      if (inlineTargets != null && inlineTargets.isNotEmpty) {
-        final insertResult = await _targetStore.insertTargetsForSetExercise(
-          targets: inlineTargets,
-          workoutId: workoutId,
-          workoutVersion: workoutSet.workoutVersion,
-          workoutSetId: workoutSet.id!,
-          workoutSetExerciseId: setExerciseId,
-          primaryExerciseId: exerciseInput.exerciseId,
-          fallbackEffectiveFrom: now,
-          createdBy: CreatedBy.user,
-          now: now,
-          txn: txn,
-          failureType: SingleErrorTypes.operationFailure,
-        );
-        if (insertResult.isErr()) return err(insertResult.error);
-      }
-      return ok(null);
+      final int queuedTargetInserts = inlineTargets == null
+          ? 0
+          : _targetStore.enqueueInlineTargets(
+              batch: targetInsertBatch,
+              targets: inlineTargets,
+              workoutId: workoutId,
+              workoutVersion: workoutSet.workoutVersion,
+              workoutSetId: workoutSet.id!,
+              workoutSetExerciseId: setExerciseId,
+              primaryExerciseId: exerciseInput.exerciseId,
+              createdBy: CreatedBy.user,
+              now: now,
+            );
+      return ok(queuedTargetInserts);
     } catch (error, stackTrace) {
       _logger.severe(failure.description, error, stackTrace);
       return err(failure);
     }
   }
 
-  Future<Result<void, ServiceError<SingleErrorTypes>>> _doBatchSetCreate({
+  Future<Result<int, ServiceError<SingleErrorTypes>>> _doBatchSetCreate({
     required WorkoutSetUpsertInput input,
     required Transaction txn,
     required int workoutId,
@@ -2246,6 +2226,7 @@ final class WorkoutRepository implements Repository {
     required int now,
     required Map<int, List<WorkoutSetExerciseTarget>>
     carriedForwardTargetsByOldSetExerciseId,
+    required Batch targetInsertBatch,
   }) async {
     const failure = ServiceError(
       type: SingleErrorTypes.operationFailure,
@@ -2288,6 +2269,7 @@ final class WorkoutRepository implements Repository {
       );
       final int setId = await _setDao.insert(workoutSet, txn);
 
+      int queuedTargetInserts = 0;
       for (int i = 0; i < input.exercises.length; i++) {
         final exerciseInput = input.exercises[i];
         if (!exerciseMap.containsKey(exerciseInput.exerciseId)) {
@@ -2326,27 +2308,23 @@ final class WorkoutRepository implements Repository {
 
         final inlineTargets = exerciseInput.targets;
         if (inlineTargets != null) {
-          if (inlineTargets.isNotEmpty) {
-            final insertResult = await _targetStore.insertTargetsForSetExercise(
-              targets: inlineTargets,
-              workoutId: workoutId,
-              workoutVersion: workoutVersion,
-              workoutSetId: setId,
-              workoutSetExerciseId: setExerciseId,
-              primaryExerciseId: exerciseInput.exerciseId,
-              fallbackEffectiveFrom: now,
-              createdBy: CreatedBy.user,
-              now: now,
-              txn: txn,
-              failureType: SingleErrorTypes.operationFailure,
-            );
-            if (insertResult.isErr()) return err(insertResult.error);
-          }
+          queuedTargetInserts += _targetStore.enqueueInlineTargets(
+            batch: targetInsertBatch,
+            targets: inlineTargets,
+            workoutId: workoutId,
+            workoutVersion: workoutVersion,
+            workoutSetId: setId,
+            workoutSetExerciseId: setExerciseId,
+            primaryExerciseId: exerciseInput.exerciseId,
+            createdBy: CreatedBy.user,
+            now: now,
+          );
         } else if (exerciseInput.id != null) {
           final previousTargets =
               carriedForwardTargetsByOldSetExerciseId[exerciseInput.id!];
-          if (previousTargets != null && previousTargets.isNotEmpty) {
-            final carryResult = await _targetStore.carryForwardTargets(
+          if (previousTargets != null) {
+            queuedTargetInserts += _targetStore.enqueueCarryForwardTargets(
+              batch: targetInsertBatch,
               previousTargets: previousTargets,
               workoutId: workoutId,
               workoutVersion: workoutVersion,
@@ -2358,13 +2336,11 @@ final class WorkoutRepository implements Repository {
               },
               maxAllowedSets: input.maxSets ?? input.minSets,
               now: now,
-              txn: txn,
             );
-            if (carryResult.isErr()) return err(carryResult.error);
           }
         }
       }
-      return ok(null);
+      return ok(queuedTargetInserts);
     } catch (error, stackTrace) {
       _logger.severe(failure.description, error, stackTrace);
       return err(failure);

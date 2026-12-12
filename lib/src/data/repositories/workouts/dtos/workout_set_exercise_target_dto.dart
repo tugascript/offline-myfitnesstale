@@ -62,6 +62,14 @@ final class WorkoutSetExerciseTargetDto extends Equatable
     );
   }
 
+  bool isNewerThan(WorkoutSetExerciseTargetDto? other) {
+    if (other == null) return true;
+    if (effectiveFrom != other.effectiveFrom) {
+      return effectiveFrom > other.effectiveFrom;
+    }
+    return id > other.id;
+  }
+
   @override
   WorkoutSetExerciseTargetDto copyWith({
     int? id,

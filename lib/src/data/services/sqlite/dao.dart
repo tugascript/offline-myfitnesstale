@@ -148,10 +148,10 @@ final class Dao<T extends Model> {
   }
 
   Future<List<T>> rawSelect(
-    String query, [
+    String query, {
     List<Object?>? arguments,
     Transaction? trx,
-  ]) async {
+  }) async {
     _logger.info("rawSelect: $query, $arguments");
     final DatabaseExecutor db = trx ?? await _databaseHelper.db;
     final List<Map<String, dynamic>> maps = await db.rawQuery(query, arguments);
