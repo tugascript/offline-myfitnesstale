@@ -22,6 +22,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
 
 import '../../../data/repositories/workouts/dtos/workout_dto.dart';
+import '../../../data/repositories/workouts/dtos/workout_set_exercise_target_dto.dart';
 import '../../../data/repositories/workouts/inputs/complex_set_input.dart';
 import '../../../data/repositories/workouts/inputs/standard_set_input.dart';
 import '../../../data/repositories/workouts/inputs/workout_cardio_set_upsert_input.dart';
@@ -33,6 +34,7 @@ import '../../../data/repositories/workouts/workout_repository.dart';
 import '../../../data/utils/enums.dart';
 import '../../../utils/errors.dart';
 import '../../../utils/nullable.dart';
+import '../../../utils/result.dart';
 import '../../core/view_models/favorite_request_serializer.dart';
 import '../../core/view_models/states/common_state.dart';
 import './states/workout_state.dart';
@@ -44,6 +46,15 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
   WorkoutDto? _prefetchedWorkout;
   int? _targetHistoryExerciseId;
   Nullable<int>? _targetHistorySetNumber;
+  int? _targetHistoryLimit;
+  int? _targetHistoryOffset;
+
+  void _resetTargetHistoryFields() {
+    _targetHistoryExerciseId = null;
+    _targetHistorySetNumber = null;
+    _targetHistoryLimit = null;
+    _targetHistoryOffset = null;
+  }
 
   void clearPrefetchedWorkout() {
     _prefetchedWorkout = null;
@@ -205,11 +216,22 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     );
   }
 
-  Future<void> getWorkout(int id, {int? version, bool refresh = false}) async {
+  Future<void> getWorkout(
+    int id, {
+    int? version,
+    int? targetsAsOf,
+    bool refresh = false,
+  }) async {
     _logger.info('Getting workout with id $id');
+    final bool switchingWorkout =
+        state.selectedWorkout != null && state.selectedWorkout!.id != id;
+    if (switchingWorkout) {
+      _resetTargetHistoryFields();
+    }
     final prefetched = _prefetchedWorkout;
     if (!refresh &&
         version == null &&
+        targetsAsOf == null &&
         prefetched != null &&
         prefetched.id == id) {
       _prefetchedWorkout = null;
@@ -218,16 +240,40 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
           selectedWorkout: Nullable(prefetched),
           isLoading: false,
           error: const Nullable(null),
+          targetHistoryRequestId: switchingWorkout
+              ? state.targetHistoryRequestId + 1
+              : null,
+          targetHistorySetExerciseId: switchingWorkout
+              ? const Nullable(null)
+              : null,
+          targetHistory: switchingWorkout ? const [] : null,
+          isLoadingTargetHistory: switchingWorkout ? false : null,
         ),
       );
       return;
     }
     _prefetchedWorkout = null;
-    if (!refresh) {
-      emit(state.copyWith(isLoading: true));
+    if (!refresh || switchingWorkout) {
+      emit(
+        state.copyWith(
+          isLoading: !refresh ? true : null,
+          targetHistoryRequestId: switchingWorkout
+              ? state.targetHistoryRequestId + 1
+              : null,
+          targetHistorySetExerciseId: switchingWorkout
+              ? const Nullable(null)
+              : null,
+          targetHistory: switchingWorkout ? const [] : null,
+          isLoadingTargetHistory: switchingWorkout ? false : null,
+        ),
+      );
     }
 
-    final result = await _workoutService.getWorkout(id, version: version);
+    final result = await _workoutService.getWorkout(
+      id,
+      version: version,
+      targetsAsOf: targetsAsOf,
+    );
     if (isClosed) return;
     if (result.isErr()) {
       final error = result.error;
@@ -454,9 +500,14 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
 
     _logger.info("Workout deleted successfully");
     if (isClosed) return;
+    _resetTargetHistoryFields();
     await _refreshWorkouts(
       state.copyWith(
         selectedWorkout: const Nullable(null),
+        targetHistoryRequestId: state.targetHistoryRequestId + 1,
+        targetHistorySetExerciseId: const Nullable(null),
+        targetHistory: const [],
+        isLoadingTargetHistory: false,
         isLoading: false,
         error: const Nullable(null),
       ),
@@ -637,6 +688,15 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
       return;
     }
 
+    _resetTargetHistoryFields();
+    emit(
+      state.copyWith(
+        targetHistoryRequestId: state.targetHistoryRequestId + 1,
+        targetHistorySetExerciseId: const Nullable(null),
+        targetHistory: const [],
+        isLoadingTargetHistory: false,
+      ),
+    );
     await getWorkout(workoutId, refresh: true);
   }
 
@@ -711,6 +771,15 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
       return;
     }
 
+    _resetTargetHistoryFields();
+    emit(
+      state.copyWith(
+        targetHistoryRequestId: state.targetHistoryRequestId + 1,
+        targetHistorySetExerciseId: const Nullable(null),
+        targetHistory: const [],
+        isLoadingTargetHistory: false,
+      ),
+    );
     await getWorkout(workoutId, refresh: true);
   }
 
@@ -813,6 +882,8 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     required int workoutSetExerciseId,
     int? exerciseId,
     Nullable<int>? setNumber,
+    int? limit,
+    int? offset,
   }) async {
     _logger.info(
       'Getting target history for workout set exercise $workoutSetExerciseId',
@@ -820,6 +891,8 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     final int requestId = state.targetHistoryRequestId + 1;
     _targetHistoryExerciseId = exerciseId;
     _targetHistorySetNumber = setNumber;
+    _targetHistoryLimit = limit;
+    _targetHistoryOffset = offset;
     emit(
       state.copyWith(
         targetHistoryRequestId: requestId,
@@ -836,6 +909,8 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
       workoutSetExerciseId: workoutSetExerciseId,
       exerciseId: exerciseId,
       setNumber: setNumber,
+      limit: limit,
+      offset: offset,
     );
     if (isClosed || requestId != state.targetHistoryRequestId) return;
 
@@ -863,8 +938,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
   }
 
   void clearTargetHistory() {
-    _targetHistoryExerciseId = null;
-    _targetHistorySetNumber = null;
+    _resetTargetHistoryFields();
     emit(
       state.copyWith(
         targetHistoryRequestId: state.targetHistoryRequestId + 1,
@@ -878,70 +952,59 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
   Future<bool> upsertWorkoutTargets({
     required int workoutId,
     required List<WorkoutSetExerciseTargetUpsertInput> targets,
-  }) async {
+  }) {
     _logger.info('Upserting ${targets.length} targets for workout $workoutId');
-    emit(state.copyWith(isSavingTargets: true, error: const Nullable(null)));
-
-    final result = await _workoutService.upsertWorkoutTargets(
+    return _mutateWorkoutTargets(
       workoutId: workoutId,
-      targets: targets,
+      failureLogMessage: 'Failed to upsert workout targets',
+      operation: () => _workoutService.upsertWorkoutTargets(
+        workoutId: workoutId,
+        targets: targets,
+      ),
+      shouldRefreshHistory: (loadedSetExerciseId, _) =>
+          targets.any((t) => t.workoutSetExerciseId == loadedSetExerciseId),
     );
-    if (isClosed) return false;
-
-    if (result.isErr()) {
-      final error = result.error;
-      _logger.warning('Failed to upsert workout targets', error);
-      emit(
-        state.copyWith(
-          isSavingTargets: false,
-          error: Nullable(
-            ErrorState(type: error.type.name, description: error.description),
-          ),
-        ),
-      );
-      return false;
-    }
-
-    if (state.selectedWorkout?.id == workoutId) {
-      await getWorkout(workoutId, refresh: true);
-      if (isClosed) return false;
-    }
-
-    final loadedSetExerciseId = state.targetHistorySetExerciseId;
-    if (loadedSetExerciseId != null &&
-        targets.any((t) => t.workoutSetExerciseId == loadedSetExerciseId)) {
-      await getWorkoutSetExerciseTargetHistory(
-        workoutSetExerciseId: loadedSetExerciseId,
-        exerciseId: _targetHistoryExerciseId,
-        setNumber: _targetHistorySetNumber,
-      );
-      if (isClosed) return false;
-    }
-
-    emit(state.copyWith(isSavingTargets: false));
-    return true;
   }
 
   Future<bool> deleteWorkoutTarget({
     required int workoutId,
     required int targetId,
-  }) async {
+  }) {
     _logger.info('Deleting workout target $targetId for workout $workoutId');
-    final loadedSetExerciseId = state.targetHistorySetExerciseId;
     final bool wasInLoadedHistory =
-        loadedSetExerciseId != null &&
+        state.targetHistorySetExerciseId != null &&
         state.targetHistory.any((t) => t.id == targetId);
+    return _mutateWorkoutTargets(
+      workoutId: workoutId,
+      failureLogMessage: 'Failed to delete workout target',
+      operation: () => _workoutService.deleteWorkoutTarget(
+        workoutId: workoutId,
+        targetId: targetId,
+      ),
+      shouldRefreshHistory: (_, wasLoadingHistory) =>
+          wasInLoadedHistory || wasLoadingHistory,
+    );
+  }
+
+  Future<bool> _mutateWorkoutTargets({
+    required int workoutId,
+    required String failureLogMessage,
+    required Future<Result<Object?, ServiceError<SingleErrorTypes>>> Function()
+    operation,
+    required bool Function(int loadedSetExerciseId, bool wasLoadingHistory)
+    shouldRefreshHistory,
+  }) async {
+    if (state.isSavingTargets) return false;
+    final int? loadedSetExerciseId = state.targetHistorySetExerciseId;
+    final bool wasLoadingHistory = state.isLoadingTargetHistory;
     emit(state.copyWith(isSavingTargets: true, error: const Nullable(null)));
 
-    final result = await _workoutService.deleteWorkoutTarget(
-      workoutId: workoutId,
-      targetId: targetId,
-    );
+    final result = await operation();
     if (isClosed) return false;
 
     if (result.isErr()) {
       final error = result.error;
-      _logger.warning('Failed to delete workout target', error);
+      _logger.warning(failureLogMessage, error);
       emit(
         state.copyWith(
           isSavingTargets: false,
@@ -953,21 +1016,80 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
       return false;
     }
 
-    if (state.selectedWorkout?.id == workoutId) {
-      await getWorkout(workoutId, refresh: true);
-      if (isClosed) return false;
+    WorkoutDto? updatedSelectedWorkout;
+    final selected = state.selectedWorkout;
+    if (selected != null && selected.id == workoutId) {
+      if (selected.sets != null) {
+        final activeResult = await _workoutService.getActiveWorkoutTargets(
+          workoutId: workoutId,
+          version: selected.version,
+        );
+        if (isClosed) return false;
+        if (activeResult.isOk()) {
+          final activeBySetEx = activeResult.value;
+          updatedSelectedWorkout = selected.copyWith(
+            sets: Nullable(
+              selected.sets!.map((s) {
+                final exercises = s.exercises;
+                if (exercises == null) return s;
+                return s.copyWith(
+                  exercises: Nullable(
+                    exercises.map((se) {
+                      final updated = activeBySetEx[se.id];
+                      return se.copyWith(
+                        targets: Nullable(
+                          updated == null || updated.isEmpty ? null : updated,
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                );
+              }).toList(),
+            ),
+          );
+        }
+      } else {
+        final workoutResult = await _workoutService.getWorkout(workoutId);
+        if (isClosed) return false;
+        if (workoutResult.isOk()) {
+          updatedSelectedWorkout = workoutResult.value;
+        }
+      }
     }
 
-    if (wasInLoadedHistory) {
-      await getWorkoutSetExerciseTargetHistory(
-        workoutSetExerciseId: loadedSetExerciseId,
-        exerciseId: _targetHistoryExerciseId,
-        setNumber: _targetHistorySetNumber,
-      );
+    List<WorkoutSetExerciseTargetDto>? refreshedHistory;
+    int? refreshedHistoryRequestId;
+    if (loadedSetExerciseId != null &&
+        state.targetHistorySetExerciseId == loadedSetExerciseId &&
+        shouldRefreshHistory(loadedSetExerciseId, wasLoadingHistory)) {
+      final historyResult = await _workoutService
+          .getWorkoutSetExerciseTargetHistory(
+            workoutSetExerciseId: loadedSetExerciseId,
+            exerciseId: _targetHistoryExerciseId,
+            setNumber: _targetHistorySetNumber,
+            limit: _targetHistoryLimit,
+            offset: _targetHistoryOffset,
+          );
       if (isClosed) return false;
+      if (historyResult.isOk() &&
+          state.targetHistorySetExerciseId == loadedSetExerciseId) {
+        refreshedHistory = historyResult.value;
+        refreshedHistoryRequestId = state.targetHistoryRequestId + 1;
+      }
     }
 
-    emit(state.copyWith(isSavingTargets: false));
+    emit(
+      state.copyWith(
+        selectedWorkout: updatedSelectedWorkout != null
+            ? Nullable(updatedSelectedWorkout)
+            : null,
+        targetHistoryRequestId: refreshedHistoryRequestId,
+        targetHistory: refreshedHistory,
+        isLoadingTargetHistory: refreshedHistory != null ? false : null,
+        isSavingTargets: false,
+        error: const Nullable(null),
+      ),
+    );
     return true;
   }
 }
