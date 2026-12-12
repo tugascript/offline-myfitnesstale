@@ -18,6 +18,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_record_model.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_cardio_set_dto.dart';
@@ -952,6 +953,54 @@ void main() {
             .single
             .id;
 
+        const pastStartedUnix = 1700050000;
+        await db.insert(
+          WorkoutRecord.table,
+          WorkoutRecord.create(
+            workoutId: workoutId,
+            totalSets: 2,
+            totalReps: 16,
+            totalRestSecs: 90,
+            totalVolume: 0,
+            muscleGroups: const {MuscleGroup.legs},
+            muscles: const TargetMuscles(
+              primary: {Muscle.quadriceps},
+              secondary: {Muscle.glutes},
+            ),
+            version: 1,
+            startedAt: pastStartedUnix,
+          ).toMap(),
+        );
+
+        // Add a second past target strictly after startedAt (but still <= now).
+        await workoutRepository.upsertWorkoutTargets(
+          workoutId: workoutId,
+          targets: [
+            WorkoutSetExerciseTargetUpsertInput(
+              workoutSetExerciseId: setExerciseId,
+              targetReps: 8,
+              targetWeight: 80000,
+              effectiveFrom: 1700100000,
+            ),
+          ],
+        );
+
+        // Default getWorkout resolves the latest target (80kg).
+        final defaultWorkout = (await workoutRepository.getWorkout(workoutId))
+            .value;
+        expect(
+          defaultWorkout
+              .sets!
+              .single
+              .exercises!
+              .single
+              .targets!
+              .single
+              .targetWeight,
+          80000,
+        );
+
+        // Resuming the in-progress record resolves the target active at startedAt (60kg).
         final cubit = ActiveWorkoutCubit(
           workoutRepository: workoutRepository,
           workoutRecordRepository: workoutRecordRepository,
@@ -961,32 +1010,6 @@ void main() {
 
         await cubit.startWorkout(workoutId);
         expect(cubit.state.currentTarget?.targetWeight, 60000);
-        final startedUnix =
-            cubit.state.workoutRecord!.startedAt.millisecondsSinceEpoch ~/ 1000;
-
-        // Add a future target after the session started.
-        await workoutRepository.upsertWorkoutTargets(
-          workoutId: workoutId,
-          targets: [
-            WorkoutSetExerciseTargetUpsertInput(
-              workoutSetExerciseId: setExerciseId,
-              targetReps: 8,
-              targetWeight: 80000,
-              effectiveFrom: startedUnix + 3600,
-            ),
-          ],
-        );
-
-        // Resuming still resolves the target active at workoutRecord.startedAt.
-        final resumed = ActiveWorkoutCubit(
-          workoutRepository: workoutRepository,
-          workoutRecordRepository: workoutRecordRepository,
-          workoutPlanRecordRepository: workoutPlanRecordRepository,
-        );
-        addTearDown(resumed.close);
-
-        await resumed.startWorkout(workoutId);
-        expect(resumed.state.currentTarget?.targetWeight, 60000);
       },
     );
   });

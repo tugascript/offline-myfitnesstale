@@ -96,7 +96,12 @@ class _TestWorkoutCubit extends WorkoutCubit {
   ErrorState? nextError;
 
   @override
-  Future<void> getWorkout(int id, {int? version, bool refresh = false}) async {
+  Future<void> getWorkout(
+    int id, {
+    int? version,
+    int? targetsAsOf,
+    bool refresh = false,
+  }) async {
     emit(state.copyWith(isLoading: true, error: const Nullable(null)));
     await pending?.future;
     if (isClosed) return;
