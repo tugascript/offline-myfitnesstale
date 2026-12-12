@@ -933,7 +933,10 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
         state.targetHistory.any((t) => t.id == targetId);
     emit(state.copyWith(isSavingTargets: true, error: const Nullable(null)));
 
-    final result = await _workoutService.deleteWorkoutTarget(targetId);
+    final result = await _workoutService.deleteWorkoutTarget(
+      workoutId: workoutId,
+      targetId: targetId,
+    );
     if (isClosed) return false;
 
     if (result.isErr()) {

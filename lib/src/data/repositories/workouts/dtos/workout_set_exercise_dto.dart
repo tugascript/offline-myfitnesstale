@@ -81,18 +81,31 @@ final class WorkoutSetExerciseDto extends Equatable
     final targetList = targets;
     if (targetList == null || targetList.isEmpty) return null;
 
+    bool isNewer(
+      WorkoutSetExerciseTargetDto candidate,
+      WorkoutSetExerciseTargetDto? current,
+    ) {
+      if (current == null) return true;
+      if (candidate.effectiveFrom != current.effectiveFrom) {
+        return candidate.effectiveFrom > current.effectiveFrom;
+      }
+      return candidate.id > current.id;
+    }
+
     WorkoutSetExerciseTargetDto? findForExercise(int targetExerciseId) {
+      WorkoutSetExerciseTargetDto? exactMatch;
       WorkoutSetExerciseTargetDto? defaultMatch;
       for (final target in targetList) {
         if (target.exerciseId != targetExerciseId) continue;
         if (setNumber != null && target.setNumber == setNumber) {
-          return target;
-        }
-        if (target.setNumber == null) {
+          if (isNewer(target, exactMatch)) {
+            exactMatch = target;
+          }
+        } else if (target.setNumber == null && isNewer(target, defaultMatch)) {
           defaultMatch = target;
         }
       }
-      return defaultMatch;
+      return exactMatch ?? defaultMatch;
     }
 
     final int resolvedExerciseId = exerciseId ?? this.exerciseId;
