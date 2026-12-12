@@ -606,22 +606,13 @@ void main() {
       expect(invalidSelected.latestMatchingExerciseRecord, isNull);
     });
 
-    test('ActiveWorkoutState.currentTarget resolves main and option targets cleanly', () {
+    test('ActiveWorkoutState.currentTarget delegates current set and selected exercise', () {
       const targetPrimaryDefault = WorkoutSetExerciseTargetDto(
         id: 1,
         workoutSetExerciseId: 11,
         exerciseId: 100,
         targetReps: 8,
         targetWeight: 100000,
-        effectiveFrom: 1700000000,
-      );
-      const targetPrimarySet1 = WorkoutSetExerciseTargetDto(
-        id: 2,
-        workoutSetExerciseId: 11,
-        exerciseId: 100,
-        setNumber: 1,
-        targetReps: 5,
-        targetWeight: 120000,
         effectiveFrom: 1700000000,
       );
       const targetFrontSquat = WorkoutSetExerciseTargetDto(
@@ -632,12 +623,6 @@ void main() {
         targetWeight: 75000,
         effectiveFrom: 1700000000,
       );
-      const legPressOption = WorkoutSetExerciseOptionDto(
-        id: 2,
-        workoutSetExerciseId: 11,
-        exerciseId: 300,
-        position: 2,
-      );
 
       final exerciseWithTargets = squat.copyWith(
         options: const Nullable([
@@ -647,13 +632,8 @@ void main() {
             exerciseId: 200,
             position: 1,
           ),
-          legPressOption,
         ]),
-        targets: const Nullable([
-          targetPrimaryDefault,
-          targetPrimarySet1,
-          targetFrontSquat,
-        ]),
+        targets: const Nullable([targetPrimaryDefault, targetFrontSquat]),
       );
       final workout = WorkoutDto(
         id: 1,
@@ -684,36 +664,22 @@ void main() {
         ],
       );
 
-      final set1Main = ActiveWorkoutState.initial().copyWith(
+      expect(ActiveWorkoutState.initial().currentTarget, isNull);
+
+      final mainState = ActiveWorkoutState.initial().copyWith(
         workout: Nullable(workout),
         currentSetNumber: 1,
       );
-      expect(set1Main.currentTarget, (
-        targetReps: 5,
-        targetWeight: 120000,
-        effectiveFrom: 1700000000,
-      ));
-
-      final set2Main = set1Main.copyWith(currentSetNumber: 2);
-      expect(set2Main.currentTarget, (
+      expect(mainState.currentTarget, (
         targetReps: 8,
         targetWeight: 100000,
         effectiveFrom: 1700000000,
       ));
 
-      final swappedOwnTarget = set1Main.copyWith(
-        selectedExerciseIds: {11: 200},
-      );
-      expect(swappedOwnTarget.currentTarget, (
+      final swappedState = mainState.copyWith(selectedExerciseIds: {11: 200});
+      expect(swappedState.currentTarget, (
         targetReps: 10,
         targetWeight: 75000,
-        effectiveFrom: 1700000000,
-      ));
-
-      final swappedRepsOnly = set1Main.copyWith(selectedExerciseIds: {11: 300});
-      expect(swappedRepsOnly.currentTarget, (
-        targetReps: 5,
-        targetWeight: null,
         effectiveFrom: 1700000000,
       ));
     });

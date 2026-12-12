@@ -1048,7 +1048,7 @@ void main() {
         setNumber: 1,
         targetReps: 12,
         targetWeight: 28000,
-        effectiveFrom: now,
+        effectiveFrom: now + 604800,
         createdBy: CreatedBy.user,
         createdAt: now,
         updatedAt: now,
@@ -1110,6 +1110,7 @@ void main() {
     expect(restoredTargets[0].targetWeight, 24000);
     expect(restoredTargets[1].setNumber, 1);
     expect(restoredTargets[1].targetWeight, 28000);
+    expect(restoredTargets[1].effectiveFrom, now + 604800);
 
     final fkCheck = await restoredDb.rawQuery('PRAGMA foreign_key_check');
     expect(fkCheck, isEmpty);
@@ -1837,7 +1838,11 @@ void main() {
       ],
     };
 
-    Future<void> expectIncompatible(Map<String, dynamic> extraTables) async {
+    Future<void> expectIncompatible(
+      Map<String, dynamic> extraTables, {
+      String expectedDescription =
+          'Imported JSON contains incompatible exercise references',
+    }) async {
       final payload = jsonEncode({
         'latest_migration_data': {
           'id': 1,
@@ -1859,10 +1864,7 @@ void main() {
       final result = await importRepo.importDataFromJson();
       expect(result.isErr(), isTrue);
       expect(result.error.type, OperationErrorTypes.operationFailure);
-      expect(
-        result.error.description,
-        'Imported JSON contains incompatible exercise references',
-      );
+      expect(result.error.description, expectedDescription);
     }
 
     // CardioGoal referencing a strength exercise.
@@ -2004,6 +2006,78 @@ void main() {
         ).toJson(),
       ],
     });
+
+    // WorkoutSetExerciseTarget with mismatched parent workoutVersion.
+    await expectIncompatible(
+      {
+        Workout.table: [
+          const Workout(
+            id: 1,
+            name: 'Push Day',
+            phase: WorkoutPhase.hypertrophy,
+            muscleGroups: {MuscleGroup.push},
+            muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+            isFavorite: false,
+            difficulty: Difficulty.beginner,
+            version: 1,
+            totalSets: 1,
+            totalReps: 10,
+            editorType: EditorType.basic,
+            createdBy: CreatedBy.user,
+            createdAt: now,
+            updatedAt: now,
+          ).toJson(),
+        ],
+        WorkoutSet.table: [
+          const WorkoutSet(
+            id: 1,
+            position: 1,
+            workoutId: 1,
+            workoutVersion: 1,
+            setType: WorkoutSetType.standard,
+            minSets: 3,
+            recommendedRestSecs: 90,
+            totalExercises: 1,
+            totalReps: 30,
+            createdBy: CreatedBy.user,
+            createdAt: now,
+            updatedAt: now,
+          ).toJson(),
+        ],
+        WorkoutSetExercise.table: [
+          const WorkoutSetExercise(
+            id: 1,
+            position: 1,
+            workoutId: 1,
+            workoutVersion: 1,
+            workoutSetId: 1,
+            exerciseId: 1,
+            minReps: 10,
+            toMaxReps: false,
+            createdBy: CreatedBy.user,
+            createdAt: now,
+            updatedAt: now,
+          ).toJson(),
+        ],
+        WorkoutSetExerciseTarget.table: [
+          const WorkoutSetExerciseTarget(
+            id: 1,
+            workoutId: 1,
+            workoutVersion: 2,
+            workoutSetId: 1,
+            workoutSetExerciseId: 1,
+            exerciseId: 1,
+            targetReps: 10,
+            targetWeight: 50000,
+            effectiveFrom: now,
+            createdBy: CreatedBy.user,
+            createdAt: now,
+            updatedAt: now,
+          ).toJson(),
+        ],
+      },
+      expectedDescription: 'Imported JSON contains workout targets mismatched with their parent set exercise',
+    );
 
     final profiles = await db.query(Profile.table);
     expect(profiles, hasLength(1));
