@@ -870,6 +870,30 @@ final class BackupSnapshotStore {
         }
       }
 
+      if ((tableCounts[WorkoutSetExerciseTarget.table] ?? 0) > 0) {
+        final mismatchedTargets = await txn.rawQuery(
+          'SELECT 1 FROM ${WorkoutSetExerciseTarget.table} t '
+          'INNER JOIN ${WorkoutSetExercise.table} se '
+          'ON se.${WorkoutSetExerciseColumns.id.value} = '
+          't.${WorkoutSetExerciseTargetColumns.workoutSetExerciseId.value} '
+          'WHERE t.${WorkoutSetExerciseTargetColumns.workoutId.value} != '
+          'se.${WorkoutSetExerciseColumns.workoutId.value} '
+          'OR t.${WorkoutSetExerciseTargetColumns.workoutVersion.value} != '
+          'se.${WorkoutSetExerciseColumns.workoutVersion.value} '
+          'OR t.${WorkoutSetExerciseTargetColumns.workoutSetId.value} != '
+          'se.${WorkoutSetExerciseColumns.workoutSetId.value} '
+          'LIMIT 1',
+        );
+        if (mismatchedTargets.isNotEmpty) {
+          return err(
+            const ServiceError(
+              type: OperationErrorTypes.operationFailure,
+              description: 'Imported JSON contains workout targets mismatched with their parent set exercise',
+            ),
+          );
+        }
+      }
+
       return ok(null);
     } catch (e, st) {
       _logger.severe('Failed to validate imported exercise integrity', e, st);

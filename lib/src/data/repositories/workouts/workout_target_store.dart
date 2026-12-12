@@ -38,6 +38,13 @@ import './inputs/workout_set_upsert_input.dart';
 
 typedef _TargetScope = (int setExerciseId, int exerciseId, int? setNumber);
 
+typedef InlineTargetValidationEntry = ({
+  List<WorkoutSetExerciseTargetInput> targets,
+  int primaryExerciseId,
+  Set<int> allowedExerciseIds,
+  int maxAllowedSets,
+});
+
 final class _ValidatedTargetUpsert {
   final WorkoutSetExercise setExercise;
   final int resolvedExerciseId;
@@ -69,6 +76,8 @@ final class _WorkoutTargetScope {
 }
 
 final class WorkoutTargetStore {
+  static const int _unmappedExerciseSortOrder = 1 << 20;
+
   final Dao<Workout> _workoutDao;
   final Dao<WorkoutSet> _setDao;
   final Dao<WorkoutSetExercise> _setExerciseDao;
@@ -164,12 +173,33 @@ final class WorkoutTargetStore {
     return ok(null);
   }
 
+  Result<void, ServiceError<E>>
+  validateInlineTargetEntries<E extends ErrorTypes>({
+    required Iterable<InlineTargetValidationEntry> entries,
+    required int now,
+    required E invalidInputType,
+  }) {
+    for (final entry in entries) {
+      if (entry.targets.isEmpty) continue;
+      final result = validateInlineTargets(
+        targets: entry.targets,
+        primaryExerciseId: entry.primaryExerciseId,
+        allowedExerciseIds: entry.allowedExerciseIds,
+        maxAllowedSets: entry.maxAllowedSets,
+        now: now,
+        invalidInputType: invalidInputType,
+      );
+      if (result.isErr()) return err(result.error);
+    }
+    return ok(null);
+  }
+
   Result<void, ServiceError<E>> validateInlineTargets<E extends ErrorTypes>({
     required List<WorkoutSetExerciseTargetInput> targets,
     required int primaryExerciseId,
     required Set<int> allowedExerciseIds,
     required int maxAllowedSets,
-    required int fallbackEffectiveFrom,
+    required int now,
     required E invalidInputType,
   }) {
     final Set<(int, int?, int)> seenKeys = {};
@@ -195,8 +225,7 @@ final class WorkoutTargetStore {
         );
       }
 
-      final int resolvedEffectiveFrom =
-          target.effectiveFrom ?? fallbackEffectiveFrom;
+      final int resolvedEffectiveFrom = target.effectiveFrom ?? now;
       if (!seenKeys.add((
         resolvedExerciseId,
         target.setNumber,
@@ -245,16 +274,17 @@ final class WorkoutTargetStore {
                ${WorkoutSetExerciseTargetColumns.exerciseId.value},
                ${WorkoutSetExerciseTargetColumns.setNumber.value}
     ''';
-    return _setExerciseTargetDao.rawSelect(query, [
-      workoutId,
-      workoutVersion,
-      effectiveAtOrBefore,
-    ], trx);
+    return _setExerciseTargetDao.rawSelect(
+      query,
+      arguments: [workoutId, workoutVersion, effectiveAtOrBefore],
+      trx: trx,
+    );
   }
 
-  Future<List<WorkoutSetExerciseTarget>> loadAllVersionTargets({
+  Future<List<WorkoutSetExerciseTarget>> loadFutureVersionTargets({
     required int workoutId,
     required int workoutVersion,
+    required int effectiveAfter,
     Transaction? trx,
   }) {
     final query = WhereBuilder()
@@ -262,10 +292,18 @@ final class WorkoutTargetStore {
       ..and(
         WorkoutSetExerciseTargetColumns.workoutVersion.equal,
         workoutVersion,
+      )
+      ..and(
+        WorkoutSetExerciseTargetColumns.effectiveFrom.greaterThan,
+        effectiveAfter,
       );
     return _setExerciseTargetDao.selectMany(
       where: query.where,
       whereArgs: query.args,
+      orderBy: [
+        WorkoutSetExerciseTargetColumns.effectiveFrom.orderAsc,
+        WorkoutSetExerciseTargetColumns.id.orderAsc,
+      ],
       trx: trx,
     );
   }
@@ -303,8 +341,10 @@ final class WorkoutTargetStore {
 
       final List<WorkoutSetExerciseTarget> resolved =
           entry.value.values.toList()..sort((a, b) {
-            final int aOrder = exerciseOrder[a.exerciseId] ?? 1 << 20;
-            final int bOrder = exerciseOrder[b.exerciseId] ?? 1 << 20;
+            final int aOrder =
+                exerciseOrder[a.exerciseId] ?? _unmappedExerciseSortOrder;
+            final int bOrder =
+                exerciseOrder[b.exerciseId] ?? _unmappedExerciseSortOrder;
             if (aOrder != bOrder) return aOrder.compareTo(bOrder);
             if (a.exerciseId != b.exerciseId) {
               return a.exerciseId.compareTo(b.exerciseId);
@@ -350,6 +390,15 @@ final class WorkoutTargetStore {
       }
 
       final int resolvedAsOf = targetsAsOf ?? DateUtilities.getNowUtcUnix();
+      final targets = await loadActiveVersionTargets(
+        workoutId: workoutId,
+        workoutVersion: resolvedVersion,
+        effectiveAtOrBefore: resolvedAsOf,
+      );
+      if (targets.isEmpty) {
+        return ok(const {});
+      }
+
       final setExerciseQuery = WhereBuilder()
         ..and(WorkoutSetExerciseColumns.workoutId.equal, workoutId)
         ..and(WorkoutSetExerciseColumns.workoutVersion.equal, resolvedVersion);
@@ -373,20 +422,10 @@ final class WorkoutTargetStore {
             WorkoutSetExerciseOptionColumns.position.orderAsc,
           ],
         ),
-        loadActiveVersionTargets(
-          workoutId: workoutId,
-          workoutVersion: resolvedVersion,
-          effectiveAtOrBefore: resolvedAsOf,
-        ),
       ]);
 
       final setExercises = results[0] as List<WorkoutSetExercise>;
       final options = results[1] as List<WorkoutSetExerciseOption>;
-      final targets = results[2] as List<WorkoutSetExerciseTarget>;
-      if (targets.isEmpty) {
-        return ok(const {});
-      }
-
       final Map<int, List<int>> optionExerciseIdsBySetExerciseId = {};
       for (final opt in options) {
         optionExerciseIdsBySetExerciseId
@@ -503,80 +542,58 @@ final class WorkoutTargetStore {
 
   Future<
     Result<
-      ({
-        Map<int, List<WorkoutSetExerciseTarget>>
-        carriedForwardTargetsByOldSetExerciseId,
-        Map<int, List<WorkoutSetExerciseTarget>> existingTargetsBySetExerciseId,
-      }),
+      Map<int, List<WorkoutSetExerciseTarget>>,
       ServiceError<SingleErrorTypes>
     >
   >
-  prepareBatchTargetContext({
+  loadCarryForwardTargets({
     required int workoutId,
     required int sourceVersion,
-    required int targetVersion,
-    required bool updateVersion,
     required List<WorkoutSetUpsertInput> setsToCreate,
-    required List<WorkoutSetUpsertInput> setsToUpdate,
     required int now,
     required Transaction txn,
   }) async {
     try {
-      final Map<int, List<WorkoutSetExerciseTarget>>
-      carriedForwardTargetsByOldSetExerciseId = {};
-      final Map<int, List<WorkoutSetExerciseTarget>>
-      existingTargetsBySetExerciseId = {};
+      final Set<int> carryForwardIds = {
+        for (final setInput in setsToCreate)
+          for (final ex in setInput.exercises)
+            if (ex.id != null && ex.targets == null) ex.id!,
+      };
+      if (carryForwardIds.isEmpty) return ok(const {});
 
-      if (updateVersion) {
-        final Set<int> carryForwardIds = {
-          for (final setInput in setsToCreate)
-            for (final ex in setInput.exercises)
-              if (ex.id != null && ex.targets == null) ex.id!,
-        };
-        if (carryForwardIds.isNotEmpty) {
-          final prevTargets = await loadActiveVersionTargets(
-            workoutId: workoutId,
-            workoutVersion: sourceVersion,
-            effectiveAtOrBefore: now,
-            trx: txn,
-          );
-          final resolvedPrevTargets = resolveActiveTargetsBySetExercise(
-            prevTargets,
-          );
-          for (final id in carryForwardIds) {
-            final list = resolvedPrevTargets[id];
-            if (list != null && list.isNotEmpty) {
-              carriedForwardTargetsByOldSetExerciseId[id] = list;
-            }
-          }
-        }
-      } else {
-        final bool needsOrphanPruning = setsToUpdate.any(
-          (setInput) => setInput.exercises.any(
-            (ex) => ex.id != null && ex.targets == null,
-          ),
-        );
-        if (needsOrphanPruning) {
-          final existingTargets = await loadAllVersionTargets(
-            workoutId: workoutId,
-            workoutVersion: targetVersion,
-            trx: txn,
-          );
-          for (final target in existingTargets) {
-            existingTargetsBySetExerciseId
-                .putIfAbsent(target.workoutSetExerciseId, () => [])
-                .add(target);
-          }
+      // Carry forward {latest <= now} ∪ {all > now} per scope so scheduled
+      // future target progressions survive workout template version bumps.
+      final activeTargets = await loadActiveVersionTargets(
+        workoutId: workoutId,
+        workoutVersion: sourceVersion,
+        effectiveAtOrBefore: now,
+        trx: txn,
+      );
+      final futureTargets = await loadFutureVersionTargets(
+        workoutId: workoutId,
+        workoutVersion: sourceVersion,
+        effectiveAfter: now,
+        trx: txn,
+      );
+      final resolvedActive = resolveActiveTargetsBySetExercise(activeTargets);
+
+      final Map<int, List<WorkoutSetExerciseTarget>> byOldSetExerciseId = {};
+      for (final id in carryForwardIds) {
+        final active = resolvedActive[id];
+        if (active != null && active.isNotEmpty) {
+          byOldSetExerciseId[id] = [...active];
         }
       }
+      for (final future in futureTargets) {
+        if (!carryForwardIds.contains(future.workoutSetExerciseId)) continue;
+        byOldSetExerciseId
+            .putIfAbsent(future.workoutSetExerciseId, () => [])
+            .add(future);
+      }
 
-      return ok((
-        carriedForwardTargetsByOldSetExerciseId:
-            carriedForwardTargetsByOldSetExerciseId,
-        existingTargetsBySetExerciseId: existingTargetsBySetExerciseId,
-      ));
+      return ok(byOldSetExerciseId);
     } catch (e, st) {
-      _logger.severe('Failed to prepare batch target context', e, st);
+      _logger.severe('Failed to load carry-forward workout targets', e, st);
       return err(
         const ServiceError(
           type: SingleErrorTypes.operationFailure,
@@ -586,27 +603,30 @@ final class WorkoutTargetStore {
     }
   }
 
-  Future<Result<List<WorkoutSetExerciseTargetDto>, ServiceError<E>>>
-  insertTargetsForSetExercise<E extends ErrorTypes>({
+  int _enqueueTargets(Batch batch, Iterable<WorkoutSetExerciseTarget> targets) {
+    int count = 0;
+    for (final target in targets) {
+      // Use batch.insert directly (default ConflictAlgorithm.abort) instead of
+      // Dao.insert/insertMany, which hardcode ConflictAlgorithm.ignore.
+      batch.insert(WorkoutSetExerciseTarget.table, target.toMap());
+      count++;
+    }
+    return count;
+  }
+
+  List<WorkoutSetExerciseTarget> _buildInlineTargetModels({
     required List<WorkoutSetExerciseTargetInput> targets,
     required int workoutId,
     required int workoutVersion,
     required int workoutSetId,
     required int workoutSetExerciseId,
     required int primaryExerciseId,
-    required int fallbackEffectiveFrom,
     required CreatedBy createdBy,
     required int now,
-    required Transaction txn,
-    required E failureType,
-    bool returnDtos = false,
-  }) async {
-    if (targets.isEmpty) return ok(const []);
-    try {
-      final Batch batch = txn.batch();
-      final List<WorkoutSetExerciseTarget> built = [];
-      for (final input in targets) {
-        final target = WorkoutSetExerciseTarget(
+  }) {
+    return [
+      for (final input in targets)
+        WorkoutSetExerciseTarget(
           workoutId: workoutId,
           workoutVersion: workoutVersion,
           workoutSetId: workoutSetId,
@@ -615,30 +635,46 @@ final class WorkoutTargetStore {
           setNumber: input.setNumber,
           targetReps: input.targetReps,
           targetWeight: input.targetWeight,
-          effectiveFrom: input.effectiveFrom ?? fallbackEffectiveFrom,
+          effectiveFrom: input.effectiveFrom ?? now,
           createdBy: createdBy,
           createdAt: now,
           updatedAt: now,
-        );
-        built.add(target);
-        batch.insert(WorkoutSetExerciseTarget.table, target.toMap());
-      }
+        ),
+    ];
+  }
 
-      if (!returnDtos) {
-        await batch.commit(noResult: true);
-        return ok(const []);
-      }
-
+  Future<Result<List<WorkoutSetExerciseTarget>, ServiceError<E>>>
+  insertTargetsForSetExercise<E extends ErrorTypes>({
+    required List<WorkoutSetExerciseTargetInput> targets,
+    required int workoutId,
+    required int workoutVersion,
+    required int workoutSetId,
+    required int workoutSetExerciseId,
+    required int primaryExerciseId,
+    required CreatedBy createdBy,
+    required int now,
+    required Transaction txn,
+    required E failureType,
+  }) async {
+    if (targets.isEmpty) return ok(const []);
+    try {
+      final built = _buildInlineTargetModels(
+        targets: targets,
+        workoutId: workoutId,
+        workoutVersion: workoutVersion,
+        workoutSetId: workoutSetId,
+        workoutSetExerciseId: workoutSetExerciseId,
+        primaryExerciseId: primaryExerciseId,
+        createdBy: createdBy,
+        now: now,
+      );
+      final Batch batch = txn.batch();
+      _enqueueTargets(batch, built);
       final List<Object?> insertedIds = await batch.commit(noResult: false);
-      final List<WorkoutSetExerciseTargetDto> created = [];
-      for (int i = 0; i < built.length; i++) {
-        created.add(
-          WorkoutSetExerciseTargetDto.fromModel(
-            built[i].copyWith(id: Nullable(insertedIds[i] as int)),
-          ),
-        );
-      }
-      return ok(created);
+      return ok([
+        for (int i = 0; i < built.length; i++)
+          built[i].copyWith(id: Nullable(insertedIds[i] as int)),
+      ]);
     } catch (e, st) {
       _logger.severe('Failed to insert workout set exercise targets', e, st);
       return err(
@@ -650,7 +686,33 @@ final class WorkoutTargetStore {
     }
   }
 
-  Future<Result<void, ServiceError<SingleErrorTypes>>> carryForwardTargets({
+  int enqueueInlineTargets({
+    required Batch batch,
+    required List<WorkoutSetExerciseTargetInput> targets,
+    required int workoutId,
+    required int workoutVersion,
+    required int workoutSetId,
+    required int workoutSetExerciseId,
+    required int primaryExerciseId,
+    required CreatedBy createdBy,
+    required int now,
+  }) {
+    if (targets.isEmpty) return 0;
+    final built = _buildInlineTargetModels(
+      targets: targets,
+      workoutId: workoutId,
+      workoutVersion: workoutVersion,
+      workoutSetId: workoutSetId,
+      workoutSetExerciseId: workoutSetExerciseId,
+      primaryExerciseId: primaryExerciseId,
+      createdBy: createdBy,
+      now: now,
+    );
+    return _enqueueTargets(batch, built);
+  }
+
+  int enqueueCarryForwardTargets({
+    required Batch batch,
     required List<WorkoutSetExerciseTarget> previousTargets,
     required int workoutId,
     required int workoutVersion,
@@ -659,78 +721,77 @@ final class WorkoutTargetStore {
     required Set<int> allowedExerciseIds,
     required int maxAllowedSets,
     required int now,
-    required Transaction txn,
-  }) async {
-    if (previousTargets.isEmpty) return ok(null);
-    try {
-      final Batch batch = txn.batch();
-      int count = 0;
-      for (final prev in previousTargets) {
-        if (!_isTargetCompatible(
+  }) {
+    if (previousTargets.isEmpty) return 0;
+    final List<WorkoutSetExerciseTarget> carried = [
+      for (final prev in previousTargets)
+        if (_isTargetCompatible(
           prev,
           allowedExerciseIds: allowedExerciseIds,
           maxAllowedSets: maxAllowedSets,
-        )) {
-          continue;
-        }
-        final carried = WorkoutSetExerciseTarget(
-          workoutId: workoutId,
-          workoutVersion: workoutVersion,
-          workoutSetId: workoutSetId,
-          workoutSetExerciseId: workoutSetExerciseId,
-          exerciseId: prev.exerciseId,
-          setNumber: prev.setNumber,
-          targetReps: prev.targetReps,
-          targetWeight: prev.targetWeight,
-          effectiveFrom: prev.effectiveFrom,
-          createdBy: prev.createdBy,
-          createdAt: now,
-          updatedAt: now,
+        ))
+          WorkoutSetExerciseTarget(
+            workoutId: workoutId,
+            workoutVersion: workoutVersion,
+            workoutSetId: workoutSetId,
+            workoutSetExerciseId: workoutSetExerciseId,
+            exerciseId: prev.exerciseId,
+            setNumber: prev.setNumber,
+            targetReps: prev.targetReps,
+            targetWeight: prev.targetWeight,
+            effectiveFrom: prev.effectiveFrom,
+            createdBy: prev.createdBy,
+            createdAt: now,
+            updatedAt: now,
+          ),
+    ];
+    return _enqueueTargets(batch, carried);
+  }
+
+  Future<Result<void, ServiceError<SingleErrorTypes>>> pruneOrphanedTargets({
+    required int workoutSetExerciseId,
+    required Set<int> allowedExerciseIds,
+    required int maxAllowedSets,
+    required Transaction txn,
+  }) async {
+    try {
+      if (allowedExerciseIds.isEmpty) {
+        await _setExerciseTargetDao.deleteMany(
+          where: WorkoutSetExerciseTargetColumns.workoutSetExerciseId.equal,
+          whereArgs: [workoutSetExerciseId],
+          trx: txn,
         );
-        batch.insert(WorkoutSetExerciseTarget.table, carried.toMap());
-        count++;
+        return ok(null);
       }
-      if (count > 0) {
-        await batch.commit(noResult: true);
-      }
+
+      final allowedIds = allowedExerciseIds.toList();
+      final placeholders = List.filled(allowedIds.length, '?').join(', ');
+      await _setExerciseTargetDao.deleteMany(
+        where:
+            '${WorkoutSetExerciseTargetColumns.workoutSetExerciseId.equal} '
+            'AND (${WorkoutSetExerciseTargetColumns.exerciseId.value} NOT IN ($placeholders) '
+            'OR ${WorkoutSetExerciseTargetColumns.setNumber.greaterThan})',
+        whereArgs: [workoutSetExerciseId, ...allowedIds, maxAllowedSets],
+        trx: txn,
+      );
       return ok(null);
     } catch (e, st) {
-      _logger.severe('Failed to carry forward workout targets', e, st);
+      _logger.severe('Failed to prune orphaned workout targets', e, st);
       return err(
         const ServiceError(
           type: SingleErrorTypes.operationFailure,
-          description: 'Failed to carry forward workout targets',
+          description: 'Failed to prune orphaned workout targets',
         ),
       );
     }
   }
 
-  Future<Result<void, ServiceError<SingleErrorTypes>>> pruneOrphanedTargets({
-    required List<WorkoutSetExerciseTarget> existingTargets,
-    required Set<int> allowedExerciseIds,
-    required int maxAllowedSets,
-    required Transaction txn,
-  }) async {
-    if (existingTargets.isEmpty) return ok(null);
-    final List<int> idsToDelete = [
-      for (final target in existingTargets)
-        if (!_isTargetCompatible(
-          target,
-          allowedExerciseIds: allowedExerciseIds,
-          maxAllowedSets: maxAllowedSets,
-        ))
-          target.id!,
-    ];
-    if (idsToDelete.isEmpty) return ok(null);
-    return deleteManyInChunks(
-      failureType: SingleErrorTypes.operationFailure,
-      dao: _setExerciseTargetDao,
-      column: WorkoutSetExerciseTargetColumns.id,
-      values: idsToDelete,
-      trx: txn,
-    );
-  }
-
+  /// Appends or updates target timeline entries on the current `workout.version`.
+  ///
+  /// Retroactive `effectiveFrom` timestamps are intentionally allowed on the
+  /// current version (which also affects `targetsAsOf: startedAt` resolution for
+  /// sessions recorded on this version), while historical frozen versions
+  /// (`v1..v(n-1)`) remain immutable.
   Future<
     Result<List<WorkoutSetExerciseTargetDto>, ServiceError<SingleErrorTypes>>
   >
@@ -791,18 +852,17 @@ final class WorkoutTargetStore {
         if (validationResult.isErr()) return err(validationResult.error);
 
         final validatedEntries = validationResult.value;
-        final existingByScope = await _loadExistingTargetsForUpserts(
-          workoutId: workoutId,
-          workoutVersion: workout.version,
+        final rowsResult = await _loadExistingTargetsForUpserts(
           validatedEntries: validatedEntries,
           txn: txn,
         );
+        if (rowsResult.isErr()) return err(rowsResult.error);
 
         return await _applyTargetUpserts(
           workoutId: workoutId,
           workoutVersion: workout.version,
           validatedEntries: validatedEntries,
-          existingByScope: existingByScope,
+          rowsByScope: rowsResult.value,
           now: now,
           txn: txn,
         );
@@ -818,6 +878,12 @@ final class WorkoutTargetStore {
     }
   }
 
+  /// Deletes a single target row belonging to [workoutId] and its current
+  /// `workout.version`.
+  ///
+  /// Deleting an observed target on the current version is intentionally
+  /// allowed (falling back to the next earlier target for `targetsAsOf`
+  /// resolution), while historical frozen versions (`v1..v(n-1)`) are rejected.
   Future<Result<void, ServiceError<SingleErrorTypes>>> deleteWorkoutTarget({
     required int workoutId,
     required int targetId,
@@ -836,20 +902,20 @@ final class WorkoutTargetStore {
                 ),
               );
             }
+            if (target.workoutId != workoutId) {
+              return err(
+                const ServiceError(
+                  type: SingleErrorTypes.invalidInput,
+                  description: 'Workout target does not belong to this workout',
+                ),
+              );
+            }
             final workout = await _workoutDao.selectOne(workoutId, txn);
             if (workout == null) {
               return err(
                 const ServiceError(
                   type: SingleErrorTypes.notFound,
                   description: 'Workout not found',
-                ),
-              );
-            }
-            if (target.workoutId != workoutId) {
-              return err(
-                const ServiceError(
-                  type: SingleErrorTypes.invalidInput,
-                  description: 'Workout target does not belong to this workout',
                 ),
               );
             }
@@ -863,18 +929,7 @@ final class WorkoutTargetStore {
               );
             }
 
-            final bool deleted = await _setExerciseTargetDao.deleteOne(
-              targetId,
-              txn,
-            );
-            if (!deleted) {
-              return err(
-                const ServiceError(
-                  type: SingleErrorTypes.notFound,
-                  description: 'Workout target not found',
-                ),
-              );
-            }
+            await _setExerciseTargetDao.deleteOne(targetId, txn);
             return ok(null);
           });
     } catch (e, st) {
@@ -1021,90 +1076,46 @@ final class WorkoutTargetStore {
     return ok(validatedEntries);
   }
 
-  Future<Map<_TargetScope, List<WorkoutSetExerciseTarget>>>
+  Future<
+    Result<
+      Map<
+        _TargetScope,
+        List<({WorkoutSetExerciseTarget model, int? insertOpIndex})>
+      >,
+      ServiceError<SingleErrorTypes>
+    >
+  >
   _loadExistingTargetsForUpserts({
-    required int workoutId,
-    required int workoutVersion,
     required List<_ValidatedTargetUpsert> validatedEntries,
     required Transaction txn,
   }) async {
-    final Map<_TargetScope, List<WorkoutSetExerciseTarget>> existingByScope =
-        {};
-    final Set<int> distinctTimestamps = {
-      for (final e in validatedEntries) e.resolvedEffectiveFrom,
+    final Set<int> touchedSetExerciseIds = {
+      for (final entry in validatedEntries) entry.setExercise.id!,
     };
+    final rowsResult = await selectManyInChunks(
+      failureType: SingleErrorTypes.operationFailure,
+      dao: _setExerciseTargetDao,
+      column: WorkoutSetExerciseTargetColumns.workoutSetExerciseId,
+      values: touchedSetExerciseIds,
+      trx: txn,
+    );
+    if (rowsResult.isErr()) return err(rowsResult.error);
 
-    if (distinctTimestamps.length == 1 && validatedEntries.length > 5) {
-      final rows = await loadActiveVersionTargets(
-        workoutId: workoutId,
-        workoutVersion: workoutVersion,
-        effectiveAtOrBefore: distinctTimestamps.single,
-        trx: txn,
-      );
-      for (final row in rows) {
-        existingByScope
-            .putIfAbsent((
-              row.workoutSetExerciseId,
-              row.exerciseId,
-              row.setNumber,
-            ), () => [])
-            .add(row);
-      }
-      return existingByScope;
+    final Map<
+      _TargetScope,
+      List<({WorkoutSetExerciseTarget model, int? insertOpIndex})>
+    >
+    rowsByScope = {};
+    for (final row in rowsResult.value) {
+      rowsByScope
+          .putIfAbsent((
+            row.workoutSetExerciseId,
+            row.exerciseId,
+            row.setNumber,
+          ), () => [])
+          .add((model: row, insertOpIndex: null));
     }
-
-    // Deduplicate identical (scope, effectiveFrom) queries while hitting
-    // uidx_workout_set_exercise_targets_{default,set_number} in O(log H).
-    final Set<(int, int, int?, int)> queriedPairs = {};
-    final Map<_TargetScope, Set<int>> seenRowIdsByScope = {};
-    for (final entry in validatedEntries) {
-      final int setExId = entry.setExercise.id!;
-      final queryKey = (
-        setExId,
-        entry.resolvedExerciseId,
-        entry.setNumber,
-        entry.resolvedEffectiveFrom,
-      );
-      if (!queriedPairs.add(queryKey)) continue;
-
-      final query = WhereBuilder()
-        ..and(
-          WorkoutSetExerciseTargetColumns.workoutSetExerciseId.equal,
-          setExId,
-        )
-        ..and(
-          WorkoutSetExerciseTargetColumns.exerciseId.equal,
-          entry.resolvedExerciseId,
-        )
-        ..and(
-          WorkoutSetExerciseTargetColumns.effectiveFrom.lessThanOrEqual,
-          entry.resolvedEffectiveFrom,
-        );
-      if (entry.setNumber == null) {
-        query.and(WorkoutSetExerciseTargetColumns.setNumber.isNull);
-      } else {
-        query.and(
-          WorkoutSetExerciseTargetColumns.setNumber.equal,
-          entry.setNumber,
-        );
-      }
-
-      final rows = await _setExerciseTargetDao.selectMany(
-        where: query.where,
-        whereArgs: query.args,
-        orderBy: [WorkoutSetExerciseTargetColumns.effectiveFrom.orderDesc],
-        limit: 1,
-        trx: txn,
-      );
-      if (rows.isEmpty) continue;
-      final row = rows.single;
-      final scope = (setExId, entry.resolvedExerciseId, entry.setNumber);
-      final seenIds = seenRowIdsByScope.putIfAbsent(scope, () => {});
-      if (row.id == null || seenIds.add(row.id!)) {
-        existingByScope.putIfAbsent(scope, () => []).add(row);
-      }
-    }
-    return existingByScope;
+    return ok(rowsByScope);
   }
 
   Future<
@@ -1114,32 +1125,18 @@ final class WorkoutTargetStore {
     required int workoutId,
     required int workoutVersion,
     required List<_ValidatedTargetUpsert> validatedEntries,
-    required Map<_TargetScope, List<WorkoutSetExerciseTarget>> existingByScope,
+    required Map<
+      _TargetScope,
+      List<({WorkoutSetExerciseTarget model, int? insertOpIndex})>
+    >
+    rowsByScope,
     required int now,
     required Transaction txn,
   }) async {
     final Batch batch = txn.batch();
     int batchOpCount = 0;
-
-    // Track output slots as either an already-known DTO or a reference to a
-    // planned insert op index (in case a later entry in the same batch is a
-    // no-op against that pending insert).
-    final List<
-      ({
-        WorkoutSetExerciseTargetDto? dto,
-        int? insertOpIndex,
-        WorkoutSetExerciseTarget? insertModel,
-      })
-    >
+    final List<({WorkoutSetExerciseTarget model, int? insertOpIndex})>
     outputSlots = [];
-
-    // Track pending inserts per scope so later entries in the same batch
-    // can resolve no-ops / same-ts updates deterministically.
-    final Map<
-      _TargetScope,
-      List<({WorkoutSetExerciseTarget model, int insertOpIndex})>
-    >
-    pendingByScope = {};
 
     for (final entry in validatedEntries) {
       final scope = (
@@ -1147,58 +1144,27 @@ final class WorkoutTargetStore {
         entry.resolvedExerciseId,
         entry.setNumber,
       );
-      final scopeRows = existingByScope[scope];
-      final pendingRows = pendingByScope[scope];
+      final scopeRows = rowsByScope.putIfAbsent(scope, () => []);
 
-      WorkoutSetExerciseTarget? latest;
-      int? latestPendingInsertOpIndex;
-
-      if (scopeRows != null) {
-        for (final row in scopeRows) {
-          if (row.effectiveFrom > entry.resolvedEffectiveFrom) continue;
-          if (isNewerTarget(row, latest)) {
-            latest = row;
-          }
-        }
-      }
-      if (pendingRows != null) {
-        for (final pending in pendingRows) {
-          if (pending.model.effectiveFrom > entry.resolvedEffectiveFrom) {
-            continue;
-          }
-          // Pending inserts in this batch have no DB id yet, so strictly prefer
-          // a pending insert on equal effectiveFrom or higher effectiveFrom.
-          if (latest == null ||
-              pending.model.effectiveFrom >= latest.effectiveFrom) {
-            latest = pending.model;
-            latestPendingInsertOpIndex = pending.insertOpIndex;
-          }
+      ({WorkoutSetExerciseTarget model, int? insertOpIndex})? latest;
+      for (final row in scopeRows) {
+        if (row.model.effectiveFrom > entry.resolvedEffectiveFrom) continue;
+        if (isNewerTarget(row.model, latest?.model)) {
+          latest = row;
         }
       }
 
       if (latest != null &&
-          latest.targetReps == entry.targetReps &&
-          latest.targetWeight == entry.targetWeight) {
-        if (latestPendingInsertOpIndex != null) {
-          outputSlots.add((
-            dto: null,
-            insertOpIndex: latestPendingInsertOpIndex,
-            insertModel: latest,
-          ));
-        } else {
-          outputSlots.add((
-            dto: WorkoutSetExerciseTargetDto.fromModel(latest),
-            insertOpIndex: null,
-            insertModel: null,
-          ));
-        }
+          latest.model.targetReps == entry.targetReps &&
+          latest.model.targetWeight == entry.targetWeight) {
+        outputSlots.add(latest);
         continue;
       }
 
       if (latest != null &&
-          latest.effectiveFrom == entry.resolvedEffectiveFrom &&
-          latestPendingInsertOpIndex == null) {
-        final updated = latest.copyWith(
+          latest.insertOpIndex == null &&
+          latest.model.effectiveFrom == entry.resolvedEffectiveFrom) {
+        final updated = latest.model.copyWith(
           targetReps: entry.targetReps,
           targetWeight: entry.targetWeight,
           updatedAt: now,
@@ -1210,15 +1176,10 @@ final class WorkoutTargetStore {
           whereArgs: [updated.id],
         );
         batchOpCount++;
-        if (scopeRows != null) {
-          final int idx = scopeRows.indexOf(latest);
-          if (idx >= 0) scopeRows[idx] = updated;
-        }
-        outputSlots.add((
-          dto: WorkoutSetExerciseTargetDto.fromModel(updated),
-          insertOpIndex: null,
-          insertModel: null,
-        ));
+        final int idx = scopeRows.indexOf(latest);
+        final slot = (model: updated, insertOpIndex: null);
+        if (idx >= 0) scopeRows[idx] = slot;
+        outputSlots.add(slot);
         continue;
       }
 
@@ -1238,34 +1199,25 @@ final class WorkoutTargetStore {
       );
       final int opIndex = batchOpCount++;
       batch.insert(WorkoutSetExerciseTarget.table, newTarget.toMap());
-      pendingByScope.putIfAbsent(scope, () => []).add((
-        model: newTarget,
-        insertOpIndex: opIndex,
-      ));
-      outputSlots.add((
-        dto: null,
-        insertOpIndex: opIndex,
-        insertModel: newTarget,
-      ));
+      final slot = (model: newTarget, insertOpIndex: opIndex);
+      scopeRows.add(slot);
+      outputSlots.add(slot);
     }
 
     final List<Object?> batchResults = batchOpCount == 0
         ? const []
         : await batch.commit(noResult: false);
 
-    final List<WorkoutSetExerciseTargetDto> results = [];
-    for (final slot in outputSlots) {
-      if (slot.dto != null) {
-        results.add(slot.dto!);
-      } else {
-        final int insertedId = batchResults[slot.insertOpIndex!] as int;
-        results.add(
+    return ok([
+      for (final slot in outputSlots)
+        if (slot.insertOpIndex == null)
+          WorkoutSetExerciseTargetDto.fromModel(slot.model)
+        else
           WorkoutSetExerciseTargetDto.fromModel(
-            slot.insertModel!.copyWith(id: Nullable(insertedId)),
+            slot.model.copyWith(
+              id: Nullable(batchResults[slot.insertOpIndex!] as int),
+            ),
           ),
-        );
-      }
-    }
-    return ok(results);
+    ]);
   }
 }
