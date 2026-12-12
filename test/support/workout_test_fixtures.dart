@@ -17,6 +17,10 @@
 
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_record_model.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_exercise_target_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_exercise_upsert_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_upsert_input.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
@@ -57,4 +61,69 @@ Future<int> createTestWorkout(
     createdBy: createdBy,
   );
   return db.insert(Workout.table, workout.toMap());
+}
+
+Future<int> createTestWorkoutRecord(
+  Database db, {
+  required int workoutId,
+  required int version,
+  int startedAt = 1700000000,
+  int? completedAt,
+}) {
+  final record = WorkoutRecord.create(
+    workoutId: workoutId,
+    totalSets: 1,
+    totalReps: 8,
+    totalRestSecs: 60,
+    totalVolume: 0,
+    muscleGroups: const {MuscleGroup.push},
+    muscles: const TargetMuscles(
+      primary: {Muscle.chest},
+      secondary: {Muscle.triceps},
+    ),
+    version: version,
+    startedAt: startedAt,
+    completedAt: completedAt,
+  );
+  return db.insert(WorkoutRecord.table, record.toMap());
+}
+
+WorkoutSetExerciseUpsertInput buildSetExerciseUpsert({
+  int? id,
+  required int exerciseId,
+  int position = 1,
+  int minReps = 8,
+  int? maxReps,
+  List<int>? alternativeExerciseIds,
+  List<WorkoutSetExerciseTargetInput>? targets,
+}) {
+  return WorkoutSetExerciseUpsertInput(
+    id: id,
+    exerciseId: exerciseId,
+    position: position,
+    minReps: minReps,
+    maxReps: maxReps,
+    alternativeExerciseIds: alternativeExerciseIds,
+    targets: targets,
+  );
+}
+
+WorkoutSetUpsertInput buildStandardSetUpsert({
+  int? id,
+  WorkoutSetType setType = WorkoutSetType.standard,
+  int minSets = 2,
+  int? maxSets,
+  int recommendedRestSecs = 60,
+  int position = 1,
+  required List<WorkoutSetExerciseUpsertInput> exercises,
+}) {
+  return WorkoutSetUpsertInput(
+    id: id,
+    setType: setType,
+    minSets: minSets,
+    maxSets: maxSets,
+    recommendedRestSecs: recommendedRestSecs,
+    position: position,
+    exercises: exercises,
+  );
 }

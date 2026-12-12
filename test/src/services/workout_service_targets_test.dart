@@ -18,7 +18,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_model.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/workout_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_target_model.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_registration_input.dart';
@@ -64,21 +63,13 @@ void main() {
     Database db, {
     required int workoutId,
     required int version,
-  }) async {
-    final record = WorkoutRecord.create(
-      workoutId: workoutId,
-      totalSets: 1,
-      totalReps: 10,
-      muscleGroups: const {MuscleGroup.push},
-      muscles: const TargetMuscles(
-        primary: {Muscle.chest},
-        secondary: {Muscle.triceps},
-      ),
-      version: version,
-      startedAt: 1700000000,
-    );
-    return db.insert(WorkoutRecord.table, record.toMap());
-  }
+    int startedAt = 1700000000,
+  }) => createTestWorkoutRecord(
+    db,
+    workoutId: workoutId,
+    version: version,
+    startedAt: startedAt,
+  );
 
   setUpAll(() async {
     await testDatabase.initialize();
@@ -1360,5 +1351,325 @@ void main() {
     );
     expect(dupBatch.isErr(), isTrue);
     expect(dupBatch.error.type, SingleErrorTypes.invalidInput);
+  });
+
+  test('version bump carries forward {latest <= now} U {all > now} and drops superseded past revisions', () async {
+    final db = await testDatabase.db;
+    final workoutId = await createWorkout(db, editorType: EditorType.basic);
+    final exId = await createStrengthExercise(db);
+    final futureT1 = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 86400;
+    final futureT2 = futureT1 + 86400;
+
+    await workoutRepository.batchUpsertWorkoutSets(
+      workoutId: workoutId,
+      inputs: [
+        buildStandardSetUpsert(
+          exercises: [buildSetExerciseUpsert(exerciseId: exId)],
+        ),
+      ],
+    );
+    final v1Set = (await workoutRepository.getWorkout(workoutId))
+        .value
+        .sets!
+        .single;
+    final v1SetExId = v1Set.exercises!.single.id;
+
+    // Seed two past revisions (t1 < t2 <= now) and two future revisions (futureT1 < futureT2).
+    final upsertRes = await workoutRepository.upsertWorkoutTargets(
+      workoutId: workoutId,
+      targets: [
+        WorkoutSetExerciseTargetUpsertInput(
+          workoutSetExerciseId: v1SetExId,
+          targetReps: 10,
+          targetWeight: 50000,
+          effectiveFrom: 1700000000,
+        ),
+        WorkoutSetExerciseTargetUpsertInput(
+          workoutSetExerciseId: v1SetExId,
+          targetReps: 10,
+          targetWeight: 60000,
+          effectiveFrom: 1700100000,
+        ),
+        WorkoutSetExerciseTargetUpsertInput(
+          workoutSetExerciseId: v1SetExId,
+          targetReps: 8,
+          targetWeight: 70000,
+          effectiveFrom: futureT1,
+        ),
+        WorkoutSetExerciseTargetUpsertInput(
+          workoutSetExerciseId: v1SetExId,
+          targetReps: 6,
+          targetWeight: 80000,
+          effectiveFrom: futureT2,
+        ),
+      ],
+    );
+    expect(upsertRes.isOk(), isTrue);
+
+    await createWorkoutRecord(db, workoutId: workoutId, version: 1);
+    final bumpRes = await workoutRepository.batchUpsertWorkoutSets(
+      workoutId: workoutId,
+      inputs: [
+        buildStandardSetUpsert(
+          id: v1Set.id,
+          minSets: 3,
+          exercises: [buildSetExerciseUpsert(id: v1SetExId, exerciseId: exId)],
+        ),
+      ],
+    );
+    expect(bumpRes.isOk(), isTrue);
+
+    final v2 = (await workoutRepository.getWorkout(workoutId)).value;
+    expect(v2.version, 2);
+    final v2SetExId = v2.sets!.single.exercises!.single.id;
+    final v2History =
+        (await workoutRepository.getWorkoutSetExerciseTargetHistory(
+          workoutSetExerciseId: v2SetExId,
+        )).value;
+    // Superseded 50kg row dropped; latest <= now (60kg) + both future rows (70kg, 80kg) carried.
+    expect(v2History.map((t) => t.targetWeight).toList(), [
+      80000,
+      70000,
+      60000,
+    ]);
+  });
+
+  test('in-place minSets/maxSets shrink with targets: null prunes out-of-range setNumber targets including future ones', () async {
+    final db = await testDatabase.db;
+    final workoutId = await createWorkout(db, editorType: EditorType.basic);
+    final exId = await createStrengthExercise(db);
+    final futureTs = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 86400;
+
+    await workoutRepository.batchUpsertWorkoutSets(
+      workoutId: workoutId,
+      inputs: [
+        buildStandardSetUpsert(
+          minSets: 3,
+          maxSets: 3,
+          exercises: [
+            buildSetExerciseUpsert(
+              exerciseId: exId,
+              targets: [
+                const WorkoutSetExerciseTargetInput(
+                  targetReps: 10,
+                  targetWeight: 60000,
+                  effectiveFrom: 1700000000,
+                ),
+                const WorkoutSetExerciseTargetInput(
+                  setNumber: 2,
+                  targetReps: 8,
+                  targetWeight: 70000,
+                  effectiveFrom: 1700000000,
+                ),
+                WorkoutSetExerciseTargetInput(
+                  setNumber: 3,
+                  targetReps: 6,
+                  targetWeight: 80000,
+                  effectiveFrom: futureTs,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+    final seeded = (await workoutRepository.getWorkout(workoutId)).value;
+    final set1 = seeded.sets!.single;
+    final setEx1 = set1.exercises!.single;
+
+    // Shrink maxSets/minSets from 3 to 2 with targets: null.
+    final shrinkRes = await workoutRepository.batchUpsertWorkoutSets(
+      workoutId: workoutId,
+      inputs: [
+        buildStandardSetUpsert(
+          id: set1.id,
+          minSets: 2,
+          maxSets: 2,
+          exercises: [buildSetExerciseUpsert(id: setEx1.id, exerciseId: exId)],
+        ),
+      ],
+    );
+    expect(shrinkRes.isOk(), isTrue);
+
+    final history = (await workoutRepository.getWorkoutSetExerciseTargetHistory(
+      workoutSetExerciseId: setEx1.id,
+    )).value;
+    expect(history.map((t) => t.setNumber).toList(), [2, null]);
+  });
+
+  test('upsertWorkoutTargets and deleteWorkoutTarget allow retroactive edits on current version (reflected by targetsAsOf) and check ownership before workout lookup', () async {
+    final db = await testDatabase.db;
+    final workoutId = await createWorkout(db, editorType: EditorType.basic);
+    final exId = await createStrengthExercise(db);
+
+    await workoutRepository.batchUpsertWorkoutSets(
+      workoutId: workoutId,
+      inputs: [
+        buildStandardSetUpsert(
+          exercises: [
+            buildSetExerciseUpsert(
+              exerciseId: exId,
+              targets: const [
+                WorkoutSetExerciseTargetInput(
+                  targetReps: 10,
+                  targetWeight: 60000,
+                  effectiveFrom: 1700000000,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+    final setExId = (await workoutRepository.getWorkout(workoutId))
+        .value
+        .sets!
+        .single
+        .exercises!
+        .single
+        .id;
+
+    // Record a past session on v1 at startedAt = 1700050000.
+    await createWorkoutRecord(
+      db,
+      workoutId: workoutId,
+      version: 1,
+      startedAt: 1700050000,
+    );
+
+    // Retroactive upsert on current v1 updates what targetsAsOf: 1700050000 resolves.
+    final retroRes = await workoutRepository.upsertWorkoutTargets(
+      workoutId: workoutId,
+      targets: [
+        WorkoutSetExerciseTargetUpsertInput(
+          workoutSetExerciseId: setExId,
+          targetReps: 9,
+          targetWeight: 62500,
+          effectiveFrom: 1700025000,
+        ),
+      ],
+    );
+    expect(retroRes.isOk(), isTrue);
+    final atSession = (await workoutRepository.getWorkout(
+      workoutId,
+      targetsAsOf: 1700050000,
+    )).value;
+    expect(
+      atSession.sets!.single.exercises!.single.targets!.single.targetWeight,
+      62500,
+    );
+
+    // Mismatched non-existent workoutId returns invalidInput (ownership checked before workout lookup).
+    final badOwner = await workoutRepository.deleteWorkoutTarget(
+      workoutId: 999999,
+      targetId: retroRes.value.single.id,
+    );
+    expect(badOwner.isErr(), isTrue);
+    expect(badOwner.error.type, SingleErrorTypes.invalidInput);
+
+    // Deleting the observed current-version row falls back to the 60kg baseline.
+    final delObserved = await workoutRepository.deleteWorkoutTarget(
+      workoutId: workoutId,
+      targetId: retroRes.value.single.id,
+    );
+    expect(delObserved.isOk(), isTrue);
+    final afterDelete = (await workoutRepository.getWorkout(
+      workoutId,
+      targetsAsOf: 1700050000,
+    )).value;
+    expect(
+      afterDelete.sets!.single.exercises!.single.targets!.single.targetWeight,
+      60000,
+    );
+  });
+
+  test('upsertWorkoutTargets handles > 5 multi-scope mixed-timestamp batch via unified selectManyInChunks load', () async {
+    final db = await testDatabase.db;
+    final workoutId = await createWorkout(db, editorType: EditorType.basic);
+    final exId = await createStrengthExercise(db);
+
+    await workoutRepository.batchUpsertWorkoutSets(
+      workoutId: workoutId,
+      inputs: [
+        buildStandardSetUpsert(
+          minSets: 6,
+          maxSets: 6,
+          exercises: [buildSetExerciseUpsert(exerciseId: exId)],
+        ),
+      ],
+    );
+    final setExId = (await workoutRepository.getWorkout(workoutId))
+        .value
+        .sets!
+        .single
+        .exercises!
+        .single
+        .id;
+
+    // Seed 3 scopes first.
+    await workoutRepository.upsertWorkoutTargets(
+      workoutId: workoutId,
+      targets: [
+        for (int s = 1; s <= 3; s++)
+          WorkoutSetExerciseTargetUpsertInput(
+            workoutSetExerciseId: setExId,
+            setNumber: s,
+            targetReps: 10,
+            targetWeight: 50000 + s * 2500,
+            effectiveFrom: 1700000000,
+          ),
+      ],
+    );
+
+    // Batch 7 entries (> 5) mixing same-ts update, unchanged no-op, new append, and new scopes.
+    final batchRes = await workoutRepository.upsertWorkoutTargets(
+      workoutId: workoutId,
+      targets: [
+        // Set 1: same ts, changed -> update
+        WorkoutSetExerciseTargetUpsertInput(
+          workoutSetExerciseId: setExId,
+          setNumber: 1,
+          targetReps: 10,
+          targetWeight: 55000,
+          effectiveFrom: 1700000000,
+        ),
+        // Set 2: later ts, unchanged -> no-op
+        WorkoutSetExerciseTargetUpsertInput(
+          workoutSetExerciseId: setExId,
+          setNumber: 2,
+          targetReps: 10,
+          targetWeight: 55000,
+          effectiveFrom: 1700100000,
+        ),
+        // Set 3: later ts, changed -> append
+        WorkoutSetExerciseTargetUpsertInput(
+          workoutSetExerciseId: setExId,
+          setNumber: 3,
+          targetReps: 8,
+          targetWeight: 60000,
+          effectiveFrom: 1700100000,
+        ),
+        for (int s = 4; s <= 6; s++)
+          WorkoutSetExerciseTargetUpsertInput(
+            workoutSetExerciseId: setExId,
+            setNumber: s,
+            targetReps: 8,
+            targetWeight: 60000 + s * 2500,
+            effectiveFrom: 1700200000,
+          ),
+        // Default scope
+        WorkoutSetExerciseTargetUpsertInput(
+          workoutSetExerciseId: setExId,
+          targetReps: 10,
+          targetWeight: 50000,
+          effectiveFrom: 1700200000,
+        ),
+      ],
+    );
+    expect(batchRes.isOk(), isTrue);
+    expect(batchRes.value, hasLength(7));
+    expect(batchRes.value[0].targetWeight, 55000);
+    expect(batchRes.value[1].effectiveFrom, 1700000000);
+    expect(batchRes.value[2].effectiveFrom, 1700100000);
   });
 }
