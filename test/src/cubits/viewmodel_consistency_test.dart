@@ -218,21 +218,25 @@ void main() {
       );
       final targetState = WorkoutState.initial().copyWith(
         targetHistoryRequestId: 1,
-        targetHistorySetExerciseId: const Nullable(10),
+        targetHistoryQuery: const Nullable(
+          WorkoutTargetHistoryQuery(workoutSetExerciseId: 10),
+        ),
         targetHistory: const [historyEntry],
         isLoadingTargetHistory: true,
         isSavingTargets: true,
       );
       expect(targetState.targetHistorySetExerciseId, 10);
+      expect(targetState.targetHistoryQuery?.workoutSetExerciseId, 10);
       expect(targetState.targetHistory, [historyEntry]);
       expect(targetState.isLoadingTargetHistory, isTrue);
       expect(targetState.isSavingTargets, isTrue);
       expect(
         targetState
-            .copyWith(targetHistorySetExerciseId: const Nullable(null))
+            .copyWith(targetHistoryQuery: const Nullable(null))
             .targetHistorySetExerciseId,
         isNull,
       );
+      expect(targetState.withClearedTargetHistory().targetHistory, isEmpty);
       expect(
         targetState == targetState.copyWith(isSavingTargets: false),
         isFalse,

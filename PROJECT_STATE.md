@@ -259,18 +259,21 @@ records.
   at the `WorkoutRepository` / `WorkoutTargetStore` data layer: `WorkoutSetExerciseTargetInput` and
   `WorkoutSetExerciseTargetUpsertInput` wire into `createWorkouts`,
   `batchUpsertWorkoutSets` (inline create, in-place preservation/pruning or
-  replacement, and `v -> v + 1` active-target carry-forward),
+  replacement, and `v -> v + 1` carry-forward of `{latest <= now} ∪ {all > now}`),
   `upsertWorkoutTargets` (post-edit timeline-append / same-timestamp upsert /
-  unchanged no-op without bumping `workout.version`), `deleteWorkoutTarget`
-  (enforcing current `workout.version` and `workoutId` ownership),
-  `getWorkout` / `getWorkoutSets` (`targetsAsOf` active target hydration on
-  `WorkoutSetExerciseDto.targets` via `WorkoutSetExerciseTargetDto`),
-  `getActiveWorkoutTargets`, and paginated `getWorkoutSetExerciseTargetHistory`;
-  `WorkoutSetExerciseDto.resolveTarget` and `WorkoutSetDto.hasTargets` provide
-  resolved targets with option reps-only fallback, and
-  `WorkoutCubit`/`WorkoutState` (`getWorkout(targetsAsOf:)`, `refreshWorkoutSets`)
-  plus `ActiveWorkoutCubit`/`ActiveWorkoutState` (`targetsAsOf: startedAt`,
-  `currentTarget`) are wired (UI editors/modals remain pending).
+  unchanged no-op without bumping `workout.version`; retroactive `effectiveFrom`
+  edits are intentionally allowed on the current version while frozen past versions
+  remain immutable), `deleteWorkoutTarget` (enforcing current `workout.version` and
+  `workoutId` ownership), `getWorkout` / `getWorkoutSets` (`targetsAsOf` active
+  target hydration on `WorkoutSetExerciseDto.targets` via
+  `WorkoutSetExerciseTargetDto`), `getActiveWorkoutTargets`, and paginated
+  `getWorkoutSetExerciseTargetHistory`; `WorkoutSetExerciseDto.resolveTarget`
+  and `WorkoutSetDto.hasTargets` provide resolved targets with option
+  reps-only fallback, `WorkoutCubit`/`WorkoutState` (`targetHistoryQuery`,
+  `getWorkout(targetsAsOf:)`, `refreshWorkoutSets`) plus
+  `ActiveWorkoutCubit`/`ActiveWorkoutState` (`targetsAsOf: startedAt`,
+  `currentTarget`) are wired, and backup import validates parent-column
+  consistency on `workout_set_exercise_targets` (UI editors/modals remain pending).
 - Starts live strength and cardio workout records, persisting strength records
   via `WorkoutRecordInput`, `WorkoutSetRecordInput`, and
   `WorkoutSetExerciseRecordInput` and cardio records via
