@@ -1,0 +1,483 @@
+// Copyright (C) 2026 Afonso Barracha
+//
+// This file is part of My Fitness Tale.
+//
+// My Fitness Tale is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// My Fitness Tale is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
+
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../data/repositories/workouts/dtos/workout_dto.dart';
+import '../../../data/repositories/workouts/dtos/workout_set_dto.dart';
+import '../../../data/repositories/workouts/dtos/workout_set_exercise_dto.dart';
+import '../../../data/repositories/workouts/dtos/workout_set_exercise_target_dto.dart';
+import '../../../data/repositories/workouts/inputs/workout_set_exercise_target_upsert_input.dart';
+import '../../../data/utils/enums.dart';
+import '../../common/common.dart';
+import '../../core/design_system/design_system.dart';
+import '../../core/utils/converters.dart';
+import '../../core/utils/formatters.dart';
+import '../view_models/states/workout_state.dart';
+import '../view_models/workout_cubit.dart';
+import '../widgets/details/editors/exercise_target_editor_data.dart';
+import '../widgets/details/editors/exercise_targets_input.dart';
+import '../widgets/details/workout_skeleton_placeholder.dart';
+import '../widgets/details/workout_target_history_modal.dart';
+
+class WorkoutTargetsScreen extends StatefulWidget {
+  static const name = 'workout_targets';
+
+  static String location(int workoutId) => '/workouts/$workoutId/targets';
+
+  final int workoutId;
+
+  const WorkoutTargetsScreen({super.key, required this.workoutId});
+
+  @override
+  State<WorkoutTargetsScreen> createState() => _WorkoutTargetsScreenState();
+}
+
+class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
+  Map<int, Map<int?, WorkoutSetExerciseTargetDto>> _initialBySetExerciseId = {};
+  Map<int, List<ExerciseTargetEditorData>> _draftsBySetExerciseId = {};
+  bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final cubit = context.read<WorkoutCubit>();
+    final selected = cubit.state.selectedWorkout;
+    if (selected != null && selected.id == widget.workoutId) {
+      _hydrateFromWorkout(selected);
+    } else {
+      cubit.getWorkout(widget.workoutId);
+    }
+  }
+
+  void _hydrateFromWorkout(WorkoutDto workout) {
+    final initialMap = <int, Map<int?, WorkoutSetExerciseTargetDto>>{};
+    final draftsMap = <int, List<ExerciseTargetEditorData>>{};
+
+    for (final set in workout.sets ?? const <WorkoutSetDto>[]) {
+      for (final exercise in set.exercises ?? const <WorkoutSetExerciseDto>[]) {
+        final mainInitial = <int?, WorkoutSetExerciseTargetDto>{};
+        for (final target
+            in exercise.targets ?? const <WorkoutSetExerciseTargetDto>[]) {
+          if (target.exerciseId == exercise.exerciseId) {
+            mainInitial[target.setNumber] = target;
+          }
+        }
+        initialMap[exercise.id] = mainInitial;
+        draftsMap[exercise.id] = splitExerciseTargets(
+          exercise.targets,
+          exercise.exerciseId,
+        ).mainTargets;
+      }
+    }
+
+    _initialBySetExerciseId = initialMap;
+    _draftsBySetExerciseId = draftsMap;
+  }
+
+  Future<void> _onSave(WorkoutDto workout) async {
+    if (_isSaving) {
+      return;
+    }
+
+    for (final drafts in _draftsBySetExerciseId.values) {
+      if (drafts.any((target) => target.targetReps <= 0)) {
+        AppSnackBar.showError(context, 'Target reps must be greater than 0.');
+        return;
+      }
+    }
+
+    final upserts = <WorkoutSetExerciseTargetUpsertInput>[];
+    final deletedTargetIds = <int>[];
+
+    for (final set in workout.sets ?? const <WorkoutSetDto>[]) {
+      for (final exercise in set.exercises ?? const <WorkoutSetExerciseDto>[]) {
+        final initialBySetNumber =
+            _initialBySetExerciseId[exercise.id] ?? const {};
+        final drafts = _draftsBySetExerciseId[exercise.id] ?? const [];
+
+        for (final draft in drafts) {
+          final existing = initialBySetNumber[draft.setNumber];
+          if (existing == null ||
+              existing.targetReps != draft.targetReps ||
+              existing.targetWeight != draft.targetWeight) {
+            upserts.add(
+              WorkoutSetExerciseTargetUpsertInput(
+                workoutSetExerciseId: exercise.id,
+                exerciseId: exercise.exerciseId,
+                setNumber: draft.setNumber,
+                targetReps: draft.targetReps,
+                targetWeight: draft.targetWeight,
+                effectiveFrom: null,
+              ),
+            );
+          }
+        }
+
+        final draftSetNumbers = {for (final draft in drafts) draft.setNumber};
+        for (final entry in initialBySetNumber.entries) {
+          if (!draftSetNumbers.contains(entry.key)) {
+            deletedTargetIds.add(entry.value.id);
+          }
+        }
+      }
+    }
+
+    if (upserts.isEmpty && deletedTargetIds.isEmpty) {
+      if (context.canPop()) {
+        context.pop();
+      }
+      return;
+    }
+
+    setState(() {
+      _isSaving = true;
+    });
+
+    final cubit = context.read<WorkoutCubit>();
+    if (upserts.isNotEmpty) {
+      final ok = await cubit.upsertWorkoutTargets(
+        workoutId: widget.workoutId,
+        targets: upserts,
+      );
+      if (!ok) {
+        if (mounted) {
+          setState(() {
+            _isSaving = false;
+          });
+        }
+        return;
+      }
+    }
+
+    for (final targetId in deletedTargetIds) {
+      final ok = await cubit.deleteWorkoutTarget(
+        workoutId: widget.workoutId,
+        targetId: targetId,
+      );
+      if (!ok) {
+        if (mounted) {
+          setState(() {
+            _isSaving = false;
+          });
+        }
+        return;
+      }
+    }
+
+    if (mounted) {
+      if (context.canPop()) {
+        context.pop();
+      }
+      setState(() {
+        _isSaving = false;
+      });
+    }
+  }
+
+  String _formatSetRounds(WorkoutSetDto set) {
+    if (set.maxSets != null && set.maxSets! > set.minSets) {
+      return '${set.minSets}–${set.maxSets}×';
+    }
+    return '${set.minSets}×';
+  }
+
+  String _formatSetRest(WorkoutSetDto set) {
+    final base = Converters.formatDuration(set.recommendedRestSecs);
+    if (set.maxRestSecs != null && set.maxRestSecs! > set.recommendedRestSecs) {
+      return '$base–${Converters.formatDuration(set.maxRestSecs!)}';
+    }
+    return base;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+    final units = resolveProfileUnits(context);
+    final route = ModalRoute.of(context);
+
+    return BlocConsumer<WorkoutCubit, WorkoutState>(
+      listenWhen: (previous, current) =>
+          (route?.isCurrent ?? true) &&
+          (previous.selectedWorkout != current.selectedWorkout ||
+              previous.isLoading != current.isLoading ||
+              (previous.error != current.error && current.error != null)),
+      listener: (context, state) {
+        if (!state.isLoading && state.error != null) {
+          AppSnackBar.showError(context, state.error!.description);
+          return;
+        }
+
+        final selected = state.selectedWorkout;
+        if (!_isSaving && selected != null && selected.id == widget.workoutId) {
+          setState(() {
+            _hydrateFromWorkout(selected);
+          });
+        }
+      },
+      builder: (context, state) {
+        final workout = state.selectedWorkout;
+        final isSkeletonLoading =
+            state.isLoading &&
+            (workout == null || workout.id != widget.workoutId);
+
+        if (isSkeletonLoading) {
+          return const AppScaffold(
+            title: 'Targets',
+            showBackButton: true,
+            isEntity: true,
+            scrollable: true,
+            body: AppSkeleton(
+              enabled: true,
+              child: WorkoutSkeletonPlaceholder(sectionTitle: 'Targets'),
+            ),
+          );
+        }
+
+        if (workout == null || workout.id != widget.workoutId) {
+          return AppEntityErrorScreen(
+            entityName: 'Workout',
+            title: 'Targets',
+            errorDescription: state.error?.description,
+          );
+        }
+
+        if (workout.isCardio) {
+          return AppScaffold(
+            title: workout.name,
+            isEntity: true,
+            scrollable: true,
+            body: Padding(
+              padding: EdgeInsets.all(sizes.viewPadding),
+              child: const AppEmptyState(
+                title: 'Strength workouts only',
+                subtitle: 'Targets are only available for strength workouts.',
+                icon: Icons.track_changes,
+              ),
+            ),
+          );
+        }
+
+        final sets = workout.sets ?? const <WorkoutSetDto>[];
+        if (sets.isEmpty) {
+          return AppScaffold(
+            title: workout.name,
+            isEntity: true,
+            scrollable: true,
+            body: Padding(
+              padding: EdgeInsets.all(sizes.viewPadding),
+              child: const AppEmptyState(
+                title: 'No sets yet',
+                subtitle:
+                    'Add exercises to this workout before setting targets.',
+                icon: Icons.fitness_center,
+              ),
+            ),
+          );
+        }
+
+        final isBusy = _isSaving || state.isSavingTargets;
+
+        return AppScaffold(
+          title: '${workout.name} Targets',
+          isEntity: true,
+          scrollable: true,
+          body: Padding(
+            padding: EdgeInsets.all(sizes.viewPadding),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (int setIdx = 0; setIdx < sets.length; setIdx++) ...[
+                  if (setIdx > 0) SizedBox(height: sizes.spacing),
+                  _SetTargetsCard(
+                    set: sets[setIdx],
+                    setNumber: setIdx + 1,
+                    roundsText: _formatSetRounds(sets[setIdx]),
+                    restText: _formatSetRest(sets[setIdx]),
+                    draftsBySetExerciseId: _draftsBySetExerciseId,
+                    units: units,
+                    isLoading: isBusy,
+                    onDraftChanged: (setExerciseId, updatedTargets) {
+                      setState(() {
+                        _draftsBySetExerciseId[setExerciseId] = updatedTargets;
+                      });
+                    },
+                    onOpenHistory: (exercise) {
+                      showAppModal<void>(
+                        context: context,
+                        builder: (_) => WorkoutTargetHistoryModal(
+                          workoutId: workout.id,
+                          workoutSetExerciseId: exercise.id,
+                          primaryExerciseId: exercise.exerciseId,
+                          exerciseName: exercise.exercise?.name ?? 'Exercise',
+                          units: units,
+                        ),
+                      );
+                    },
+                  ),
+                ],
+                SizedBox(height: sizes.betweenSpacing),
+                AppSaveButtons(
+                  isLoading: isBusy,
+                  onCancel: isBusy
+                      ? null
+                      : () {
+                          if (context.canPop()) {
+                            context.pop();
+                          }
+                        },
+                  onSave: isBusy ? null : () => _onSave(workout),
+                ),
+                SizedBox(height: sizes.spacing),
+                Text(
+                  'Changes take effect immediately and leave past workout history unchanged.',
+                  style: TextStyle(
+                    fontSize: sizes.smallFontSize,
+                    color: colors.textSubtle,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _SetTargetsCard extends StatelessWidget {
+  final WorkoutSetDto set;
+  final int setNumber;
+  final String roundsText;
+  final String restText;
+  final Map<int, List<ExerciseTargetEditorData>> draftsBySetExerciseId;
+  final Units units;
+  final bool isLoading;
+  final void Function(int setExerciseId, List<ExerciseTargetEditorData> targets)
+  onDraftChanged;
+  final ValueChanged<WorkoutSetExerciseDto> onOpenHistory;
+
+  const _SetTargetsCard({
+    required this.set,
+    required this.setNumber,
+    required this.roundsText,
+    required this.restText,
+    required this.draftsBySetExerciseId,
+    required this.units,
+    required this.isLoading,
+    required this.onDraftChanged,
+    required this.onOpenHistory,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+    final exercises = set.exercises ?? const <WorkoutSetExerciseDto>[];
+    final maxAllowed = effectiveMaxSets(set.minSets, set.maxSets);
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              AppDetailNumber(number: setNumber, large: true),
+              SizedBox(width: sizes.spacing),
+              Expanded(
+                child: Wrap(
+                  spacing: sizes.halfSpacing,
+                  runSpacing: sizes.quarterSpacing,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    SetTypeBadge(setType: set.setType),
+                    Text(
+                      roundsText,
+                      style: TextStyle(
+                        fontSize: sizes.fontSize,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      restText,
+                      style: TextStyle(
+                        fontSize: sizes.fontSize,
+                        color: colors.textSubtle,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          for (int i = 0; i < exercises.length; i++) ...[
+            SizedBox(height: sizes.halfSpacing),
+            AppDivider(color: colors.borderSubtle),
+            SizedBox(height: sizes.halfSpacing),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        exercises[i].exercise?.name ?? 'Unknown Exercise',
+                        style: TextStyle(
+                          fontSize: sizes.fontSize,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        '${Formatters.formatReps(minReps: exercises[i].minReps, maxReps: exercises[i].maxReps, toMax: exercises[i].toMaxReps)} reps',
+                        style: TextStyle(
+                          fontSize: sizes.smallFontSize,
+                          color: colors.textSubtle,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                AppIconButton(
+                  icon: Icons.history,
+                  tooltip: 'Target history',
+                  isLoading: isLoading,
+                  onPressed: () => onOpenHistory(exercises[i]),
+                ),
+              ],
+            ),
+            SizedBox(height: sizes.halfSpacing),
+            ExerciseTargetsInput(
+              targets: draftsBySetExerciseId[exercises[i].id] ?? const [],
+              maxAllowedSets: maxAllowed,
+              minReps: exercises[i].minReps > 0 ? exercises[i].minReps : 1,
+              maxReps: exercises[i].maxReps,
+              toMaxReps: exercises[i].toMaxReps,
+              units: units,
+              isLoading: isLoading,
+              initiallyExpanded: true,
+              onChanged: (updated) => onDraftChanged(exercises[i].id, updated),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

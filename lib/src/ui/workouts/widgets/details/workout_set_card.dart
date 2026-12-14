@@ -25,17 +25,20 @@ import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/converters.dart';
 import '../../../exercises/screens/exercise_detail_screen.dart';
+import './editors/exercise_target_editor_data.dart';
 
 class WorkoutSetCard extends StatelessWidget {
   final WorkoutSetDto set;
   final int setNumber;
   final bool isSelected;
+  final Units units;
 
   const WorkoutSetCard({
     super.key,
     required this.set,
     required this.setNumber,
     this.isSelected = false,
+    this.units = Units.metric,
   });
 
   String _formatRest() {
@@ -125,6 +128,11 @@ class WorkoutSetCard extends StatelessWidget {
     final rest = _formatRest();
     final hasDifficulty = exercise.difficulty != null;
     final hasOptions = exercise.options != null && exercise.options!.isNotEmpty;
+    final targetSummary = formatExerciseTargetsSummary(
+      exercise.targets,
+      primaryExerciseId: exercise.exerciseId,
+      units: units,
+    );
 
     return AppCard(
       borderColor: isSelected ? theme.primaryColor : null,
@@ -172,9 +180,12 @@ class WorkoutSetCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                if (hasDifficulty || hasOptions) ...[
+                if (hasDifficulty || hasOptions || targetSummary != null) ...[
                   SizedBox(height: sizes.quarterSpacing),
-                  _SetExerciseSubtitle(setExercise: exercise),
+                  _SetExerciseSubtitle(
+                    setExercise: exercise,
+                    targetSummary: targetSummary,
+                  ),
                 ],
               ],
             ),
@@ -289,6 +300,7 @@ class WorkoutSetCard extends StatelessWidget {
                     label: label,
                     setExercise: setExercise,
                     repsText: _formatReps(setExercise),
+                    units: units,
                   ),
                 ],
               );
@@ -303,11 +315,13 @@ class _StackedExerciseRow extends StatelessWidget {
   final String? label;
   final WorkoutSetExerciseDto setExercise;
   final String repsText;
+  final Units units;
 
   const _StackedExerciseRow({
     required this.label,
     required this.setExercise,
     required this.repsText,
+    required this.units,
   });
 
   @override
@@ -319,6 +333,11 @@ class _StackedExerciseRow extends StatelessWidget {
     final hasDifficulty = setExercise.difficulty != null;
     final hasOptions =
         setExercise.options != null && setExercise.options!.isNotEmpty;
+    final targetSummary = formatExerciseTargetsSummary(
+      setExercise.targets,
+      primaryExerciseId: setExercise.exerciseId,
+      units: units,
+    );
 
     return InkWell(
       onTap: () {
@@ -385,9 +404,12 @@ class _StackedExerciseRow extends StatelessWidget {
                       ),
                     ],
                   ),
-                  if (hasDifficulty || hasOptions) ...[
+                  if (hasDifficulty || hasOptions || targetSummary != null) ...[
                     SizedBox(height: sizes.quarterSpacing),
-                    _SetExerciseSubtitle(setExercise: setExercise),
+                    _SetExerciseSubtitle(
+                      setExercise: setExercise,
+                      targetSummary: targetSummary,
+                    ),
                   ],
                 ],
               ),
@@ -407,12 +429,14 @@ class _StackedExerciseRow extends StatelessWidget {
 
 class _SetExerciseSubtitle extends StatelessWidget {
   final WorkoutSetExerciseDto setExercise;
+  final String? targetSummary;
 
-  const _SetExerciseSubtitle({required this.setExercise});
+  const _SetExerciseSubtitle({required this.setExercise, this.targetSummary});
 
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
+    final hasTargets = targetSummary != null;
     final hasDifficulty = setExercise.difficulty != null;
     final hasOptions =
         setExercise.options != null && setExercise.options!.isNotEmpty;
@@ -420,9 +444,38 @@ class _SetExerciseSubtitle extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (hasTargets) _buildTargets(context, targetSummary!),
+        if (hasTargets && (hasDifficulty || hasOptions))
+          SizedBox(height: sizes.quarterSpacing),
         if (hasDifficulty) _buildDifficulty(context),
         if (hasDifficulty && hasOptions) SizedBox(height: sizes.quarterSpacing),
         if (hasOptions) _buildOptions(context),
+      ],
+    );
+  }
+
+  Widget _buildTargets(BuildContext context, String summary) {
+    final sizes = context.appSizes;
+    final color = context.appColors.primaryEmphasis;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          Icons.track_changes,
+          size: sizes.mediumSmallFontSize,
+          color: color,
+        ),
+        SizedBox(width: sizes.quarterSpacing),
+        Flexible(
+          child: Text(
+            summary,
+            style: TextStyle(
+              fontSize: sizes.smallFontSize,
+              color: color,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
       ],
     );
   }

@@ -15,10 +15,15 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../data/repositories/workouts/dtos/workout_set_exercise_target_dto.dart';
 import '../../../../../data/repositories/workouts/inputs/workout_set_exercise_target_input.dart';
+import '../../../../../data/utils/enums.dart';
+import '../../../../core/utils/converters.dart';
+import '../../../../core/utils/formatters.dart';
+import '../../../../home/view_models/profile_cubit.dart';
 
 final class ExerciseTargetEditorData {
   final int internalId;
@@ -149,4 +154,66 @@ List<WorkoutSetExerciseTargetInput>? buildTargetsInput({
           (option.setNumber == null || option.setNumber! <= maxAllowedSets))
         option,
   ];
+}
+
+String? formatExerciseTargetsSummary(
+  List<WorkoutSetExerciseTargetDto>? targets, {
+  required int primaryExerciseId,
+  required Units units,
+}) {
+  if (targets == null || targets.isEmpty) {
+    return null;
+  }
+
+  WorkoutSetExerciseTargetDto? defaultTarget;
+  final overrideTargets = <WorkoutSetExerciseTargetDto>[];
+  for (final target in targets) {
+    if (target.exerciseId != primaryExerciseId) {
+      continue;
+    }
+    if (target.setNumber == null && defaultTarget == null) {
+      defaultTarget = target;
+    } else if (target.setNumber != null) {
+      overrideTargets.add(target);
+    }
+  }
+
+  if (defaultTarget == null && overrideTargets.isEmpty) {
+    return null;
+  }
+
+  String formatSingle(WorkoutSetExerciseTargetDto target) {
+    final unitLabel = units == Units.imperial ? 'lb' : 'kg';
+    final displayWeight = units == Units.imperial
+        ? Converters.gramsToLbs(target.targetWeight)
+        : Converters.gramsToKg(target.targetWeight);
+    final weightStr = Formatters.formatWeight(displayWeight);
+    return '$weightStr $unitLabel × ${target.targetReps}';
+  }
+
+  if (defaultTarget != null) {
+    final base = formatSingle(defaultTarget);
+    if (overrideTargets.isEmpty) {
+      return base;
+    }
+    final count = overrideTargets.length;
+    return '$base (+$count ${count == 1 ? 'override' : 'overrides'})';
+  }
+
+  if (overrideTargets.length == 1) {
+    final only = overrideTargets.first;
+    return 'Set ${only.setNumber}: ${formatSingle(only)}';
+  }
+
+  return '${overrideTargets.length} set targets';
+}
+
+Units resolveProfileUnits(BuildContext context) {
+  try {
+    return context.select<ProfileCubit, Units>(
+      (cubit) => cubit.state.system?.units ?? Units.metric,
+    );
+  } on ProviderNotFoundException {
+    return Units.metric;
+  }
 }
