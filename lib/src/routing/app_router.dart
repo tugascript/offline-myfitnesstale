@@ -47,6 +47,7 @@ import '../ui/workouts/screens/create_workout_record_screen.dart';
 import '../ui/workouts/screens/update_workout_record_screen.dart';
 import '../ui/workouts/screens/workout_detail_screen.dart';
 import '../ui/workouts/screens/workout_edit_screen.dart';
+import '../ui/workouts/screens/workout_targets_screen.dart';
 import '../ui/workouts/screens/workout_history_detail_screen.dart';
 import '../ui/workouts/screens/workout_history_screen.dart';
 import '../ui/workouts/screens/workouts_list_screen.dart';
@@ -123,6 +124,16 @@ sealed class AppRouter {
           return const AppNotFoundScreen();
         }
         return WorkoutEditScreen(workoutId: id);
+      },
+    ),
+    GoRoute(
+      path: Routes.workoutTargets.name,
+      builder: (context, state) {
+        final id = int.tryParse(state.pathParameters['id'] ?? '');
+        if (id == null) {
+          return const AppNotFoundScreen();
+        }
+        return WorkoutTargetsScreen(workoutId: id);
       },
     ),
     GoRoute(

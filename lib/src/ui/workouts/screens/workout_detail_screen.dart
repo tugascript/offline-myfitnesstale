@@ -32,6 +32,7 @@ import '../../common/common.dart';
 import '../../core/design_system/design_system.dart';
 import '../view_models/states/workout_state.dart';
 import '../view_models/workout_cubit.dart';
+import '../widgets/details/editors/exercise_target_editor_data.dart';
 import '../widgets/details/empty_sets_card.dart';
 import '../widgets/details/workout_block_strip.dart';
 import '../widgets/details/workout_cardio_set_card.dart';
@@ -39,6 +40,7 @@ import '../widgets/details/workout_header_card.dart';
 import '../widgets/details/workout_set_card.dart';
 import '../widgets/details/workout_skeleton_placeholder.dart';
 import './workout_history_screen.dart';
+import './workout_targets_screen.dart';
 
 const _skeletonExercise = ExerciseDto(
   id: 0,
@@ -233,6 +235,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final colors = context.appColors;
+    final units = resolveProfileUnits(context);
     final route = ModalRoute.of(context);
 
     return BlocConsumer<WorkoutCubit, WorkoutState>(
@@ -427,6 +430,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                             key: _getBlockKey(entry.value.id),
                             set: entry.value,
                             setNumber: index + 1,
+                            units: units,
                             isSelected:
                                 sets.length >= 4 &&
                                 _selectedBlockIndex == index,
@@ -435,6 +439,20 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                       }),
                   ],
                   SizedBox(height: sizes.spacing),
+                  if (!workout.isCardio && sets.isNotEmpty) ...[
+                    AppOutlinedButton(
+                      label: 'Targets',
+                      icon: Icons.track_changes,
+                      fullWidth: true,
+                      isLoading: workoutState.isLoading,
+                      onPressed: isSkeletonLoading
+                          ? null
+                          : () => context.push(
+                              WorkoutTargetsScreen.location(workout.id),
+                            ),
+                    ),
+                    SizedBox(height: sizes.spacing),
+                  ],
                   AppActionButtons(
                     isLoading: workoutState.isDetailLoading,
                     showMutationButtons: workout.createdBy == CreatedBy.user,

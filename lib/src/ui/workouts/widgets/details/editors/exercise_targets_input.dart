@@ -32,6 +32,7 @@ class ExerciseTargetsInput extends StatelessWidget {
   final bool toMaxReps;
   final Units units;
   final bool isLoading;
+  final bool initiallyExpanded;
   final ValueChanged<List<ExerciseTargetEditorData>>? onChanged;
 
   const ExerciseTargetsInput({
@@ -43,6 +44,7 @@ class ExerciseTargetsInput extends StatelessWidget {
     required this.toMaxReps,
     required this.units,
     required this.isLoading,
+    this.initiallyExpanded = false,
     this.onChanged,
   });
 
@@ -119,7 +121,7 @@ class ExerciseTargetsInput extends StatelessWidget {
       titleFontWeight: FontWeight.w300,
       contentPadding: EdgeInsets.all(sizes.halfSpacing),
       dense: true,
-      initiallyExpanded: false,
+      initiallyExpanded: initiallyExpanded,
       children: [
         if (targets.isEmpty)
           AppOutlinedButton(

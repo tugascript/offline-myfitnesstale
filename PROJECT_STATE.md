@@ -277,9 +277,12 @@ records.
   `AdvancedEditor` (`ExerciseTargetsInput` via `WorkoutEditScreen`) support
   adding, editing, and clearing main-exercise default and per-set target weights
   and reps (with metric/imperial unit conversion, soft rep-range hints, and
-  preservation of existing option-exercise targets). `WorkoutSetCard` target
-  display, standalone post-edit target UI for system/user workouts on
-  `WorkoutDetailScreen`, and `ActiveWorkoutScreen` target prefill remain pending.
+  preservation of existing option-exercise targets), `WorkoutSetCard` displays
+  active target summaries on `WorkoutDetailScreen`, and `WorkoutTargetsScreen`
+  (`/workouts/:id/targets`, accessible for both system-built and user-built
+  strength workouts) plus `WorkoutTargetHistoryModal` support diffed post-edit
+  upserts, target deletion, and paginated target history. `ActiveWorkoutScreen`
+  target prefill/display remains pending.
 - Starts live strength and cardio workout records, persisting strength records
   via `WorkoutRecordInput`, `WorkoutSetRecordInput`, and
   `WorkoutSetExerciseRecordInput` and cardio records via
