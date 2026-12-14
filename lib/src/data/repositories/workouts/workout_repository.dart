@@ -299,18 +299,10 @@ final class WorkoutRepository implements Repository {
         );
         if (cardioSetsResult.isErr()) return err(cardioSetsResult.error);
         final cardioSets = cardioSetsResult.value;
-        final versionedWorkout = workout.copyWith(
+        final versionedWorkout = _applyCardioSummary(
+          workout,
+          cardioSets,
           version: resolvedVersion,
-          totalSets: cardioSets.fold<int>(
-            0,
-            (total, set) => total + set.rounds,
-          ),
-          totalReps: 0,
-          muscleGroups: const <MuscleGroup>{},
-          muscles: const TargetMuscles(
-            primary: <Muscle>{},
-            secondary: <Muscle>{},
-          ),
         );
         return ok(
           WorkoutDto.fromModel(versionedWorkout, cardioSets: cardioSets),
@@ -324,29 +316,10 @@ final class WorkoutRepository implements Repository {
       );
       if (setsResult.isErr()) return err(setsResult.error);
       final sets = setsResult.value;
-      final Set<MuscleGroup> muscleGroups = {};
-      final muscles = TargetMuscles(primary: <Muscle>{}, secondary: <Muscle>{});
-      for (final set in sets) {
-        for (final setExercise in set.exercises ?? const []) {
-          final exercise = setExercise.exercise;
-          final strengthDetails = exercise
-              ?.getDetails<StrengthExerciseDetails>();
-          if (strengthDetails == null) continue;
-          muscleGroups.add(strengthDetails.muscleGroup);
-          muscles.primary.addAll(strengthDetails.muscles.primary);
-          muscles.secondary.addAll(strengthDetails.muscles.secondary);
-          muscles.secondary.removeAll(muscles.primary);
-        }
-      }
-      final versionedWorkout = workout.copyWith(
+      final versionedWorkout = _applyStrengthSummary(
+        workout,
+        sets,
         version: resolvedVersion,
-        totalSets: sets.fold<int>(
-          0,
-          (total, set) => total + (set.maxSets ?? set.minSets),
-        ),
-        totalReps: sets.fold<int>(0, (total, set) => total + set.totalReps),
-        muscleGroups: muscleGroups,
-        muscles: muscles,
       );
       return ok(WorkoutDto.fromModel(versionedWorkout, sets: sets));
     } catch (e) {
@@ -795,11 +768,18 @@ final class WorkoutRepository implements Repository {
             return err(cardioSetDtosResult.error);
           }
 
+          final cardioSets = cardioSetDtosResult.value;
+          final summarizedWorkout = _applyCardioSummary(
+            createdWorkoutModel,
+            cardioSets,
+          );
+          if (summarizedWorkout != createdWorkoutModel) {
+            final updated = await _workoutDao.update(summarizedWorkout, txn);
+            if (!updated) return err(_duplicateWorkoutFailure);
+          }
+
           return ok(
-            WorkoutDto.fromModel(
-              createdWorkoutModel,
-              cardioSets: cardioSetDtosResult.value,
-            ),
+            WorkoutDto.fromModel(summarizedWorkout, cardioSets: cardioSets),
           );
         }
 
@@ -821,14 +801,66 @@ final class WorkoutRepository implements Repository {
         );
         if (setDtosResult.isErr()) return err(setDtosResult.error);
 
-        return ok(
-          WorkoutDto.fromModel(createdWorkoutModel, sets: setDtosResult.value),
+        final sets = setDtosResult.value;
+        final summarizedWorkout = _applyStrengthSummary(
+          createdWorkoutModel,
+          sets,
         );
+        if (summarizedWorkout != createdWorkoutModel) {
+          final updated = await _workoutDao.update(summarizedWorkout, txn);
+          if (!updated) return err(_duplicateWorkoutFailure);
+        }
+
+        return ok(WorkoutDto.fromModel(summarizedWorkout, sets: sets));
       });
     } catch (e, stackTrace) {
       _logger.severe('Failed to duplicate workout with id $id', e, stackTrace);
       return err(_duplicateWorkoutFailure);
     }
+  }
+
+  Workout _applyCardioSummary(
+    Workout workout,
+    List<WorkoutCardioSetDto> cardioSets, {
+    int? version,
+  }) {
+    return workout.copyWith(
+      version: version ?? workout.version,
+      totalSets: cardioSets.fold<int>(0, (total, set) => total + set.rounds),
+      totalReps: 0,
+      muscleGroups: const <MuscleGroup>{},
+      muscles: const TargetMuscles(primary: <Muscle>{}, secondary: <Muscle>{}),
+    );
+  }
+
+  Workout _applyStrengthSummary(
+    Workout workout,
+    List<WorkoutSetDto> sets, {
+    int? version,
+  }) {
+    final Set<MuscleGroup> muscleGroups = {};
+    final muscles = TargetMuscles(primary: <Muscle>{}, secondary: <Muscle>{});
+    for (final set in sets) {
+      for (final setExercise in set.exercises ?? const []) {
+        final exercise = setExercise.exercise;
+        final strengthDetails = exercise?.getDetails<StrengthExerciseDetails>();
+        if (strengthDetails == null) continue;
+        muscleGroups.add(strengthDetails.muscleGroup);
+        muscles.primary.addAll(strengthDetails.muscles.primary);
+        muscles.secondary.addAll(strengthDetails.muscles.secondary);
+        muscles.secondary.removeAll(muscles.primary);
+      }
+    }
+    return workout.copyWith(
+      version: version ?? workout.version,
+      totalSets: sets.fold<int>(
+        0,
+        (total, set) => total + (set.maxSets ?? set.minSets),
+      ),
+      totalReps: sets.fold<int>(0, (total, set) => total + set.totalReps),
+      muscleGroups: muscleGroups,
+      muscles: muscles,
+    );
   }
 
   Future<

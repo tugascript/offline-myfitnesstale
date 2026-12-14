@@ -197,18 +197,19 @@ resolveDuplicateName<T extends Model>({
       return ok(firstCandidate);
     }
 
+    final suffixEnding = ') $sourceName';
+    const prefix = '(Duplicated ';
     final rangeWhere = WhereBuilder()
-      ..and(nameColumn.greaterThanOrEqual, '(Duplicated ')
+      ..and(nameColumn.greaterThanOrEqual, prefix)
       ..and(nameColumn.lessThan, '(Duplicated!');
     final existingNames = await dao.selectStringColumn(
       column: nameColumn.value,
-      where: rangeWhere.where,
-      whereArgs: rangeWhere.args,
+      where:
+          '${rangeWhere.where} AND (substr(${nameColumn.value}, -length(?)) = ?)',
+      whereArgs: [...?rangeWhere.args, suffixEnding, suffixEnding],
       trx: trx,
     );
     final usedSuffixes = <int>{};
-    final suffixEnding = ') $sourceName';
-    const prefix = '(Duplicated ';
     for (final existing in existingNames) {
       if (!existing.startsWith(prefix) || !existing.endsWith(suffixEnding)) {
         continue;
