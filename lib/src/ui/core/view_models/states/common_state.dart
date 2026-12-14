@@ -53,3 +53,5 @@ class PaginationState extends Equatable {
   @override
   List<Object?> get props => [limit, offset, total];
 }
+
+typedef DuplicateEntityOutcome<T> = ({T? value, String? errorMessage});

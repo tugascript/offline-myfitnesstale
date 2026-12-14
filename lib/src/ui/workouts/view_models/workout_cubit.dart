@@ -15,11 +15,13 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
 
+import '../../../data/repositories/workouts/dtos/workout_dto.dart';
 import '../../../data/repositories/workouts/inputs/complex_set_input.dart';
 import '../../../data/repositories/workouts/inputs/standard_set_input.dart';
 import '../../../data/repositories/workouts/inputs/workout_cardio_set_upsert_input.dart';
@@ -38,6 +40,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
   final WorkoutRepository _workoutService;
 
   final Logger _logger = Logger('WorkoutCubit');
+  WorkoutDto? _prefetchedWorkout;
 
   WorkoutCubit({required WorkoutRepository workoutRepository})
     : _workoutService = workoutRepository,
@@ -146,6 +149,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
 
   Future<void> createWorkout(WorkoutInput input) async {
     _logger.info('Creating workout');
+    _prefetchedWorkout = null;
     emit(state.copyWith(isLoading: true));
 
     final result = await _workoutService.createWorkout(input);
@@ -185,6 +189,19 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
 
   Future<void> getWorkout(int id, {int? version, bool refresh = false}) async {
     _logger.info('Getting workout with id $id');
+    if (!refresh && version == null && _prefetchedWorkout?.id == id) {
+      final prefetched = _prefetchedWorkout!;
+      _prefetchedWorkout = null;
+      emit(
+        state.copyWith(
+          selectedWorkout: Nullable(prefetched),
+          isLoading: false,
+          error: const Nullable(null),
+        ),
+      );
+      return;
+    }
+    _prefetchedWorkout = null;
     if (!refresh) {
       emit(state.copyWith(isLoading: true));
     }
@@ -237,6 +254,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
 
   Future<void> updateWorkout(int id, WorkoutInput input) async {
     _logger.info('Updating workout with id $id');
+    _prefetchedWorkout = null;
     emit(state.copyWith(isLoading: true));
 
     final result = await _workoutService.updateWorkout(id, input);
@@ -302,6 +320,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     return serializeFavorite(() async {
       if (isClosed) return;
       _logger.info('Updating workout favorite status with id $id');
+      _prefetchedWorkout = null;
       emit(state.copyWith(isLoading: true));
 
       final result = await _workoutService.updateWorkoutFavorite(
@@ -372,6 +391,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
 
   Future<void> deleteWorkout(int id) async {
     _logger.info("Deleting workout id: $id");
+    _prefetchedWorkout = null;
     emit(state.copyWith(isLoading: true));
 
     final result = await _workoutService.deleteWorkout(id);
@@ -421,8 +441,52 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     );
   }
 
+  bool _shouldRefreshWorkoutsForDuplicate(WorkoutDto duplicated) {
+    if (state.workoutsRequestId == 0) return false;
+    final query = state.pendingWorkoutsQuery ?? state.pagination;
+    if (query.isFavorite) return false;
+    if (query.createdBy == CreatedBy.system) return false;
+    final dupType = duplicated.isCardio
+        ? ExerciseType.cardio
+        : ExerciseType.strength;
+    if (query.type != dupType) return false;
+    if (query.difficulty != null && query.difficulty != duplicated.difficulty) {
+      return false;
+    }
+    if (query.name.isNotEmpty &&
+        !duplicated.name.toLowerCase().contains(query.name.toLowerCase())) {
+      return false;
+    }
+    if (!duplicated.isCardio &&
+        query.muscleGroup != null &&
+        !duplicated.muscleGroups.contains(query.muscleGroup)) {
+      return false;
+    }
+    return true;
+  }
+
+  Future<DuplicateEntityOutcome<WorkoutDto>> duplicateWorkout(
+    int id, {
+    String? name,
+  }) async {
+    _logger.info('Duplicating workout id: $id');
+    final result = await _workoutService.duplicateWorkout(id, name: name);
+    if (result.isErr()) {
+      _logger.warning('Failed to duplicate workout', result.error);
+      return (value: null, errorMessage: result.error.description);
+    }
+
+    _logger.info('Workout duplicated successfully');
+    _prefetchedWorkout = result.value;
+    if (!isClosed && _shouldRefreshWorkoutsForDuplicate(result.value)) {
+      unawaited(_refreshWorkouts(state.copyWith(error: const Nullable(null))));
+    }
+    return (value: result.value, errorMessage: null);
+  }
+
   Future<void> refreshWorkoutSets(int workoutId) async {
     _logger.info('Refreshing workout sets for workout $workoutId');
+    _prefetchedWorkout = null;
 
     if (state.selectedWorkout?.id == workoutId &&
         state.selectedWorkout?.isCardio == true) {
@@ -497,6 +561,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     required List<StandardSetInput> sets,
   }) async {
     _logger.info('Batch updating workout sets for workout $workoutId');
+    _prefetchedWorkout = null;
     emit(state.copyWith(isLoading: true));
 
     final List<WorkoutSetUpsertInput> setsToUpsert = [];
@@ -552,6 +617,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     required List<ComplexSetInput> sets,
   }) async {
     _logger.info('Batch updating complex workout sets for workout $workoutId');
+    _prefetchedWorkout = null;
     emit(state.copyWith(isLoading: true));
 
     if (sets.isEmpty) {
@@ -623,6 +689,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     required List<WorkoutCardioSetUpsertInput> sets,
   }) async {
     _logger.info('Batch updating cardio workout sets for workout $workoutId');
+    _prefetchedWorkout = null;
     emit(state.copyWith(isLoading: true, error: const Nullable(null)));
 
     final result = await _workoutService.batchUpsertCardioWorkoutSets(

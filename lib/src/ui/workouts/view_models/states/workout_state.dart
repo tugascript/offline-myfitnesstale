@@ -105,6 +105,7 @@ final class WorkoutState extends Equatable {
   final bool _isLoading;
 
   bool get isLoading => _isLoading || pendingWorkoutsQuery != null;
+  bool get isDetailLoading => _isLoading;
   final ErrorState? error;
 
   const WorkoutState({

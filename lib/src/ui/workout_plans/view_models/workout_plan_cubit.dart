@@ -15,11 +15,13 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
 
+import '../../../data/repositories/workout_plans/dtos/workout_plan_dto.dart';
 import '../../../data/repositories/workout_plans/inputs/workout_plan_input.dart';
 import '../../../data/repositories/workout_plans/inputs/workout_plan_week_batch_create_input.dart';
 import '../../../data/repositories/workout_plans/workout_plan_repository.dart';
@@ -39,6 +41,7 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
       super(WorkoutPlanState.initial());
 
   final Logger _logger = Logger('WorkoutPlanCubit');
+  WorkoutPlanDto? _prefetchedWorkoutPlan;
 
   Future<void> getWorkoutPlans({
     String? name,
@@ -135,6 +138,19 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
 
   Future<void> getWorkoutPlan(int id, {bool isRefresh = false}) async {
     _logger.info('Getting workout plan $id');
+    if (!isRefresh && _prefetchedWorkoutPlan?.id == id) {
+      final prefetched = _prefetchedWorkoutPlan!;
+      _prefetchedWorkoutPlan = null;
+      emit(
+        state.copyWith(
+          selectedWorkoutPlan: Nullable(prefetched),
+          isLoading: false,
+          error: const Nullable(null),
+        ),
+      );
+      return;
+    }
+    _prefetchedWorkoutPlan = null;
     if (!isRefresh) {
       emit(state.copyWith(isLoading: true));
     }
@@ -190,6 +206,7 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
     required List<WorkoutPlanWeekBatchCreateInput> weeks,
   }) async {
     _logger.info('Creating workout plan version for plan $workoutPlanId');
+    _prefetchedWorkoutPlan = null;
     emit(state.copyWith(isLoading: true));
 
     final result = await _workoutPlanService.createWorkoutPlanVersionWithWeeks(
@@ -224,6 +241,7 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
 
   Future<void> createWorkoutPlan(WorkoutPlanInput input) async {
     _logger.info('Creating workout plan');
+    _prefetchedWorkoutPlan = null;
     emit(state.copyWith(isLoading: true));
 
     final result = await _workoutPlanService.createWorkoutPlan(input);
@@ -255,6 +273,7 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
 
   Future<void> updateWorkoutPlan(int id, WorkoutPlanInput input) async {
     _logger.info('Updating workout plan $id');
+    _prefetchedWorkoutPlan = null;
     emit(state.copyWith(isLoading: true));
 
     final result = await _workoutPlanService.updateWorkoutPlan(id, input);
@@ -295,6 +314,7 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
     return serializeFavorite(() async {
       if (isClosed) return;
       _logger.info('Updating workout plan favorite $id');
+      _prefetchedWorkoutPlan = null;
       emit(state.copyWith(isLoading: true));
 
       final result = await _workoutPlanService.updateWorkoutPlanFavorite(
@@ -340,6 +360,7 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
 
   Future<bool> deleteWorkoutPlan(int id) async {
     _logger.info('Deleting workout plan $id');
+    _prefetchedWorkoutPlan = null;
     emit(state.copyWith(isLoading: true));
 
     final result = await _workoutPlanService.deleteWorkoutPlan(id);
@@ -370,5 +391,44 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
       ),
     );
     return true;
+  }
+
+  bool _shouldRefreshPlansForDuplicate(WorkoutPlanDto duplicated) {
+    if (state.plansRequestId == 0) return false;
+    final query = state.pendingWorkoutPlansQuery ?? state.pagination;
+    if (query.isFavorite) return false;
+    if (query.createdBy == CreatedBy.system) return false;
+    if (query.difficulty != null && query.difficulty != duplicated.difficulty) {
+      return false;
+    }
+    if (query.name.isNotEmpty &&
+        !duplicated.name.toLowerCase().contains(query.name.toLowerCase())) {
+      return false;
+    }
+    return true;
+  }
+
+  Future<DuplicateEntityOutcome<WorkoutPlanDto>> duplicateWorkoutPlan(
+    int id, {
+    String? name,
+  }) async {
+    _logger.info('Duplicating workout plan $id');
+    final result = await _workoutPlanService.duplicateWorkoutPlan(
+      id,
+      name: name,
+    );
+    if (result.isErr()) {
+      _logger.warning('Failed to duplicate workout plan $id', result.error);
+      return (value: null, errorMessage: result.error.description);
+    }
+
+    _logger.info('Workout plan $id duplicated successfully');
+    _prefetchedWorkoutPlan = result.value;
+    if (!isClosed && _shouldRefreshPlansForDuplicate(result.value)) {
+      unawaited(
+        _refreshWorkoutPlans(state.copyWith(error: const Nullable(null))),
+      );
+    }
+    return (value: result.value, errorMessage: null);
   }
 }
