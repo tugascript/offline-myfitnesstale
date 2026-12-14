@@ -28,17 +28,20 @@ import '../../../../core/design_system/design_system.dart';
 import '../../../../exercises/view_models/exercise_cubit.dart';
 import '../../../view_models/states/workout_state.dart';
 import '../../../view_models/workout_cubit.dart';
+import '../editors/exercise_target_editor_data.dart';
 import './advanced_set_editor.dart';
 import './complex_set_editor_data.dart';
 
 class AdvancedEditor extends StatefulWidget {
   final int workoutId;
   final List<WorkoutSetDto> initialSets;
+  final Units units;
 
   const AdvancedEditor({
     super.key,
     required this.workoutId,
     required this.initialSets,
+    this.units = Units.metric,
   });
 
   @override
@@ -69,6 +72,10 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
         recommendedRestSecs: set.recommendedRestSecs,
         maxRestSecs: set.maxRestSecs,
         exercises: (set.exercises ?? []).map((exercise) {
+          final split = splitExerciseTargets(
+            exercise.targets,
+            exercise.exerciseId,
+          );
           return ComplexSetExerciseEditorData(
             id: exercise.id,
             position: exercise.position,
@@ -89,6 +96,9 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
                   ),
                 )
                 .toSet(),
+            targets: split.mainTargets,
+            preservedOptionTargets: split.preservedOptionTargets,
+            targetsModified: false,
           );
         }).toList(),
       );
@@ -135,6 +145,15 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
       return;
     }
 
+    if (_displayedSets.any(
+      (set) => set.exercises.any(
+        (exercise) => exercise.targets.any((target) => target.targetReps <= 0),
+      ),
+    )) {
+      AppSnackBar.showError(context, 'Target reps must be greater than 0.');
+      return;
+    }
+
     setState(() {
       _isCompleting = true;
     });
@@ -167,6 +186,15 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
               alternativeExerciseIds: exercise.alternativeExercises
                   .map((e) => e.id)
                   .toSet(),
+              targets: buildTargetsInput(
+                targetsModified: exercise.targetsModified,
+                mainTargets: exercise.targets,
+                preservedOptionTargets: exercise.preservedOptionTargets,
+                allowedOptionExerciseIds: exercise.alternativeExercises
+                    .map((e) => e.id)
+                    .toSet(),
+                maxAllowedSets: effectiveMaxSets(set.minSets, set.maxSets),
+              ),
             );
           }).toList(),
         );
@@ -252,6 +280,7 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
               itemBuilder: (context, index, setData) {
                 return AdvancedSetEditor(
                   setData: setData,
+                  units: widget.units,
                   isLoading: state.isLoading || _isCompleting,
                   onChanged: (updatedSet) {
                     setState(() {

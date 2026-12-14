@@ -17,8 +17,11 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../data/utils/enums.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../editors/exercise_selection_button.dart';
+import '../editors/exercise_target_editor_data.dart';
+import '../editors/exercise_targets_input.dart';
 import '../editors/reps_input.dart';
 import '../editors/rest_input.dart';
 import '../editors/set_exercise_search_modal.dart';
@@ -27,26 +30,34 @@ import './set_editor_data.dart';
 
 class BasicSetEditor extends StatelessWidget {
   final SetEditorData setData;
+  final Units units;
+  final bool isLoading;
   final ValueChanged<(int, String)>? onExerciseChanged;
   final ValueChanged<String>? onMinSetsChanged;
   final ValueChanged<String>? onMaxSetsChanged;
+  final void Function(int minSets, int maxSets)? onSetsChanged;
   final ValueChanged<String>? onMinRepsChanged;
   final ValueChanged<String>? onMaxRepsChanged;
   final ValueChanged<bool?>? onToMaxRepsChanged;
   final ValueChanged<String>? onRestChanged;
   final ValueChanged<String>? onMaxRestChanged;
+  final ValueChanged<List<ExerciseTargetEditorData>>? onTargetsChanged;
 
   const BasicSetEditor({
     super.key,
     required this.setData,
+    this.units = Units.metric,
+    this.isLoading = false,
     this.onToMaxRepsChanged,
     this.onExerciseChanged,
     this.onMinSetsChanged,
     this.onMaxSetsChanged,
+    this.onSetsChanged,
     this.onMinRepsChanged,
     this.onMaxRepsChanged,
     this.onRestChanged,
     this.onMaxRestChanged,
+    this.onTargetsChanged,
   });
 
   @override
@@ -66,6 +77,7 @@ class BasicSetEditor extends StatelessWidget {
                   initialMaxSets: setData.maxSets,
                   minSetsOnChanged: onMinSetsChanged,
                   maxSetsOnChanged: onMaxSetsChanged,
+                  onSetsChanged: onSetsChanged,
                 ),
               ),
               SizedBox(width: sizes.halfSpacing),
@@ -93,7 +105,7 @@ class BasicSetEditor extends StatelessWidget {
                 context: context,
                 builder: (dialogContext) {
                   return SetExerciseSearchModal(
-                    isLoading: false,
+                    isLoading: isLoading,
                     onExerciseSelected: (exercise) {
                       onExerciseChanged!((exercise.id, exercise.name));
                       Navigator.of(dialogContext).pop();
@@ -110,6 +122,24 @@ class BasicSetEditor extends StatelessWidget {
             restOnChanged: onRestChanged,
             maxRestOnChanged: onMaxRestChanged,
           ),
+          if (setData.exerciseId != null) ...[
+            SizedBox(height: sizes.halfSpacing),
+            ExerciseTargetsInput(
+              targets: setData.targets,
+              maxAllowedSets: effectiveMaxSets(
+                setData.minSets,
+                setData.maxSets,
+              ),
+              minReps: setData.minReps > 0 ? setData.minReps : 1,
+              maxReps: setData.maxReps >= setData.minReps
+                  ? setData.maxReps
+                  : null,
+              toMaxReps: setData.toMaxReps,
+              units: units,
+              isLoading: isLoading,
+              onChanged: onTargetsChanged,
+            ),
+          ],
         ],
       ),
     );

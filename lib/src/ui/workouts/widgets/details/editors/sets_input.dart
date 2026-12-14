@@ -27,11 +27,13 @@ class SetsInput extends StatelessWidget {
   final int? initialMaxSets;
   final ValueChanged<String>? minSetsOnChanged;
   final ValueChanged<String>? maxSetsOnChanged;
+  final void Function(int minSets, int maxSets)? onSetsChanged;
 
   const SetsInput({
     super.key,
     this.minSetsOnChanged,
     this.maxSetsOnChanged,
+    this.onSetsChanged,
     required this.initialMinSets,
     this.initialMaxSets,
   });
@@ -42,7 +44,9 @@ class SetsInput extends StatelessWidget {
     final max = (initialMaxSets ?? min).clamp(_setsMin, _setsMax);
     final displayMax = max >= min ? max : min;
     final displayValue = min == displayMax ? '$min' : '$min - $displayMax';
-    final enabled = minSetsOnChanged != null && maxSetsOnChanged != null;
+    final enabled =
+        onSetsChanged != null ||
+        (minSetsOnChanged != null && maxSetsOnChanged != null);
 
     return AppWheelPickerField(
       labelText: 'Sets',
@@ -70,8 +74,12 @@ class SetsInput extends StatelessWidget {
               final minVal = values[0];
               final maxVal = values[1];
               final clampedMax = maxVal >= minVal ? maxVal : minVal;
-              minSetsOnChanged!(minVal.toString());
-              maxSetsOnChanged!(clampedMax.toString());
+              if (onSetsChanged != null) {
+                onSetsChanged!(minVal, clampedMax);
+              } else {
+                minSetsOnChanged!(minVal.toString());
+                maxSetsOnChanged!(clampedMax.toString());
+              }
             }
           : null,
     );

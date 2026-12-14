@@ -17,11 +17,13 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../data/repositories/workouts/inputs/workout_set_exercise_target_input.dart';
 import '../../../../../data/utils/display_names.dart';
 import '../../../../../data/utils/enums.dart';
 import '../../../../../data/utils/exercise_details.dart';
 import '../../../../../data/utils/json_data.dart';
 import '../../../../core/design_system/design_system.dart';
+import '../editors/exercise_target_editor_data.dart';
 import '../editors/rest_input.dart';
 import '../editors/set_exercise_search_modal.dart';
 import '../editors/sets_input.dart';
@@ -30,12 +32,14 @@ import './set_exercise_editor.dart';
 
 class AdvancedSetEditor extends StatefulWidget {
   final ComplexSetEditorData setData;
+  final Units units;
   final bool isLoading;
   final ValueChanged<ComplexSetEditorData> onChanged;
 
   const AdvancedSetEditor({
     super.key,
     required this.setData,
+    this.units = Units.metric,
     required this.isLoading,
     required this.onChanged,
   });
@@ -73,6 +77,11 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
               alternativeExercises: Set<AlternativeExerciseData>.from(
                 exercise.alternativeExercises,
               ),
+              targets: exercise.targets.map((t) => t.copy()).toList(),
+              preservedOptionTargets: List<WorkoutSetExerciseTargetInput>.from(
+                exercise.preservedOptionTargets,
+              ),
+              targetsModified: exercise.targetsModified,
             ),
           )
           .toList(),
@@ -171,19 +180,21 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
                 child: SetsInput(
                   initialMinSets: setData.minSets,
                   initialMaxSets: setData.maxSets,
-                  minSetsOnChanged: (value) {
-                    final parsed = int.tryParse(value);
-                    if (parsed == null) {
-                      return;
-                    }
+                  onSetsChanged: (minSets, maxSets) {
                     _emitSetChange((setData) {
-                      setData.minSets = parsed;
-                    });
-                  },
-                  maxSetsOnChanged: (value) {
-                    final parsed = int.tryParse(value);
-                    _emitSetChange((setData) {
-                      setData.maxSets = value.isEmpty ? null : parsed;
+                      setData.minSets = minSets;
+                      setData.maxSets = maxSets;
+                      final maxAllowed = effectiveMaxSets(minSets, maxSets);
+                      for (final exercise in setData.exercises) {
+                        final pruned = pruneTargetsToMaxSets(
+                          exercise.targets,
+                          maxAllowed,
+                        );
+                        if (pruned.pruned) {
+                          exercise.targets = pruned.targets;
+                          exercise.targetsModified = true;
+                        }
+                      }
                     });
                   },
                 ),
@@ -242,9 +253,20 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
                 itemBuilder: (context, index, exerciseData) {
                   return SetExerciseEditor(
                     exerciseData: exerciseData,
+                    maxAllowedSets: effectiveMaxSets(
+                      setData.minSets,
+                      setData.maxSets,
+                    ),
+                    units: widget.units,
                     isLoading: widget.isLoading,
                     onExerciseChanged: (value) {
                       _updateExerciseAtIndex(index, (exercise) {
+                        if (exercise.exerciseId != null &&
+                            exercise.exerciseId != value.id &&
+                            exercise.targets.isNotEmpty) {
+                          exercise.targets = [];
+                          exercise.targetsModified = true;
+                        }
                         exercise.exerciseId = value.id;
                         exercise.exerciseName = value.name;
                         exercise.exerciseMuscleGroup = value
@@ -301,6 +323,12 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
                     onAlternativeExercisesChanged: (value) {
                       _updateExerciseAtIndex(index, (exercise) {
                         exercise.alternativeExercises = value;
+                      });
+                    },
+                    onTargetsChanged: (updatedTargets) {
+                      _updateExerciseAtIndex(index, (exercise) {
+                        exercise.targets = updatedTargets;
+                        exercise.targetsModified = true;
                       });
                     },
                   );

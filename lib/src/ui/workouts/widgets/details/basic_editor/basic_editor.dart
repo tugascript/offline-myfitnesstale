@@ -26,6 +26,7 @@ import '../../../../core/design_system/design_system.dart';
 import '../../../../exercises/view_models/exercise_cubit.dart';
 import '../../../view_models/states/workout_state.dart';
 import '../../../view_models/workout_cubit.dart';
+import '../editors/exercise_target_editor_data.dart';
 import '../editors/set_exercise_search_modal.dart';
 import './basic_set_editor.dart';
 import './set_editor_data.dart';
@@ -33,11 +34,13 @@ import './set_editor_data.dart';
 class BasicEditor extends StatefulWidget {
   final int workoutId;
   final List<WorkoutSetDto> initialSets;
+  final Units units;
 
   const BasicEditor({
     super.key,
     required this.workoutId,
     required this.initialSets,
+    this.units = Units.metric,
   });
 
   @override
@@ -48,27 +51,33 @@ class _BasicEditorState extends State<BasicEditor> {
   late List<SetEditorData> _displayedSets;
   bool _isCompleting = false;
 
+  SetEditorData _mapSetDto(WorkoutSetDto s) {
+    final exercise = s.exercises?.firstOrNull;
+    final split = splitExerciseTargets(exercise?.targets, exercise?.exerciseId);
+    return SetEditorData(
+      id: s.id,
+      position: s.position,
+      minSets: s.minSets,
+      maxSets: s.maxSets ?? 0,
+      minReps: exercise?.minReps ?? 0,
+      maxReps: exercise?.maxReps ?? 0,
+      recommendedRestSecs: s.recommendedRestSecs,
+      maxRestSecs: s.maxRestSecs ?? 0,
+      toMaxReps: exercise?.toMaxReps ?? false,
+      exerciseId: exercise?.exerciseId,
+      exerciseName: exercise?.exercise?.name,
+      status: SetEditorDataStatus.created,
+      setExerciseId: exercise?.id,
+      targets: split.mainTargets,
+      preservedOptionTargets: split.preservedOptionTargets,
+      targetsModified: false,
+    );
+  }
+
   @override
   void initState() {
     super.initState();
-    _displayedSets = widget.initialSets.map((s) {
-      final exercise = s.exercises?.firstOrNull;
-      return SetEditorData(
-        id: s.id,
-        position: s.position,
-        minSets: s.minSets,
-        maxSets: s.maxSets ?? 0,
-        minReps: exercise?.minReps ?? 0,
-        maxReps: exercise?.maxReps ?? 0,
-        recommendedRestSecs: s.recommendedRestSecs,
-        maxRestSecs: s.maxRestSecs ?? 0,
-        toMaxReps: exercise?.toMaxReps ?? false,
-        exerciseId: exercise?.exerciseId,
-        exerciseName: exercise?.exercise?.name,
-        status: SetEditorDataStatus.created,
-        setExerciseId: exercise?.id,
-      );
-    }).toList();
+    _displayedSets = widget.initialSets.map(_mapSetDto).toList();
     context.read<ExerciseCubit>().getSelectionExercises(
       type: ExerciseType.strength,
     );
@@ -91,6 +100,13 @@ class _BasicEditorState extends State<BasicEditor> {
           maxRestSecs: s.maxRestSecs,
           exerciseId: s.exerciseId!,
           setExerciseId: s.setExerciseId,
+          targets: buildTargetsInput(
+            targetsModified: s.targetsModified,
+            mainTargets: s.targets,
+            preservedOptionTargets: s.preservedOptionTargets,
+            allowedOptionExerciseIds: const {},
+            maxAllowedSets: effectiveMaxSets(s.minSets, s.maxSets),
+          ),
         );
       }).toList(),
     );
@@ -106,6 +122,11 @@ class _BasicEditorState extends State<BasicEditor> {
         context,
         'Select an exercise for all sets before completing.',
       );
+      return;
+    }
+
+    if (_displayedSets.any((s) => s.targets.any((t) => t.targetReps <= 0))) {
+      AppSnackBar.showError(context, 'Target reps must be greater than 0.');
       return;
     }
 
@@ -137,24 +158,7 @@ class _BasicEditorState extends State<BasicEditor> {
                   )
                   .sets ??
               []);
-    return rawSets.map((s) {
-      final exercise = s.exercises?.firstOrNull;
-      return SetEditorData(
-        id: s.id,
-        position: s.position,
-        minSets: s.minSets,
-        maxSets: s.maxSets ?? 0,
-        minReps: exercise?.minReps ?? 0,
-        maxReps: exercise?.maxReps ?? 0,
-        recommendedRestSecs: s.recommendedRestSecs,
-        maxRestSecs: s.maxRestSecs ?? 0,
-        toMaxReps: exercise?.toMaxReps ?? false,
-        exerciseId: exercise?.exerciseId,
-        exerciseName: exercise?.exercise?.name,
-        status: SetEditorDataStatus.created,
-        setExerciseId: exercise?.id,
-      );
-    }).toList();
+    return rawSets.map(_mapSetDto).toList();
   }
 
   @override
@@ -253,14 +257,49 @@ class _BasicEditorState extends State<BasicEditor> {
               itemBuilder: (context, index, item) {
                 return BasicSetEditor(
                   setData: item,
+                  units: widget.units,
+                  isLoading: _isCompleting || state.isLoading,
                   onExerciseChanged: (value) {
                     setState(() {
                       if (item.status != SetEditorDataStatus.pending) {
                         item.status = SetEditorDataStatus.pending;
                       }
 
+                      if (item.exerciseId != null &&
+                          item.exerciseId != value.$1 &&
+                          item.targets.isNotEmpty) {
+                        item.targets = [];
+                        item.targetsModified = true;
+                      }
+
                       item.exerciseId = value.$1;
                       item.exerciseName = value.$2;
+                    });
+                  },
+                  onSetsChanged: (minSets, maxSets) {
+                    setState(() {
+                      if (item.status != SetEditorDataStatus.pending) {
+                        item.status = SetEditorDataStatus.pending;
+                      }
+                      item.minSets = minSets;
+                      item.maxSets = maxSets;
+                      final pruned = pruneTargetsToMaxSets(
+                        item.targets,
+                        effectiveMaxSets(minSets, maxSets),
+                      );
+                      if (pruned.pruned) {
+                        item.targets = pruned.targets;
+                        item.targetsModified = true;
+                      }
+                    });
+                  },
+                  onTargetsChanged: (updatedTargets) {
+                    setState(() {
+                      if (item.status != SetEditorDataStatus.pending) {
+                        item.status = SetEditorDataStatus.pending;
+                      }
+                      item.targets = updatedTargets;
+                      item.targetsModified = true;
                     });
                   },
                   onMinSetsChanged: (value) {

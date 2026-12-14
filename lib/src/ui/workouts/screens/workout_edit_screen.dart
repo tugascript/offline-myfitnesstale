@@ -24,6 +24,8 @@ import '../../../data/utils/enums.dart';
 import '../../../data/utils/json_data.dart';
 import '../../../utils/nullable.dart';
 import '../../core/design_system/design_system.dart';
+import '../../home/view_models/profile_cubit.dart';
+import '../../home/view_models/states/profile_state.dart';
 import '../view_models/states/workout_state.dart';
 import '../view_models/workout_cubit.dart';
 import '../widgets/details/advanced_editor/advanced_editor.dart';
@@ -169,14 +171,21 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
                 workoutId: widget.workoutId,
                 initialSets: workout.cardioSets ?? [],
               )
-            : useAdvancedEditor
-            ? AdvancedEditor(
-                workoutId: widget.workoutId,
-                initialSets: workout.sets ?? [],
-              )
-            : BasicEditor(
-                workoutId: widget.workoutId,
-                initialSets: workout.sets ?? [],
+            : BlocBuilder<ProfileCubit, ProfileState>(
+                builder: (context, profileState) {
+                  final units = profileState.system?.units ?? Units.metric;
+                  return useAdvancedEditor
+                      ? AdvancedEditor(
+                          workoutId: widget.workoutId,
+                          initialSets: workout.sets ?? [],
+                          units: units,
+                        )
+                      : BasicEditor(
+                          workoutId: widget.workoutId,
+                          initialSets: workout.sets ?? [],
+                          units: units,
+                        );
+                },
               );
 
         return AppScaffold(
