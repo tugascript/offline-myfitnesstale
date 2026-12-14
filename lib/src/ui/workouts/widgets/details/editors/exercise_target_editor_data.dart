@@ -217,3 +217,33 @@ Units resolveProfileUnits(BuildContext context) {
     return Units.metric;
   }
 }
+
+String formatResolvedTarget(
+  ResolvedWorkoutSetExerciseTarget target, {
+  required Units units,
+}) {
+  final targetWeight = target.targetWeight;
+  if (targetWeight == null) {
+    return '${target.targetReps} reps';
+  }
+  final unitLabel = units == Units.imperial ? 'lb' : 'kg';
+  final displayWeight = units == Units.imperial
+      ? Converters.gramsToLbs(targetWeight)
+      : Converters.gramsToKg(targetWeight);
+  final weightStr = Formatters.formatWeight(displayWeight);
+  return '$weightStr $unitLabel × ${target.targetReps}';
+}
+
+bool isTargetMet({
+  required ResolvedWorkoutSetExerciseTarget target,
+  required int actualWeightGrams,
+  required int actualReps,
+  required ExerciseWeightProgress weightProgress,
+}) {
+  if (actualReps < target.targetReps) return false;
+  final targetWeight = target.targetWeight;
+  if (targetWeight == null) return true;
+  return weightProgress == ExerciseWeightProgress.negative
+      ? actualWeightGrams <= targetWeight
+      : actualWeightGrams >= targetWeight;
+}

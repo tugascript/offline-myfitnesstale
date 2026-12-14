@@ -18,13 +18,17 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../data/repositories/workouts/dtos/workout_set_dto.dart';
+import '../../../../../../data/repositories/workouts/dtos/workout_set_exercise_dto.dart';
 import '../../../../../../data/repositories/workouts/dtos/workout_set_exercise_record_dto.dart';
+import '../../../../../../data/repositories/workouts/dtos/workout_set_exercise_target_dto.dart';
 import '../../../../../../data/repositories/workouts/dtos/workout_set_record_dto.dart';
 import '../../../../../../data/utils/enums.dart';
+import '../../../../../../data/utils/exercise_details.dart';
 import '../../../../../common/common.dart';
 import '../../../../../core/design_system/design_system.dart';
 import '../../../../../core/utils/converters.dart';
 import '../../../../../core/utils/formatters.dart';
+import '../../../details/editors/exercise_target_editor_data.dart';
 
 class WorkoutRecordSetGroup extends StatelessWidget {
   final Units units;
@@ -45,6 +49,10 @@ class WorkoutRecordSetGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final colors = context.appColors;
+    final exercisesById = <int, WorkoutSetExerciseDto>{
+      for (final ex in workoutSet.exercises ?? const <WorkoutSetExerciseDto>[])
+        ex.id: ex,
+    };
 
     return AppCard(
       margin: EdgeInsets.symmetric(vertical: sizes.margins / 2),
@@ -61,7 +69,11 @@ class WorkoutRecordSetGroup extends StatelessWidget {
         ),
         children: [
           for (final setRecord in setRecords)
-            _WorkoutRecordSet(units: units, setRecord: setRecord),
+            _WorkoutRecordSet(
+              units: units,
+              setRecord: setRecord,
+              exercisesById: exercisesById,
+            ),
         ],
       ),
     );
@@ -71,8 +83,13 @@ class WorkoutRecordSetGroup extends StatelessWidget {
 class _WorkoutRecordSet extends StatelessWidget {
   final Units units;
   final WorkoutSetRecordDto setRecord;
+  final Map<int, WorkoutSetExerciseDto> exercisesById;
 
-  const _WorkoutRecordSet({required this.units, required this.setRecord});
+  const _WorkoutRecordSet({
+    required this.units,
+    required this.setRecord,
+    required this.exercisesById,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -93,6 +110,12 @@ class _WorkoutRecordSet extends StatelessWidget {
               _WorkoutRecordSetExercise(
                 units: units,
                 setExerciseRecord: setExerciseRecord,
+                resolvedTarget:
+                    exercisesById[setExerciseRecord.workoutSetExerciseId]
+                        ?.resolveTarget(
+                          exerciseId: setExerciseRecord.exerciseId,
+                          setNumber: setRecord.setNumber,
+                        ),
               ),
               SizedBox(height: sizes.spacing),
             ],
@@ -145,12 +168,13 @@ class _WorkoutRecordSet extends StatelessWidget {
 
 class _WorkoutRecordSetExercise extends StatelessWidget {
   final Units units;
-
   final WorkoutSetExerciseRecordDto setExerciseRecord;
+  final ResolvedWorkoutSetExerciseTarget? resolvedTarget;
 
   const _WorkoutRecordSetExercise({
     required this.units,
     required this.setExerciseRecord,
+    this.resolvedTarget,
   });
 
   @override
@@ -159,9 +183,11 @@ class _WorkoutRecordSetExercise extends StatelessWidget {
     final colors = context.appColors;
     final isMetric = units == Units.metric;
 
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final loggedRow = Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: sizes.quarterSpacing,
+      runSpacing: sizes.quarterSpacing,
       children: [
         Row(
           mainAxisSize: MainAxisSize.min,
@@ -192,18 +218,61 @@ class _WorkoutRecordSetExercise extends StatelessWidget {
             ),
           ],
         ),
-        Flexible(
-          child: Text(
-            ' ${setExerciseRecord.exercise?.name ?? 'Unknown Exercise'} ',
-            style: TextStyle(fontSize: sizes.fontSize),
-            softWrap: true,
-            overflow: TextOverflow.ellipsis,
-            maxLines: 1,
-          ),
+        Text(
+          setExerciseRecord.exercise?.name ?? 'Unknown Exercise',
+          style: TextStyle(fontSize: sizes.fontSize),
+          softWrap: true,
         ),
         _WorkoutRecordDifficulty(
           difficultyType: setExerciseRecord.difficulty.type,
           difficultyValue: setExerciseRecord.difficulty.value,
+        ),
+      ],
+    );
+
+    if (resolvedTarget == null) {
+      return loggedRow;
+    }
+
+    final weightProgress =
+        setExerciseRecord.exercise
+            ?.getDetails<StrengthExerciseDetails>()
+            ?.weightProgress ??
+        ExerciseWeightProgress.positive;
+    final isHit = isTargetMet(
+      target: resolvedTarget!,
+      actualWeightGrams: setExerciseRecord.weightGrams,
+      actualReps: setExerciseRecord.reps,
+      weightProgress: weightProgress,
+    );
+    final statusColor = isHit ? colors.success : colors.textSubtle;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        loggedRow,
+        SizedBox(height: sizes.quarterSpacing),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              isHit ? Icons.check_circle_outline : Icons.track_changes,
+              size: sizes.mediumSmallFontSize,
+              color: statusColor,
+            ),
+            SizedBox(width: sizes.quarterSpacing),
+            Flexible(
+              child: Text(
+                'Target: ${formatResolvedTarget(resolvedTarget!, units: units)}',
+                style: TextStyle(
+                  fontSize: sizes.smallFontSize,
+                  color: statusColor,
+                  fontWeight: isHit ? FontWeight.w500 : FontWeight.w400,
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );

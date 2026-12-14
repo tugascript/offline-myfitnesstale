@@ -140,6 +140,31 @@ class ActiveWorkoutState extends Equatable {
     );
   }
 
+  bool get isCurrentTargetSetOverride {
+    if (isCardio) return false;
+    return currentExercise?.hasSetOverrideTarget(
+          exerciseId: currentSelectedExerciseId,
+          setNumber: currentSetNumber,
+        ) ??
+        false;
+  }
+
+  ({int weightGrams, int reps}) get initialLogValues {
+    final prev = latestMatchingExerciseRecord;
+    final target = currentTarget;
+    if (target == null) {
+      return (weightGrams: prev?.weightGrams ?? 0, reps: prev?.reps ?? 0);
+    }
+    final bool preferTarget = prev == null || isCurrentTargetSetOverride;
+    if (preferTarget) {
+      return (
+        weightGrams: target.targetWeight ?? prev?.weightGrams ?? 0,
+        reps: target.targetReps,
+      );
+    }
+    return (weightGrams: prev.weightGrams, reps: prev.reps);
+  }
+
   WorkoutCardioSetDto? get currentCardioSet {
     if (workout == null || workout!.cardioSets == null) return null;
     if (currentSetPosition < 0 ||

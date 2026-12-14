@@ -122,6 +122,33 @@ final class WorkoutSetExerciseDto extends Equatable
     return null;
   }
 
+  bool hasSetOverrideTarget({int? exerciseId, required int setNumber}) {
+    final targetList = targets;
+    if (targetList == null || targetList.isEmpty) return false;
+
+    final int resolvedExerciseId = exerciseId ?? this.exerciseId;
+    bool hasAnyForResolved = false;
+    bool hasSetOverrideForResolved = false;
+    bool hasSetOverrideForPrimary = false;
+
+    for (final target in targetList) {
+      if (target.exerciseId == resolvedExerciseId) {
+        hasAnyForResolved = true;
+        if (target.setNumber == setNumber) {
+          hasSetOverrideForResolved = true;
+        }
+      } else if (target.exerciseId == this.exerciseId &&
+          target.setNumber == setNumber) {
+        hasSetOverrideForPrimary = true;
+      }
+    }
+
+    if (hasAnyForResolved) {
+      return hasSetOverrideForResolved;
+    }
+    return resolvedExerciseId != this.exerciseId && hasSetOverrideForPrimary;
+  }
+
   @override
   WorkoutSetExerciseDto copyWith({
     int? id,

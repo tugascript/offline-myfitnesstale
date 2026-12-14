@@ -683,6 +683,190 @@ void main() {
         effectiveFrom: 1700000000,
       ));
     });
+
+    test('initialLogValues respects Set 1 target, Set 2 previous-set carry-forward for default, and Set 2 per-set override priority', () {
+      const defaultTarget = WorkoutSetExerciseTargetDto(
+        id: 1,
+        workoutSetExerciseId: 11,
+        exerciseId: 100,
+        setNumber: null,
+        targetReps: 8,
+        targetWeight: 80000,
+        effectiveFrom: 1700000000,
+      );
+      const set2Override = WorkoutSetExerciseTargetDto(
+        id: 2,
+        workoutSetExerciseId: 11,
+        exerciseId: 100,
+        setNumber: 2,
+        targetReps: 6,
+        targetWeight: 90000,
+        effectiveFrom: 1700000000,
+      );
+
+      final setExerciseWithDefaultOnly = WorkoutSetExerciseDto(
+        id: 11,
+        position: 1,
+        exerciseId: 100,
+        minReps: 8,
+        toMaxReps: false,
+        options: const [
+          WorkoutSetExerciseOptionDto(
+            id: 1,
+            workoutSetExerciseId: 11,
+            exerciseId: 200,
+            position: 1,
+          ),
+        ],
+        targets: const [defaultTarget],
+      );
+
+      final defaultOnlyWorkout = WorkoutDto(
+        id: 1,
+        name: 'Push',
+        muscleGroups: const {MuscleGroup.push},
+        muscles: const TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+        isFavorite: false,
+        difficulty: Difficulty.intermediate,
+        version: 1,
+        totalSets: 3,
+        totalReps: 24,
+        editorType: EditorType.advanced,
+        createdBy: CreatedBy.user,
+        sets: [
+          WorkoutSetDto(
+            id: 1,
+            position: 1,
+            setType: WorkoutSetType.standard,
+            minSets: 3,
+            recommendedRestSecs: 90,
+            totalExercises: 1,
+            totalReps: 24,
+            exercises: [setExerciseWithDefaultOnly],
+          ),
+        ],
+      );
+
+      // Set 1 with no previous record -> prefills from default target
+      final set1State = ActiveWorkoutState.initial().copyWith(
+        workout: Nullable(defaultOnlyWorkout),
+        currentSetNumber: 1,
+      );
+      expect(set1State.isCurrentTargetSetOverride, isFalse);
+      expect(set1State.initialLogValues, (weightGrams: 80000, reps: 8));
+
+      // Set 1 swapped to option without own target -> reps-only fallback (weight 0)
+      final set1OptionState = set1State.copyWith(
+        selectedExerciseIds: {11: 200},
+      );
+      expect(set1OptionState.initialLogValues, (weightGrams: 0, reps: 8));
+
+      // Set 2 with previous record (85kg x 9) and default-only target -> carries previous set
+      final loggedSet1Record = WorkoutSetRecordDto(
+        id: 50,
+        workoutSetId: 1,
+        setNumber: 1,
+        startedAt: DateTime.utc(2026, 1, 1),
+        setExerciseRecords: const [
+          WorkoutSetExerciseRecordDto(
+            id: 500,
+            workoutSetExerciseId: 11,
+            exerciseId: 100,
+            reps: 9,
+            weightGrams: 85000,
+            difficulty: WorkoutSetExerciseDifficulty(
+              value: 2,
+              type: WorkoutSetExerciseDifficultyType.rir,
+            ),
+          ),
+        ],
+      );
+      final set2DefaultState = set1State.copyWith(
+        currentSetNumber: 2,
+        workoutRecord: Nullable(
+          WorkoutRecordDto(
+            id: 1,
+            workoutId: 1,
+            currentSetPosition: 0,
+            currentSetNumber: 2,
+            currentExercisePosition: 0,
+            totalSets: 1,
+            totalReps: 9,
+            totalRestSecs: 0,
+            totalVolume: 85000 * 9,
+            muscles: const TargetMuscles(primary: {}, secondary: {}),
+            startedAt: DateTime.utc(2026, 1, 1),
+            setRecords: [loggedSet1Record],
+          ),
+        ),
+      );
+      expect(set2DefaultState.isCurrentTargetSetOverride, isFalse);
+      expect(set2DefaultState.initialLogValues, (weightGrams: 85000, reps: 9));
+
+      // Set 2 with explicit per-set override -> override beats previous record
+      final overrideWorkout = defaultOnlyWorkout.copyWith(
+        sets: Nullable([
+          defaultOnlyWorkout.sets!.single.copyWith(
+            exercises: Nullable([
+              setExerciseWithDefaultOnly.copyWith(
+                targets: const Nullable([defaultTarget, set2Override]),
+              ),
+            ]),
+          ),
+        ]),
+      );
+      final set2OverrideState = set2DefaultState.copyWith(
+        workout: Nullable(overrideWorkout),
+      );
+      expect(set2OverrideState.isCurrentTargetSetOverride, isTrue);
+      expect(set2OverrideState.initialLogValues, (weightGrams: 90000, reps: 6));
+
+      // Set 2 swapped to option without own target, primary has Set 2 override ->
+      // uses override's reps (6) while keeping option's Set 1 logged weight
+      final optionSet1Record = WorkoutSetRecordDto(
+        id: 51,
+        workoutSetId: 1,
+        setNumber: 1,
+        startedAt: DateTime.utc(2026, 1, 1),
+        setExerciseRecords: const [
+          WorkoutSetExerciseRecordDto(
+            id: 501,
+            workoutSetExerciseId: 11,
+            exerciseId: 200,
+            reps: 10,
+            weightGrams: 65000,
+            difficulty: WorkoutSetExerciseDifficulty(
+              value: 2,
+              type: WorkoutSetExerciseDifficultyType.rir,
+            ),
+          ),
+        ],
+      );
+      final set2OptionOverrideState = set2OverrideState.copyWith(
+        selectedExerciseIds: {11: 200},
+        workoutRecord: Nullable(
+          WorkoutRecordDto(
+            id: 1,
+            workoutId: 1,
+            currentSetPosition: 0,
+            currentSetNumber: 2,
+            currentExercisePosition: 0,
+            totalSets: 1,
+            totalReps: 10,
+            totalRestSecs: 0,
+            totalVolume: 65000 * 10,
+            muscles: const TargetMuscles(primary: {}, secondary: {}),
+            startedAt: DateTime.utc(2026, 1, 1),
+            setRecords: [optionSet1Record],
+          ),
+        ),
+      );
+      expect(set2OptionOverrideState.isCurrentTargetSetOverride, isTrue);
+      expect(set2OptionOverrideState.initialLogValues, (
+        weightGrams: 65000,
+        reps: 6,
+      ));
+    });
   });
 
   group('ActiveWorkoutCubit exercise option lifecycle', () {

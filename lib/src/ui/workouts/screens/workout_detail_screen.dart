@@ -460,12 +460,19 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                         context.push("/workouts/${workout.id}/active"),
                     startLabel: 'Start Workout',
                     onEdit: () => context.push('/workouts/${workout.id}/edit'),
-                    onHistory: () => context.push(
-                      WorkoutHistoryScreen.location(
-                        workoutId: workout.id,
-                        version: workout.version,
-                      ),
-                    ),
+                    onHistory: () async {
+                      await context.push(
+                        WorkoutHistoryScreen.location(
+                          workoutId: workout.id,
+                          version: workout.version,
+                        ),
+                      );
+                      if (!context.mounted) return;
+                      context.read<WorkoutCubit>().getWorkout(
+                        workout.id,
+                        refresh: true,
+                      );
+                    },
                     historyLabel: 'History',
                     onDuplicate: showDuplicateDialog,
                     onDelete: showDeleteDialog,
