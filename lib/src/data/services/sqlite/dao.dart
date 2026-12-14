@@ -191,7 +191,13 @@ final class Dao<T extends Model> {
     }
 
     final results = await batch.commit(noResult: false);
-    return results.map((r) => r is int ? r : 0).toList(growable: false);
+    final ids = results.map((r) => r is int ? r : 0).toList(growable: false);
+    if (ids.length != models.length || ids.any((id) => id <= 0)) {
+      throw StateError(
+        'Failed to insert all ${models.length} rows into $_tableName',
+      );
+    }
+    return ids;
   }
 
   Future<bool> update(T model, [Transaction? trx]) async {
