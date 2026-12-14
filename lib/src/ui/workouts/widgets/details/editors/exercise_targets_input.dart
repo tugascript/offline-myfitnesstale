@@ -15,7 +15,6 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../data/utils/enums.dart';
@@ -330,13 +329,6 @@ class _TargetRowEditor extends StatefulWidget {
 }
 
 class _TargetRowEditorState extends State<_TargetRowEditor> {
-  static final _decimalInputFormatter = TextInputFormatter.withFunction(
-    (oldValue, newValue) =>
-        RegExp(r'^\d*(?:\.\d{0,3})?$').hasMatch(newValue.text)
-        ? newValue
-        : oldValue,
-  );
-
   late final TextEditingController _weightController;
 
   @override
@@ -421,7 +413,7 @@ class _TargetRowEditorState extends State<_TargetRowEditor> {
           key: ValueKey(('target-weight', widget.target.internalId)),
           controller: _weightController,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          inputFormatters: [_decimalInputFormatter],
+          inputFormatters: [Formatters.weightDecimalInputFormatter],
           isLoading: widget.isLoading,
           filled: true,
           labelText: 'Weight',

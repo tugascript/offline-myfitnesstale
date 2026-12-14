@@ -25,6 +25,7 @@ typedef ResolvedWorkoutSetExerciseTarget = ({
   int targetReps,
   int? targetWeight,
   int effectiveFrom,
+  bool isSetOverride,
 });
 
 final class WorkoutSetExerciseTargetDto extends Equatable
@@ -34,8 +35,8 @@ final class WorkoutSetExerciseTargetDto extends Equatable
   final int workoutSetExerciseId;
   final int exerciseId;
   final int? setNumber;
-  final int targetReps;
-  final int targetWeight;
+  final int? targetReps;
+  final int? targetWeight;
   final int effectiveFrom;
 
   const WorkoutSetExerciseTargetDto({
@@ -46,7 +47,12 @@ final class WorkoutSetExerciseTargetDto extends Equatable
     required this.targetReps,
     required this.targetWeight,
     required this.effectiveFrom,
-  });
+  }) : assert(
+         (targetReps == null) == (targetWeight == null),
+         'targetReps and targetWeight must both be null (cleared) or both non-null',
+       );
+
+  bool get isCleared => targetReps == null && targetWeight == null;
 
   factory WorkoutSetExerciseTargetDto.fromModel(
     WorkoutSetExerciseTarget model,
@@ -76,8 +82,8 @@ final class WorkoutSetExerciseTargetDto extends Equatable
     int? workoutSetExerciseId,
     int? exerciseId,
     Nullable<int>? setNumber,
-    int? targetReps,
-    int? targetWeight,
+    Nullable<int>? targetReps,
+    Nullable<int>? targetWeight,
     int? effectiveFrom,
   }) {
     return WorkoutSetExerciseTargetDto(
@@ -85,8 +91,10 @@ final class WorkoutSetExerciseTargetDto extends Equatable
       workoutSetExerciseId: workoutSetExerciseId ?? this.workoutSetExerciseId,
       exerciseId: exerciseId ?? this.exerciseId,
       setNumber: setNumber != null ? setNumber.value : this.setNumber,
-      targetReps: targetReps ?? this.targetReps,
-      targetWeight: targetWeight ?? this.targetWeight,
+      targetReps: targetReps != null ? targetReps.value : this.targetReps,
+      targetWeight: targetWeight != null
+          ? targetWeight.value
+          : this.targetWeight,
       effectiveFrom: effectiveFrom ?? this.effectiveFrom,
     );
   }

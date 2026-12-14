@@ -27,7 +27,6 @@ import '../../../data/utils/exercise_details.dart';
 import '../../../data/utils/json_data.dart';
 import '../../../routing/routes.dart';
 import '../../core/design_system/design_system.dart';
-import '../../core/utils/converters.dart';
 import '../../home/view_models/profile_cubit.dart';
 import '../../home/view_models/states/profile_state.dart';
 import '../../workout_plans/view_models/workout_plan_record_cubit.dart';
@@ -69,7 +68,7 @@ class ActiveWorkoutScreen extends StatefulWidget {
 }
 
 class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
-  double _loggedWeight = 0.0;
+  int _loggedWeightGrams = 0;
   int _loggedReps = 0;
   WorkoutSetExerciseDifficultyType _loggedDifficultyType =
       WorkoutSetExerciseDifficultyType.rir;
@@ -470,10 +469,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                               await cubit.logExerciseSet(
                                 position: workoutSetExercise.position,
                                 reps: _loggedReps,
-                                weight:
-                                    profileState.system?.units == Units.metric
-                                    ? Converters.kgToGrams(_loggedWeight)
-                                    : Converters.lbsToGrams(_loggedWeight),
+                                weight: _loggedWeightGrams,
                                 setNumber: activeState.currentSetNumber,
                                 restSecs: restTime,
                                 difficulty: WorkoutSetExerciseDifficulty.create(
@@ -486,99 +482,93 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                               cubit.nextExercise();
                             },
                           )
-                        else
-                          ActiveSetExerciseLog(
-                            units: profileState.system?.units ?? Units.metric,
-                            initialDifficultyType:
-                                workoutSetExercise.difficulty?.type ??
-                                WorkoutSetExerciseDifficultyType.rir,
-                            initialDifficultyValue:
-                                workoutSetExercise.difficulty?.value ?? 2,
-                            workoutSetExerciseId: workoutSetExercise.id,
-                            exerciseId: selectedExerciseId!,
-                            setNumber: activeState.currentSetNumber,
-                            initialWeight:
-                                profileState.system?.units == Units.imperial
-                                ? Converters.gramsToLbs(
-                                    activeState.initialLogValues.weightGrams,
-                                  )
-                                : Converters.gramsToKg(
-                                    activeState.initialLogValues.weightGrams,
-                                  ),
-                            initialReps: activeState.initialLogValues.reps,
-                            isLoading: activeState.isLoading,
-                            onLogSet:
-                                ({
-                                  required weight,
-                                  required reps,
-                                  required difficulty,
-                                }) async {
-                                  if (reps <= 0) {
-                                    AppSnackBar.showError(
-                                      context,
-                                      'Please enter valid reps',
-                                    );
-                                    return;
-                                  }
-                                  setState(() {
-                                    _loggedWeight = weight;
-                                    _loggedReps = reps;
-                                    _loggedDifficultyType = difficulty.type;
-                                    _loggedDifficultyValue = difficulty.value;
-                                  });
-
-                                  final isLastExercise =
-                                      activeState.currentExercisePosition ==
-                                      (currentSet.exercises?.length ?? 1) - 1;
-
-                                  final cubit = context
-                                      .read<ActiveWorkoutCubit>();
-                                  await cubit.logExerciseSet(
-                                    position: workoutSetExercise.position,
-                                    reps: reps,
-                                    weight:
-                                        profileState.system?.units ==
-                                            Units.metric
-                                        ? Converters.kgToGrams(weight)
-                                        : Converters.lbsToGrams(weight),
-                                    setNumber: activeState.currentSetNumber,
-                                    difficulty:
-                                        WorkoutSetExerciseDifficulty.create(
-                                          value: difficulty.value,
-                                          type: difficulty.type,
-                                        ),
-                                  );
-
-                                  if (mounted) {
-                                    final isLastSetOfWorkout =
-                                        activeState.currentSetPosition ==
-                                            (activeState
-                                                        .workout
-                                                        ?.sets
-                                                        ?.length ??
-                                                    0) -
-                                                1 &&
-                                        activeState.currentSetNumber ==
-                                            (currentSet.maxSets ??
-                                                currentSet.minSets);
-
-                                    if (isLastExercise && !isLastSetOfWorkout) {
-                                      cubit.startRest();
-                                    } else {
-                                      cubit.nextExercise();
+                        else ...[
+                          () {
+                            final initialLog = activeState.initialLogValues;
+                            return ActiveSetExerciseLog(
+                              units: profileState.system?.units ?? Units.metric,
+                              initialDifficultyType:
+                                  workoutSetExercise.difficulty?.type ??
+                                  WorkoutSetExerciseDifficultyType.rir,
+                              initialDifficultyValue:
+                                  workoutSetExercise.difficulty?.value ?? 2,
+                              workoutSetExerciseId: workoutSetExercise.id,
+                              exerciseId: selectedExerciseId!,
+                              setNumber: activeState.currentSetNumber,
+                              initialWeightGrams: initialLog.weightGrams,
+                              initialReps: initialLog.reps,
+                              isLoading: activeState.isLoading,
+                              onLogSet:
+                                  ({
+                                    required weightGrams,
+                                    required reps,
+                                    required difficulty,
+                                  }) async {
+                                    if (reps <= 0) {
+                                      AppSnackBar.showError(
+                                        context,
+                                        'Please enter valid reps',
+                                      );
+                                      return;
                                     }
-                                  }
-                                },
-                            isOptional:
-                                currentSet.maxSets != null &&
-                                activeState.currentSetNumber >
-                                    currentSet.minSets,
-                            onSkip: () {
-                              context
-                                  .read<ActiveWorkoutCubit>()
-                                  .skipToNextSet();
-                            },
-                          ),
+                                    setState(() {
+                                      _loggedWeightGrams = weightGrams;
+                                      _loggedReps = reps;
+                                      _loggedDifficultyType = difficulty.type;
+                                      _loggedDifficultyValue = difficulty.value;
+                                    });
+
+                                    final isLastExercise =
+                                        activeState.currentExercisePosition ==
+                                        (currentSet.exercises?.length ?? 1) - 1;
+
+                                    final cubit = context
+                                        .read<ActiveWorkoutCubit>();
+                                    await cubit.logExerciseSet(
+                                      position: workoutSetExercise.position,
+                                      reps: reps,
+                                      weight: weightGrams,
+                                      setNumber: activeState.currentSetNumber,
+                                      difficulty:
+                                          WorkoutSetExerciseDifficulty.create(
+                                            value: difficulty.value,
+                                            type: difficulty.type,
+                                          ),
+                                    );
+
+                                    if (mounted) {
+                                      final isLastSetOfWorkout =
+                                          activeState.currentSetPosition ==
+                                              (activeState
+                                                          .workout
+                                                          ?.sets
+                                                          ?.length ??
+                                                      0) -
+                                                  1 &&
+                                          activeState.currentSetNumber ==
+                                              (currentSet.maxSets ??
+                                                  currentSet.minSets);
+
+                                      if (isLastExercise &&
+                                          !isLastSetOfWorkout) {
+                                        cubit.startRest();
+                                      } else {
+                                        cubit.nextExercise();
+                                      }
+                                    }
+                                  },
+                              isOptional:
+                                  currentSet.maxSets != null &&
+                                  activeState.currentSetNumber >
+                                      currentSet.minSets,
+                              onSkip: () {
+                                context
+                                    .read<ActiveWorkoutCubit>()
+                                    .skipToNextSet();
+                              },
+                            );
+                          }(),
+                        ],
                       ],
                       SizedBox(height: sizes.spacing),
                       Row(

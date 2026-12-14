@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../../../data/utils/enums.dart';
@@ -150,6 +151,14 @@ sealed class Formatters {
 
     return '$minReps';
   }
+
+  static final TextInputFormatter weightDecimalInputFormatter =
+      TextInputFormatter.withFunction(
+        (oldValue, newValue) =>
+            RegExp(r'^\d*(?:\.\d{0,2})?$').hasMatch(newValue.text)
+            ? newValue
+            : oldValue,
+      );
 
   static String formatWeight(double weight) {
     String formatted = weight.toStringAsFixed(2);

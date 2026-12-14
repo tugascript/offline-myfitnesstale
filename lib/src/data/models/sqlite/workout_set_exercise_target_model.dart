@@ -58,8 +58,8 @@ final class WorkoutSetExerciseTarget extends Equatable implements Model {
   final int workoutSetExerciseId;
   final int exerciseId;
   final int? setNumber;
-  final int targetReps;
-  final int targetWeight;
+  final int? targetReps;
+  final int? targetWeight;
   final int effectiveFrom;
   final CreatedBy createdBy;
   @override
@@ -81,7 +81,12 @@ final class WorkoutSetExerciseTarget extends Equatable implements Model {
     required this.createdBy,
     required this.createdAt,
     required this.updatedAt,
-  });
+  }) : assert(
+         (targetReps == null) == (targetWeight == null),
+         'targetReps and targetWeight must both be null (cleared) or both non-null',
+       );
+
+  bool get isCleared => targetReps == null && targetWeight == null;
 
   static const String table = _table;
   static final String tableCreate =
@@ -94,12 +99,17 @@ final class WorkoutSetExerciseTarget extends Equatable implements Model {
     ${WorkoutSetExerciseTargetColumns.workoutSetExerciseId.value} INTEGER NOT NULL,
     ${WorkoutSetExerciseTargetColumns.exerciseId.value} INTEGER NOT NULL,
     ${WorkoutSetExerciseTargetColumns.setNumber.value} INTEGER CHECK (${WorkoutSetExerciseTargetColumns.setNumber.value} IS NULL OR ${WorkoutSetExerciseTargetColumns.setNumber.value} >= 1),
-    ${WorkoutSetExerciseTargetColumns.targetReps.value} INTEGER NOT NULL CHECK (${WorkoutSetExerciseTargetColumns.targetReps.value} > 0),
-    ${WorkoutSetExerciseTargetColumns.targetWeight.value} INTEGER NOT NULL CHECK (${WorkoutSetExerciseTargetColumns.targetWeight.value} >= 0),
+    ${WorkoutSetExerciseTargetColumns.targetReps.value} INTEGER,
+    ${WorkoutSetExerciseTargetColumns.targetWeight.value} INTEGER,
     ${WorkoutSetExerciseTargetColumns.effectiveFrom.value} INTEGER NOT NULL CHECK (${WorkoutSetExerciseTargetColumns.effectiveFrom.value} >= 0),
     ${WorkoutSetExerciseTargetColumns.createdBy.value} TEXT NOT NULL,
     ${WorkoutSetExerciseTargetColumns.createdAt.value} INTEGER NOT NULL,
     ${WorkoutSetExerciseTargetColumns.updatedAt.value} INTEGER NOT NULL,
+    CHECK (
+      (${WorkoutSetExerciseTargetColumns.targetReps.value} IS NULL AND ${WorkoutSetExerciseTargetColumns.targetWeight.value} IS NULL)
+      OR (${WorkoutSetExerciseTargetColumns.targetReps.value} IS NOT NULL AND ${WorkoutSetExerciseTargetColumns.targetReps.value} > 0
+          AND ${WorkoutSetExerciseTargetColumns.targetWeight.value} IS NOT NULL AND ${WorkoutSetExerciseTargetColumns.targetWeight.value} >= 0)
+    ),
     FOREIGN KEY (${WorkoutSetExerciseTargetColumns.workoutId.value}) REFERENCES ${Workout.table} (${WorkoutColumns.id.value})
       ON DELETE CASCADE,
     FOREIGN KEY (${WorkoutSetExerciseTargetColumns.workoutSetId.value}) REFERENCES ${WorkoutSet.table} (${WorkoutSetColumns.id.value})
@@ -150,6 +160,21 @@ final class WorkoutSetExerciseTarget extends Equatable implements Model {
   Map<String, dynamic> toJson() => toMap();
 
   factory WorkoutSetExerciseTarget.fromMap(Map<String, Object?> map) {
+    final targetReps =
+        map[WorkoutSetExerciseTargetColumns.targetReps.value] as int?;
+    final targetWeight =
+        map[WorkoutSetExerciseTargetColumns.targetWeight.value] as int?;
+    if ((targetReps == null) != (targetWeight == null)) {
+      throw const FormatException(
+        'targetReps and targetWeight must both be null or both non-null',
+      );
+    }
+    if (targetReps != null && targetReps <= 0) {
+      throw const FormatException('targetReps must be greater than 0');
+    }
+    if (targetWeight != null && targetWeight < 0) {
+      throw const FormatException('targetWeight cannot be negative');
+    }
     return WorkoutSetExerciseTarget(
       id: map[WorkoutSetExerciseTargetColumns.id.value] as int?,
       workoutId: map[WorkoutSetExerciseTargetColumns.workoutId.value] as int,
@@ -162,9 +187,8 @@ final class WorkoutSetExerciseTarget extends Equatable implements Model {
               as int,
       exerciseId: map[WorkoutSetExerciseTargetColumns.exerciseId.value] as int,
       setNumber: map[WorkoutSetExerciseTargetColumns.setNumber.value] as int?,
-      targetReps: map[WorkoutSetExerciseTargetColumns.targetReps.value] as int,
-      targetWeight:
-          map[WorkoutSetExerciseTargetColumns.targetWeight.value] as int,
+      targetReps: targetReps,
+      targetWeight: targetWeight,
       effectiveFrom:
           map[WorkoutSetExerciseTargetColumns.effectiveFrom.value] as int,
       createdBy: CreatedBy.fromValue(
@@ -207,6 +231,33 @@ final class WorkoutSetExerciseTarget extends Equatable implements Model {
     );
   }
 
+  factory WorkoutSetExerciseTarget.clear({
+    required int workoutId,
+    required int workoutVersion,
+    required int workoutSetId,
+    required int workoutSetExerciseId,
+    required int exerciseId,
+    int? setNumber,
+    int? effectiveFrom,
+    CreatedBy createdBy = CreatedBy.user,
+  }) {
+    final int now = DateUtilities.getNowUtcUnix();
+    return WorkoutSetExerciseTarget(
+      workoutId: workoutId,
+      workoutVersion: workoutVersion,
+      workoutSetId: workoutSetId,
+      workoutSetExerciseId: workoutSetExerciseId,
+      exerciseId: exerciseId,
+      setNumber: setNumber,
+      targetReps: null,
+      targetWeight: null,
+      effectiveFrom: effectiveFrom ?? now,
+      createdBy: createdBy,
+      createdAt: now,
+      updatedAt: now,
+    );
+  }
+
   @override
   WorkoutSetExerciseTarget copyWith({
     Nullable<int>? id,
@@ -216,8 +267,8 @@ final class WorkoutSetExerciseTarget extends Equatable implements Model {
     int? workoutSetExerciseId,
     int? exerciseId,
     Nullable<int>? setNumber,
-    int? targetReps,
-    int? targetWeight,
+    Nullable<int>? targetReps,
+    Nullable<int>? targetWeight,
     int? effectiveFrom,
     CreatedBy? createdBy,
     int? createdAt,
@@ -231,8 +282,10 @@ final class WorkoutSetExerciseTarget extends Equatable implements Model {
       workoutSetExerciseId: workoutSetExerciseId ?? this.workoutSetExerciseId,
       exerciseId: exerciseId ?? this.exerciseId,
       setNumber: setNumber != null ? setNumber.value : this.setNumber,
-      targetReps: targetReps ?? this.targetReps,
-      targetWeight: targetWeight ?? this.targetWeight,
+      targetReps: targetReps != null ? targetReps.value : this.targetReps,
+      targetWeight: targetWeight != null
+          ? targetWeight.value
+          : this.targetWeight,
       effectiveFrom: effectiveFrom ?? this.effectiveFrom,
       createdBy: createdBy ?? this.createdBy,
       createdAt: createdAt ?? this.createdAt,

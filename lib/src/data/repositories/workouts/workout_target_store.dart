@@ -51,8 +51,8 @@ final class _ValidatedTargetUpsert {
   final WorkoutSetExercise setExercise;
   final int resolvedExerciseId;
   final int? setNumber;
-  final int targetReps;
-  final int targetWeight;
+  final int? targetReps;
+  final int? targetWeight;
   final int resolvedEffectiveFrom;
 
   const _ValidatedTargetUpsert({
@@ -63,6 +63,8 @@ final class _ValidatedTargetUpsert {
     required this.targetWeight,
     required this.resolvedEffectiveFrom,
   });
+
+  bool get isClear => targetReps == null && targetWeight == null;
 }
 
 final class _WorkoutTargetScope {
@@ -123,8 +125,8 @@ final class WorkoutTargetStore {
   _validateTargetScalarFields<E extends ErrorTypes>({
     required int? setNumber,
     int? maxAllowedSets,
-    required int targetReps,
-    required int targetWeight,
+    required int? targetReps,
+    required int? targetWeight,
     required int? effectiveFrom,
     required E invalidInputType,
   }) {
@@ -148,7 +150,16 @@ final class WorkoutTargetStore {
         );
       }
     }
-    if (targetReps <= 0) {
+    if ((targetReps == null) != (targetWeight == null)) {
+      return err(
+        ServiceError(
+          type: invalidInputType,
+          description:
+              'Target reps and weight must both be provided or both be null',
+        ),
+      );
+    }
+    if (targetReps != null && targetReps <= 0) {
       return err(
         ServiceError(
           type: invalidInputType,
@@ -156,7 +167,7 @@ final class WorkoutTargetStore {
         ),
       );
     }
-    if (targetWeight < 0) {
+    if (targetWeight != null && targetWeight < 0) {
       return err(
         ServiceError(
           type: invalidInputType,
@@ -341,23 +352,26 @@ final class WorkoutTargetStore {
       };
 
       final List<WorkoutSetExerciseTarget> resolved =
-          entry.value.values.toList()..sort((a, b) {
-            final int aOrder =
-                exerciseOrder[a.exerciseId] ?? _unmappedExerciseSortOrder;
-            final int bOrder =
-                exerciseOrder[b.exerciseId] ?? _unmappedExerciseSortOrder;
-            if (aOrder != bOrder) return aOrder.compareTo(bOrder);
-            if (a.exerciseId != b.exerciseId) {
-              return a.exerciseId.compareTo(b.exerciseId);
-            }
-            if (a.setNumber == null && b.setNumber != null) return -1;
-            if (a.setNumber != null && b.setNumber == null) return 1;
-            if (a.setNumber != null && b.setNumber != null) {
-              return a.setNumber!.compareTo(b.setNumber!);
-            }
-            return (a.id ?? 0).compareTo(b.id ?? 0);
-          });
-      result[setExerciseId] = resolved;
+          entry.value.values.where((target) => !target.isCleared).toList()
+            ..sort((a, b) {
+              final int aOrder =
+                  exerciseOrder[a.exerciseId] ?? _unmappedExerciseSortOrder;
+              final int bOrder =
+                  exerciseOrder[b.exerciseId] ?? _unmappedExerciseSortOrder;
+              if (aOrder != bOrder) return aOrder.compareTo(bOrder);
+              if (a.exerciseId != b.exerciseId) {
+                return a.exerciseId.compareTo(b.exerciseId);
+              }
+              if (a.setNumber == null && b.setNumber != null) return -1;
+              if (a.setNumber != null && b.setNumber == null) return 1;
+              if (a.setNumber != null && b.setNumber != null) {
+                return a.setNumber!.compareTo(b.setNumber!);
+              }
+              return (a.id ?? 0).compareTo(b.id ?? 0);
+            });
+      if (resolved.isNotEmpty) {
+        result[setExerciseId] = resolved;
+      }
     }
     return result;
   }
@@ -1161,10 +1175,23 @@ final class WorkoutTargetStore {
     required Transaction txn,
   }) async {
     final Batch batch = txn.batch();
-    final List<({WorkoutSetExerciseTarget model, int? insertOpIndex})>
-    outputSlots = [];
+    final List<({WorkoutSetExerciseTarget model, int? insertOpIndex})?>
+    outputSlots = List.filled(validatedEntries.length, null);
 
-    for (final entry in validatedEntries) {
+    // Process chronologically so out-of-order timestamps within a scope
+    // resolve against the true prior revision, then map back to input order.
+    final indexed =
+        [
+          for (int i = 0; i < validatedEntries.length; i++)
+            (index: i, entry: validatedEntries[i]),
+        ]..sort((a, b) {
+          final cmp = a.entry.resolvedEffectiveFrom.compareTo(
+            b.entry.resolvedEffectiveFrom,
+          );
+          return cmp != 0 ? cmp : a.index.compareTo(b.index);
+        });
+
+    for (final (:index, :entry) in indexed) {
       final scope = (
         entry.setExercise.id!,
         entry.resolvedExerciseId,
@@ -1180,18 +1207,65 @@ final class WorkoutTargetStore {
         }
       }
 
+      if (entry.isClear) {
+        if (latest == null || latest.model.isCleared) {
+          outputSlots[index] = latest;
+          continue;
+        }
+
+        if (latest.model.effectiveFrom == entry.resolvedEffectiveFrom) {
+          final updated = latest.model.copyWith(
+            targetReps: const Nullable(null),
+            targetWeight: const Nullable(null),
+            updatedAt: now,
+          );
+          batch.update(
+            WorkoutSetExerciseTarget.table,
+            updated.toMap(),
+            where: '${WorkoutSetExerciseTargetColumns.id.value} = ?',
+            whereArgs: [updated.id],
+          );
+          final slot = (model: updated, insertOpIndex: null);
+          scopeRows[scopeRows.indexOf(latest)] = slot;
+          outputSlots[index] = slot;
+          continue;
+        }
+
+        final clearedTarget = WorkoutSetExerciseTarget(
+          workoutId: workoutId,
+          workoutVersion: workoutVersion,
+          workoutSetId: entry.setExercise.workoutSetId,
+          workoutSetExerciseId: entry.setExercise.id!,
+          exerciseId: entry.resolvedExerciseId,
+          setNumber: entry.setNumber,
+          targetReps: null,
+          targetWeight: null,
+          effectiveFrom: entry.resolvedEffectiveFrom,
+          createdBy: CreatedBy.user,
+          createdAt: now,
+          updatedAt: now,
+        );
+        final int opIndex = batch.length;
+        batch.insert(WorkoutSetExerciseTarget.table, clearedTarget.toMap());
+        final slot = (model: clearedTarget, insertOpIndex: opIndex);
+        scopeRows.add(slot);
+        outputSlots[index] = slot;
+        continue;
+      }
+
       if (latest != null &&
+          !latest.model.isCleared &&
           latest.model.targetReps == entry.targetReps &&
           latest.model.targetWeight == entry.targetWeight) {
-        outputSlots.add(latest);
+        outputSlots[index] = latest;
         continue;
       }
 
       if (latest != null &&
           latest.model.effectiveFrom == entry.resolvedEffectiveFrom) {
         final updated = latest.model.copyWith(
-          targetReps: entry.targetReps,
-          targetWeight: entry.targetWeight,
+          targetReps: Nullable(entry.targetReps),
+          targetWeight: Nullable(entry.targetWeight),
           updatedAt: now,
         );
         batch.update(
@@ -1202,7 +1276,7 @@ final class WorkoutTargetStore {
         );
         final slot = (model: updated, insertOpIndex: null);
         scopeRows[scopeRows.indexOf(latest)] = slot;
-        outputSlots.add(slot);
+        outputSlots[index] = slot;
         continue;
       }
 
@@ -1224,7 +1298,7 @@ final class WorkoutTargetStore {
       batch.insert(WorkoutSetExerciseTarget.table, newTarget.toMap());
       final slot = (model: newTarget, insertOpIndex: opIndex);
       scopeRows.add(slot);
-      outputSlots.add(slot);
+      outputSlots[index] = slot;
     }
 
     final List<Object?> batchResults = batch.length == 0
@@ -1233,14 +1307,15 @@ final class WorkoutTargetStore {
 
     return ok([
       for (final slot in outputSlots)
-        if (slot.insertOpIndex == null)
-          WorkoutSetExerciseTargetDto.fromModel(slot.model)
-        else
-          WorkoutSetExerciseTargetDto.fromModel(
-            slot.model.copyWith(
-              id: Nullable(batchResults[slot.insertOpIndex!] as int),
+        if (slot != null)
+          if (slot.insertOpIndex == null)
+            WorkoutSetExerciseTargetDto.fromModel(slot.model)
+          else
+            WorkoutSetExerciseTargetDto.fromModel(
+              slot.model.copyWith(
+                id: Nullable(batchResults[slot.insertOpIndex!] as int),
+              ),
             ),
-          ),
     ]);
   }
 }

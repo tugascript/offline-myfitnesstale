@@ -95,16 +95,23 @@ final class WorkoutSetExerciseDto extends Equatable
           defaultMatch = target;
         }
       }
-      return exactMatch ?? defaultMatch;
+      final activeExact = (exactMatch != null && !exactMatch.isCleared)
+          ? exactMatch
+          : null;
+      if (activeExact != null) return activeExact;
+      return (defaultMatch != null && !defaultMatch.isCleared)
+          ? defaultMatch
+          : null;
     }
 
     final int resolvedExerciseId = exerciseId ?? this.exerciseId;
     final directMatch = findForExercise(resolvedExerciseId);
     if (directMatch != null) {
       return (
-        targetReps: directMatch.targetReps,
+        targetReps: directMatch.targetReps!,
         targetWeight: directMatch.targetWeight,
         effectiveFrom: directMatch.effectiveFrom,
+        isSetOverride: setNumber != null && directMatch.setNumber == setNumber,
       );
     }
 
@@ -112,9 +119,11 @@ final class WorkoutSetExerciseDto extends Equatable
       final primaryFallback = findForExercise(this.exerciseId);
       if (primaryFallback != null) {
         return (
-          targetReps: primaryFallback.targetReps,
+          targetReps: primaryFallback.targetReps!,
           targetWeight: null,
           effectiveFrom: primaryFallback.effectiveFrom,
+          isSetOverride:
+              setNumber != null && primaryFallback.setNumber == setNumber,
         );
       }
     }
@@ -123,30 +132,11 @@ final class WorkoutSetExerciseDto extends Equatable
   }
 
   bool hasSetOverrideTarget({int? exerciseId, required int setNumber}) {
-    final targetList = targets;
-    if (targetList == null || targetList.isEmpty) return false;
-
-    final int resolvedExerciseId = exerciseId ?? this.exerciseId;
-    bool hasAnyForResolved = false;
-    bool hasSetOverrideForResolved = false;
-    bool hasSetOverrideForPrimary = false;
-
-    for (final target in targetList) {
-      if (target.exerciseId == resolvedExerciseId) {
-        hasAnyForResolved = true;
-        if (target.setNumber == setNumber) {
-          hasSetOverrideForResolved = true;
-        }
-      } else if (target.exerciseId == this.exerciseId &&
-          target.setNumber == setNumber) {
-        hasSetOverrideForPrimary = true;
-      }
-    }
-
-    if (hasAnyForResolved) {
-      return hasSetOverrideForResolved;
-    }
-    return resolvedExerciseId != this.exerciseId && hasSetOverrideForPrimary;
+    return resolveTarget(
+          exerciseId: exerciseId,
+          setNumber: setNumber,
+        )?.isSetOverride ??
+        false;
   }
 
   @override

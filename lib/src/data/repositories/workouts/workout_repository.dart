@@ -61,7 +61,7 @@ import './inputs/workout_set_exercise_upsert_input.dart';
 import './inputs/workout_set_upsert_input.dart';
 import './workout_target_store.dart';
 
-final class WorkoutRepository implements Repository {
+class WorkoutRepository implements Repository {
   final Dao<Workout> _workoutDao;
   final Dao<WorkoutSet> _setDao;
   final Dao<WorkoutSetExercise> _setExerciseDao;

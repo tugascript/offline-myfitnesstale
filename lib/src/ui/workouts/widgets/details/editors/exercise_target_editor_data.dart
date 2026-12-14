@@ -71,12 +71,13 @@ splitExerciseTargets(
   final preservedOptionTargets = <WorkoutSetExerciseTargetInput>[];
 
   for (final target in targets) {
+    if (target.isCleared) continue;
     if (target.exerciseId == primaryExerciseId) {
       mainTargets.add(
         ExerciseTargetEditorData(
           setNumber: target.setNumber,
-          targetReps: target.targetReps,
-          targetWeight: target.targetWeight,
+          targetReps: target.targetReps!,
+          targetWeight: target.targetWeight!,
         ),
       );
     } else {
@@ -84,8 +85,8 @@ splitExerciseTargets(
         WorkoutSetExerciseTargetInput(
           exerciseId: target.exerciseId,
           setNumber: target.setNumber,
-          targetReps: target.targetReps,
-          targetWeight: target.targetWeight,
+          targetReps: target.targetReps!,
+          targetWeight: target.targetWeight!,
           effectiveFrom: target.effectiveFrom,
         ),
       );
@@ -168,7 +169,7 @@ String? formatExerciseTargetsSummary(
   WorkoutSetExerciseTargetDto? defaultTarget;
   final overrideTargets = <WorkoutSetExerciseTargetDto>[];
   for (final target in targets) {
-    if (target.exerciseId != primaryExerciseId) {
+    if (target.isCleared || target.exerciseId != primaryExerciseId) {
       continue;
     }
     if (target.setNumber == null && defaultTarget == null) {
@@ -185,10 +186,10 @@ String? formatExerciseTargetsSummary(
   String formatSingle(WorkoutSetExerciseTargetDto target) {
     final unitLabel = units == Units.imperial ? 'lb' : 'kg';
     final displayWeight = units == Units.imperial
-        ? Converters.gramsToLbs(target.targetWeight)
-        : Converters.gramsToKg(target.targetWeight);
+        ? Converters.gramsToLbs(target.targetWeight!)
+        : Converters.gramsToKg(target.targetWeight!);
     final weightStr = Formatters.formatWeight(displayWeight);
-    return '$weightStr $unitLabel × ${target.targetReps}';
+    return '$weightStr $unitLabel × ${target.targetReps!}';
   }
 
   if (defaultTarget != null) {

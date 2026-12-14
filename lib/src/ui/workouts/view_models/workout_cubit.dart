@@ -200,6 +200,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     await _refreshWorkouts(
       state.copyWith(
         selectedWorkout: Nullable(workout),
+        selectedWorkoutRequestId: state.selectedWorkoutRequestId + 1,
         isLoading: false,
         error: const Nullable(null),
       ),
@@ -218,6 +219,13 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     refresh: refresh,
   );
 
+  void cancelSelectedWorkoutRequest(int requestId) {
+    if (state.selectedWorkoutRequestId != requestId) return;
+    emit(
+      state.copyWith(selectedWorkoutRequestId: requestId + 1, isLoading: false),
+    );
+  }
+
   Future<void> _getWorkout(
     int id, {
     int? version,
@@ -226,6 +234,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     bool clearTargetHistory = false,
   }) async {
     _logger.info('Getting workout with id $id');
+    final int requestId = state.selectedWorkoutRequestId + 1;
     final bool shouldClearHistory =
         clearTargetHistory ||
         (state.selectedWorkout != null && state.selectedWorkout!.id != id);
@@ -255,11 +264,19 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     if (!refresh) {
       emit(
         shouldClearHistory
-            ? state.withClearedTargetHistory(isLoading: true)
-            : state.copyWith(isLoading: true),
+            ? state.withClearedTargetHistory(
+                isLoading: true,
+                selectedWorkoutRequestId: requestId,
+              )
+            : state.copyWith(
+                isLoading: true,
+                selectedWorkoutRequestId: requestId,
+              ),
       );
     } else if (shouldClearHistory) {
-      emit(state.withClearedTargetHistory());
+      emit(state.withClearedTargetHistory(selectedWorkoutRequestId: requestId));
+    } else {
+      emit(state.copyWith(selectedWorkoutRequestId: requestId));
     }
 
     final result = await _workoutService.getWorkout(
@@ -267,7 +284,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
       version: version,
       targetsAsOf: targetsAsOf,
     );
-    if (isClosed) return;
+    if (isClosed || requestId != state.selectedWorkoutRequestId) return;
     if (result.isErr()) {
       final error = result.error;
       _logger.warning("Failed to get workout", error);
@@ -371,6 +388,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     await _refreshWorkouts(
       state.copyWith(
         selectedWorkout: Nullable(workout),
+        selectedWorkoutRequestId: state.selectedWorkoutRequestId + 1,
         isLoading: false,
         error: const Nullable(null),
       ),
@@ -443,6 +461,9 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
           selectedWorkout: state.selectedWorkout?.id == id
               ? Nullable(workout)
               : null,
+          selectedWorkoutRequestId: state.selectedWorkout?.id == id
+              ? state.selectedWorkoutRequestId + 1
+              : null,
           isLoading: false,
           error: const Nullable(null),
         ),
@@ -496,6 +517,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     await _refreshWorkouts(
       state.withClearedTargetHistory(
         selectedWorkout: const Nullable(null),
+        selectedWorkoutRequestId: state.selectedWorkoutRequestId + 1,
         isLoading: false,
         error: const Nullable(null),
       ),
@@ -551,12 +573,19 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     _logger.info('Refreshing workout sets for workout $workoutId');
     _prefetchedWorkout = null;
 
+    final int requestId = state.selectedWorkoutRequestId + 1;
+    final int? expectedVersion = state.selectedWorkout?.id == workoutId
+        ? state.selectedWorkout?.version
+        : null;
+    emit(state.copyWith(selectedWorkoutRequestId: requestId));
+
     if (state.selectedWorkout?.id == workoutId &&
         state.selectedWorkout?.isCardio == true) {
       final cardioSets = await _workoutService.getWorkoutCardioSets(
         workoutId,
-        version: state.selectedWorkout?.version,
+        version: expectedVersion,
       );
+      if (isClosed || requestId != state.selectedWorkoutRequestId) return;
       if (cardioSets.isErr()) {
         final error = cardioSets.error;
         _logger.warning("Failed to get workout cardio sets", error);
@@ -589,10 +618,10 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
 
     final sets = await _workoutService.getWorkoutSets(
       workoutId,
-      version: state.selectedWorkout?.version,
+      version: expectedVersion,
       targetsAsOf: targetsAsOf,
     );
-    if (isClosed) return;
+    if (isClosed || requestId != state.selectedWorkoutRequestId) return;
     if (sets.isErr()) {
       final error = sets.error;
       _logger.warning("Failed to get workout sets", error);
@@ -799,6 +828,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     emit(
       state.copyWith(
         selectedWorkout: Nullable(updatedWorkout),
+        selectedWorkoutRequestId: state.selectedWorkoutRequestId + 1,
         workouts: updatedWorkouts,
         isLoading: false,
         error: const Nullable(null),
@@ -987,43 +1017,30 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
       return false;
     }
 
-    WorkoutDto? updatedSelectedWorkout;
-    final selected = state.selectedWorkout;
-    if (selected != null && selected.id == workoutId) {
-      if (selected.sets != null) {
+    Map<int, List<WorkoutSetExerciseTargetDto>>? refreshedActiveBySetEx;
+    WorkoutDto? loadedWorkout;
+    final selectedBefore = state.selectedWorkout;
+    final int? expectedVersion =
+        (selectedBefore != null && selectedBefore.id == workoutId)
+        ? selectedBefore.version
+        : null;
+    final int preLoadRequestId = state.selectedWorkoutRequestId;
+
+    if (expectedVersion != null) {
+      if (selectedBefore!.sets != null) {
         final activeResult = await _workoutService.getActiveWorkoutTargets(
           workoutId: workoutId,
-          version: selected.version,
+          version: expectedVersion,
         );
         if (isClosed) return false;
         if (activeResult.isOk()) {
-          final activeBySetEx = activeResult.value;
-          updatedSelectedWorkout = selected.copyWith(
-            sets: Nullable(
-              selected.sets!.map((s) {
-                final exercises = s.exercises;
-                if (exercises == null) return s;
-                return s.copyWith(
-                  exercises: Nullable(
-                    exercises.map((se) {
-                      final updated = activeBySetEx[se.id];
-                      return se.copyWith(
-                        targets: Nullable(
-                          updated == null || updated.isEmpty ? null : updated,
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                );
-              }).toList(),
-            ),
-          );
+          refreshedActiveBySetEx = activeResult.value;
         }
       } else {
         final workoutResult = await _workoutService.getWorkout(workoutId);
         if (isClosed) return false;
         if (workoutResult.isOk()) {
-          updatedSelectedWorkout = workoutResult.value;
+          loadedWorkout = workoutResult.value;
         }
       }
     }
@@ -1037,7 +1054,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
         historyQuery != null &&
         historyQuery.workoutSetExerciseId == loadedSetExerciseId &&
         shouldRefreshHistory(loadedSetExerciseId, wasLoadingHistory)) {
-      final historyResult = await _workoutService
+      var historyResult = await _workoutService
           .getWorkoutSetExerciseTargetHistory(
             workoutSetExerciseId: loadedSetExerciseId,
             exerciseId: historyQuery.exerciseId,
@@ -1046,15 +1063,77 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
             offset: historyQuery.offset,
           );
       if (isClosed) return false;
+
       if (historyResult.isOk() &&
           state.targetHistoryQuery == historyQuery &&
           state.targetHistoryRequestId == historyRequestId) {
-        refreshedHistory = historyResult.value.data;
-        refreshedHistoryQuery = historyQuery.copyWith(
-          total: historyResult.value.total,
-        );
-        refreshedHistoryRequestId = historyRequestId + 1;
+        int resolvedOffset = historyQuery.offset;
+        if (historyResult.value.data.isEmpty &&
+            historyResult.value.total > 0 &&
+            historyQuery.offset >= historyResult.value.total) {
+          resolvedOffset =
+              ((historyResult.value.total - 1) ~/ historyQuery.limit) *
+              historyQuery.limit;
+          historyResult = await _workoutService
+              .getWorkoutSetExerciseTargetHistory(
+                workoutSetExerciseId: loadedSetExerciseId,
+                exerciseId: historyQuery.exerciseId,
+                setNumber: historyQuery.setNumberFilter,
+                limit: historyQuery.limit,
+                offset: resolvedOffset,
+              );
+          if (isClosed) return false;
+        }
+
+        if (historyResult.isOk() &&
+            state.targetHistoryQuery == historyQuery &&
+            state.targetHistoryRequestId == historyRequestId) {
+          refreshedHistory = historyResult.value.data;
+          refreshedHistoryQuery = historyQuery.copyWith(
+            offset: resolvedOffset,
+            total: historyResult.value.total,
+          );
+          refreshedHistoryRequestId = historyRequestId + 1;
+        }
       }
+    }
+
+    WorkoutDto? updatedSelectedWorkout;
+    final currentSelected = state.selectedWorkout;
+    if (refreshedActiveBySetEx != null &&
+        currentSelected != null &&
+        currentSelected.id == workoutId &&
+        currentSelected.version == expectedVersion &&
+        currentSelected.sets != null) {
+      updatedSelectedWorkout = currentSelected.copyWith(
+        sets: Nullable(
+          currentSelected.sets!.map((s) {
+            final exercises = s.exercises;
+            if (exercises == null) return s;
+            return s.copyWith(
+              exercises: Nullable(
+                exercises.map((se) {
+                  final updated = refreshedActiveBySetEx![se.id];
+                  return se.copyWith(
+                    targets: Nullable(
+                      updated == null || updated.isEmpty ? null : updated,
+                    ),
+                  );
+                }).toList(),
+              ),
+            );
+          }).toList(),
+        ),
+      );
+    } else if (loadedWorkout != null &&
+        currentSelected != null &&
+        currentSelected.id == workoutId &&
+        currentSelected.version == loadedWorkout.version &&
+        state.selectedWorkoutRequestId == preLoadRequestId &&
+        currentSelected.sets == null) {
+      updatedSelectedWorkout = currentSelected.copyWith(
+        sets: Nullable(loadedWorkout.sets),
+      );
     }
 
     emit(

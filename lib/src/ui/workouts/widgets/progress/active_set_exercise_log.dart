@@ -20,6 +20,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/json_data.dart';
 import '../../../core/design_system/design_system.dart';
+import '../../../core/utils/converters.dart';
+import '../../../core/utils/formatters.dart';
 import '../workout_set_exercise_difficulty_input.dart';
 
 class ActiveSetExerciseLog extends StatefulWidget {
@@ -31,12 +33,12 @@ class ActiveSetExerciseLog extends StatefulWidget {
   final int workoutSetExerciseId;
   final int exerciseId;
   final int setNumber;
-  final double initialWeight;
+  final int initialWeightGrams;
   final int initialReps;
   final bool isOptional;
 
   final void Function({
-    required double weight,
+    required int weightGrams,
     required int reps,
     required WorkoutSetExerciseDifficulty difficulty,
   })
@@ -51,7 +53,7 @@ class ActiveSetExerciseLog extends StatefulWidget {
     required this.workoutSetExerciseId,
     required this.exerciseId,
     this.setNumber = 1,
-    this.initialWeight = 0,
+    this.initialWeightGrams = 0,
     this.initialReps = 0,
     required this.isLoading,
     required this.onLogSet,
@@ -59,19 +61,19 @@ class ActiveSetExerciseLog extends StatefulWidget {
     required this.isOptional,
   });
 
+  double get initialWeight => units == Units.imperial
+      ? Converters.gramsToLbs(initialWeightGrams)
+      : Converters.gramsToKg(initialWeightGrams);
+
   @override
   State<ActiveSetExerciseLog> createState() => _ActiveSetExerciseLogState();
 }
 
 class _ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
-  static const List<double> _decimalValues = [0.0, 0.25, 0.5, 0.75];
-  static const List<String> _decimalLabels = ['.00', '.25', '.50', '.75'];
-
-  int _weightHundreds = 0;
-  int _weightTens = 0;
-  double _weightDecimals = 0.0;
+  int _weightGrams = 0;
   int _reps = 0;
 
+  late final TextEditingController _weightController;
   late WorkoutSetExerciseDifficultyType _difficultyType;
   late int _difficultyValue;
 
@@ -80,7 +82,11 @@ class _ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
     super.initState();
     _difficultyType = widget.initialDifficultyType;
     _difficultyValue = widget.initialDifficultyValue;
-    _applyInitialValues();
+    _weightGrams = widget.initialWeightGrams;
+    _reps = widget.initialReps;
+    _weightController = TextEditingController(
+      text: _formatGramsForInput(_weightGrams),
+    );
   }
 
   @override
@@ -89,101 +95,97 @@ class _ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
     if (oldWidget.workoutSetExerciseId != widget.workoutSetExerciseId ||
         oldWidget.exerciseId != widget.exerciseId ||
         oldWidget.setNumber != widget.setNumber ||
-        oldWidget.initialWeight != widget.initialWeight ||
+        oldWidget.initialWeightGrams != widget.initialWeightGrams ||
         oldWidget.initialReps != widget.initialReps) {
-      _applyInitialValues();
+      _weightGrams = widget.initialWeightGrams;
+      _weightController.text = _formatGramsForInput(_weightGrams);
+      _reps = widget.initialReps;
       _difficultyType = widget.initialDifficultyType;
       _difficultyValue = widget.initialDifficultyValue;
+    } else if (oldWidget.units != widget.units) {
+      _weightController.text = _formatGramsForInput(_weightGrams);
     }
   }
 
-  void _applyInitialValues() {
-    final roundedWeight = (widget.initialWeight * 4).round() / 4;
-    final integerWeight = roundedWeight.truncate();
-    _weightHundreds = integerWeight ~/ 100;
-    _weightTens = integerWeight % 100;
-    _weightDecimals = roundedWeight - integerWeight;
-    _reps = widget.initialReps;
+  @override
+  void dispose() {
+    _weightController.dispose();
+    super.dispose();
   }
 
-  String _formatWeight() {
-    final total = (_weightHundreds * 100) + _weightTens + _weightDecimals;
-    return total.toStringAsFixed(2).replaceAll(RegExp(r'\.00$'), '');
+  int _weightToGrams(double displayWeight) {
+    if (displayWeight <= 0) return 0;
+    return widget.units == Units.imperial
+        ? Converters.lbsToGrams(displayWeight)
+        : Converters.kgToGrams(displayWeight);
+  }
+
+  String _formatGramsForInput(int grams) {
+    final double displayWeight = widget.units == Units.imperial
+        ? Converters.gramsToLbs(grams)
+        : Converters.gramsToKg(grams);
+    return Formatters.formatWeight(displayWeight);
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
     final sizes = context.appSizes;
-    final maxHundreds = widget.units == Units.metric ? 5 : 10;
+    final colors = context.appColors;
 
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          AppResponsiveFields(
             children: [
-              Expanded(
-                child: AppWheelPickerField(
-                  labelText: 'Weight',
-                  displayValue: _formatWeight(),
-                  sheetTitle:
-                      'Weight (${widget.units == Units.metric ? "KG" : "LBS"})',
-                  prefixIcon: Icons.scale,
-                  filled: true,
-                  columnsBuilder: () => [
-                    AppWheelColumn(
-                      minValue: 0,
-                      maxValue: maxHundreds,
-                      initialValue: _weightHundreds.clamp(0, maxHundreds),
-                    ),
-                    AppWheelColumn(
-                      minValue: 0,
-                      maxValue: 99,
-                      initialValue: _weightTens.clamp(0, 99),
-                      labelBuilder: (value) => value.toString().padLeft(2, '0'),
-                    ),
-                    AppWheelColumn(
-                      minValue: 0,
-                      maxValue: _decimalLabels.length - 1,
-                      initialValue: _decimalValues
-                          .indexOf(_weightDecimals)
-                          .clamp(0, _decimalLabels.length - 1),
-                      labelBuilder: (index) => _decimalLabels[index],
-                    ),
-                  ],
-                  onSelected: (values) {
-                    setState(() {
-                      _weightHundreds = values[0];
-                      _weightTens = values[1];
-                      _weightDecimals =
-                          _decimalValues[values[2].clamp(
-                            0,
-                            _decimalValues.length - 1,
-                          )];
-                    });
-                  },
+              AppTextFormField(
+                key: const ValueKey('active-weight-input'),
+                controller: _weightController,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
                 ),
+                inputFormatters: [Formatters.weightDecimalInputFormatter],
+                isLoading: widget.isLoading,
+                filled: true,
+                labelText: 'Weight',
+                hintText: '0',
+                prefixIcon: Icon(Icons.scale, size: sizes.iconSm),
+                suffixIcon: Center(
+                  widthFactor: 1,
+                  child: Padding(
+                    padding: EdgeInsets.only(right: sizes.halfSpacing),
+                    child: Text(
+                      widget.units == Units.imperial ? 'LB' : 'KG',
+                      style: TextStyle(
+                        fontSize: sizes.fontSize,
+                        fontWeight: FontWeight.w600,
+                        color: colors.textSubtle,
+                      ),
+                    ),
+                  ),
+                ),
+                onChanged: (value) {
+                  final parsed = double.tryParse(value) ?? 0.0;
+                  _weightGrams = _weightToGrams(parsed);
+                },
               ),
-              SizedBox(width: sizes.inputSpacing),
-              Expanded(
-                child: AppWheelPickerField(
-                  labelText: 'Reps',
-                  displayValue: '$_reps',
-                  sheetTitle: 'Reps',
-                  prefixIcon: Icons.repeat_one,
-                  filled: true,
-                  columnsBuilder: () => [
-                    AppWheelColumn(
-                      minValue: 0,
-                      maxValue: 99,
-                      initialValue: _reps.clamp(0, 99),
-                    ),
-                  ],
-                  onSelected: (values) {
-                    setState(() => _reps = values.first);
-                  },
-                ),
+              AppWheelPickerField(
+                labelText: 'Reps',
+                displayValue: '$_reps',
+                sheetTitle: 'Reps',
+                prefixIcon: Icons.repeat_one,
+                filled: true,
+                columnsBuilder: () => [
+                  AppWheelColumn(
+                    minValue: 0,
+                    maxValue: 99,
+                    initialValue: _reps.clamp(0, 99),
+                  ),
+                ],
+                onSelected: (values) {
+                  setState(() => _reps = values.first);
+                },
               ),
             ],
           ),
@@ -207,10 +209,8 @@ class _ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
             isDense: true,
             fullWidth: true,
             onPressed: () {
-              final double weight =
-                  (_weightHundreds * 100) + _weightTens + _weightDecimals;
               widget.onLogSet(
-                weight: weight,
+                weightGrams: _weightGrams,
                 reps: _reps,
                 difficulty: WorkoutSetExerciseDifficulty.create(
                   value: _difficultyValue,

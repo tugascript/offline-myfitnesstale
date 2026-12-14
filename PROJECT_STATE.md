@@ -257,37 +257,40 @@ records.
   gates.
 - Supports time-versioned expected reps and weights (`workout_set_exercise_targets`)
   at the `WorkoutRepository` / `WorkoutTargetStore` data layer: `WorkoutSetExerciseTargetInput` and
-  `WorkoutSetExerciseTargetUpsertInput` wire into `createWorkouts`,
-  `batchUpsertWorkoutSets` (inline create, in-place preservation/pruning or
-  replacement, and `v -> v + 1` carry-forward of `{latest <= now} ∪ {all > now}`),
-  `upsertWorkoutTargets` (post-edit timeline-append / same-timestamp upsert /
-  unchanged no-op without bumping `workout.version`; retroactive `effectiveFrom`
-  edits are intentionally allowed on the current version while frozen past versions
-  remain immutable), `deleteWorkoutTarget` (enforcing current `workout.version` and
-  `workoutId` ownership), `getWorkout` / `getWorkoutSets` (`targetsAsOf` active
-  target hydration on `WorkoutSetExerciseDto.targets` via
+  `WorkoutSetExerciseTargetUpsertInput` (including `WorkoutSetExerciseTargetUpsertInput.clear`,
+  persisting nullable `target_reps`/`target_weight` effective-dated tombstone rows) wire into
+  `createWorkouts`, `batchUpsertWorkoutSets` (inline create, in-place preservation/pruning or
+  replacement, and `v -> v + 1` carry-forward of `{latest <= now} ∪ {all > now}` without
+  resurrecting cleared scopes), `upsertWorkoutTargets` (atomic single-transaction batched
+  changesets processed chronologically per scope without bumping `workout.version`; retroactive
+  `effectiveFrom` edits are intentionally allowed on the current version while frozen past
+  versions remain immutable), `deleteWorkoutTarget` (explicit revision deletion in History
+  enforcing current `workout.version` and `workoutId` ownership), `getWorkout` /
+  `getWorkoutSets` (`targetsAsOf` active target hydration on `WorkoutSetExerciseDto.targets` via
   `WorkoutSetExerciseTargetDto`), `getActiveWorkoutTargets`, and paginated
   `getWorkoutSetExerciseTargetHistory` (returning `PaginatedDto` with `total`);
-  `WorkoutSetExerciseDto.resolveTarget` provides resolved targets with option
-  reps-only fallback, `WorkoutCubit`/`WorkoutState` (`targetHistoryQuery` with
-  `limit`/`offset`/`total`/`hasMore`, `getWorkout(targetsAsOf:)`,
-  `refreshWorkoutSets`) plus `ActiveWorkoutCubit`/`ActiveWorkoutState` (`targetsAsOf: startedAt`,
-  `currentTarget`) are wired, backup import validates parent-column
-  consistency on `workout_set_exercise_targets`, and `BasicEditor` /
-  `AdvancedEditor` (`ExerciseTargetsInput` via `WorkoutEditScreen`) support
-  adding, editing, and clearing main-exercise default and per-set target weights
-  and reps (with metric/imperial unit conversion, soft rep-range hints, and
-  preservation of existing option-exercise targets), `WorkoutSetCard` displays
-  active target summaries on `WorkoutDetailScreen`, and `WorkoutTargetsScreen`
-  (`/workouts/:id/targets`, accessible for both system-built and user-built
-  strength workouts) plus `WorkoutTargetHistoryModal` support diffed post-edit
-  upserts, target deletion, and paginated target history. `ActiveWorkoutScreen`
-  displays the active target badge on `ActiveExerciseCard` and prefills
-  `ActiveSetExerciseLog` (Set 1 from target, Set 2+ per-set override over
-  previous logged set, Set 2+ default carrying forward previous logged set), and
-  `WorkoutHistoryDetailScreen` / `WorkoutRecordSetGroup` syncs historical
-  `targetsAsOf: startedAt` and displays actual-vs-target hit/below indicators
-  (respecting `ExerciseWeightProgress.negative` and option reps-only fallback).
+  `WorkoutSetExerciseDto.resolveTarget` resolves active targets, clears, `isSetOverride` status,
+  and option reps-only fallback in one pass. `WorkoutCubit`/`WorkoutState` (`targetHistoryQuery`
+  with `limit`/`offset`/`total`/`hasMore`, `selectedWorkoutRequestId` request guard,
+  selection/version-guarded target refresh, last-page clamping on deletion,
+  `getWorkout(targetsAsOf:)`, `refreshWorkoutSets`) plus `ActiveWorkoutCubit`/`ActiveWorkoutState`
+  (`targetsAsOf: startedAt`, `currentTarget`) are wired, backup import validates parent-column
+  consistency, primary/option exercise assignment, and parent set-number bounds on
+  `workout_set_exercise_targets`, and `BasicEditor` / `AdvancedEditor` (`ExerciseTargetsInput` via
+  `WorkoutEditScreen`) support adding, editing, and clearing main-exercise default and per-set
+  target weights and reps (with metric/imperial 2-decimal precision, soft rep-range hints, and
+  preservation of existing option-exercise targets). `WorkoutSetCard` displays active target
+  summaries on `WorkoutDetailScreen`, and `WorkoutTargetsScreen` (`/workouts/:id/targets`,
+  accessible for both system-built and user-built strength workouts) plus
+  `WorkoutTargetHistoryModal` support single-transaction batched upserts/clears, modal-close draft
+  reconciliation, explicit revision deletion, and paginated target history. `ActiveWorkoutScreen`
+  displays the active target badge on `ActiveExerciseCard` and prefills `ActiveSetExerciseLog`
+  (preserving exact integer-gram targets and 2-decimal weight entry; Set 1 from target, Set 2+
+  per-set override over previous logged set, Set 2+ default carrying forward previous logged set),
+  and `WorkoutHistoryDetailScreen` / `WorkoutRecordSetGroup` waits for the record to issue a
+  single dated `targetsAsOf: startedAt` read (guarded on dispose) and displays actual-vs-target
+  hit/below indicators (respecting `ExerciseWeightProgress.negative` and option reps-only
+  fallback).
 - Starts live strength and cardio workout records, persisting strength records
   via `WorkoutRecordInput`, `WorkoutSetRecordInput`, and
   `WorkoutSetExerciseRecordInput` and cardio records via

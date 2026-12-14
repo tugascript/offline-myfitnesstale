@@ -49,14 +49,16 @@ class _RecordingWorkoutCubit extends WorkoutCubit {
     WorkoutDto workout, {
     List<WorkoutSetExerciseTargetDto> historyEntries = const [],
     int? historyTotal,
+    this.onDeleteTarget,
   }) : _workout = workout,
-       _historyEntries = historyEntries,
+       _historyEntries = List<WorkoutSetExerciseTargetDto>.from(historyEntries),
        _historyTotal = historyTotal ?? historyEntries.length,
        super(workoutRepository: WorkoutRepository.create());
 
   final WorkoutDto _workout;
   final List<WorkoutSetExerciseTargetDto> _historyEntries;
-  final int _historyTotal;
+  int _historyTotal;
+  final WorkoutDto? Function(int targetId, WorkoutDto current)? onDeleteTarget;
 
   List<WorkoutSetExerciseTargetUpsertInput>? lastUpserts;
   final List<int> deletedTargetIds = [];
@@ -93,6 +95,36 @@ class _RecordingWorkoutCubit extends WorkoutCubit {
   }) async {
     deleteCalls++;
     deletedTargetIds.add(targetId);
+    _historyEntries.removeWhere((e) => e.id == targetId);
+    _historyTotal = _historyEntries.length;
+    final current = state.selectedWorkout ?? _workout;
+    final nextWorkout = onDeleteTarget?.call(targetId, current);
+    final query = state.targetHistoryQuery;
+    if (query != null) {
+      int nextOffset = query.offset;
+      var pageItems = _historyEntries
+          .skip(nextOffset)
+          .take(query.limit)
+          .toList();
+      if (pageItems.isEmpty &&
+          _historyTotal > 0 &&
+          nextOffset >= _historyTotal) {
+        nextOffset = ((_historyTotal - 1) ~/ query.limit) * query.limit;
+        pageItems = _historyEntries.skip(nextOffset).take(query.limit).toList();
+      }
+      emit(
+        state.copyWith(
+          selectedWorkout: nextWorkout != null ? Nullable(nextWorkout) : null,
+          targetHistoryQuery: Nullable(
+            query.copyWith(offset: nextOffset, total: _historyTotal),
+          ),
+          targetHistory: pageItems,
+          isLoadingTargetHistory: false,
+        ),
+      );
+    } else if (nextWorkout != null) {
+      emit(state.copyWith(selectedWorkout: Nullable(nextWorkout)));
+    }
     return true;
   }
 
@@ -506,11 +538,177 @@ void main() {
             targetWeight: 85000,
             effectiveFrom: null,
           ),
+          const WorkoutSetExerciseTargetUpsertInput.clear(
+            workoutSetExerciseId: 100,
+            exerciseId: 101,
+            setNumber: 1,
+            effectiveFrom: null,
+          ),
         ]);
-        expect(workoutCubit.deleteCalls, 1);
-        expect(workoutCubit.deletedTargetIds, [502]);
+        expect(workoutCubit.deleteCalls, 0);
         // Popped back to WorkoutDetailScreen
         expect(find.byType(WorkoutDetailScreen), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'reconciles affected exercise scopes after History deletion while preserving unrelated unsaved drafts',
+      (tester) async {
+        final workout = buildStrengthWorkout(
+          createdBy: CreatedBy.system,
+          firstTargets: const [
+            WorkoutSetExerciseTargetDto(
+              id: 501,
+              workoutSetExerciseId: 100,
+              exerciseId: 101,
+              setNumber: null,
+              targetReps: 10,
+              targetWeight: 80000,
+              effectiveFrom: 1700000000,
+            ),
+          ],
+        );
+        final historyEntries = const [
+          WorkoutSetExerciseTargetDto(
+            id: 501,
+            workoutSetExerciseId: 100,
+            exerciseId: 101,
+            setNumber: null,
+            targetReps: 10,
+            targetWeight: 80000,
+            effectiveFrom: 1700000000,
+          ),
+          WorkoutSetExerciseTargetDto(
+            id: 500,
+            workoutSetExerciseId: 100,
+            exerciseId: 101,
+            setNumber: null,
+            targetReps: 8,
+            targetWeight: 70000,
+            effectiveFrom: 1699000000,
+          ),
+        ];
+        final workoutCubit = _RecordingWorkoutCubit(
+          workout,
+          historyEntries: historyEntries,
+          onDeleteTarget: (targetId, current) {
+            return current.copyWith(
+              sets: Nullable([
+                current.sets!.single.copyWith(
+                  exercises: Nullable([
+                    current.sets!.single.exercises!.first.copyWith(
+                      targets: const Nullable([
+                        WorkoutSetExerciseTargetDto(
+                          id: 500,
+                          workoutSetExerciseId: 100,
+                          exerciseId: 101,
+                          setNumber: null,
+                          targetReps: 8,
+                          targetWeight: 70000,
+                          effectiveFrom: 1699000000,
+                        ),
+                      ]),
+                    ),
+                    current.sets!.single.exercises![1],
+                  ]),
+                ),
+              ]),
+            );
+          },
+        );
+        addTearDown(workoutCubit.close);
+
+        await pumpWithRouter(
+          tester,
+          workoutCubit: workoutCubit,
+          initialLocation: '/workouts/1/targets',
+        );
+
+        // Add an unsaved target on exercise 2 (Dumbbell Fly) with weight 22.5 kg.
+        expect(find.text('ADD TARGET'), findsOneWidget);
+        await tester.ensureVisible(find.text('ADD TARGET'));
+        await tester.tap(find.text('ADD TARGET'));
+        await tester.pumpAndSettle();
+        final weightFields = find.widgetWithText(TextFormField, 'Weight');
+        await tester.enterText(weightFields.at(1), '22.5');
+        await tester.pumpAndSettle();
+
+        // Open History on exercise 1 (Bench Press) and delete the latest revision (501).
+        await tester.ensureVisible(find.byTooltip('Target history').first);
+        await tester.tap(find.byTooltip('Target history').first);
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byTooltip('Delete target').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('DELETE'));
+        await tester.pumpAndSettle();
+
+        // Close History modal.
+        await tester.tap(find.byIcon(Icons.close));
+        await tester.pumpAndSettle();
+
+        // Exercise 1 reconciled to previous revision (70 kg), while exercise 2's unsaved 22.5 kg survived.
+        expect(find.widgetWithText(TextFormField, '70'), findsOneWidget);
+        expect(find.widgetWithText(TextFormField, '22.5'), findsOneWidget);
+
+        // Also delete the sole remaining revision (500) in History -> Exercise 1 transitions to empty state
+        // while Exercise 2's unsaved 22.5 kg draft still survives.
+        final emptyHistoryCubit = _RecordingWorkoutCubit(
+          workout,
+          historyEntries: const [
+            WorkoutSetExerciseTargetDto(
+              id: 500,
+              workoutSetExerciseId: 100,
+              exerciseId: 101,
+              setNumber: null,
+              targetReps: 8,
+              targetWeight: 70000,
+              effectiveFrom: 1699000000,
+            ),
+          ],
+          onDeleteTarget: (targetId, current) {
+            return current.copyWith(
+              sets: Nullable([
+                current.sets!.single.copyWith(
+                  exercises: Nullable([
+                    current.sets!.single.exercises!.first.copyWith(
+                      targets: const Nullable(null),
+                    ),
+                    current.sets!.single.exercises![1],
+                  ]),
+                ),
+              ]),
+            );
+          },
+        );
+        addTearDown(emptyHistoryCubit.close);
+
+        await pumpWithRouter(
+          tester,
+          workoutCubit: emptyHistoryCubit,
+          initialLocation: '/workouts/1/targets',
+        );
+        await tester.ensureVisible(find.text('ADD TARGET'));
+        await tester.tap(find.text('ADD TARGET'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Weight').at(1),
+          '22.5',
+        );
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(find.byTooltip('Target history').first);
+        await tester.tap(find.byTooltip('Target history').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Delete target').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('DELETE'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(Icons.close));
+        await tester.pumpAndSettle();
+
+        expect(find.text('ADD TARGET'), findsOneWidget);
+        expect(find.widgetWithText(TextFormField, '22.5'), findsOneWidget);
       },
     );
 
@@ -604,13 +802,15 @@ void main() {
         expect(find.text('Page 2 of 2'), findsOneWidget);
         expect(find.text('95 kg × 10'), findsOneWidget);
 
-        // Delete row on page 2
+        // Delete row on page 2 -> returns to page 1 without reopening modal
         await tester.tap(find.byTooltip('Delete target'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('DELETE'));
         await tester.pumpAndSettle();
 
         expect(workoutCubit.deletedTargetIds, [925]);
+        expect(find.text('70 kg × 10'), findsOneWidget);
+        expect(find.text('Page 1 of 1'), findsNothing);
 
         // Close modal -> clearTargetHistory called
         await tester.tap(find.byIcon(Icons.close));
@@ -618,6 +818,38 @@ void main() {
         expect(workoutCubit.clearHistoryCalls, 1);
       },
     );
+
+    testWidgets('renders Cleared label for cleared history entries', (
+      tester,
+    ) async {
+      final workout = buildStrengthWorkout(createdBy: CreatedBy.system);
+      final workoutCubit = _RecordingWorkoutCubit(
+        workout,
+        historyEntries: const [
+          WorkoutSetExerciseTargetDto(
+            id: 900,
+            workoutSetExerciseId: 100,
+            exerciseId: 101,
+            setNumber: null,
+            targetReps: null,
+            targetWeight: null,
+            effectiveFrom: 1700000000,
+          ),
+        ],
+      );
+      addTearDown(workoutCubit.close);
+
+      await pumpWithRouter(
+        tester,
+        workoutCubit: workoutCubit,
+        initialLocation: '/workouts/1/targets',
+      );
+
+      await tester.tap(find.byTooltip('Target history').first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cleared'), findsOneWidget);
+    });
   });
 
   group('Responsive & 200% text scaling', () {

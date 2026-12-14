@@ -24,18 +24,28 @@ final class WorkoutSetExerciseTargetUpsertInput extends Equatable
   final int workoutSetExerciseId;
   final int? exerciseId;
   final int? setNumber;
-  final int targetReps;
-  final int targetWeight;
+  final int? targetReps;
+  final int? targetWeight;
   final int? effectiveFrom;
 
   const WorkoutSetExerciseTargetUpsertInput({
     required this.workoutSetExerciseId,
     this.exerciseId,
     this.setNumber,
-    required this.targetReps,
-    required this.targetWeight,
+    required int this.targetReps,
+    required int this.targetWeight,
     this.effectiveFrom,
   });
+
+  const WorkoutSetExerciseTargetUpsertInput.clear({
+    required this.workoutSetExerciseId,
+    this.exerciseId,
+    this.setNumber,
+    this.effectiveFrom,
+  }) : targetReps = null,
+       targetWeight = null;
+
+  bool get isClear => targetReps == null && targetWeight == null;
 
   @override
   List<Object?> get props => [
