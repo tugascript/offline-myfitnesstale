@@ -81,4 +81,17 @@ void main() {
     );
     expect(await dao.count(), 0);
   });
+
+  test('insertManyReturningIds throws StateError and rolls back transaction on ignored insert', () async {
+    await expectLater(
+      dao.startTransaction<List<int>>((txn) async {
+        return await dao.insertManyReturningIds([
+          Equipment.create(name: 'Barbell'),
+          Equipment.create(name: 'Barbell'),
+        ], txn);
+      }),
+      throwsA(isA<StateError>()),
+    );
+    expect(await dao.count(), 0);
+  });
 }

@@ -1013,10 +1013,6 @@ final class WorkoutPlanRepository implements Repository {
           )
           .toList(growable: false);
       final newWeekIds = await _weekDao.insertManyReturningIds(newWeeks, txn);
-      if (newWeekIds.length != sourceWeeks.length ||
-          newWeekIds.any((id) => id <= 0)) {
-        return err(_duplicatePlanFailure);
-      }
 
       final clonedWeeks = <WorkoutPlanWeek>[
         for (int i = 0; i < newWeeks.length; i++)
@@ -1061,10 +1057,6 @@ final class WorkoutPlanRepository implements Repository {
         );
       }
       final newDayIds = await _dayDao.insertManyReturningIds(newDays, txn);
-      if (newDayIds.length != sourceDays.length ||
-          newDayIds.any((id) => id <= 0)) {
-        return err(_duplicatePlanFailure);
-      }
 
       final clonedDays = <WorkoutPlanDay>[
         for (int i = 0; i < newDays.length; i++)
@@ -1120,10 +1112,6 @@ final class WorkoutPlanRepository implements Repository {
         newPlanWorkouts,
         txn,
       );
-      if (newPlanWorkoutIds.length != sourcePlanWorkouts.length ||
-          newPlanWorkoutIds.any((id) => id <= 0)) {
-        return err(_duplicatePlanFailure);
-      }
 
       final clonedPlanWorkouts = <WorkoutPlanWorkout>[
         for (int i = 0; i < newPlanWorkouts.length; i++)

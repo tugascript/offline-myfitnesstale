@@ -922,10 +922,6 @@ final class WorkoutRepository implements Repository {
         clonedSets,
         txn,
       );
-      if (newSetIds.length != sourceCardioSets.length ||
-          newSetIds.any((id) => id <= 0)) {
-        return err(_duplicateWorkoutFailure);
-      }
       final clonedSetsWithIds = <WorkoutCardioSet>[
         for (int i = 0; i < clonedSets.length; i++)
           clonedSets[i].copyWith(id: Nullable(newSetIds[i])),
@@ -961,10 +957,6 @@ final class WorkoutRepository implements Repository {
         allClonedExercises,
         txn,
       );
-      if (newExerciseIds.length != allClonedExercises.length ||
-          newExerciseIds.any((id) => id <= 0)) {
-        return err(_duplicateWorkoutFailure);
-      }
       final clonedExercisesWithIds = <WorkoutCardioSetExercise>[
         for (int i = 0; i < allClonedExercises.length; i++)
           allClonedExercises[i].copyWith(id: Nullable(newExerciseIds[i])),
@@ -1025,10 +1017,6 @@ final class WorkoutRepository implements Repository {
           )
           .toList(growable: false);
       final newSetIds = await _setDao.insertManyReturningIds(clonedSets, txn);
-      if (newSetIds.length != sourceSets.length ||
-          newSetIds.any((id) => id <= 0)) {
-        return err(_duplicateWorkoutFailure);
-      }
       final clonedSetsWithIds = <WorkoutSet>[
         for (int i = 0; i < clonedSets.length; i++)
           clonedSets[i].copyWith(id: Nullable(newSetIds[i])),
@@ -1081,10 +1069,6 @@ final class WorkoutRepository implements Repository {
         clonedSetExercises,
         txn,
       );
-      if (newSetExIds.length != sourceSetExercises.length ||
-          newSetExIds.any((id) => id <= 0)) {
-        return err(_duplicateWorkoutFailure);
-      }
       final clonedSetExercisesWithIds = <WorkoutSetExercise>[
         for (int i = 0; i < clonedSetExercises.length; i++)
           clonedSetExercises[i].copyWith(id: Nullable(newSetExIds[i])),
@@ -1140,10 +1124,6 @@ final class WorkoutRepository implements Repository {
         allClonedOptions,
         txn,
       );
-      if (newOptionIds.length != allClonedOptions.length ||
-          newOptionIds.any((id) => id <= 0)) {
-        return err(_duplicateWorkoutFailure);
-      }
       final clonedOptionsWithIds = <WorkoutSetExerciseOption>[
         for (int i = 0; i < allClonedOptions.length; i++)
           allClonedOptions[i].copyWith(id: Nullable(newOptionIds[i])),
