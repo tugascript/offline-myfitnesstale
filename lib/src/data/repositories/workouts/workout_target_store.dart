@@ -616,7 +616,9 @@ final class WorkoutTargetStore {
       final Set<int> carryForwardIds = {
         for (final setInput in setsToCreate)
           for (final ex in setInput.exercises)
-            if (ex.id != null && ex.targets == null) ex.id!,
+            if (ex.id != null &&
+                (ex.targets == null || ex.replacePrimaryTargetsOnly))
+              ex.id!,
       };
       if (carryForwardIds.isEmpty) return ok(const {});
 

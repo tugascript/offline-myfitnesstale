@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -35,12 +37,14 @@ import 'package:myfitnesstale/src/data/services/common.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/core/utils/converters.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
 import 'package:myfitnesstale/src/ui/workouts/screens/workout_detail_screen.dart';
 import 'package:myfitnesstale/src/ui/workouts/screens/workout_targets_screen.dart';
 import 'package:myfitnesstale/src/ui/workouts/view_models/states/workout_state.dart';
 import 'package:myfitnesstale/src/ui/workouts/view_models/workout_cubit.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/details/editors/exercise_targets_input.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/workout_set_card.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
 
@@ -50,6 +54,9 @@ class _RecordingWorkoutCubit extends WorkoutCubit {
     List<WorkoutSetExerciseTargetDto> historyEntries = const [],
     int? historyTotal,
     this.onDeleteTarget,
+    this.refreshedWorkout,
+    this.getWorkoutCompleter,
+    this.updateSelectedOnUpsert = false,
   }) : _workout = workout,
        _historyEntries = List<WorkoutSetExerciseTargetDto>.from(historyEntries),
        _historyTotal = historyTotal ?? historyEntries.length,
@@ -59,9 +66,15 @@ class _RecordingWorkoutCubit extends WorkoutCubit {
   final List<WorkoutSetExerciseTargetDto> _historyEntries;
   int _historyTotal;
   final WorkoutDto? Function(int targetId, WorkoutDto current)? onDeleteTarget;
+  final WorkoutDto? refreshedWorkout;
+  final Completer<void>? getWorkoutCompleter;
+  final bool updateSelectedOnUpsert;
 
   List<WorkoutSetExerciseTargetUpsertInput>? lastUpserts;
   final List<int> deletedTargetIds = [];
+  int getWorkoutCalls = 0;
+  bool? lastRefresh;
+  int? lastTargetsAsOf;
   int upsertCalls = 0;
   int deleteCalls = 0;
   int historyCalls = 0;
@@ -75,7 +88,18 @@ class _RecordingWorkoutCubit extends WorkoutCubit {
     int? targetsAsOf,
     bool refresh = false,
   }) async {
-    emit(state.copyWith(selectedWorkout: Nullable(_workout), isLoading: false));
+    getWorkoutCalls++;
+    lastRefresh = refresh;
+    lastTargetsAsOf = targetsAsOf;
+    if (getWorkoutCompleter != null && !getWorkoutCompleter!.isCompleted) {
+      await getWorkoutCompleter!.future;
+    }
+    emit(
+      state.copyWith(
+        selectedWorkout: Nullable(refreshedWorkout ?? _workout),
+        isLoading: false,
+      ),
+    );
   }
 
   @override
@@ -85,6 +109,57 @@ class _RecordingWorkoutCubit extends WorkoutCubit {
   }) async {
     upsertCalls++;
     lastUpserts = targets;
+    if (updateSelectedOnUpsert) {
+      final current = state.selectedWorkout ?? _workout;
+      final updatedSets = current.sets?.map((s) {
+        final exercises = s.exercises;
+        if (exercises == null) return s;
+        return s.copyWith(
+          exercises: Nullable(
+            exercises.map((se) {
+              final matching = targets
+                  .where((t) => t.workoutSetExerciseId == se.id)
+                  .toList();
+              if (matching.isEmpty) return se;
+              final nextTargets = List<WorkoutSetExerciseTargetDto>.from(
+                se.targets ?? const [],
+              );
+              for (final input in matching) {
+                final exId = input.exerciseId ?? se.exerciseId;
+                nextTargets.removeWhere(
+                  (existing) =>
+                      existing.exerciseId == exId &&
+                      existing.setNumber == input.setNumber,
+                );
+                if (!input.isClear) {
+                  nextTargets.add(
+                    WorkoutSetExerciseTargetDto(
+                      id: 9000 + nextTargets.length,
+                      workoutSetExerciseId: se.id,
+                      exerciseId: exId,
+                      setNumber: input.setNumber,
+                      targetReps: input.targetReps!,
+                      targetWeight: input.targetWeight!,
+                      effectiveFrom: input.effectiveFrom ?? 1700000000,
+                    ),
+                  );
+                }
+              }
+              return se.copyWith(
+                targets: Nullable(nextTargets.isEmpty ? null : nextTargets),
+              );
+            }).toList(),
+          ),
+        );
+      }).toList();
+      emit(
+        state.copyWith(
+          selectedWorkout: Nullable(
+            current.copyWith(sets: Nullable(updatedSets)),
+          ),
+        ),
+      );
+    }
     return true;
   }
 
@@ -902,6 +977,147 @@ void main() {
 
         expect(find.byType(WorkoutTargetsScreen), findsOneWidget);
         expect(errors, isEmpty);
+      },
+    );
+
+    testWidgets(
+      'reloads fresh current targets on entry even when matching workout version is already cached',
+      (tester) async {
+        final staleCachedWorkout = buildStrengthWorkout(
+          firstTargets: const [
+            WorkoutSetExerciseTargetDto(
+              id: 501,
+              workoutSetExerciseId: 100,
+              exerciseId: 101,
+              setNumber: null,
+              targetReps: 8,
+              targetWeight: 80000,
+              effectiveFrom: 1700000000,
+            ),
+          ],
+        );
+        final freshCurrentWorkout = buildStrengthWorkout(
+          firstTargets: const [
+            WorkoutSetExerciseTargetDto(
+              id: 502,
+              workoutSetExerciseId: 100,
+              exerciseId: 101,
+              setNumber: null,
+              targetReps: 10,
+              targetWeight: 90000,
+              effectiveFrom: 1700500000,
+            ),
+          ],
+        );
+        final completer = Completer<void>();
+        final workoutCubit = _RecordingWorkoutCubit(
+          staleCachedWorkout,
+          refreshedWorkout: freshCurrentWorkout,
+          getWorkoutCompleter: completer,
+        );
+        workoutCubit.emit(
+          workoutCubit.state.copyWith(
+            selectedWorkout: Nullable(staleCachedWorkout),
+          ),
+        );
+        addTearDown(workoutCubit.close);
+
+        await pumpWithRouter(
+          tester,
+          workoutCubit: workoutCubit,
+          initialLocation: '/workouts/1/targets',
+        );
+
+        expect(workoutCubit.getWorkoutCalls, 1);
+        expect(workoutCubit.lastRefresh, isTrue);
+        expect(workoutCubit.lastTargetsAsOf, isNull);
+        expect(find.text('80'), findsOneWidget);
+        expect(
+          tester.widget<AppSaveButtons>(find.byType(AppSaveButtons)).onSave,
+          isNull,
+        );
+
+        completer.complete();
+        await tester.pumpAndSettle();
+
+        expect(find.text('90'), findsOneWidget);
+        expect(find.text('10'), findsOneWidget);
+        expect(
+          tester.widget<AppSaveButtons>(find.byType(AppSaveButtons)).onSave,
+          isNotNull,
+        );
+      },
+    );
+
+    testWidgets(
+      'direct route without pop rebases initial targets after save so a subsequent removal clears',
+      (tester) async {
+        final workout = buildStrengthWorkout();
+        final workoutCubit = _RecordingWorkoutCubit(
+          workout,
+          updateSelectedOnUpsert: true,
+        );
+        addTearDown(workoutCubit.close);
+
+        await pumpWithRouter(
+          tester,
+          workoutCubit: workoutCubit,
+          initialLocation: '/workouts/1/targets',
+        );
+
+        await tester.tap(find.text('ADD TARGET').first);
+        await tester.pumpAndSettle();
+
+        final firstExerciseCard = find.byType(ExerciseTargetsInput).first;
+        await tester.enterText(
+          find.descendant(
+            of: firstExerciseCard,
+            matching: find.widgetWithText(TextFormField, 'Weight'),
+          ),
+          '75',
+        );
+        await tester.pumpAndSettle();
+
+        final saveBtn = find.text('SAVE');
+        await tester.ensureVisible(saveBtn);
+        await tester.tap(saveBtn);
+        await tester.pumpAndSettle();
+
+        expect(workoutCubit.upsertCalls, 1);
+        expect(workoutCubit.lastUpserts, [
+          const WorkoutSetExerciseTargetUpsertInput(
+            workoutSetExerciseId: 100,
+            exerciseId: 101,
+            setNumber: null,
+            targetReps: 8,
+            targetWeight: 75000,
+            effectiveFrom: null,
+          ),
+        ]);
+
+        // Stayed on the route (canPop == false); removing the saved target and
+        // saving again must emit a clear rather than computing an empty diff.
+        await tester.tap(
+          find.descendant(
+            of: find.byType(ExerciseTargetsInput).first,
+            matching: find.byTooltip('Remove target'),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(saveBtn);
+        await tester.tap(saveBtn);
+        await tester.pumpAndSettle();
+
+        expect(workoutCubit.upsertCalls, 2);
+        expect(workoutCubit.lastUpserts, [
+          const WorkoutSetExerciseTargetUpsertInput.clear(
+            workoutSetExerciseId: 100,
+            exerciseId: 101,
+            setNumber: null,
+            effectiveFrom: null,
+          ),
+        ]);
       },
     );
   });

@@ -143,19 +143,25 @@ class ActiveWorkoutState extends Equatable {
   bool get isCurrentTargetSetOverride => currentTarget?.isSetOverride ?? false;
 
   ({int weightGrams, int reps}) get initialLogValues {
-    final prev = latestMatchingExerciseRecord;
+    final (:record, :isExactCurrentSlot) =
+        _resolvedLatestMatchingExerciseRecord;
     final target = currentTarget;
     if (target == null) {
-      return (weightGrams: prev?.weightGrams ?? 0, reps: prev?.reps ?? 0);
+      return (weightGrams: record?.weightGrams ?? 0, reps: record?.reps ?? 0);
     }
-    final bool preferTarget = prev == null || target.isSetOverride;
+    final bool isUnloggedFirstSet =
+        currentSetNumber == 1 && !isExactCurrentSlot;
+    final bool preferTarget =
+        record == null ||
+        isUnloggedFirstSet ||
+        (!isExactCurrentSlot && target.isSetOverride);
     if (preferTarget) {
       return (
-        weightGrams: target.targetWeight ?? prev?.weightGrams ?? 0,
+        weightGrams: target.targetWeight ?? record?.weightGrams ?? 0,
         reps: target.targetReps,
       );
     }
-    return (weightGrams: prev.weightGrams, reps: prev.reps);
+    return (weightGrams: record.weightGrams, reps: record.reps);
   }
 
   WorkoutCardioSetDto? get currentCardioSet {
@@ -179,7 +185,11 @@ class ActiveWorkoutState extends Equatable {
 
   /// The current entry when resuming, or the most recently logged occurrence
   /// of the selected exercise in this set group.
-  WorkoutSetExerciseRecordDto? get latestMatchingExerciseRecord {
+  WorkoutSetExerciseRecordDto? get latestMatchingExerciseRecord =>
+      _resolvedLatestMatchingExerciseRecord.record;
+
+  ({WorkoutSetExerciseRecordDto? record, bool isExactCurrentSlot})
+  get _resolvedLatestMatchingExerciseRecord {
     final set = currentSet;
     final exercise = currentExercise;
     final selectedExerciseId = currentSelectedExerciseId;
@@ -188,7 +198,7 @@ class ActiveWorkoutState extends Equatable {
         exercise == null ||
         selectedExerciseId == null ||
         records == null) {
-      return null;
+      return (record: null, isExactCurrentSlot: false);
     }
 
     WorkoutSetExerciseRecordDto? latestMatch;
@@ -209,7 +219,7 @@ class ActiveWorkoutState extends Equatable {
         for (final record in exerciseRecords) {
           if (record.workoutSetExerciseId == exercise.id &&
               record.exerciseId == selectedExerciseId) {
-            return record;
+            return (record: record, isExactCurrentSlot: true);
           }
         }
       }
@@ -228,7 +238,7 @@ class ActiveWorkoutState extends Equatable {
       }
     }
 
-    return latestMatch;
+    return (record: latestMatch, isExactCurrentSlot: false);
   }
 
   /// The current cardio entry when resuming, or the most recently logged

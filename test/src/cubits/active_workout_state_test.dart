@@ -945,6 +945,160 @@ void main() {
       expect(mixedSet2State.isCurrentTargetSetOverride, isTrue);
       expect(mixedSet2State.initialLogValues, (weightGrams: 35000, reps: 8));
     });
+
+    test('initialLogValues uses slot target on unlogged Set 1 even when an earlier slot logged the same exercise', () {
+      const slot1Exercise = WorkoutSetExerciseDto(
+        id: 11,
+        position: 1,
+        exerciseId: 100,
+        minReps: 8,
+        maxReps: 10,
+        toMaxReps: false,
+        targets: [
+          WorkoutSetExerciseTargetDto(
+            id: 1,
+            workoutSetExerciseId: 11,
+            exerciseId: 100,
+            setNumber: null,
+            targetReps: 8,
+            targetWeight: 100000,
+            effectiveFrom: 1700000000,
+          ),
+        ],
+      );
+      const slot2Exercise = WorkoutSetExerciseDto(
+        id: 12,
+        position: 2,
+        exerciseId: 100,
+        minReps: 10,
+        maxReps: 12,
+        toMaxReps: false,
+        targets: [
+          WorkoutSetExerciseTargetDto(
+            id: 2,
+            workoutSetExerciseId: 12,
+            exerciseId: 100,
+            setNumber: null,
+            targetReps: 10,
+            targetWeight: 60000,
+            effectiveFrom: 1700000000,
+          ),
+        ],
+      );
+      const supersetWorkout = WorkoutDto(
+        id: 1,
+        name: 'Superset',
+        muscleGroups: {MuscleGroup.push},
+        muscles: TargetMuscles(primary: {}, secondary: {}),
+        difficulty: Difficulty.intermediate,
+        version: 1,
+        isFavorite: false,
+        totalSets: 2,
+        totalReps: 20,
+        editorType: EditorType.advanced,
+        createdBy: CreatedBy.user,
+        sets: [
+          WorkoutSetDto(
+            id: 1,
+            position: 1,
+            setType: WorkoutSetType.superSet,
+            minSets: 2,
+            recommendedRestSecs: 60,
+            totalExercises: 2,
+            totalReps: 20,
+            exercises: [slot1Exercise, slot2Exercise],
+          ),
+        ],
+      );
+
+      final unloggedSlot2OnSet1 = ActiveWorkoutState.initial().copyWith(
+        workout: Nullable(supersetWorkout),
+        workoutRecord: Nullable(
+          WorkoutRecordDto(
+            id: 1,
+            workoutId: 1,
+            currentSetPosition: 0,
+            currentSetNumber: 1,
+            currentExercisePosition: 1,
+            totalSets: 1,
+            totalReps: 12,
+            totalRestSecs: 0,
+            totalVolume: 100000 * 12,
+            muscles: const TargetMuscles(primary: {}, secondary: {}),
+            startedAt: DateTime.utc(2026, 1, 1),
+            setRecords: [
+              WorkoutSetRecordDto(
+                id: 50,
+                workoutSetId: 1,
+                setNumber: 1,
+                startedAt: DateTime.utc(2026, 1, 1),
+                setExerciseRecords: const [
+                  WorkoutSetExerciseRecordDto(
+                    id: 500,
+                    workoutSetExerciseId: 11,
+                    exerciseId: 100,
+                    reps: 12,
+                    weightGrams: 100000,
+                    difficulty: WorkoutSetExerciseDifficulty(
+                      value: 2,
+                      type: WorkoutSetExerciseDifficultyType.rir,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        currentSetPosition: 0,
+        currentSetNumber: 1,
+        currentExercisePosition: 1,
+      );
+      expect(unloggedSlot2OnSet1.initialLogValues, (
+        weightGrams: 60000,
+        reps: 10,
+      ));
+
+      // When resuming after slot 2 itself is logged on Set 1, keep slot 2's
+      // logged values.
+      final loggedSlot2OnSet1 = unloggedSlot2OnSet1.copyWith(
+        workoutRecord: Nullable(
+          unloggedSlot2OnSet1.workoutRecord!.copyWith(
+            setRecords: Nullable([
+              unloggedSlot2OnSet1.workoutRecord!.setRecords!.single.copyWith(
+                setExerciseRecords: const Nullable([
+                  WorkoutSetExerciseRecordDto(
+                    id: 500,
+                    workoutSetExerciseId: 11,
+                    exerciseId: 100,
+                    reps: 12,
+                    weightGrams: 100000,
+                    difficulty: WorkoutSetExerciseDifficulty(
+                      value: 2,
+                      type: WorkoutSetExerciseDifficultyType.rir,
+                    ),
+                  ),
+                  WorkoutSetExerciseRecordDto(
+                    id: 501,
+                    workoutSetExerciseId: 12,
+                    exerciseId: 100,
+                    reps: 11,
+                    weightGrams: 62500,
+                    difficulty: WorkoutSetExerciseDifficulty(
+                      value: 2,
+                      type: WorkoutSetExerciseDifficultyType.rir,
+                    ),
+                  ),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+      );
+      expect(loggedSlot2OnSet1.initialLogValues, (
+        weightGrams: 62500,
+        reps: 11,
+      ));
+    });
   });
 
   group('ActiveWorkoutCubit exercise option lifecycle', () {

@@ -55,42 +55,24 @@ int effectiveMaxSets(int minSets, int? maxSets) {
   return resolved < 1 ? 1 : resolved;
 }
 
-({
-  List<ExerciseTargetEditorData> mainTargets,
-  List<WorkoutSetExerciseTargetInput> preservedOptionTargets,
-})
-splitExerciseTargets(
+List<ExerciseTargetEditorData> extractMainExerciseTargets(
   List<WorkoutSetExerciseTargetDto>? targets,
   int? primaryExerciseId,
 ) {
   if (targets == null || targets.isEmpty || primaryExerciseId == null) {
-    return (mainTargets: [], preservedOptionTargets: const []);
+    return [];
   }
 
   final mainTargets = <ExerciseTargetEditorData>[];
-  final preservedOptionTargets = <WorkoutSetExerciseTargetInput>[];
-
   for (final target in targets) {
-    if (target.isCleared) continue;
-    if (target.exerciseId == primaryExerciseId) {
-      mainTargets.add(
-        ExerciseTargetEditorData(
-          setNumber: target.setNumber,
-          targetReps: target.targetReps!,
-          targetWeight: target.targetWeight!,
-        ),
-      );
-    } else {
-      preservedOptionTargets.add(
-        WorkoutSetExerciseTargetInput(
-          exerciseId: target.exerciseId,
-          setNumber: target.setNumber,
-          targetReps: target.targetReps!,
-          targetWeight: target.targetWeight!,
-          effectiveFrom: target.effectiveFrom,
-        ),
-      );
-    }
+    if (target.isCleared || target.exerciseId != primaryExerciseId) continue;
+    mainTargets.add(
+      ExerciseTargetEditorData(
+        setNumber: target.setNumber,
+        targetReps: target.targetReps!,
+        targetWeight: target.targetWeight!,
+      ),
+    );
   }
 
   mainTargets.sort((a, b) {
@@ -100,10 +82,7 @@ splitExerciseTargets(
     return a.setNumber!.compareTo(b.setNumber!);
   });
 
-  return (
-    mainTargets: mainTargets,
-    preservedOptionTargets: preservedOptionTargets,
-  );
+  return mainTargets;
 }
 
 ({List<ExerciseTargetEditorData> targets, bool pruned}) pruneTargetsToMaxSets(
@@ -131,8 +110,6 @@ splitExerciseTargets(
 List<WorkoutSetExerciseTargetInput>? buildTargetsInput({
   required bool targetsModified,
   required List<ExerciseTargetEditorData> mainTargets,
-  required List<WorkoutSetExerciseTargetInput> preservedOptionTargets,
-  required Set<int> allowedOptionExerciseIds,
   required int maxAllowedSets,
 }) {
   if (!targetsModified) {
@@ -149,11 +126,6 @@ List<WorkoutSetExerciseTargetInput>? buildTargetsInput({
           targetWeight: target.targetWeight,
           effectiveFrom: null,
         ),
-    for (final option in preservedOptionTargets)
-      if (option.exerciseId != null &&
-          allowedOptionExerciseIds.contains(option.exerciseId) &&
-          (option.setNumber == null || option.setNumber! <= maxAllowedSets))
-        option,
   ];
 }
 

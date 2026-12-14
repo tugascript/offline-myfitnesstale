@@ -17,7 +17,6 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../../data/repositories/workouts/inputs/workout_set_exercise_target_input.dart';
 import '../../../../../data/utils/display_names.dart';
 import '../../../../../data/utils/enums.dart';
 import '../../../../../data/utils/exercise_details.dart';
@@ -78,9 +77,6 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
                 exercise.alternativeExercises,
               ),
               targets: exercise.targets.map((t) => t.copy()).toList(),
-              preservedOptionTargets: List<WorkoutSetExerciseTargetInput>.from(
-                exercise.preservedOptionTargets,
-              ),
               targetsModified: exercise.targetsModified,
             ),
           )

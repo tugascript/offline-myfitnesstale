@@ -96,6 +96,7 @@ WorkoutSetExerciseUpsertInput buildSetExerciseUpsert({
   int? maxReps,
   List<int>? alternativeExerciseIds,
   List<WorkoutSetExerciseTargetInput>? targets,
+  bool replacePrimaryTargetsOnly = false,
 }) {
   return WorkoutSetExerciseUpsertInput(
     id: id,
@@ -105,6 +106,7 @@ WorkoutSetExerciseUpsertInput buildSetExerciseUpsert({
     maxReps: maxReps,
     alternativeExerciseIds: alternativeExerciseIds,
     targets: targets,
+    replacePrimaryTargetsOnly: replacePrimaryTargetsOnly,
   );
 }
 
