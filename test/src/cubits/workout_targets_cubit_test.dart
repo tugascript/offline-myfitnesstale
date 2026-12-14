@@ -15,21 +15,144 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_target_model.dart';
+import 'package:myfitnesstale/src/data/repositories/core/dtos/paginated_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_exercise_target_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/complex_set_exercise_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/complex_set_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/standard_set_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_exercise_target_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_exercise_target_upsert_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_exercise_upsert_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_upsert_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
+import 'package:myfitnesstale/src/data/services/common.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/ui/workouts/view_models/states/workout_state.dart';
 import 'package:myfitnesstale/src/ui/workouts/view_models/workout_cubit.dart';
+import 'package:myfitnesstale/src/utils/errors.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
+import 'package:myfitnesstale/src/utils/result.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../../support/test_database.dart';
 import '../../support/workout_test_fixtures.dart';
+
+class _CountingWorkoutRepository implements WorkoutRepository {
+  final WorkoutRepository _inner;
+  int getActiveWorkoutTargetsCalls = 0;
+  Completer<
+    Result<
+      Map<int, List<WorkoutSetExerciseTargetDto>>,
+      ServiceError<SingleErrorTypes>
+    >
+  >?
+  delayedActiveTargetsCompleter;
+
+  _CountingWorkoutRepository(this._inner);
+
+  @override
+  Future<
+    Result<
+      Map<int, List<WorkoutSetExerciseTargetDto>>,
+      ServiceError<SingleErrorTypes>
+    >
+  >
+  getActiveWorkoutTargets({
+    required int workoutId,
+    int? version,
+    int? targetsAsOf,
+  }) {
+    getActiveWorkoutTargetsCalls++;
+    final completer = delayedActiveTargetsCompleter;
+    if (completer != null) {
+      delayedActiveTargetsCompleter = null;
+      return completer.future;
+    }
+    return _inner.getActiveWorkoutTargets(
+      workoutId: workoutId,
+      version: version,
+      targetsAsOf: targetsAsOf,
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _ProxyWorkoutRepository extends _CountingWorkoutRepository {
+  final WorkoutRepository _delegate;
+
+  _ProxyWorkoutRepository(this._delegate, _CountingWorkoutRepository counter)
+    : _counter = counter,
+      super(_delegate);
+
+  final _CountingWorkoutRepository _counter;
+
+  @override
+  Future<
+    Result<
+      Map<int, List<WorkoutSetExerciseTargetDto>>,
+      ServiceError<SingleErrorTypes>
+    >
+  >
+  getActiveWorkoutTargets({
+    required int workoutId,
+    int? version,
+    int? targetsAsOf,
+  }) => _counter.getActiveWorkoutTargets(
+    workoutId: workoutId,
+    version: version,
+    targetsAsOf: targetsAsOf,
+  );
+
+  @override
+  Future<
+    Result<List<WorkoutSetExerciseTargetDto>, ServiceError<SingleErrorTypes>>
+  >
+  upsertWorkoutTargets({
+    required int workoutId,
+    required List<WorkoutSetExerciseTargetUpsertInput> targets,
+  }) => _delegate.upsertWorkoutTargets(workoutId: workoutId, targets: targets);
+
+  @override
+  Future<Result<void, ServiceError<SingleErrorTypes>>> deleteWorkoutTarget({
+    required int workoutId,
+    required int targetId,
+  }) => _delegate.deleteWorkoutTarget(workoutId: workoutId, targetId: targetId);
+
+  @override
+  Future<
+    Result<
+      PaginatedDto<WorkoutSetExerciseTargetDto, WorkoutSetExerciseTarget>,
+      ServiceError<SingleErrorTypes>
+    >
+  >
+  getWorkoutSetExerciseTargetHistory({
+    required int workoutSetExerciseId,
+    int? exerciseId,
+    Nullable<int>? setNumber,
+    int limit = kDefaultLimit,
+    int offset = kDefaultOffset,
+  }) => _delegate.getWorkoutSetExerciseTargetHistory(
+    workoutSetExerciseId: workoutSetExerciseId,
+    exerciseId: exerciseId,
+    setNumber: setNumber,
+    limit: limit,
+    offset: offset,
+  );
+
+  @override
+  Future<Result<WorkoutDto, ServiceError<SingleErrorTypes>>> getWorkout(
+    int id, {
+    int? version,
+    int? targetsAsOf,
+  }) => _delegate.getWorkout(id, version: version, targetsAsOf: targetsAsOf);
+}
 
 void main() {
   group('WorkoutCubit targets & history', () {
@@ -687,5 +810,294 @@ void main() {
       expect(cubit.state.targetHistoryQuery?.setNumber, 2);
       expect(cubit.state.targetHistory, isEmpty);
     });
+
+    test(
+      'batched upsert + clears triggers exactly one active targets refresh',
+      () async {
+        final db = await testDatabase.db;
+        final workoutId = await createWorkout(db, editorType: EditorType.basic);
+        final exId = await createStrengthExercise(db);
+
+        await workoutRepository.batchUpsertWorkoutSets(
+          workoutId: workoutId,
+          inputs: [
+            WorkoutSetUpsertInput(
+              setType: WorkoutSetType.standard,
+              minSets: 3,
+              maxSets: 3,
+              recommendedRestSecs: 90,
+              position: 1,
+              exercises: [
+                WorkoutSetExerciseUpsertInput(
+                  position: 1,
+                  exerciseId: exId,
+                  minReps: 8,
+                  maxReps: 10,
+                  toMaxReps: false,
+                ),
+              ],
+            ),
+          ],
+        );
+        final seeded = (await workoutRepository.getWorkout(workoutId)).value;
+        final setExerciseId = seeded.sets!.single.exercises!.single.id;
+        await workoutRepository.upsertWorkoutTargets(
+          workoutId: workoutId,
+          targets: [
+            WorkoutSetExerciseTargetUpsertInput(
+              workoutSetExerciseId: setExerciseId,
+              targetReps: 10,
+              targetWeight: 60000,
+              effectiveFrom: 1700000000,
+            ),
+            WorkoutSetExerciseTargetUpsertInput(
+              workoutSetExerciseId: setExerciseId,
+              setNumber: 1,
+              targetReps: 8,
+              targetWeight: 70000,
+              effectiveFrom: 1700000000,
+            ),
+            WorkoutSetExerciseTargetUpsertInput(
+              workoutSetExerciseId: setExerciseId,
+              setNumber: 2,
+              targetReps: 8,
+              targetWeight: 72500,
+              effectiveFrom: 1700000000,
+            ),
+          ],
+        );
+
+        final countingRepo = _CountingWorkoutRepository(workoutRepository);
+        final fakeCubit = WorkoutCubit(workoutRepository: workoutRepository);
+        addTearDown(fakeCubit.close);
+        // Use a small delegate repository that forwards all methods to workoutRepository
+        // while counting getActiveWorkoutTargets calls.
+        final proxyRepo = _ProxyWorkoutRepository(
+          workoutRepository,
+          countingRepo,
+        );
+        final cubit = WorkoutCubit(workoutRepository: proxyRepo);
+        addTearDown(cubit.close);
+
+        await cubit.getWorkout(workoutId);
+        expect(countingRepo.getActiveWorkoutTargetsCalls, 0);
+
+        final ok = await cubit.upsertWorkoutTargets(
+          workoutId: workoutId,
+          targets: [
+            WorkoutSetExerciseTargetUpsertInput(
+              workoutSetExerciseId: setExerciseId,
+              targetReps: 12,
+              targetWeight: 62500,
+            ),
+            WorkoutSetExerciseTargetUpsertInput.clear(
+              workoutSetExerciseId: setExerciseId,
+              setNumber: 1,
+            ),
+            WorkoutSetExerciseTargetUpsertInput.clear(
+              workoutSetExerciseId: setExerciseId,
+              setNumber: 2,
+            ),
+          ],
+        );
+        expect(ok, isTrue);
+        expect(countingRepo.getActiveWorkoutTargetsCalls, 1);
+        expect(
+          cubit
+              .state
+              .selectedWorkout!
+              .sets!
+              .single
+              .exercises!
+              .single
+              .targets!
+              .single
+              .targetReps,
+          12,
+        );
+      },
+    );
+
+    test('delayed active target refresh does not overwrite newer selection and preserves newer fields', () async {
+      final db = await testDatabase.db;
+      final workoutA = await createWorkout(db, editorType: EditorType.basic);
+      final workoutB = await createWorkout(db, editorType: EditorType.basic);
+      final exId = await createStrengthExercise(db);
+
+      for (final wId in [workoutA, workoutB]) {
+        await workoutRepository.batchUpsertWorkoutSets(
+          workoutId: wId,
+          inputs: [
+            WorkoutSetUpsertInput(
+              setType: WorkoutSetType.standard,
+              minSets: 2,
+              maxSets: 2,
+              recommendedRestSecs: 90,
+              position: 1,
+              exercises: [
+                WorkoutSetExerciseUpsertInput(
+                  position: 1,
+                  exerciseId: exId,
+                  minReps: 8,
+                  maxReps: 10,
+                  toMaxReps: false,
+                ),
+              ],
+            ),
+          ],
+        );
+      }
+
+      final aLoaded = (await workoutRepository.getWorkout(workoutA)).value;
+      final setExA = aLoaded.sets!.single.exercises!.single.id;
+
+      final countingRepo = _CountingWorkoutRepository(workoutRepository);
+      final proxyRepo = _ProxyWorkoutRepository(
+        workoutRepository,
+        countingRepo,
+      );
+      final cubit = WorkoutCubit(workoutRepository: proxyRepo);
+      addTearDown(cubit.close);
+
+      await cubit.getWorkout(workoutA);
+
+      // Delay getActiveWorkoutTargets while user switches to workoutB.
+      final completer =
+          Completer<
+            Result<
+              Map<int, List<WorkoutSetExerciseTargetDto>>,
+              ServiceError<SingleErrorTypes>
+            >
+          >();
+      countingRepo.delayedActiveTargetsCompleter = completer;
+
+      final mutateFuture = cubit.upsertWorkoutTargets(
+        workoutId: workoutA,
+        targets: [
+          WorkoutSetExerciseTargetUpsertInput(
+            workoutSetExerciseId: setExA,
+            targetReps: 10,
+            targetWeight: 60000,
+          ),
+        ],
+      );
+      await cubit.getWorkout(workoutB);
+      expect(cubit.state.selectedWorkout?.id, workoutB);
+
+      completer.complete(ok(const {}));
+      expect(await mutateFuture, isTrue);
+      expect(cubit.state.selectedWorkout?.id, workoutB);
+
+      // Now test preserving newer fields (e.g. isFavorite) when workoutA remains selected.
+      await cubit.getWorkout(workoutA);
+      final completer2 =
+          Completer<
+            Result<
+              Map<int, List<WorkoutSetExerciseTargetDto>>,
+              ServiceError<SingleErrorTypes>
+            >
+          >();
+      countingRepo.delayedActiveTargetsCompleter = completer2;
+      final mutateFuture2 = cubit.upsertWorkoutTargets(
+        workoutId: workoutA,
+        targets: [
+          WorkoutSetExerciseTargetUpsertInput(
+            workoutSetExerciseId: setExA,
+            targetReps: 12,
+            targetWeight: 65000,
+          ),
+        ],
+      );
+      // Simulate newer field update on workoutA while active target refresh is pending.
+      cubit.emit(
+        cubit.state.copyWith(
+          selectedWorkout: Nullable(
+            cubit.state.selectedWorkout!.copyWith(isFavorite: true),
+          ),
+        ),
+      );
+      final actualActive = await workoutRepository.getActiveWorkoutTargets(
+        workoutId: workoutA,
+      );
+      completer2.complete(actualActive);
+      expect(await mutateFuture2, isTrue);
+      expect(cubit.state.selectedWorkout?.id, workoutA);
+      expect(cubit.state.selectedWorkout?.isFavorite, isTrue);
+      expect(
+        cubit
+            .state
+            .selectedWorkout!
+            .sets!
+            .single
+            .exercises!
+            .single
+            .targets!
+            .single
+            .targetReps,
+        12,
+      );
+    });
+
+    test(
+      'deleting the sole row on page 2 reloads previous valid page 1',
+      () async {
+        final db = await testDatabase.db;
+        final workoutId = await createWorkout(db, editorType: EditorType.basic);
+        final exId = await createStrengthExercise(db);
+
+        final cubit = WorkoutCubit(workoutRepository: workoutRepository);
+        addTearDown(cubit.close);
+
+        await cubit.batchUpsertBasicWorkoutSets(
+          workoutId: workoutId,
+          sets: [
+            StandardSetInput(
+              minSets: 2,
+              maxSets: 2,
+              minReps: 8,
+              maxReps: 10,
+              toMaxReps: false,
+              recommendedRestSecs: 90,
+              maxRestSecs: 90,
+              exerciseId: exId,
+            ),
+          ],
+        );
+        final setExerciseId =
+            cubit.state.selectedWorkout!.sets!.single.exercises!.single.id;
+
+        await cubit.upsertWorkoutTargets(
+          workoutId: workoutId,
+          targets: [
+            for (int i = 0; i < kDefaultLimit + 1; i++)
+              WorkoutSetExerciseTargetUpsertInput(
+                workoutSetExerciseId: setExerciseId,
+                targetReps: 10,
+                targetWeight: 50000 + i * 1000,
+                effectiveFrom: 1700000000 + i * 1000,
+              ),
+          ],
+        );
+
+        await cubit.getWorkoutSetExerciseTargetHistory(
+          workoutSetExerciseId: setExerciseId,
+          limit: kDefaultLimit,
+          offset: kDefaultLimit,
+        );
+        expect(cubit.state.targetHistory, hasLength(1));
+        expect(cubit.state.targetHistoryQuery?.offset, kDefaultLimit);
+        expect(cubit.state.targetHistoryQuery?.total, kDefaultLimit + 1);
+
+        final solePage2Id = cubit.state.targetHistory.single.id;
+        final delOk = await cubit.deleteWorkoutTarget(
+          workoutId: workoutId,
+          targetId: solePage2Id,
+        );
+        expect(delOk, isTrue);
+        expect(cubit.state.targetHistoryQuery?.offset, 0);
+        expect(cubit.state.targetHistoryQuery?.total, kDefaultLimit);
+        expect(cubit.state.targetHistory, hasLength(kDefaultLimit));
+      },
+    );
   });
 }

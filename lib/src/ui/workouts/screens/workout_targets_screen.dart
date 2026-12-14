@@ -52,6 +52,8 @@ class WorkoutTargetsScreen extends StatefulWidget {
 class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
   Map<int, Map<int?, WorkoutSetExerciseTargetDto>> _initialBySetExerciseId = {};
   Map<int, List<ExerciseTargetEditorData>> _draftsBySetExerciseId = {};
+  int? _hydratedWorkoutId;
+  int? _hydratedWorkoutVersion;
   bool _isSaving = false;
 
   @override
@@ -63,6 +65,10 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
       _hydrateFromWorkout(selected);
     } else {
       cubit.getWorkout(widget.workoutId);
+      final afterSelected = cubit.state.selectedWorkout;
+      if (afterSelected != null && afterSelected.id == widget.workoutId) {
+        _hydrateFromWorkout(afterSelected);
+      }
     }
   }
 
@@ -75,7 +81,7 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
         final mainInitial = <int?, WorkoutSetExerciseTargetDto>{};
         for (final target
             in exercise.targets ?? const <WorkoutSetExerciseTargetDto>[]) {
-          if (target.exerciseId == exercise.exerciseId) {
+          if (!target.isCleared && target.exerciseId == exercise.exerciseId) {
             mainInitial[target.setNumber] = target;
           }
         }
@@ -89,6 +95,63 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
 
     _initialBySetExerciseId = initialMap;
     _draftsBySetExerciseId = draftsMap;
+    _hydratedWorkoutId = workout.id;
+    _hydratedWorkoutVersion = workout.version;
+  }
+
+  void _reconcileSetExerciseFromWorkout(WorkoutDto workout, int setExerciseId) {
+    WorkoutSetExerciseDto? exercise;
+    for (final set in workout.sets ?? const <WorkoutSetDto>[]) {
+      for (final candidate
+          in set.exercises ?? const <WorkoutSetExerciseDto>[]) {
+        if (candidate.id == setExerciseId) {
+          exercise = candidate;
+          break;
+        }
+      }
+      if (exercise != null) break;
+    }
+    if (exercise == null) return;
+
+    final newInitial = <int?, WorkoutSetExerciseTargetDto>{};
+    for (final target
+        in exercise.targets ?? const <WorkoutSetExerciseTargetDto>[]) {
+      if (!target.isCleared && target.exerciseId == exercise.exerciseId) {
+        newInitial[target.setNumber] = target;
+      }
+    }
+
+    final oldInitial = _initialBySetExerciseId[setExerciseId] ?? const {};
+    final drafts = List<ExerciseTargetEditorData>.from(
+      _draftsBySetExerciseId[setExerciseId] ?? const [],
+    );
+
+    for (final setNumber in <int?>{...oldInitial.keys, ...newInitial.keys}) {
+      if (oldInitial[setNumber] == newInitial[setNumber]) {
+        continue;
+      }
+      drafts.removeWhere((draft) => draft.setNumber == setNumber);
+      final refreshedTarget = newInitial[setNumber];
+      if (refreshedTarget != null) {
+        drafts.add(
+          ExerciseTargetEditorData(
+            setNumber: setNumber,
+            targetReps: refreshedTarget.targetReps!,
+            targetWeight: refreshedTarget.targetWeight!,
+          ),
+        );
+      }
+    }
+
+    drafts.sort((a, b) {
+      if (a.setNumber == null && b.setNumber == null) return 0;
+      if (a.setNumber == null) return -1;
+      if (b.setNumber == null) return 1;
+      return a.setNumber!.compareTo(b.setNumber!);
+    });
+
+    _initialBySetExerciseId[setExerciseId] = newInitial;
+    _draftsBySetExerciseId[setExerciseId] = drafts;
   }
 
   Future<void> _onSave(WorkoutDto workout) async {
@@ -103,8 +166,7 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
       }
     }
 
-    final upserts = <WorkoutSetExerciseTargetUpsertInput>[];
-    final deletedTargetIds = <int>[];
+    final changes = <WorkoutSetExerciseTargetUpsertInput>[];
 
     for (final set in workout.sets ?? const <WorkoutSetDto>[]) {
       for (final exercise in set.exercises ?? const <WorkoutSetExerciseDto>[]) {
@@ -117,7 +179,7 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
           if (existing == null ||
               existing.targetReps != draft.targetReps ||
               existing.targetWeight != draft.targetWeight) {
-            upserts.add(
+            changes.add(
               WorkoutSetExerciseTargetUpsertInput(
                 workoutSetExerciseId: exercise.id,
                 exerciseId: exercise.exerciseId,
@@ -133,13 +195,20 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
         final draftSetNumbers = {for (final draft in drafts) draft.setNumber};
         for (final entry in initialBySetNumber.entries) {
           if (!draftSetNumbers.contains(entry.key)) {
-            deletedTargetIds.add(entry.value.id);
+            changes.add(
+              WorkoutSetExerciseTargetUpsertInput.clear(
+                workoutSetExerciseId: exercise.id,
+                exerciseId: exercise.exerciseId,
+                setNumber: entry.key,
+                effectiveFrom: null,
+              ),
+            );
           }
         }
       }
     }
 
-    if (upserts.isEmpty && deletedTargetIds.isEmpty) {
+    if (changes.isEmpty) {
       if (context.canPop()) {
         context.pop();
       }
@@ -151,34 +220,17 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
     });
 
     final cubit = context.read<WorkoutCubit>();
-    if (upserts.isNotEmpty) {
-      final ok = await cubit.upsertWorkoutTargets(
-        workoutId: widget.workoutId,
-        targets: upserts,
-      );
-      if (!ok) {
-        if (mounted) {
-          setState(() {
-            _isSaving = false;
-          });
-        }
-        return;
+    final ok = await cubit.upsertWorkoutTargets(
+      workoutId: widget.workoutId,
+      targets: changes,
+    );
+    if (!ok) {
+      if (mounted) {
+        setState(() {
+          _isSaving = false;
+        });
       }
-    }
-
-    for (final targetId in deletedTargetIds) {
-      final ok = await cubit.deleteWorkoutTarget(
-        workoutId: widget.workoutId,
-        targetId: targetId,
-      );
-      if (!ok) {
-        if (mounted) {
-          setState(() {
-            _isSaving = false;
-          });
-        }
-        return;
-      }
+      return;
     }
 
     if (mounted) {
@@ -226,7 +278,11 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
         }
 
         final selected = state.selectedWorkout;
-        if (!_isSaving && selected != null && selected.id == widget.workoutId) {
+        if (!_isSaving &&
+            selected != null &&
+            selected.id == widget.workoutId &&
+            (_hydratedWorkoutId != selected.id ||
+                _hydratedWorkoutVersion != selected.version)) {
           setState(() {
             _hydrateFromWorkout(selected);
           });
@@ -319,8 +375,9 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
                         _draftsBySetExerciseId[setExerciseId] = updatedTargets;
                       });
                     },
-                    onOpenHistory: (exercise) {
-                      showAppModal<void>(
+                    onOpenHistory: (exercise) async {
+                      final workoutCubit = context.read<WorkoutCubit>();
+                      await showAppModal<void>(
                         context: context,
                         builder: (_) => WorkoutTargetHistoryModal(
                           workoutId: workout.id,
@@ -330,6 +387,17 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
                           units: units,
                         ),
                       );
+                      if (!mounted) return;
+                      final refreshed = workoutCubit.state.selectedWorkout;
+                      if (refreshed != null &&
+                          refreshed.id == widget.workoutId) {
+                        setState(() {
+                          _reconcileSetExerciseFromWorkout(
+                            refreshed,
+                            exercise.id,
+                          );
+                        });
+                      }
                     },
                   ),
                 ],

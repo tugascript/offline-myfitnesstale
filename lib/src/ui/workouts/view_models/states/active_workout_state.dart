@@ -140,14 +140,7 @@ class ActiveWorkoutState extends Equatable {
     );
   }
 
-  bool get isCurrentTargetSetOverride {
-    if (isCardio) return false;
-    return currentExercise?.hasSetOverrideTarget(
-          exerciseId: currentSelectedExerciseId,
-          setNumber: currentSetNumber,
-        ) ??
-        false;
-  }
+  bool get isCurrentTargetSetOverride => currentTarget?.isSetOverride ?? false;
 
   ({int weightGrams, int reps}) get initialLogValues {
     final prev = latestMatchingExerciseRecord;
@@ -155,7 +148,7 @@ class ActiveWorkoutState extends Equatable {
     if (target == null) {
       return (weightGrams: prev?.weightGrams ?? 0, reps: prev?.reps ?? 0);
     }
-    final bool preferTarget = prev == null || isCurrentTargetSetOverride;
+    final bool preferTarget = prev == null || target.isSetOverride;
     if (preferTarget) {
       return (
         weightGrams: target.targetWeight ?? prev?.weightGrams ?? 0,

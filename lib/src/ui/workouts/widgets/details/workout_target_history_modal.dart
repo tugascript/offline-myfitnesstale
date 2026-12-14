@@ -77,12 +77,15 @@ class _WorkoutTargetHistoryModalState extends State<WorkoutTargetHistoryModal> {
   }
 
   String _formatTargetValue(WorkoutSetExerciseTargetDto entry) {
+    if (entry.isCleared) {
+      return 'Cleared';
+    }
     final unitLabel = widget.units == Units.imperial ? 'lb' : 'kg';
     final displayWeight = widget.units == Units.imperial
-        ? Converters.gramsToLbs(entry.targetWeight)
-        : Converters.gramsToKg(entry.targetWeight);
+        ? Converters.gramsToLbs(entry.targetWeight!)
+        : Converters.gramsToKg(entry.targetWeight!);
     final weightStr = Formatters.formatWeight(displayWeight);
-    return '$weightStr $unitLabel × ${entry.targetReps}';
+    return '$weightStr $unitLabel × ${entry.targetReps!}';
   }
 
   Future<void> _confirmDelete(
@@ -92,12 +95,14 @@ class _WorkoutTargetHistoryModalState extends State<WorkoutTargetHistoryModal> {
     final scopeLabel = entry.setNumber == null
         ? 'All sets'
         : 'Set ${entry.setNumber}';
+    final content = entry.isCleared
+        ? 'Delete $scopeLabel cleared entry? The previous target in history will become active again.'
+        : 'Delete $scopeLabel target (${_formatTargetValue(entry)})? Earlier targets in history will remain intact.';
     await showAppConfirmationDialog(
       context: context,
       title: 'Delete Target',
       icon: Icons.delete,
-      content:
-          'Delete $scopeLabel target (${_formatTargetValue(entry)})? Earlier targets in history will remain intact.',
+      content: content,
       confirmLabel: 'Delete',
       isDestructive: true,
       onConfirm: () async {

@@ -739,8 +739,8 @@ void main() {
         (id) => initialTarget.copyWith(
           id: Nullable(id),
           setNumber: const Nullable(null),
-          targetReps: 12,
-          targetWeight: 85000,
+          targetReps: const Nullable(12),
+          targetWeight: const Nullable(85000),
         ),
       );
     });
@@ -847,6 +847,51 @@ void main() {
         ),
         greaterThan(0),
       );
+
+      // Effective-dated cleared row (NULL, NULL) is valid under CHECK constraint.
+      expect(
+        await parents.targetDao.insert(
+          WorkoutSetExerciseTarget.clear(
+            workoutId: parents.workoutId,
+            workoutVersion: 1,
+            workoutSetId: parents.workoutSetId,
+            workoutSetExerciseId: parents.workoutSetExerciseId,
+            exerciseId: parents.altExerciseId,
+            setNumber: 1,
+            effectiveFrom: effectiveFrom + 60,
+          ),
+        ),
+        greaterThan(0),
+      );
+
+      // Partial null pairs (NULL, 0) and (10, NULL) must be rejected by CHECK.
+      for (final invalidMap in [
+        WorkoutSetExerciseTarget.create(
+          workoutId: parents.workoutId,
+          workoutVersion: 1,
+          workoutSetId: parents.workoutSetId,
+          workoutSetExerciseId: parents.workoutSetExerciseId,
+          exerciseId: parents.exerciseId,
+          targetReps: 10,
+          targetWeight: 0,
+          effectiveFrom: effectiveFrom + 20,
+        ).toMap()..[WorkoutSetExerciseTargetColumns.targetReps.value] = null,
+        WorkoutSetExerciseTarget.create(
+          workoutId: parents.workoutId,
+          workoutVersion: 1,
+          workoutSetId: parents.workoutSetId,
+          workoutSetExerciseId: parents.workoutSetExerciseId,
+          exerciseId: parents.exerciseId,
+          targetReps: 10,
+          targetWeight: 0,
+          effectiveFrom: effectiveFrom + 30,
+        ).toMap()..[WorkoutSetExerciseTargetColumns.targetWeight.value] = null,
+      ]) {
+        await expectLater(
+          () => db.insert(WorkoutSetExerciseTarget.table, invalidMap),
+          throwsA(isA<DatabaseException>()),
+        );
+      }
 
       for (final invalidTarget in [
         WorkoutSetExerciseTarget.create(

@@ -54,23 +54,32 @@ class WorkoutHistoryDetailScreen extends StatefulWidget {
 
 class _WorkoutHistoryDetailScreenState
     extends State<WorkoutHistoryDetailScreen> {
+  late final WorkoutCubit _workoutCubit;
   int? _syncedTargetsAsOf;
+  int? _pendingWorkoutRequestId;
 
-  void _syncHistoricalWorkoutTargets(DateTime startedAt) {
+  Future<void> _syncHistoricalWorkoutTargets(DateTime startedAt) async {
     final asOf = DateUtilities.getDateUnix(startedAt);
     if (_syncedTargetsAsOf == asOf) return;
     _syncedTargetsAsOf = asOf;
-    context.read<WorkoutCubit>().getWorkout(
+    final future = _workoutCubit.getWorkout(
       widget.workoutId,
       version: widget.version,
       targetsAsOf: asOf,
       refresh: true,
     );
+    final int requestId = _workoutCubit.state.selectedWorkoutRequestId;
+    _pendingWorkoutRequestId = requestId;
+    await future;
+    if (_pendingWorkoutRequestId == requestId) {
+      _pendingWorkoutRequestId = null;
+    }
   }
 
   @override
   void initState() {
     super.initState();
+    _workoutCubit = context.read<WorkoutCubit>();
 
     final workoutRecordCubit = context.read<WorkoutRecordCubit>();
     final selectedRecord = workoutRecordCubit.state.selectedWorkoutRecord;
@@ -80,13 +89,16 @@ class _WorkoutHistoryDetailScreenState
     if (hasRecord) {
       _syncHistoricalWorkoutTargets(selectedRecord.startedAt);
     } else {
-      final workoutCubit = context.read<WorkoutCubit>();
-      if (workoutCubit.state.selectedWorkout?.id != widget.workoutId ||
-          workoutCubit.state.selectedWorkout?.version != widget.version) {
-        workoutCubit.getWorkout(widget.workoutId, version: widget.version);
-      }
       workoutRecordCubit.getWorkoutRecord(widget.workoutRecordId);
     }
+  }
+
+  @override
+  void dispose() {
+    if (_pendingWorkoutRequestId != null && !_workoutCubit.isClosed) {
+      _workoutCubit.cancelSelectedWorkoutRequest(_pendingWorkoutRequestId!);
+    }
+    super.dispose();
   }
 
   @override

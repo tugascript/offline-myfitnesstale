@@ -892,6 +892,52 @@ final class BackupSnapshotStore {
             ),
           );
         }
+
+        final unassignedTargets = await txn.rawQuery(
+          'SELECT 1 FROM ${WorkoutSetExerciseTarget.table} t '
+          'INNER JOIN ${WorkoutSetExercise.table} se '
+          'ON se.${WorkoutSetExerciseColumns.id.value} = '
+          't.${WorkoutSetExerciseTargetColumns.workoutSetExerciseId.value} '
+          'WHERE t.${WorkoutSetExerciseTargetColumns.exerciseId.value} != '
+          'se.${WorkoutSetExerciseColumns.exerciseId.value} '
+          'AND NOT EXISTS ('
+          'SELECT 1 FROM ${WorkoutSetExerciseOption.table} o '
+          'WHERE o.${WorkoutSetExerciseOptionColumns.workoutSetExerciseId.value} = '
+          'se.${WorkoutSetExerciseColumns.id.value} '
+          'AND o.${WorkoutSetExerciseOptionColumns.exerciseId.value} = '
+          't.${WorkoutSetExerciseTargetColumns.exerciseId.value}'
+          ') LIMIT 1',
+        );
+        if (unassignedTargets.isNotEmpty) {
+          return err(
+            const ServiceError(
+              type: OperationErrorTypes.operationFailure,
+              description: 'Imported JSON contains workout targets referencing unassigned exercises',
+            ),
+          );
+        }
+
+        final outOfBoundsTargets = await txn.rawQuery(
+          'SELECT 1 FROM ${WorkoutSetExerciseTarget.table} t '
+          'INNER JOIN ${WorkoutSetExercise.table} se '
+          'ON se.${WorkoutSetExerciseColumns.id.value} = '
+          't.${WorkoutSetExerciseTargetColumns.workoutSetExerciseId.value} '
+          'INNER JOIN ${WorkoutSet.table} ws '
+          'ON ws.${WorkoutSetColumns.id.value} = '
+          'se.${WorkoutSetExerciseColumns.workoutSetId.value} '
+          'WHERE t.${WorkoutSetExerciseTargetColumns.setNumber.value} IS NOT NULL '
+          'AND t.${WorkoutSetExerciseTargetColumns.setNumber.value} > '
+          'COALESCE(ws.${WorkoutSetColumns.maxSets.value}, ws.${WorkoutSetColumns.minSets.value}) '
+          'LIMIT 1',
+        );
+        if (outOfBoundsTargets.isNotEmpty) {
+          return err(
+            const ServiceError(
+              type: OperationErrorTypes.operationFailure,
+              description: 'Imported JSON contains workout targets with set numbers exceeding the parent set limit',
+            ),
+          );
+        }
       }
 
       return ok(null);

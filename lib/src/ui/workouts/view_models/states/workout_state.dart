@@ -155,6 +155,7 @@ final class WorkoutTargetHistoryQuery extends Equatable {
 final class WorkoutState extends Equatable {
   final int workoutsRequestId;
   final int selectionWorkoutsRequestId;
+  final int selectedWorkoutRequestId;
   final int targetHistoryRequestId;
   final List<WorkoutDto> workouts;
   final WorkoutPagination pagination;
@@ -178,6 +179,7 @@ final class WorkoutState extends Equatable {
     this.workoutsRequestId = 0,
     this.pendingWorkoutsQuery,
     this.selectionWorkoutsRequestId = 0,
+    this.selectedWorkoutRequestId = 0,
     this.targetHistoryRequestId = 0,
     required this.workouts,
     required this.pagination,
@@ -202,10 +204,12 @@ final class WorkoutState extends Equatable {
 
   WorkoutState withClearedTargetHistory({
     Nullable<WorkoutDto>? selectedWorkout,
+    int? selectedWorkoutRequestId,
     bool? isLoading,
     Nullable<ErrorState>? error,
   }) => copyWith(
     selectedWorkout: selectedWorkout,
+    selectedWorkoutRequestId: selectedWorkoutRequestId,
     isLoading: isLoading,
     error: error,
     targetHistoryRequestId: targetHistoryRequestId + 1,
@@ -217,6 +221,7 @@ final class WorkoutState extends Equatable {
   WorkoutState copyWith({
     int? workoutsRequestId,
     int? selectionWorkoutsRequestId,
+    int? selectedWorkoutRequestId,
     int? targetHistoryRequestId,
     List<WorkoutDto>? workouts,
     WorkoutPagination? pagination,
@@ -234,6 +239,8 @@ final class WorkoutState extends Equatable {
       workoutsRequestId: workoutsRequestId ?? this.workoutsRequestId,
       selectionWorkoutsRequestId:
           selectionWorkoutsRequestId ?? this.selectionWorkoutsRequestId,
+      selectedWorkoutRequestId:
+          selectedWorkoutRequestId ?? this.selectedWorkoutRequestId,
       targetHistoryRequestId:
           targetHistoryRequestId ?? this.targetHistoryRequestId,
       workouts: workouts ?? this.workouts,
@@ -261,6 +268,7 @@ final class WorkoutState extends Equatable {
   List<Object?> get props => [
     workoutsRequestId,
     selectionWorkoutsRequestId,
+    selectedWorkoutRequestId,
     targetHistoryRequestId,
     workouts,
     pagination,

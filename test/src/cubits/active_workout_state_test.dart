@@ -674,6 +674,7 @@ void main() {
         targetReps: 8,
         targetWeight: 100000,
         effectiveFrom: 1700000000,
+        isSetOverride: false,
       ));
 
       final swappedState = mainState.copyWith(selectedExerciseIds: {11: 200});
@@ -681,6 +682,7 @@ void main() {
         targetReps: 10,
         targetWeight: 75000,
         effectiveFrom: 1700000000,
+        isSetOverride: false,
       ));
     });
 
@@ -866,6 +868,82 @@ void main() {
         weightGrams: 65000,
         reps: 6,
       ));
+
+      // Mixed-scope option fallback: option has set-1 target only, primary has set-2 override (8 reps).
+      // After logging 12 reps at 35kg on option in set 1, set 2 uses 8 reps & 35kg.
+      const optionSet1Target = WorkoutSetExerciseTargetDto(
+        id: 3,
+        workoutSetExerciseId: 11,
+        exerciseId: 200,
+        setNumber: 1,
+        targetReps: 12,
+        targetWeight: 35000,
+        effectiveFrom: 1700000000,
+      );
+      const primarySet2Override = WorkoutSetExerciseTargetDto(
+        id: 4,
+        workoutSetExerciseId: 11,
+        exerciseId: 100,
+        setNumber: 2,
+        targetReps: 8,
+        targetWeight: 90000,
+        effectiveFrom: 1700000000,
+      );
+      final mixedScopeWorkout = defaultOnlyWorkout.copyWith(
+        sets: Nullable([
+          defaultOnlyWorkout.sets!.single.copyWith(
+            exercises: Nullable([
+              setExerciseWithDefaultOnly.copyWith(
+                targets: const Nullable([
+                  optionSet1Target,
+                  primarySet2Override,
+                ]),
+              ),
+            ]),
+          ),
+        ]),
+      );
+      final mixedSet2State = set2OptionOverrideState.copyWith(
+        workout: Nullable(mixedScopeWorkout),
+        workoutRecord: Nullable(
+          WorkoutRecordDto(
+            id: 1,
+            workoutId: 1,
+            currentSetPosition: 0,
+            currentSetNumber: 2,
+            currentExercisePosition: 0,
+            totalSets: 1,
+            totalReps: 12,
+            totalRestSecs: 0,
+            totalVolume: 35000 * 12,
+            muscles: const TargetMuscles(primary: {}, secondary: {}),
+            startedAt: DateTime.utc(2026, 1, 1),
+            setRecords: [
+              WorkoutSetRecordDto(
+                id: 52,
+                workoutSetId: 1,
+                setNumber: 1,
+                startedAt: DateTime.utc(2026, 1, 1),
+                setExerciseRecords: const [
+                  WorkoutSetExerciseRecordDto(
+                    id: 502,
+                    workoutSetExerciseId: 11,
+                    exerciseId: 200,
+                    reps: 12,
+                    weightGrams: 35000,
+                    difficulty: WorkoutSetExerciseDifficulty(
+                      value: 2,
+                      type: WorkoutSetExerciseDifficultyType.rir,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+      expect(mixedSet2State.isCurrentTargetSetOverride, isTrue);
+      expect(mixedSet2State.initialLogValues, (weightGrams: 35000, reps: 8));
     });
   });
 

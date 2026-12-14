@@ -63,6 +63,8 @@ import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_workout_record
 import 'package:myfitnesstale/src/data/models/sqlite/workout_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_option_model.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_exercise_target_upsert_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_target_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_model.dart';
@@ -1119,6 +1121,230 @@ void main() {
     expect(await stagedImportFile!.exists(), isFalse);
   });
 
+  test('export and import preserve effective-dated cleared targets and valid option-assigned targets', () async {
+    final db = await database.db;
+    const now = 1764840000;
+    final profileId = await db.insert(
+      Profile.table,
+      const Profile(
+        name: 'Clear Roundtrip',
+        height: 175,
+        gender: Gender.other,
+        birthdate: 19900101,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    await db.insert(
+      System.table,
+      System(
+        theme: ThemeType.light,
+        units: Units.metric,
+        initialSetup: SetUpStatus.completed,
+        notificationsOn: false,
+        profileId: profileId,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    await db.insert(
+      RemindersConfig.table,
+      RemindersConfig(
+        workoutsOn: false,
+        workoutsReminderTime: 480,
+        weightRecordsOn: false,
+        weightRecordsReminderTime: 480,
+        macroTrackingOn: false,
+        macroTrackingReminderTime: 480,
+        profileId: profileId,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    final exPrimary = await db.insert(
+      Exercise.table,
+      const Exercise(
+        name: 'Bench Press',
+        type: ExerciseType.strength,
+        isFavorite: false,
+        difficulty: Difficulty.beginner,
+        createdBy: CreatedBy.user,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    await db.insert(
+      StrengthExercise.table,
+      StrengthExercise(
+        exerciseId: exPrimary,
+        muscleGroup: MuscleGroup.push,
+        muscles: const TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+        weightProgress: ExerciseWeightProgress.positive,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    final exOption = await db.insert(
+      Exercise.table,
+      const Exercise(
+        name: 'Incline Press',
+        type: ExerciseType.strength,
+        isFavorite: false,
+        difficulty: Difficulty.beginner,
+        createdBy: CreatedBy.user,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    await db.insert(
+      StrengthExercise.table,
+      StrengthExercise(
+        exerciseId: exOption,
+        muscleGroup: MuscleGroup.push,
+        muscles: const TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+        weightProgress: ExerciseWeightProgress.positive,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    final workoutId = await db.insert(
+      Workout.table,
+      const Workout(
+        name: 'Push Day',
+        phase: WorkoutPhase.hypertrophy,
+        muscleGroups: {MuscleGroup.push},
+        muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+        isFavorite: false,
+        difficulty: Difficulty.beginner,
+        version: 1,
+        totalSets: 3,
+        totalReps: 30,
+        editorType: EditorType.advanced,
+        createdBy: CreatedBy.user,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    final setId = await db.insert(
+      WorkoutSet.table,
+      WorkoutSet(
+        position: 1,
+        workoutId: workoutId,
+        workoutVersion: 1,
+        setType: WorkoutSetType.standard,
+        minSets: 3,
+        recommendedRestSecs: 90,
+        totalExercises: 1,
+        totalReps: 30,
+        createdBy: CreatedBy.user,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    final setExId = await db.insert(
+      WorkoutSetExercise.table,
+      WorkoutSetExercise(
+        position: 1,
+        workoutId: workoutId,
+        workoutVersion: 1,
+        workoutSetId: setId,
+        exerciseId: exPrimary,
+        minReps: 8,
+        toMaxReps: false,
+        createdBy: CreatedBy.user,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    await db.insert(
+      WorkoutSetExerciseOption.table,
+      WorkoutSetExerciseOption(
+        workoutSetExerciseId: setExId,
+        workoutId: workoutId,
+        workoutVersion: 1,
+        workoutSetId: setId,
+        exerciseId: exOption,
+        position: 1,
+        createdBy: CreatedBy.user,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+
+    final workoutRepo = WorkoutRepository.create();
+    await workoutRepo.upsertWorkoutTargets(
+      workoutId: workoutId,
+      targets: [
+        WorkoutSetExerciseTargetUpsertInput(
+          workoutSetExerciseId: setExId,
+          targetReps: 8,
+          targetWeight: 60000,
+          effectiveFrom: now - 200,
+        ),
+        WorkoutSetExerciseTargetUpsertInput(
+          workoutSetExerciseId: setExId,
+          targetReps: 10,
+          targetWeight: 65000,
+          effectiveFrom: now - 100,
+        ),
+        WorkoutSetExerciseTargetUpsertInput.clear(
+          workoutSetExerciseId: setExId,
+          effectiveFrom: now,
+        ),
+        WorkoutSetExerciseTargetUpsertInput(
+          workoutSetExerciseId: setExId,
+          exerciseId: exOption,
+          setNumber: 3,
+          targetReps: 12,
+          targetWeight: 40000,
+          effectiveFrom: now,
+        ),
+      ],
+    );
+
+    String? exportedJson;
+    final exportingRepo = BackupRepository.create(
+      databaseHelper: DatabaseHelper(),
+      fileStorageService: LocalFileStorageService.create(
+        directoryProvider: () async => tempDir,
+        fileExportHandler: (file) async {
+          exportedJson = await file.readAsString();
+          return true;
+        },
+      ),
+    );
+    expect((await exportingRepo.exportDataToJson()).isOk(), isTrue);
+
+    await db.delete(Workout.table);
+    final importingRepo = BackupRepository.create(
+      databaseHelper: DatabaseHelper(),
+      fileStorageService: LocalFileStorageService.create(
+        directoryProvider: () async => tempDir,
+        fileImportHandler: (dest) async {
+          await dest.writeAsString(exportedJson!);
+          return true;
+        },
+      ),
+    );
+    expect((await importingRepo.importDataFromJson()).isOk(), isTrue);
+
+    // Historical targetsAsOf before clear still returns 10 reps.
+    final atPast = await workoutRepo.getActiveWorkoutTargets(
+      workoutId: workoutId,
+      targetsAsOf: now - 50,
+    );
+    expect(atPast.value[setExId]!.single.targetReps, 10);
+
+    // Current active query has no primary default, only option set-3 target.
+    final atNow = await workoutRepo.getActiveWorkoutTargets(
+      workoutId: workoutId,
+      targetsAsOf: now + 50,
+    );
+    expect(atNow.value[setExId], hasLength(1));
+    expect(atNow.value[setExId]!.single.exerciseId, exOption);
+    expect(atNow.value[setExId]!.single.setNumber, 3);
+  });
+
   test(
     'importDataFromJson returns null when user cancels file selection',
     () async {
@@ -2079,9 +2305,189 @@ void main() {
       expectedDescription: 'Imported JSON contains workout targets mismatched with their parent set exercise',
     );
 
-    final profiles = await db.query(Profile.table);
-    expect(profiles, hasLength(1));
-    expect(profiles.single[ProfileColumns.name.value], 'Preserved User');
+    final existingProfiles = await db.query(Profile.table);
+    expect(existingProfiles, hasLength(1));
+    expect(
+      existingProfiles.single[ProfileColumns.name.value],
+      'Preserved User',
+    );
+
+    // WorkoutSetExerciseTarget referencing an unassigned strength exercise (neither primary nor option).
+    await expectIncompatible(
+      {
+        Exercise.table: [
+          ...baseTables[Exercise.table] as List<dynamic>,
+          const Exercise(
+            id: 3,
+            name: 'Unassigned Curl',
+            type: ExerciseType.strength,
+            isFavorite: false,
+            difficulty: Difficulty.beginner,
+            createdBy: CreatedBy.user,
+            createdAt: now,
+            updatedAt: now,
+          ).toJson(),
+        ],
+        StrengthExercise.table: [
+          ...baseTables[StrengthExercise.table] as List<dynamic>,
+          const StrengthExercise(
+            id: 2,
+            exerciseId: 3,
+            muscleGroup: MuscleGroup.pull,
+            muscles: TargetMuscles(primary: {Muscle.biceps}, secondary: {}),
+            weightProgress: ExerciseWeightProgress.positive,
+            createdAt: now,
+            updatedAt: now,
+          ).toJson(),
+        ],
+        Workout.table: [
+          const Workout(
+            id: 1,
+            name: 'Push Day',
+            phase: WorkoutPhase.hypertrophy,
+            muscleGroups: {MuscleGroup.push},
+            muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+            isFavorite: false,
+            difficulty: Difficulty.beginner,
+            version: 1,
+            totalSets: 1,
+            totalReps: 10,
+            editorType: EditorType.basic,
+            createdBy: CreatedBy.user,
+            createdAt: now,
+            updatedAt: now,
+          ).toJson(),
+        ],
+        WorkoutSet.table: [
+          const WorkoutSet(
+            id: 1,
+            position: 1,
+            workoutId: 1,
+            workoutVersion: 1,
+            setType: WorkoutSetType.standard,
+            minSets: 3,
+            recommendedRestSecs: 90,
+            totalExercises: 1,
+            totalReps: 30,
+            createdBy: CreatedBy.user,
+            createdAt: now,
+            updatedAt: now,
+          ).toJson(),
+        ],
+        WorkoutSetExercise.table: [
+          const WorkoutSetExercise(
+            id: 1,
+            position: 1,
+            workoutId: 1,
+            workoutVersion: 1,
+            workoutSetId: 1,
+            exerciseId: 1,
+            minReps: 10,
+            toMaxReps: false,
+            createdBy: CreatedBy.user,
+            createdAt: now,
+            updatedAt: now,
+          ).toJson(),
+        ],
+        WorkoutSetExerciseTarget.table: [
+          const WorkoutSetExerciseTarget(
+            id: 1,
+            workoutId: 1,
+            workoutVersion: 1,
+            workoutSetId: 1,
+            workoutSetExerciseId: 1,
+            exerciseId: 3,
+            targetReps: 10,
+            targetWeight: 50000,
+            effectiveFrom: now,
+            createdBy: CreatedBy.user,
+            createdAt: now,
+            updatedAt: now,
+          ).toJson(),
+        ],
+      },
+      expectedDescription: 'Imported JSON contains workout targets referencing unassigned exercises',
+    );
+
+    // WorkoutSetExerciseTarget with setNumber > parent set limit (set 4 on a 3-set group).
+    await expectIncompatible(
+      {
+        Workout.table: [
+          const Workout(
+            id: 1,
+            name: 'Push Day',
+            phase: WorkoutPhase.hypertrophy,
+            muscleGroups: {MuscleGroup.push},
+            muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+            isFavorite: false,
+            difficulty: Difficulty.beginner,
+            version: 1,
+            totalSets: 1,
+            totalReps: 10,
+            editorType: EditorType.basic,
+            createdBy: CreatedBy.user,
+            createdAt: now,
+            updatedAt: now,
+          ).toJson(),
+        ],
+        WorkoutSet.table: [
+          const WorkoutSet(
+            id: 1,
+            position: 1,
+            workoutId: 1,
+            workoutVersion: 1,
+            setType: WorkoutSetType.standard,
+            minSets: 3,
+            recommendedRestSecs: 90,
+            totalExercises: 1,
+            totalReps: 30,
+            createdBy: CreatedBy.user,
+            createdAt: now,
+            updatedAt: now,
+          ).toJson(),
+        ],
+        WorkoutSetExercise.table: [
+          const WorkoutSetExercise(
+            id: 1,
+            position: 1,
+            workoutId: 1,
+            workoutVersion: 1,
+            workoutSetId: 1,
+            exerciseId: 1,
+            minReps: 10,
+            toMaxReps: false,
+            createdBy: CreatedBy.user,
+            createdAt: now,
+            updatedAt: now,
+          ).toJson(),
+        ],
+        WorkoutSetExerciseTarget.table: [
+          const WorkoutSetExerciseTarget(
+            id: 1,
+            workoutId: 1,
+            workoutVersion: 1,
+            workoutSetId: 1,
+            workoutSetExerciseId: 1,
+            exerciseId: 1,
+            setNumber: 4,
+            targetReps: 10,
+            targetWeight: 50000,
+            effectiveFrom: now,
+            createdBy: CreatedBy.user,
+            createdAt: now,
+            updatedAt: now,
+          ).toJson(),
+        ],
+      },
+      expectedDescription: 'Imported JSON contains workout targets with set numbers exceeding the parent set limit',
+    );
+
+    final preservedProfiles = await db.query(Profile.table);
+    expect(preservedProfiles, hasLength(1));
+    expect(
+      preservedProfiles.single[ProfileColumns.name.value],
+      'Preserved User',
+    );
   });
 
   group('encrypted (.emftbackup) & compressed (.umftbackup) backups and passkeys', () {
