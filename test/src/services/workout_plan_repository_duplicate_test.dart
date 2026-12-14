@@ -462,7 +462,7 @@ void main() {
     expect(emptyDaysDup.value.weeks!.first.days, isEmpty);
   });
 
-  test('fills lowest unused suffix gap in O(1) and batch-clones multi-week plans accurately', () async {
+  test('reuses lowest unused suffix gap and batch-clones multi-week plans accurately', () async {
     final db = await testDatabase.db;
     final workoutId = await createWorkout(db, name: 'Plan Workout');
 

@@ -19,6 +19,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/strength_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_cardio_set_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_cardio_set_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_model.dart';
@@ -48,6 +49,7 @@ void main() {
     Database db, {
     MuscleGroup muscleGroup = MuscleGroup.push,
     Muscle primary = Muscle.chest,
+    Set<Muscle> secondary = const {},
   }) {
     return insertExerciseWithDetails(
       db,
@@ -58,7 +60,7 @@ void main() {
       ),
       details: StrengthExerciseDetails(
         muscleGroup: muscleGroup,
-        muscles: TargetMuscles(primary: {primary}, secondary: const {}),
+        muscles: TargetMuscles(primary: {primary}, secondary: secondary),
         weightProgress: ExerciseWeightProgress.positive,
       ),
     );
@@ -212,6 +214,13 @@ void main() {
       whereArgs: [dup.id],
     );
     expect(dupRecords, isEmpty);
+
+    final reloaded = await workoutRepository.getWorkout(dup.id);
+    expect(reloaded.isOk(), isTrue);
+    expect(dup.totalSets, reloaded.value.totalSets);
+    expect(dup.totalReps, reloaded.value.totalReps);
+    expect(dup.muscleGroups, reloaded.value.muscleGroups);
+    expect(dup.muscles, reloaded.value.muscles);
   });
 
   test(
@@ -403,7 +412,10 @@ void main() {
 
   test('duplicates basic workout preserving media, muscles, totals, and keeps source intact after duplicate deletion', () async {
     final db = await testDatabase.db;
-    final ex = await createStrengthExercise(db);
+    final ex = await createStrengthExercise(
+      db,
+      secondary: const {Muscle.triceps},
+    );
     const picture = PictureData(
       storage: PictureStorage.files,
       uri: 'workouts/basic.jpg',
@@ -494,7 +506,7 @@ void main() {
     expect(sourceRecords, hasLength(1));
   });
 
-  test('fills lowest unused suffix gap in O(1) and batch-clones multi-set workouts accurately', () async {
+  test('reuses lowest unused suffix gap and batch-clones multi-set workouts accurately', () async {
     final db = await testDatabase.db;
     final ex1 = await createStrengthExercise(db);
     final ex2 = await createStrengthExercise(db, primary: Muscle.triceps);
@@ -791,5 +803,190 @@ void main() {
     );
     expect(versionedDup.value.cardioSets!.first.rounds, 4);
     expect(versionedDup.value.cardioSets!.first.exercises!.first.quantity, 120);
+  });
+
+  test('derives duplicate summary from cloned sets and current exercise details without altering source row', () async {
+    final db = await testDatabase.db;
+    final strengthEx = await createStrengthExercise(
+      db,
+      muscleGroup: MuscleGroup.push,
+      primary: Muscle.chest,
+    );
+
+    final staleStrengthSourceId = await db.insert(
+      Workout.table,
+      Workout.create(
+        name: 'Stale Strength Source',
+        difficulty: Difficulty.intermediate,
+        editorType: EditorType.advanced,
+        muscleGroups: const {MuscleGroup.push},
+        muscles: const TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+        totalSets: 2,
+        totalReps: 16,
+      ).toMap(),
+    );
+    final strengthSetId = await db.insert(
+      WorkoutSet.table,
+      WorkoutSet.create(
+        position: 1,
+        workoutId: staleStrengthSourceId,
+        setType: WorkoutSetType.standard,
+        minSets: 3,
+        maxSets: 5,
+        recommendedRestSecs: 90,
+        workoutVersion: 1,
+        totalExercises: 1,
+        totalReps: 40,
+      ).toMap(),
+    );
+    await db.insert(
+      WorkoutSetExercise.table,
+      WorkoutSetExercise.create(
+        position: 1,
+        workoutId: staleStrengthSourceId,
+        workoutVersion: 1,
+        workoutSetId: strengthSetId,
+        exerciseId: strengthEx,
+        minReps: 6,
+        maxReps: 8,
+      ).toMap(),
+    );
+
+    // Edit the underlying exercise after workout creation, leaving source row stale
+    await db.update(
+      StrengthExercise.table,
+      {
+        StrengthExerciseColumns.muscleGroup.value: MuscleGroup.pull.value,
+        StrengthExerciseColumns.muscles.value: const TargetMuscles(
+          primary: {Muscle.lats},
+          secondary: {Muscle.biceps},
+        ).toJson(),
+      },
+      where: '${StrengthExerciseColumns.exerciseId.value} = ?',
+      whereArgs: [strengthEx],
+    );
+
+    final strengthDupResult = await workoutRepository.duplicateWorkout(
+      staleStrengthSourceId,
+    );
+    expect(strengthDupResult.isOk(), isTrue);
+    final strengthDup = strengthDupResult.value;
+    expect(strengthDup.totalSets, 5);
+    expect(strengthDup.totalReps, 40);
+    expect(strengthDup.muscleGroups, const {MuscleGroup.pull});
+    expect(
+      strengthDup.muscles,
+      const TargetMuscles(primary: {Muscle.lats}, secondary: {Muscle.biceps}),
+    );
+
+    final strengthReloaded = await workoutRepository.getWorkout(strengthDup.id);
+    expect(strengthReloaded.isOk(), isTrue);
+    expect(strengthDup.totalSets, strengthReloaded.value.totalSets);
+    expect(strengthDup.totalReps, strengthReloaded.value.totalReps);
+    expect(strengthDup.muscleGroups, strengthReloaded.value.muscleGroups);
+    expect(strengthDup.muscles, strengthReloaded.value.muscles);
+
+    final pullList = await workoutRepository.getWorkouts(
+      muscleGroup: MuscleGroup.pull,
+      type: ExerciseType.strength,
+    );
+    expect(pullList.isOk(), isTrue);
+    final listedStrengthDup = pullList.value.data.singleWhere(
+      (w) => w.id == strengthDup.id,
+    );
+    expect(listedStrengthDup.totalSets, strengthReloaded.value.totalSets);
+    expect(listedStrengthDup.totalReps, strengthReloaded.value.totalReps);
+    expect(listedStrengthDup.muscleGroups, strengthReloaded.value.muscleGroups);
+    expect(listedStrengthDup.muscles, strengthReloaded.value.muscles);
+
+    // Source workout row must remain untouched
+    final sourceRows = await db.query(
+      Workout.table,
+      where: '${WorkoutColumns.id.value} = ?',
+      whereArgs: [staleStrengthSourceId],
+    );
+    final unchangedSource = Workout.fromMap(sourceRows.single);
+    expect(unchangedSource.totalSets, 2);
+    expect(unchangedSource.totalReps, 16);
+    expect(unchangedSource.muscleGroups, const {MuscleGroup.push});
+    expect(
+      unchangedSource.muscles,
+      const TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+    );
+
+    // Cardio workout whose stored totals differ from actual rounds
+    final cardioEx = await createCardioExercise(db);
+    final staleCardioSourceId = await db.insert(
+      Workout.table,
+      Workout.create(
+        name: 'Stale Cardio Source',
+        difficulty: Difficulty.beginner,
+        editorType: EditorType.cardio,
+        muscleGroups: const {MuscleGroup.push},
+        totalSets: 99,
+        totalReps: 42,
+      ).toMap(),
+    );
+    final cardioSetId = await db.insert(
+      WorkoutCardioSet.table,
+      WorkoutCardioSet.create(
+        position: 1,
+        workoutId: staleCardioSourceId,
+        workoutVersion: 1,
+        setType: CardioSetType.interval,
+        restSecs: 20,
+        rounds: 5,
+      ).toMap(),
+    );
+    await db.insert(
+      WorkoutCardioSetExercise.table,
+      WorkoutCardioSetExercise.create(
+        position: 1,
+        workoutId: staleCardioSourceId,
+        workoutVersion: 1,
+        workoutCardioSetId: cardioSetId,
+        exerciseId: cardioEx,
+        mode: CardioBaseMode.time,
+        quantity: 45,
+      ).toMap(),
+    );
+
+    final cardioDupResult = await workoutRepository.duplicateWorkout(
+      staleCardioSourceId,
+    );
+    expect(cardioDupResult.isOk(), isTrue);
+    final cardioDup = cardioDupResult.value;
+    expect(cardioDup.totalSets, 5);
+    expect(cardioDup.totalReps, 0);
+    expect(cardioDup.muscleGroups, isEmpty);
+    expect(cardioDup.muscles, const TargetMuscles(primary: {}, secondary: {}));
+
+    final cardioReloaded = await workoutRepository.getWorkout(cardioDup.id);
+    expect(cardioReloaded.isOk(), isTrue);
+    expect(cardioDup.totalSets, cardioReloaded.value.totalSets);
+    expect(cardioDup.totalReps, cardioReloaded.value.totalReps);
+    expect(cardioDup.muscleGroups, cardioReloaded.value.muscleGroups);
+    expect(cardioDup.muscles, cardioReloaded.value.muscles);
+
+    final cardioList = await workoutRepository.getWorkouts(
+      type: ExerciseType.cardio,
+    );
+    expect(cardioList.isOk(), isTrue);
+    final listedCardioDup = cardioList.value.data.singleWhere(
+      (w) => w.id == cardioDup.id,
+    );
+    expect(listedCardioDup.totalSets, 5);
+    expect(listedCardioDup.totalReps, 0);
+    expect(listedCardioDup.muscleGroups, isEmpty);
+
+    final cardioSourceRows = await db.query(
+      Workout.table,
+      where: '${WorkoutColumns.id.value} = ?',
+      whereArgs: [staleCardioSourceId],
+    );
+    final unchangedCardioSource = Workout.fromMap(cardioSourceRows.single);
+    expect(unchangedCardioSource.totalSets, 99);
+    expect(unchangedCardioSource.totalReps, 42);
+    expect(unchangedCardioSource.muscleGroups, const {MuscleGroup.push});
   });
 }
