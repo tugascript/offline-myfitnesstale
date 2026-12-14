@@ -26,6 +26,7 @@ import '../../../data/repositories/workout_plans/dtos/workout_plan_workout_dto.d
 import '../../../data/repositories/workouts/dtos/workout_dto.dart';
 import '../../../data/utils/enums.dart';
 import '../../../data/utils/json_data.dart';
+import '../../common/common.dart';
 import '../../core/design_system/design_system.dart';
 import '../view_models/states/workout_plan_record_state.dart';
 import '../view_models/states/workout_plan_state.dart';
@@ -178,14 +179,33 @@ class _WorkoutPlanDetailScreenState extends State<WorkoutPlanDetailScreen> {
   }
 
   @override
+  void didUpdateWidget(covariant WorkoutPlanDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.workoutPlanId != oldWidget.workoutPlanId) {
+      _isDeleting = false;
+      context.read<WorkoutPlanCubit>().getWorkoutPlan(widget.workoutPlanId);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final colors = context.appColors;
+    final route = ModalRoute.of(context);
 
     return BlocConsumer<WorkoutPlanCubit, WorkoutPlanState>(
+      listenWhen: (previous, current) =>
+          (route?.isCurrent ?? true) &&
+          (previous.selectedWorkoutPlan != current.selectedWorkoutPlan ||
+              previous.isDetailLoading != current.isDetailLoading ||
+              (previous.error != current.error && current.error != null)),
+      buildWhen: (previous, current) =>
+          previous.selectedWorkoutPlan != current.selectedWorkoutPlan ||
+          previous.isDetailLoading != current.isDetailLoading ||
+          previous.error != current.error,
       builder: (context, state) {
         final isSkeletonLoading =
-            state.isLoading &&
+            state.isDetailLoading &&
             (state.selectedWorkoutPlan == null ||
                 state.selectedWorkoutPlan!.id != widget.workoutPlanId);
 
@@ -203,6 +223,24 @@ class _WorkoutPlanDetailScreenState extends State<WorkoutPlanDetailScreen> {
             ? _skeletonWorkoutPlan
             : state.selectedWorkoutPlan!;
 
+        Future<void> showDuplicateDialog() async {
+          if (isSkeletonLoading) return;
+          final workoutPlanCubit = context.read<WorkoutPlanCubit>();
+          final duplicated = await showDuplicateEntityModal<WorkoutPlanDto>(
+            context: context,
+            title: 'Duplicate Workout Plan',
+            originalName: plan.name,
+            onDuplicate: (customName) => workoutPlanCubit.duplicateWorkoutPlan(
+              plan.id,
+              name: customName,
+            ),
+          );
+          if (duplicated != null && context.mounted) {
+            AppSnackBar.showSuccess(context, 'Duplicated "${duplicated.name}"');
+            context.pushReplacement('/workout-plans/${duplicated.id}');
+          }
+        }
+
         return AppScaffold(
           title: isSkeletonLoading ? 'Workout Plan details' : plan.name,
           isEntity: !isSkeletonLoading,
@@ -218,7 +256,7 @@ class _WorkoutPlanDetailScreenState extends State<WorkoutPlanDetailScreen> {
                   WorkoutPlanHeader(
                     actionButtonPress: () {
                       final cubit = context.read<WorkoutPlanCubit>();
-                      if (cubit.state.isLoading) return;
+                      if (cubit.state.isDetailLoading) return;
                       cubit.updateWorkoutPlanFavorite(
                         plan.id,
                         !plan.isFavorite,
@@ -245,7 +283,8 @@ class _WorkoutPlanDetailScreenState extends State<WorkoutPlanDetailScreen> {
                       final isActive = recordState.currentPlanRecord
                           .isActiveInProgressPlan(plan.id);
                       return AppActionButtons(
-                        isLoading: state.isLoading || recordState.isLoading,
+                        isLoading:
+                            state.isDetailLoading || recordState.isLoading,
                         showMutationButtons: plan.createdBy == CreatedBy.user,
                         onStart: () =>
                             context.push('/workout-plans/${plan.id}/active'),
@@ -283,6 +322,7 @@ class _WorkoutPlanDetailScreenState extends State<WorkoutPlanDetailScreen> {
                           WorkoutPlanHistoryScreen.location(plan.id),
                         ),
                         historyLabel: 'Plan History',
+                        onDuplicate: showDuplicateDialog,
                       );
                     },
                   ),
@@ -293,7 +333,7 @@ class _WorkoutPlanDetailScreenState extends State<WorkoutPlanDetailScreen> {
         );
       },
       listener: (context, state) {
-        if (state.isLoading) {
+        if (state.isDetailLoading) {
           return;
         }
 

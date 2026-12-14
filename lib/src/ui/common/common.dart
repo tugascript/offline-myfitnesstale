@@ -44,6 +44,8 @@ export 'media/app_picture_editor.dart';
 export 'media/app_video_player.dart';
 export 'media/youtube_video_player.dart';
 
+export 'modals/duplicate_entity_modal.dart';
+
 export 'muscles/muscles_carousel.dart';
 export 'muscles/muscles_data.dart';
 export 'muscles/muscles_diagram.dart';
