@@ -16,10 +16,18 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:logging/logging.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/cardio_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/strength_exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_cardio_set_exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_cardio_set_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_record_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_option_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_target_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_set_model.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_registration_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_exercise_registration_input.dart';
@@ -29,6 +37,9 @@ import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_registration_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_upsert_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/workout_target_store.dart';
+import 'package:myfitnesstale/src/data/services/sqlite/dao.dart';
+import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/utils/dates.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
@@ -2046,5 +2057,161 @@ void main() {
       expect(aAtTs.value[setExA]!.single.targetReps, expectedReps);
       expect(bAtTs.value[setExB]!.single.targetReps, expectedReps);
     }
+  });
+
+  test('loadActiveVersionTargets and loadFutureVersionTargets return ServiceError results on decode failure and propagate through getWorkout', () async {
+    final db = await testDatabase.db;
+    final exId = await createStrengthExercise(db);
+    final workoutId = await createWorkout(db, editorType: EditorType.basic);
+
+    await workoutRepository.batchUpsertWorkoutSets(
+      workoutId: workoutId,
+      inputs: [
+        WorkoutSetUpsertInput(
+          setType: WorkoutSetType.standard,
+          minSets: 2,
+          maxSets: 2,
+          recommendedRestSecs: 90,
+          position: 1,
+          exercises: [
+            WorkoutSetExerciseUpsertInput(
+              position: 1,
+              exerciseId: exId,
+              minReps: 8,
+              maxReps: 12,
+              toMaxReps: false,
+            ),
+          ],
+        ),
+      ],
+    );
+    final seeded = (await workoutRepository.getWorkout(workoutId)).value;
+    final setExId = seeded.sets!.single.exercises!.single.id;
+    final now = DateUtilities.getNowUtcUnix();
+
+    await workoutRepository.upsertWorkoutTargets(
+      workoutId: workoutId,
+      targets: [
+        WorkoutSetExerciseTargetUpsertInput(
+          workoutSetExerciseId: setExId,
+          targetReps: 10,
+          targetWeight: 60000,
+          effectiveFrom: now - 100,
+        ),
+        WorkoutSetExerciseTargetUpsertInput(
+          workoutSetExerciseId: setExId,
+          targetReps: 12,
+          targetWeight: 65000,
+          effectiveFrom: now + 1000,
+        ),
+      ],
+    );
+
+    final helper = DatabaseHelper();
+    final throwingTargetDao = Dao<WorkoutSetExerciseTarget>(
+      databaseHelper: helper,
+      tableName: WorkoutSetExerciseTarget.table,
+      fromMap: (_) => throw const FormatException('corrupt target row'),
+    );
+    final failingStore = WorkoutTargetStore(
+      workoutDao: Dao<Workout>(
+        databaseHelper: helper,
+        tableName: Workout.table,
+        fromMap: Workout.fromMap,
+      ),
+      setDao: Dao<WorkoutSet>(
+        databaseHelper: helper,
+        tableName: WorkoutSet.table,
+        fromMap: WorkoutSet.fromMap,
+      ),
+      setExerciseDao: Dao<WorkoutSetExercise>(
+        databaseHelper: helper,
+        tableName: WorkoutSetExercise.table,
+        fromMap: WorkoutSetExercise.fromMap,
+      ),
+      setExerciseOptionDao: Dao<WorkoutSetExerciseOption>(
+        databaseHelper: helper,
+        tableName: WorkoutSetExerciseOption.table,
+        fromMap: WorkoutSetExerciseOption.fromMap,
+      ),
+      setExerciseTargetDao: throwingTargetDao,
+      logger: Logger('TestTargetStore'),
+    );
+
+    final activeRes = await failingStore.loadActiveVersionTargets(
+      workoutId: workoutId,
+      workoutVersion: 1,
+      effectiveAtOrBefore: now,
+      failureType: SingleErrorTypes.operationFailure,
+    );
+    expect(activeRes.isErr(), isTrue);
+    expect(activeRes.error.type, SingleErrorTypes.operationFailure);
+
+    final futureRes = await failingStore.loadFutureVersionTargets(
+      workoutId: workoutId,
+      workoutVersion: 1,
+      effectiveAfter: now,
+      failureType: OperationErrorTypes.operationFailure,
+    );
+    expect(futureRes.isErr(), isTrue);
+    expect(futureRes.error.type, OperationErrorTypes.operationFailure);
+
+    final failingRepo = WorkoutRepository(
+      workoutDao: Dao<Workout>(
+        databaseHelper: helper,
+        tableName: Workout.table,
+        fromMap: Workout.fromMap,
+      ),
+      setDao: Dao<WorkoutSet>(
+        databaseHelper: helper,
+        tableName: WorkoutSet.table,
+        fromMap: WorkoutSet.fromMap,
+      ),
+      setExerciseDao: Dao<WorkoutSetExercise>(
+        databaseHelper: helper,
+        tableName: WorkoutSetExercise.table,
+        fromMap: WorkoutSetExercise.fromMap,
+      ),
+      setExerciseOptionDao: Dao<WorkoutSetExerciseOption>(
+        databaseHelper: helper,
+        tableName: WorkoutSetExerciseOption.table,
+        fromMap: WorkoutSetExerciseOption.fromMap,
+      ),
+      setExerciseTargetDao: throwingTargetDao,
+      cardioSetDao: Dao<WorkoutCardioSet>(
+        databaseHelper: helper,
+        tableName: WorkoutCardioSet.table,
+        fromMap: WorkoutCardioSet.fromMap,
+      ),
+      cardioSetExerciseDao: Dao<WorkoutCardioSetExercise>(
+        databaseHelper: helper,
+        tableName: WorkoutCardioSetExercise.table,
+        fromMap: WorkoutCardioSetExercise.fromMap,
+      ),
+      exerciseDao: Dao<Exercise>(
+        databaseHelper: helper,
+        tableName: Exercise.table,
+        fromMap: Exercise.fromMap,
+      ),
+      strengthExerciseDao: Dao<StrengthExercise>(
+        databaseHelper: helper,
+        tableName: StrengthExercise.table,
+        fromMap: StrengthExercise.fromMap,
+      ),
+      cardioExerciseDao: Dao<CardioExercise>(
+        databaseHelper: helper,
+        tableName: CardioExercise.table,
+        fromMap: CardioExercise.fromMap,
+      ),
+      workoutRecordDao: Dao<WorkoutRecord>(
+        databaseHelper: helper,
+        tableName: WorkoutRecord.table,
+        fromMap: WorkoutRecord.fromMap,
+      ),
+    );
+
+    final getWorkoutRes = await failingRepo.getWorkout(workoutId);
+    expect(getWorkoutRes.isErr(), isTrue);
+    expect(getWorkoutRes.error.type, SingleErrorTypes.operationFailure);
   });
 }

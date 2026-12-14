@@ -254,12 +254,14 @@ final class WorkoutTargetStore {
     return ok(null);
   }
 
-  Future<List<WorkoutSetExerciseTarget>> loadActiveVersionTargets({
+  Future<Result<List<WorkoutSetExerciseTarget>, ServiceError<E>>>
+  loadActiveVersionTargets<E extends ErrorTypes>({
     required int workoutId,
     required int workoutVersion,
     required int effectiveAtOrBefore,
+    required E failureType,
     Transaction? trx,
-  }) {
+  }) async {
     // SQLite guarantees bare columns in a GROUP BY with MAX(effective_from)
     // come from the row achieving the maximum; partial unique indexes keep
     // (workout_set_exercise_id, exercise_id, set_number, effective_from) unique.
@@ -286,19 +288,32 @@ final class WorkoutTargetStore {
                ${WorkoutSetExerciseTargetColumns.exerciseId.value},
                ${WorkoutSetExerciseTargetColumns.setNumber.value}
     ''';
-    return _setExerciseTargetDao.rawSelect(
-      query,
-      arguments: [workoutId, workoutVersion, effectiveAtOrBefore],
-      trx: trx,
-    );
+    try {
+      final rows = await _setExerciseTargetDao.rawSelect(
+        query,
+        arguments: [workoutId, workoutVersion, effectiveAtOrBefore],
+        trx: trx,
+      );
+      return ok(rows);
+    } catch (e, st) {
+      _logger.severe('Failed to load active workout targets', e, st);
+      return err(
+        ServiceError(
+          type: failureType,
+          description: 'Failed to load active workout targets',
+        ),
+      );
+    }
   }
 
-  Future<List<WorkoutSetExerciseTarget>> loadFutureVersionTargets({
+  Future<Result<List<WorkoutSetExerciseTarget>, ServiceError<E>>>
+  loadFutureVersionTargets<E extends ErrorTypes>({
     required int workoutId,
     required int workoutVersion,
     required int effectiveAfter,
+    required E failureType,
     Transaction? trx,
-  }) {
+  }) async {
     final query = WhereBuilder()
       ..and(WorkoutSetExerciseTargetColumns.workoutId.equal, workoutId)
       ..and(
@@ -309,15 +324,26 @@ final class WorkoutTargetStore {
         WorkoutSetExerciseTargetColumns.effectiveFrom.greaterThan,
         effectiveAfter,
       );
-    return _setExerciseTargetDao.selectMany(
-      where: query.where,
-      whereArgs: query.args,
-      orderBy: [
-        WorkoutSetExerciseTargetColumns.effectiveFrom.orderAsc,
-        WorkoutSetExerciseTargetColumns.id.orderAsc,
-      ],
-      trx: trx,
-    );
+    try {
+      final rows = await _setExerciseTargetDao.selectMany(
+        where: query.where,
+        whereArgs: query.args,
+        orderBy: [
+          WorkoutSetExerciseTargetColumns.effectiveFrom.orderAsc,
+          WorkoutSetExerciseTargetColumns.id.orderAsc,
+        ],
+        trx: trx,
+      );
+      return ok(rows);
+    } catch (e, st) {
+      _logger.severe('Failed to load future workout targets', e, st);
+      return err(
+        ServiceError(
+          type: failureType,
+          description: 'Failed to load future workout targets',
+        ),
+      );
+    }
   }
 
   Map<int, List<WorkoutSetExerciseTarget>> resolveActiveTargetsBySetExercise(
@@ -405,11 +431,14 @@ final class WorkoutTargetStore {
       }
 
       final int resolvedAsOf = targetsAsOf ?? DateUtilities.getNowUtcUnix();
-      final targets = await loadActiveVersionTargets(
+      final targetsResult = await loadActiveVersionTargets(
         workoutId: workoutId,
         workoutVersion: resolvedVersion,
         effectiveAtOrBefore: resolvedAsOf,
+        failureType: SingleErrorTypes.operationFailure,
       );
+      if (targetsResult.isErr()) return err(targetsResult.error);
+      final targets = targetsResult.value;
       if (targets.isEmpty) {
         return ok(const {});
       }
@@ -593,19 +622,25 @@ final class WorkoutTargetStore {
 
       // Carry forward {latest <= now} ∪ {all > now} per scope so scheduled
       // future target progressions survive workout template version bumps.
-      final activeTargets = await loadActiveVersionTargets(
+      final activeTargetsResult = await loadActiveVersionTargets(
         workoutId: workoutId,
         workoutVersion: sourceVersion,
         effectiveAtOrBefore: now,
+        failureType: SingleErrorTypes.operationFailure,
         trx: txn,
       );
-      final futureTargets = await loadFutureVersionTargets(
+      if (activeTargetsResult.isErr()) return err(activeTargetsResult.error);
+      final futureTargetsResult = await loadFutureVersionTargets(
         workoutId: workoutId,
         workoutVersion: sourceVersion,
         effectiveAfter: now,
+        failureType: SingleErrorTypes.operationFailure,
         trx: txn,
       );
-      final resolvedActive = resolveActiveTargetsBySetExercise(activeTargets);
+      if (futureTargetsResult.isErr()) return err(futureTargetsResult.error);
+      final resolvedActive = resolveActiveTargetsBySetExercise(
+        activeTargetsResult.value,
+      );
 
       final Map<int, List<WorkoutSetExerciseTarget>> byOldSetExerciseId = {};
       for (final id in carryForwardIds) {
@@ -614,7 +649,7 @@ final class WorkoutTargetStore {
           byOldSetExerciseId[id] = [...active];
         }
       }
-      for (final future in futureTargets) {
+      for (final future in futureTargetsResult.value) {
         if (!carryForwardIds.contains(future.workoutSetExerciseId)) continue;
         byOldSetExerciseId
             .putIfAbsent(future.workoutSetExerciseId, () => [])
@@ -867,14 +902,15 @@ final class WorkoutTargetStore {
           return ok(const []);
         }
 
-        final scope = await _loadWorkoutTargetScope(
+        final scopeResult = await _loadWorkoutTargetScope(
           workoutId: workoutId,
           workoutVersion: workout.version,
           txn: txn,
         );
+        if (scopeResult.isErr()) return err(scopeResult.error);
         final validationResult = _validateUpsertTargets(
           targets: targets,
-          scope: scope,
+          scope: scopeResult.value,
           now: now,
         );
         if (validationResult.isErr()) return err(validationResult.error);
@@ -971,54 +1007,67 @@ final class WorkoutTargetStore {
     }
   }
 
-  Future<_WorkoutTargetScope> _loadWorkoutTargetScope({
+  Future<Result<_WorkoutTargetScope, ServiceError<SingleErrorTypes>>>
+  _loadWorkoutTargetScope({
     required int workoutId,
     required int workoutVersion,
     required Transaction txn,
   }) async {
-    final setQuery = WhereBuilder()
-      ..and(WorkoutSetColumns.workoutId.equal, workoutId)
-      ..and(WorkoutSetColumns.workoutVersion.equal, workoutVersion);
-    final setExerciseQuery = WhereBuilder()
-      ..and(WorkoutSetExerciseColumns.workoutId.equal, workoutId)
-      ..and(WorkoutSetExerciseColumns.workoutVersion.equal, workoutVersion);
-    final optionQuery = WhereBuilder()
-      ..and(WorkoutSetExerciseOptionColumns.workoutId.equal, workoutId)
-      ..and(
-        WorkoutSetExerciseOptionColumns.workoutVersion.equal,
-        workoutVersion,
+    try {
+      final setQuery = WhereBuilder()
+        ..and(WorkoutSetColumns.workoutId.equal, workoutId)
+        ..and(WorkoutSetColumns.workoutVersion.equal, workoutVersion);
+      final setExerciseQuery = WhereBuilder()
+        ..and(WorkoutSetExerciseColumns.workoutId.equal, workoutId)
+        ..and(WorkoutSetExerciseColumns.workoutVersion.equal, workoutVersion);
+      final optionQuery = WhereBuilder()
+        ..and(WorkoutSetExerciseOptionColumns.workoutId.equal, workoutId)
+        ..and(
+          WorkoutSetExerciseOptionColumns.workoutVersion.equal,
+          workoutVersion,
+        );
+
+      final currentSets = await _setDao.selectMany(
+        where: setQuery.where,
+        whereArgs: setQuery.args,
+        trx: txn,
+      );
+      final currentSetExercises = await _setExerciseDao.selectMany(
+        where: setExerciseQuery.where,
+        whereArgs: setExerciseQuery.args,
+        trx: txn,
+      );
+      final currentOptions = await _setExerciseOptionDao.selectMany(
+        where: optionQuery.where,
+        whereArgs: optionQuery.args,
+        trx: txn,
       );
 
-    final currentSets = await _setDao.selectMany(
-      where: setQuery.where,
-      whereArgs: setQuery.args,
-      trx: txn,
-    );
-    final currentSetExercises = await _setExerciseDao.selectMany(
-      where: setExerciseQuery.where,
-      whereArgs: setExerciseQuery.args,
-      trx: txn,
-    );
-    final currentOptions = await _setExerciseOptionDao.selectMany(
-      where: optionQuery.where,
-      whereArgs: optionQuery.args,
-      trx: txn,
-    );
+      final Map<int, Set<int>> allowedExercisesBySetExerciseId = {
+        for (final se in currentSetExercises) se.id!: <int>{se.exerciseId},
+      };
+      for (final opt in currentOptions) {
+        allowedExercisesBySetExerciseId[opt.workoutSetExerciseId]?.add(
+          opt.exerciseId,
+        );
+      }
 
-    final Map<int, Set<int>> allowedExercisesBySetExerciseId = {
-      for (final se in currentSetExercises) se.id!: <int>{se.exerciseId},
-    };
-    for (final opt in currentOptions) {
-      allowedExercisesBySetExerciseId[opt.workoutSetExerciseId]?.add(
-        opt.exerciseId,
+      return ok(
+        _WorkoutTargetScope(
+          setById: {for (final s in currentSets) s.id!: s},
+          setExerciseById: {for (final se in currentSetExercises) se.id!: se},
+          allowedExercisesBySetExerciseId: allowedExercisesBySetExerciseId,
+        ),
+      );
+    } catch (e, st) {
+      _logger.severe('Failed to load workout target scope', e, st);
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to load workout target scope',
+        ),
       );
     }
-
-    return _WorkoutTargetScope(
-      setById: {for (final s in currentSets) s.id!: s},
-      setExerciseById: {for (final se in currentSetExercises) se.id!: se},
-      allowedExercisesBySetExerciseId: allowedExercisesBySetExerciseId,
-    );
   }
 
   Result<List<_ValidatedTargetUpsert>, ServiceError<SingleErrorTypes>>
@@ -1134,29 +1183,39 @@ final class WorkoutTargetStore {
     >
     rowsByScope = {};
 
-    for (int i = 0; i < touchedSetExerciseIds.length; i += chunkSize) {
-      final int end = i + chunkSize < touchedSetExerciseIds.length
-          ? i + chunkSize
-          : touchedSetExerciseIds.length;
-      final chunk = touchedSetExerciseIds.sublist(i, end);
-      final rows = await _setExerciseTargetDao.selectMany(
-        where:
-            '${WorkoutSetExerciseTargetColumns.workoutSetExerciseId.inList(chunk.length)} '
-            'AND ${WorkoutSetExerciseTargetColumns.effectiveFrom.lessThanOrEqual}',
-        whereArgs: [...chunk, maxEffectiveFrom],
-        trx: txn,
-      );
-      for (final row in rows) {
-        rowsByScope
-            .putIfAbsent((
-              row.workoutSetExerciseId,
-              row.exerciseId,
-              row.setNumber,
-            ), () => [])
-            .add((model: row, insertOpIndex: null));
+    try {
+      for (int i = 0; i < touchedSetExerciseIds.length; i += chunkSize) {
+        final int end = i + chunkSize < touchedSetExerciseIds.length
+            ? i + chunkSize
+            : touchedSetExerciseIds.length;
+        final chunk = touchedSetExerciseIds.sublist(i, end);
+        final rows = await _setExerciseTargetDao.selectMany(
+          where:
+              '${WorkoutSetExerciseTargetColumns.workoutSetExerciseId.inList(chunk.length)} '
+              'AND ${WorkoutSetExerciseTargetColumns.effectiveFrom.lessThanOrEqual}',
+          whereArgs: [...chunk, maxEffectiveFrom],
+          trx: txn,
+        );
+        for (final row in rows) {
+          rowsByScope
+              .putIfAbsent((
+                row.workoutSetExerciseId,
+                row.exerciseId,
+                row.setNumber,
+              ), () => [])
+              .add((model: row, insertOpIndex: null));
+        }
       }
+      return ok(rowsByScope);
+    } catch (e, st) {
+      _logger.severe('Failed to load existing workout targets', e, st);
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to load existing workout targets',
+        ),
+      );
     }
-    return ok(rowsByScope);
   }
 
   Future<
@@ -1301,21 +1360,31 @@ final class WorkoutTargetStore {
       outputSlots[index] = slot;
     }
 
-    final List<Object?> batchResults = batch.length == 0
-        ? const []
-        : await batch.commit(noResult: false);
+    try {
+      final List<Object?> batchResults = batch.length == 0
+          ? const []
+          : await batch.commit(noResult: false);
 
-    return ok([
-      for (final slot in outputSlots)
-        if (slot != null)
-          if (slot.insertOpIndex == null)
-            WorkoutSetExerciseTargetDto.fromModel(slot.model)
-          else
-            WorkoutSetExerciseTargetDto.fromModel(
-              slot.model.copyWith(
-                id: Nullable(batchResults[slot.insertOpIndex!] as int),
+      return ok([
+        for (final slot in outputSlots)
+          if (slot != null)
+            if (slot.insertOpIndex == null)
+              WorkoutSetExerciseTargetDto.fromModel(slot.model)
+            else
+              WorkoutSetExerciseTargetDto.fromModel(
+                slot.model.copyWith(
+                  id: Nullable(batchResults[slot.insertOpIndex!] as int),
+                ),
               ),
-            ),
-    ]);
+      ]);
+    } catch (e, st) {
+      _logger.severe('Failed to apply workout target changes', e, st);
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to apply workout target changes',
+        ),
+      );
+    }
   }
 }

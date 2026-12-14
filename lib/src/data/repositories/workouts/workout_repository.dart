@@ -1292,7 +1292,7 @@ class WorkoutRepository implements Repository {
           WorkoutSetExerciseOptionColumns.workoutVersion.equal,
           resolvedVersion,
         );
-      final (setExercises, setExerciseOptions, setExerciseTargets) = await (
+      final (setExercises, setExerciseOptions, setExerciseTargetsResult) = await (
         _setExerciseDao.selectMany(
           where: setExerciseQuery.where,
           whereArgs: setExerciseQuery.args,
@@ -1313,8 +1313,13 @@ class WorkoutRepository implements Repository {
           workoutId: workoutId,
           workoutVersion: resolvedVersion,
           effectiveAtOrBefore: resolvedAsOf,
+          failureType: failureType,
         ),
       ).wait;
+      if (setExerciseTargetsResult.isErr()) {
+        return err(setExerciseTargetsResult.error);
+      }
+      final setExerciseTargets = setExerciseTargetsResult.value;
       if (setExercises.isEmpty) {
         _logger.info(
           'No workout set exercises found for workout id $workoutId',
