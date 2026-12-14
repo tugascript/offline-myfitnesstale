@@ -1258,6 +1258,100 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      'AppActionButtons shows DUPLICATE independent of showMutationButtons and respects loading and narrow scaling',
+      (tester) async {
+        var duplicateCount = 0;
+
+        Future<void> pumpButtons({
+          required bool showMutationButtons,
+          VoidCallback? onDuplicate,
+          bool isLoading = false,
+        }) {
+          return tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeGenerator.lightTheme,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: AppActionButtons(
+                    isLoading: isLoading,
+                    showMutationButtons: showMutationButtons,
+                    onStart: () {},
+                    onHistory: () {},
+                    onDuplicate: onDuplicate,
+                    onEdit: showMutationButtons ? () {} : null,
+                    onDelete: showMutationButtons ? () {} : null,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
+        await pumpButtons(
+          showMutationButtons: false,
+          onDuplicate: () => duplicateCount++,
+        );
+        expect(find.text('DUPLICATE'), findsOneWidget);
+        expect(find.text('EDIT'), findsNothing);
+        expect(find.text('DELETE'), findsNothing);
+
+        await tester.tap(find.text('DUPLICATE'));
+        await tester.pump();
+        expect(duplicateCount, 1);
+
+        // isLoading disables DUPLICATE taps
+        await pumpButtons(
+          showMutationButtons: false,
+          onDuplicate: () => duplicateCount++,
+          isLoading: true,
+        );
+        await tester.tap(find.text('DUPLICATE'));
+        await tester.pump();
+        expect(duplicateCount, 1);
+
+        await pumpButtons(
+          showMutationButtons: true,
+          onDuplicate: () => duplicateCount++,
+        );
+        expect(find.text('DUPLICATE'), findsOneWidget);
+        expect(find.text('EDIT'), findsOneWidget);
+        expect(find.text('DELETE'), findsOneWidget);
+
+        await pumpButtons(showMutationButtons: false);
+        expect(find.text('DUPLICATE'), findsNothing);
+
+        // Narrow width + 200% text scaling with DUPLICATE enabled
+        await tester.binding.setSurfaceSize(const Size(320, 640));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(320, 640),
+                textScaler: TextScaler.linear(2.0),
+              ),
+              child: Scaffold(
+                body: SingleChildScrollView(
+                  child: AppActionButtons(
+                    showMutationButtons: true,
+                    onStart: () {},
+                    onHistory: () {},
+                    onDuplicate: () {},
+                    onEdit: () {},
+                    onDelete: () {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }
 

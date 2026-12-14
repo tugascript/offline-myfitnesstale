@@ -148,7 +148,7 @@ BreakPoint ratios: `xs` (<600dp: `0.8`), `sm` (≥600dp: `0.9`), `md` (≥900dp:
 | Time-series line chart (`fl_chart`) | `AppLineChart<T>` | `design_system.dart` |
 | Loading state (`CircularProgressIndicator`) | `AppSkeleton` / `AppSkeleton.listPlaceholder()` / `detailPlaceholder()` | `design_system.dart` |
 | Empty state / error state / detail error screen | `AppEmptyState` / `AppErrorState` / `AppEntityErrorScreen` / `AppNotFoundScreen` | `design_system.dart` |
-| Latest record / Active goal / History / Search modal | `LatestRecordCard` / `ActiveGoalCard` / `RecordHistorySection` / `EntitySearchModal` / `ChartPointDetailsModal` / `EntityHeaderEditCard` | `common.dart` |
+| Latest record / Active goal / History / Search / Duplicate modal | `LatestRecordCard` / `ActiveGoalCard` / `RecordHistorySection` / `EntitySearchModal` / `ChartPointDetailsModal` / `EntityHeaderEditCard` / `DuplicateEntityModal` | `common.dart` |
 | Domain badges, muscles, favorite/created-by, media | `DifficultyBadge`, `SetTypeBadge`, `CardioSetTypeBadge`, `GoalPhaseBadge`, `ProgressStatusBadge`, `OptionalBadge`, `MuscleBadge`, `MuscleGroupBadge`, `MusclesCarousel`, `FavoriteIconButton`, `FavoriteCheckbox`, `CreatedByCheckbox`, `CardioDurationInput`, `AppPicture`, `AppVideoPlayer` | `common.dart` |
 
 ---
@@ -168,7 +168,7 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 - `AppEditIconButton` & `AppDeleteIconButton` — semantic icon button presets.
 - `AppFab` — sharp `BeveledRectangleBorder` FAB (standard or extended via `label`).
 - `AppSegmentedButton<T>` — square `SegmentedButton` wrapper.
-- `AppSaveButtons`, `AppMutationButtons`, `AppActionButtons` — composed button bars for editors and detail screens.
+- `AppSaveButtons`, `AppMutationButtons`, `AppActionButtons` — composed button bars for editors and detail screens (`AppActionButtons` supports an optional `onDuplicate` action independent of `showMutationButtons`).
 
 ### Surfaces & Layout (`widgets/surfaces/`, `widgets/layout/`)
 - `AppCard` & `AppCard.listItem` — standard square card (`padding`, `margin`, `onTap`, `borderColor`, `fullWidth`).
@@ -220,6 +220,7 @@ import 'package:myfitnesstale/src/ui/common/common.dart';
 
 - **Badges (`badges/`)**: `DifficultyBadge`, `SetTypeBadge`, `CardioSetTypeBadge`, `GoalPhaseBadge`, `ProgressStatusBadge`, `OptionalBadge`, `MuscleBadge`, `MuscleGroupBadge`.
 - **Summary & Editor Cards (`cards/`)**: `LatestRecordCard`, `ActiveGoalCard`, `EntityHeaderEditCard`, `WorkoutSetSummary`.
+- **Modals (`modals/`)**: `DuplicateEntityModal`, `showDuplicateEntityModal`.
 - **History & Charts (`history/`)**: `RecordHistorySection` (header + optional chart/list toggle + date-range filter + content), `ChartPointDetailsModal`.
 - **Controls (`controls/`)**: `ExerciseTypeToggle`, `CardioDurationInput`, `FavoriteIconButton`, `FavoriteCheckbox`, `CreatedByIcon`, `CreatedByCheckbox`.
 - **Search (`search/`)**: `CommonEntitySearchForm`, `SearchFavoriteForm`, `EntitySearchModal`, `ModalSearchForm`, `ModalSearchCard`, `ModalSearchEntityName`.

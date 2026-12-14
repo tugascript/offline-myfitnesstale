@@ -1,0 +1,583 @@
+// Copyright (C) 2026 Afonso Barracha
+//
+// This file is part of My Fitness Tale.
+//
+// My Fitness Tale is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// My Fitness Tale is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite/sqflite.dart';
+
+import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_cardio_set_exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_cardio_set_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_record_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_option_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_set_model.dart';
+import 'package:myfitnesstale/src/data/repositories/core/dtos/picture_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/core/dtos/video_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
+import 'package:myfitnesstale/src/data/utils/dates.dart';
+import 'package:myfitnesstale/src/data/utils/enums.dart';
+import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
+import 'package:myfitnesstale/src/data/utils/json_data.dart';
+import 'package:myfitnesstale/src/utils/errors.dart';
+
+import '../../support/test_database.dart';
+
+void main() {
+  final testDatabase = TestDatabase();
+  final workoutRepository = WorkoutRepository.create();
+  int seedCounter = 0;
+
+  String uniqueName(String prefix) => '$prefix-${seedCounter++}';
+
+  Future<int> createStrengthExercise(
+    Database db, {
+    MuscleGroup muscleGroup = MuscleGroup.push,
+    Muscle primary = Muscle.chest,
+  }) {
+    return insertExerciseWithDetails(
+      db,
+      exercise: Exercise.create(
+        name: uniqueName('strength-ex'),
+        type: ExerciseType.strength,
+        difficulty: Difficulty.intermediate,
+      ),
+      details: StrengthExerciseDetails(
+        muscleGroup: muscleGroup,
+        muscles: TargetMuscles(primary: {primary}, secondary: const {}),
+        weightProgress: ExerciseWeightProgress.positive,
+      ),
+    );
+  }
+
+  Future<int> createCardioExercise(Database db) {
+    return insertExerciseWithDetails(
+      db,
+      exercise: Exercise.create(
+        name: uniqueName('cardio-ex'),
+        type: ExerciseType.cardio,
+        difficulty: Difficulty.beginner,
+      ),
+      details: const CardioExerciseDetails(
+        defaultMode: CardioBaseMode.time,
+        unitType: CardioUnitType.distance,
+        unit: 'km',
+      ),
+    );
+  }
+
+  setUpAll(() async {
+    await testDatabase.initialize();
+  });
+
+  tearDown(() async {
+    await testDatabase.clearWorkoutTables();
+  });
+
+  tearDownAll(() async {
+    await testDatabase.destroy();
+  });
+
+  test('duplicates strength workout with sets, exercises, and alternatives at v1 as user', () async {
+    final db = await testDatabase.db;
+    final ex1 = await createStrengthExercise(db);
+    final ex2 = await createStrengthExercise(db, primary: Muscle.triceps);
+    final alt1 = await createStrengthExercise(db, primary: Muscle.chest);
+
+    final sourceWorkoutId = await db.insert(
+      Workout.table,
+      Workout.create(
+        name: 'Push Day',
+        description: 'Heavy chest & triceps',
+        difficulty: Difficulty.advanced,
+        phase: WorkoutPhase.maxStrength,
+        muscleGroups: const {MuscleGroup.push},
+        muscles: const TargetMuscles(
+          primary: {Muscle.chest, Muscle.triceps},
+          secondary: {},
+        ),
+        isFavorite: true,
+        createdBy: CreatedBy.system,
+        editorType: EditorType.advanced,
+        totalSets: 3,
+        totalReps: 24,
+        version: 1,
+      ).toMap(),
+    );
+
+    final setId = await db.insert(
+      WorkoutSet.table,
+      WorkoutSet.create(
+        position: 1,
+        workoutId: sourceWorkoutId,
+        setType: WorkoutSetType.superSet,
+        minSets: 3,
+        maxSets: 4,
+        recommendedRestSecs: 90,
+        maxRestSecs: 120,
+        totalExercises: 2,
+        totalReps: 24,
+        workoutVersion: 1,
+        createdBy: CreatedBy.system,
+      ).toMap(),
+    );
+
+    final setEx1Id = await db.insert(
+      WorkoutSetExercise.table,
+      WorkoutSetExercise.create(
+        position: 1,
+        workoutId: sourceWorkoutId,
+        workoutVersion: 1,
+        workoutSetId: setId,
+        exerciseId: ex1,
+        minReps: 6,
+        maxReps: 8,
+        toMaxReps: true,
+        difficulty: const WorkoutSetExerciseDifficulty(
+          type: WorkoutSetExerciseDifficultyType.rpe,
+          value: 8,
+        ),
+        createdBy: CreatedBy.system,
+      ).toMap(),
+    );
+
+    await db.insert(
+      WorkoutSetExercise.table,
+      WorkoutSetExercise.create(
+        position: 2,
+        workoutId: sourceWorkoutId,
+        workoutVersion: 1,
+        workoutSetId: setId,
+        exerciseId: ex2,
+        minReps: 10,
+        maxReps: 12,
+        createdBy: CreatedBy.system,
+      ).toMap(),
+    );
+
+    await db.insert(
+      WorkoutSetExerciseOption.table,
+      WorkoutSetExerciseOption.create(
+        workoutId: sourceWorkoutId,
+        workoutSetId: setId,
+        workoutSetExerciseId: setEx1Id,
+        workoutVersion: 1,
+        exerciseId: alt1,
+        position: 1,
+        createdBy: CreatedBy.system,
+      ).toMap(),
+    );
+
+    final result = await workoutRepository.duplicateWorkout(sourceWorkoutId);
+    expect(result.isOk(), isTrue);
+
+    final dup = result.value;
+    expect(dup.id, isNot(sourceWorkoutId));
+    expect(dup.name, '(Duplicated) Push Day');
+    expect(dup.description, 'Heavy chest & triceps');
+    expect(dup.difficulty, Difficulty.advanced);
+    expect(dup.phase, WorkoutPhase.maxStrength);
+    expect(dup.editorType, EditorType.advanced);
+    expect(dup.createdBy, CreatedBy.user);
+    expect(dup.isFavorite, isFalse);
+    expect(dup.version, 1);
+    expect(dup.sets, hasLength(1));
+    expect(dup.sets!.first.id, isNot(setId));
+    expect(dup.sets!.first.setType, WorkoutSetType.superSet);
+    expect(dup.sets!.first.exercises, hasLength(2));
+    expect(dup.sets!.first.exercises![0].id, isNot(setEx1Id));
+    expect(dup.sets!.first.exercises![0].exerciseId, ex1);
+    expect(dup.sets!.first.exercises![0].toMaxReps, isTrue);
+    expect(dup.sets!.first.exercises![0].options, hasLength(1));
+    expect(dup.sets!.first.exercises![0].options!.first.exerciseId, alt1);
+    expect(dup.sets!.first.exercises![1].exerciseId, ex2);
+
+    final dupRecords = await db.query(
+      WorkoutRecord.table,
+      where: '${WorkoutRecordColumns.workoutId.value} = ?',
+      whereArgs: [dup.id],
+    );
+    expect(dupRecords, isEmpty);
+  });
+
+  test(
+    'duplicates cardio workout with cardio sets and cardio exercises',
+    () async {
+      final db = await testDatabase.db;
+      final cardioEx = await createCardioExercise(db);
+
+      final sourceId = await db.insert(
+        Workout.table,
+        Workout.create(
+          name: 'HIIT Run',
+          difficulty: Difficulty.intermediate,
+          editorType: EditorType.cardio,
+          totalSets: 4,
+          totalReps: 0,
+        ).toMap(),
+      );
+
+      final cardioSetId = await db.insert(
+        WorkoutCardioSet.table,
+        WorkoutCardioSet.create(
+          position: 1,
+          workoutId: sourceId,
+          workoutVersion: 1,
+          setType: CardioSetType.interval,
+          restSecs: 30,
+          rounds: 4,
+        ).toMap(),
+      );
+
+      await db.insert(
+        WorkoutCardioSetExercise.table,
+        WorkoutCardioSetExercise.create(
+          position: 1,
+          workoutId: sourceId,
+          workoutVersion: 1,
+          workoutCardioSetId: cardioSetId,
+          exerciseId: cardioEx,
+          mode: CardioBaseMode.time,
+          quantity: 60,
+          restSecs: 15,
+        ).toMap(),
+      );
+
+      final result = await workoutRepository.duplicateWorkout(
+        sourceId,
+        name: '  Custom HIIT  ',
+      );
+      expect(result.isOk(), isTrue);
+
+      final dup = result.value;
+      expect(dup.name, 'Custom HIIT');
+      expect(dup.isCardio, isTrue);
+      expect(dup.cardioSets, hasLength(1));
+      expect(dup.cardioSets!.first.id, isNot(cardioSetId));
+      expect(dup.cardioSets!.first.rounds, 4);
+      expect(dup.cardioSets!.first.exercises, hasLength(1));
+      expect(dup.cardioSets!.first.exercises!.first.exerciseId, cardioEx);
+      expect(dup.cardioSets!.first.exercises!.first.quantity, 60);
+    },
+  );
+
+  test('multi-version source workout clones only latest version into v1 without records', () async {
+    final db = await testDatabase.db;
+    final exV1 = await createStrengthExercise(db);
+    final exV2 = await createStrengthExercise(db, primary: Muscle.lats);
+
+    final sourceId = await db.insert(
+      Workout.table,
+      Workout.create(
+        name: 'Versioned Workout',
+        difficulty: Difficulty.beginner,
+        version: 2,
+        totalSets: 3,
+        totalReps: 30,
+      ).toMap(),
+    );
+
+    // Version 1 set (historical)
+    final v1SetId = await db.insert(
+      WorkoutSet.table,
+      WorkoutSet.create(
+        position: 1,
+        workoutId: sourceId,
+        setType: WorkoutSetType.standard,
+        minSets: 2,
+        recommendedRestSecs: 60,
+        workoutVersion: 1,
+        totalExercises: 1,
+        totalReps: 10,
+      ).toMap(),
+    );
+    await db.insert(
+      WorkoutSetExercise.table,
+      WorkoutSetExercise.create(
+        position: 1,
+        workoutId: sourceId,
+        workoutVersion: 1,
+        workoutSetId: v1SetId,
+        exerciseId: exV1,
+        minReps: 5,
+      ).toMap(),
+    );
+
+    // Version 2 set (current)
+    final v2SetId = await db.insert(
+      WorkoutSet.table,
+      WorkoutSet.create(
+        position: 1,
+        workoutId: sourceId,
+        setType: WorkoutSetType.standard,
+        minSets: 3,
+        recommendedRestSecs: 90,
+        workoutVersion: 2,
+        totalExercises: 1,
+        totalReps: 30,
+      ).toMap(),
+    );
+    await db.insert(
+      WorkoutSetExercise.table,
+      WorkoutSetExercise.create(
+        position: 1,
+        workoutId: sourceId,
+        workoutVersion: 2,
+        workoutSetId: v2SetId,
+        exerciseId: exV2,
+        minReps: 10,
+      ).toMap(),
+    );
+
+    await db.insert(
+      WorkoutRecord.table,
+      WorkoutRecord.create(
+        workoutId: sourceId,
+        version: 1,
+        startedAt: DateUtilities.getNowUtcUnix(),
+      ).toMap(),
+    );
+
+    final result = await workoutRepository.duplicateWorkout(sourceId);
+    expect(result.isOk(), isTrue);
+
+    final dup = result.value;
+    expect(dup.version, 1);
+    expect(dup.sets, hasLength(1));
+    expect(dup.sets!.first.minSets, 3);
+    expect(dup.sets!.first.exercises, hasLength(1));
+    expect(dup.sets!.first.exercises!.first.exerciseId, exV2);
+  });
+
+  test('auto-numbers default duplicates, treats whitespace as default, rejects custom collisions, and handles notFound', () async {
+    final db = await testDatabase.db;
+    final sourceId = await db.insert(
+      Workout.table,
+      Workout.create(
+        name: 'Empty Workout',
+        difficulty: Difficulty.beginner,
+      ).toMap(),
+    );
+
+    final first = await workoutRepository.duplicateWorkout(sourceId);
+    expect(first.isOk(), isTrue);
+    expect(first.value.name, '(Duplicated) Empty Workout');
+    expect(first.value.sets, isEmpty);
+
+    final second = await workoutRepository.duplicateWorkout(
+      sourceId,
+      name: '   ',
+    );
+    expect(second.isOk(), isTrue);
+    expect(second.value.name, '(Duplicated 2) Empty Workout');
+
+    final third = await workoutRepository.duplicateWorkout(sourceId);
+    expect(third.isOk(), isTrue);
+    expect(third.value.name, '(Duplicated 3) Empty Workout');
+
+    final collision = await workoutRepository.duplicateWorkout(
+      sourceId,
+      name: '(Duplicated) Empty Workout',
+    );
+    expect(collision.isErr(), isTrue);
+    expect(collision.error.type, SingleErrorTypes.invalidInput);
+
+    final missing = await workoutRepository.duplicateWorkout(999999);
+    expect(missing.isErr(), isTrue);
+    expect(missing.error.type, SingleErrorTypes.notFound);
+  });
+
+  test('duplicates basic workout preserving media, muscles, totals, and keeps source intact after duplicate deletion', () async {
+    final db = await testDatabase.db;
+    final ex = await createStrengthExercise(db);
+    const picture = PictureData(
+      storage: PictureStorage.files,
+      uri: 'workouts/basic.jpg',
+    );
+    const video = VideoData(
+      platform: VideoPlatform.youtube,
+      uri: 'https://youtube.com/watch?v=abc123',
+    );
+
+    final sourceId = await db.insert(
+      Workout.table,
+      Workout.create(
+        name: 'Basic Full',
+        difficulty: Difficulty.beginner,
+        editorType: EditorType.basic,
+        picture: picture,
+        video: video,
+        muscleGroups: const {MuscleGroup.push},
+        muscles: const TargetMuscles(
+          primary: {Muscle.chest},
+          secondary: {Muscle.triceps},
+        ),
+        totalSets: 3,
+        totalReps: 30,
+      ).toMap(),
+    );
+
+    final setId = await db.insert(
+      WorkoutSet.table,
+      WorkoutSet.create(
+        position: 1,
+        workoutId: sourceId,
+        setType: WorkoutSetType.standard,
+        minSets: 3,
+        recommendedRestSecs: 60,
+        workoutVersion: 1,
+        totalExercises: 1,
+        totalReps: 30,
+      ).toMap(),
+    );
+    await db.insert(
+      WorkoutSetExercise.table,
+      WorkoutSetExercise.create(
+        position: 1,
+        workoutId: sourceId,
+        workoutVersion: 1,
+        workoutSetId: setId,
+        exerciseId: ex,
+        minReps: 10,
+      ).toMap(),
+    );
+    await db.insert(
+      WorkoutRecord.table,
+      WorkoutRecord.create(
+        workoutId: sourceId,
+        version: 1,
+        startedAt: DateUtilities.getNowUtcUnix(),
+      ).toMap(),
+    );
+
+    final result = await workoutRepository.duplicateWorkout(sourceId);
+    expect(result.isOk(), isTrue);
+
+    final dup = result.value;
+    expect(dup.editorType, EditorType.basic);
+    expect(dup.picture, PictureDto.fromModel(picture));
+    expect(dup.video, VideoDto.fromModel(video));
+    expect(dup.muscleGroups, const {MuscleGroup.push});
+    expect(
+      dup.muscles,
+      const TargetMuscles(primary: {Muscle.chest}, secondary: {Muscle.triceps}),
+    );
+    expect(dup.totalSets, 3);
+    expect(dup.totalReps, 30);
+
+    final deleteResult = await workoutRepository.deleteWorkout(dup.id);
+    expect(deleteResult.isOk(), isTrue);
+
+    final sourceStillExists = await workoutRepository.getWorkout(sourceId);
+    expect(sourceStillExists.isOk(), isTrue);
+    expect(sourceStillExists.value.sets, hasLength(1));
+
+    final sourceRecords = await db.query(
+      WorkoutRecord.table,
+      where: '${WorkoutRecordColumns.workoutId.value} = ?',
+      whereArgs: [sourceId],
+    );
+    expect(sourceRecords, hasLength(1));
+  });
+
+  test('fills lowest unused suffix gap in O(1) and batch-clones multi-set workouts accurately', () async {
+    final db = await testDatabase.db;
+    final ex1 = await createStrengthExercise(db);
+    final ex2 = await createStrengthExercise(db, primary: Muscle.triceps);
+    final alt = await createStrengthExercise(db, primary: Muscle.shoulders);
+
+    final sourceId = await db.insert(
+      Workout.table,
+      Workout.create(
+        name: 'Batch Bench',
+        difficulty: Difficulty.intermediate,
+        editorType: EditorType.advanced,
+        totalSets: 30,
+        totalReps: 300,
+      ).toMap(),
+    );
+
+    for (int s = 1; s <= 10; s++) {
+      final setId = await db.insert(
+        WorkoutSet.table,
+        WorkoutSet.create(
+          position: s,
+          workoutId: sourceId,
+          setType: WorkoutSetType.standard,
+          minSets: 3,
+          recommendedRestSecs: 90,
+          workoutVersion: 1,
+          totalExercises: 2,
+          totalReps: 30,
+        ).toMap(),
+      );
+      for (int e = 1; e <= 2; e++) {
+        final seId = await db.insert(
+          WorkoutSetExercise.table,
+          WorkoutSetExercise.create(
+            position: e,
+            workoutId: sourceId,
+            workoutVersion: 1,
+            workoutSetId: setId,
+            exerciseId: e == 1 ? ex1 : ex2,
+            minReps: 8,
+            maxReps: 10,
+          ).toMap(),
+        );
+        await db.insert(
+          WorkoutSetExerciseOption.table,
+          WorkoutSetExerciseOption.create(
+            workoutId: sourceId,
+            workoutSetId: setId,
+            workoutSetExerciseId: seId,
+            workoutVersion: 1,
+            exerciseId: alt,
+            position: 1,
+          ).toMap(),
+        );
+      }
+    }
+
+    // Seed gap: (Duplicated), (Duplicated 2), (Duplicated 4) exist -> next must pick 3
+    final d1 = await workoutRepository.duplicateWorkout(sourceId);
+    final d2 = await workoutRepository.duplicateWorkout(sourceId);
+    final d4 = await workoutRepository.duplicateWorkout(
+      sourceId,
+      name: '(Duplicated 4) Batch Bench',
+    );
+    expect(d1.value.name, '(Duplicated) Batch Bench');
+    expect(d2.value.name, '(Duplicated 2) Batch Bench');
+    expect(d4.value.name, '(Duplicated 4) Batch Bench');
+
+    final d3 = await workoutRepository.duplicateWorkout(sourceId);
+    expect(d3.isOk(), isTrue);
+    expect(d3.value.name, '(Duplicated 3) Batch Bench');
+    expect(d3.value.sets, hasLength(10));
+    for (int i = 0; i < 10; i++) {
+      final set = d3.value.sets![i];
+      expect(set.position, i + 1);
+      expect(set.exercises, hasLength(2));
+      expect(set.exercises![0].options, hasLength(1));
+      expect(set.exercises![0].options!.first.exerciseId, alt);
+    }
+
+    // Deleting (Duplicated 2) allows next default duplicate to reuse slot 2
+    await workoutRepository.deleteWorkout(d2.value.id);
+    final reused = await workoutRepository.duplicateWorkout(sourceId);
+    expect(reused.value.name, '(Duplicated 2) Batch Bench');
+  });
+}
