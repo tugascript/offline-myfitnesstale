@@ -715,6 +715,343 @@ final class WorkoutRepository implements Repository {
     }
   }
 
+  static const _duplicateWorkoutFailure = ServiceError(
+    type: SingleErrorTypes.operationFailure,
+    description: 'Failed to duplicate workout',
+  );
+
+  Future<Result<WorkoutDto, ServiceError<SingleErrorTypes>>> duplicateWorkout(
+    int id, {
+    String? name,
+  }) async {
+    _logger.info('Duplicating workout with id $id');
+    try {
+      final writeResult = await _workoutDao.startTransaction((txn) async {
+        final Workout? source = await _workoutDao.selectOne(id, txn);
+        if (source == null) {
+          _logger.warning('Workout with id $id not found');
+          return err<
+            ({Workout workout, bool isCardio}),
+            ServiceError<SingleErrorTypes>
+          >(
+            const ServiceError(
+              type: SingleErrorTypes.notFound,
+              description: 'Workout not found',
+            ),
+          );
+        }
+
+        final nameResult = await resolveDuplicateName(
+          dao: _workoutDao,
+          nameColumn: WorkoutColumns.name,
+          sourceName: source.name,
+          entityLabel: 'workout',
+          requestedName: name,
+          trx: txn,
+        );
+        if (nameResult.isErr()) return err(nameResult.error);
+
+        final duplicatedWorkout = Workout.create(
+          name: nameResult.value,
+          description: source.description,
+          picture: source.picture,
+          video: source.video,
+          difficulty: source.difficulty,
+          phase: source.phase,
+          muscleGroups: source.muscleGroups,
+          muscles: source.muscles,
+          totalSets: source.totalSets,
+          totalReps: source.totalReps,
+          editorType: source.editorType,
+          isFavorite: false,
+          createdBy: CreatedBy.user,
+          version: 1,
+        );
+        final int newWorkoutId = await _workoutDao.insert(
+          duplicatedWorkout,
+          txn,
+        );
+        if (newWorkoutId <= 0) return err(_duplicateWorkoutFailure);
+
+        final createdWorkoutModel = duplicatedWorkout.copyWith(
+          id: Nullable(newWorkoutId),
+        );
+        final isCardio = source.editorType == EditorType.cardio;
+        final cloneResult = isCardio
+            ? await _duplicateCardioSets(
+                sourceWorkoutId: id,
+                sourceVersion: source.version,
+                targetWorkoutId: newWorkoutId,
+                txn: txn,
+              )
+            : await _duplicateStrengthSets(
+                sourceWorkoutId: id,
+                sourceVersion: source.version,
+                targetWorkoutId: newWorkoutId,
+                txn: txn,
+              );
+        if (cloneResult.isErr()) return err(cloneResult.error);
+
+        return ok((workout: createdWorkoutModel, isCardio: isCardio));
+      });
+      if (writeResult.isErr()) return err(writeResult.error);
+
+      final (:workout, :isCardio) = writeResult.value;
+      if (isCardio) {
+        final loadedCardioSetsResult = await _loadWorkoutCardioSets(
+          workout.id!,
+          1,
+          SingleErrorTypes.operationFailure,
+        );
+        if (loadedCardioSetsResult.isErr()) {
+          return err(loadedCardioSetsResult.error);
+        }
+        return ok(
+          WorkoutDto.fromModel(
+            workout,
+            cardioSets: loadedCardioSetsResult.value,
+          ),
+        );
+      }
+
+      final loadedSetsResult = await _loadWorkoutSets(
+        workout.id!,
+        1,
+        SingleErrorTypes.operationFailure,
+      );
+      if (loadedSetsResult.isErr()) return err(loadedSetsResult.error);
+      return ok(WorkoutDto.fromModel(workout, sets: loadedSetsResult.value));
+    } catch (e, stackTrace) {
+      _logger.severe('Failed to duplicate workout with id $id', e, stackTrace);
+      return err(_duplicateWorkoutFailure);
+    }
+  }
+
+  Future<Result<void, ServiceError<SingleErrorTypes>>> _duplicateCardioSets({
+    required int sourceWorkoutId,
+    required int sourceVersion,
+    required int targetWorkoutId,
+    required Transaction txn,
+  }) async {
+    try {
+      final cardioSetQuery = WhereBuilder()
+        ..and(WorkoutCardioSetColumns.workoutId.equal, sourceWorkoutId)
+        ..and(WorkoutCardioSetColumns.workoutVersion.equal, sourceVersion);
+      final sourceCardioSets = await _cardioSetDao.selectMany(
+        where: cardioSetQuery.where,
+        whereArgs: cardioSetQuery.args,
+        orderBy: [WorkoutCardioSetColumns.position.orderAsc],
+        trx: txn,
+      );
+      if (sourceCardioSets.isEmpty) return ok(null);
+
+      final cardioExQuery = WhereBuilder()
+        ..and(WorkoutCardioSetExerciseColumns.workoutId.equal, sourceWorkoutId)
+        ..and(
+          WorkoutCardioSetExerciseColumns.workoutVersion.equal,
+          sourceVersion,
+        );
+      final sourceCardioExercises = await _cardioSetExerciseDao.selectMany(
+        where: cardioExQuery.where,
+        whereArgs: cardioExQuery.args,
+        orderBy: [
+          WorkoutCardioSetExerciseColumns.workoutCardioSetId.orderAsc,
+          WorkoutCardioSetExerciseColumns.position.orderAsc,
+        ],
+        trx: txn,
+      );
+
+      final clonedSets = sourceCardioSets
+          .map(
+            (set) => WorkoutCardioSet.create(
+              position: set.position,
+              workoutId: targetWorkoutId,
+              workoutVersion: 1,
+              setType: set.setType,
+              restSecs: set.restSecs,
+              rounds: set.rounds,
+              createdBy: CreatedBy.user,
+            ),
+          )
+          .toList(growable: false);
+      final newSetIds = await _cardioSetDao.insertManyReturningIds(
+        clonedSets,
+        txn,
+      );
+      if (newSetIds.length != sourceCardioSets.length ||
+          newSetIds.any((id) => id <= 0)) {
+        return err(_duplicateWorkoutFailure);
+      }
+
+      if (sourceCardioExercises.isEmpty) return ok(null);
+
+      final setIdMap = <int, int>{
+        for (int i = 0; i < sourceCardioSets.length; i++)
+          sourceCardioSets[i].id!: newSetIds[i],
+      };
+      final allClonedExercises = <WorkoutCardioSetExercise>[];
+      for (final ex in sourceCardioExercises) {
+        final targetSetId = setIdMap[ex.workoutCardioSetId];
+        if (targetSetId == null) return err(_duplicateWorkoutFailure);
+        allClonedExercises.add(
+          WorkoutCardioSetExercise.create(
+            position: ex.position,
+            workoutId: targetWorkoutId,
+            workoutVersion: 1,
+            workoutCardioSetId: targetSetId,
+            exerciseId: ex.exerciseId,
+            restSecs: ex.restSecs,
+            mode: ex.mode,
+            quantity: ex.quantity,
+            createdBy: CreatedBy.user,
+          ),
+        );
+      }
+      await _cardioSetExerciseDao.insertMany(allClonedExercises, txn);
+
+      return ok(null);
+    } catch (e, stackTrace) {
+      _logger.severe(_duplicateWorkoutFailure.description, e, stackTrace);
+      return err(_duplicateWorkoutFailure);
+    }
+  }
+
+  Future<Result<void, ServiceError<SingleErrorTypes>>> _duplicateStrengthSets({
+    required int sourceWorkoutId,
+    required int sourceVersion,
+    required int targetWorkoutId,
+    required Transaction txn,
+  }) async {
+    try {
+      final setQuery = WhereBuilder()
+        ..and(WorkoutSetColumns.workoutId.equal, sourceWorkoutId)
+        ..and(WorkoutSetColumns.workoutVersion.equal, sourceVersion);
+      final sourceSets = await _setDao.selectMany(
+        where: setQuery.where,
+        whereArgs: setQuery.args,
+        orderBy: [WorkoutSetColumns.position.orderAsc],
+        trx: txn,
+      );
+      if (sourceSets.isEmpty) return ok(null);
+
+      final clonedSets = sourceSets
+          .map(
+            (set) => WorkoutSet.create(
+              position: set.position,
+              workoutId: targetWorkoutId,
+              setType: set.setType,
+              minSets: set.minSets,
+              maxSets: set.maxSets,
+              recommendedRestSecs: set.recommendedRestSecs,
+              maxRestSecs: set.maxRestSecs,
+              totalExercises: set.totalExercises,
+              totalReps: set.totalReps,
+              workoutVersion: 1,
+              createdBy: CreatedBy.user,
+            ),
+          )
+          .toList(growable: false);
+      final newSetIds = await _setDao.insertManyReturningIds(clonedSets, txn);
+      if (newSetIds.length != sourceSets.length ||
+          newSetIds.any((id) => id <= 0)) {
+        return err(_duplicateWorkoutFailure);
+      }
+
+      final setExQuery = WhereBuilder()
+        ..and(WorkoutSetExerciseColumns.workoutId.equal, sourceWorkoutId)
+        ..and(WorkoutSetExerciseColumns.workoutVersion.equal, sourceVersion);
+      final sourceSetExercises = await _setExerciseDao.selectMany(
+        where: setExQuery.where,
+        whereArgs: setExQuery.args,
+        orderBy: [
+          WorkoutSetExerciseColumns.workoutSetId.orderAsc,
+          WorkoutSetExerciseColumns.position.orderAsc,
+        ],
+        trx: txn,
+      );
+      if (sourceSetExercises.isEmpty) return ok(null);
+
+      final setIdMap = <int, int>{
+        for (int i = 0; i < sourceSets.length; i++)
+          sourceSets[i].id!: newSetIds[i],
+      };
+      final clonedSetExercises = <WorkoutSetExercise>[];
+      for (final setEx in sourceSetExercises) {
+        final targetSetId = setIdMap[setEx.workoutSetId];
+        if (targetSetId == null) return err(_duplicateWorkoutFailure);
+        clonedSetExercises.add(
+          WorkoutSetExercise.create(
+            position: setEx.position,
+            workoutId: targetWorkoutId,
+            workoutVersion: 1,
+            workoutSetId: targetSetId,
+            exerciseId: setEx.exerciseId,
+            minReps: setEx.minReps,
+            maxReps: setEx.maxReps,
+            toMaxReps: setEx.toMaxReps,
+            difficulty: setEx.difficulty,
+            createdBy: CreatedBy.user,
+          ),
+        );
+      }
+      final newSetExIds = await _setExerciseDao.insertManyReturningIds(
+        clonedSetExercises,
+        txn,
+      );
+      if (newSetExIds.length != sourceSetExercises.length ||
+          newSetExIds.any((id) => id <= 0)) {
+        return err(_duplicateWorkoutFailure);
+      }
+
+      final optionQuery = WhereBuilder()
+        ..and(WorkoutSetExerciseOptionColumns.workoutId.equal, sourceWorkoutId)
+        ..and(
+          WorkoutSetExerciseOptionColumns.workoutVersion.equal,
+          sourceVersion,
+        );
+      final sourceOptions = await _setExerciseOptionDao.selectMany(
+        where: optionQuery.where,
+        whereArgs: optionQuery.args,
+        orderBy: [
+          WorkoutSetExerciseOptionColumns.workoutSetExerciseId.orderAsc,
+          WorkoutSetExerciseOptionColumns.position.orderAsc,
+        ],
+        trx: txn,
+      );
+      if (sourceOptions.isEmpty) return ok(null);
+
+      final setExMap = <int, ({int setId, int setExId})>{
+        for (int i = 0; i < sourceSetExercises.length; i++)
+          sourceSetExercises[i].id!: (
+            setId: clonedSetExercises[i].workoutSetId,
+            setExId: newSetExIds[i],
+          ),
+      };
+      final allClonedOptions = <WorkoutSetExerciseOption>[];
+      for (final opt in sourceOptions) {
+        final target = setExMap[opt.workoutSetExerciseId];
+        if (target == null) return err(_duplicateWorkoutFailure);
+        allClonedOptions.add(
+          WorkoutSetExerciseOption.create(
+            workoutId: targetWorkoutId,
+            workoutSetId: target.setId,
+            workoutSetExerciseId: target.setExId,
+            workoutVersion: 1,
+            exerciseId: opt.exerciseId,
+            position: opt.position,
+            createdBy: CreatedBy.user,
+          ),
+        );
+      }
+      await _setExerciseOptionDao.insertMany(allClonedOptions, txn);
+
+      return ok(null);
+    } catch (e, stackTrace) {
+      _logger.severe(_duplicateWorkoutFailure.description, e, stackTrace);
+      return err(_duplicateWorkoutFailure);
+    }
+  }
+
   Future<Result<List<WorkoutSetDto>, ServiceError<OperationErrorTypes>>>
   getWorkoutSets(int workoutId, {int? version}) async {
     _logger.info('Getting workout sets with workout id $workoutId');
@@ -754,9 +1091,13 @@ final class WorkoutRepository implements Repository {
     }
   }
 
-  Future<Result<List<WorkoutSetDto>, ServiceError<E>>> _loadWorkoutSets<
-    E extends ErrorTypes
-  >(int workoutId, int resolvedVersion, E failureType) async {
+  Future<Result<List<WorkoutSetDto>, ServiceError<E>>>
+  _loadWorkoutSets<E extends ErrorTypes>(
+    int workoutId,
+    int resolvedVersion,
+    E failureType, {
+    Transaction? trx,
+  }) async {
     try {
       final setQuery = WhereBuilder()
         ..and(WorkoutSetColumns.workoutId.equal, workoutId)
@@ -768,6 +1109,7 @@ final class WorkoutRepository implements Repository {
           WorkoutSetColumns.workoutId.orderAsc,
           WorkoutSetColumns.position.orderAsc,
         ],
+        trx: trx,
       );
       if (workoutSets.isEmpty) {
         _logger.info('No workout sets found for workout id $workoutId');
@@ -783,25 +1125,30 @@ final class WorkoutRepository implements Repository {
           WorkoutSetExerciseOptionColumns.workoutVersion.equal,
           resolvedVersion,
         );
-      final childResults = await Future.wait([
-        _setExerciseDao.selectMany(
-          where: setExerciseQuery.where,
-          whereArgs: setExerciseQuery.args,
-          orderBy: [
-            WorkoutSetExerciseColumns.workoutSetId.orderAsc,
-            WorkoutSetExerciseColumns.position.orderAsc,
-          ],
-        ),
-        _setExerciseOptionDao.selectMany(
-          where: optionQuery.where,
-          whereArgs: optionQuery.args,
-          orderBy: [
-            WorkoutSetExerciseOptionColumns.workoutSetExerciseId.orderAsc,
-            WorkoutSetExerciseOptionColumns.position.orderAsc,
-          ],
-        ),
-      ]);
-      final setExercises = childResults[0] as List<WorkoutSetExercise>;
+      Future<List<WorkoutSetExercise>> loadSetExercises() =>
+          _setExerciseDao.selectMany(
+            where: setExerciseQuery.where,
+            whereArgs: setExerciseQuery.args,
+            orderBy: [
+              WorkoutSetExerciseColumns.workoutSetId.orderAsc,
+              WorkoutSetExerciseColumns.position.orderAsc,
+            ],
+            trx: trx,
+          );
+      Future<List<WorkoutSetExerciseOption>> loadOptions() =>
+          _setExerciseOptionDao.selectMany(
+            where: optionQuery.where,
+            whereArgs: optionQuery.args,
+            orderBy: [
+              WorkoutSetExerciseOptionColumns.workoutSetExerciseId.orderAsc,
+              WorkoutSetExerciseOptionColumns.position.orderAsc,
+            ],
+            trx: trx,
+          );
+
+      final (setExercises, setExerciseOptions) = trx == null
+          ? await (loadSetExercises(), loadOptions()).wait
+          : (await loadSetExercises(), await loadOptions());
       if (setExercises.isEmpty) {
         _logger.info(
           'No workout set exercises found for workout id $workoutId',
@@ -810,8 +1157,6 @@ final class WorkoutRepository implements Repository {
           workoutSets.map((ws) => WorkoutSetDto.fromModel(ws)).toList(),
         );
       }
-      final setExerciseOptions =
-          childResults[1] as List<WorkoutSetExerciseOption>;
 
       final Set<int> exerciseIds = <int>{
         ...setExercises.map((e) => e.exerciseId),
@@ -836,6 +1181,7 @@ final class WorkoutRepository implements Repository {
         dao: _exerciseDao,
         column: ExerciseColumns.id,
         values: exerciseIds,
+        trx: trx,
       );
       if (exercisesResult.isErr()) return err(exercisesResult.error);
       final exerciseMapResult = await hydrateExerciseDtoMap(
@@ -843,6 +1189,7 @@ final class WorkoutRepository implements Repository {
         exercises: exercisesResult.value,
         strengthExerciseDao: _strengthExerciseDao,
         cardioExerciseDao: _cardioExerciseDao,
+        trx: trx,
       );
       if (exerciseMapResult.isErr()) return err(exerciseMapResult.error);
       final Map<int, ExerciseDto> exerciseMap = exerciseMapResult.value;

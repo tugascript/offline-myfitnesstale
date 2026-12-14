@@ -129,10 +129,26 @@ final class Dao<T extends Model> {
     return Sqflite.firstIntValue(maps) ?? 0;
   }
 
+  Future<List<String>> selectStringColumn({
+    required String column,
+    String? where,
+    List<Object?>? whereArgs,
+    Transaction? trx,
+  }) async {
+    final DatabaseExecutor db = trx ?? await _databaseHelper.db;
+    final rows = await db.query(
+      _tableName,
+      columns: [column],
+      where: where,
+      whereArgs: whereArgs,
+    );
+    return rows.map((row) => row[column] as String).toList(growable: false);
+  }
+
   Future<int> insert(T model, [Transaction? trx]) async {
     final DatabaseExecutor db = trx ?? await _databaseHelper.db;
     final modelMap = model.toMap();
-    _logger.info("insert: $modelMap");
+    _logger.info(() => "insert: $modelMap");
     return await db.insert(
       _tableName,
       modelMap,
@@ -141,20 +157,41 @@ final class Dao<T extends Model> {
   }
 
   Future<void> insertMany(List<T> models, [Transaction? trx]) async {
+    if (models.isEmpty) return;
     final DatabaseExecutor db = trx ?? await _databaseHelper.db;
     final Batch batch = db.batch();
+    _logger.info(() => "insertMany: ${models.length}");
 
     for (T model in models) {
-      final modelMap = model.toMap();
-      _logger.info("insertMany: $modelMap");
       batch.insert(
         _tableName,
-        modelMap,
+        model.toMap(),
         conflictAlgorithm: ConflictAlgorithm.ignore,
       );
     }
 
     await batch.commit(noResult: true);
+  }
+
+  Future<List<int>> insertManyReturningIds(
+    List<T> models, [
+    Transaction? trx,
+  ]) async {
+    if (models.isEmpty) return const [];
+    final DatabaseExecutor db = trx ?? await _databaseHelper.db;
+    final Batch batch = db.batch();
+    _logger.info(() => "insertManyReturningIds: ${models.length}");
+
+    for (final T model in models) {
+      batch.insert(
+        _tableName,
+        model.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+    }
+
+    final results = await batch.commit(noResult: false);
+    return results.map((r) => r is int ? r : 0).toList(growable: false);
   }
 
   Future<bool> update(T model, [Transaction? trx]) async {
