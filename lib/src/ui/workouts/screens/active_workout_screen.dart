@@ -34,6 +34,7 @@ import '../../workout_plans/view_models/workout_plan_record_cubit.dart';
 import '../view_models/active_workout_cubit.dart';
 import '../view_models/states/active_workout_state.dart';
 import '../widgets/details/complete_modal.dart';
+import '../widgets/details/editors/exercise_target_editor_data.dart';
 import '../widgets/progress/active_cardio_exercise_card.dart';
 import '../widgets/progress/active_cardio_time_exercise.dart';
 import '../widgets/progress/active_cardio_units_exercise.dart';
@@ -241,7 +242,6 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                   activeState.currentSelectedExerciseId ??
                   workoutSetExercise?.exerciseId;
               final currentSet = activeState.currentSet;
-              final previousRecord = activeState.latestMatchingExerciseRecord;
 
               final currentCardioSet = activeState.currentCardioSet;
               final currentCardioExercise = activeState.currentCardioExercise;
@@ -442,6 +442,14 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                           canChangeExercise:
                               activeState.canChangeCurrentExercise,
                           isLoading: activeState.isLoading,
+                          targetText: activeState.currentTarget != null
+                              ? formatResolvedTarget(
+                                  activeState.currentTarget!,
+                                  units:
+                                      profileState.system?.units ??
+                                      Units.metric,
+                                )
+                              : null,
                           onChangeExercise: activeState.canChangeCurrentExercise
                               ? () => _openExerciseOptionPicker(
                                   workoutSetExercise: workoutSetExercise,
@@ -492,12 +500,12 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                             initialWeight:
                                 profileState.system?.units == Units.imperial
                                 ? Converters.gramsToLbs(
-                                    previousRecord?.weightGrams ?? 0,
+                                    activeState.initialLogValues.weightGrams,
                                   )
                                 : Converters.gramsToKg(
-                                    previousRecord?.weightGrams ?? 0,
+                                    activeState.initialLogValues.weightGrams,
                                   ),
-                            initialReps: previousRecord?.reps ?? 0,
+                            initialReps: activeState.initialLogValues.reps,
                             isLoading: activeState.isLoading,
                             onLogSet:
                                 ({

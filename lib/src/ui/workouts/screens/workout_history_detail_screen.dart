@@ -21,6 +21,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/workouts/dtos/workout_cardio_set_record_dto.dart';
 import '../../../data/repositories/workouts/dtos/workout_set_record_dto.dart';
+import '../../../data/utils/dates.dart';
 import '../../../data/utils/enums.dart';
 import '../../../routing/routes.dart';
 import '../../core/design_system/design_system.dart';
@@ -53,19 +54,37 @@ class WorkoutHistoryDetailScreen extends StatefulWidget {
 
 class _WorkoutHistoryDetailScreenState
     extends State<WorkoutHistoryDetailScreen> {
+  int? _syncedTargetsAsOf;
+
+  void _syncHistoricalWorkoutTargets(DateTime startedAt) {
+    final asOf = DateUtilities.getDateUnix(startedAt);
+    if (_syncedTargetsAsOf == asOf) return;
+    _syncedTargetsAsOf = asOf;
+    context.read<WorkoutCubit>().getWorkout(
+      widget.workoutId,
+      version: widget.version,
+      targetsAsOf: asOf,
+      refresh: true,
+    );
+  }
+
   @override
   void initState() {
     super.initState();
 
-    final workoutCubit = context.read<WorkoutCubit>();
-    if (workoutCubit.state.selectedWorkout?.id != widget.workoutId ||
-        workoutCubit.state.selectedWorkout?.version != widget.version) {
-      workoutCubit.getWorkout(widget.workoutId, version: widget.version);
-    }
-
     final workoutRecordCubit = context.read<WorkoutRecordCubit>();
-    if (workoutRecordCubit.state.selectedWorkoutRecord?.id !=
-        widget.workoutRecordId) {
+    final selectedRecord = workoutRecordCubit.state.selectedWorkoutRecord;
+    final hasRecord =
+        selectedRecord != null && selectedRecord.id == widget.workoutRecordId;
+
+    if (hasRecord) {
+      _syncHistoricalWorkoutTargets(selectedRecord.startedAt);
+    } else {
+      final workoutCubit = context.read<WorkoutCubit>();
+      if (workoutCubit.state.selectedWorkout?.id != widget.workoutId ||
+          workoutCubit.state.selectedWorkout?.version != widget.version) {
+        workoutCubit.getWorkout(widget.workoutId, version: widget.version);
+      }
       workoutRecordCubit.getWorkoutRecord(widget.workoutRecordId);
     }
   }
@@ -84,8 +103,32 @@ class _WorkoutHistoryDetailScreenState
               scrollable: true,
               body: Padding(
                 padding: EdgeInsets.all(sizes.viewPadding),
-                child: BlocBuilder<WorkoutRecordCubit, WorkoutRecordState>(
+                child: BlocConsumer<WorkoutRecordCubit, WorkoutRecordState>(
+                  listenWhen: (previous, current) =>
+                      current.selectedWorkoutRecord?.id ==
+                          widget.workoutRecordId &&
+                      previous.selectedWorkoutRecord !=
+                          current.selectedWorkoutRecord,
+                  listener: (context, workoutRecordState) {
+                    final record = workoutRecordState.selectedWorkoutRecord;
+                    if (record != null) {
+                      _syncHistoricalWorkoutTargets(record.startedAt);
+                    }
+                  },
                   builder: (context, workoutRecordState) {
+                    final selectedRecord =
+                        workoutRecordState.selectedWorkoutRecord;
+                    if (selectedRecord != null &&
+                        selectedRecord.id == widget.workoutRecordId &&
+                        _syncedTargetsAsOf == null) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) {
+                          _syncHistoricalWorkoutTargets(
+                            selectedRecord.startedAt,
+                          );
+                        }
+                      });
+                    }
                     final Map<int, List<WorkoutSetRecordDto>> setRecordsMap =
                         workoutRecordState.selectedWorkoutRecord?.setRecords
                             ?.fold<Map<int, List<WorkoutSetRecordDto>>>(

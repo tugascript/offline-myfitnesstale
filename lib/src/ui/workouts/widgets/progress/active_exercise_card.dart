@@ -37,6 +37,7 @@ class ActiveExerciseCard extends StatelessWidget {
   final bool canChangeExercise;
   final bool isLoading;
   final VoidCallback? onChangeExercise;
+  final String? targetText;
 
   const ActiveExerciseCard({
     super.key,
@@ -55,6 +56,7 @@ class ActiveExerciseCard extends StatelessWidget {
     this.canChangeExercise = false,
     this.isLoading = false,
     this.onChangeExercise,
+    this.targetText,
   });
 
   @override
@@ -139,6 +141,16 @@ class ActiveExerciseCard extends StatelessWidget {
               ),
             ],
           ),
+          if (targetText != null) ...[
+            SizedBox(height: sizes.halfSpacing),
+            Center(
+              child: AppBadge(
+                label: 'Target: $targetText',
+                icon: Icons.track_changes,
+                color: colors.primaryEmphasis,
+              ),
+            ),
+          ],
           if (canChangeExercise && onChangeExercise != null) ...[
             SizedBox(height: sizes.halfSpacing),
             Center(

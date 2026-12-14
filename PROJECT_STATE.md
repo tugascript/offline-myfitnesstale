@@ -282,7 +282,12 @@ records.
   (`/workouts/:id/targets`, accessible for both system-built and user-built
   strength workouts) plus `WorkoutTargetHistoryModal` support diffed post-edit
   upserts, target deletion, and paginated target history. `ActiveWorkoutScreen`
-  target prefill/display remains pending.
+  displays the active target badge on `ActiveExerciseCard` and prefills
+  `ActiveSetExerciseLog` (Set 1 from target, Set 2+ per-set override over
+  previous logged set, Set 2+ default carrying forward previous logged set), and
+  `WorkoutHistoryDetailScreen` / `WorkoutRecordSetGroup` syncs historical
+  `targetsAsOf: startedAt` and displays actual-vs-target hit/below indicators
+  (respecting `ExerciseWeightProgress.negative` and option reps-only fallback).
 - Starts live strength and cardio workout records, persisting strength records
   via `WorkoutRecordInput`, `WorkoutSetRecordInput`, and
   `WorkoutSetExerciseRecordInput` and cardio records via
