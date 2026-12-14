@@ -20,6 +20,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../tokens/build_context_tokens.dart';
 import 'app_elevated_button.dart';
 import 'app_mutation_buttons.dart';
+import 'app_outlined_button.dart';
 
 class AppActionButtons extends StatelessWidget {
   final bool isLoading;
@@ -32,6 +33,9 @@ class AppActionButtons extends StatelessWidget {
   final VoidCallback? onHistory;
   final String historyLabel;
   final IconData historyIcon;
+  final VoidCallback? onDuplicate;
+  final String duplicateLabel;
+  final IconData duplicateIcon;
 
   const AppActionButtons({
     super.key,
@@ -45,6 +49,9 @@ class AppActionButtons extends StatelessWidget {
     this.onHistory,
     this.historyLabel = 'HISTORY',
     this.historyIcon = Icons.history,
+    this.onDuplicate,
+    this.duplicateLabel = 'DUPLICATE',
+    this.duplicateIcon = Icons.copy,
   });
 
   @override
@@ -69,6 +76,16 @@ class AppActionButtons extends StatelessWidget {
           icon: historyIcon,
           fullWidth: true,
         ),
+        if (onDuplicate != null) ...[
+          SizedBox(height: sizes.spacing),
+          AppOutlinedButton(
+            isLoading: isLoading,
+            onPressed: onDuplicate,
+            label: duplicateLabel,
+            icon: duplicateIcon,
+            fullWidth: true,
+          ),
+        ],
         if (showMutationButtons) ...[
           SizedBox(height: sizes.spacing),
           AppMutationButtons(

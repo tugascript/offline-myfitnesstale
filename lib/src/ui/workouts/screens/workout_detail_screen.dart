@@ -28,6 +28,7 @@ import '../../../data/repositories/workouts/dtos/workout_set_exercise_dto.dart';
 import '../../../data/utils/enums.dart';
 import '../../../data/utils/exercise_details.dart';
 import '../../../data/utils/json_data.dart';
+import '../../common/common.dart';
 import '../../core/design_system/design_system.dart';
 import '../view_models/states/workout_state.dart';
 import '../view_models/workout_cubit.dart';
@@ -219,6 +220,16 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
   }
 
   @override
+  void didUpdateWidget(covariant WorkoutDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.workoutId != oldWidget.workoutId) {
+      _blockKeys.clear();
+      _selectedBlockIndex = null;
+      context.read<WorkoutCubit>().getWorkout(widget.workoutId);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final colors = context.appColors;
@@ -228,10 +239,10 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
       listenWhen: (previous, current) =>
           (route?.isCurrent ?? true) &&
           ((previous.selectedWorkout != current.selectedWorkout &&
-                  previous.isLoading != current.isLoading) ||
+                  previous.isDetailLoading != current.isDetailLoading) ||
               (previous.error != current.error && current.error != null)),
       listener: (context, workoutState) {
-        if (workoutState.isLoading) {
+        if (workoutState.isDetailLoading) {
           return;
         }
 
@@ -240,9 +251,15 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
           return;
         }
       },
+      buildWhen: (previous, current) =>
+          previous.selectedWorkout != current.selectedWorkout ||
+          previous.isDetailLoading != current.isDetailLoading ||
+          previous.error != current.error ||
+          (current.selectedWorkout?.id != widget.workoutId &&
+              previous.workouts != current.workouts),
       builder: (context, workoutState) {
         final isSkeletonLoading =
-            workoutState.isLoading &&
+            workoutState.isDetailLoading &&
             (workoutState.selectedWorkout == null ||
                 workoutState.selectedWorkout!.id != widget.workoutId);
 
@@ -301,6 +318,22 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
           );
         }
 
+        Future<void> showDuplicateDialog() async {
+          if (isSkeletonLoading) return;
+          final workoutCubit = context.read<WorkoutCubit>();
+          final duplicated = await showDuplicateEntityModal<WorkoutDto>(
+            context: context,
+            title: 'Duplicate Workout',
+            originalName: workout.name,
+            onDuplicate: (customName) =>
+                workoutCubit.duplicateWorkout(workout.id, name: customName),
+          );
+          if (duplicated != null && context.mounted) {
+            AppSnackBar.showSuccess(context, 'Duplicated "${duplicated.name}"');
+            context.pushReplacement('/workouts/${duplicated.id}');
+          }
+        }
+
         return AppScaffold(
           title: isSkeletonLoading ? "Workout details" : workout.name,
           isEntity: !isSkeletonLoading,
@@ -315,7 +348,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                   WorkoutHeaderCard(
                     workoutDto: workout,
                     actionButtonPress: () {
-                      if (workoutState.isLoading) return;
+                      if (workoutState.isDetailLoading) return;
                       context.read<WorkoutCubit>().updateWorkoutFavorite(
                         workout.id,
                         !workout.isFavorite,
@@ -395,7 +428,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                   ],
                   SizedBox(height: sizes.spacing),
                   AppActionButtons(
-                    isLoading: workoutState.isLoading,
+                    isLoading: workoutState.isDetailLoading,
                     showMutationButtons: workout.createdBy == CreatedBy.user,
                     onStart: () =>
                         context.push("/workouts/${workout.id}/active"),
@@ -408,6 +441,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                       ),
                     ),
                     historyLabel: 'History',
+                    onDuplicate: showDuplicateDialog,
                     onDelete: showDeleteDialog,
                   ),
                   SizedBox(height: sizes.spacing),
