@@ -22,6 +22,8 @@ import '../../../../../data/utils/enums.dart';
 import '../../../../../data/utils/json_data.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../editors/exercise_selection_button.dart';
+import '../editors/exercise_target_editor_data.dart';
+import '../editors/exercise_targets_input.dart';
 import '../editors/reps_input.dart';
 import '../editors/set_exercise_search_modal.dart';
 import './alternative_exercises_input.dart';
@@ -29,6 +31,8 @@ import './complex_set_editor_data.dart';
 
 class SetExerciseEditor extends StatelessWidget {
   final ComplexSetExerciseEditorData exerciseData;
+  final int maxAllowedSets;
+  final Units units;
   final bool isLoading;
   final ValueChanged<ExerciseDto>? onExerciseChanged;
   final ValueChanged<String>? onMinRepsChanged;
@@ -39,10 +43,13 @@ class SetExerciseEditor extends StatelessWidget {
   final ValueChanged<String>? onDifficultyValueChanged;
   final ValueChanged<Set<AlternativeExerciseData>>?
   onAlternativeExercisesChanged;
+  final ValueChanged<List<ExerciseTargetEditorData>>? onTargetsChanged;
 
   const SetExerciseEditor({
     super.key,
     required this.exerciseData,
+    this.maxAllowedSets = 1,
+    this.units = Units.metric,
     required this.isLoading,
     this.onExerciseChanged,
     this.onMinRepsChanged,
@@ -51,6 +58,7 @@ class SetExerciseEditor extends StatelessWidget {
     this.onDifficultyTypeChanged,
     this.onDifficultyValueChanged,
     this.onAlternativeExercisesChanged,
+    this.onTargetsChanged,
   });
 
   @override
@@ -59,8 +67,8 @@ class SetExerciseEditor extends StatelessWidget {
     final sizes = context.appSizes;
     final difficulty = exerciseData.difficulty;
 
-    return Container(
-      decoration: BoxDecoration(color: theme.colorScheme.surface),
+    return Material(
+      color: theme.colorScheme.surface,
       child: Padding(
         padding: EdgeInsets.all(sizes.padding),
         child: Column(
@@ -109,6 +117,17 @@ class SetExerciseEditor extends StatelessWidget {
                 exerciseData: exerciseData,
                 isLoading: isLoading,
                 onAlternativesChanged: onAlternativeExercisesChanged,
+              ),
+              SizedBox(height: sizes.halfSpacing),
+              ExerciseTargetsInput(
+                targets: exerciseData.targets,
+                maxAllowedSets: maxAllowedSets,
+                minReps: exerciseData.minReps > 0 ? exerciseData.minReps : 1,
+                maxReps: exerciseData.maxReps,
+                toMaxReps: exerciseData.toMaxReps,
+                units: units,
+                isLoading: isLoading,
+                onChanged: onTargetsChanged,
               ),
             ],
           ],

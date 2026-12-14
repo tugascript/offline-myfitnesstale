@@ -30,6 +30,7 @@ class AppWheelPickerField extends StatelessWidget {
   final ValueChanged<List<int>>? onSelected;
   final String? Function(List<int> values)? sheetValidator;
   final String? Function(String?)? fieldValidator;
+  final String? helperText;
   final IconData? prefixIcon;
   final bool enabled;
   final bool isLoading;
@@ -44,6 +45,7 @@ class AppWheelPickerField extends StatelessWidget {
     required this.onSelected,
     this.sheetValidator,
     this.fieldValidator,
+    this.helperText,
     this.prefixIcon,
     this.enabled = true,
     this.isLoading = false,
@@ -58,6 +60,7 @@ class AppWheelPickerField extends StatelessWidget {
       key: ValueKey('$labelText:$displayValue'),
       initialValue: displayValue,
       labelText: labelText,
+      helperText: helperText,
       readOnly: true,
       enabled: enabled,
       isLoading: isLoading,

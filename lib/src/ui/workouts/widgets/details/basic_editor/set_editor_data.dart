@@ -17,6 +17,9 @@
 
 import 'package:flutter/foundation.dart';
 
+import '../../../../../data/repositories/workouts/inputs/workout_set_exercise_target_input.dart';
+import '../editors/exercise_target_editor_data.dart';
+
 enum SetEditorDataStatus { initial, pending, created }
 
 final class SetEditorData {
@@ -34,6 +37,9 @@ final class SetEditorData {
   int? exerciseId;
   String? exerciseName;
   SetEditorDataStatus status;
+  List<ExerciseTargetEditorData> targets;
+  List<WorkoutSetExerciseTargetInput> preservedOptionTargets;
+  bool targetsModified;
 
   SetEditorData({
     required this.id,
@@ -49,6 +55,9 @@ final class SetEditorData {
     required this.exerciseId,
     required this.exerciseName,
     required this.status,
+    this.targets = const [],
+    this.preservedOptionTargets = const [],
+    this.targetsModified = false,
     int? internalId,
   }) : internalId = internalId ?? UniqueKey().hashCode;
 }

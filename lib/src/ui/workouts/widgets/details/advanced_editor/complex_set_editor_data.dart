@@ -17,8 +17,10 @@
 
 import 'package:flutter/foundation.dart';
 
+import '../../../../../data/repositories/workouts/inputs/workout_set_exercise_target_input.dart';
 import '../../../../../data/utils/enums.dart';
 import '../../../../../data/utils/json_data.dart';
+import '../editors/exercise_target_editor_data.dart';
 
 final class AlternativeExerciseData {
   final int id;
@@ -50,6 +52,9 @@ final class ComplexSetExerciseEditorData {
   String? exerciseName;
   MuscleGroup? exerciseMuscleGroup;
   Set<AlternativeExerciseData> alternativeExercises;
+  List<ExerciseTargetEditorData> targets;
+  List<WorkoutSetExerciseTargetInput> preservedOptionTargets;
+  bool targetsModified;
 
   ComplexSetExerciseEditorData({
     this.id,
@@ -62,6 +67,9 @@ final class ComplexSetExerciseEditorData {
     this.exerciseName,
     this.exerciseMuscleGroup,
     this.alternativeExercises = const {},
+    this.targets = const [],
+    this.preservedOptionTargets = const [],
+    this.targetsModified = false,
     int? internalId,
   }) : internalId = internalId ?? UniqueKey().hashCode;
 }

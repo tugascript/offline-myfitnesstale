@@ -272,8 +272,14 @@ records.
   reps-only fallback, `WorkoutCubit`/`WorkoutState` (`targetHistoryQuery` with
   `limit`/`offset`/`total`/`hasMore`, `getWorkout(targetsAsOf:)`,
   `refreshWorkoutSets`) plus `ActiveWorkoutCubit`/`ActiveWorkoutState` (`targetsAsOf: startedAt`,
-  `currentTarget`) are wired, and backup import validates parent-column
-  consistency on `workout_set_exercise_targets` (UI editors/modals remain pending).
+  `currentTarget`) are wired, backup import validates parent-column
+  consistency on `workout_set_exercise_targets`, and `BasicEditor` /
+  `AdvancedEditor` (`ExerciseTargetsInput` via `WorkoutEditScreen`) support
+  adding, editing, and clearing main-exercise default and per-set target weights
+  and reps (with metric/imperial unit conversion, soft rep-range hints, and
+  preservation of existing option-exercise targets). `WorkoutSetCard` target
+  display, standalone post-edit target UI for system/user workouts on
+  `WorkoutDetailScreen`, and `ActiveWorkoutScreen` target prefill remain pending.
 - Starts live strength and cardio workout records, persisting strength records
   via `WorkoutRecordInput`, `WorkoutSetRecordInput`, and
   `WorkoutSetExerciseRecordInput` and cardio records via
