@@ -218,7 +218,7 @@ resolveDuplicateName<T extends Model>({
         existing.length - suffixEnding.length,
       );
       final parsed = int.tryParse(numPart);
-      if (parsed != null && parsed >= 2) {
+      if (parsed != null && parsed >= 2 && parsed.toString() == numPart) {
         usedSuffixes.add(parsed);
       }
     }

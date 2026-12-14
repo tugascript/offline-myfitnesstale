@@ -580,4 +580,216 @@ void main() {
     final reused = await workoutRepository.duplicateWorkout(sourceId);
     expect(reused.value.name, '(Duplicated 2) Batch Bench');
   });
+
+  test('rolls back transaction cleanly when leaf batch insert fails', () async {
+    final db = await testDatabase.db;
+    final exId = await createStrengthExercise(db);
+    final altId = await createStrengthExercise(db, primary: Muscle.triceps);
+
+    final sourceId = await db.insert(
+      Workout.table,
+      Workout.create(
+        name: 'Rollback Bench',
+        difficulty: Difficulty.intermediate,
+        editorType: EditorType.advanced,
+      ).toMap(),
+    );
+    final setId = await db.insert(
+      WorkoutSet.table,
+      WorkoutSet.create(
+        position: 1,
+        workoutId: sourceId,
+        setType: WorkoutSetType.standard,
+        minSets: 3,
+        recommendedRestSecs: 90,
+        workoutVersion: 1,
+      ).toMap(),
+    );
+    final setExId = await db.insert(
+      WorkoutSetExercise.table,
+      WorkoutSetExercise.create(
+        position: 1,
+        workoutId: sourceId,
+        workoutVersion: 1,
+        workoutSetId: setId,
+        exerciseId: exId,
+        minReps: 8,
+        maxReps: 10,
+      ).toMap(),
+    );
+    await db.insert(
+      WorkoutSetExerciseOption.table,
+      WorkoutSetExerciseOption.create(
+        workoutId: sourceId,
+        workoutSetId: setId,
+        workoutSetExerciseId: setExId,
+        workoutVersion: 1,
+        exerciseId: altId,
+        position: 1,
+      ).toMap(),
+    );
+
+    await db.execute('''
+      CREATE TRIGGER fail_option_insert
+      BEFORE INSERT ON ${WorkoutSetExerciseOption.table}
+      WHEN NEW.workout_id != $sourceId
+      BEGIN
+        SELECT RAISE(ABORT, 'simulated leaf failure');
+      END;
+    ''');
+    addTearDown(() => db.execute('DROP TRIGGER IF EXISTS fail_option_insert'));
+
+    final result = await workoutRepository.duplicateWorkout(sourceId);
+    expect(result.isErr(), isTrue);
+    expect(result.error.type, SingleErrorTypes.operationFailure);
+
+    final workouts = await db.query(Workout.table);
+    final sets = await db.query(WorkoutSet.table);
+    final setExercises = await db.query(WorkoutSetExercise.table);
+    final options = await db.query(WorkoutSetExerciseOption.table);
+    expect(workouts, hasLength(1));
+    expect(sets, hasLength(1));
+    expect(setExercises, hasLength(1));
+    expect(options, hasLength(1));
+  });
+
+  test('isolates auto-numbered suffixes across unrelated names, non-canonical numbers, and LIKE special chars', () async {
+    final db = await testDatabase.db;
+    final targetId = await db.insert(
+      Workout.table,
+      Workout.create(name: 'Target', difficulty: Difficulty.beginner).toMap(),
+    );
+    // Unrelated entity with (Duplicated 2) must not reserve slot 2 for Target
+    await db.insert(
+      Workout.table,
+      Workout.create(
+        name: '(Duplicated 2) Other',
+        difficulty: Difficulty.beginner,
+      ).toMap(),
+    );
+    // First default duplicate & non-canonical "(Duplicated 02) Target"
+    await db.insert(
+      Workout.table,
+      Workout.create(
+        name: '(Duplicated) Target',
+        difficulty: Difficulty.beginner,
+      ).toMap(),
+    );
+    await db.insert(
+      Workout.table,
+      Workout.create(
+        name: '(Duplicated 02) Target',
+        difficulty: Difficulty.beginner,
+      ).toMap(),
+    );
+
+    final nextTarget = await workoutRepository.duplicateWorkout(targetId);
+    expect(nextTarget.isOk(), isTrue);
+    expect(nextTarget.value.name, '(Duplicated 2) Target');
+
+    // Special SQLite LIKE characters in source name: %, _, (, )
+    final specialId = await db.insert(
+      Workout.table,
+      Workout.create(
+        name: '100% Upper_Body (Heavy)',
+        difficulty: Difficulty.beginner,
+      ).toMap(),
+    );
+    final sp1 = await workoutRepository.duplicateWorkout(specialId);
+    final sp2 = await workoutRepository.duplicateWorkout(specialId);
+    expect(sp1.isOk(), isTrue);
+    expect(sp2.isOk(), isTrue);
+    expect(sp1.value.name, '(Duplicated) 100% Upper_Body (Heavy)');
+    expect(sp2.value.name, '(Duplicated 2) 100% Upper_Body (Heavy)');
+  });
+
+  test('duplicates empty cardio workout and multi-version cardio workout (latest version only)', () async {
+    final db = await testDatabase.db;
+    final cardioEx = await createCardioExercise(db);
+
+    final emptyCardioId = await db.insert(
+      Workout.table,
+      Workout.create(
+        name: 'Empty Cardio',
+        difficulty: Difficulty.beginner,
+        editorType: EditorType.cardio,
+      ).toMap(),
+    );
+    final emptyDup = await workoutRepository.duplicateWorkout(emptyCardioId);
+    expect(emptyDup.isOk(), isTrue);
+    expect(emptyDup.value.isCardio, isTrue);
+    expect(emptyDup.value.cardioSets, isEmpty);
+
+    final versionedCardioId = await db.insert(
+      Workout.table,
+      Workout.create(
+        name: 'Interval Run',
+        difficulty: Difficulty.intermediate,
+        editorType: EditorType.cardio,
+        version: 2,
+      ).toMap(),
+    );
+    final v1SetId = await db.insert(
+      WorkoutCardioSet.table,
+      WorkoutCardioSet.create(
+        position: 1,
+        workoutId: versionedCardioId,
+        workoutVersion: 1,
+        setType: CardioSetType.constant,
+        restSecs: 0,
+        rounds: 1,
+      ).toMap(),
+    );
+    await db.insert(
+      WorkoutCardioSetExercise.table,
+      WorkoutCardioSetExercise.create(
+        position: 1,
+        workoutId: versionedCardioId,
+        workoutVersion: 1,
+        workoutCardioSetId: v1SetId,
+        exerciseId: cardioEx,
+        restSecs: 0,
+        mode: CardioBaseMode.time,
+        quantity: 600,
+      ).toMap(),
+    );
+
+    final v2SetId = await db.insert(
+      WorkoutCardioSet.table,
+      WorkoutCardioSet.create(
+        position: 1,
+        workoutId: versionedCardioId,
+        workoutVersion: 2,
+        setType: CardioSetType.interval,
+        restSecs: 30,
+        rounds: 4,
+      ).toMap(),
+    );
+    await db.insert(
+      WorkoutCardioSetExercise.table,
+      WorkoutCardioSetExercise.create(
+        position: 1,
+        workoutId: versionedCardioId,
+        workoutVersion: 2,
+        workoutCardioSetId: v2SetId,
+        exerciseId: cardioEx,
+        restSecs: 15,
+        mode: CardioBaseMode.time,
+        quantity: 120,
+      ).toMap(),
+    );
+
+    final versionedDup = await workoutRepository.duplicateWorkout(
+      versionedCardioId,
+    );
+    expect(versionedDup.isOk(), isTrue);
+    expect(versionedDup.value.version, 1);
+    expect(versionedDup.value.cardioSets, hasLength(1));
+    expect(
+      versionedDup.value.cardioSets!.first.setType,
+      CardioSetType.interval,
+    );
+    expect(versionedDup.value.cardioSets!.first.rounds, 4);
+    expect(versionedDup.value.cardioSets!.first.exercises!.first.quantity, 120);
+  });
 }

@@ -251,12 +251,17 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
           return;
         }
       },
-      buildWhen: (previous, current) =>
-          previous.selectedWorkout != current.selectedWorkout ||
-          previous.isDetailLoading != current.isDetailLoading ||
-          previous.error != current.error ||
-          (current.selectedWorkout?.id != widget.workoutId &&
-              previous.workouts != current.workouts),
+      buildWhen: (previous, current) {
+        if (!(route?.isCurrent ?? true) &&
+            current.selectedWorkout?.id != widget.workoutId) {
+          return false;
+        }
+        return previous.selectedWorkout != current.selectedWorkout ||
+            previous.isDetailLoading != current.isDetailLoading ||
+            previous.error != current.error ||
+            (current.selectedWorkout?.id != widget.workoutId &&
+                previous.workouts != current.workouts);
+      },
       builder: (context, workoutState) {
         final isSkeletonLoading =
             workoutState.isDetailLoading &&
@@ -328,10 +333,13 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
             onDuplicate: (customName) =>
                 workoutCubit.duplicateWorkout(workout.id, name: customName),
           );
-          if (duplicated != null && context.mounted) {
-            AppSnackBar.showSuccess(context, 'Duplicated "${duplicated.name}"');
-            context.pushReplacement('/workouts/${duplicated.id}');
+          if (duplicated == null) return;
+          if (!context.mounted) {
+            workoutCubit.clearPrefetchedWorkout();
+            return;
           }
+          AppSnackBar.showSuccess(context, 'Duplicated "${duplicated.name}"');
+          context.pushReplacement('/workouts/${duplicated.id}');
         }
 
         return AppScaffold(

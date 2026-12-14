@@ -217,4 +217,128 @@ void main() {
     await pumpEventQueue();
     expect(cubit.state.plansRequestId, reqIdBefore);
   });
+
+  test('WorkoutCubit silent background refresh preserves list on error, clears prefetch on invalidation, and refreshes on LIKE wildcards', () async {
+    final db = await testDatabase.db;
+    final sourceId = await db.insert(
+      Workout.table,
+      Workout.create(
+        name: 'Push Day',
+        difficulty: Difficulty.intermediate,
+      ).toMap(),
+    );
+
+    final cubit = WorkoutCubit(workoutRepository: WorkoutRepository.create());
+    addTearDown(cubit.close);
+
+    await cubit.getWorkouts();
+    expect(cubit.state.workouts, hasLength(1));
+
+    // clearPrefetchedWorkout forces next getWorkout to emit isDetailLoading (DB read)
+    final dup1 = await cubit.duplicateWorkout(sourceId);
+    expect(dup1.value, isNotNull);
+    cubit.clearPrefetchedWorkout();
+    final emittedAfterClear = <WorkoutState>[];
+    final sub1 = cubit.stream.listen(emittedAfterClear.add);
+    addTearDown(sub1.cancel);
+    await cubit.getWorkout(dup1.value!.id);
+    expect(emittedAfterClear.any((s) => s.isDetailLoading), isTrue);
+
+    // User-initiated getWorkouts clears unconsumed prefetch
+    final dup2 = await cubit.duplicateWorkout(sourceId);
+    expect(dup2.value, isNotNull);
+    await cubit.getWorkouts();
+    final emittedAfterReload = <WorkoutState>[];
+    final sub2 = cubit.stream.listen(emittedAfterReload.add);
+    addTearDown(sub2.cancel);
+    await cubit.getWorkout(dup2.value!.id);
+    expect(emittedAfterReload.any((s) => s.isDetailLoading), isTrue);
+
+    // LIKE wildcard in query.name must not skip background refresh
+    await cubit.getWorkouts(name: 'Push%Day');
+    final reqIdBeforeWildcard = cubit.state.workoutsRequestId;
+    final dup3 = await cubit.duplicateWorkout(sourceId);
+    expect(dup3.value, isNotNull);
+    await pumpEventQueue();
+    expect(cubit.state.workoutsRequestId, greaterThan(reqIdBeforeWildcard));
+
+    // Silent background refresh fails: outcome succeeds, error stays null, existing list preserved
+    final countBeforeFail = cubit.state.workouts.length;
+    final reqIdBeforeFail = cubit.state.workoutsRequestId;
+    await db.insert(Workout.table, {
+      ...Workout.create(
+        name: 'Push Corrupt Day',
+        difficulty: Difficulty.beginner,
+      ).toMap(),
+      'created_at': 'bad',
+    });
+    final dup4 = await cubit.duplicateWorkout(sourceId);
+    expect(dup4.value, isNotNull);
+    await pumpEventQueue();
+    expect(cubit.state.workoutsRequestId, greaterThan(reqIdBeforeFail));
+    expect(cubit.state.error, isNull);
+    expect(cubit.state.workouts, hasLength(countBeforeFail));
+    expect(cubit.state.pendingWorkoutsQuery, isNull);
+  });
+
+  test('WorkoutPlanCubit silent background refresh preserves list on error, clears prefetch on invalidation, and refreshes on LIKE wildcards', () async {
+    final db = await testDatabase.db;
+    final sourceId = await db.insert(
+      WorkoutPlan.table,
+      WorkoutPlan.create(
+        name: 'Push Plan',
+        difficulty: Difficulty.intermediate,
+      ).toMap(),
+    );
+
+    final cubit = WorkoutPlanCubit(
+      workoutPlanRepository: WorkoutPlanRepository.create(),
+    );
+    addTearDown(cubit.close);
+
+    await cubit.getWorkoutPlans();
+    expect(cubit.state.workoutPlans, hasLength(1));
+
+    final dup1 = await cubit.duplicateWorkoutPlan(sourceId);
+    expect(dup1.value, isNotNull);
+    cubit.clearPrefetchedWorkoutPlan();
+    final emittedAfterClear = <WorkoutPlanState>[];
+    final sub1 = cubit.stream.listen(emittedAfterClear.add);
+    addTearDown(sub1.cancel);
+    await cubit.getWorkoutPlan(dup1.value!.id);
+    expect(emittedAfterClear.any((s) => s.isDetailLoading), isTrue);
+
+    final dup2 = await cubit.duplicateWorkoutPlan(sourceId);
+    expect(dup2.value, isNotNull);
+    await cubit.getWorkoutPlans();
+    final emittedAfterReload = <WorkoutPlanState>[];
+    final sub2 = cubit.stream.listen(emittedAfterReload.add);
+    addTearDown(sub2.cancel);
+    await cubit.getWorkoutPlan(dup2.value!.id);
+    expect(emittedAfterReload.any((s) => s.isDetailLoading), isTrue);
+
+    await cubit.getWorkoutPlans(name: 'Push%Plan');
+    final reqIdBeforeWildcard = cubit.state.plansRequestId;
+    final dup3 = await cubit.duplicateWorkoutPlan(sourceId);
+    expect(dup3.value, isNotNull);
+    await pumpEventQueue();
+    expect(cubit.state.plansRequestId, greaterThan(reqIdBeforeWildcard));
+
+    final countBeforeFail = cubit.state.workoutPlans.length;
+    final reqIdBeforeFail = cubit.state.plansRequestId;
+    await db.insert(WorkoutPlan.table, {
+      ...WorkoutPlan.create(
+        name: 'Push Corrupt Plan',
+        difficulty: Difficulty.beginner,
+      ).toMap(),
+      'created_at': 'bad',
+    });
+    final dup4 = await cubit.duplicateWorkoutPlan(sourceId);
+    expect(dup4.value, isNotNull);
+    await pumpEventQueue();
+    expect(cubit.state.plansRequestId, greaterThan(reqIdBeforeFail));
+    expect(cubit.state.error, isNull);
+    expect(cubit.state.workoutPlans, hasLength(countBeforeFail));
+    expect(cubit.state.pendingWorkoutPlansQuery, isNull);
+  });
 }

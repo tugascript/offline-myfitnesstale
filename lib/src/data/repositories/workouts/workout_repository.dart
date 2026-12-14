@@ -726,14 +726,13 @@ final class WorkoutRepository implements Repository {
   }) async {
     _logger.info('Duplicating workout with id $id');
     try {
-      final writeResult = await _workoutDao.startTransaction((txn) async {
+      return await _workoutDao.startTransaction<
+        Result<WorkoutDto, ServiceError<SingleErrorTypes>>
+      >((txn) async {
         final Workout? source = await _workoutDao.selectOne(id, txn);
         if (source == null) {
           _logger.warning('Workout with id $id not found');
-          return err<
-            ({Workout workout, bool isCardio}),
-            ServiceError<SingleErrorTypes>
-          >(
+          return err(
             const ServiceError(
               type: SingleErrorTypes.notFound,
               description: 'Workout not found',
@@ -776,58 +775,69 @@ final class WorkoutRepository implements Repository {
         final createdWorkoutModel = duplicatedWorkout.copyWith(
           id: Nullable(newWorkoutId),
         );
-        final isCardio = source.editorType == EditorType.cardio;
-        final cloneResult = isCardio
-            ? await _duplicateCardioSets(
-                sourceWorkoutId: id,
-                sourceVersion: source.version,
-                targetWorkoutId: newWorkoutId,
-                txn: txn,
-              )
-            : await _duplicateStrengthSets(
-                sourceWorkoutId: id,
-                sourceVersion: source.version,
-                targetWorkoutId: newWorkoutId,
-                txn: txn,
-              );
+        if (source.editorType == EditorType.cardio) {
+          final cloneResult = await _duplicateCardioSets(
+            sourceWorkoutId: id,
+            sourceVersion: source.version,
+            targetWorkoutId: newWorkoutId,
+            txn: txn,
+          );
+          if (cloneResult.isErr()) return err(cloneResult.error);
+
+          final cloned = cloneResult.value;
+          final cardioSetDtosResult = await _buildWorkoutCardioSetDtos(
+            cardioSets: cloned.sets,
+            cardioSetExercises: cloned.exercises,
+            failureType: SingleErrorTypes.operationFailure,
+            trx: txn,
+          );
+          if (cardioSetDtosResult.isErr()) {
+            return err(cardioSetDtosResult.error);
+          }
+
+          return ok(
+            WorkoutDto.fromModel(
+              createdWorkoutModel,
+              cardioSets: cardioSetDtosResult.value,
+            ),
+          );
+        }
+
+        final cloneResult = await _duplicateStrengthSets(
+          sourceWorkoutId: id,
+          sourceVersion: source.version,
+          targetWorkoutId: newWorkoutId,
+          txn: txn,
+        );
         if (cloneResult.isErr()) return err(cloneResult.error);
 
-        return ok((workout: createdWorkoutModel, isCardio: isCardio));
-      });
-      if (writeResult.isErr()) return err(writeResult.error);
-
-      final (:workout, :isCardio) = writeResult.value;
-      if (isCardio) {
-        final loadedCardioSetsResult = await _loadWorkoutCardioSets(
-          workout.id!,
-          1,
-          SingleErrorTypes.operationFailure,
+        final cloned = cloneResult.value;
+        final setDtosResult = await _buildWorkoutSetDtos(
+          workoutSets: cloned.sets,
+          setExercises: cloned.setExercises,
+          setExerciseOptions: cloned.options,
+          failureType: SingleErrorTypes.operationFailure,
+          trx: txn,
         );
-        if (loadedCardioSetsResult.isErr()) {
-          return err(loadedCardioSetsResult.error);
-        }
+        if (setDtosResult.isErr()) return err(setDtosResult.error);
+
         return ok(
-          WorkoutDto.fromModel(
-            workout,
-            cardioSets: loadedCardioSetsResult.value,
-          ),
+          WorkoutDto.fromModel(createdWorkoutModel, sets: setDtosResult.value),
         );
-      }
-
-      final loadedSetsResult = await _loadWorkoutSets(
-        workout.id!,
-        1,
-        SingleErrorTypes.operationFailure,
-      );
-      if (loadedSetsResult.isErr()) return err(loadedSetsResult.error);
-      return ok(WorkoutDto.fromModel(workout, sets: loadedSetsResult.value));
+      });
     } catch (e, stackTrace) {
       _logger.severe('Failed to duplicate workout with id $id', e, stackTrace);
       return err(_duplicateWorkoutFailure);
     }
   }
 
-  Future<Result<void, ServiceError<SingleErrorTypes>>> _duplicateCardioSets({
+  Future<
+    Result<
+      ({List<WorkoutCardioSet> sets, List<WorkoutCardioSetExercise> exercises}),
+      ServiceError<SingleErrorTypes>
+    >
+  >
+  _duplicateCardioSets({
     required int sourceWorkoutId,
     required int sourceVersion,
     required int targetWorkoutId,
@@ -843,7 +853,9 @@ final class WorkoutRepository implements Repository {
         orderBy: [WorkoutCardioSetColumns.position.orderAsc],
         trx: txn,
       );
-      if (sourceCardioSets.isEmpty) return ok(null);
+      if (sourceCardioSets.isEmpty) {
+        return ok((sets: const [], exercises: const []));
+      }
 
       final cardioExQuery = WhereBuilder()
         ..and(WorkoutCardioSetExerciseColumns.workoutId.equal, sourceWorkoutId)
@@ -882,8 +894,14 @@ final class WorkoutRepository implements Repository {
           newSetIds.any((id) => id <= 0)) {
         return err(_duplicateWorkoutFailure);
       }
+      final clonedSetsWithIds = <WorkoutCardioSet>[
+        for (int i = 0; i < clonedSets.length; i++)
+          clonedSets[i].copyWith(id: Nullable(newSetIds[i])),
+      ];
 
-      if (sourceCardioExercises.isEmpty) return ok(null);
+      if (sourceCardioExercises.isEmpty) {
+        return ok((sets: clonedSetsWithIds, exercises: const []));
+      }
 
       final setIdMap = <int, int>{
         for (int i = 0; i < sourceCardioSets.length; i++)
@@ -907,16 +925,37 @@ final class WorkoutRepository implements Repository {
           ),
         );
       }
-      await _cardioSetExerciseDao.insertMany(allClonedExercises, txn);
+      final newExerciseIds = await _cardioSetExerciseDao.insertManyReturningIds(
+        allClonedExercises,
+        txn,
+      );
+      if (newExerciseIds.length != allClonedExercises.length ||
+          newExerciseIds.any((id) => id <= 0)) {
+        return err(_duplicateWorkoutFailure);
+      }
+      final clonedExercisesWithIds = <WorkoutCardioSetExercise>[
+        for (int i = 0; i < allClonedExercises.length; i++)
+          allClonedExercises[i].copyWith(id: Nullable(newExerciseIds[i])),
+      ];
 
-      return ok(null);
+      return ok((sets: clonedSetsWithIds, exercises: clonedExercisesWithIds));
     } catch (e, stackTrace) {
       _logger.severe(_duplicateWorkoutFailure.description, e, stackTrace);
       return err(_duplicateWorkoutFailure);
     }
   }
 
-  Future<Result<void, ServiceError<SingleErrorTypes>>> _duplicateStrengthSets({
+  Future<
+    Result<
+      ({
+        List<WorkoutSet> sets,
+        List<WorkoutSetExercise> setExercises,
+        List<WorkoutSetExerciseOption> options,
+      }),
+      ServiceError<SingleErrorTypes>
+    >
+  >
+  _duplicateStrengthSets({
     required int sourceWorkoutId,
     required int sourceVersion,
     required int targetWorkoutId,
@@ -932,7 +971,9 @@ final class WorkoutRepository implements Repository {
         orderBy: [WorkoutSetColumns.position.orderAsc],
         trx: txn,
       );
-      if (sourceSets.isEmpty) return ok(null);
+      if (sourceSets.isEmpty) {
+        return ok((sets: const [], setExercises: const [], options: const []));
+      }
 
       final clonedSets = sourceSets
           .map(
@@ -956,6 +997,10 @@ final class WorkoutRepository implements Repository {
           newSetIds.any((id) => id <= 0)) {
         return err(_duplicateWorkoutFailure);
       }
+      final clonedSetsWithIds = <WorkoutSet>[
+        for (int i = 0; i < clonedSets.length; i++)
+          clonedSets[i].copyWith(id: Nullable(newSetIds[i])),
+      ];
 
       final setExQuery = WhereBuilder()
         ..and(WorkoutSetExerciseColumns.workoutId.equal, sourceWorkoutId)
@@ -969,7 +1014,13 @@ final class WorkoutRepository implements Repository {
         ],
         trx: txn,
       );
-      if (sourceSetExercises.isEmpty) return ok(null);
+      if (sourceSetExercises.isEmpty) {
+        return ok((
+          sets: clonedSetsWithIds,
+          setExercises: const [],
+          options: const [],
+        ));
+      }
 
       final setIdMap = <int, int>{
         for (int i = 0; i < sourceSets.length; i++)
@@ -1002,6 +1053,10 @@ final class WorkoutRepository implements Repository {
           newSetExIds.any((id) => id <= 0)) {
         return err(_duplicateWorkoutFailure);
       }
+      final clonedSetExercisesWithIds = <WorkoutSetExercise>[
+        for (int i = 0; i < clonedSetExercises.length; i++)
+          clonedSetExercises[i].copyWith(id: Nullable(newSetExIds[i])),
+      ];
 
       final optionQuery = WhereBuilder()
         ..and(WorkoutSetExerciseOptionColumns.workoutId.equal, sourceWorkoutId)
@@ -1018,7 +1073,13 @@ final class WorkoutRepository implements Repository {
         ],
         trx: txn,
       );
-      if (sourceOptions.isEmpty) return ok(null);
+      if (sourceOptions.isEmpty) {
+        return ok((
+          sets: clonedSetsWithIds,
+          setExercises: clonedSetExercisesWithIds,
+          options: const [],
+        ));
+      }
 
       final setExMap = <int, ({int setId, int setExId})>{
         for (int i = 0; i < sourceSetExercises.length; i++)
@@ -1043,9 +1104,24 @@ final class WorkoutRepository implements Repository {
           ),
         );
       }
-      await _setExerciseOptionDao.insertMany(allClonedOptions, txn);
+      final newOptionIds = await _setExerciseOptionDao.insertManyReturningIds(
+        allClonedOptions,
+        txn,
+      );
+      if (newOptionIds.length != allClonedOptions.length ||
+          newOptionIds.any((id) => id <= 0)) {
+        return err(_duplicateWorkoutFailure);
+      }
+      final clonedOptionsWithIds = <WorkoutSetExerciseOption>[
+        for (int i = 0; i < allClonedOptions.length; i++)
+          allClonedOptions[i].copyWith(id: Nullable(newOptionIds[i])),
+      ];
 
-      return ok(null);
+      return ok((
+        sets: clonedSetsWithIds,
+        setExercises: clonedSetExercisesWithIds,
+        options: clonedOptionsWithIds,
+      ));
     } catch (e, stackTrace) {
       _logger.severe(_duplicateWorkoutFailure.description, e, stackTrace);
       return err(_duplicateWorkoutFailure);
@@ -1091,13 +1167,9 @@ final class WorkoutRepository implements Repository {
     }
   }
 
-  Future<Result<List<WorkoutSetDto>, ServiceError<E>>>
-  _loadWorkoutSets<E extends ErrorTypes>(
-    int workoutId,
-    int resolvedVersion,
-    E failureType, {
-    Transaction? trx,
-  }) async {
+  Future<Result<List<WorkoutSetDto>, ServiceError<E>>> _loadWorkoutSets<
+    E extends ErrorTypes
+  >(int workoutId, int resolvedVersion, E failureType) async {
     try {
       final setQuery = WhereBuilder()
         ..and(WorkoutSetColumns.workoutId.equal, workoutId)
@@ -1109,7 +1181,6 @@ final class WorkoutRepository implements Repository {
           WorkoutSetColumns.workoutId.orderAsc,
           WorkoutSetColumns.position.orderAsc,
         ],
-        trx: trx,
       );
       if (workoutSets.isEmpty) {
         _logger.info('No workout sets found for workout id $workoutId');
@@ -1125,34 +1196,60 @@ final class WorkoutRepository implements Repository {
           WorkoutSetExerciseOptionColumns.workoutVersion.equal,
           resolvedVersion,
         );
-      Future<List<WorkoutSetExercise>> loadSetExercises() =>
-          _setExerciseDao.selectMany(
-            where: setExerciseQuery.where,
-            whereArgs: setExerciseQuery.args,
-            orderBy: [
-              WorkoutSetExerciseColumns.workoutSetId.orderAsc,
-              WorkoutSetExerciseColumns.position.orderAsc,
-            ],
-            trx: trx,
-          );
-      Future<List<WorkoutSetExerciseOption>> loadOptions() =>
-          _setExerciseOptionDao.selectMany(
-            where: optionQuery.where,
-            whereArgs: optionQuery.args,
-            orderBy: [
-              WorkoutSetExerciseOptionColumns.workoutSetExerciseId.orderAsc,
-              WorkoutSetExerciseOptionColumns.position.orderAsc,
-            ],
-            trx: trx,
-          );
-
-      final (setExercises, setExerciseOptions) = trx == null
-          ? await (loadSetExercises(), loadOptions()).wait
-          : (await loadSetExercises(), await loadOptions());
+      final (setExercises, setExerciseOptions) = await (
+        _setExerciseDao.selectMany(
+          where: setExerciseQuery.where,
+          whereArgs: setExerciseQuery.args,
+          orderBy: [
+            WorkoutSetExerciseColumns.workoutSetId.orderAsc,
+            WorkoutSetExerciseColumns.position.orderAsc,
+          ],
+        ),
+        _setExerciseOptionDao.selectMany(
+          where: optionQuery.where,
+          whereArgs: optionQuery.args,
+          orderBy: [
+            WorkoutSetExerciseOptionColumns.workoutSetExerciseId.orderAsc,
+            WorkoutSetExerciseOptionColumns.position.orderAsc,
+          ],
+        ),
+      ).wait;
       if (setExercises.isEmpty) {
         _logger.info(
           'No workout set exercises found for workout id $workoutId',
         );
+      }
+
+      return await _buildWorkoutSetDtos(
+        workoutSets: workoutSets,
+        setExercises: setExercises,
+        setExerciseOptions: setExerciseOptions,
+        failureType: failureType,
+      );
+    } catch (error, stackTrace) {
+      _logger.severe('Failed to load workout sets', error, stackTrace);
+      return err(
+        ServiceError(
+          type: failureType,
+          description: 'Failed to load workout sets',
+        ),
+      );
+    }
+  }
+
+  Future<Result<List<WorkoutSetDto>, ServiceError<E>>>
+  _buildWorkoutSetDtos<E extends ErrorTypes>({
+    required List<WorkoutSet> workoutSets,
+    required List<WorkoutSetExercise> setExercises,
+    required List<WorkoutSetExerciseOption> setExerciseOptions,
+    required E failureType,
+    Transaction? trx,
+  }) async {
+    try {
+      if (workoutSets.isEmpty) {
+        return ok(const []);
+      }
+      if (setExercises.isEmpty) {
         return ok(
           workoutSets.map((ws) => WorkoutSetDto.fromModel(ws)).toList(),
         );
@@ -1237,7 +1334,7 @@ final class WorkoutRepository implements Repository {
         }).toList(),
       );
     } catch (error, stackTrace) {
-      _logger.severe('Failed to load workout sets', error, stackTrace);
+      _logger.severe('Failed to build workout set DTOs', error, stackTrace);
       return err(
         ServiceError(
           type: failureType,
@@ -2008,6 +2105,34 @@ final class WorkoutRepository implements Repository {
             ],
             trx: trx,
           );
+      return await _buildWorkoutCardioSetDtos(
+        cardioSets: cardioSets,
+        cardioSetExercises: cardioSetExercises,
+        failureType: failureType,
+        trx: trx,
+      );
+    } catch (error, stackTrace) {
+      _logger.severe('Failed to load workout cardio sets', error, stackTrace);
+      return err(
+        ServiceError(
+          type: failureType,
+          description: 'Failed to load workout cardio sets',
+        ),
+      );
+    }
+  }
+
+  Future<Result<List<WorkoutCardioSetDto>, ServiceError<E>>>
+  _buildWorkoutCardioSetDtos<E extends ErrorTypes>({
+    required List<WorkoutCardioSet> cardioSets,
+    required List<WorkoutCardioSetExercise> cardioSetExercises,
+    required E failureType,
+    Transaction? trx,
+  }) async {
+    try {
+      if (cardioSets.isEmpty) {
+        return ok(const []);
+      }
       if (cardioSetExercises.isEmpty) {
         return ok(
           cardioSets.map((cs) => WorkoutCardioSetDto.fromModel(cs)).toList(),
@@ -2058,7 +2183,11 @@ final class WorkoutRepository implements Repository {
         }).toList(),
       );
     } catch (error, stackTrace) {
-      _logger.severe('Failed to load workout cardio sets', error, stackTrace);
+      _logger.severe(
+        'Failed to build workout cardio set DTOs',
+        error,
+        stackTrace,
+      );
       return err(
         ServiceError(
           type: failureType,

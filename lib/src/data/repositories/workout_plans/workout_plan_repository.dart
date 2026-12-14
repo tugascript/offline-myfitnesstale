@@ -270,45 +270,17 @@ final class WorkoutPlanRepository implements Repository {
         return ok(buildPlanDto());
       }
 
-      if (days.isEmpty) {
-        _logger.info('No days found, got workout plan with id $id');
-        return ok(
-          buildPlanDto(
-            weeks.map((we) => WorkoutPlanWeekDto.fromModel(we)).toList(),
-          ),
-        );
-      }
-
-      final dayDtosResult = await _buildDayDtos(
-        days,
-        planWorkouts,
-        missingWorkoutsMessage: 'Some workouts were not found',
+      final weekDtosResult = await _buildPlanWeekDtos(
+        weeks: weeks,
+        days: days,
+        planWorkouts: planWorkouts,
       );
-      if (dayDtosResult.isErr()) {
-        return err(dayDtosResult.error);
-      }
-
-      final Map<int, List<WorkoutPlanDayDto>> daysMap = {};
-      final dayDtos = dayDtosResult.value;
-      for (int i = 0; i < days.length; i++) {
-        daysMap
-            .putIfAbsent(days[i].workoutPlanWeekId, () => [])
-            .add(dayDtos[i]);
+      if (weekDtosResult.isErr()) {
+        return err(weekDtosResult.error);
       }
 
       _logger.info('Got workout plan with id $id with all data');
-      return ok(
-        buildPlanDto(
-          weeks
-              .map(
-                (we) => WorkoutPlanWeekDto.fromModel(
-                  we,
-                  days: _addRestDays(we.scheduleMode, daysMap[we.id] ?? []),
-                ),
-              )
-              .toList(),
-        ),
-      );
+      return ok(buildPlanDto(weekDtosResult.value));
     } catch (e) {
       _logger.severe('Failed to get workout plan with id $id', e);
       return err(
@@ -913,19 +885,13 @@ final class WorkoutPlanRepository implements Repository {
   duplicateWorkoutPlan(int id, {String? name}) async {
     _logger.info('Duplicating workout plan with id $id');
     try {
-      final writeResult = await _workoutPlanDao.startTransaction((txn) async {
+      return await _workoutPlanDao.startTransaction<
+        Result<WorkoutPlanDto, ServiceError<SingleErrorTypes>>
+      >((txn) async {
         final WorkoutPlan? source = await _workoutPlanDao.selectOne(id, txn);
         if (source == null) {
           _logger.warning('Workout plan with id $id not found');
-          return err<
-            ({
-              WorkoutPlan plan,
-              List<WorkoutPlanWeek> weeks,
-              List<WorkoutPlanDay> days,
-              List<WorkoutPlanWorkout> planWorkouts,
-            }),
-            ServiceError<SingleErrorTypes>
-          >(
+          return err(
             const ServiceError(
               type: SingleErrorTypes.notFound,
               description: 'Workout plan not found',
@@ -972,28 +938,25 @@ final class WorkoutPlanRepository implements Repository {
         if (scheduleResult.isErr()) return err(scheduleResult.error);
 
         final schedule = scheduleResult.value;
-        return ok((
-          plan: createdPlanModel,
+        if (schedule.weeks.isEmpty) {
+          return ok(WorkoutPlanDto.fromModel(createdPlanModel));
+        }
+
+        final weekDtosResult = await _buildPlanWeekDtos(
           weeks: schedule.weeks,
           days: schedule.days,
           planWorkouts: schedule.planWorkouts,
-        ));
+          txn: txn,
+        );
+        if (weekDtosResult.isErr()) return err(weekDtosResult.error);
+
+        return ok(
+          WorkoutPlanDto.fromModel(
+            createdPlanModel,
+            weeks: weekDtosResult.value,
+          ),
+        );
       });
-      if (writeResult.isErr()) return err(writeResult.error);
-
-      final (:plan, :weeks, :days, :planWorkouts) = writeResult.value;
-      if (weeks.isEmpty) {
-        return ok(WorkoutPlanDto.fromModel(plan));
-      }
-
-      final weekDtosResult = await _buildPlanWeekDtos(
-        weeks: weeks,
-        days: days,
-        planWorkouts: planWorkouts,
-      );
-      if (weekDtosResult.isErr()) return err(weekDtosResult.error);
-
-      return ok(WorkoutPlanDto.fromModel(plan, weeks: weekDtosResult.value));
     } catch (e, stackTrace) {
       _logger.severe(
         'Failed to duplicate workout plan with id $id',

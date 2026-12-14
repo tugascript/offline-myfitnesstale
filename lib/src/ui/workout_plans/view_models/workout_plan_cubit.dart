@@ -43,6 +43,10 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
   final Logger _logger = Logger('WorkoutPlanCubit');
   WorkoutPlanDto? _prefetchedWorkoutPlan;
 
+  void clearPrefetchedWorkoutPlan() {
+    _prefetchedWorkoutPlan = null;
+  }
+
   Future<void> getWorkoutPlans({
     String? name,
     Difficulty? difficulty,
@@ -65,8 +69,12 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
   Future<void> _loadWorkoutPlans(
     WorkoutPlanPagination query, {
     WorkoutPlanState? afterWrite,
+    bool silent = false,
   }) async {
     final refresh = afterWrite != null;
+    if (!refresh) {
+      _prefetchedWorkoutPlan = null;
+    }
     _logger.info('Getting workout plans');
     final requestId = state.plansRequestId + 1;
     final limit = refresh ? query.offset + query.limit : query.limit;
@@ -91,6 +99,10 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
     if (result.isErr()) {
       final error = result.error;
       _logger.warning("Failed to get workout plans", error);
+      if (silent) {
+        emit(state.copyWith(pendingWorkoutPlansQuery: const Nullable(null)));
+        return;
+      }
       switch (error.type) {
         case OperationErrorTypes.invalidInput:
         case OperationErrorTypes.operationFailure:
@@ -121,25 +133,28 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
             : page.data,
         pagination: query.copyWith(offset: page.offset, total: page.total),
         pendingWorkoutPlansQuery: const Nullable(null),
-        error: const Nullable(null),
+        error: silent ? null : const Nullable(null),
       ),
     );
   }
 
-  Future<void> _refreshWorkoutPlans(WorkoutPlanState afterWrite) {
+  Future<void> _refreshWorkoutPlans(
+    WorkoutPlanState afterWrite, {
+    bool silent = false,
+  }) {
     // A write can shift page boundaries. Reload the prefix for the latest query.
     final query =
         state.pendingWorkoutPlansQuery ??
         state.pagination.copyWith(
           offset: max(0, state.workoutPlans.length - state.pagination.limit),
         );
-    return _loadWorkoutPlans(query, afterWrite: afterWrite);
+    return _loadWorkoutPlans(query, afterWrite: afterWrite, silent: silent);
   }
 
   Future<void> getWorkoutPlan(int id, {bool isRefresh = false}) async {
     _logger.info('Getting workout plan $id');
-    if (!isRefresh && _prefetchedWorkoutPlan?.id == id) {
-      final prefetched = _prefetchedWorkoutPlan!;
+    final prefetched = _prefetchedWorkoutPlan;
+    if (!isRefresh && prefetched != null && prefetched.id == id) {
       _prefetchedWorkoutPlan = null;
       emit(
         state.copyWith(
@@ -402,6 +417,8 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
       return false;
     }
     if (query.name.isNotEmpty &&
+        !query.name.contains('%') &&
+        !query.name.contains('_') &&
         !duplicated.name.toLowerCase().contains(query.name.toLowerCase())) {
       return false;
     }
@@ -425,9 +442,7 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
     _logger.info('Workout plan $id duplicated successfully');
     _prefetchedWorkoutPlan = result.value;
     if (!isClosed && _shouldRefreshPlansForDuplicate(result.value)) {
-      unawaited(
-        _refreshWorkoutPlans(state.copyWith(error: const Nullable(null))),
-      );
+      unawaited(_refreshWorkoutPlans(state, silent: true));
     }
     return (value: result.value, errorMessage: null);
   }
