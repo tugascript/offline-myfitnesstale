@@ -1523,10 +1523,12 @@ class WorkoutRepository implements Repository {
               (
                 targets: exerciseInput.targets!,
                 primaryExerciseId: exerciseInput.exerciseId,
-                allowedExerciseIds: <int>{
-                  exerciseInput.exerciseId,
-                  ...?exerciseInput.alternativeExerciseIds,
-                },
+                allowedExerciseIds: exerciseInput.replacePrimaryTargetsOnly
+                    ? <int>{exerciseInput.exerciseId}
+                    : <int>{
+                        exerciseInput.exerciseId,
+                        ...?exerciseInput.alternativeExerciseIds,
+                      },
                 maxAllowedSets: setInput.maxSets ?? setInput.minSets,
               ),
       ],
@@ -2110,11 +2112,28 @@ class WorkoutRepository implements Repository {
         // In-place replacement is only reachable when the workout has no
         // recorded sessions (updateVersion == false); recorded workouts bump
         // versions or append via upsertWorkoutTargets.
-        await _setExerciseTargetDao.deleteMany(
-          where: WorkoutSetExerciseTargetColumns.workoutSetExerciseId.equal,
-          whereArgs: [setExercise.id!],
-          trx: txn,
-        );
+        if (exerciseInput.replacePrimaryTargetsOnly) {
+          await _setExerciseTargetDao.deleteMany(
+            where:
+                '${WorkoutSetExerciseTargetColumns.workoutSetExerciseId.equal} '
+                'AND ${WorkoutSetExerciseTargetColumns.exerciseId.equal}',
+            whereArgs: [setExercise.id!, exerciseInput.exerciseId],
+            trx: txn,
+          );
+          final pruneResult = await _targetStore.pruneOrphanedTargets(
+            workoutSetExerciseId: setExercise.id!,
+            allowedExerciseIds: allowedExerciseIds,
+            maxAllowedSets: maxAllowedSets,
+            txn: txn,
+          );
+          if (pruneResult.isErr()) return err(pruneResult.error);
+        } else {
+          await _setExerciseTargetDao.deleteMany(
+            where: WorkoutSetExerciseTargetColumns.workoutSetExerciseId.equal,
+            whereArgs: [setExercise.id!],
+            trx: txn,
+          );
+        }
         _targetStore.enqueueInlineTargets(
           batch: targetInsertBatch,
           targets: inlineTargets,
@@ -2321,10 +2340,21 @@ class WorkoutRepository implements Repository {
             createdBy: CreatedBy.user,
             now: now,
           );
-        } else if (exerciseInput.id != null) {
+        }
+        if (exerciseInput.id != null &&
+            (inlineTargets == null ||
+                exerciseInput.replacePrimaryTargetsOnly)) {
           final previousTargets =
               carriedForwardTargetsByOldSetExerciseId[exerciseInput.id!];
-          if (previousTargets != null) {
+          final carryAllowedExerciseIds =
+              (inlineTargets != null && exerciseInput.replacePrimaryTargetsOnly)
+              ? <int>{...?exerciseInput.alternativeExerciseIds}
+                    .difference(<int>{exerciseInput.exerciseId})
+              : <int>{
+                  exerciseInput.exerciseId,
+                  ...?exerciseInput.alternativeExerciseIds,
+                };
+          if (previousTargets != null && carryAllowedExerciseIds.isNotEmpty) {
             _targetStore.enqueueCarryForwardTargets(
               batch: targetInsertBatch,
               previousTargets: previousTargets,
@@ -2332,10 +2362,7 @@ class WorkoutRepository implements Repository {
               workoutVersion: workoutVersion,
               workoutSetId: setId,
               workoutSetExerciseId: setExerciseId,
-              allowedExerciseIds: <int>{
-                exerciseInput.exerciseId,
-                ...?exerciseInput.alternativeExerciseIds,
-              },
+              allowedExerciseIds: carryAllowedExerciseIds,
               maxAllowedSets: input.maxSets ?? input.minSets,
               now: now,
             );

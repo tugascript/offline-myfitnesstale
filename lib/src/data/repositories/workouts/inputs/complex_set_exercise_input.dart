@@ -31,6 +31,7 @@ final class ComplexSetExerciseInput extends Equatable implements Input {
   final WorkoutSetExerciseDifficulty? difficulty;
   final Set<int> alternativeExerciseIds;
   final List<WorkoutSetExerciseTargetInput>? targets;
+  final bool replacePrimaryTargetsOnly;
 
   const ComplexSetExerciseInput({
     this.id,
@@ -42,6 +43,7 @@ final class ComplexSetExerciseInput extends Equatable implements Input {
     this.difficulty,
     this.alternativeExerciseIds = const {},
     this.targets,
+    this.replacePrimaryTargetsOnly = false,
   });
 
   @override
@@ -55,5 +57,6 @@ final class ComplexSetExerciseInput extends Equatable implements Input {
     difficulty,
     alternativeExerciseIds,
     targets,
+    replacePrimaryTargetsOnly,
   ];
 }

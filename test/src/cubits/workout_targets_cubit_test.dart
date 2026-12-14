@@ -1099,5 +1099,119 @@ void main() {
         expect(cubit.state.targetHistory, hasLength(kDefaultLimit));
       },
     );
+
+    test('delayed active target refresh does not overwrite same-version historical targetsAsOf load', () async {
+      final db = await testDatabase.db;
+      final workoutId = await createWorkout(db, editorType: EditorType.basic);
+      final exId = await createStrengthExercise(db);
+
+      await workoutRepository.batchUpsertWorkoutSets(
+        workoutId: workoutId,
+        inputs: [
+          WorkoutSetUpsertInput(
+            setType: WorkoutSetType.standard,
+            minSets: 2,
+            maxSets: 2,
+            recommendedRestSecs: 90,
+            position: 1,
+            exercises: [
+              WorkoutSetExerciseUpsertInput(
+                position: 1,
+                exerciseId: exId,
+                minReps: 8,
+                maxReps: 10,
+                toMaxReps: false,
+              ),
+            ],
+          ),
+        ],
+      );
+
+      final loaded = (await workoutRepository.getWorkout(workoutId)).value;
+      final setExId = loaded.sets!.single.exercises!.single.id;
+      await workoutRepository.upsertWorkoutTargets(
+        workoutId: workoutId,
+        targets: [
+          WorkoutSetExerciseTargetUpsertInput(
+            workoutSetExerciseId: setExId,
+            targetReps: 8,
+            targetWeight: 50000,
+            effectiveFrom: 1700000000,
+          ),
+        ],
+      );
+
+      final countingRepo = _CountingWorkoutRepository(workoutRepository);
+      final proxyRepo = _ProxyWorkoutRepository(
+        workoutRepository,
+        countingRepo,
+      );
+      final cubit = WorkoutCubit(workoutRepository: proxyRepo);
+      addTearDown(cubit.close);
+
+      await cubit.getWorkout(workoutId);
+
+      final completer =
+          Completer<
+            Result<
+              Map<int, List<WorkoutSetExerciseTargetDto>>,
+              ServiceError<SingleErrorTypes>
+            >
+          >();
+      countingRepo.delayedActiveTargetsCompleter = completer;
+
+      final mutateFuture = cubit.upsertWorkoutTargets(
+        workoutId: workoutId,
+        targets: [
+          WorkoutSetExerciseTargetUpsertInput(
+            workoutSetExerciseId: setExId,
+            targetReps: 12,
+            targetWeight: 70000,
+            effectiveFrom: 1700500000,
+          ),
+        ],
+      );
+
+      // Wait until the DB write finishes and getActiveWorkoutTargets is pending.
+      while (countingRepo.getActiveWorkoutTargetsCalls == 0) {
+        await Future<void>.delayed(Duration.zero);
+      }
+
+      // User loads historical targets for the same workoutId and version.
+      await cubit.getWorkout(workoutId, targetsAsOf: 1700100000);
+      expect(
+        cubit
+            .state
+            .selectedWorkout!
+            .sets!
+            .single
+            .exercises!
+            .single
+            .targets!
+            .single
+            .targetWeight,
+        50000,
+      );
+
+      final latestActive = await workoutRepository.getActiveWorkoutTargets(
+        workoutId: workoutId,
+      );
+      completer.complete(latestActive);
+      expect(await mutateFuture, isTrue);
+
+      expect(
+        cubit
+            .state
+            .selectedWorkout!
+            .sets!
+            .single
+            .exercises!
+            .single
+            .targets!
+            .single
+            .targetWeight,
+        50000,
+      );
+    });
   });
 }

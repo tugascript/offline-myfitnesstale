@@ -740,6 +740,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
               ? null
               : exercise.alternativeExerciseIds.toList(),
           targets: exercise.targets,
+          replacePrimaryTargetsOnly: exercise.replacePrimaryTargetsOnly,
         );
       }).toList();
 
@@ -1104,6 +1105,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
         currentSelected != null &&
         currentSelected.id == workoutId &&
         currentSelected.version == expectedVersion &&
+        state.selectedWorkoutRequestId == preLoadRequestId &&
         currentSelected.sets != null) {
       updatedSelectedWorkout = currentSelected.copyWith(
         sets: Nullable(

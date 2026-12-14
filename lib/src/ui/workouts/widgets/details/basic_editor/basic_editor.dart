@@ -53,7 +53,10 @@ class _BasicEditorState extends State<BasicEditor> {
 
   SetEditorData _mapSetDto(WorkoutSetDto s) {
     final exercise = s.exercises?.firstOrNull;
-    final split = splitExerciseTargets(exercise?.targets, exercise?.exerciseId);
+    final mainTargets = extractMainExerciseTargets(
+      exercise?.targets,
+      exercise?.exerciseId,
+    );
     return SetEditorData(
       id: s.id,
       position: s.position,
@@ -68,8 +71,7 @@ class _BasicEditorState extends State<BasicEditor> {
       exerciseName: exercise?.exercise?.name,
       status: SetEditorDataStatus.created,
       setExerciseId: exercise?.id,
-      targets: split.mainTargets,
-      preservedOptionTargets: split.preservedOptionTargets,
+      targets: mainTargets,
       targetsModified: false,
     );
   }
@@ -103,8 +105,6 @@ class _BasicEditorState extends State<BasicEditor> {
           targets: buildTargetsInput(
             targetsModified: s.targetsModified,
             mainTargets: s.targets,
-            preservedOptionTargets: s.preservedOptionTargets,
-            allowedOptionExerciseIds: const {},
             maxAllowedSets: effectiveMaxSets(s.minSets, s.maxSets),
           ),
         );

@@ -779,16 +779,11 @@ void main() {
             targetWeight: 85000,
             effectiveFrom: null,
           ),
-          const WorkoutSetExerciseTargetInput(
-            exerciseId: 2,
-            setNumber: null,
-            targetReps: 10,
-            targetWeight: 60000,
-            effectiveFrom: 1700000000,
-          ),
         ]);
+        expect(savedSet.exercises[0].replacePrimaryTargetsOnly, isTrue);
         // Untouched sibling exercise keeps targets: null
         expect(savedSet.exercises[1].targets, isNull);
+        expect(savedSet.exercises[1].replacePrimaryTargetsOnly, isFalse);
       },
     );
   });

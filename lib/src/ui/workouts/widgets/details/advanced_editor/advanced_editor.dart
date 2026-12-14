@@ -72,7 +72,7 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
         recommendedRestSecs: set.recommendedRestSecs,
         maxRestSecs: set.maxRestSecs,
         exercises: (set.exercises ?? []).map((exercise) {
-          final split = splitExerciseTargets(
+          final mainTargets = extractMainExerciseTargets(
             exercise.targets,
             exercise.exerciseId,
           );
@@ -96,8 +96,7 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
                   ),
                 )
                 .toSet(),
-            targets: split.mainTargets,
-            preservedOptionTargets: split.preservedOptionTargets,
+            targets: mainTargets,
             targetsModified: false,
           );
         }).toList(),
@@ -189,12 +188,9 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
               targets: buildTargetsInput(
                 targetsModified: exercise.targetsModified,
                 mainTargets: exercise.targets,
-                preservedOptionTargets: exercise.preservedOptionTargets,
-                allowedOptionExerciseIds: exercise.alternativeExercises
-                    .map((e) => e.id)
-                    .toSet(),
                 maxAllowedSets: effectiveMaxSets(set.minSets, set.maxSets),
               ),
+              replacePrimaryTargetsOnly: exercise.targetsModified,
             );
           }).toList(),
         );

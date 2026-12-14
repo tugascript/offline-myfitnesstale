@@ -55,21 +55,42 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
   int? _hydratedWorkoutId;
   int? _hydratedWorkoutVersion;
   bool _isSaving = false;
+  bool _isRefreshingEntry = false;
 
   @override
   void initState() {
     super.initState();
     final cubit = context.read<WorkoutCubit>();
     final selected = cubit.state.selectedWorkout;
-    if (selected != null && selected.id == widget.workoutId) {
+    final hasMatchingSelection =
+        selected != null && selected.id == widget.workoutId;
+    if (hasMatchingSelection) {
       _hydrateFromWorkout(selected);
-    } else {
-      cubit.getWorkout(widget.workoutId);
-      final afterSelected = cubit.state.selectedWorkout;
-      if (afterSelected != null && afterSelected.id == widget.workoutId) {
-        _hydrateFromWorkout(afterSelected);
-      }
     }
+
+    _isRefreshingEntry = true;
+    final loadFuture = cubit.getWorkout(
+      widget.workoutId,
+      refresh: hasMatchingSelection,
+    );
+    final afterSelected = cubit.state.selectedWorkout;
+    if (afterSelected != null && afterSelected.id == widget.workoutId) {
+      _hydrateFromWorkout(afterSelected);
+    }
+
+    loadFuture.whenComplete(() {
+      if (!mounted) return;
+      final refreshed = cubit.state.selectedWorkout;
+      setState(() {
+        if (!_isSaving &&
+            cubit.state.error == null &&
+            refreshed != null &&
+            refreshed.id == widget.workoutId) {
+          _hydrateFromWorkout(refreshed);
+        }
+        _isRefreshingEntry = false;
+      });
+    });
   }
 
   void _hydrateFromWorkout(WorkoutDto workout) {
@@ -86,10 +107,10 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
           }
         }
         initialMap[exercise.id] = mainInitial;
-        draftsMap[exercise.id] = splitExerciseTargets(
+        draftsMap[exercise.id] = extractMainExerciseTargets(
           exercise.targets,
           exercise.exerciseId,
-        ).mainTargets;
+        );
       }
     }
 
@@ -155,7 +176,7 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
   }
 
   Future<void> _onSave(WorkoutDto workout) async {
-    if (_isSaving) {
+    if (_isSaving || _isRefreshingEntry) {
       return;
     }
 
@@ -236,10 +257,18 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
     if (mounted) {
       if (context.canPop()) {
         context.pop();
+        setState(() {
+          _isSaving = false;
+        });
+      } else {
+        final refreshed = cubit.state.selectedWorkout;
+        setState(() {
+          if (refreshed != null && refreshed.id == widget.workoutId) {
+            _hydrateFromWorkout(refreshed);
+          }
+          _isSaving = false;
+        });
       }
-      setState(() {
-        _isSaving = false;
-      });
     }
   }
 
@@ -349,7 +378,7 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
           );
         }
 
-        final isBusy = _isSaving || state.isSavingTargets;
+        final isBusy = _isSaving || _isRefreshingEntry || state.isSavingTargets;
 
         return AppScaffold(
           title: '${workout.name} Targets',
