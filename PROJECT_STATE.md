@@ -289,6 +289,7 @@ records.
   `exerciseId` per `workoutSetExerciseId` across sets of a record, and
   recomputes `workout_records.muscle_groups` and `muscles` when an existing
   set exercise record's `exerciseId` changes.
+- Duplicates both system and user-created strength (basic/advanced, including sets, exercises, and alternatives) and cardio workouts via `WorkoutRepository.duplicateWorkout` and `DuplicateEntityModal` on `WorkoutDetailScreen`. Each duplicate is created as `CreatedBy.user` at `version: 1` with `isFavorite: false` and no execution records, defaulting to `(Duplicated) <name>` (auto-numbered `(Duplicated 2) ...` on collision) when no custom name is given, or rejecting colliding custom names with `invalidInput`.
 
 ### Weight and goals
 
@@ -352,6 +353,7 @@ There is no import/export, local backup, or broader weight analytics.
   `WorkoutPlanWorkoutRecordInput` PUT semantics.
 - Provides paginated, newest-first plan history filtered by plan and status.
 - Deletes workout plan records with a confirmation modal from `CurrentWorkoutPlanScreen`, `ActiveWorkoutPlanScreen`, and `WorkoutPlanHistoryScreen` (latest record card and history list), cascading child week/day/plan-workout records while preserving the workout plan template and standalone workout records.
+- Duplicates both system and user-created workout plans via `WorkoutPlanRepository.duplicateWorkoutPlan` and `DuplicateEntityModal` on `WorkoutPlanDetailScreen`. Each duplicate clones the source plan's current version of weeks, days, and workout slots (referencing the same existing `workout_id`s) as `CreatedBy.user` at `version: 1` with `isFavorite: false` and no plan execution records, using the same `(Duplicated)` prefix/auto-numbering and custom-name collision rules as workout duplication.
 
 Date and progress calculations are still duplicated across UI and repository
 layers. Historical plan summaries do not expose child-workout detail.
