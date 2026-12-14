@@ -904,6 +904,317 @@ final class WorkoutPlanRepository implements Repository {
     }
   }
 
+  static const _duplicatePlanFailure = ServiceError(
+    type: SingleErrorTypes.operationFailure,
+    description: 'Failed to duplicate workout plan',
+  );
+
+  Future<Result<WorkoutPlanDto, ServiceError<SingleErrorTypes>>>
+  duplicateWorkoutPlan(int id, {String? name}) async {
+    _logger.info('Duplicating workout plan with id $id');
+    try {
+      final writeResult = await _workoutPlanDao.startTransaction((txn) async {
+        final WorkoutPlan? source = await _workoutPlanDao.selectOne(id, txn);
+        if (source == null) {
+          _logger.warning('Workout plan with id $id not found');
+          return err<
+            ({
+              WorkoutPlan plan,
+              List<WorkoutPlanWeek> weeks,
+              List<WorkoutPlanDay> days,
+              List<WorkoutPlanWorkout> planWorkouts,
+            }),
+            ServiceError<SingleErrorTypes>
+          >(
+            const ServiceError(
+              type: SingleErrorTypes.notFound,
+              description: 'Workout plan not found',
+            ),
+          );
+        }
+
+        final nameResult = await resolveDuplicateName(
+          dao: _workoutPlanDao,
+          nameColumn: WorkoutPlanColumns.name,
+          sourceName: source.name,
+          entityLabel: 'workout plan',
+          requestedName: name,
+          trx: txn,
+        );
+        if (nameResult.isErr()) return err(nameResult.error);
+
+        final duplicatedPlan = WorkoutPlan.create(
+          name: nameResult.value,
+          description: source.description,
+          picture: source.picture,
+          video: source.video,
+          difficulty: source.difficulty,
+          scheduleType: source.scheduleType,
+          totalWeeks: source.totalWeeks,
+          totalDays: source.totalDays,
+          totalWorkouts: source.totalWorkouts,
+          version: 1,
+          isFavorite: false,
+          createdBy: CreatedBy.user,
+        );
+        final int newPlanId = await _workoutPlanDao.insert(duplicatedPlan, txn);
+        if (newPlanId <= 0) return err(_duplicatePlanFailure);
+        final createdPlanModel = duplicatedPlan.copyWith(
+          id: Nullable(newPlanId),
+        );
+
+        final scheduleResult = await _duplicatePlanSchedule(
+          sourcePlanId: id,
+          sourceVersion: source.version,
+          targetPlanId: newPlanId,
+          txn: txn,
+        );
+        if (scheduleResult.isErr()) return err(scheduleResult.error);
+
+        final schedule = scheduleResult.value;
+        return ok((
+          plan: createdPlanModel,
+          weeks: schedule.weeks,
+          days: schedule.days,
+          planWorkouts: schedule.planWorkouts,
+        ));
+      });
+      if (writeResult.isErr()) return err(writeResult.error);
+
+      final (:plan, :weeks, :days, :planWorkouts) = writeResult.value;
+      if (weeks.isEmpty) {
+        return ok(WorkoutPlanDto.fromModel(plan));
+      }
+
+      final weekDtosResult = await _buildPlanWeekDtos(
+        weeks: weeks,
+        days: days,
+        planWorkouts: planWorkouts,
+      );
+      if (weekDtosResult.isErr()) return err(weekDtosResult.error);
+
+      return ok(WorkoutPlanDto.fromModel(plan, weeks: weekDtosResult.value));
+    } catch (e, stackTrace) {
+      _logger.severe(
+        'Failed to duplicate workout plan with id $id',
+        e,
+        stackTrace,
+      );
+      return err(_duplicatePlanFailure);
+    }
+  }
+
+  Future<
+    Result<
+      ({
+        List<WorkoutPlanWeek> weeks,
+        List<WorkoutPlanDay> days,
+        List<WorkoutPlanWorkout> planWorkouts,
+      }),
+      ServiceError<SingleErrorTypes>
+    >
+  >
+  _duplicatePlanSchedule({
+    required int sourcePlanId,
+    required int sourceVersion,
+    required int targetPlanId,
+    required Transaction txn,
+  }) async {
+    try {
+      final weekWhere = WhereBuilder()
+        ..and(WorkoutPlanWeekColumns.workoutPlanId.equal, sourcePlanId)
+        ..and(WorkoutPlanWeekColumns.planVersion.equal, sourceVersion);
+      final sourceWeeks = await _weekDao.selectMany(
+        where: weekWhere.where,
+        whereArgs: weekWhere.args,
+        orderBy: [WorkoutPlanWeekColumns.startWeek.orderAsc],
+        trx: txn,
+      );
+      if (sourceWeeks.isEmpty) {
+        return ok((weeks: const [], days: const [], planWorkouts: const []));
+      }
+
+      final newWeeks = sourceWeeks
+          .map(
+            (week) => WorkoutPlanWeek.create(
+              workoutPlanId: targetPlanId,
+              planVersion: 1,
+              startWeek: week.startWeek,
+              endWeek: week.endWeek,
+              phase: week.phase,
+              totalDays: week.totalDays,
+              totalWorkouts: week.totalWorkouts,
+              scheduleMode: week.scheduleMode,
+              createdBy: CreatedBy.user,
+            ),
+          )
+          .toList(growable: false);
+      final newWeekIds = await _weekDao.insertManyReturningIds(newWeeks, txn);
+      if (newWeekIds.length != sourceWeeks.length ||
+          newWeekIds.any((id) => id <= 0)) {
+        return err(_duplicatePlanFailure);
+      }
+
+      final clonedWeeks = <WorkoutPlanWeek>[
+        for (int i = 0; i < newWeeks.length; i++)
+          newWeeks[i].copyWith(id: Nullable(newWeekIds[i])),
+      ];
+      final weekIdMap = <int, int>{
+        for (int i = 0; i < sourceWeeks.length; i++)
+          sourceWeeks[i].id!: newWeekIds[i],
+      };
+
+      final dayWhere = WhereBuilder()
+        ..and(WorkoutPlanDayColumns.workoutPlanId.equal, sourcePlanId)
+        ..and(WorkoutPlanDayColumns.planVersion.equal, sourceVersion);
+      final sourceDays = await _dayDao.selectMany(
+        where: dayWhere.where,
+        whereArgs: dayWhere.args,
+        orderBy: [
+          WorkoutPlanDayColumns.workoutPlanWeekId.orderAsc,
+          WorkoutPlanDayColumns.day.orderAsc,
+        ],
+        trx: txn,
+      );
+      if (sourceDays.isEmpty) {
+        return ok((weeks: clonedWeeks, days: const [], planWorkouts: const []));
+      }
+
+      final newDays = <WorkoutPlanDay>[];
+      for (final day in sourceDays) {
+        final targetWeekId = weekIdMap[day.workoutPlanWeekId];
+        if (targetWeekId == null) return err(_duplicatePlanFailure);
+        newDays.add(
+          WorkoutPlanDay.create(
+            workoutPlanId: targetPlanId,
+            workoutPlanWeekId: targetWeekId,
+            planVersion: 1,
+            day: day.day,
+            totalWorkouts: day.totalWorkouts,
+            isRestDay: day.isRestDay,
+            isOptional: day.isOptional,
+            createdBy: CreatedBy.user,
+          ),
+        );
+      }
+      final newDayIds = await _dayDao.insertManyReturningIds(newDays, txn);
+      if (newDayIds.length != sourceDays.length ||
+          newDayIds.any((id) => id <= 0)) {
+        return err(_duplicatePlanFailure);
+      }
+
+      final clonedDays = <WorkoutPlanDay>[
+        for (int i = 0; i < newDays.length; i++)
+          newDays[i].copyWith(id: Nullable(newDayIds[i])),
+      ];
+      final dayIdMap = <int, ({int weekId, int dayId})>{
+        for (int i = 0; i < sourceDays.length; i++)
+          sourceDays[i].id!: (
+            weekId: newDays[i].workoutPlanWeekId,
+            dayId: newDayIds[i],
+          ),
+      };
+
+      final planWorkoutWhere = WhereBuilder()
+        ..and(WorkoutPlanWorkoutColumns.workoutPlanId.equal, sourcePlanId)
+        ..and(WorkoutPlanWorkoutColumns.planVersion.equal, sourceVersion);
+      final sourcePlanWorkouts = await _planWorkoutDao.selectMany(
+        where: planWorkoutWhere.where,
+        whereArgs: planWorkoutWhere.args,
+        orderBy: [
+          WorkoutPlanWorkoutColumns.workoutPlanDayId.orderAsc,
+          WorkoutPlanWorkoutColumns.position.orderAsc,
+        ],
+        trx: txn,
+      );
+      if (sourcePlanWorkouts.isEmpty) {
+        return ok((
+          weeks: clonedWeeks,
+          days: clonedDays,
+          planWorkouts: const [],
+        ));
+      }
+
+      final newPlanWorkouts = <WorkoutPlanWorkout>[];
+      for (final pw in sourcePlanWorkouts) {
+        final target = dayIdMap[pw.workoutPlanDayId];
+        if (target == null) return err(_duplicatePlanFailure);
+        newPlanWorkouts.add(
+          WorkoutPlanWorkout.create(
+            position: pw.position,
+            workoutPlanId: targetPlanId,
+            workoutPlanWeekId: target.weekId,
+            workoutPlanDayId: target.dayId,
+            planVersion: 1,
+            workoutId: pw.workoutId,
+            isOptional: pw.isOptional,
+            timeOfDay: pw.timeOfDay,
+            createdBy: CreatedBy.user,
+          ),
+        );
+      }
+      final newPlanWorkoutIds = await _planWorkoutDao.insertManyReturningIds(
+        newPlanWorkouts,
+        txn,
+      );
+      if (newPlanWorkoutIds.length != sourcePlanWorkouts.length ||
+          newPlanWorkoutIds.any((id) => id <= 0)) {
+        return err(_duplicatePlanFailure);
+      }
+
+      final clonedPlanWorkouts = <WorkoutPlanWorkout>[
+        for (int i = 0; i < newPlanWorkouts.length; i++)
+          newPlanWorkouts[i].copyWith(id: Nullable(newPlanWorkoutIds[i])),
+      ];
+
+      return ok((
+        weeks: clonedWeeks,
+        days: clonedDays,
+        planWorkouts: clonedPlanWorkouts,
+      ));
+    } catch (e, stackTrace) {
+      _logger.severe(_duplicatePlanFailure.description, e, stackTrace);
+      return err(_duplicatePlanFailure);
+    }
+  }
+
+  Future<Result<List<WorkoutPlanWeekDto>, ServiceError<SingleErrorTypes>>>
+  _buildPlanWeekDtos({
+    required List<WorkoutPlanWeek> weeks,
+    required List<WorkoutPlanDay> days,
+    required List<WorkoutPlanWorkout> planWorkouts,
+    Transaction? txn,
+  }) async {
+    if (days.isEmpty) {
+      return ok(weeks.map(WorkoutPlanWeekDto.fromModel).toList());
+    }
+
+    final dayDtosResult = await _buildDayDtos(
+      days,
+      planWorkouts,
+      missingWorkoutsMessage: 'Some workouts were not found',
+      txn: txn,
+    );
+    if (dayDtosResult.isErr()) return err(dayDtosResult.error);
+
+    final Map<int, List<WorkoutPlanDayDto>> daysMap = {};
+    final dayDtos = dayDtosResult.value;
+    for (int i = 0; i < days.length; i++) {
+      daysMap.putIfAbsent(days[i].workoutPlanWeekId, () => []).add(dayDtos[i]);
+    }
+
+    return ok(
+      weeks
+          .map(
+            (we) => WorkoutPlanWeekDto.fromModel(
+              we,
+              days: _addRestDays(we.scheduleMode, daysMap[we.id] ?? []),
+            ),
+          )
+          .toList(),
+    );
+  }
+
   Future<Result<WorkoutPlanWeekDto, ServiceError<SingleErrorTypes>>>
   createWorkoutPlanWeek(int workoutPlanId, WorkoutPlanWeekInput input) async {
     _logger.info(

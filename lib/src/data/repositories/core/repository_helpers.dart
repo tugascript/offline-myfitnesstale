@@ -24,6 +24,7 @@ import '../../../utils/errors.dart';
 import '../../../utils/result.dart';
 import '../../models/sqlite/model.dart';
 import '../../services/sqlite/dao.dart';
+import '../../utils/where_builder.dart';
 
 const int kMaxSqlVariables = 900;
 final _logger = Logger('Repository Helpers');
@@ -153,6 +154,89 @@ deleteManyInChunks<T extends Model, E extends ErrorTypes>({
       ServiceError(
         type: failureType,
         description: 'Failed to delete matching rows',
+      ),
+    );
+  }
+}
+
+/// Resolves a unique name for a duplicated entity inside an active [trx].
+///
+/// When [requestedName] is non-empty after trimming, rejects collisions with
+/// [SingleErrorTypes.invalidInput]. When omitted or blank, generates
+/// `"(Duplicated) <sourceName>"` and auto-numbers (`"(Duplicated 2) ..."`, etc.)
+/// until an unused name is found.
+Future<Result<String, ServiceError<SingleErrorTypes>>>
+resolveDuplicateName<T extends Model>({
+  required Dao<T> dao,
+  required Columns nameColumn,
+  required String sourceName,
+  required String entityLabel,
+  String? requestedName,
+  required Transaction trx,
+}) async {
+  try {
+    Future<bool> nameExists(String value) async =>
+        await dao.count(where: nameColumn.equal, whereArgs: [value], trx: trx) >
+        0;
+
+    final trimmedName = requestedName?.trim();
+    if (trimmedName != null && trimmedName.isNotEmpty) {
+      if (await nameExists(trimmedName)) {
+        return err(
+          ServiceError(
+            type: SingleErrorTypes.invalidInput,
+            description: 'A $entityLabel with this name already exists',
+          ),
+        );
+      }
+      return ok(trimmedName);
+    }
+
+    final firstCandidate = '(Duplicated) $sourceName';
+    if (!await nameExists(firstCandidate)) {
+      return ok(firstCandidate);
+    }
+
+    final rangeWhere = WhereBuilder()
+      ..and(nameColumn.greaterThanOrEqual, '(Duplicated ')
+      ..and(nameColumn.lessThan, '(Duplicated!');
+    final existingNames = await dao.selectStringColumn(
+      column: nameColumn.value,
+      where: rangeWhere.where,
+      whereArgs: rangeWhere.args,
+      trx: trx,
+    );
+    final usedSuffixes = <int>{};
+    final suffixEnding = ') $sourceName';
+    const prefix = '(Duplicated ';
+    for (final existing in existingNames) {
+      if (!existing.startsWith(prefix) || !existing.endsWith(suffixEnding)) {
+        continue;
+      }
+      final numPart = existing.substring(
+        prefix.length,
+        existing.length - suffixEnding.length,
+      );
+      final parsed = int.tryParse(numPart);
+      if (parsed != null && parsed >= 2) {
+        usedSuffixes.add(parsed);
+      }
+    }
+    var suffix = 2;
+    while (usedSuffixes.contains(suffix)) {
+      suffix++;
+    }
+    return ok('(Duplicated $suffix) $sourceName');
+  } catch (error, stackTrace) {
+    _logger.severe(
+      'Failed to resolve duplicate $entityLabel name',
+      error,
+      stackTrace,
+    );
+    return err(
+      ServiceError(
+        type: SingleErrorTypes.operationFailure,
+        description: 'Failed to resolve duplicate $entityLabel name',
       ),
     );
   }
