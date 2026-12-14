@@ -30,6 +30,7 @@ import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/screens/workout_plan_detail_screen.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/view_models/workout_plan_cubit.dart';
@@ -521,6 +522,209 @@ void main() {
         );
         expect(find.textContaining('MY CUSTOM COPY'), findsOneWidget);
         expect(find.text('Duplicated "My Custom Copy"'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'DuplicateEntityModal recovers when onDuplicate throws an exception',
+      (tester) async {
+        var shouldThrow = true;
+        WorkoutDto? resolved;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.light(),
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: AppElevatedButton(
+                    label: 'OPEN',
+                    onPressed: () async {
+                      resolved = await showDuplicateEntityModal<WorkoutDto>(
+                        context: context,
+                        title: 'Duplicate Workout',
+                        originalName: 'Push Day',
+                        onDuplicate: (name) async {
+                          if (shouldThrow) {
+                            throw Exception('boom');
+                          }
+                          return const (
+                            value: WorkoutDto(
+                              id: 99,
+                              name: '(Duplicated) Push Day',
+                              muscleGroups: {},
+                              muscles: TargetMuscles(
+                                primary: {},
+                                secondary: {},
+                              ),
+                              difficulty: Difficulty.beginner,
+                              version: 1,
+                              isFavorite: false,
+                              totalSets: 0,
+                              totalReps: 0,
+                              editorType: EditorType.basic,
+                              createdBy: CreatedBy.user,
+                            ),
+                            errorMessage: null,
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('OPEN'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(
+          find.byKey(const ValueKey('duplicate-entity-confirm')),
+        );
+        await tester.pumpAndSettle();
+
+        // Modal remains open with error callout and button re-enabled
+        expect(find.text('Failed to duplicate'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('duplicate-entity-confirm')),
+          findsOneWidget,
+        );
+        expect(resolved, isNull);
+
+        shouldThrow = false;
+        await tester.tap(
+          find.byKey(const ValueKey('duplicate-entity-confirm')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(resolved?.id, 99);
+        expect(
+          find.byKey(const ValueKey('duplicate-entity-confirm')),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets(
+      'WorkoutDetailScreen pushReplacement does not flash AppEntityErrorScreen mid-transition',
+      (tester) async {
+        final cubit = _FakeWorkoutCubit();
+        addTearDown(cubit.close);
+
+        final router = GoRouter(
+          initialLocation: '/workouts/1',
+          routes: [
+            GoRoute(
+              path: '/workouts/:id',
+              builder: (context, state) => WorkoutDetailScreen(
+                workoutId: int.parse(state.pathParameters['id']!),
+              ),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          BlocProvider<WorkoutCubit>.value(
+            value: cubit,
+            child: MaterialApp.router(
+              theme: ThemeData.light(),
+              routerConfig: router,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(find.text('DUPLICATE'));
+        await tester.tap(find.text('DUPLICATE'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(
+          find.byKey(const ValueKey('duplicate-entity-confirm')),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(find.byType(AppEntityErrorScreen), findsNothing);
+
+        await tester.pumpAndSettle();
+        expect(
+          router.routerDelegate.currentConfiguration.uri.path,
+          '/workouts/77',
+        );
+        expect(find.byType(AppEntityErrorScreen), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'WorkoutPlanDetailScreen shows DUPLICATE alongside EDIT and DELETE for user plan, supports cancel, and does not flash error mid-transition',
+      (tester) async {
+        final planCubit = _FakeWorkoutPlanCubit();
+        final recordCubit = _FakeWorkoutPlanRecordCubit();
+        addTearDown(planCubit.close);
+        addTearDown(recordCubit.close);
+
+        final router = GoRouter(
+          initialLocation: '/workout-plans/2',
+          routes: [
+            GoRoute(
+              path: '/workout-plans/:id',
+              builder: (context, state) => WorkoutPlanDetailScreen(
+                workoutPlanId: int.parse(state.pathParameters['id']!),
+              ),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<WorkoutPlanCubit>.value(value: planCubit),
+              BlocProvider<WorkoutPlanRecordCubit>.value(value: recordCubit),
+            ],
+            child: MaterialApp.router(
+              theme: ThemeData.light(),
+              routerConfig: router,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('DUPLICATE'), findsOneWidget);
+        expect(find.text('EDIT'), findsOneWidget);
+        expect(find.text('DELETE'), findsOneWidget);
+
+        // Cancel leaves current plan detail intact
+        await tester.ensureVisible(find.text('DUPLICATE'));
+        await tester.tap(find.text('DUPLICATE'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(Icons.close));
+        await tester.pumpAndSettle();
+        expect(
+          router.routerDelegate.currentConfiguration.uri.path,
+          '/workout-plans/2',
+        );
+        expect(find.textContaining('Duplicated '), findsNothing);
+
+        // Confirm -> mid-transition has zero AppEntityErrorScreen flash
+        await tester.tap(find.text('DUPLICATE'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('duplicate-entity-confirm')),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(find.byType(AppEntityErrorScreen), findsNothing);
+
+        await tester.pumpAndSettle();
+        expect(
+          router.routerDelegate.currentConfiguration.uri.path,
+          '/workout-plans/88',
+        );
+        expect(find.byType(AppEntityErrorScreen), findsNothing);
       },
     );
   });

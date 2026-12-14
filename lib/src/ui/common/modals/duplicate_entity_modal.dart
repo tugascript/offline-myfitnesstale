@@ -96,7 +96,17 @@ class _DuplicateEntityModalState<T> extends State<DuplicateEntityModal<T>> {
     });
 
     final trimmed = _nameController.text.trim();
-    final outcome = await widget.onDuplicate(trimmed.isEmpty ? null : trimmed);
+    late final DuplicateEntityOutcome<T> outcome;
+    try {
+      outcome = await widget.onDuplicate(trimmed.isEmpty ? null : trimmed);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _errorMessage = 'Failed to duplicate';
+      });
+      return;
+    }
     if (!mounted) return;
 
     if (outcome.value == null) {
@@ -150,17 +160,17 @@ class _DuplicateEntityModalState<T> extends State<DuplicateEntityModal<T>> {
             ),
             SizedBox(height: sizes.halfSpacing),
             Text(
-              'Leave blank to use "$defaultName".',
+              'Leave blank to use "$defaultName" (auto-numbered if taken).',
               style: TextStyle(
                 fontSize: sizes.smallFontSize,
                 color: colors.textSubtle,
               ),
             ),
-            if (_errorMessage != null) ...[
+            if (_errorMessage case final errorMessage?) ...[
               SizedBox(height: sizes.spacing),
               AppCallout(
                 tone: AppCalloutTone.danger,
-                message: _errorMessage!,
+                message: errorMessage,
                 icon: Icons.error_outline,
               ),
             ],

@@ -24,9 +24,12 @@ import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_week_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_workout_model.dart';
+import 'package:myfitnesstale/src/data/repositories/core/dtos/picture_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/core/dtos/video_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_repository.dart';
 import 'package:myfitnesstale/src/data/utils/dates.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
+import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/utils/errors.dart';
 
 import '../../support/test_database.dart';
@@ -540,4 +543,137 @@ void main() {
       }
     }
   });
+
+  test(
+    'rolls back transaction cleanly when plan schedule insert fails',
+    () async {
+      final db = await testDatabase.db;
+      final workoutId = await createWorkout(db, name: 'Rollback Plan Workout');
+      final sourcePlanId = await db.insert(
+        WorkoutPlan.table,
+        WorkoutPlan.create(
+          name: 'Rollback Plan',
+          difficulty: Difficulty.beginner,
+          scheduleType: WorkoutPlanScheduleType.fixed,
+          totalWeeks: 1,
+          totalDays: 1,
+          totalWorkouts: 1,
+        ).toMap(),
+      );
+      final weekId = await db.insert(
+        WorkoutPlanWeek.table,
+        WorkoutPlanWeek.create(
+          workoutPlanId: sourcePlanId,
+          planVersion: 1,
+          startWeek: 1,
+          endWeek: 1,
+          scheduleMode: WorkoutPlanWeekScheduleMode.manual,
+          totalDays: 1,
+          totalWorkouts: 1,
+        ).toMap(),
+      );
+      final dayId = await db.insert(
+        WorkoutPlanDay.table,
+        WorkoutPlanDay.create(
+          workoutPlanId: sourcePlanId,
+          workoutPlanWeekId: weekId,
+          planVersion: 1,
+          day: 1,
+          totalWorkouts: 1,
+        ).toMap(),
+      );
+      await db.insert(
+        WorkoutPlanWorkout.table,
+        WorkoutPlanWorkout.create(
+          position: 1,
+          workoutPlanId: sourcePlanId,
+          workoutPlanWeekId: weekId,
+          workoutPlanDayId: dayId,
+          planVersion: 1,
+          workoutId: workoutId,
+        ).toMap(),
+      );
+
+      await db.execute('''
+      CREATE TRIGGER fail_plan_workout_insert
+      BEFORE INSERT ON ${WorkoutPlanWorkout.table}
+      WHEN NEW.workout_plan_id != $sourcePlanId
+      BEGIN
+        SELECT RAISE(ABORT, 'simulated plan workout failure');
+      END;
+    ''');
+      addTearDown(
+        () => db.execute('DROP TRIGGER IF EXISTS fail_plan_workout_insert'),
+      );
+
+      final result = await planRepository.duplicateWorkoutPlan(sourcePlanId);
+      expect(result.isErr(), isTrue);
+      expect(result.error.type, SingleErrorTypes.operationFailure);
+
+      expect(await db.query(WorkoutPlan.table), hasLength(1));
+      expect(await db.query(WorkoutPlanWeek.table), hasLength(1));
+      expect(await db.query(WorkoutPlanDay.table), hasLength(1));
+      expect(await db.query(WorkoutPlanWorkout.table), hasLength(1));
+    },
+  );
+
+  test(
+    'duplicates plan with empty-workout days and preserves picture and video',
+    () async {
+      final db = await testDatabase.db;
+      const picture = PictureData(
+        storage: PictureStorage.files,
+        uri: 'plans/plan.jpg',
+      );
+      const video = VideoData(
+        platform: VideoPlatform.youtube,
+        uri: 'https://youtube.com/watch?v=plan123',
+      );
+      final sourcePlanId = await db.insert(
+        WorkoutPlan.table,
+        WorkoutPlan.create(
+          name: 'Media & Rest Plan',
+          difficulty: Difficulty.beginner,
+          scheduleType: WorkoutPlanScheduleType.fixed,
+          picture: picture,
+          video: video,
+          totalWeeks: 1,
+          totalDays: 1,
+          totalWorkouts: 0,
+        ).toMap(),
+      );
+      final weekId = await db.insert(
+        WorkoutPlanWeek.table,
+        WorkoutPlanWeek.create(
+          workoutPlanId: sourcePlanId,
+          planVersion: 1,
+          startWeek: 1,
+          endWeek: 1,
+          scheduleMode: WorkoutPlanWeekScheduleMode.manual,
+          totalDays: 1,
+          totalWorkouts: 0,
+        ).toMap(),
+      );
+      await db.insert(
+        WorkoutPlanDay.table,
+        WorkoutPlanDay.create(
+          workoutPlanId: sourcePlanId,
+          workoutPlanWeekId: weekId,
+          planVersion: 1,
+          day: 1,
+          isRestDay: true,
+          totalWorkouts: 0,
+        ).toMap(),
+      );
+
+      final dup = await planRepository.duplicateWorkoutPlan(sourcePlanId);
+      expect(dup.isOk(), isTrue);
+      expect(dup.value.picture, PictureDto.fromModel(picture));
+      expect(dup.value.video, VideoDto.fromModel(video));
+      expect(dup.value.weeks, hasLength(1));
+      expect(dup.value.weeks!.first.days, hasLength(1));
+      expect(dup.value.weeks!.first.days.first.isRestDay, isTrue);
+      expect(dup.value.weeks!.first.days.first.planWorkouts, isNull);
+    },
+  );
 }

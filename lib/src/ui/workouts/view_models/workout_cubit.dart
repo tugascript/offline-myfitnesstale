@@ -42,6 +42,10 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
   final Logger _logger = Logger('WorkoutCubit');
   WorkoutDto? _prefetchedWorkout;
 
+  void clearPrefetchedWorkout() {
+    _prefetchedWorkout = null;
+  }
+
   WorkoutCubit({required WorkoutRepository workoutRepository})
     : _workoutService = workoutRepository,
       super(WorkoutState.initial());
@@ -74,8 +78,12 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
   Future<void> _loadWorkouts(
     WorkoutPagination query, {
     WorkoutState? afterWrite,
+    bool silent = false,
   }) async {
     final refresh = afterWrite != null;
+    if (!refresh) {
+      _prefetchedWorkout = null;
+    }
     _logger.info('Getting workouts');
     final requestId = state.workoutsRequestId + 1;
     final limit = refresh ? query.offset + query.limit : query.limit;
@@ -84,7 +92,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
       (afterWrite ?? state).copyWith(
         workoutsRequestId: requestId,
         pendingWorkoutsQuery: Nullable(query),
-        error: const Nullable(null),
+        error: silent ? null : const Nullable(null),
       ),
     );
 
@@ -103,6 +111,10 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     if (result.isErr()) {
       final error = result.error;
       _logger.warning("Failed to get workouts", error);
+      if (silent) {
+        emit(state.copyWith(pendingWorkoutsQuery: const Nullable(null)));
+        return;
+      }
 
       switch (error.type) {
         case OperationErrorTypes.invalidInput:
@@ -132,19 +144,22 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
         workouts: offset > 0 ? [...state.workouts, ...page.data] : page.data,
         pagination: query.copyWith(offset: page.offset, total: page.total),
         pendingWorkoutsQuery: const Nullable(null),
-        error: const Nullable(null),
+        error: silent ? null : const Nullable(null),
       ),
     );
   }
 
-  Future<void> _refreshWorkouts(WorkoutState afterWrite) {
+  Future<void> _refreshWorkouts(
+    WorkoutState afterWrite, {
+    bool silent = false,
+  }) {
     // A write can shift page boundaries. Reload the prefix for the latest query.
     final query =
         state.pendingWorkoutsQuery ??
         state.pagination.copyWith(
           offset: max(0, state.workouts.length - state.pagination.limit),
         );
-    return _loadWorkouts(query, afterWrite: afterWrite);
+    return _loadWorkouts(query, afterWrite: afterWrite, silent: silent);
   }
 
   Future<void> createWorkout(WorkoutInput input) async {
@@ -189,8 +204,11 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
 
   Future<void> getWorkout(int id, {int? version, bool refresh = false}) async {
     _logger.info('Getting workout with id $id');
-    if (!refresh && version == null && _prefetchedWorkout?.id == id) {
-      final prefetched = _prefetchedWorkout!;
+    final prefetched = _prefetchedWorkout;
+    if (!refresh &&
+        version == null &&
+        prefetched != null &&
+        prefetched.id == id) {
       _prefetchedWorkout = null;
       emit(
         state.copyWith(
@@ -454,6 +472,8 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
       return false;
     }
     if (query.name.isNotEmpty &&
+        !query.name.contains('%') &&
+        !query.name.contains('_') &&
         !duplicated.name.toLowerCase().contains(query.name.toLowerCase())) {
       return false;
     }
@@ -479,7 +499,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     _logger.info('Workout duplicated successfully');
     _prefetchedWorkout = result.value;
     if (!isClosed && _shouldRefreshWorkoutsForDuplicate(result.value)) {
-      unawaited(_refreshWorkouts(state.copyWith(error: const Nullable(null))));
+      unawaited(_refreshWorkouts(state, silent: true));
     }
     return (value: result.value, errorMessage: null);
   }
