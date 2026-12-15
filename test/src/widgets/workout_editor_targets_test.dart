@@ -363,31 +363,19 @@ void main() {
           of: targetsScope,
           matching: find.widgetWithText(TextFormField, 'Weight'),
         );
-        final repsWheelFields = find.descendant(
+        final repsFields = find.descendant(
           of: targetsScope,
-          matching: find.byType(AppWheelPickerField),
+          matching: find.widgetWithText(TextFormField, 'Reps'),
         );
         expect(
-          find.descendant(of: repsWheelFields.first, matching: find.text('8')),
+          find.descendant(of: repsFields.first, matching: find.text('8')),
           findsOneWidget,
         );
-
-        // Verify tapping the Reps wheel field opens the Target Reps wheel sheet
-        await tester.tap(repsWheelFields.first);
-        await tester.pumpAndSettle();
-        expect(find.text('Target Reps'), findsOneWidget);
-        await tester.tap(find.text('CONFIRM'));
-        await tester.pumpAndSettle();
-
         await tester.enterText(weightFields.first, '82.5');
+        await tester.enterText(repsFields.first, '10');
         await tester.pumpAndSettle();
-        tester.widget<AppWheelPickerField>(repsWheelFields.first).onSelected!([
-          10,
-        ]);
-        await tester.pumpAndSettle();
-
         // Add per-set override for Set 1 with 0 kg bodyweight and 12 reps
-        final overrideBtn = find.text('ADD SET OVERRIDE');
+        final overrideBtn = find.text('SET 1 · DEFAULT');
         await tester.ensureVisible(overrideBtn);
         await tester.tap(overrideBtn);
         await tester.pumpAndSettle();
@@ -396,17 +384,9 @@ void main() {
           of: targetsScope,
           matching: find.widgetWithText(TextFormField, 'Weight'),
         );
-        final updatedRepsWheelFields = find.descendant(
-          of: targetsScope,
-          matching: find.byType(AppWheelPickerField),
-        );
         await tester.enterText(updatedWeightFields.at(1), '0');
+        await tester.enterText(repsFields.at(1), '12');
         await tester.pumpAndSettle();
-        tester
-            .widget<AppWheelPickerField>(updatedRepsWheelFields.at(1))
-            .onSelected!([12]);
-        await tester.pumpAndSettle();
-
         await tapSave(tester);
 
         final savedTargets = workoutCubit.lastBasicSets!.single.targets;
@@ -506,7 +486,7 @@ void main() {
     });
 
     testWidgets(
-      'enforces 1..99 wheel range and shows soft rep-range hint while allowing save',
+      'accepts numeric target reps and shows soft rep-range hint while allowing save',
       (tester) async {
         final workoutCubit = _RecordingWorkoutCubit();
         final exerciseCubit = _StubExerciseCubit();
@@ -548,17 +528,13 @@ void main() {
         await tester.tap(find.text('ADD TARGET'));
         await tester.pumpAndSettle();
 
-        final repsWheelField = find.descendant(
-          of: find.byType(ExerciseTargetsInput),
-          matching: find.byType(AppWheelPickerField),
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(ExerciseTargetsInput),
+            matching: find.widgetWithText(TextFormField, 'Reps'),
+          ),
+          '12',
         );
-        final wheelWidget = tester.widget<AppWheelPickerField>(repsWheelField);
-        final wheelColumn = wheelWidget.columnsBuilder().single;
-        expect(wheelColumn.minValue, 1);
-        expect(wheelColumn.maxValue, 99);
-
-        // Select 12 (outside 8-10) -> soft helper hint, save succeeds
-        wheelWidget.onSelected!([12]);
         await tester.pumpAndSettle();
 
         expect(find.text('Outside 8–10 rep range'), findsOneWidget);
@@ -1062,7 +1038,7 @@ void main() {
 
         expect(workoutCubit.getWorkoutCalls, 2);
         expect(find.byType(BasicEditor), findsOneWidget);
-        expect(find.text('Target: 90 kg × 10'), findsOneWidget);
+        expect(find.textContaining('Target: 90 kg × 10'), findsOneWidget);
       },
     );
 
