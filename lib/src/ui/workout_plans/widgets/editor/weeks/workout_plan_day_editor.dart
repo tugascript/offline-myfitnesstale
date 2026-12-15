@@ -22,12 +22,14 @@ import './workout_plan_editor_data.dart';
 import './workout_plan_workout_row_editor.dart';
 
 class WorkoutPlanDayEditor extends StatelessWidget {
+  final bool advanced;
   final bool isLoading;
   final WorkoutPlanDayEditorData day;
   final ValueChanged<WorkoutPlanDayEditorData> onChanged;
 
   const WorkoutPlanDayEditor({
     super.key,
+    this.advanced = true,
     required this.isLoading,
     required this.day,
     required this.onChanged,
@@ -58,7 +60,17 @@ class WorkoutPlanDayEditor extends StatelessWidget {
             icon: Icons.snooze,
             title: 'REST DAY',
             value: day.isRestDay,
-            onChanged: (value) {
+            onChanged: (value) async {
+              if (value && day.workouts.isNotEmpty) {
+                final yes = await showAppConfirmationDialog(
+                  context: context,
+                  title: 'Make this a rest day?',
+                  content: 'This removes all workouts on this day.',
+                  isDestructive: true,
+                  onConfirm: () {},
+                );
+                if (yes != true || !context.mounted) return;
+              }
               final updated = day.copy()
                 ..isRestDay = value
                 ..isOptional = value ? false : day.isOptional
@@ -94,7 +106,7 @@ class WorkoutPlanDayEditor extends StatelessWidget {
                 isLoading: isLoading,
                 addLabel: 'Add Workout',
                 keyBuilder: (item) => ValueKey(item.internalId),
-                addEnabled: day.workouts.length < 3,
+                addEnabled: day.workouts.length < (advanced ? 3 : 1),
                 onAdd: () {
                   final updated = day.copy()
                     ..workouts = [
@@ -109,6 +121,7 @@ class WorkoutPlanDayEditor extends StatelessWidget {
                 },
                 itemBuilder: (context, index, item) {
                   return WorkoutPlanWorkoutRowEditor(
+                    advanced: advanced,
                     isLoading: isLoading,
                     isDayOptional: day.isOptional,
                     workout: item,

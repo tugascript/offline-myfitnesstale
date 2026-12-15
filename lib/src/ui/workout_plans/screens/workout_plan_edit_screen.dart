@@ -42,6 +42,7 @@ class WorkoutPlanEditScreen extends StatefulWidget {
 }
 
 class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
+  WorkoutPlanInput? _details;
   bool _isEditingHeader = false;
 
   @override
@@ -56,9 +57,6 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final sizes = context.appSizes;
-    final colors = context.appColors;
-
     return BlocConsumer<WorkoutPlanCubit, WorkoutPlanState>(
       builder: (context, state) {
         final plan = state.selectedWorkoutPlan;
@@ -71,102 +69,120 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
           );
         }
 
-        return AppScaffold(
-          title: plan.name,
-          isEntity: true,
-          showBackButton: false,
-          scrollable: true,
-          body: Padding(
-            padding: EdgeInsets.all(sizes.viewPadding),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _WorkoutPlanEditHeader(
-                  plan: plan,
-                  onCancel: () {
-                    setState(() {
-                      _isEditingHeader = false;
-                    });
-                  },
-                  onSubmit:
-                      ({
-                        String? description,
-                        required Difficulty difficulty,
-                        required WorkoutPlanScheduleType scheduleType,
-                        required bool isFavorite,
-                        required String name,
-                      }) async {
-                        await context
-                            .read<WorkoutPlanCubit>()
-                            .updateWorkoutPlan(
-                              plan.id,
-                              WorkoutPlanInput(
-                                name: name,
-                                isFavorite: isFavorite,
-                                difficulty: difficulty,
-                                scheduleType: scheduleType,
-                                totalWeeks: plan.totalWeeks,
-                                description: Nullable(description),
-                                picture: Nullable(
-                                  plan.picture != null
-                                      ? PictureData(
-                                          uri: plan.picture!.uri,
-                                          storage: plan.picture!.storage,
-                                        )
-                                      : null,
-                                ),
-                                video: Nullable(
-                                  plan.video != null
-                                      ? VideoData(
-                                          uri: plan.video!.uri,
-                                          platform: plan.video!.platform,
-                                        )
-                                      : null,
-                                ),
-                              ),
-                            );
-                        if (mounted) {
-                          setState(() {
-                            _isEditingHeader = false;
-                          });
-                        }
-                      },
-                  onEdit: () {
-                    setState(() {
-                      _isEditingHeader = true;
-                    });
-                  },
-                  isEditing: _isEditingHeader,
-                  isLoading: state.isLoading,
-                ),
-                SizedBox(height: sizes.betweenSpacing),
-                Padding(
-                  padding: EdgeInsets.all(sizes.halfSpacing),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(height: sizes.halfSpacing),
-                      Text(
-                        'Weekly Breakdown',
-                        style: TextStyle(
-                          fontSize: sizes.titleFontSize,
-                          fontWeight: FontWeight.bold,
-                          color: colors.textMuted,
-                        ),
-                      ),
-                      SizedBox(height: sizes.spacing),
-                      WorkoutPlanWeeksEditor(
-                        workoutPlanId: plan.id,
-                        currentVersion: plan.currentVersion,
-                        scheduleType: plan.scheduleType,
-                        initialWeeks: plan.weeks ?? const [],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+        final changed = _details;
+        final preview = changed == null
+            ? plan
+            : plan.copyWith(
+                name: changed.name,
+                difficulty: changed.difficulty,
+                isFavorite: changed.isFavorite,
+                description: changed.description,
+                scheduleType: changed.scheduleType,
+              );
+        void restoreMetadata(Map<String, dynamic> map) {
+          final nameValue = map['name'] as String;
+          final difficulty = Difficulty.values.byName(
+            map['difficulty'] as String,
+          );
+          final isFavorite = map['isFavorite'] as bool;
+          final description = map['description'] as String?;
+          final scheduleType = WorkoutPlanScheduleType.values.byName(
+            map['scheduleType'] as String,
+          );
+          setState(
+            () => _details = WorkoutPlanInput(
+              name: nameValue,
+              isFavorite: isFavorite,
+              difficulty: difficulty,
+              scheduleType: scheduleType,
+              totalWeeks: plan.totalWeeks,
+              description: Nullable(description),
+              picture: Nullable(
+                plan.picture != null
+                    ? PictureData(
+                        uri: plan.picture!.uri,
+                        storage: plan.picture!.storage,
+                      )
+                    : null,
+              ),
+              video: Nullable(
+                plan.video != null
+                    ? VideoData(
+                        uri: plan.video!.uri,
+                        platform: plan.video!.platform,
+                      )
+                    : null,
+              ),
             ),
+          );
+        }
+
+        return WorkoutPlanWeeksEditor(
+          editingHeader: _isEditingHeader,
+          restoreMetadata: restoreMetadata,
+          creation: changed,
+          workoutPlanId: plan.id,
+          currentVersion: plan.currentVersion,
+          scheduleType: preview.scheduleType,
+          initialWeeks: plan.weeks ?? const [],
+          header: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(preview.name, style: context.appTheme.textTheme.titleLarge),
+              _WorkoutPlanEditHeader(
+                plan: preview,
+                onCancel: () {
+                  setState(() {
+                    _isEditingHeader = false;
+                  });
+                },
+                onSubmit:
+                    ({
+                      String? description,
+                      required Difficulty difficulty,
+                      required WorkoutPlanScheduleType scheduleType,
+                      required bool isFavorite,
+                      required String name,
+                    }) async {
+                      _details = WorkoutPlanInput(
+                        name: name,
+                        isFavorite: isFavorite,
+                        difficulty: difficulty,
+                        scheduleType: scheduleType,
+                        totalWeeks: plan.totalWeeks,
+                        description: Nullable(description),
+                        picture: Nullable(
+                          plan.picture != null
+                              ? PictureData(
+                                  uri: plan.picture!.uri,
+                                  storage: plan.picture!.storage,
+                                )
+                              : null,
+                        ),
+                        video: Nullable(
+                          plan.video != null
+                              ? VideoData(
+                                  uri: plan.video!.uri,
+                                  platform: plan.video!.platform,
+                                )
+                              : null,
+                        ),
+                      );
+                      if (mounted) {
+                        setState(() {
+                          _isEditingHeader = false;
+                        });
+                      }
+                    },
+                onEdit: () {
+                  setState(() {
+                    _isEditingHeader = true;
+                  });
+                },
+                isEditing: _isEditingHeader,
+                isLoading: state.isLoading,
+              ),
+            ],
           ),
         );
       },
