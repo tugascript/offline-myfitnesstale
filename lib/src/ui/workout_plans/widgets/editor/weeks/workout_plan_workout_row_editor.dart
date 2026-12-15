@@ -27,6 +27,7 @@ import '../workout_selection_button.dart';
 import './workout_plan_editor_data.dart';
 
 class WorkoutPlanWorkoutRowEditor extends StatefulWidget {
+  final bool advanced;
   final bool isLoading;
   final bool isDayOptional;
   final WorkoutPlanWorkoutEditorData workout;
@@ -34,6 +35,7 @@ class WorkoutPlanWorkoutRowEditor extends StatefulWidget {
 
   const WorkoutPlanWorkoutRowEditor({
     super.key,
+    this.advanced = true,
     required this.isLoading,
     this.isDayOptional = false,
     required this.workout,
@@ -130,28 +132,29 @@ class _WorkoutPlanWorkoutRowEditorState
                   },
           ),
           SizedBox(height: sizes.halfSpacing),
-          AppSwitchTile(
-            title: widget.isDayOptional
-                ? 'Optional (inherited from day)'
-                : 'Optional Workout',
-            titleStyle: TextStyle(
-              fontSize: sizes.smallFontSize,
-              fontWeight: FontWeight.w500,
-              color: canToggleOptional
-                  ? theme.colorScheme.onSurface
-                  : theme.colorScheme.onSurfaceVariant,
+          if (widget.advanced)
+            AppSwitchTile(
+              title: widget.isDayOptional
+                  ? 'Optional (inherited from day)'
+                  : 'Optional Workout',
+              titleStyle: TextStyle(
+                fontSize: sizes.smallFontSize,
+                fontWeight: FontWeight.w500,
+                color: canToggleOptional
+                    ? theme.colorScheme.onSurface
+                    : theme.colorScheme.onSurfaceVariant,
+              ),
+              value: effectiveOptional,
+              enabled: canToggleOptional,
+              contentPadding: EdgeInsets.symmetric(
+                vertical: sizes.quarterPadding,
+              ),
+              thumbSize: sizes.fontSize * 1.4,
+              onChanged: (value) {
+                final updated = widget.workout.copy()..isOptional = value;
+                widget.onChanged(updated);
+              },
             ),
-            value: effectiveOptional,
-            enabled: canToggleOptional,
-            contentPadding: EdgeInsets.symmetric(
-              vertical: sizes.quarterPadding,
-            ),
-            thumbSize: sizes.fontSize * 1.4,
-            onChanged: (value) {
-              final updated = widget.workout.copy()..isOptional = value;
-              widget.onChanged(updated);
-            },
-          ),
         ],
       ),
     );
