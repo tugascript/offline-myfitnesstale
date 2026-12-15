@@ -235,6 +235,25 @@ reminder preferences to `LocalNotificationsService`.
 Aggregate progress intentionally reads at most the most recent 1,000 exercise
 records.
 
+### Workout and programme editors
+
+- Creation opens an unpublished template. Save inserts the template and its content in
+  the same SQLite transaction. Existing templates stage metadata and content together.
+  Metadata-only saves reuse existing update APIs without creating a content version.
+- Local recovery uses a lazily created version-1 SQLite table, `editor_drafts`, outside
+  the published template tables. Recovery covers changes applied to the overview with
+  Done. Open sheets and unfinished text input inside them are not checkpoints.
+  New drafts are keyed by editor kind and name. Existing drafts compare their original
+  content and version before resuming. Drafts are local and excluded from JSON export.
+- The overview supports reordering, accessible move actions and duplication. Basic
+  strength and constant cardio use sheets. Advanced strength and intervals use screens.
+  Strength targets use numeric input with optional per-set exceptions.
+- Basic plans use fixed weekdays and one workout per day. Advanced mode also supports
+  multiple daily workouts and moving cycles. Block duration drives contiguous ranges.
+  Editor preference is local, and existing schedule data can require Advanced mode.
+- Run `flutter test integration_test/editor_journeys.dart -d <device-id>` to exercise
+  recovery, ordered strength selection, cardio intervals, workout and plan history.
+
 ### Workouts and history
 
 - Creates, edits, favorites, and deletes reusable, versioned strength and cardio

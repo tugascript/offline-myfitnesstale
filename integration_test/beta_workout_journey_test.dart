@@ -1,3 +1,4 @@
+import 'package:myfitnesstale/src/ui/workouts/widgets/details/editors/exercise_targets_input.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -38,20 +39,73 @@ void main() {
         destination: 'workouts',
         page: find.textContaining('Workouts'),
       );
+      await harness.pumpUntilFound(
+        tester,
+        find.byKey(const ValueKey('workout-add')),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
       await tester.tap(find.byKey(const ValueKey('workout-add')));
       await harness.pumpUntilFound(tester, find.text('CREATE WORKOUT'));
       await _enterField(tester, 'Name', 'Journey Workout');
       await tester.tap(find.text('CREATE WORKOUT'));
-      await harness.pumpUntilFound(tester, find.text('START WORKOUT'));
-
-      await tester.ensureVisible(find.text('EDIT'));
-      await tester.tap(find.text('EDIT'));
-      await harness.pumpUntilFound(tester, find.text('Add Set'));
-      await tester.ensureVisible(find.text('Add Set'));
-      await tester.tap(find.text('Add Set'));
+      await harness.pumpUntilFound(tester, find.text('ADD EXERCISE'));
+      await tester.ensureVisible(find.text('ADD EXERCISE'));
+      await tester.tap(find.text('ADD EXERCISE'));
       await harness.pumpUntilFound(tester, find.text(exerciseName));
       await tester.tap(find.text(exerciseName).first);
       await harness.pumpUntilAbsent(tester, find.byType(Dialog));
+      await harness.pumpUntilFound(
+        tester,
+        find.textContaining('3 sets × 8–12'),
+      );
+      await tester.tap(find.textContaining('3 sets × 8–12'));
+      await harness.pumpUntilFound(tester, find.text('Targets'));
+      await tester.ensureVisible(find.text('Targets'));
+      await tester.tap(find.text('Targets'));
+      await harness.pumpUntilFound(tester, find.text('ADD TARGET'));
+      await tester.ensureVisible(find.text('ADD TARGET'));
+      await tester.tap(find.text('ADD TARGET'));
+      await harness.pumpUntilFound(
+        tester,
+        find.widgetWithText(TextFormField, 'Weight'),
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Weight'),
+        '80',
+      );
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(ExerciseTargetsInput),
+          matching: find.widgetWithText(TextFormField, 'Reps'),
+        ),
+        '10',
+      );
+      await tester.tap(find.text('DONE'));
+      await harness.pumpUntilAbsent(tester, find.text('DONE'));
+      await tester.binding.handlePopRoute();
+      await harness.pumpUntilFound(tester, find.text('KEEP DRAFT AND LEAVE'));
+      await tester.tap(find.text('KEEP DRAFT AND LEAVE'));
+      await harness.pumpUntilFound(
+        tester,
+        find.byKey(const ValueKey('workout-add')),
+      );
+      expect(
+        await db.query(
+          Workout.table,
+          where: 'name = ?',
+          whereArgs: ['Journey Workout'],
+        ),
+        isEmpty,
+      );
+      await tester.tap(find.byKey(const ValueKey('workout-add')));
+      await harness.pumpUntilFound(tester, find.text('RESUME JOURNEY WORKOUT'));
+      await tester.tap(find.text('RESUME JOURNEY WORKOUT'));
+      await harness.pumpUntilFound(tester, find.text('RESUME'));
+      await tester.tap(find.text('RESUME'));
+      await harness.pumpUntilFound(
+        tester,
+        find.textContaining('Target: 80 kg × 10'),
+      );
       final saveSets = find.text('SAVE');
       await tester.ensureVisible(saveSets);
       await tester.tap(saveSets);
@@ -209,9 +263,12 @@ Future<void> _enterKeyedField(
     of: find.byKey(key),
     matching: find.byType(TextFormField),
   );
-  await tester.ensureVisible(field);
-  await tester.enterText(field, value);
-  await tester.pump();
+  expect(field, findsNWidgets(3));
+  for (int i = 0; i < 3; i++) {
+    await tester.ensureVisible(field.at(i));
+    await tester.enterText(field.at(i), value);
+    await tester.pump();
+  }
 }
 
 Future<String> _firstExerciseName(Database db) async {
