@@ -17,6 +17,8 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import 'package:flutter/services.dart';
+
 import '../../../../../data/utils/enums.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/utils/converters.dart';
@@ -108,11 +110,9 @@ class ExerciseTargetsInput extends StatelessWidget {
     final usedSetNumbers = {
       for (final target in overrideTargets) target.setNumber!,
     };
-    final int? nextAvailableSetNumber = [
-      for (int i = 1; i <= maxAllowedSets; i++)
-        if (!usedSetNumbers.contains(i)) i,
-    ].firstOrNull;
-
+    final first =
+        overrideTargets.where((v) => v.setNumber == 1).firstOrNull ??
+        defaultTarget;
     return AppExpandingSection(
       icon: Icons.track_changes,
       title: _buildTitle(),
@@ -270,32 +270,47 @@ class ExerciseTargetsInput extends StatelessWidget {
               },
             ),
           ],
-          if (maxAllowedSets > 1 && nextAvailableSetNumber != null) ...[
-            SizedBox(height: sizes.halfSpacing),
-            AppOutlinedButton(
-              label: 'Add Set Override',
-              icon: Icons.add,
-              isDense: true,
-              fullWidth: true,
-              filled: true,
-              isLoading: isLoading,
-              onPressed: onChanged == null
-                  ? null
-                  : () {
-                      final seed = overrideTargets.lastOrNull ?? defaultTarget;
-                      _emitTargets([
+        ],
+        if (maxAllowedSets > 1) ...[
+          for (int i = 1; i <= maxAllowedSets; i++)
+            if (!usedSetNumbers.contains(i))
+              AppTextButton(
+                label:
+                    'Set $i · ${defaultTarget == null ? "Add target" : "Default"}',
+                onPressed: isLoading
+                    ? null
+                    : () => _emitTargets([
                         ...targets,
                         ExerciseTargetEditorData(
-                          setNumber: nextAvailableSetNumber,
-                          targetReps: seed != null && seed.targetReps > 0
-                              ? seed.targetReps
-                              : _defaultTargetReps(),
-                          targetWeight: seed?.targetWeight ?? 0,
+                          setNumber: i,
+                          targetReps:
+                              defaultTarget?.targetReps ?? _defaultTargetReps(),
+                          targetWeight: defaultTarget?.targetWeight ?? 0,
                         ),
-                      ]);
+                      ]),
+              ),
+          if (first != null && overrideTargets.isNotEmpty)
+            AppTextButton(
+              label: 'Copy first set to all',
+              onPressed: isLoading
+                  ? null
+                  : () async {
+                      final confirmed = await showAppConfirmationDialog(
+                        context: context,
+                        title: 'Replace individual targets?',
+                        content: 'Use the first set target for all sets.',
+                        onConfirm: () {},
+                      );
+                      if (confirmed == true && context.mounted) {
+                        _emitTargets([
+                          ExerciseTargetEditorData(
+                            targetReps: first.targetReps,
+                            targetWeight: first.targetWeight,
+                          ),
+                        ]);
+                      }
                     },
             ),
-          ],
         ],
       ],
     );
@@ -440,28 +455,23 @@ class _TargetRowEditorState extends State<_TargetRowEditor> {
             widget.onChanged(updated);
           },
         ),
-        AppWheelPickerField(
+        AppTextFormField(
           key: ValueKey(('target-reps', widget.target.internalId)),
+          initialValue: widget.target.targetReps.toString(),
           labelText: 'Reps',
-          displayValue: '${widget.target.targetReps}',
-          sheetTitle: 'Target Reps',
-          prefixIcon: Icons.repeat_one,
+          keyboardType: TextInputType.number,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(2),
+          ],
           filled: true,
           isLoading: widget.isLoading,
-          helperText: _repsHelperText(),
-          fieldValidator: (_) =>
-              widget.target.targetReps <= 0 ? 'Must be > 0' : null,
-          columnsBuilder: () => [
-            AppWheelColumn(
-              minValue: 1,
-              maxValue: 99,
-              initialValue: widget.target.targetReps.clamp(1, 99),
-            ),
-          ],
-          onSelected: (values) {
-            final updated = widget.target.copy()..targetReps = values.first;
-            widget.onChanged(updated);
-          },
+          helperText: widget.target.targetReps <= 0
+              ? 'Must be > 0'
+              : _repsHelperText(),
+          onChanged: (value) => widget.onChanged(
+            widget.target.copy()..targetReps = int.tryParse(value) ?? 0,
+          ),
         ),
       ],
     );
