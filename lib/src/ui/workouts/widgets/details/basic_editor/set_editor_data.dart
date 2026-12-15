@@ -57,4 +57,42 @@ final class SetEditorData {
     this.targetsModified = false,
     int? internalId,
   }) : internalId = internalId ?? UniqueKey().hashCode;
+  Map<String, Object?> toDraft() => {
+    'id': id,
+    'position': position,
+    'minSets': minSets,
+    'maxSets': maxSets,
+    'minReps': minReps,
+    'maxReps': maxReps,
+    'toMaxReps': toMaxReps,
+    'recommendedRestSecs': recommendedRestSecs,
+    'maxRestSecs': maxRestSecs,
+    'setExerciseId': setExerciseId,
+    'exerciseId': exerciseId,
+    'exerciseName': exerciseName,
+    'status': status.name,
+    'targets': targets.map((v) => v.toDraft()).toList(),
+    'targetsModified': targetsModified,
+  };
+  factory SetEditorData.fromDraft(Map<String, dynamic> map) => SetEditorData(
+    id: map['id'] as int?,
+    position: map['position'] as int,
+    minSets: map['minSets'] as int,
+    maxSets: map['maxSets'] as int,
+    minReps: map['minReps'] as int,
+    maxReps: map['maxReps'] as int,
+    toMaxReps: map['toMaxReps'] as bool,
+    recommendedRestSecs: map['recommendedRestSecs'] as int,
+    maxRestSecs: map['maxRestSecs'] as int,
+    setExerciseId: map['setExerciseId'] as int?,
+    exerciseId: map['exerciseId'] as int?,
+    exerciseName: map['exerciseName'] as String?,
+    status: SetEditorDataStatus.values.byName(map['status'] as String),
+    targets: (map['targets'] as List)
+        .map(
+          (v) => ExerciseTargetEditorData.fromDraft(v as Map<String, dynamic>),
+        )
+        .toList(),
+    targetsModified: map['targetsModified'] as bool,
+  );
 }

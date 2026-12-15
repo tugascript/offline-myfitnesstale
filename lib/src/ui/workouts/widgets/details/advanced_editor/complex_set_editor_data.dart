@@ -37,6 +37,12 @@ final class AlternativeExerciseData {
 
   @override
   int get hashCode => id.hashCode ^ name.hashCode;
+  Map<String, Object?> toDraft() => {'id': id, 'name': name};
+  factory AlternativeExerciseData.fromDraft(Map<String, dynamic> map) =>
+      AlternativeExerciseData(
+        id: map['id'] as int,
+        name: map['name'] as String,
+      );
 }
 
 final class ComplexSetExerciseEditorData {
@@ -69,6 +75,53 @@ final class ComplexSetExerciseEditorData {
     this.targetsModified = false,
     int? internalId,
   }) : internalId = internalId ?? UniqueKey().hashCode;
+  Map<String, Object?> toDraft() => {
+    'id': id,
+    'position': position,
+    'minReps': minReps,
+    'maxReps': maxReps,
+    'toMaxReps': toMaxReps,
+    'difficulty': difficulty?.toMap(),
+    'exerciseId': exerciseId,
+    'exerciseName': exerciseName,
+    'exerciseMuscleGroup': exerciseMuscleGroup?.name,
+    'alternativeExercises': alternativeExercises
+        .map((v) => v.toDraft())
+        .toList(),
+    'targets': targets.map((v) => v.toDraft()).toList(),
+    'targetsModified': targetsModified,
+  };
+  factory ComplexSetExerciseEditorData.fromDraft(Map<String, dynamic> map) =>
+      ComplexSetExerciseEditorData(
+        id: map['id'] as int?,
+        position: map['position'] as int,
+        minReps: map['minReps'] as int,
+        maxReps: map['maxReps'] as int?,
+        toMaxReps: map['toMaxReps'] as bool,
+        difficulty: map['difficulty'] == null
+            ? null
+            : WorkoutSetExerciseDifficulty.fromMap(
+                map['difficulty'] as Map<String, dynamic>,
+              ),
+        exerciseId: map['exerciseId'] as int?,
+        exerciseName: map['exerciseName'] as String?,
+        exerciseMuscleGroup: map['exerciseMuscleGroup'] == null
+            ? null
+            : MuscleGroup.values.byName(map['exerciseMuscleGroup'] as String),
+        alternativeExercises: (map['alternativeExercises'] as List)
+            .map(
+              (v) =>
+                  AlternativeExerciseData.fromDraft(v as Map<String, dynamic>),
+            )
+            .toSet(),
+        targets: (map['targets'] as List)
+            .map(
+              (v) =>
+                  ExerciseTargetEditorData.fromDraft(v as Map<String, dynamic>),
+            )
+            .toList(),
+        targetsModified: map['targetsModified'] as bool,
+      );
 }
 
 final class ComplexSetEditorData {
@@ -93,4 +146,31 @@ final class ComplexSetEditorData {
     this.exercises = const [],
     int? internalId,
   }) : internalId = internalId ?? UniqueKey().hashCode;
+  Map<String, Object?> toDraft() => {
+    'id': id,
+    'setType': setType.name,
+    'position': position,
+    'minSets': minSets,
+    'maxSets': maxSets,
+    'recommendedRestSecs': recommendedRestSecs,
+    'maxRestSecs': maxRestSecs,
+    'exercises': exercises.map((v) => v.toDraft()).toList(),
+  };
+  factory ComplexSetEditorData.fromDraft(Map<String, dynamic> map) =>
+      ComplexSetEditorData(
+        id: map['id'] as int?,
+        setType: WorkoutSetType.values.byName(map['setType'] as String),
+        position: map['position'] as int,
+        minSets: map['minSets'] as int,
+        maxSets: map['maxSets'] as int?,
+        recommendedRestSecs: map['recommendedRestSecs'] as int,
+        maxRestSecs: map['maxRestSecs'] as int?,
+        exercises: (map['exercises'] as List)
+            .map(
+              (v) => ComplexSetExerciseEditorData.fromDraft(
+                v as Map<String, dynamic>,
+              ),
+            )
+            .toList(),
+      );
 }

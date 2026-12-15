@@ -46,6 +46,18 @@ final class ExerciseTargetEditorData {
       targetWeight: targetWeight,
     );
   }
+
+  Map<String, Object?> toDraft() => {
+    'setNumber': setNumber,
+    'targetReps': targetReps,
+    'targetWeight': targetWeight,
+  };
+  factory ExerciseTargetEditorData.fromDraft(Map<String, dynamic> map) =>
+      ExerciseTargetEditorData(
+        setNumber: map['setNumber'] as int?,
+        targetReps: map['targetReps'] as int,
+        targetWeight: map['targetWeight'] as int,
+      );
 }
 
 int effectiveMaxSets(int minSets, int? maxSets) {
@@ -219,4 +231,15 @@ bool isTargetMet({
   return weightProgress == ExerciseWeightProgress.negative
       ? actualWeightGrams <= targetWeight
       : actualWeightGrams >= targetWeight;
+}
+
+String formatDraftTargets(List<ExerciseTargetEditorData> values, Units units) {
+  if (values.isEmpty) return '';
+  final target = values.where((v) => v.setNumber == null).firstOrNull;
+  if (target == null) return '\n${values.length} set targets';
+  final imperial = units == Units.imperial;
+  final weight = imperial
+      ? Converters.gramsToLbs(target.targetWeight)
+      : Converters.gramsToKg(target.targetWeight);
+  return '\nTarget: ${Formatters.formatWeight(weight)} ${imperial ? "lb" : "kg"} × ${target.targetReps}${values.length > 1 ? " · ${values.length - 1} custom" : ""}';
 }
