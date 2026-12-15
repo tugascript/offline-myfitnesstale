@@ -55,13 +55,37 @@ class WorkoutHistoryDetailScreen extends StatefulWidget {
 class _WorkoutHistoryDetailScreenState
     extends State<WorkoutHistoryDetailScreen> {
   late final WorkoutCubit _workoutCubit;
-  int? _syncedTargetsAsOf;
+  int? _hydratedTargetsAsOf;
+  int? _inFlightTargetsAsOf;
+  int? _failedTargetsAsOf;
+  String? _targetsLoadError;
+  int _syncToken = 0;
   int? _pendingWorkoutRequestId;
 
-  Future<void> _syncHistoricalWorkoutTargets(DateTime startedAt) async {
+  Future<void> _syncHistoricalWorkoutTargets(
+    DateTime startedAt, {
+    bool forceRetry = false,
+    bool fromInitState = false,
+  }) async {
     final asOf = DateUtilities.getDateUnix(startedAt);
-    if (_syncedTargetsAsOf == asOf) return;
-    _syncedTargetsAsOf = asOf;
+    if (!forceRetry &&
+        (_hydratedTargetsAsOf == asOf ||
+            _inFlightTargetsAsOf == asOf ||
+            _failedTargetsAsOf == asOf)) {
+      return;
+    }
+
+    final int token = ++_syncToken;
+    _inFlightTargetsAsOf = asOf;
+    _failedTargetsAsOf = null;
+    _targetsLoadError = null;
+    if (_hydratedTargetsAsOf != asOf) {
+      _hydratedTargetsAsOf = null;
+    }
+    if (!fromInitState && mounted) {
+      setState(() {});
+    }
+
     final future = _workoutCubit.getWorkout(
       widget.workoutId,
       version: widget.version,
@@ -71,9 +95,33 @@ class _WorkoutHistoryDetailScreenState
     final int requestId = _workoutCubit.state.selectedWorkoutRequestId;
     _pendingWorkoutRequestId = requestId;
     await future;
+    if (!mounted || _syncToken != token) return;
     if (_pendingWorkoutRequestId == requestId) {
       _pendingWorkoutRequestId = null;
     }
+
+    final currentState = _workoutCubit.state;
+    final selected = currentState.selectedWorkout;
+    final bool succeeded =
+        currentState.error == null &&
+        selected != null &&
+        selected.id == widget.workoutId &&
+        selected.version == widget.version;
+
+    setState(() {
+      _inFlightTargetsAsOf = null;
+      if (succeeded) {
+        _hydratedTargetsAsOf = asOf;
+        _failedTargetsAsOf = null;
+        _targetsLoadError = null;
+      } else {
+        _hydratedTargetsAsOf = null;
+        _failedTargetsAsOf = asOf;
+        _targetsLoadError =
+            currentState.error?.description ??
+            'Failed to load historical targets.';
+      }
+    });
   }
 
   @override
@@ -87,9 +135,35 @@ class _WorkoutHistoryDetailScreenState
         selectedRecord != null && selectedRecord.id == widget.workoutRecordId;
 
     if (hasRecord) {
-      _syncHistoricalWorkoutTargets(selectedRecord.startedAt);
+      _syncHistoricalWorkoutTargets(
+        selectedRecord.startedAt,
+        fromInitState: true,
+      );
     } else {
       workoutRecordCubit.getWorkoutRecord(widget.workoutRecordId);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant WorkoutHistoryDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.workoutId != widget.workoutId ||
+        oldWidget.workoutRecordId != widget.workoutRecordId ||
+        oldWidget.version != widget.version) {
+      _syncToken++;
+      _hydratedTargetsAsOf = null;
+      _inFlightTargetsAsOf = null;
+      _failedTargetsAsOf = null;
+      _targetsLoadError = null;
+      _pendingWorkoutRequestId = null;
+      final workoutRecordCubit = context.read<WorkoutRecordCubit>();
+      final selectedRecord = workoutRecordCubit.state.selectedWorkoutRecord;
+      if (selectedRecord != null &&
+          selectedRecord.id == widget.workoutRecordId) {
+        _syncHistoricalWorkoutTargets(selectedRecord.startedAt);
+      } else {
+        workoutRecordCubit.getWorkoutRecord(widget.workoutRecordId);
+      }
     }
   }
 
@@ -130,17 +204,33 @@ class _WorkoutHistoryDetailScreenState
                   builder: (context, workoutRecordState) {
                     final selectedRecord =
                         workoutRecordState.selectedWorkoutRecord;
-                    if (selectedRecord != null &&
-                        selectedRecord.id == widget.workoutRecordId &&
-                        _syncedTargetsAsOf == null) {
+                    final int? recordAsOf =
+                        (selectedRecord != null &&
+                            selectedRecord.id == widget.workoutRecordId)
+                        ? DateUtilities.getDateUnix(selectedRecord.startedAt)
+                        : null;
+                    if (recordAsOf != null &&
+                        _hydratedTargetsAsOf != recordAsOf &&
+                        _inFlightTargetsAsOf != recordAsOf &&
+                        _failedTargetsAsOf != recordAsOf) {
                       WidgetsBinding.instance.addPostFrameCallback((_) {
                         if (mounted) {
                           _syncHistoricalWorkoutTargets(
-                            selectedRecord.startedAt,
+                            selectedRecord!.startedAt,
                           );
                         }
                       });
                     }
+                    final bool targetsHydrated =
+                        recordAsOf != null &&
+                        _hydratedTargetsAsOf == recordAsOf &&
+                        workoutState.selectedWorkout?.id == widget.workoutId &&
+                        workoutState.selectedWorkout?.version == widget.version;
+                    final bool showTargetLoadError =
+                        !isCardio &&
+                        recordAsOf != null &&
+                        _failedTargetsAsOf == recordAsOf &&
+                        _inFlightTargetsAsOf == null;
                     final Map<int, List<WorkoutSetRecordDto>> setRecordsMap =
                         workoutRecordState.selectedWorkoutRecord?.setRecords
                             ?.fold<Map<int, List<WorkoutSetRecordDto>>>(
@@ -207,9 +297,29 @@ class _WorkoutHistoryDetailScreenState
                                     .toList() ??
                                 [],
                           )
-                        else
+                        else ...[
+                          if (showTargetLoadError) ...[
+                            AppCallout(
+                              tone: AppCalloutTone.danger,
+                              icon: Icons.error_outline,
+                              message:
+                                  _targetsLoadError ??
+                                  'Failed to load historical targets.',
+                              action: AppOutlinedButton(
+                                label: 'Retry',
+                                icon: Icons.refresh,
+                                isDense: true,
+                                onPressed: () => _syncHistoricalWorkoutTargets(
+                                  selectedRecord!.startedAt,
+                                  forceRetry: true,
+                                ),
+                              ),
+                            ),
+                            SizedBox(height: sizes.spacing),
+                          ],
                           WorkoutRecordSets(
                             units: profileState.system?.units ?? Units.metric,
+                            showTargets: targetsHydrated,
                             data:
                                 workoutState.selectedWorkout?.sets
                                     ?.where(
@@ -224,6 +334,7 @@ class _WorkoutHistoryDetailScreenState
                                     .toList() ??
                                 [],
                           ),
+                        ],
                         SizedBox(height: sizes.spacing),
                         AppMutationButtons(
                           horizontalPadding: 0,

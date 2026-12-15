@@ -39,6 +39,7 @@ import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/core/utils/converters.dart';
+import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
 import 'package:myfitnesstale/src/ui/workouts/screens/workout_detail_screen.dart';
 import 'package:myfitnesstale/src/ui/workouts/screens/workout_targets_screen.dart';
@@ -56,10 +57,14 @@ class _RecordingWorkoutCubit extends WorkoutCubit {
     this.onDeleteTarget,
     this.refreshedWorkout,
     this.getWorkoutCompleter,
+    this.deleteCompleter,
     this.updateSelectedOnUpsert = false,
+    this.simulateRefreshFailureOnUpsert = false,
+    Set<int>? failHistoryOffsets,
   }) : _workout = workout,
        _historyEntries = List<WorkoutSetExerciseTargetDto>.from(historyEntries),
        _historyTotal = historyTotal ?? historyEntries.length,
+       failHistoryOffsets = failHistoryOffsets ?? <int>{},
        super(workoutRepository: WorkoutRepository.create());
 
   final WorkoutDto _workout;
@@ -68,7 +73,10 @@ class _RecordingWorkoutCubit extends WorkoutCubit {
   final WorkoutDto? Function(int targetId, WorkoutDto current)? onDeleteTarget;
   final WorkoutDto? refreshedWorkout;
   final Completer<void>? getWorkoutCompleter;
+  final Completer<void>? deleteCompleter;
   final bool updateSelectedOnUpsert;
+  bool simulateRefreshFailureOnUpsert;
+  final Set<int> failHistoryOffsets;
 
   List<WorkoutSetExerciseTargetUpsertInput>? lastUpserts;
   final List<int> deletedTargetIds = [];
@@ -98,6 +106,8 @@ class _RecordingWorkoutCubit extends WorkoutCubit {
       state.copyWith(
         selectedWorkout: Nullable(refreshedWorkout ?? _workout),
         isLoading: false,
+        targetRefreshFailed: false,
+        error: const Nullable(null),
       ),
     );
   }
@@ -109,6 +119,22 @@ class _RecordingWorkoutCubit extends WorkoutCubit {
   }) async {
     upsertCalls++;
     lastUpserts = targets;
+    if (simulateRefreshFailureOnUpsert) {
+      simulateRefreshFailureOnUpsert = false;
+      emit(
+        state.copyWith(
+          isSavingTargets: false,
+          targetRefreshFailed: true,
+          error: const Nullable(
+            ErrorState(
+              type: 'operationFailure',
+              description: 'Active target refresh failed',
+            ),
+          ),
+        ),
+      );
+      return false;
+    }
     if (updateSelectedOnUpsert) {
       final current = state.selectedWorkout ?? _workout;
       final updatedSets = current.sets?.map((s) {
@@ -170,6 +196,10 @@ class _RecordingWorkoutCubit extends WorkoutCubit {
   }) async {
     deleteCalls++;
     deletedTargetIds.add(targetId);
+    if (deleteCompleter != null && !deleteCompleter!.isCompleted) {
+      emit(state.copyWith(isSavingTargets: true, error: const Nullable(null)));
+      await deleteCompleter!.future;
+    }
     _historyEntries.removeWhere((e) => e.id == targetId);
     _historyTotal = _historyEntries.length;
     final current = state.selectedWorkout ?? _workout;
@@ -195,10 +225,18 @@ class _RecordingWorkoutCubit extends WorkoutCubit {
           ),
           targetHistory: pageItems,
           isLoadingTargetHistory: false,
+          isSavingTargets: false,
         ),
       );
     } else if (nextWorkout != null) {
-      emit(state.copyWith(selectedWorkout: Nullable(nextWorkout)));
+      emit(
+        state.copyWith(
+          selectedWorkout: Nullable(nextWorkout),
+          isSavingTargets: false,
+        ),
+      );
+    } else {
+      emit(state.copyWith(isSavingTargets: false));
     }
     return true;
   }
@@ -213,22 +251,38 @@ class _RecordingWorkoutCubit extends WorkoutCubit {
   }) async {
     historyCalls++;
     lastHistoryOffset = offset;
+    final historyQuery = WorkoutTargetHistoryQuery(
+      workoutSetExerciseId: workoutSetExerciseId,
+      exerciseId: exerciseId,
+      filterBySetNumber: setNumber != null,
+      setNumber: setNumber?.value,
+      limit: limit,
+      offset: offset,
+      total: _historyTotal,
+    );
+    if (failHistoryOffsets.remove(offset)) {
+      const errState = ErrorState(
+        type: 'operationFailure',
+        description: 'History page failed',
+      );
+      emit(
+        state.copyWith(
+          targetHistoryQuery: Nullable(historyQuery),
+          isLoadingTargetHistory: false,
+          targetHistoryError: const Nullable(errState),
+          error: const Nullable(errState),
+        ),
+      );
+      return;
+    }
     final pageItems = _historyEntries.skip(offset).take(limit).toList();
     emit(
       state.copyWith(
-        targetHistoryQuery: Nullable(
-          WorkoutTargetHistoryQuery(
-            workoutSetExerciseId: workoutSetExerciseId,
-            exerciseId: exerciseId,
-            filterBySetNumber: setNumber != null,
-            setNumber: setNumber?.value,
-            limit: limit,
-            offset: offset,
-            total: _historyTotal,
-          ),
-        ),
+        targetHistoryQuery: Nullable(historyQuery),
         targetHistory: pageItems,
         isLoadingTargetHistory: false,
+        targetHistoryError: const Nullable(null),
+        error: const Nullable(null),
       ),
     );
   }
@@ -1118,6 +1172,207 @@ void main() {
             effectiveFrom: null,
           ),
         ]);
+      },
+    );
+  });
+
+  group('Copilot review regression tests', () {
+    testWidgets(
+      'WorkoutTargetHistoryModal disables closing while deletion is pending and WorkoutTargetsScreen reconciles when done',
+      (tester) async {
+        final workout = buildStrengthWorkout(
+          firstTargets: const [
+            WorkoutSetExerciseTargetDto(
+              id: 501,
+              workoutSetExerciseId: 100,
+              exerciseId: 101,
+              setNumber: null,
+              targetReps: 10,
+              targetWeight: 80000,
+              effectiveFrom: 1700000000,
+            ),
+          ],
+        );
+        final deleteCompleter = Completer<void>();
+        final workoutCubit = _RecordingWorkoutCubit(
+          workout,
+          deleteCompleter: deleteCompleter,
+          historyEntries: const [
+            WorkoutSetExerciseTargetDto(
+              id: 501,
+              workoutSetExerciseId: 100,
+              exerciseId: 101,
+              setNumber: null,
+              targetReps: 10,
+              targetWeight: 80000,
+              effectiveFrom: 1700000000,
+            ),
+          ],
+          onDeleteTarget: (_, current) =>
+              buildStrengthWorkout(firstTargets: const []),
+        );
+        addTearDown(workoutCubit.close);
+
+        await pumpWithRouter(
+          tester,
+          workoutCubit: workoutCubit,
+          initialLocation: '/workouts/1/targets',
+        );
+
+        await tester.tap(find.byIcon(Icons.history).first);
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byTooltip('Delete target'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('DELETE'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        // While deletion is pending, modal cannot be dismissed.
+        final modal = tester.widget<AppModal>(find.byType(AppModal));
+        expect(modal.canClose, isFalse);
+        final popScope = tester.widget<PopScope>(find.byType(PopScope));
+        expect(popScope.canPop, isFalse);
+
+        // Complete deletion -> modal becomes closable and closing reconciles target out.
+        deleteCompleter.complete();
+        await tester.pumpAndSettle();
+
+        expect(tester.widget<AppModal>(find.byType(AppModal)).canClose, isTrue);
+        await tester.tap(find.byIcon(Icons.close));
+        await tester.pumpAndSettle();
+
+        expect(find.text('80'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'direct route retains drafts on post-save refresh failure and reconciles via Retry sync',
+      (tester) async {
+        final initialWorkout = buildStrengthWorkout();
+        final syncedWorkout = buildStrengthWorkout(
+          firstTargets: const [
+            WorkoutSetExerciseTargetDto(
+              id: 601,
+              workoutSetExerciseId: 100,
+              exerciseId: 101,
+              setNumber: null,
+              targetReps: 8,
+              targetWeight: 75000,
+              effectiveFrom: 1700000000,
+            ),
+          ],
+        );
+        final workoutCubit = _RecordingWorkoutCubit(
+          initialWorkout,
+          refreshedWorkout: syncedWorkout,
+          simulateRefreshFailureOnUpsert: true,
+        );
+        addTearDown(workoutCubit.close);
+
+        await pumpWithRouter(
+          tester,
+          workoutCubit: workoutCubit,
+          initialLocation: '/workouts/1/targets',
+        );
+
+        await tester.tap(find.text('ADD TARGET').first);
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(ExerciseTargetsInput).first,
+            matching: find.widgetWithText(TextFormField, 'Weight'),
+          ),
+          '75',
+        );
+        await tester.pumpAndSettle();
+
+        final saveBtn = find.text('SAVE');
+        await tester.ensureVisible(saveBtn);
+        await tester.tap(saveBtn);
+        await tester.pumpAndSettle();
+
+        // Draft target 75 is preserved, Retry sync callout is shown, Save is disabled.
+        expect(find.text('75'), findsOneWidget);
+        expect(find.text('RETRY SYNC'), findsOneWidget);
+        expect(
+          tester.widget<AppSaveButtons>(find.byType(AppSaveButtons)).onSave,
+          isNull,
+        );
+
+        // Tap RETRY SYNC -> refreshes from syncedWorkout and clears warning.
+        await tester.tap(find.text('RETRY SYNC'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('RETRY SYNC'), findsNothing);
+        expect(find.text('75'), findsOneWidget);
+        expect(
+          tester.widget<AppSaveButtons>(find.byType(AppSaveButtons)).onSave,
+          isNotNull,
+        );
+      },
+    );
+
+    testWidgets(
+      'WorkoutTargetHistoryModal shows error with Retry on initial and Next page failures instead of empty/stale rows',
+      (tester) async {
+        final entries = List.generate(
+          30,
+          (i) => WorkoutSetExerciseTargetDto(
+            id: 700 + i,
+            workoutSetExerciseId: 100,
+            exerciseId: 101,
+            setNumber: null,
+            targetReps: 10,
+            targetWeight: 50000 + i * 1000,
+            effectiveFrom: 1700000000 + i * 1000,
+          ),
+        );
+        final workout = buildStrengthWorkout();
+        final workoutCubit = _RecordingWorkoutCubit(
+          workout,
+          historyEntries: entries,
+          failHistoryOffsets: {0, 25},
+        );
+        addTearDown(workoutCubit.close);
+
+        await pumpWithRouter(
+          tester,
+          workoutCubit: workoutCubit,
+          initialLocation: '/workouts/1/targets',
+        );
+
+        await tester.tap(find.byIcon(Icons.history).first);
+        await tester.pumpAndSettle();
+
+        // Initial load failure -> shows AppErrorState with RETRY, not 'No target history yet'.
+        expect(find.byType(AppErrorState), findsOneWidget);
+        expect(find.text('No target history yet'), findsNothing);
+        expect(find.text('RETRY'), findsOneWidget);
+
+        // Retry initial load -> Page 1 renders.
+        await tester.tap(find.text('RETRY'));
+        await tester.pumpAndSettle();
+        expect(find.text('Page 1 of 2'), findsOneWidget);
+        expect(find.text('50 kg × 10'), findsOneWidget);
+
+        // Tap Next -> offset 25 fails -> shows error with Retry instead of Page 1 rows.
+        final nextBtn = find.text('NEXT');
+        await tester.ensureVisible(nextBtn);
+        await tester.tap(nextBtn);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(AppErrorState), findsOneWidget);
+        expect(find.text('50 kg × 10'), findsNothing);
+        expect(find.text('RETRY'), findsOneWidget);
+
+        // Retry Next -> reloads offset 25 and renders Page 2.
+        await tester.tap(find.text('RETRY'));
+        await tester.pumpAndSettle();
+        expect(workoutCubit.lastHistoryOffset, 25);
+        expect(find.text('Page 2 of 2'), findsOneWidget);
+        expect(find.text('75 kg × 10'), findsOneWidget);
       },
     );
   });

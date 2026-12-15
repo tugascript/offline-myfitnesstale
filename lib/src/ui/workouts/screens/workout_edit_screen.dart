@@ -79,16 +79,75 @@ class WorkoutEditScreen extends StatefulWidget {
 }
 
 class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
+  late final WorkoutCubit _workoutCubit;
   bool _isEditingHeader = false;
+  bool _isRefreshingEntry = false;
+  bool _entryRefreshFailed = false;
+  int _entryRefreshToken = 0;
+  int? _pendingEntryRequestId;
+
+  void _startEntryRefresh() {
+    final selected = _workoutCubit.state.selectedWorkout;
+    final hasMatchingSelection =
+        selected != null && selected.id == widget.workoutId;
+    final int token = ++_entryRefreshToken;
+    _isRefreshingEntry = true;
+    _entryRefreshFailed = false;
+
+    final loadFuture = _workoutCubit.getWorkout(
+      widget.workoutId,
+      refresh: hasMatchingSelection,
+    );
+    final int reqId = _workoutCubit.state.selectedWorkoutRequestId;
+    _pendingEntryRequestId = reqId;
+
+    loadFuture.whenComplete(() {
+      if (!mounted || _entryRefreshToken != token) return;
+      if (_pendingEntryRequestId == reqId) {
+        _pendingEntryRequestId = null;
+      }
+      if (_workoutCubit.state.isDetailLoading) {
+        setState(() {
+          _isRefreshingEntry = false;
+        });
+        return;
+      }
+      final current = _workoutCubit.state.selectedWorkout;
+      final failed =
+          _workoutCubit.state.error != null ||
+          current == null ||
+          current.id != widget.workoutId;
+      setState(() {
+        _isRefreshingEntry = false;
+        _entryRefreshFailed = failed;
+      });
+    });
+  }
 
   @override
   void initState() {
     super.initState();
-    final cubit = context.read<WorkoutCubit>();
+    _workoutCubit = context.read<WorkoutCubit>();
+    _startEntryRefresh();
+  }
 
-    if (cubit.state.selectedWorkout?.id != widget.workoutId) {
-      cubit.getWorkout(widget.workoutId);
+  @override
+  void didUpdateWidget(covariant WorkoutEditScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.workoutId != widget.workoutId) {
+      _isEditingHeader = false;
+      _startEntryRefresh();
     }
+  }
+
+  @override
+  void dispose() {
+    if (_isRefreshingEntry &&
+        _pendingEntryRequestId != null &&
+        !_workoutCubit.isClosed) {
+      _workoutCubit.cancelSelectedWorkoutRequest(_pendingEntryRequestId!);
+    }
+    super.dispose();
   }
 
   Widget _buildSkeletonLoading(WorkoutState state) {
@@ -98,6 +157,10 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
         cachedWorkout = item;
         break;
       }
+    }
+    if (cachedWorkout == null &&
+        state.selectedWorkout?.id == widget.workoutId) {
+      cachedWorkout = state.selectedWorkout;
     }
     final header = cachedWorkout == null
         ? null
@@ -144,18 +207,27 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
       builder: (context, state) {
         final workout = state.selectedWorkout;
         final isSkeletonLoading =
-            state.isLoading &&
-            (workout == null || workout.id != widget.workoutId);
+            _isRefreshingEntry ||
+            (state.isDetailLoading &&
+                (workout == null || workout.id != widget.workoutId));
 
         if (isSkeletonLoading) {
           return _buildSkeletonLoading(state);
         }
 
-        if (workout == null || workout.id != widget.workoutId) {
+        if (_entryRefreshFailed ||
+            workout == null ||
+            workout.id != widget.workoutId) {
+          final canRetry =
+              _entryRefreshFailed &&
+              workout != null &&
+              workout.id == widget.workoutId;
           return AppEntityErrorScreen(
             entityName: 'Workout',
             title: 'Edit Workout',
             errorDescription: state.error?.description,
+            actionLabel: canRetry ? 'Retry' : 'Go Back',
+            onAction: canRetry ? () => setState(_startEntryRefresh) : null,
           );
         }
 

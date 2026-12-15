@@ -165,7 +165,9 @@ final class WorkoutState extends Equatable {
   final WorkoutTargetHistoryQuery? targetHistoryQuery;
   final List<WorkoutSetExerciseTargetDto> targetHistory;
   final bool isLoadingTargetHistory;
+  final ErrorState? targetHistoryError;
   final bool isSavingTargets;
+  final bool targetRefreshFailed;
   final bool _isLoading;
 
   int? get targetHistorySetExerciseId =>
@@ -189,7 +191,9 @@ final class WorkoutState extends Equatable {
     this.targetHistoryQuery,
     this.targetHistory = const [],
     this.isLoadingTargetHistory = false,
+    this.targetHistoryError,
     this.isSavingTargets = false,
+    this.targetRefreshFailed = false,
     this.error,
   });
 
@@ -216,6 +220,7 @@ final class WorkoutState extends Equatable {
     targetHistoryQuery: const Nullable(null),
     targetHistory: const [],
     isLoadingTargetHistory: false,
+    targetHistoryError: const Nullable(null),
   );
 
   WorkoutState copyWith({
@@ -233,7 +238,9 @@ final class WorkoutState extends Equatable {
     Nullable<WorkoutTargetHistoryQuery>? targetHistoryQuery,
     List<WorkoutSetExerciseTargetDto>? targetHistory,
     bool? isLoadingTargetHistory,
+    Nullable<ErrorState>? targetHistoryError,
     bool? isSavingTargets,
+    bool? targetRefreshFailed,
   }) {
     return WorkoutState(
       workoutsRequestId: workoutsRequestId ?? this.workoutsRequestId,
@@ -259,7 +266,11 @@ final class WorkoutState extends Equatable {
       targetHistory: targetHistory ?? this.targetHistory,
       isLoadingTargetHistory:
           isLoadingTargetHistory ?? this.isLoadingTargetHistory,
+      targetHistoryError: targetHistoryError != null
+          ? targetHistoryError.value
+          : this.targetHistoryError,
       isSavingTargets: isSavingTargets ?? this.isSavingTargets,
+      targetRefreshFailed: targetRefreshFailed ?? this.targetRefreshFailed,
       error: error != null ? error.value : this.error,
     );
   }
@@ -277,7 +288,9 @@ final class WorkoutState extends Equatable {
     targetHistoryQuery,
     targetHistory,
     isLoadingTargetHistory,
+    targetHistoryError,
     isSavingTargets,
+    targetRefreshFailed,
     _isLoading,
     pendingWorkoutsQuery,
     error,

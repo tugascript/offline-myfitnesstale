@@ -444,7 +444,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                       label: 'Targets',
                       icon: Icons.track_changes,
                       fullWidth: true,
-                      isLoading: workoutState.isLoading,
+                      isLoading: workoutState.isDetailLoading,
                       onPressed: isSkeletonLoading
                           ? null
                           : () => context.push(

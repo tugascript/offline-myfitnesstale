@@ -188,7 +188,6 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
                         );
                         if (pruned.pruned) {
                           exercise.targets = pruned.targets;
-                          exercise.targetsModified = true;
                         }
                       }
                     });

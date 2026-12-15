@@ -56,6 +56,7 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
   int? _hydratedWorkoutVersion;
   bool _isSaving = false;
   bool _isRefreshingEntry = false;
+  int? _pendingHistoryReconcileSetExerciseId;
 
   @override
   void initState() {
@@ -68,6 +69,14 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
       _hydrateFromWorkout(selected);
     }
 
+    _refreshWorkoutTargets();
+  }
+
+  void _refreshWorkoutTargets() {
+    final cubit = context.read<WorkoutCubit>();
+    final selected = cubit.state.selectedWorkout;
+    final hasMatchingSelection =
+        selected != null && selected.id == widget.workoutId;
     _isRefreshingEntry = true;
     final loadFuture = cubit.getWorkout(
       widget.workoutId,
@@ -299,6 +308,7 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
           (route?.isCurrent ?? true) &&
           (previous.selectedWorkout != current.selectedWorkout ||
               previous.isLoading != current.isLoading ||
+              (previous.isSavingTargets && !current.isSavingTargets) ||
               (previous.error != current.error && current.error != null)),
       listener: (context, state) {
         if (!state.isLoading && state.error != null) {
@@ -307,6 +317,19 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
         }
 
         final selected = state.selectedWorkout;
+        if (!_isSaving &&
+            !state.isSavingTargets &&
+            selected != null &&
+            selected.id == widget.workoutId &&
+            _pendingHistoryReconcileSetExerciseId != null) {
+          final setExId = _pendingHistoryReconcileSetExerciseId!;
+          _pendingHistoryReconcileSetExerciseId = null;
+          setState(() {
+            _reconcileSetExerciseFromWorkout(selected, setExId);
+          });
+          return;
+        }
+
         if (!_isSaving &&
             selected != null &&
             selected.id == widget.workoutId &&
@@ -379,6 +402,7 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
         }
 
         final isBusy = _isSaving || _isRefreshingEntry || state.isSavingTargets;
+        final isSyncBlocked = isBusy || state.targetRefreshFailed;
 
         return AppScaffold(
           title: '${workout.name} Targets',
@@ -389,6 +413,22 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (state.targetRefreshFailed) ...[
+                  AppCallout(
+                    tone: AppCalloutTone.warning,
+                    icon: Icons.sync_problem,
+                    message: 'Targets were saved, but refreshing the latest values failed. Retry sync before making further changes.',
+                    action: AppOutlinedButton(
+                      label: 'Retry sync',
+                      icon: Icons.refresh,
+                      isDense: true,
+                      onPressed: _isRefreshingEntry
+                          ? null
+                          : () => setState(_refreshWorkoutTargets),
+                    ),
+                  ),
+                  SizedBox(height: sizes.spacing),
+                ],
                 for (int setIdx = 0; setIdx < sets.length; setIdx++) ...[
                   if (setIdx > 0) SizedBox(height: sizes.spacing),
                   _SetTargetsCard(
@@ -398,7 +438,7 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
                     restText: _formatSetRest(sets[setIdx]),
                     draftsBySetExerciseId: _draftsBySetExerciseId,
                     units: units,
-                    isLoading: isBusy,
+                    isLoading: isSyncBlocked,
                     onDraftChanged: (setExerciseId, updatedTargets) {
                       setState(() {
                         _draftsBySetExerciseId[setExerciseId] = updatedTargets;
@@ -406,6 +446,7 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
                     },
                     onOpenHistory: (exercise) async {
                       final workoutCubit = context.read<WorkoutCubit>();
+                      _pendingHistoryReconcileSetExerciseId = exercise.id;
                       await showAppModal<void>(
                         context: context,
                         builder: (_) => WorkoutTargetHistoryModal(
@@ -417,6 +458,8 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
                         ),
                       );
                       if (!mounted) return;
+                      if (workoutCubit.state.isSavingTargets) return;
+                      _pendingHistoryReconcileSetExerciseId = null;
                       final refreshed = workoutCubit.state.selectedWorkout;
                       if (refreshed != null &&
                           refreshed.id == widget.workoutId) {
@@ -440,7 +483,7 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
                             context.pop();
                           }
                         },
-                  onSave: isBusy ? null : () => _onSave(workout),
+                  onSave: isSyncBlocked ? null : () => _onSave(workout),
                 ),
                 SizedBox(height: sizes.spacing),
                 Text(
