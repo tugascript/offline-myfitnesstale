@@ -27,12 +27,16 @@ import '../../../../exercises/view_models/states/exercise_state.dart';
 import './set_exercise_search_list.dart';
 
 class SetExerciseSearchModal extends StatefulWidget {
+  final int capacity;
+  final ValueChanged<List<ExerciseDto>>? onSelected;
   final bool isLoading;
   final MuscleGroup? initialMuscleGroup;
   final ValueChanged<ExerciseDto> onExerciseSelected;
 
   const SetExerciseSearchModal({
     super.key,
+    this.capacity = 1,
+    this.onSelected,
     required this.isLoading,
     required this.onExerciseSelected,
     this.initialMuscleGroup,
@@ -43,6 +47,7 @@ class SetExerciseSearchModal extends StatefulWidget {
 }
 
 class _SetExerciseSearchModalState extends State<SetExerciseSearchModal> {
+  final _selection = <ExerciseDto>[];
   @override
   void initState() {
     super.initState();
@@ -79,26 +84,52 @@ class _SetExerciseSearchModalState extends State<SetExerciseSearchModal> {
             .toList();
 
         return EntitySearchModal(
-          title: 'Select Exercise',
+          title: widget.onSelected == null
+              ? 'Select Exercise'
+              : 'Select exercises (${_selection.length}/${widget.capacity})',
           icon: Icons.fitness_center,
-          searchForm: ModalSearchForm(
-            isLoading: state.isLoading,
-            initialName: '',
-            initialMuscleGroup: widget.initialMuscleGroup,
-            initialIsFavorite: false,
-            onSubmit:
-                ({
-                  required String name,
-                  required MuscleGroup? muscleGroup,
-                  required bool isFavorite,
-                }) {
-                  context.read<ExerciseCubit>().getSelectionExercises(
-                    type: ExerciseType.strength,
-                    name: name,
-                    muscleGroup: muscleGroup,
-                    isFavorite: isFavorite,
-                  );
-                },
+          searchForm: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_selection.isNotEmpty) ...[
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final (i, e) in _selection.indexed)
+                        AppTextButton(
+                          label: '${i + 1}. ${e.name} ×',
+                          onPressed: () =>
+                              setState(() => _selection.removeAt(i)),
+                        ),
+                    ],
+                  ),
+                ),
+                AppTextButton(
+                  label: 'Add selected',
+                  onPressed: () => widget.onSelected?.call(List.of(_selection)),
+                ),
+              ],
+              ModalSearchForm(
+                isLoading: state.isLoading,
+                initialName: '',
+                initialMuscleGroup: widget.initialMuscleGroup,
+                initialIsFavorite: false,
+                onSubmit:
+                    ({
+                      required String name,
+                      required MuscleGroup? muscleGroup,
+                      required bool isFavorite,
+                    }) {
+                      context.read<ExerciseCubit>().getSelectionExercises(
+                        type: ExerciseType.strength,
+                        name: name,
+                        muscleGroup: muscleGroup,
+                        isFavorite: isFavorite,
+                      );
+                    },
+              ),
+            ],
           ),
           results: AbsorbPointer(
             absorbing: isBusy,
@@ -109,6 +140,12 @@ class _SetExerciseSearchModalState extends State<SetExerciseSearchModal> {
                 exercises: strengthExercises,
                 onExerciseSelected: (exercise) {
                   if (isBusy || exercise.type != ExerciseType.strength) {
+                    return;
+                  }
+                  if (widget.onSelected != null) {
+                    if (_selection.length < widget.capacity) {
+                      setState(() => _selection.add(exercise));
+                    }
                     return;
                   }
                   widget.onExerciseSelected(exercise);

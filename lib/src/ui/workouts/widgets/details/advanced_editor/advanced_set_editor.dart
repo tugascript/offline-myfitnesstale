@@ -26,17 +26,21 @@ import '../editors/exercise_target_editor_data.dart';
 import '../editors/rest_input.dart';
 import '../editors/set_exercise_search_modal.dart';
 import '../editors/sets_input.dart';
+import '../../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import './complex_set_editor_data.dart';
 import './set_exercise_editor.dart';
+import '../../../../common/editor_item.dart';
 
 class AdvancedSetEditor extends StatefulWidget {
   final ComplexSetEditorData setData;
   final Units units;
+  final bool compact;
   final bool isLoading;
   final ValueChanged<ComplexSetEditorData> onChanged;
 
   const AdvancedSetEditor({
     super.key,
+    this.compact = false,
     required this.setData,
     this.units = Units.metric,
     required this.isLoading,
@@ -149,7 +153,9 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
             emptyLabel: "Set Type",
             labelText: "Set Type",
             showEmptyValue: false,
-            items: WorkoutSetType.values,
+            items: WorkoutSetType.values
+                .where((t) => _remaining(setData, type: t) >= 0)
+                .toList(),
             labelBuilder: EnumDisplayNames.getSetTypeDisplayName,
             onChanged: (setType) {
               if (widget.isLoading || setType == null) {
@@ -176,7 +182,23 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
                 child: SetsInput(
                   initialMinSets: setData.minSets,
                   initialMaxSets: setData.maxSets,
-                  onSetsChanged: (minSets, maxSets) {
+                  onSetsChanged: (minSets, maxSets) async {
+                    if (widget.compact &&
+                        setData.exercises.any(
+                          (e) => pruneTargetsToMaxSets(
+                            e.targets,
+                            effectiveMaxSets(minSets, maxSets),
+                          ).pruned,
+                        )) {
+                      final yes = await showAppConfirmationDialog(
+                        context: context,
+                        title: 'Reduce sets?',
+                        content: 'Individual targets beyond the new set count will be removed.',
+                        onConfirm: () {},
+                        isDestructive: true,
+                      );
+                      if (!mounted || yes != true) return;
+                    }
                     _emitSetChange((setData) {
                       setData.minSets = minSets;
                       setData.maxSets = maxSets;
@@ -225,7 +247,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
             title:
                 "${setData.exercises.length} exercise${setData.exercises.length == 1 ? '' : 's'}",
             titleFontSize: sizes.fontSize,
-            initiallyExpanded: setData.exercises.isEmpty,
+            initiallyExpanded: widget.compact || setData.exercises.isEmpty,
             titleFontWeight: FontWeight.w500,
             contentPadding: EdgeInsets.all(sizes.halfSpacing),
             children: [
@@ -233,12 +255,51 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
                 addButtonHeight: sizes.fontSize * 3,
                 filled: true,
                 items: setData.exercises,
+                duplicate: widget.compact
+                    ? (v) => ComplexSetExerciseEditorData.fromDraft(v.toDraft())
+                        ..id = null
+                        ..targetsModified = true
+                    : null,
+                confirmDelete: (entry) async {
+                  AppSnackBar.showInfo(
+                    context,
+                    'Exercise removed',
+                    action: SnackBarAction(
+                      label: 'Undo',
+                      onPressed: () {
+                        if (!mounted ||
+                            _remaining(_workingSetData) <= 0 ||
+                            _workingSetData.exercises.any(
+                              (e) => e.internalId == entry.internalId,
+                            )) {
+                          return;
+                        }
+                        _emitSetChange((next) {
+                          next.exercises.insert(
+                            (entry.position - 1).clamp(
+                              0,
+                              next.exercises.length,
+                            ),
+                            entry,
+                          );
+                          _normalizeExercisePositions(next.exercises);
+                        });
+                      },
+                    ),
+                  );
+                  return true;
+                },
                 isLoading: widget.isLoading,
                 addEnabled: _addExerciseButtonEnabled(setData),
                 addLabel: "Add Exercise",
                 keyBuilder: (item) => ValueKey(item.id ?? item.internalId),
                 onAdd: () => _addExerciseLogic(context, setData),
                 onChanged: (items) {
+                  if (items.length > setData.exercises.length &&
+                      _remaining(setData) <= 0) {
+                    AppSnackBar.showError(context, 'This group is full.');
+                    return;
+                  }
                   _emitSetChange((setData) {
                     setData.exercises = _normalizeExercisePositions(
                       List<ComplexSetExerciseEditorData>.from(items),
@@ -246,86 +307,121 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
                   });
                 },
                 itemBuilder: (context, index, exerciseData) {
-                  return SetExerciseEditor(
-                    exerciseData: exerciseData,
-                    maxAllowedSets: effectiveMaxSets(
-                      setData.minSets,
-                      setData.maxSets,
-                    ),
-                    units: widget.units,
-                    isLoading: widget.isLoading,
-                    onExerciseChanged: (value) {
-                      _updateExerciseAtIndex(index, (exercise) {
-                        if (exercise.exerciseId != null &&
-                            exercise.exerciseId != value.id &&
-                            exercise.targets.isNotEmpty) {
-                          exercise.targets = [];
-                          exercise.targetsModified = true;
-                        }
-                        exercise.exerciseId = value.id;
-                        exercise.exerciseName = value.name;
-                        exercise.exerciseMuscleGroup = value
-                            .getDetails<StrengthExerciseDetails>()
-                            ?.muscleGroup;
-                      });
-                    },
-                    onMinRepsChanged: (value) {
-                      final parsed = int.tryParse(value);
-                      if (parsed == null) {
-                        return;
+                  Widget form(
+                    ComplexSetExerciseEditorData exerciseData,
+                    ValueChanged<ComplexSetExerciseEditorData> replace,
+                    StateSetter refresh,
+                  ) {
+                    void update(
+                      void Function(ComplexSetExerciseEditorData) change,
+                    ) {
+                      if (!widget.compact ||
+                          setData.setType == WorkoutSetType.standard) {
+                        _updateExerciseAtIndex(index, change);
+                      } else {
+                        refresh(() => change(exerciseData));
                       }
-                      _updateExerciseAtIndex(index, (exercise) {
-                        exercise.minReps = parsed;
-                      });
-                    },
-                    onMaxRepsChanged: (value) {
-                      final parsed = int.tryParse(value);
-                      _updateExerciseAtIndex(index, (exercise) {
-                        exercise.maxReps = value.isEmpty ? null : parsed;
-                      });
-                    },
-                    onToMaxRepsChanged: (value) {
-                      _updateExerciseAtIndex(index, (exercise) {
-                        exercise.toMaxReps = value ?? false;
-                      });
-                    },
-                    onDifficultyTypeChanged: (type) {
-                      _updateExerciseAtIndex(index, (exercise) {
-                        int? value = exercise.difficulty?.value;
-                        if (type != null &&
-                            (value == null ||
-                                value < type.minValue ||
-                                value > type.maxValue)) {
-                          value = type.defaultValue;
-                        }
+                    }
 
-                        exercise.difficulty = _buildDifficulty(
-                          type: type,
-                          value: value,
-                        );
-                      });
-                    },
-                    onDifficultyValueChanged: (value) {
-                      final parsed = int.tryParse(value);
-                      _updateExerciseAtIndex(index, (exercise) {
-                        final type = exercise.difficulty?.type;
-                        exercise.difficulty = _buildDifficulty(
-                          type: type,
-                          value: value.isEmpty ? null : parsed,
-                        );
-                      });
-                    },
-                    onAlternativeExercisesChanged: (value) {
-                      _updateExerciseAtIndex(index, (exercise) {
-                        exercise.alternativeExercises = value;
-                      });
-                    },
-                    onTargetsChanged: (updatedTargets) {
-                      _updateExerciseAtIndex(index, (exercise) {
-                        exercise.targets = updatedTargets;
-                        exercise.targetsModified = true;
-                      });
-                    },
+                    return SetExerciseEditor(
+                      exerciseData: exerciseData,
+                      maxAllowedSets: effectiveMaxSets(
+                        setData.minSets,
+                        setData.maxSets,
+                      ),
+                      units: widget.units,
+                      isLoading: widget.isLoading,
+                      onExerciseChanged: (value) {
+                        update((exercise) {
+                          if (exercise.exerciseId != null &&
+                              exercise.exerciseId != value.id &&
+                              exercise.targets.isNotEmpty) {
+                            exercise.targets = [];
+                            exercise.targetsModified = true;
+                          }
+                          exercise.exerciseId = value.id;
+                          exercise.exerciseName = value.name;
+                          exercise.exerciseMuscleGroup = value
+                              .getDetails<StrengthExerciseDetails>()
+                              ?.muscleGroup;
+                        });
+                      },
+                      onMinRepsChanged: (value) {
+                        final parsed = int.tryParse(value);
+                        if (parsed == null) {
+                          return;
+                        }
+                        update((exercise) {
+                          exercise.minReps = parsed;
+                        });
+                      },
+                      onMaxRepsChanged: (value) {
+                        final parsed = int.tryParse(value);
+                        update((exercise) {
+                          exercise.maxReps = value.isEmpty ? null : parsed;
+                        });
+                      },
+                      onToMaxRepsChanged: (value) {
+                        update((exercise) {
+                          exercise.toMaxReps = value ?? false;
+                        });
+                      },
+                      onDifficultyTypeChanged: (type) {
+                        update((exercise) {
+                          int? value = exercise.difficulty?.value;
+                          if (type != null &&
+                              (value == null ||
+                                  value < type.minValue ||
+                                  value > type.maxValue)) {
+                            value = type.defaultValue;
+                          }
+
+                          exercise.difficulty = _buildDifficulty(
+                            type: type,
+                            value: value,
+                          );
+                        });
+                      },
+                      onDifficultyValueChanged: (value) {
+                        final parsed = int.tryParse(value);
+                        update((exercise) {
+                          final type = exercise.difficulty?.type;
+                          exercise.difficulty = _buildDifficulty(
+                            type: type,
+                            value: value.isEmpty ? null : parsed,
+                          );
+                        });
+                      },
+                      onAlternativeExercisesChanged: (value) {
+                        update((exercise) {
+                          exercise.alternativeExercises = value;
+                        });
+                      },
+                      onTargetsChanged: (updatedTargets) {
+                        update((exercise) {
+                          exercise.targets = updatedTargets;
+                          exercise.targetsModified = true;
+                        });
+                      },
+                    );
+                  }
+
+                  void commit(ComplexSetExerciseEditorData entry) =>
+                      _emitSetChange((group) => group.exercises[index] = entry);
+                  if (!widget.compact ||
+                      setData.setType == WorkoutSetType.standard) {
+                    return form(exerciseData, commit, setState);
+                  }
+                  return EditorItem<ComplexSetExerciseEditorData>(
+                    title: exerciseData.exerciseName ?? 'Select exercise',
+                    summary:
+                        '${exerciseData.minReps}${exerciseData.maxReps == null ? "" : "–${exerciseData.maxReps}"} reps${formatDraftTargets(exerciseData.targets, widget.units)}',
+                    sheet: false,
+                    copy: () => ComplexSetExerciseEditorData.fromDraft(
+                      exerciseData.toDraft(),
+                    ),
+                    form: form,
+                    commit: commit,
                   );
                 },
               ),
@@ -337,21 +433,18 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
   }
 
   bool _addExerciseButtonEnabled(ComplexSetEditorData setData) {
-    switch (setData.setType) {
-      case WorkoutSetType.standard:
-        return setData.exercises.isEmpty;
-      case WorkoutSetType.drop:
-        return setData.exercises.length < 5;
-      case WorkoutSetType.superSet:
-        return setData.exercises.length < 3;
-      case WorkoutSetType.giant:
-      case WorkoutSetType.pyramid:
-        return setData.exercises.length < 6;
-      case WorkoutSetType.circuit:
-        return setData.exercises.length < 10;
-    }
+    return _remaining(setData) > 0;
   }
 
+  int _remaining(ComplexSetEditorData data, {WorkoutSetType? type}) =>
+      switch (type ?? data.setType) {
+        WorkoutSetType.standard => 1,
+        WorkoutSetType.drop => 5,
+        WorkoutSetType.superSet => 3,
+        WorkoutSetType.giant || WorkoutSetType.pyramid => 6,
+        WorkoutSetType.circuit => 10,
+      } -
+      data.exercises.length;
   void _openExercisePicker(
     BuildContext context, {
     required ComplexSetExerciseEditorData? lastExercise,
@@ -360,34 +453,40 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
     showAppModal<void>(
       context: context,
       builder: (dialogContext) {
+        void add(ExerciseDto exercise) {
+          _emitSetChange((setData) {
+            setData.exercises.add(
+              ComplexSetExerciseEditorData(
+                id: null,
+                position: setData.exercises.length + 1,
+                minReps: lastExercise?.minReps ?? 8,
+                maxReps: lastExercise == null ? 12 : lastExercise.maxReps,
+                toMaxReps: lastExercise?.toMaxReps ?? false,
+                exerciseId: exercise.id,
+                exerciseName: exercise.name,
+                exerciseMuscleGroup: exercise
+                    .getDetails<StrengthExerciseDetails>()
+                    ?.muscleGroup,
+                alternativeExercises: const {},
+                difficulty: null,
+              ),
+            );
+          });
+        }
+
         return SetExerciseSearchModal(
           isLoading: widget.isLoading,
-          onExerciseSelected: (exercise) async {
-            if (!dialogContext.mounted) {
-              return;
-            }
-
-            _emitSetChange((setData) {
-              setData.exercises.add(
-                ComplexSetExerciseEditorData(
-                  id: null,
-                  position: setData.exercises.length + 1,
-                  minReps: lastExercise?.minReps ?? 1,
-                  maxReps: lastExercise?.maxReps,
-                  toMaxReps: lastExercise?.toMaxReps ?? false,
-                  exerciseId: exercise.id,
-                  exerciseName: exercise.name,
-                  exerciseMuscleGroup: exercise
-                      .getDetails<StrengthExerciseDetails>()
-                      ?.muscleGroup,
-                  alternativeExercises: const {},
-                  difficulty: lastExercise == null
-                      ? null
-                      : _calculateDifficulty(setType, lastExercise.difficulty),
-                ),
-              );
-            });
-
+          capacity: _remaining(_workingSetData),
+          onSelected: setType == WorkoutSetType.standard
+              ? null
+              : (values) {
+                  for (final e in values) {
+                    add(e);
+                  }
+                  Navigator.of(dialogContext).pop();
+                },
+          onExerciseSelected: (e) {
+            add(e);
             Navigator.of(dialogContext).pop();
           },
         );
