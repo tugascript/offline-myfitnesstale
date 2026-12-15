@@ -17,9 +17,12 @@
 
 import 'package:equatable/equatable.dart';
 
+import '../../../../data/repositories/backup/dtos/backup_config_dto.dart';
+import '../../../../data/repositories/backup/dtos/backup_record_dto.dart';
 import '../../../../data/repositories/backup/dtos/db_snapshot_export_dto.dart';
 import '../../../../data/repositories/backup/dtos/json_export_dto.dart';
 import '../../../../data/repositories/backup/dtos/json_import_dto.dart';
+import '../../../../data/repositories/backup/dtos/remote_backup_file_dto.dart';
 import '../../../../data/repositories/backup/dtos/staged_import_dto.dart';
 import '../../../../utils/nullable.dart';
 import '../../../core/view_models/states/common_state.dart';
@@ -38,6 +41,14 @@ final class BackupState extends Equatable {
   final ErrorState? error;
   final bool exportCancelled;
   final bool importCancelled;
+  final BackupConfigDto? config;
+  final bool isLoadingConfig;
+  final bool isSavingConfig;
+  final bool isRunningScheduledBackup;
+  final bool isListingCloudBackups;
+  final List<RemoteBackupFileDto> cloudBackups;
+  final ErrorState? cloudBackupsError;
+  final BackupRecordDto? lastScheduledBackup;
 
   const BackupState({
     required this.isExporting,
@@ -51,13 +62,22 @@ final class BackupState extends Equatable {
     this.error,
     this.exportCancelled = false,
     this.importCancelled = false,
+    this.config,
+    this.isLoadingConfig = false,
+    this.isSavingConfig = false,
+    this.isRunningScheduledBackup = false,
+    this.isListingCloudBackups = false,
+    this.cloudBackups = const [],
+    this.cloudBackupsError,
+    this.lastScheduledBackup,
   });
 
   factory BackupState.initial() {
     return const BackupState(isExporting: false);
   }
 
-  bool get isOperationRunning => isExporting || isImporting;
+  bool get isOperationRunning =>
+      isExporting || isImporting || isSavingConfig || isRunningScheduledBackup;
 
   bool get isBusy => isOperationRunning || pendingEncryptedImport != null;
 
@@ -79,6 +99,14 @@ final class BackupState extends Equatable {
     Nullable<ErrorState?>? error,
     bool? exportCancelled,
     bool? importCancelled,
+    Nullable<BackupConfigDto?>? config,
+    bool? isLoadingConfig,
+    bool? isSavingConfig,
+    bool? isRunningScheduledBackup,
+    bool? isListingCloudBackups,
+    List<RemoteBackupFileDto>? cloudBackups,
+    Nullable<ErrorState?>? cloudBackupsError,
+    Nullable<BackupRecordDto?>? lastScheduledBackup,
   }) {
     return BackupState(
       isExporting: isExporting ?? this.isExporting,
@@ -100,6 +128,20 @@ final class BackupState extends Equatable {
       error: error != null ? error.value : this.error,
       exportCancelled: exportCancelled ?? this.exportCancelled,
       importCancelled: importCancelled ?? this.importCancelled,
+      config: config != null ? config.value : this.config,
+      isLoadingConfig: isLoadingConfig ?? this.isLoadingConfig,
+      isSavingConfig: isSavingConfig ?? this.isSavingConfig,
+      isRunningScheduledBackup:
+          isRunningScheduledBackup ?? this.isRunningScheduledBackup,
+      isListingCloudBackups:
+          isListingCloudBackups ?? this.isListingCloudBackups,
+      cloudBackups: cloudBackups ?? this.cloudBackups,
+      cloudBackupsError: cloudBackupsError != null
+          ? cloudBackupsError.value
+          : this.cloudBackupsError,
+      lastScheduledBackup: lastScheduledBackup != null
+          ? lastScheduledBackup.value
+          : this.lastScheduledBackup,
     );
   }
 
@@ -116,5 +158,13 @@ final class BackupState extends Equatable {
     error,
     exportCancelled,
     importCancelled,
+    config,
+    isLoadingConfig,
+    isSavingConfig,
+    isRunningScheduledBackup,
+    isListingCloudBackups,
+    cloudBackups,
+    cloudBackupsError,
+    lastScheduledBackup,
   ];
 }

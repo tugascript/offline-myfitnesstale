@@ -88,12 +88,11 @@ to `"Export data"` and `"Database snapshot"` in Profile's `DataExport` widget:
 
 Remaining P2 backup/restore work includes:
 
-- JSON and database-snapshot **import and atomic restore** with full pre-write
+- database-snapshot **import and atomic restore** with full pre-write
   validation, rollback on failure, and documented format-compatibility policy;
-- wiring `BackupSettingsConfig` and `BackupPasskeyModal` (currently disabled
-  placeholders) to `backup_configs` / `backup_passkeys` / `backups`;
-- file encryption/decryption, scheduling, and optional provider integrations
-  (provider enum values are not evidence of working cloud connections).
+- physical-device verification of Google Drive OAuth (`com.example.myfitnesstale`
+  replaced by final `applicationId` + SHA-1 in Google Cloud Console) and Apple
+  iCloud Documents / `BGProcessingTask` capability with final signing IDs.
 
 Cloud sync remains optional Phase 3 work.
 

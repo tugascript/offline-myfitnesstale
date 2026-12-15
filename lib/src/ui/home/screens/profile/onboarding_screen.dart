@@ -15,10 +15,12 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../data/repositories/backup/dtos/remote_backup_file_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../routing/routes.dart';
 import '../../../core/design_system/design_system.dart';
@@ -26,6 +28,7 @@ import '../../view_models/backup_cubit.dart';
 import '../../view_models/profile_cubit.dart';
 import '../../view_models/states/backup_state.dart';
 import '../../view_models/states/profile_state.dart';
+import '../../widgets/profile/cloud_backup_picker_modal.dart';
 import '../../widgets/profile/import_data_modal.dart';
 import '../../widgets/profile/import_password_modal.dart';
 import '../../widgets/profile/onboarding_form.dart';
@@ -41,10 +44,30 @@ class OnboardingScreen extends StatelessWidget {
       context: context,
       builder: (_) => const ImportDataModal(),
     );
-    if (!context.mounted || source != ImportDataSource.localJsonFile) {
+    if (!context.mounted || source == null) {
       return;
     }
-    await context.read<BackupCubit>().importBackupFromFile();
+
+    switch (source) {
+      case ImportDataSource.localJsonFile:
+        await context.read<BackupCubit>().importBackupFromFile();
+      case ImportDataSource.cloudDrive:
+        final isIos = defaultTargetPlatform == TargetPlatform.iOS;
+        final provider = BackupProvider.defaultForIos(isIos);
+        final backupCubit = context.read<BackupCubit>();
+        backupCubit.loadCloudBackupsForRestore(provider);
+        final selected = await showAppModal<RemoteBackupFileDto>(
+          context: context,
+          builder: (_) => CloudBackupPickerModal(provider: provider),
+        );
+        if (!context.mounted || selected == null) {
+          return;
+        }
+        await backupCubit.restoreFromCloudBackup(
+          provider: provider,
+          file: selected,
+        );
+    }
   }
 
   Future<void> _promptImportPassword(
@@ -141,6 +164,8 @@ class OnboardingScreen extends StatelessWidget {
                   ),
                 ],
                 child: BlocBuilder<BackupCubit, BackupState>(
+                  buildWhen: (previous, current) =>
+                      previous.isBusy != current.isBusy,
                   builder: (context, backupState) {
                     return BlocBuilder<ProfileCubit, ProfileState>(
                       builder: (context, state) {

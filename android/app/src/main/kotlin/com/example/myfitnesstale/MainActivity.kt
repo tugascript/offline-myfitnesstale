@@ -16,6 +16,7 @@ class MainActivity : FlutterActivity() {
   private var pendingExportFile: File? = null
   private var pendingImportResult: MethodChannel.Result? = null
   private var pendingImportFile: File? = null
+  private var backupPlatformChannels: BackupPlatformChannels? = null
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -61,6 +62,11 @@ class MainActivity : FlutterActivity() {
   }
 
   override fun onDestroy() {
+    backupPlatformChannels?.cancelPendingResults()
+    if (isFinishing || shouldDestroyEngineWithHost()) {
+      backupPlatformChannels?.dispose()
+      backupPlatformChannels = null
+    }
     val result = pendingExportResult
     pendingExportResult = null
     val importResult = pendingImportResult
@@ -104,6 +110,10 @@ class MainActivity : FlutterActivity() {
 
   override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
     super.configureFlutterEngine(flutterEngine)
+
+    val backupChannels = BackupPlatformChannels(applicationContext) { this }
+    backupChannels.register(flutterEngine.dartExecutor.binaryMessenger)
+    backupPlatformChannels = backupChannels
 
     MethodChannel(flutterEngine.dartExecutor.binaryMessenger, FILE_EXPORT_CHANNEL)
       .setMethodCallHandler { call, result ->
@@ -229,6 +239,9 @@ class MainActivity : FlutterActivity() {
 
   @Suppress("DEPRECATION")
   override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+    if (backupPlatformChannels?.handleActivityResult(requestCode, resultCode, data) == true) {
+      return
+    }
     if (requestCode == OPEN_DOCUMENT_REQUEST_CODE) {
       handleImportActivityResult(resultCode, data)
       return

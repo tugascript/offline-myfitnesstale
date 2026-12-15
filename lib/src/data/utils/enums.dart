@@ -537,6 +537,16 @@ enum BackupProvider {
 
   const BackupProvider(this.value);
 
+  bool get isCloudProvider =>
+      this == BackupProvider.googleDrive || this == BackupProvider.iCloud;
+
+  static BackupProvider defaultForIos(bool isIos) =>
+      isIos ? BackupProvider.iCloud : BackupProvider.googleDrive;
+
+  static List<BackupProvider> supportedValuesForIos(bool isIos) => isIos
+      ? const [BackupProvider.iCloud, BackupProvider.localFile]
+      : const [BackupProvider.googleDrive, BackupProvider.localFile];
+
   static BackupProvider fromValue(String v) => BackupProvider.values.firstWhere(
     (p) => p.value == v,
     orElse: () => BackupProvider.googleDrive,
@@ -558,10 +568,60 @@ enum BackupSchedule {
 
   const BackupSchedule(this.value);
 
+  Duration get interval => switch (this) {
+    BackupSchedule.daily => const Duration(hours: 24),
+    BackupSchedule.weekly => const Duration(days: 7),
+    BackupSchedule.monthly => const Duration(days: 30),
+  };
+
+  int get intervalSeconds => interval.inSeconds;
+
   static BackupSchedule fromValue(String v) => BackupSchedule.values.firstWhere(
     (s) => s.value == v,
     orElse: () => BackupSchedule.daily,
   );
+}
+
+enum BackupRunStatus {
+  inProgress("in_progress"),
+  completed("completed"),
+  failed("failed");
+
+  final String value;
+
+  const BackupRunStatus(this.value);
+
+  static BackupRunStatus fromValue(String v) =>
+      BackupRunStatus.values.firstWhere(
+        (s) => s.value == v,
+        orElse: () => BackupRunStatus.inProgress,
+      );
+}
+
+enum BackupErrorCode {
+  authRequired("auth_required"),
+  folderAccessLost("folder_access_lost"),
+  wifiRequired("wifi_required"),
+  icloudUnavailable("icloud_unavailable"),
+  networkError("network_error"),
+  storageFull("storage_full"),
+  passkeyMissing("passkey_missing"),
+  unknown("unknown");
+
+  final String value;
+
+  const BackupErrorCode(this.value);
+
+  static BackupErrorCode? tryFromValue(String? v) {
+    if (v == null || v.isEmpty) return null;
+    for (final code in BackupErrorCode.values) {
+      if (code.value == v) return code;
+    }
+    return BackupErrorCode.unknown;
+  }
+
+  static BackupErrorCode fromValue(String v) =>
+      tryFromValue(v) ?? BackupErrorCode.unknown;
 }
 
 enum ExerciseType {
