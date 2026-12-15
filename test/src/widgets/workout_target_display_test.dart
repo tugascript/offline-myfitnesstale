@@ -38,7 +38,9 @@ import 'package:myfitnesstale/src/data/utils/dates.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/core/utils/converters.dart';
+import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
 import 'package:myfitnesstale/src/ui/workouts/screens/active_workout_screen.dart';
 import 'package:myfitnesstale/src/ui/workouts/screens/workout_history_detail_screen.dart';
@@ -100,6 +102,7 @@ class _RecordingHistoryWorkoutCubit extends WorkoutCubit {
   final WorkoutDto _workout;
   final List<int?> requestedTargetsAsOf = [];
   Completer<WorkoutDto>? delayedGetWorkoutCompleter;
+  ErrorState? nextGetWorkoutError;
   int nextRequestId = 1;
 
   @override
@@ -117,10 +120,34 @@ class _RecordingHistoryWorkoutCubit extends WorkoutCubit {
       delayedGetWorkoutCompleter = null;
       final loaded = await completer.future;
       if (isClosed || requestId != state.selectedWorkoutRequestId) return;
-      emit(state.copyWith(selectedWorkout: Nullable(loaded), isLoading: false));
+      if (nextGetWorkoutError != null) {
+        final err = nextGetWorkoutError!;
+        nextGetWorkoutError = null;
+        emit(state.copyWith(error: Nullable(err), isLoading: false));
+        return;
+      }
+      emit(
+        state.copyWith(
+          selectedWorkout: Nullable(loaded),
+          isLoading: false,
+          error: const Nullable(null),
+        ),
+      );
       return;
     }
-    emit(state.copyWith(selectedWorkout: Nullable(_workout), isLoading: false));
+    if (nextGetWorkoutError != null) {
+      final err = nextGetWorkoutError!;
+      nextGetWorkoutError = null;
+      emit(state.copyWith(error: Nullable(err), isLoading: false));
+      return;
+    }
+    emit(
+      state.copyWith(
+        selectedWorkout: Nullable(_workout),
+        isLoading: false,
+        error: const Nullable(null),
+      ),
+    );
   }
 }
 
@@ -1037,6 +1064,305 @@ void main() {
 
         FlutterError.onError = prevOnError;
         expect(errors, isEmpty);
+      },
+    );
+  });
+
+  group('Copilot review regression tests', () {
+    testWidgets(
+      'WorkoutHistoryDetailScreen hides target comparisons while dated read is pending or failed and retries on tap',
+      (tester) async {
+        final startedAt = DateTime.utc(2026, 3, 1, 10, 30);
+        final cachedUndatedWorkout = WorkoutDto(
+          id: 1,
+          name: 'Upper Body',
+          muscleGroups: const {MuscleGroup.push},
+          muscles: emptyMuscles,
+          difficulty: Difficulty.intermediate,
+          version: 1,
+          isFavorite: false,
+          totalSets: 1,
+          totalReps: 10,
+          editorType: EditorType.advanced,
+          createdBy: CreatedBy.user,
+          sets: [
+            WorkoutSetDto(
+              id: 10,
+              position: 1,
+              setType: WorkoutSetType.standard,
+              minSets: 1,
+              recommendedRestSecs: 90,
+              totalExercises: 1,
+              totalReps: 10,
+              exercises: const [
+                WorkoutSetExerciseDto(
+                  id: 100,
+                  position: 1,
+                  exerciseId: 101,
+                  minReps: 8,
+                  maxReps: 10,
+                  toMaxReps: false,
+                  exercise: benchPress,
+                  targets: [
+                    WorkoutSetExerciseTargetDto(
+                      id: 2,
+                      workoutSetExerciseId: 100,
+                      exerciseId: 101,
+                      setNumber: null,
+                      targetReps: 12,
+                      targetWeight: 100000,
+                      effectiveFrom: 1780000000,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        );
+        final historicalWorkout = WorkoutDto(
+          id: 1,
+          name: 'Upper Body',
+          muscleGroups: const {MuscleGroup.push},
+          muscles: emptyMuscles,
+          difficulty: Difficulty.intermediate,
+          version: 1,
+          isFavorite: false,
+          totalSets: 1,
+          totalReps: 10,
+          editorType: EditorType.advanced,
+          createdBy: CreatedBy.user,
+          sets: [
+            WorkoutSetDto(
+              id: 10,
+              position: 1,
+              setType: WorkoutSetType.standard,
+              minSets: 1,
+              recommendedRestSecs: 90,
+              totalExercises: 1,
+              totalReps: 10,
+              exercises: const [
+                WorkoutSetExerciseDto(
+                  id: 100,
+                  position: 1,
+                  exerciseId: 101,
+                  minReps: 8,
+                  maxReps: 10,
+                  toMaxReps: false,
+                  exercise: benchPress,
+                  targets: [
+                    WorkoutSetExerciseTargetDto(
+                      id: 1,
+                      workoutSetExerciseId: 100,
+                      exerciseId: 101,
+                      setNumber: null,
+                      targetReps: 10,
+                      targetWeight: 80000,
+                      effectiveFrom: 1700000000,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        );
+        final record = WorkoutRecordDto(
+          id: 77,
+          workoutId: 1,
+          currentSetPosition: 0,
+          currentSetNumber: 1,
+          currentExercisePosition: 0,
+          totalSets: 1,
+          totalReps: 10,
+          totalRestSecs: 0,
+          totalVolume: 80000 * 10,
+          muscles: emptyMuscles,
+          startedAt: startedAt,
+          completedAt: startedAt.add(const Duration(minutes: 20)),
+          setRecords: [
+            WorkoutSetRecordDto(
+              id: 50,
+              workoutSetId: 10,
+              setNumber: 1,
+              startedAt: startedAt,
+              completedAt: startedAt.add(const Duration(minutes: 2)),
+              setExerciseRecords: const [
+                WorkoutSetExerciseRecordDto(
+                  id: 500,
+                  workoutSetExerciseId: 100,
+                  exerciseId: 101,
+                  reps: 10,
+                  weightGrams: 80000,
+                  difficulty: WorkoutSetExerciseDifficulty(
+                    value: 2,
+                    type: WorkoutSetExerciseDifficultyType.rir,
+                  ),
+                  exercise: benchPress,
+                ),
+              ],
+            ),
+          ],
+        );
+
+        final completer = Completer<WorkoutDto>();
+        final workoutCubit = _RecordingHistoryWorkoutCubit(historicalWorkout)
+          ..delayedGetWorkoutCompleter = completer
+          ..nextGetWorkoutError = const ErrorState(
+            type: 'operationFailure',
+            description: 'Historical read failed',
+          );
+        workoutCubit.emit(
+          workoutCubit.state.copyWith(
+            selectedWorkout: Nullable(cachedUndatedWorkout),
+          ),
+        );
+        final recordCubit = _StubWorkoutRecordCubit(record);
+        final profileCubit = _StubProfileCubit(Units.metric);
+        addTearDown(workoutCubit.close);
+        addTearDown(recordCubit.close);
+        addTearDown(profileCubit.close);
+
+        await tester.pumpWidget(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<WorkoutCubit>.value(value: workoutCubit),
+              BlocProvider<WorkoutRecordCubit>.value(value: recordCubit),
+              BlocProvider<ProfileCubit>.value(value: profileCubit),
+            ],
+            child: const MaterialApp(
+              home: WorkoutHistoryDetailScreen(
+                workoutId: 1,
+                workoutRecordId: 77,
+                version: 1,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        // While dated read is pending, cached 100 kg target is NOT rendered.
+        expect(find.textContaining('Target:'), findsNothing);
+
+        // Complete with error -> still hides cached target and shows Retry callout.
+        completer.complete(historicalWorkout);
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('Target:'), findsNothing);
+        expect(find.byType(AppCallout), findsOneWidget);
+        expect(find.text('Historical read failed'), findsOneWidget);
+        expect(find.text('RETRY'), findsOneWidget);
+
+        // Tap Retry -> succeeds and renders historical 80 kg target hit.
+        await tester.ensureVisible(find.text('RETRY'));
+        await tester.tap(find.text('RETRY'));
+        await tester.pumpAndSettle();
+
+        expect(workoutCubit.requestedTargetsAsOf, hasLength(2));
+        expect(find.byType(AppCallout), findsNothing);
+        expect(find.text('Target: 80 kg × 10'), findsOneWidget);
+        expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'WorkoutRecordSetGroup exposes semantic labels on target met and below-target icons',
+      (tester) async {
+        final semanticsHandle = tester.ensureSemantics();
+        try {
+          final workoutSet = WorkoutSetDto(
+            id: 10,
+            position: 1,
+            setType: WorkoutSetType.standard,
+            minSets: 2,
+            recommendedRestSecs: 90,
+            totalExercises: 1,
+            totalReps: 20,
+            exercises: const [
+              WorkoutSetExerciseDto(
+                id: 100,
+                position: 1,
+                exerciseId: 101,
+                minReps: 8,
+                maxReps: 10,
+                toMaxReps: false,
+                exercise: benchPress,
+                targets: [
+                  WorkoutSetExerciseTargetDto(
+                    id: 1,
+                    workoutSetExerciseId: 100,
+                    exerciseId: 101,
+                    setNumber: null,
+                    targetReps: 10,
+                    targetWeight: 80000,
+                    effectiveFrom: 1700000000,
+                  ),
+                ],
+              ),
+            ],
+          );
+          final setRecords = [
+            WorkoutSetRecordDto(
+              id: 50,
+              workoutSetId: 10,
+              setNumber: 1,
+              startedAt: DateTime.utc(2026, 3, 1, 10),
+              completedAt: DateTime.utc(2026, 3, 1, 10, 2),
+              setExerciseRecords: const [
+                WorkoutSetExerciseRecordDto(
+                  id: 500,
+                  workoutSetExerciseId: 100,
+                  exerciseId: 101,
+                  reps: 10,
+                  weightGrams: 80000,
+                  difficulty: WorkoutSetExerciseDifficulty(
+                    value: 2,
+                    type: WorkoutSetExerciseDifficultyType.rir,
+                  ),
+                  exercise: benchPress,
+                ),
+              ],
+            ),
+            WorkoutSetRecordDto(
+              id: 51,
+              workoutSetId: 10,
+              setNumber: 2,
+              startedAt: DateTime.utc(2026, 3, 1, 10, 3),
+              completedAt: DateTime.utc(2026, 3, 1, 10, 5),
+              setExerciseRecords: const [
+                WorkoutSetExerciseRecordDto(
+                  id: 501,
+                  workoutSetExerciseId: 100,
+                  exerciseId: 101,
+                  reps: 8,
+                  weightGrams: 80000,
+                  difficulty: WorkoutSetExerciseDifficulty(
+                    value: 1,
+                    type: WorkoutSetExerciseDifficultyType.rir,
+                  ),
+                  exercise: benchPress,
+                ),
+              ],
+            ),
+          ];
+
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: WorkoutRecordSetGroup(
+                  units: Units.metric,
+                  initiallyExpanded: true,
+                  workoutSet: workoutSet,
+                  setRecords: setRecords,
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.bySemanticsLabel(RegExp('Target met')), findsOneWidget);
+          expect(find.bySemanticsLabel(RegExp('Below target')), findsOneWidget);
+        } finally {
+          semanticsHandle.dispose();
+        }
       },
     );
   });

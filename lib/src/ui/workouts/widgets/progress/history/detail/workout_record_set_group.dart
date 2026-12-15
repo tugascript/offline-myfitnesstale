@@ -33,6 +33,7 @@ import '../../../details/editors/exercise_target_editor_data.dart';
 class WorkoutRecordSetGroup extends StatelessWidget {
   final Units units;
   final bool initiallyExpanded;
+  final bool showTargets;
 
   final WorkoutSetDto workoutSet;
   final List<WorkoutSetRecordDto> setRecords;
@@ -41,6 +42,7 @@ class WorkoutRecordSetGroup extends StatelessWidget {
     super.key,
     required this.units,
     required this.initiallyExpanded,
+    this.showTargets = true,
     required this.workoutSet,
     required this.setRecords,
   });
@@ -71,6 +73,7 @@ class WorkoutRecordSetGroup extends StatelessWidget {
           for (final setRecord in setRecords)
             _WorkoutRecordSet(
               units: units,
+              showTargets: showTargets,
               setRecord: setRecord,
               exercisesById: exercisesById,
             ),
@@ -82,11 +85,13 @@ class WorkoutRecordSetGroup extends StatelessWidget {
 
 class _WorkoutRecordSet extends StatelessWidget {
   final Units units;
+  final bool showTargets;
   final WorkoutSetRecordDto setRecord;
   final Map<int, WorkoutSetExerciseDto> exercisesById;
 
   const _WorkoutRecordSet({
     required this.units,
+    required this.showTargets,
     required this.setRecord,
     required this.exercisesById,
   });
@@ -110,12 +115,13 @@ class _WorkoutRecordSet extends StatelessWidget {
               _WorkoutRecordSetExercise(
                 units: units,
                 setExerciseRecord: setExerciseRecord,
-                resolvedTarget:
-                    exercisesById[setExerciseRecord.workoutSetExerciseId]
-                        ?.resolveTarget(
-                          exerciseId: setExerciseRecord.exerciseId,
-                          setNumber: setRecord.setNumber,
-                        ),
+                resolvedTarget: showTargets
+                    ? exercisesById[setExerciseRecord.workoutSetExerciseId]
+                          ?.resolveTarget(
+                            exerciseId: setExerciseRecord.exerciseId,
+                            setNumber: setRecord.setNumber,
+                          )
+                    : null,
               ),
               SizedBox(height: sizes.spacing),
             ],
@@ -260,6 +266,7 @@ class _WorkoutRecordSetExercise extends StatelessWidget {
               isHit ? Icons.check_circle_outline : Icons.track_changes,
               size: sizes.mediumSmallFontSize,
               color: statusColor,
+              semanticLabel: isHit ? 'Target met' : 'Below target',
             ),
             SizedBox(width: sizes.quarterSpacing),
             Flexible(

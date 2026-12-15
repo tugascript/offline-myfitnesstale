@@ -126,18 +126,32 @@ class _WorkoutTargetHistoryModalState extends State<WorkoutTargetHistoryModal> {
     final sizes = context.appSizes;
     final colors = context.appColors;
 
-    return AppModal(
-      title: '${widget.exerciseName} History',
-      icon: Icons.history,
-      child: BlocBuilder<WorkoutCubit, WorkoutState>(
-        builder: (context, state) {
-          final bool matchesScope =
-              state.targetHistorySetExerciseId == widget.workoutSetExerciseId;
+    return BlocBuilder<WorkoutCubit, WorkoutState>(
+      builder: (context, state) {
+        final bool canClose = !state.isSavingTargets;
+        final bool matchesScope =
+            state.targetHistorySetExerciseId == widget.workoutSetExerciseId;
 
+        Widget buildContent() {
           if (!matchesScope || state.isLoadingTargetHistory) {
             return AppSkeleton(
               enabled: true,
               child: AppSkeleton.listPlaceholder(itemCount: 3),
+            );
+          }
+
+          final historyError = state.targetHistoryError;
+          if (historyError != null) {
+            final retryOffset =
+                state.targetHistoryQuery?.offset ?? kDefaultOffset;
+            return AppErrorState(
+              title: 'Failed to load target history',
+              description: historyError.description,
+              actionLabel: 'Retry',
+              actionIcon: Icons.refresh,
+              onAction: state.isSavingTargets
+                  ? null
+                  : () => _loadPage(retryOffset),
             );
           }
 
@@ -230,7 +244,7 @@ class _WorkoutTargetHistoryModalState extends State<WorkoutTargetHistoryModal> {
                     AppOutlinedButton(
                       label: 'Previous',
                       isDense: true,
-                      onPressed: offset > 0
+                      onPressed: !state.isSavingTargets && offset > 0
                           ? () => _loadPage((offset - limit).clamp(0, total))
                           : null,
                     ),
@@ -244,7 +258,8 @@ class _WorkoutTargetHistoryModalState extends State<WorkoutTargetHistoryModal> {
                     AppOutlinedButton(
                       label: 'Next',
                       isDense: true,
-                      onPressed: (query?.hasMore ?? false)
+                      onPressed:
+                          !state.isSavingTargets && (query?.hasMore ?? false)
                           ? () => _loadPage(offset + limit)
                           : null,
                     ),
@@ -253,8 +268,18 @@ class _WorkoutTargetHistoryModalState extends State<WorkoutTargetHistoryModal> {
               ],
             ],
           );
-        },
-      ),
+        }
+
+        return PopScope(
+          canPop: canClose,
+          child: AppModal(
+            title: '${widget.exerciseName} History',
+            icon: Icons.history,
+            canClose: canClose,
+            child: buildContent(),
+          ),
+        );
+      },
     );
   }
 }

@@ -86,6 +86,27 @@ class _CountingWorkoutRepository implements WorkoutRepository {
 
 class _ProxyWorkoutRepository extends _CountingWorkoutRepository {
   final WorkoutRepository _delegate;
+  Future<
+    Result<List<WorkoutSetExerciseTargetDto>, ServiceError<SingleErrorTypes>>
+  >
+  Function(int workoutId, List<WorkoutSetExerciseTargetUpsertInput> targets)?
+  onUpsert;
+  Future<
+    Result<
+      Map<int, List<WorkoutSetExerciseTargetDto>>,
+      ServiceError<SingleErrorTypes>
+    >
+  >
+  Function()?
+  onGetActiveTargets;
+  Future<
+    Result<
+      PaginatedDto<WorkoutSetExerciseTargetDto, WorkoutSetExerciseTarget>,
+      ServiceError<SingleErrorTypes>
+    >
+  >
+  Function(int offset)?
+  onGetHistory;
 
   _ProxyWorkoutRepository(this._delegate, _CountingWorkoutRepository counter)
     : _counter = counter,
@@ -104,11 +125,16 @@ class _ProxyWorkoutRepository extends _CountingWorkoutRepository {
     required int workoutId,
     int? version,
     int? targetsAsOf,
-  }) => _counter.getActiveWorkoutTargets(
-    workoutId: workoutId,
-    version: version,
-    targetsAsOf: targetsAsOf,
-  );
+  }) {
+    if (onGetActiveTargets != null) {
+      return onGetActiveTargets!();
+    }
+    return _counter.getActiveWorkoutTargets(
+      workoutId: workoutId,
+      version: version,
+      targetsAsOf: targetsAsOf,
+    );
+  }
 
   @override
   Future<
@@ -117,7 +143,15 @@ class _ProxyWorkoutRepository extends _CountingWorkoutRepository {
   upsertWorkoutTargets({
     required int workoutId,
     required List<WorkoutSetExerciseTargetUpsertInput> targets,
-  }) => _delegate.upsertWorkoutTargets(workoutId: workoutId, targets: targets);
+  }) {
+    if (onUpsert != null) {
+      return onUpsert!(workoutId, targets);
+    }
+    return _delegate.upsertWorkoutTargets(
+      workoutId: workoutId,
+      targets: targets,
+    );
+  }
 
   @override
   Future<Result<void, ServiceError<SingleErrorTypes>>> deleteWorkoutTarget({
@@ -138,13 +172,18 @@ class _ProxyWorkoutRepository extends _CountingWorkoutRepository {
     Nullable<int>? setNumber,
     int limit = kDefaultLimit,
     int offset = kDefaultOffset,
-  }) => _delegate.getWorkoutSetExerciseTargetHistory(
-    workoutSetExerciseId: workoutSetExerciseId,
-    exerciseId: exerciseId,
-    setNumber: setNumber,
-    limit: limit,
-    offset: offset,
-  );
+  }) {
+    if (onGetHistory != null) {
+      return onGetHistory!(offset);
+    }
+    return _delegate.getWorkoutSetExerciseTargetHistory(
+      workoutSetExerciseId: workoutSetExerciseId,
+      exerciseId: exerciseId,
+      setNumber: setNumber,
+      limit: limit,
+      offset: offset,
+    );
+  }
 
   @override
   Future<Result<WorkoutDto, ServiceError<SingleErrorTypes>>> getWorkout(
@@ -1212,6 +1251,327 @@ void main() {
             .targetWeight,
         50000,
       );
+    });
+
+    test('same-version historical getWorkout during mutation await skips active-target refresh', () async {
+      final db = await testDatabase.db;
+      final workoutId = await createWorkout(db, editorType: EditorType.basic);
+      final exId = await createStrengthExercise(db);
+
+      await workoutRepository.batchUpsertWorkoutSets(
+        workoutId: workoutId,
+        inputs: [
+          WorkoutSetUpsertInput(
+            setType: WorkoutSetType.standard,
+            minSets: 2,
+            maxSets: 2,
+            recommendedRestSecs: 90,
+            position: 1,
+            exercises: [
+              WorkoutSetExerciseUpsertInput(
+                position: 1,
+                exerciseId: exId,
+                minReps: 8,
+                maxReps: 10,
+                toMaxReps: false,
+              ),
+            ],
+          ),
+        ],
+      );
+
+      final loaded = (await workoutRepository.getWorkout(workoutId)).value;
+      final setExId = loaded.sets!.single.exercises!.single.id;
+      await workoutRepository.upsertWorkoutTargets(
+        workoutId: workoutId,
+        targets: [
+          WorkoutSetExerciseTargetUpsertInput(
+            workoutSetExerciseId: setExId,
+            targetReps: 8,
+            targetWeight: 50000,
+            effectiveFrom: 1700000000,
+          ),
+        ],
+      );
+
+      final countingRepo = _CountingWorkoutRepository(workoutRepository);
+      final proxyRepo = _ProxyWorkoutRepository(
+        workoutRepository,
+        countingRepo,
+      );
+      final upsertStarted = Completer<void>();
+      final upsertGate = Completer<void>();
+      proxyRepo.onUpsert = (wId, targets) async {
+        upsertStarted.complete();
+        await upsertGate.future;
+        return workoutRepository.upsertWorkoutTargets(
+          workoutId: wId,
+          targets: targets,
+        );
+      };
+
+      final cubit = WorkoutCubit(workoutRepository: proxyRepo);
+      addTearDown(cubit.close);
+
+      await cubit.getWorkout(workoutId);
+
+      final mutateFuture = cubit.upsertWorkoutTargets(
+        workoutId: workoutId,
+        targets: [
+          WorkoutSetExerciseTargetUpsertInput(
+            workoutSetExerciseId: setExId,
+            targetReps: 12,
+            targetWeight: 70000,
+            effectiveFrom: 1700500000,
+          ),
+        ],
+      );
+
+      await upsertStarted.future;
+      // Same-version historical read completes while operation() is in flight.
+      await cubit.getWorkout(workoutId, targetsAsOf: 1700100000);
+      expect(
+        cubit
+            .state
+            .selectedWorkout!
+            .sets!
+            .single
+            .exercises!
+            .single
+            .targets!
+            .single
+            .targetWeight,
+        50000,
+      );
+
+      upsertGate.complete();
+      expect(await mutateFuture, isTrue);
+
+      // Post-mutation active refresh was skipped, preserving historical 50000g.
+      expect(countingRepo.getActiveWorkoutTargetsCalls, 0);
+      expect(
+        cubit
+            .state
+            .selectedWorkout!
+            .sets!
+            .single
+            .exercises!
+            .single
+            .targets!
+            .single
+            .targetWeight,
+        50000,
+      );
+    });
+
+    test('post-mutation active target or history refresh failure returns false and surfaces error state', () async {
+      final db = await testDatabase.db;
+      final workoutId = await createWorkout(db, editorType: EditorType.basic);
+      final exId = await createStrengthExercise(db);
+
+      await workoutRepository.batchUpsertWorkoutSets(
+        workoutId: workoutId,
+        inputs: [
+          WorkoutSetUpsertInput(
+            setType: WorkoutSetType.standard,
+            minSets: 2,
+            maxSets: 2,
+            recommendedRestSecs: 90,
+            position: 1,
+            exercises: [
+              WorkoutSetExerciseUpsertInput(
+                position: 1,
+                exerciseId: exId,
+                minReps: 8,
+                maxReps: 10,
+                toMaxReps: false,
+              ),
+            ],
+          ),
+        ],
+      );
+
+      final loaded = (await workoutRepository.getWorkout(workoutId)).value;
+      final setExId = loaded.sets!.single.exercises!.single.id;
+
+      final countingRepo = _CountingWorkoutRepository(workoutRepository);
+      final proxyRepo = _ProxyWorkoutRepository(
+        workoutRepository,
+        countingRepo,
+      );
+      proxyRepo.onGetActiveTargets = () async => err(
+        const ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Active target refresh failed',
+        ),
+      );
+
+      final cubit = WorkoutCubit(workoutRepository: proxyRepo);
+      addTearDown(cubit.close);
+
+      await cubit.getWorkout(workoutId);
+
+      final ok1 = await cubit.upsertWorkoutTargets(
+        workoutId: workoutId,
+        targets: [
+          WorkoutSetExerciseTargetUpsertInput(
+            workoutSetExerciseId: setExId,
+            targetReps: 10,
+            targetWeight: 60000,
+            effectiveFrom: 1700000000,
+          ),
+        ],
+      );
+      expect(ok1, isFalse);
+      expect(cubit.state.targetRefreshFailed, isTrue);
+      expect(cubit.state.error?.description, 'Active target refresh failed');
+
+      // Recovery via getWorkout clears targetRefreshFailed.
+      await cubit.getWorkout(workoutId, refresh: true);
+      expect(cubit.state.targetRefreshFailed, isFalse);
+      expect(cubit.state.error, isNull);
+
+      // Now test post-delete history refresh failure.
+      await cubit.getWorkoutSetExerciseTargetHistory(
+        workoutSetExerciseId: setExId,
+        exerciseId: exId,
+      );
+      final targetId = cubit.state.targetHistory.single.id;
+      proxyRepo.onGetActiveTargets = null;
+      proxyRepo.onGetHistory = (_) async => err(
+        const ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'History refresh failed',
+        ),
+      );
+
+      final delOk = await cubit.deleteWorkoutTarget(
+        workoutId: workoutId,
+        targetId: targetId,
+      );
+      expect(delOk, isFalse);
+      expect(cubit.state.targetRefreshFailed, isFalse);
+      expect(
+        cubit.state.targetHistoryError?.description,
+        'History refresh failed',
+      );
+      expect(cubit.state.error?.description, 'History refresh failed');
+    });
+
+    test('getWorkoutSetExerciseTargetHistory sets targetHistoryError on initial and Next failure and clears on retry', () async {
+      final db = await testDatabase.db;
+      final workoutId = await createWorkout(db, editorType: EditorType.basic);
+      final exId = await createStrengthExercise(db);
+
+      await workoutRepository.batchUpsertWorkoutSets(
+        workoutId: workoutId,
+        inputs: [
+          WorkoutSetUpsertInput(
+            setType: WorkoutSetType.standard,
+            minSets: 2,
+            maxSets: 2,
+            recommendedRestSecs: 90,
+            position: 1,
+            exercises: [
+              WorkoutSetExerciseUpsertInput(
+                position: 1,
+                exerciseId: exId,
+                minReps: 8,
+                maxReps: 10,
+                toMaxReps: false,
+              ),
+            ],
+          ),
+        ],
+      );
+
+      final loaded = (await workoutRepository.getWorkout(workoutId)).value;
+      final setExId = loaded.sets!.single.exercises!.single.id;
+      await workoutRepository.upsertWorkoutTargets(
+        workoutId: workoutId,
+        targets: [
+          WorkoutSetExerciseTargetUpsertInput(
+            workoutSetExerciseId: setExId,
+            targetReps: 8,
+            targetWeight: 50000,
+            effectiveFrom: 1700000000,
+          ),
+          WorkoutSetExerciseTargetUpsertInput(
+            workoutSetExerciseId: setExId,
+            targetReps: 10,
+            targetWeight: 60000,
+            effectiveFrom: 1700100000,
+          ),
+        ],
+      );
+
+      final countingRepo = _CountingWorkoutRepository(workoutRepository);
+      final proxyRepo = _ProxyWorkoutRepository(
+        workoutRepository,
+        countingRepo,
+      );
+      final cubit = WorkoutCubit(workoutRepository: proxyRepo);
+      addTearDown(cubit.close);
+
+      // Initial load failure
+      proxyRepo.onGetHistory = (_) async => err(
+        const ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Initial history load failed',
+        ),
+      );
+      await cubit.getWorkoutSetExerciseTargetHistory(
+        workoutSetExerciseId: setExId,
+        exerciseId: exId,
+        limit: 1,
+        offset: 0,
+      );
+      expect(
+        cubit.state.targetHistoryError?.description,
+        'Initial history load failed',
+      );
+      expect(cubit.state.isLoadingTargetHistory, isFalse);
+
+      // Retry succeeds
+      proxyRepo.onGetHistory = null;
+      await cubit.getWorkoutSetExerciseTargetHistory(
+        workoutSetExerciseId: setExId,
+        exerciseId: exId,
+        limit: 1,
+        offset: 0,
+      );
+      expect(cubit.state.targetHistoryError, isNull);
+      expect(cubit.state.targetHistory, hasLength(1));
+
+      // Next page failure
+      proxyRepo.onGetHistory = (_) async => err(
+        const ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Next page load failed',
+        ),
+      );
+      await cubit.getWorkoutSetExerciseTargetHistory(
+        workoutSetExerciseId: setExId,
+        exerciseId: exId,
+        limit: 1,
+        offset: 1,
+      );
+      expect(
+        cubit.state.targetHistoryError?.description,
+        'Next page load failed',
+      );
+      expect(cubit.state.targetHistoryQuery?.offset, 1);
+
+      // Retry Next page succeeds and clears error
+      proxyRepo.onGetHistory = null;
+      await cubit.getWorkoutSetExerciseTargetHistory(
+        workoutSetExerciseId: setExId,
+        exerciseId: exId,
+        limit: 1,
+        offset: 1,
+      );
+      expect(cubit.state.targetHistoryError, isNull);
+      expect(cubit.state.targetHistory, hasLength(1));
     });
   });
 }

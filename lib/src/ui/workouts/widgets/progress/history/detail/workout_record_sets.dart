@@ -35,10 +35,16 @@ final class WorkoutRecordSetsData {
 
 class WorkoutRecordSets extends StatelessWidget {
   final Units units;
+  final bool showTargets;
 
   final List<WorkoutRecordSetsData> data;
 
-  const WorkoutRecordSets({super.key, required this.units, required this.data});
+  const WorkoutRecordSets({
+    super.key,
+    required this.units,
+    this.showTargets = true,
+    required this.data,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -62,6 +68,7 @@ class WorkoutRecordSets extends StatelessWidget {
           for (int i = 0; i < data.length; i++)
             WorkoutRecordSetGroup(
               units: units,
+              showTargets: showTargets,
               workoutSet: data[i].workoutSet,
               setRecords: data[i].setRecords,
               initiallyExpanded: i == 0,

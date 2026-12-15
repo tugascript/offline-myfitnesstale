@@ -289,7 +289,6 @@ class _BasicEditorState extends State<BasicEditor> {
                       );
                       if (pruned.pruned) {
                         item.targets = pruned.targets;
-                        item.targetsModified = true;
                       }
                     });
                   },

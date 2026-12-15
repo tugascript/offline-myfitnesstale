@@ -1292,7 +1292,11 @@ class WorkoutRepository implements Repository {
           WorkoutSetExerciseOptionColumns.workoutVersion.equal,
           resolvedVersion,
         );
-      final (setExercises, setExerciseOptions, setExerciseTargetsResult) = await (
+      final (
+        setExercises,
+        setExerciseOptions,
+        setExerciseTargetsResult,
+      ) = await (
         _setExerciseDao.selectMany(
           where: setExerciseQuery.where,
           whereArgs: setExerciseQuery.args,
@@ -1332,7 +1336,6 @@ class WorkoutRepository implements Repository {
         setExerciseOptions: setExerciseOptions,
         setExerciseTargets: setExerciseTargets,
         failureType: failureType,
-        trx: trx,
       );
     } catch (error, stackTrace) {
       _logger.severe('Failed to load workout sets', error, stackTrace);
@@ -1398,6 +1401,7 @@ class WorkoutRepository implements Repository {
         dao: _exerciseDao,
         column: ExerciseColumns.id,
         values: exerciseIds,
+        trx: trx,
       );
       if (exercisesResult.isErr()) return err(exercisesResult.error);
       final exerciseMapResult = await hydrateExerciseDtoMap(
@@ -1405,6 +1409,7 @@ class WorkoutRepository implements Repository {
         exercises: exercisesResult.value,
         strengthExerciseDao: _strengthExerciseDao,
         cardioExerciseDao: _cardioExerciseDao,
+        trx: trx,
       );
       if (exerciseMapResult.isErr()) return err(exerciseMapResult.error);
       final Map<int, ExerciseDto> exerciseMap = exerciseMapResult.value;

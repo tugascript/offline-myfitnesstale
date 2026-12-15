@@ -15,12 +15,17 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/profile/dtos/system_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/profile/profile_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_exercise_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_exercise_option_dto.dart';
@@ -34,7 +39,10 @@ import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/core/utils/converters.dart';
+import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_cubit.dart';
+import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
+import 'package:myfitnesstale/src/ui/workouts/screens/workout_edit_screen.dart';
 import 'package:myfitnesstale/src/ui/workouts/view_models/workout_cubit.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/advanced_editor/advanced_editor.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/basic_editor/basic_editor.dart';
@@ -42,13 +50,49 @@ import 'package:myfitnesstale/src/ui/workouts/widgets/details/basic_editor/basic
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/editors/exercise_target_editor_data.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/editors/exercise_targets_input.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/editors/sets_input.dart';
+import 'package:myfitnesstale/src/utils/nullable.dart';
 
 class _RecordingWorkoutCubit extends WorkoutCubit {
-  _RecordingWorkoutCubit()
+  _RecordingWorkoutCubit({this.refreshedWorkout})
     : super(workoutRepository: WorkoutRepository.create());
 
+  WorkoutDto? refreshedWorkout;
+  Completer<void>? getWorkoutCompleter;
+  ErrorState? nextGetWorkoutError;
+  int getWorkoutCalls = 0;
+  bool? lastRefresh;
   List<StandardSetInput>? lastBasicSets;
   List<ComplexSetInput>? lastComplexSets;
+
+  @override
+  Future<void> getWorkout(
+    int id, {
+    int? version,
+    int? targetsAsOf,
+    bool refresh = false,
+  }) async {
+    getWorkoutCalls++;
+    lastRefresh = refresh;
+    final completer = getWorkoutCompleter;
+    if (completer != null && !completer.isCompleted) {
+      await completer.future;
+    }
+    if (nextGetWorkoutError != null) {
+      final err = nextGetWorkoutError!;
+      nextGetWorkoutError = null;
+      emit(state.copyWith(isLoading: false, error: Nullable(err)));
+      return;
+    }
+    if (refreshedWorkout != null) {
+      emit(
+        state.copyWith(
+          selectedWorkout: Nullable(refreshedWorkout),
+          isLoading: false,
+          error: const Nullable(null),
+        ),
+      );
+    }
+  }
 
   @override
   Future<void> batchUpsertBasicWorkoutSets({
@@ -64,6 +108,25 @@ class _RecordingWorkoutCubit extends WorkoutCubit {
     required List<ComplexSetInput> sets,
   }) async {
     lastComplexSets = sets;
+  }
+}
+
+class _StubProfileCubit extends ProfileCubit {
+  _StubProfileCubit() : super(profileRepository: ProfileRepository.create()) {
+    emit(
+      state.copyWith(
+        system: const Nullable(
+          SystemDto(
+            id: 1,
+            units: Units.metric,
+            theme: ThemeType.light,
+            initialSetup: SetUpStatus.completed,
+            notificationsOn: false,
+          ),
+        ),
+        isInitiated: true,
+      ),
+    );
   }
 }
 
@@ -838,6 +901,254 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(errors, isEmpty);
+      },
+    );
+  });
+
+  group('Copilot review regression tests', () {
+    testWidgets(
+      'WorkoutEditScreen refreshes cached workout on entry, blocks editors until complete, and supports retry on failure',
+      (tester) async {
+        const staleWorkout = WorkoutDto(
+          id: 1,
+          name: 'Push Day',
+          muscleGroups: {MuscleGroup.push},
+          muscles: emptyMuscles,
+          difficulty: Difficulty.intermediate,
+          version: 1,
+          isFavorite: false,
+          totalSets: 3,
+          totalReps: 30,
+          editorType: EditorType.basic,
+          createdBy: CreatedBy.user,
+          sets: [
+            WorkoutSetDto(
+              id: 10,
+              position: 1,
+              setType: WorkoutSetType.standard,
+              minSets: 3,
+              recommendedRestSecs: 90,
+              totalExercises: 1,
+              totalReps: 30,
+              exercises: [
+                WorkoutSetExerciseDto(
+                  id: 100,
+                  position: 1,
+                  minReps: 8,
+                  maxReps: 10,
+                  exerciseId: 1,
+                  toMaxReps: false,
+                  exercise: benchPress,
+                  targets: [
+                    WorkoutSetExerciseTargetDto(
+                      id: 1000,
+                      workoutSetExerciseId: 100,
+                      exerciseId: 1,
+                      setNumber: null,
+                      targetReps: 10,
+                      targetWeight: 80000,
+                      effectiveFrom: 1700000000,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        );
+        const refreshedWorkout = WorkoutDto(
+          id: 1,
+          name: 'Push Day',
+          muscleGroups: {MuscleGroup.push},
+          muscles: emptyMuscles,
+          difficulty: Difficulty.intermediate,
+          version: 1,
+          isFavorite: false,
+          totalSets: 3,
+          totalReps: 30,
+          editorType: EditorType.basic,
+          createdBy: CreatedBy.user,
+          sets: [
+            WorkoutSetDto(
+              id: 10,
+              position: 1,
+              setType: WorkoutSetType.standard,
+              minSets: 3,
+              recommendedRestSecs: 90,
+              totalExercises: 1,
+              totalReps: 30,
+              exercises: [
+                WorkoutSetExerciseDto(
+                  id: 100,
+                  position: 1,
+                  minReps: 8,
+                  maxReps: 10,
+                  exerciseId: 1,
+                  toMaxReps: false,
+                  exercise: benchPress,
+                  targets: [
+                    WorkoutSetExerciseTargetDto(
+                      id: 1001,
+                      workoutSetExerciseId: 100,
+                      exerciseId: 1,
+                      setNumber: null,
+                      targetReps: 10,
+                      targetWeight: 90000,
+                      effectiveFrom: 1700500000,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        );
+
+        final completer = Completer<void>();
+        final workoutCubit = _RecordingWorkoutCubit(
+          refreshedWorkout: refreshedWorkout,
+        )..getWorkoutCompleter = completer;
+        workoutCubit.emit(
+          workoutCubit.state.copyWith(
+            selectedWorkout: const Nullable(staleWorkout),
+          ),
+        );
+        final exerciseCubit = _StubExerciseCubit();
+        final profileCubit = _StubProfileCubit();
+        addTearDown(workoutCubit.close);
+        addTearDown(exerciseCubit.close);
+        addTearDown(profileCubit.close);
+
+        await tester.pumpWidget(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<WorkoutCubit>.value(value: workoutCubit),
+              BlocProvider<ExerciseCubit>.value(value: exerciseCubit),
+              BlocProvider<ProfileCubit>.value(value: profileCubit),
+            ],
+            child: const MaterialApp(home: WorkoutEditScreen(workoutId: 1)),
+          ),
+        );
+        await tester.pump();
+
+        expect(workoutCubit.getWorkoutCalls, 1);
+        expect(workoutCubit.lastRefresh, isTrue);
+        // Editor must not mount while refresh is in-flight.
+        expect(find.byType(BasicEditor), findsNothing);
+        expect(find.byType(AppSkeleton), findsOneWidget);
+
+        // Complete refresh with an error -> error screen with Retry, not stale editor.
+        workoutCubit.nextGetWorkoutError = const ErrorState(
+          type: 'operationFailure',
+          description: 'Refresh failed',
+        );
+        completer.complete();
+        await tester.pumpAndSettle();
+
+        expect(find.byType(AppEntityErrorScreen), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(AppErrorState),
+            matching: find.text('Refresh failed'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.byType(BasicEditor), findsNothing);
+
+        // Tap Retry -> succeeds and hydrates BasicEditor with refreshed target (90 kg).
+        await tester.tap(find.text('RETRY'));
+        await tester.pumpAndSettle();
+
+        expect(workoutCubit.getWorkoutCalls, 2);
+        expect(find.byType(BasicEditor), findsOneWidget);
+        expect(find.text('Target: 90 kg × 10'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'BasicEditor and AdvancedEditor keep targets: null when set shrink only prunes draft overrides',
+      (tester) async {
+        final sets = [
+          const WorkoutSetDto(
+            id: 10,
+            position: 1,
+            setType: WorkoutSetType.standard,
+            minSets: 4,
+            recommendedRestSecs: 90,
+            totalExercises: 1,
+            totalReps: 40,
+            exercises: [
+              WorkoutSetExerciseDto(
+                id: 100,
+                position: 1,
+                minReps: 8,
+                maxReps: 10,
+                exerciseId: 1,
+                toMaxReps: false,
+                exercise: benchPress,
+                targets: [
+                  WorkoutSetExerciseTargetDto(
+                    id: 1000,
+                    workoutSetExerciseId: 100,
+                    exerciseId: 1,
+                    setNumber: null,
+                    targetReps: 10,
+                    targetWeight: 60000,
+                    effectiveFrom: 1700000000,
+                  ),
+                  WorkoutSetExerciseTargetDto(
+                    id: 1001,
+                    workoutSetExerciseId: 100,
+                    exerciseId: 1,
+                    setNumber: 4,
+                    targetReps: 6,
+                    targetWeight: 80000,
+                    effectiveFrom: 1700000000,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ];
+
+        // 1. BasicEditor
+        final basicCubit = _RecordingWorkoutCubit();
+        final exerciseCubit = _StubExerciseCubit();
+        addTearDown(basicCubit.close);
+        addTearDown(exerciseCubit.close);
+
+        await pumpEditor(
+          tester,
+          workoutCubit: basicCubit,
+          exerciseCubit: exerciseCubit,
+          child: BasicEditor(workoutId: 1, initialSets: sets),
+        );
+        expect(find.text('2 targets'), findsOneWidget);
+        tester.widget<SetsInput>(find.byType(SetsInput)).onSetsChanged!(2, 2);
+        await tester.pumpAndSettle();
+        expect(find.text('Target: 60 kg × 10'), findsOneWidget);
+
+        await tapSave(tester);
+        expect(basicCubit.lastBasicSets!.single.targets, isNull);
+
+        // 2. AdvancedEditor
+        final advCubit = _RecordingWorkoutCubit();
+        addTearDown(advCubit.close);
+        await pumpEditor(
+          tester,
+          workoutCubit: advCubit,
+          exerciseCubit: exerciseCubit,
+          child: AdvancedEditor(workoutId: 1, initialSets: sets),
+        );
+        await tester.tap(find.text('1 exercise'));
+        await tester.pumpAndSettle();
+        expect(find.text('2 targets'), findsOneWidget);
+        tester.widget<SetsInput>(find.byType(SetsInput)).onSetsChanged!(2, 2);
+        await tester.pumpAndSettle();
+        expect(find.text('Target: 60 kg × 10'), findsOneWidget);
+
+        await tapSave(tester);
+        final advExercise = advCubit.lastComplexSets!.single.exercises.single;
+        expect(advExercise.targets, isNull);
+        expect(advExercise.replacePrimaryTargetsOnly, isFalse);
       },
     );
   });
