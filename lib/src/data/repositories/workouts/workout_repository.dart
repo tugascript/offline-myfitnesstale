@@ -1602,7 +1602,8 @@ class WorkoutRepository implements Repository {
     );
   }
 
-  Future<Result<void, ServiceError<SingleErrorTypes>>> batchUpsertWorkoutSets({
+  Future<Result<int, ServiceError<SingleErrorTypes>>> batchUpsertWorkoutSets({
+    WorkoutInput? creation,
     required int workoutId,
     required List<WorkoutSetUpsertInput> inputs,
   }) async {
@@ -1684,8 +1685,23 @@ class WorkoutRepository implements Repository {
       if (exerciseMapResult.isErr()) return err(exerciseMapResult.error);
       final exerciseMap = exerciseMapResult.value;
       return await _setDao.startTransaction<
-        Result<void, ServiceError<SingleErrorTypes>>
+        Result<int, ServiceError<SingleErrorTypes>>
       >((txn) async {
+        if (creation != null && workoutId == 0) {
+          final input = creation;
+          final model = Workout.create(
+            name: input.name,
+            difficulty: input.difficulty,
+            muscleGroups: <MuscleGroup>{},
+            description: input.description.value,
+            isFavorite: input.isFavorite,
+            picture: input.picture.value,
+            video: input.video.value,
+            phase: input.phase.value,
+            editorType: input.editorType,
+          );
+          workoutId = await _workoutDao.insert(model, txn);
+        }
         final workout = await _workoutDao.selectOne(workoutId, txn);
         if (workout == null) {
           _logger.warning('Workout with id $workoutId not found');
@@ -1693,6 +1709,17 @@ class WorkoutRepository implements Repository {
             const ServiceError(
               type: SingleErrorTypes.notFound,
               description: 'Workout not found',
+            ),
+          );
+        }
+        if (creation != null &&
+            creation.editorType != workout.editorType &&
+            !(workout.editorType == EditorType.basic &&
+                creation.editorType == EditorType.advanced)) {
+          return err(
+            const ServiceError(
+              type: SingleErrorTypes.invalidInput,
+              description: 'Incompatible workout type',
             ),
           );
         }
@@ -1998,6 +2025,11 @@ class WorkoutRepository implements Repository {
         }
 
         final updatedWorkout = workout.copyWith(
+          name: creation?.name,
+          difficulty: creation?.difficulty,
+          isFavorite: creation?.isFavorite,
+          description: creation?.description,
+          editorType: creation?.editorType,
           muscleGroups: updatedMuscleGroups,
           muscles: updatedMuscles,
           totalSets: updatedTotalSets,
@@ -2007,7 +2039,7 @@ class WorkoutRepository implements Repository {
         );
         await _workoutDao.update(updatedWorkout, txn);
         _logger.info('Batch upserting workout sets completed successfully');
-        return ok(null);
+        return ok(workoutId);
       });
     } on ServiceError<SingleErrorTypes> catch (error) {
       return err(error);
@@ -2779,6 +2811,7 @@ class WorkoutRepository implements Repository {
 
   Future<Result<WorkoutDto, ServiceError<SingleErrorTypes>>>
   batchUpsertCardioWorkoutSets({
+    WorkoutInput? creation,
     required int workoutId,
     required List<WorkoutCardioSetUpsertInput> inputs,
   }) async {
@@ -2832,6 +2865,21 @@ class WorkoutRepository implements Repository {
       return await _cardioSetDao.startTransaction<
         Result<WorkoutDto, ServiceError<SingleErrorTypes>>
       >((txn) async {
+        if (creation != null && workoutId == 0) {
+          final input = creation;
+          final model = Workout.create(
+            name: input.name,
+            difficulty: input.difficulty,
+            muscleGroups: <MuscleGroup>{},
+            description: input.description.value,
+            isFavorite: input.isFavorite,
+            picture: input.picture.value,
+            video: input.video.value,
+            phase: input.phase.value,
+            editorType: input.editorType,
+          );
+          workoutId = await _workoutDao.insert(model, txn);
+        }
         final workout = await _workoutDao.selectOne(workoutId, txn);
         if (workout == null) {
           _logger.warning('Workout with id $workoutId not found');
@@ -2839,6 +2887,17 @@ class WorkoutRepository implements Repository {
             const ServiceError(
               type: SingleErrorTypes.notFound,
               description: 'Workout not found',
+            ),
+          );
+        }
+        if (creation != null &&
+            creation.editorType != workout.editorType &&
+            !(workout.editorType == EditorType.basic &&
+                creation.editorType == EditorType.advanced)) {
+          return err(
+            const ServiceError(
+              type: SingleErrorTypes.invalidInput,
+              description: 'Incompatible workout type',
             ),
           );
         }
@@ -3055,6 +3114,11 @@ class WorkoutRepository implements Repository {
         );
 
         final updatedWorkout = workout.copyWith(
+          name: creation?.name,
+          difficulty: creation?.difficulty,
+          isFavorite: creation?.isFavorite,
+          description: creation?.description,
+          editorType: creation?.editorType,
           muscleGroups: const {},
           muscles: const TargetMuscles(primary: {}, secondary: {}),
           totalSets: updatedTotalSets,

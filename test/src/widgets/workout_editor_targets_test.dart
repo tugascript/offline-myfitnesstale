@@ -1,3 +1,4 @@
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_input.dart';
 // Copyright (C) 2026 Afonso Barracha
 //
 // This file is part of My Fitness Tale.
@@ -96,6 +97,7 @@ class _RecordingWorkoutCubit extends WorkoutCubit {
 
   @override
   Future<void> batchUpsertBasicWorkoutSets({
+    WorkoutInput? creation,
     required int workoutId,
     required List<StandardSetInput> sets,
   }) async {
@@ -104,6 +106,7 @@ class _RecordingWorkoutCubit extends WorkoutCubit {
 
   @override
   Future<void> batchUpsertComplexWorkoutSets({
+    WorkoutInput? creation,
     required int workoutId,
     required List<ComplexSetInput> sets,
   }) async {

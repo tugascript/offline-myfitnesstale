@@ -91,6 +91,26 @@ void main() {
     await testDatabase.destroy();
   });
 
+  test(
+    'invalid blocks roll back a new plan without leaving an empty entry',
+    () async {
+      final db = await testDatabase.db;
+      final name = uniqueName('unpublished');
+      final result = await workoutPlanService.createWorkoutPlanVersionWithWeeks(
+        workoutPlanId: 0,
+        creation: WorkoutPlanInput(name: name, difficulty: Difficulty.beginner),
+        weeks: const [
+          WorkoutPlanWeekBatchCreateInput(startWeek: 3, endWeek: 2, days: []),
+        ],
+      );
+      expect(result.isErr(), isTrue);
+      expect(result.error.type, SingleErrorTypes.invalidInput);
+      expect(
+        await db.query(WorkoutPlan.table, where: 'name = ?', whereArgs: [name]),
+        isEmpty,
+      );
+    },
+  );
   test('creates initial plan structure and updates plan aggregates', () async {
     final db = await testDatabase.db;
     final workoutPlanId = await createWorkoutPlan(db);
