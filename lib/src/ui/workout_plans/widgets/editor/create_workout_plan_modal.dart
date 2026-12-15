@@ -1,3 +1,5 @@
+import '../../../common/unpublished_editors.dart';
+import './weeks/workout_plan_weeks_editor.dart';
 // Copyright (C) 2026 Afonso Barracha
 //
 // This file is part of My Fitness Tale.
@@ -32,48 +34,72 @@ class CreateWorkoutPlanModal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Future<void> open({
+      required String name,
+      required bool isFavorite,
+      required Difficulty difficulty,
+      required WorkoutPlanScheduleType scheduleType,
+      String? description,
+    }) async {
+      final input = WorkoutPlanInput(
+        name: name,
+        isFavorite: isFavorite,
+        difficulty: difficulty,
+        scheduleType: scheduleType,
+        description: Nullable(description),
+      );
+      final router = GoRouter.of(context);
+      final cubit = context.read<WorkoutPlanCubit>();
+      final saved = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => WorkoutPlanWeeksEditor(
+            workoutPlanId: 0,
+            creation: input,
+            currentVersion: 0,
+            scheduleType: scheduleType,
+            initialWeeks: const [],
+            header: Text(name),
+          ),
+        ),
+      );
+      if (!context.mounted) return;
+      final id = cubit.state.selectedWorkoutPlan?.id;
+      Navigator.of(context).pop();
+      if (saved == true && id != null) router.push('/workout-plans/$id');
+    }
+
     return AppModal(
       title: 'Create Workout Plan',
       icon: Icons.event_note,
       child: BlocBuilder<WorkoutPlanCubit, WorkoutPlanState>(
         builder: (context, state) {
-          return WorkoutPlanBaseForm(
-            isLoading: state.isLoading,
-            submitLabel: 'CREATE WORKOUT PLAN',
-            initialName: '',
-            initialIsFavorite: false,
-            initialDifficulty: Difficulty.beginner,
-            initialDescription: null,
-            onSubmit:
-                ({
-                  required String name,
-                  required bool isFavorite,
-                  required Difficulty difficulty,
-                  required WorkoutPlanScheduleType scheduleType,
-                  String? description,
-                }) async {
-                  await context.read<WorkoutPlanCubit>().createWorkoutPlan(
-                    WorkoutPlanInput(
-                      name: name,
-                      isFavorite: isFavorite,
-                      difficulty: difficulty,
-                      scheduleType: scheduleType,
-                      description: Nullable(description),
-                    ),
-                  );
-                  await Future.delayed(const Duration(milliseconds: 10));
-
-                  if (context.mounted) {
-                    Navigator.of(context).pop();
-                    final cubitState = context.read<WorkoutPlanCubit>().state;
-                    if (cubitState.error == null &&
-                        cubitState.selectedWorkoutPlan != null) {
-                      context.push(
-                        '/workout-plans/${cubitState.selectedWorkoutPlan!.id}/edit',
-                      );
-                    }
-                  }
-                },
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              UnpublishedEditors(
+                kinds: const ['plan'],
+                onSelect: (data) => open(
+                  name: data['name'] as String,
+                  isFavorite: data['isFavorite'] as bool,
+                  difficulty: Difficulty.values.byName(
+                    data['difficulty'] as String,
+                  ),
+                  description: data['description'] as String?,
+                  scheduleType: WorkoutPlanScheduleType.values.byName(
+                    data['scheduleType'] as String,
+                  ),
+                ),
+              ),
+              WorkoutPlanBaseForm(
+                isLoading: state.isLoading,
+                submitLabel: 'CREATE WORKOUT PLAN',
+                initialName: '',
+                initialIsFavorite: false,
+                initialDifficulty: Difficulty.beginner,
+                initialDescription: null,
+                onSubmit: open,
+              ),
+            ],
           );
         },
       ),

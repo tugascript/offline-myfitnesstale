@@ -1,3 +1,8 @@
+import '../../../common/unpublished_editors.dart';
+import './basic_editor/basic_editor.dart';
+import './advanced_editor/advanced_editor.dart';
+import './cardio_editor/cardio_editor.dart';
+import '../../../home/view_models/profile_cubit.dart';
 // Copyright (C) 2026 Afonso Barracha
 //
 // This file is part of My Fitness Tale.
@@ -37,57 +42,91 @@ class CreateWorkoutDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Future<void> open({
+      required String name,
+      required bool isFavorite,
+      required Difficulty difficulty,
+      required EditorType editorType,
+      String? description,
+    }) async {
+      final input = WorkoutInput(
+        name: name,
+        isFavorite: isFavorite,
+        difficulty: difficulty,
+        editorType: editorType,
+        description: Nullable(description),
+      );
+      final router = GoRouter.of(context);
+      final cubit = context.read<WorkoutCubit>();
+      final saved = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => switch (editorType) {
+            EditorType.basic => BasicEditor(
+              workoutId: 0,
+              creation: input,
+              initialSets: const [],
+              header: Text(name),
+              units:
+                  context.read<ProfileCubit>().state.system?.units ??
+                  Units.metric,
+            ),
+            EditorType.advanced => AdvancedEditor(
+              workoutId: 0,
+              creation: input,
+              initialSets: const [],
+              header: Text(name),
+              units:
+                  context.read<ProfileCubit>().state.system?.units ??
+                  Units.metric,
+            ),
+            EditorType.cardio => CardioEditor(
+              workoutId: 0,
+              creation: input,
+              initialSets: const [],
+              header: Text(name),
+            ),
+          },
+        ),
+      );
+      if (!context.mounted) return;
+      final id = cubit.state.selectedWorkout?.id;
+      Navigator.of(context).pop();
+      if (saved == true && id != null) router.push('/workouts/$id');
+    }
+
     return AppModal(
       title: 'Create Workout',
       icon: Icons.fitness_center,
       child: BlocBuilder<WorkoutCubit, WorkoutState>(
         builder: (context, state) {
-          return WorkoutBaseForm(
-            isLoading: state.isLoading,
-            isEditing: false,
-            submitLabel: "CREATE WORKOUT",
-            initialName: "",
-            initialIsFavorite: false,
-            initialDifficulty: Difficulty.beginner,
-            initialEditorType: initialEditorType,
-            onSubmit:
-                ({
-                  required String name,
-                  required bool isFavorite,
-                  required Difficulty difficulty,
-                  required EditorType editorType,
-                  String? description,
-                }) async {
-                  final workoutCubit = context.read<WorkoutCubit>();
-                  await workoutCubit.createWorkout(
-                    WorkoutInput(
-                      name: name,
-                      isFavorite: isFavorite,
-                      difficulty: difficulty,
-                      editorType: editorType,
-                      description: Nullable(description),
-                    ),
-                  );
-                  await Future.delayed(const Duration(milliseconds: 10));
-
-                  if (context.mounted) {
-                    final cubitState = workoutCubit.state;
-                    if (cubitState.error != null) {
-                      AppSnackBar.showError(
-                        context,
-                        cubitState.error!.description,
-                      );
-                      Navigator.of(context).pop();
-                    } else {
-                      Navigator.of(context).pop();
-                      if (cubitState.selectedWorkout != null) {
-                        context.push(
-                          "/workouts/${cubitState.selectedWorkout!.id}/edit",
-                        );
-                      }
-                    }
-                  }
-                },
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              UnpublishedEditors(
+                kinds: const ['basic', 'advanced', 'cardio'],
+                onSelect: (data) => open(
+                  name: data['name'] as String,
+                  isFavorite: data['isFavorite'] as bool,
+                  difficulty: Difficulty.values.byName(
+                    data['difficulty'] as String,
+                  ),
+                  description: data['description'] as String?,
+                  editorType: EditorType.values.byName(
+                    data['editorType'] as String,
+                  ),
+                ),
+              ),
+              WorkoutBaseForm(
+                isLoading: state.isLoading,
+                isEditing: false,
+                submitLabel: "CREATE WORKOUT",
+                initialName: "",
+                initialIsFavorite: false,
+                initialDifficulty: Difficulty.beginner,
+                initialEditorType: initialEditorType,
+                onSubmit: open,
+              ),
+            ],
           );
         },
       ),

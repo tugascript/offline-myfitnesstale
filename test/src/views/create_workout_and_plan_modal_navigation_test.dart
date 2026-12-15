@@ -1,3 +1,7 @@
+import 'package:myfitnesstale/src/data/repositories/exercises/exercise_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/profile/profile_repository.dart';
+import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_cubit.dart';
+import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
 // Copyright (C) 2026 Afonso Barracha
 //
 // This file is part of My Fitness Tale.
@@ -144,225 +148,265 @@ class _FakeWorkoutPlanCubit extends WorkoutPlanCubit {
 }
 
 void main() {
-  testWidgets(
-    'Creating a workout through modal navigates directly to workout edit page',
-    (tester) async {
-      final cubit = _FakeWorkoutCubit();
-      addTearDown(cubit.close);
+  testWidgets('New workout opens an unpublished editor', (tester) async {
+    final cubit = _FakeWorkoutCubit();
+    addTearDown(cubit.close);
 
-      final pushedLocations = <String>[];
-      final router = GoRouter(
-        initialLocation: '/workouts',
-        routes: [
-          GoRoute(path: '/workouts', builder: (_, _) => const WorkoutsScreen()),
-          GoRoute(
-            path: '/workouts/:id/edit',
-            builder: (_, state) {
-              pushedLocations.add(state.uri.toString());
-              return Scaffold(
-                body: Text('Edit Workout ${state.pathParameters['id']}'),
-              );
-            },
+    final pushedLocations = <String>[];
+    final router = GoRouter(
+      initialLocation: '/workouts',
+      routes: [
+        GoRoute(path: '/workouts', builder: (_, _) => const WorkoutsScreen()),
+        GoRoute(
+          path: '/workouts/:id/edit',
+          builder: (_, state) {
+            pushedLocations.add(state.uri.toString());
+            return Scaffold(
+              body: Text('Edit Workout ${state.pathParameters['id']}'),
+            );
+          },
+        ),
+        GoRoute(
+          path: '/workouts/:id',
+          builder: (_, state) {
+            pushedLocations.add(state.uri.toString());
+            return Scaffold(
+              body: Text('Workout Detail ${state.pathParameters['id']}'),
+            );
+          },
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      MultiBlocProvider(
+        providers: [
+          BlocProvider(
+            create: (_) =>
+                ProfileCubit(profileRepository: ProfileRepository.create()),
           ),
-          GoRoute(
-            path: '/workouts/:id',
-            builder: (_, state) {
-              pushedLocations.add(state.uri.toString());
-              return Scaffold(
-                body: Text('Workout Detail ${state.pathParameters['id']}'),
-              );
-            },
+          BlocProvider(
+            create: (_) =>
+                ExerciseCubit(exerciseRepository: ExerciseRepository.create()),
           ),
+          BlocProvider<WorkoutCubit>.value(value: cubit),
         ],
-      );
-      addTearDown(router.dispose);
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      await tester.pumpWidget(
-        BlocProvider<WorkoutCubit>.value(
-          value: cubit,
-          child: MaterialApp.router(routerConfig: router),
+    await tester.tap(find.byKey(const ValueKey('workout-add')));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byWidgetPredicate(
+        (w) => w is TextField && w.decoration?.labelText == 'Name',
+      ),
+      'Push Day',
+    );
+    await tester.tap(find.text('CREATE WORKOUT'));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
+
+    expect(pushedLocations, isEmpty);
+    expect(find.text('ADD EXERCISE'), findsOneWidget);
+  });
+
+  testWidgets('New plan opens an unpublished schedule', (tester) async {
+    final cubit = _FakeWorkoutPlanCubit();
+    addTearDown(cubit.close);
+
+    final pushedLocations = <String>[];
+    final router = GoRouter(
+      initialLocation: '/workout-plans',
+      routes: [
+        GoRoute(
+          path: '/workout-plans',
+          builder: (_, _) => const WorkoutPlanListScreen(),
         ),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byKey(const ValueKey('workout-add')));
-      await tester.pumpAndSettle();
-
-      await tester.enterText(
-        find.byWidgetPredicate(
-          (w) => w is TextField && w.decoration?.labelText == 'Name',
+        GoRoute(
+          path: '/workout-plans/:id/edit',
+          builder: (_, state) {
+            pushedLocations.add(state.uri.toString());
+            return Scaffold(
+              body: Text('Edit Plan ${state.pathParameters['id']}'),
+            );
+          },
         ),
-        'Push Day',
-      );
-      await tester.tap(find.text('CREATE WORKOUT'));
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.pumpAndSettle();
+        GoRoute(
+          path: '/workout-plans/:id',
+          builder: (_, state) {
+            pushedLocations.add(state.uri.toString());
+            return Scaffold(
+              body: Text('Plan Detail ${state.pathParameters['id']}'),
+            );
+          },
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
 
-      expect(pushedLocations, ['/workouts/42/edit']);
-      expect(find.text('Edit Workout 42'), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    'Creating a workout plan through modal navigates directly to workout plan edit page',
-    (tester) async {
-      final cubit = _FakeWorkoutPlanCubit();
-      addTearDown(cubit.close);
-
-      final pushedLocations = <String>[];
-      final router = GoRouter(
-        initialLocation: '/workout-plans',
-        routes: [
-          GoRoute(
-            path: '/workout-plans',
-            builder: (_, _) => const WorkoutPlanListScreen(),
+    await tester.pumpWidget(
+      MultiBlocProvider(
+        providers: [
+          BlocProvider<WorkoutPlanCubit>.value(value: cubit),
+          BlocProvider(
+            create: (_) =>
+                ProfileCubit(profileRepository: ProfileRepository.create()),
           ),
-          GoRoute(
-            path: '/workout-plans/:id/edit',
-            builder: (_, state) {
-              pushedLocations.add(state.uri.toString());
-              return Scaffold(
-                body: Text('Edit Plan ${state.pathParameters['id']}'),
-              );
-            },
+          BlocProvider(
+            create: (_) =>
+                ExerciseCubit(exerciseRepository: ExerciseRepository.create()),
           ),
-          GoRoute(
-            path: '/workout-plans/:id',
-            builder: (_, state) {
-              pushedLocations.add(state.uri.toString());
-              return Scaffold(
-                body: Text('Plan Detail ${state.pathParameters['id']}'),
-              );
-            },
-          ),
+          BlocProvider<WorkoutCubit>(create: (_) => _FakeWorkoutCubit()),
         ],
-      );
-      addTearDown(router.dispose);
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      await tester.pumpWidget(
-        BlocProvider<WorkoutPlanCubit>.value(
-          value: cubit,
-          child: MaterialApp.router(routerConfig: router),
+    await tester.tap(find.byKey(const ValueKey('workout-plan-add')));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byWidgetPredicate(
+        (w) => w is TextField && w.decoration?.labelText == 'Name',
+      ),
+      'Hypertrophy Block',
+    );
+    await tester.tap(find.text('CREATE WORKOUT PLAN'));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
+
+    expect(pushedLocations, isEmpty);
+    expect(find.text('ADD BLOCK'), findsOneWidget);
+  });
+
+  testWidgets('Unpublished workout can be cancelled without a library entry', (
+    tester,
+  ) async {
+    final cubit = _FakeWorkoutCubit(shouldFail: true);
+    addTearDown(cubit.close);
+
+    final pushedLocations = <String>[];
+    final router = GoRouter(
+      initialLocation: '/workouts',
+      routes: [
+        GoRoute(path: '/workouts', builder: (_, _) => const WorkoutsScreen()),
+        GoRoute(
+          path: '/workouts/:id/edit',
+          builder: (_, state) {
+            pushedLocations.add(state.uri.toString());
+            return Scaffold(
+              body: Text('Edit Workout ${state.pathParameters['id']}'),
+            );
+          },
         ),
-      );
-      await tester.pumpAndSettle();
+      ],
+    );
+    addTearDown(router.dispose);
 
-      await tester.tap(find.byKey(const ValueKey('workout-plan-add')));
-      await tester.pumpAndSettle();
-
-      await tester.enterText(
-        find.byWidgetPredicate(
-          (w) => w is TextField && w.decoration?.labelText == 'Name',
-        ),
-        'Hypertrophy Block',
-      );
-      await tester.tap(find.text('CREATE WORKOUT PLAN'));
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.pumpAndSettle();
-
-      expect(pushedLocations, ['/workout-plans/77/edit']);
-      expect(find.text('Edit Plan 77'), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    'Failed workout creation through modal does not navigate to edit page',
-    (tester) async {
-      final cubit = _FakeWorkoutCubit(shouldFail: true);
-      addTearDown(cubit.close);
-
-      final pushedLocations = <String>[];
-      final router = GoRouter(
-        initialLocation: '/workouts',
-        routes: [
-          GoRoute(path: '/workouts', builder: (_, _) => const WorkoutsScreen()),
-          GoRoute(
-            path: '/workouts/:id/edit',
-            builder: (_, state) {
-              pushedLocations.add(state.uri.toString());
-              return Scaffold(
-                body: Text('Edit Workout ${state.pathParameters['id']}'),
-              );
-            },
+    await tester.pumpWidget(
+      MultiBlocProvider(
+        providers: [
+          BlocProvider(
+            create: (_) =>
+                ProfileCubit(profileRepository: ProfileRepository.create()),
           ),
+          BlocProvider(
+            create: (_) =>
+                ExerciseCubit(exerciseRepository: ExerciseRepository.create()),
+          ),
+          BlocProvider<WorkoutCubit>.value(value: cubit),
         ],
-      );
-      addTearDown(router.dispose);
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      await tester.pumpWidget(
-        BlocProvider<WorkoutCubit>.value(
-          value: cubit,
-          child: MaterialApp.router(routerConfig: router),
+    await tester.tap(find.byKey(const ValueKey('workout-add')));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byWidgetPredicate(
+        (w) => w is TextField && w.decoration?.labelText == 'Name',
+      ),
+      'Push Day',
+    );
+    await tester.tap(find.text('CREATE WORKOUT'));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('workout-add')), findsOneWidget);
+    expect(pushedLocations, isEmpty);
+  });
+
+  testWidgets('Unpublished plan can be cancelled without a library entry', (
+    tester,
+  ) async {
+    final cubit = _FakeWorkoutPlanCubit(shouldFail: true);
+    addTearDown(cubit.close);
+
+    final pushedLocations = <String>[];
+    final router = GoRouter(
+      initialLocation: '/workout-plans',
+      routes: [
+        GoRoute(
+          path: '/workout-plans',
+          builder: (_, _) => const WorkoutPlanListScreen(),
         ),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byKey(const ValueKey('workout-add')));
-      await tester.pumpAndSettle();
-
-      await tester.enterText(
-        find.byWidgetPredicate(
-          (w) => w is TextField && w.decoration?.labelText == 'Name',
+        GoRoute(
+          path: '/workout-plans/:id/edit',
+          builder: (_, state) {
+            pushedLocations.add(state.uri.toString());
+            return Scaffold(
+              body: Text('Edit Plan ${state.pathParameters['id']}'),
+            );
+          },
         ),
-        'Push Day',
-      );
-      await tester.tap(find.text('CREATE WORKOUT'));
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.pumpAndSettle();
+      ],
+    );
+    addTearDown(router.dispose);
 
-      expect(pushedLocations, isEmpty);
-    },
-  );
-
-  testWidgets(
-    'Failed workout plan creation through modal does not navigate to edit page',
-    (tester) async {
-      final cubit = _FakeWorkoutPlanCubit(shouldFail: true);
-      addTearDown(cubit.close);
-
-      final pushedLocations = <String>[];
-      final router = GoRouter(
-        initialLocation: '/workout-plans',
-        routes: [
-          GoRoute(
-            path: '/workout-plans',
-            builder: (_, _) => const WorkoutPlanListScreen(),
+    await tester.pumpWidget(
+      MultiBlocProvider(
+        providers: [
+          BlocProvider<WorkoutPlanCubit>.value(value: cubit),
+          BlocProvider(
+            create: (_) =>
+                ProfileCubit(profileRepository: ProfileRepository.create()),
           ),
-          GoRoute(
-            path: '/workout-plans/:id/edit',
-            builder: (_, state) {
-              pushedLocations.add(state.uri.toString());
-              return Scaffold(
-                body: Text('Edit Plan ${state.pathParameters['id']}'),
-              );
-            },
+          BlocProvider(
+            create: (_) =>
+                ExerciseCubit(exerciseRepository: ExerciseRepository.create()),
           ),
+          BlocProvider<WorkoutCubit>(create: (_) => _FakeWorkoutCubit()),
         ],
-      );
-      addTearDown(router.dispose);
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      await tester.pumpWidget(
-        BlocProvider<WorkoutPlanCubit>.value(
-          value: cubit,
-          child: MaterialApp.router(routerConfig: router),
-        ),
-      );
-      await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('workout-plan-add')));
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const ValueKey('workout-plan-add')));
-      await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byWidgetPredicate(
+        (w) => w is TextField && w.decoration?.labelText == 'Name',
+      ),
+      'Hypertrophy Block',
+    );
+    await tester.tap(find.text('CREATE WORKOUT PLAN'));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
 
-      await tester.enterText(
-        find.byWidgetPredicate(
-          (w) => w is TextField && w.decoration?.labelText == 'Name',
-        ),
-        'Hypertrophy Block',
-      );
-      await tester.tap(find.text('CREATE WORKOUT PLAN'));
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.pumpAndSettle();
-
-      expect(pushedLocations, isEmpty);
-    },
-  );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('workout-plan-add')), findsOneWidget);
+    expect(pushedLocations, isEmpty);
+  });
 }
