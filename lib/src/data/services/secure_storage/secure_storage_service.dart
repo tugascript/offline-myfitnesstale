@@ -19,11 +19,26 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:logging/logging.dart';
 
 final class SecureStorageService {
+  static const String scheduledBackupPasskeyKey = 'scheduled_backup_passkey';
+  static const String localBackupFolderBookmarkKey =
+      'local_backup_folder_bookmark';
+
+  static const AndroidOptions _defaultAndroidOptions = AndroidOptions();
+  static const IOSOptions _defaultIosOptions = IOSOptions(
+    accessibility: KeychainAccessibility.first_unlock_this_device,
+    synchronizable: false,
+  );
+
   final FlutterSecureStorage _storage;
   final Logger _logger = Logger('SecureStorage');
 
   SecureStorageService({FlutterSecureStorage? storage})
-    : _storage = storage ?? const FlutterSecureStorage();
+    : _storage =
+          storage ??
+          const FlutterSecureStorage(
+            aOptions: _defaultAndroidOptions,
+            iOptions: _defaultIosOptions,
+          );
 
   factory SecureStorageService.create() => SecureStorageService();
 
@@ -46,4 +61,22 @@ final class SecureStorageService {
     _logger.info('deleteAll');
     await _storage.deleteAll();
   }
+
+  Future<void> writeScheduledBackupPasskey(String passkey) =>
+      write(key: scheduledBackupPasskeyKey, value: passkey);
+
+  Future<String?> readScheduledBackupPasskey() =>
+      read(scheduledBackupPasskeyKey);
+
+  Future<void> deleteScheduledBackupPasskey() =>
+      delete(scheduledBackupPasskeyKey);
+
+  Future<void> writeLocalFolderBookmark(String bookmark) =>
+      write(key: localBackupFolderBookmarkKey, value: bookmark);
+
+  Future<String?> readLocalFolderBookmark() =>
+      read(localBackupFolderBookmarkKey);
+
+  Future<void> deleteLocalFolderBookmark() =>
+      delete(localBackupFolderBookmarkKey);
 }

@@ -1,0 +1,70 @@
+// Copyright (C) 2026 Afonso Barracha
+//
+// This file is part of My Fitness Tale.
+//
+// My Fitness Tale is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// My Fitness Tale is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:logging/logging.dart';
+
+import '../../../utils/errors.dart';
+import '../../repositories/backup/backup_repository.dart';
+import '../sqlite/database_helper.dart';
+
+const MethodChannel _workerCallbackChannel = MethodChannel(
+  'myfitnesstale/backup_worker_callback',
+);
+
+@pragma('vm:entry-point')
+Future<void> runScheduledBackupEntrypoint() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final logger = Logger('ScheduledBackupEntrypoint');
+  var outcome = 'failure';
+  BackupRepository? repository;
+
+  try {
+    await DatabaseHelper().initialize();
+    repository = BackupRepository.create();
+    final result = await repository.runScheduledBackupIfDue(
+      isBackground: true,
+      nativeLockAlreadyHeld: true,
+    );
+    if (result.isOk()) {
+      outcome = result.value.workerOutcome;
+    } else {
+      outcome = switch (result.error.type) {
+        BackupDestinationErrorTypes.wifiRequired ||
+        BackupDestinationErrorTypes.networkError ||
+        BackupDestinationErrorTypes.operationFailure => 'retry',
+        BackupDestinationErrorTypes.authRequired ||
+        BackupDestinationErrorTypes.destinationUnavailable ||
+        BackupDestinationErrorTypes.storageFull ||
+        BackupDestinationErrorTypes.invalidInput => 'failure',
+      };
+    }
+  } catch (e, st) {
+    logger.severe('Scheduled backup background entrypoint failed', e, st);
+    outcome = 'retry';
+  } finally {
+    repository?.dispose();
+    try {
+      await _workerCallbackChannel.invokeMethod<void>('complete', {
+        'outcome': outcome,
+      });
+    } catch (_) {
+      // Host engine may already be tearing down on expiration.
+    }
+  }
+}

@@ -376,6 +376,7 @@ final class DatabaseHelper {
 
   Future<void> _onConfigure(Database db) async {
     await db.execute('PRAGMA foreign_keys = ON');
+    await db.execute('PRAGMA busy_timeout = 5000');
   }
 
   Future<void> _onOpen(Database db) async {
