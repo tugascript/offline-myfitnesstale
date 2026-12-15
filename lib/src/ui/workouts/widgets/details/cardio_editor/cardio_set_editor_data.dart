@@ -45,6 +45,37 @@ final class CardioSetExerciseEditorData {
     this.restSecs = 0,
     int? internalId,
   }) : internalId = internalId ?? UniqueKey().hashCode;
+  Map<String, Object?> toDraft() => {
+    'id': id,
+    'position': position,
+    'exerciseId': exerciseId,
+    'exerciseName': exerciseName,
+    'exerciseDefaultMode': exerciseDefaultMode?.name,
+    'exerciseUnitType': exerciseUnitType?.name,
+    'exerciseUnit': exerciseUnit,
+    'mode': mode.name,
+    'quantity': quantity,
+    'restSecs': restSecs,
+  };
+  factory CardioSetExerciseEditorData.fromDraft(Map<String, dynamic> map) =>
+      CardioSetExerciseEditorData(
+        id: map['id'] as int?,
+        position: map['position'] as int,
+        exerciseId: map['exerciseId'] as int?,
+        exerciseName: map['exerciseName'] as String?,
+        exerciseDefaultMode: map['exerciseDefaultMode'] == null
+            ? null
+            : CardioBaseMode.values.byName(
+                map['exerciseDefaultMode'] as String,
+              ),
+        exerciseUnitType: map['exerciseUnitType'] == null
+            ? null
+            : CardioUnitType.values.byName(map['exerciseUnitType'] as String),
+        exerciseUnit: map['exerciseUnit'] as String?,
+        mode: CardioBaseMode.values.byName(map['mode'] as String),
+        quantity: map['quantity'] as int,
+        restSecs: map['restSecs'] as int,
+      );
 }
 
 final class CardioSetEditorData {
@@ -65,4 +96,27 @@ final class CardioSetEditorData {
     this.exercises = const [],
     int? internalId,
   }) : internalId = internalId ?? UniqueKey().hashCode;
+  Map<String, Object?> toDraft() => {
+    'id': id,
+    'position': position,
+    'setType': setType.name,
+    'restSecs': restSecs,
+    'rounds': rounds,
+    'exercises': exercises.map((v) => v.toDraft()).toList(),
+  };
+  factory CardioSetEditorData.fromDraft(Map<String, dynamic> map) =>
+      CardioSetEditorData(
+        id: map['id'] as int?,
+        position: map['position'] as int,
+        setType: CardioSetType.values.byName(map['setType'] as String),
+        restSecs: map['restSecs'] as int,
+        rounds: map['rounds'] as int,
+        exercises: (map['exercises'] as List)
+            .map(
+              (v) => CardioSetExerciseEditorData.fromDraft(
+                v as Map<String, dynamic>,
+              ),
+            )
+            .toList(),
+      );
 }
