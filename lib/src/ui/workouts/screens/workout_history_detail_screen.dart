@@ -56,6 +56,7 @@ class _WorkoutHistoryDetailScreenState
     extends State<WorkoutHistoryDetailScreen> {
   late final WorkoutCubit _workoutCubit;
   int? _hydratedTargetsAsOf;
+  int? _hydratedWorkoutRequestId;
   int? _inFlightTargetsAsOf;
   int? _failedTargetsAsOf;
   String? _targetsLoadError;
@@ -81,6 +82,7 @@ class _WorkoutHistoryDetailScreenState
     _targetsLoadError = null;
     if (_hydratedTargetsAsOf != asOf) {
       _hydratedTargetsAsOf = null;
+      _hydratedWorkoutRequestId = null;
     }
     if (!fromInitState && mounted) {
       setState(() {});
@@ -103,6 +105,7 @@ class _WorkoutHistoryDetailScreenState
     final currentState = _workoutCubit.state;
     final selected = currentState.selectedWorkout;
     final bool succeeded =
+        currentState.selectedWorkoutRequestId == requestId &&
         currentState.error == null &&
         selected != null &&
         selected.id == widget.workoutId &&
@@ -112,10 +115,12 @@ class _WorkoutHistoryDetailScreenState
       _inFlightTargetsAsOf = null;
       if (succeeded) {
         _hydratedTargetsAsOf = asOf;
+        _hydratedWorkoutRequestId = requestId;
         _failedTargetsAsOf = null;
         _targetsLoadError = null;
       } else {
         _hydratedTargetsAsOf = null;
+        _hydratedWorkoutRequestId = null;
         _failedTargetsAsOf = asOf;
         _targetsLoadError =
             currentState.error?.description ??
@@ -152,6 +157,7 @@ class _WorkoutHistoryDetailScreenState
         oldWidget.version != widget.version) {
       _syncToken++;
       _hydratedTargetsAsOf = null;
+      _hydratedWorkoutRequestId = null;
       _inFlightTargetsAsOf = null;
       _failedTargetsAsOf = null;
       _targetsLoadError = null;
@@ -224,6 +230,8 @@ class _WorkoutHistoryDetailScreenState
                     final bool targetsHydrated =
                         recordAsOf != null &&
                         _hydratedTargetsAsOf == recordAsOf &&
+                        _hydratedWorkoutRequestId ==
+                            workoutState.selectedWorkoutRequestId &&
                         workoutState.selectedWorkout?.id == widget.workoutId &&
                         workoutState.selectedWorkout?.version == widget.version;
                     final bool showTargetLoadError =

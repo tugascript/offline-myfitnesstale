@@ -175,11 +175,13 @@ final class WorkoutTargetStore {
         ),
       );
     }
-    if (effectiveFrom != null && effectiveFrom < 0) {
+    if (effectiveFrom != null &&
+        (effectiveFrom < 0 || effectiveFrom > DateUtilities.maxUnixSeconds)) {
       return err(
         ServiceError(
           type: invalidInputType,
-          description: 'Target effectiveFrom cannot be negative',
+          description:
+              'Target effectiveFrom must be between 0 and ${DateUtilities.maxUnixSeconds}',
         ),
       );
     }

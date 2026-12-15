@@ -2474,4 +2474,75 @@ void main() {
     expect(res.isErr(), isTrue);
     expect(res.error.type, SingleErrorTypes.invalidInput);
   });
+
+  test('rejects effectiveFrom above DateUtilities.maxUnixSeconds in inline sets and upsertWorkoutTargets', () async {
+    final db = await testDatabase.db;
+    final workoutId = await createWorkout(db, editorType: EditorType.basic);
+    final exId = await createStrengthExercise(db);
+
+    for (final invalidTs in [9000000000000, DateUtilities.maxUnixSeconds + 1]) {
+      final inlineRes = await workoutRepository.batchUpsertWorkoutSets(
+        workoutId: workoutId,
+        inputs: [
+          buildStandardSetUpsert(
+            exercises: [
+              buildSetExerciseUpsert(
+                exerciseId: exId,
+                targets: [
+                  WorkoutSetExerciseTargetInput(
+                    targetReps: 10,
+                    targetWeight: 50000,
+                    effectiveFrom: invalidTs,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+      expect(inlineRes.isErr(), isTrue);
+      expect(inlineRes.error.type, SingleErrorTypes.invalidInput);
+    }
+
+    final createRes = await workoutRepository.batchUpsertWorkoutSets(
+      workoutId: workoutId,
+      inputs: [
+        buildStandardSetUpsert(
+          exercises: [buildSetExerciseUpsert(exerciseId: exId)],
+        ),
+      ],
+    );
+    expect(createRes.isOk(), isTrue);
+    final loadedWorkout = (await workoutRepository.getWorkout(workoutId)).value;
+    final setExId = loadedWorkout.sets!.single.exercises!.single.id;
+
+    for (final invalidTs in [9000000000000, DateUtilities.maxUnixSeconds + 1]) {
+      final upsertRes = await workoutRepository.upsertWorkoutTargets(
+        workoutId: workoutId,
+        targets: [
+          WorkoutSetExerciseTargetUpsertInput(
+            workoutSetExerciseId: setExId,
+            targetReps: 10,
+            targetWeight: 50000,
+            effectiveFrom: invalidTs,
+          ),
+        ],
+      );
+      expect(upsertRes.isErr(), isTrue);
+      expect(upsertRes.error.type, SingleErrorTypes.invalidInput);
+    }
+
+    final maxBoundaryRes = await workoutRepository.upsertWorkoutTargets(
+      workoutId: workoutId,
+      targets: [
+        WorkoutSetExerciseTargetUpsertInput(
+          workoutSetExerciseId: setExId,
+          targetReps: 10,
+          targetWeight: 50000,
+          effectiveFrom: DateUtilities.maxUnixSeconds,
+        ),
+      ],
+    );
+    expect(maxBoundaryRes.isOk(), isTrue);
+  });
 }

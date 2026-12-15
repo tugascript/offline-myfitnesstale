@@ -1365,5 +1365,195 @@ void main() {
         }
       },
     );
+
+    testWidgets(
+      'WorkoutHistoryDetailScreen does not mark historical targets hydrated when dated read is superseded by a newer request',
+      (tester) async {
+        final startedAt = DateTime.utc(2026, 3, 1, 10, 30);
+        final newerUndatedWorkout = WorkoutDto(
+          id: 1,
+          name: 'Upper Body',
+          muscleGroups: const {MuscleGroup.push},
+          muscles: emptyMuscles,
+          difficulty: Difficulty.intermediate,
+          version: 1,
+          isFavorite: false,
+          totalSets: 1,
+          totalReps: 10,
+          editorType: EditorType.advanced,
+          createdBy: CreatedBy.user,
+          sets: [
+            WorkoutSetDto(
+              id: 10,
+              position: 1,
+              setType: WorkoutSetType.standard,
+              minSets: 1,
+              recommendedRestSecs: 90,
+              totalExercises: 1,
+              totalReps: 10,
+              exercises: const [
+                WorkoutSetExerciseDto(
+                  id: 100,
+                  position: 1,
+                  exerciseId: 101,
+                  minReps: 8,
+                  maxReps: 10,
+                  toMaxReps: false,
+                  exercise: benchPress,
+                  targets: [
+                    WorkoutSetExerciseTargetDto(
+                      id: 2,
+                      workoutSetExerciseId: 100,
+                      exerciseId: 101,
+                      setNumber: null,
+                      targetReps: 12,
+                      targetWeight: 100000,
+                      effectiveFrom: 1780000000,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        );
+        final historicalWorkout = WorkoutDto(
+          id: 1,
+          name: 'Upper Body',
+          muscleGroups: const {MuscleGroup.push},
+          muscles: emptyMuscles,
+          difficulty: Difficulty.intermediate,
+          version: 1,
+          isFavorite: false,
+          totalSets: 1,
+          totalReps: 10,
+          editorType: EditorType.advanced,
+          createdBy: CreatedBy.user,
+          sets: [
+            WorkoutSetDto(
+              id: 10,
+              position: 1,
+              setType: WorkoutSetType.standard,
+              minSets: 1,
+              recommendedRestSecs: 90,
+              totalExercises: 1,
+              totalReps: 10,
+              exercises: const [
+                WorkoutSetExerciseDto(
+                  id: 100,
+                  position: 1,
+                  exerciseId: 101,
+                  minReps: 8,
+                  maxReps: 10,
+                  toMaxReps: false,
+                  exercise: benchPress,
+                  targets: [
+                    WorkoutSetExerciseTargetDto(
+                      id: 1,
+                      workoutSetExerciseId: 100,
+                      exerciseId: 101,
+                      setNumber: null,
+                      targetReps: 10,
+                      targetWeight: 80000,
+                      effectiveFrom: 1700000000,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        );
+        final record = WorkoutRecordDto(
+          id: 77,
+          workoutId: 1,
+          currentSetPosition: 0,
+          currentSetNumber: 1,
+          currentExercisePosition: 0,
+          totalSets: 1,
+          totalReps: 10,
+          totalRestSecs: 0,
+          totalVolume: 80000 * 10,
+          muscles: emptyMuscles,
+          startedAt: startedAt,
+          completedAt: startedAt.add(const Duration(minutes: 20)),
+          setRecords: [
+            WorkoutSetRecordDto(
+              id: 50,
+              workoutSetId: 10,
+              setNumber: 1,
+              startedAt: startedAt,
+              completedAt: startedAt.add(const Duration(minutes: 2)),
+              setExerciseRecords: const [
+                WorkoutSetExerciseRecordDto(
+                  id: 500,
+                  workoutSetExerciseId: 100,
+                  exerciseId: 101,
+                  reps: 10,
+                  weightGrams: 80000,
+                  difficulty: WorkoutSetExerciseDifficulty(
+                    value: 2,
+                    type: WorkoutSetExerciseDifficultyType.rir,
+                  ),
+                  exercise: benchPress,
+                ),
+              ],
+            ),
+          ],
+        );
+
+        final completer = Completer<WorkoutDto>();
+        final workoutCubit = _RecordingHistoryWorkoutCubit(historicalWorkout)
+          ..delayedGetWorkoutCompleter = completer;
+        final recordCubit = _StubWorkoutRecordCubit(record);
+        final profileCubit = _StubProfileCubit(Units.metric);
+        addTearDown(workoutCubit.close);
+        addTearDown(recordCubit.close);
+        addTearDown(profileCubit.close);
+
+        await tester.pumpWidget(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<WorkoutCubit>.value(value: workoutCubit),
+              BlocProvider<WorkoutRecordCubit>.value(value: recordCubit),
+              BlocProvider<ProfileCubit>.value(value: profileCubit),
+            ],
+            child: const MaterialApp(
+              home: WorkoutHistoryDetailScreen(
+                workoutId: 1,
+                workoutRecordId: 77,
+                version: 1,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        // While the dated read is in-flight, a newer undated read completes with
+        // the same workout ID/version and error == null, superseding requestId.
+        workoutCubit.emit(
+          workoutCubit.state.copyWith(
+            selectedWorkout: Nullable(newerUndatedWorkout),
+            selectedWorkoutRequestId:
+                workoutCubit.state.selectedWorkoutRequestId + 1,
+            isLoading: false,
+            error: const Nullable(null),
+          ),
+        );
+        await tester.pump();
+
+        // Complete the superseded dated read; comparisons must remain hidden.
+        completer.complete(historicalWorkout);
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('Target:'), findsNothing);
+        expect(find.text('RETRY'), findsOneWidget);
+
+        // Tapping Retry issues a fresh dated read and hydrates historical comparisons.
+        await tester.ensureVisible(find.text('RETRY'));
+        await tester.tap(find.text('RETRY'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Target: 80 kg × 10'), findsOneWidget);
+      },
+    );
   });
 }

@@ -874,6 +874,7 @@ class WorkoutRepository implements Repository {
           workoutSets: cloned.sets,
           setExercises: cloned.setExercises,
           setExerciseOptions: cloned.options,
+          setExerciseTargets: cloned.activeTargets,
           failureType: SingleErrorTypes.operationFailure,
           trx: txn,
         );
@@ -1053,6 +1054,7 @@ class WorkoutRepository implements Repository {
         List<WorkoutSet> sets,
         List<WorkoutSetExercise> setExercises,
         List<WorkoutSetExerciseOption> options,
+        List<WorkoutSetExerciseTarget> activeTargets,
       }),
       ServiceError<SingleErrorTypes>
     >
@@ -1074,7 +1076,12 @@ class WorkoutRepository implements Repository {
         trx: txn,
       );
       if (sourceSets.isEmpty) {
-        return ok((sets: const [], setExercises: const [], options: const []));
+        return ok((
+          sets: const [],
+          setExercises: const [],
+          options: const [],
+          activeTargets: const [],
+        ));
       }
 
       final clonedSets = sourceSets
@@ -1117,6 +1124,7 @@ class WorkoutRepository implements Repository {
           sets: clonedSetsWithIds,
           setExercises: const [],
           options: const [],
+          activeTargets: const [],
         ));
       }
 
@@ -1152,6 +1160,14 @@ class WorkoutRepository implements Repository {
           clonedSetExercises[i].copyWith(id: Nullable(newSetExIds[i])),
       ];
 
+      final setExMap = <int, ({int setId, int setExId})>{
+        for (int i = 0; i < sourceSetExercises.length; i++)
+          sourceSetExercises[i].id!: (
+            setId: clonedSetExercises[i].workoutSetId,
+            setExId: newSetExIds[i],
+          ),
+      };
+
       final optionQuery = WhereBuilder()
         ..and(WorkoutSetExerciseOptionColumns.workoutId.equal, sourceWorkoutId)
         ..and(
@@ -1167,50 +1183,122 @@ class WorkoutRepository implements Repository {
         ],
         trx: txn,
       );
-      if (sourceOptions.isEmpty) {
-        return ok((
-          sets: clonedSetsWithIds,
-          setExercises: clonedSetExercisesWithIds,
-          options: const [],
-        ));
+      List<WorkoutSetExerciseOption> clonedOptionsWithIds = const [];
+      if (sourceOptions.isNotEmpty) {
+        final allClonedOptions = <WorkoutSetExerciseOption>[];
+        for (final opt in sourceOptions) {
+          final target = setExMap[opt.workoutSetExerciseId];
+          if (target == null) return err(_duplicateWorkoutFailure);
+          allClonedOptions.add(
+            WorkoutSetExerciseOption.create(
+              workoutId: targetWorkoutId,
+              workoutSetId: target.setId,
+              workoutSetExerciseId: target.setExId,
+              workoutVersion: 1,
+              exerciseId: opt.exerciseId,
+              position: opt.position,
+              createdBy: CreatedBy.user,
+            ),
+          );
+        }
+        final newOptionIds = await _setExerciseOptionDao.insertManyReturningIds(
+          allClonedOptions,
+          txn,
+        );
+        clonedOptionsWithIds = <WorkoutSetExerciseOption>[
+          for (int i = 0; i < allClonedOptions.length; i++)
+            allClonedOptions[i].copyWith(id: Nullable(newOptionIds[i])),
+        ];
       }
 
-      final setExMap = <int, ({int setId, int setExId})>{
-        for (int i = 0; i < sourceSetExercises.length; i++)
-          sourceSetExercises[i].id!: (
-            setId: clonedSetExercises[i].workoutSetId,
-            setExId: newSetExIds[i],
-          ),
-      };
-      final allClonedOptions = <WorkoutSetExerciseOption>[];
-      for (final opt in sourceOptions) {
-        final target = setExMap[opt.workoutSetExerciseId];
+      final int now = DateUtilities.getNowUtcUnix();
+      final activeTargetsResult = await _targetStore.loadActiveVersionTargets(
+        workoutId: sourceWorkoutId,
+        workoutVersion: sourceVersion,
+        effectiveAtOrBefore: now,
+        failureType: SingleErrorTypes.operationFailure,
+        trx: txn,
+      );
+      if (activeTargetsResult.isErr()) return err(activeTargetsResult.error);
+      final futureTargetsResult = await _targetStore.loadFutureVersionTargets(
+        workoutId: sourceWorkoutId,
+        workoutVersion: sourceVersion,
+        effectiveAfter: now,
+        failureType: SingleErrorTypes.operationFailure,
+        trx: txn,
+      );
+      if (futureTargetsResult.isErr()) return err(futureTargetsResult.error);
+
+      final resolvedActive = _targetStore.resolveActiveTargetsBySetExercise(
+        activeTargetsResult.value,
+      );
+      final clonedActiveTargets = <WorkoutSetExerciseTarget>[];
+      for (final activeList in resolvedActive.values) {
+        for (final sourceTarget in activeList) {
+          final target = setExMap[sourceTarget.workoutSetExerciseId];
+          if (target == null) return err(_duplicateWorkoutFailure);
+          clonedActiveTargets.add(
+            WorkoutSetExerciseTarget(
+              workoutId: targetWorkoutId,
+              workoutVersion: 1,
+              workoutSetId: target.setId,
+              workoutSetExerciseId: target.setExId,
+              exerciseId: sourceTarget.exerciseId,
+              setNumber: sourceTarget.setNumber,
+              targetReps: sourceTarget.targetReps,
+              targetWeight: sourceTarget.targetWeight,
+              effectiveFrom: sourceTarget.effectiveFrom,
+              createdBy: CreatedBy.user,
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+        }
+      }
+
+      final clonedFutureTargets = <WorkoutSetExerciseTarget>[];
+      for (final sourceTarget in futureTargetsResult.value) {
+        final target = setExMap[sourceTarget.workoutSetExerciseId];
         if (target == null) return err(_duplicateWorkoutFailure);
-        allClonedOptions.add(
-          WorkoutSetExerciseOption.create(
+        clonedFutureTargets.add(
+          WorkoutSetExerciseTarget(
             workoutId: targetWorkoutId,
+            workoutVersion: 1,
             workoutSetId: target.setId,
             workoutSetExerciseId: target.setExId,
-            workoutVersion: 1,
-            exerciseId: opt.exerciseId,
-            position: opt.position,
+            exerciseId: sourceTarget.exerciseId,
+            setNumber: sourceTarget.setNumber,
+            targetReps: sourceTarget.targetReps,
+            targetWeight: sourceTarget.targetWeight,
+            effectiveFrom: sourceTarget.effectiveFrom,
             createdBy: CreatedBy.user,
+            createdAt: now,
+            updatedAt: now,
           ),
         );
       }
-      final newOptionIds = await _setExerciseOptionDao.insertManyReturningIds(
-        allClonedOptions,
-        txn,
-      );
-      final clonedOptionsWithIds = <WorkoutSetExerciseOption>[
-        for (int i = 0; i < allClonedOptions.length; i++)
-          allClonedOptions[i].copyWith(id: Nullable(newOptionIds[i])),
+
+      final allClonedTargets = <WorkoutSetExerciseTarget>[
+        ...clonedActiveTargets,
+        ...clonedFutureTargets,
       ];
+      List<WorkoutSetExerciseTarget> clonedActiveTargetsWithIds = const [];
+      if (allClonedTargets.isNotEmpty) {
+        final newTargetIds = await _setExerciseTargetDao.insertManyReturningIds(
+          allClonedTargets,
+          txn,
+        );
+        clonedActiveTargetsWithIds = <WorkoutSetExerciseTarget>[
+          for (int i = 0; i < clonedActiveTargets.length; i++)
+            clonedActiveTargets[i].copyWith(id: Nullable(newTargetIds[i])),
+        ];
+      }
 
       return ok((
         sets: clonedSetsWithIds,
         setExercises: clonedSetExercisesWithIds,
         options: clonedOptionsWithIds,
+        activeTargets: clonedActiveTargetsWithIds,
       ));
     } catch (e, stackTrace) {
       _logger.severe(_duplicateWorkoutFailure.description, e, stackTrace);
