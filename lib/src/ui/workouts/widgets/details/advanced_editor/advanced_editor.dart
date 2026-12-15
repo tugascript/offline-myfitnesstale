@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import '../../../../../data/repositories/workouts/inputs/workout_input.dart';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -32,13 +34,26 @@ import '../editors/exercise_target_editor_data.dart';
 import './advanced_set_editor.dart';
 import './complex_set_editor_data.dart';
 
+import '../../../../common/editor_item.dart';
+import '../../../../common/editor_workspace.dart';
+
 class AdvancedEditor extends StatefulWidget {
+  final WorkoutInput? creation;
+  final ValueChanged<Map<String, dynamic>>? restoreMetadata;
+  final int revision;
+  final Widget? header;
+  final bool editingHeader;
   final int workoutId;
   final List<WorkoutSetDto> initialSets;
   final Units units;
 
   const AdvancedEditor({
     super.key,
+    this.creation,
+    this.restoreMetadata,
+    this.header,
+    this.editingHeader = false,
+    this.revision = 0,
     required this.workoutId,
     required this.initialSets,
     this.units = Units.metric,
@@ -116,14 +131,29 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
     return sets;
   }
 
-  Future<void> _onComplete() async {
+  final _invalidKey = GlobalKey();
+  bool _invalid(ComplexSetEditorData v) =>
+      v.exercises.isEmpty ||
+      v.exercises.any(
+        (e) => e.exerciseId == null || e.targets.any((t) => t.targetReps <= 0),
+      );
+  Future<bool> _onComplete() async {
+    final invalid = _invalidKey.currentContext;
+    if (invalid != null) {
+      await Scrollable.ensureVisible(invalid, alignment: 0.5);
+      if (!mounted) return false;
+    }
+    if (widget.workoutId == 0 && _displayedSets.isEmpty) {
+      AppSnackBar.showError(context, 'Add an exercise before saving.');
+      return false;
+    }
     if (_isCompleting) {
-      return;
+      return false;
     }
 
     if (_displayedSets.isEmpty) {
       AppSnackBar.showError(context, 'Add at least one set before completing.');
-      return;
+      return false;
     }
 
     if (_displayedSets.any((set) => set.exercises.isEmpty)) {
@@ -131,7 +161,7 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
         context,
         'All sets must include at least one exercise.',
       );
-      return;
+      return false;
     }
 
     if (_displayedSets.any(
@@ -141,7 +171,7 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
         context,
         'Select a primary exercise for all set exercises.',
       );
-      return;
+      return false;
     }
 
     if (_displayedSets.any(
@@ -150,7 +180,7 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
       ),
     )) {
       AppSnackBar.showError(context, 'Target reps must be greater than 0.');
-      return;
+      return false;
     }
 
     setState(() {
@@ -163,6 +193,7 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
 
     final workoutCubit = context.read<WorkoutCubit>();
     await workoutCubit.batchUpsertComplexWorkoutSets(
+      creation: widget.creation,
       workoutId: widget.workoutId,
       sets: normalizedSets.map((set) {
         return ComplexSetInput(
@@ -197,15 +228,17 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
       }).toList(),
     );
 
-    if (mounted) {
-      if (workoutCubit.state.error == null && context.canPop()) {
-        context.pop();
-      }
-
-      setState(() {
-        _isCompleting = false;
-      });
+    if (!mounted) return false;
+    final success = workoutCubit.state.error == null;
+    if (!success && widget.workoutId == 0) {
+      AppSnackBar.showError(
+        context,
+        workoutCubit.state.error?.description ?? 'Could not save workout.',
+      );
     }
+    setState(() => _isCompleting = false);
+    if (success && widget.header == null && context.canPop()) context.pop();
+    return success;
   }
 
   @override
@@ -217,6 +250,7 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
           previous.selectedWorkout != current.selectedWorkout ||
           previous.isLoading != current.isLoading,
       listener: (context, state) {
+        if (widget.header != null) return;
         if (state.isLoading) {
           return;
         }
@@ -239,66 +273,202 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
         }
       },
       builder: (context, state) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AppDynamicListInput<ComplexSetEditorData>(
-              filled: true,
-              stackControlsOnCompact: true,
-              items: _displayedSets,
-              isLoading: state.isLoading || _isCompleting,
-              addLabel: "Add Set",
-              keyBuilder: (item) => ValueKey(item.id ?? item.internalId),
-              onAdd: () {
-                final lastSet = _displayedSets.lastOrNull;
-                setState(() {
-                  _displayedSets.add(
-                    ComplexSetEditorData(
-                      id: null,
-                      setType: lastSet?.setType ?? WorkoutSetType.standard,
-                      position: _displayedSets.length + 1,
-                      minSets: lastSet?.minSets ?? 1,
-                      maxSets: lastSet?.maxSets,
-                      recommendedRestSecs: lastSet?.recommendedRestSecs ?? 60,
-                      maxRestSecs: lastSet?.maxRestSecs,
-                      exercises: [],
+        Future<void> add() async {
+          final type = widget.header == null
+              ? WorkoutSetType.values.first
+              : await showAppBottomSheet<WorkoutSetType>(
+                  context: context,
+                  builder: (ctx) => AppBottomSheet(
+                    title: 'Add group',
+                    child: SingleChildScrollView(
+                      child: Column(
+                        children: [
+                          for (final type in WorkoutSetType.values)
+                            AppTextButton(
+                              label: type.name,
+                              onPressed: () => Navigator.of(ctx).pop(type),
+                            ),
+                        ],
+                      ),
                     ),
-                  );
-                });
-              },
-              onChanged: (items) {
-                setState(() {
-                  _displayedSets = _normalizeSetPositions(
-                    List<ComplexSetEditorData>.from(items),
-                  );
-                });
-              },
-              itemBuilder: (context, index, setData) {
-                return AdvancedSetEditor(
-                  setData: setData,
-                  units: widget.units,
-                  isLoading: state.isLoading || _isCompleting,
-                  onChanged: (updatedSet) {
-                    setState(() {
-                      _displayedSets[index] = updatedSet;
-                    });
-                  },
+                  ),
                 );
-              },
-            ),
-            SizedBox(height: sizes.halfSpacing),
-            AppSaveButtons(
-              isLoading: _isCompleting || state.isLoading,
-              onCancel: _isCompleting
-                  ? null
-                  : () {
-                      if (context.canPop()) {
-                        context.pop();
-                      }
-                    },
-              onSave: _isCompleting ? null : _onComplete,
-            ),
-          ],
+          if (!context.mounted || !mounted || type == null) return;
+
+          final lastSet = _displayedSets.lastOrNull;
+          final initial = ComplexSetEditorData(
+            id: null,
+            setType: type,
+            position: _displayedSets.length + 1,
+            minSets: lastSet?.minSets ?? 3,
+            maxSets: lastSet?.maxSets,
+            recommendedRestSecs: lastSet?.recommendedRestSecs ?? 90,
+            maxRestSecs: lastSet?.maxRestSecs,
+            exercises: [],
+          );
+          if (widget.header == null) {
+            setState(() => _displayedSets.add(initial));
+            return;
+          }
+          var draft = initial;
+          Widget builder(BuildContext ctx) => StatefulBuilder(
+            builder: (ctx, refresh) {
+              final done = AppTextButton(
+                label: 'Done',
+                onPressed: () => Navigator.of(ctx).pop(draft),
+              );
+              final form = SingleChildScrollView(
+                child: AdvancedSetEditor(
+                  setData: draft,
+                  compact: true,
+                  units: widget.units,
+                  isLoading: false,
+                  onChanged: (value) => refresh(() => draft = value),
+                ),
+              );
+
+              return AppScaffold(
+                title: type.name.toUpperCase(),
+                showBackButton: true,
+                onBack: () => Navigator.of(ctx).pop(),
+                actions: [done],
+                body: form,
+              );
+            },
+          );
+          final result = await Navigator.of(context)
+              .push<ComplexSetEditorData>(MaterialPageRoute(builder: builder));
+          if (mounted && result != null) {
+            setState(() => _displayedSets.add(result));
+          }
+        }
+
+        final list = AppDynamicListInput<ComplexSetEditorData>(
+          filled: true,
+          stackControlsOnCompact: true,
+          items: _displayedSets,
+          isLoading: state.isLoading || _isCompleting,
+          addLabel: "Add Set",
+          keyBuilder: (item) => ValueKey(item.id ?? item.internalId),
+          onAdd: add,
+          showAdd: widget.header == null,
+          duplicate: widget.header == null
+              ? null
+              : (value) {
+                  final copy = ComplexSetEditorData.fromDraft(value.toDraft())
+                    ..id = null;
+                  for (final e in copy.exercises) {
+                    e.id = null;
+                    e.targetsModified = true;
+                  }
+                  return copy;
+                },
+          confirmDelete: (_) async =>
+              await showAppConfirmationDialog(
+                context: context,
+                title: 'Delete item?',
+                content: 'Remove this item from the workout?',
+                onConfirm: () {},
+                isDestructive: true,
+              ) ??
+              false,
+          onChanged: (items) {
+            setState(() {
+              _displayedSets = _normalizeSetPositions(
+                List<ComplexSetEditorData>.from(items),
+              );
+            });
+          },
+          itemBuilder: (context, index, setData) {
+            Widget form(
+              ComplexSetEditorData setData,
+              ValueChanged<ComplexSetEditorData> replace,
+              StateSetter refresh,
+            ) {
+              return AdvancedSetEditor(
+                compact: widget.header != null,
+                setData: setData,
+                units: widget.units,
+                isLoading: state.isLoading || _isCompleting,
+                onChanged: (updatedSet) {
+                  replace(updatedSet);
+                },
+              );
+            }
+
+            void commit(ComplexSetEditorData updated) {
+              setState(() {
+                _displayedSets[index] = updated;
+              });
+            }
+
+            if (widget.header == null) return form(setData, commit, setState);
+            return EditorItem<ComplexSetEditorData>(
+              key:
+                  identical(_displayedSets.where(_invalid).firstOrNull, setData)
+                  ? _invalidKey
+                  : null,
+              error: _invalid(setData) ? 'Check exercise and targets' : null,
+              title: setData.setType.name.toUpperCase(),
+              summary:
+                  '${setData.minSets} sets · ${setData.recommendedRestSecs}s rest${setData.exercises.isEmpty ? '\nChoose exercise' : setData.exercises.map((e) => '\n${e.exerciseName ?? "Choose exercise"} · ${e.minReps}${e.maxReps == null ? '' : '–${e.maxReps}'} reps${formatDraftTargets(e.targets, widget.units)}').join()}',
+              sheet: false,
+              copy: () => ComplexSetEditorData.fromDraft(setData.toDraft()),
+              form: form,
+              commit: commit,
+            );
+          },
+        );
+        if (widget.header == null) {
+          return Column(
+            children: [
+              list,
+              SizedBox(height: sizes.halfSpacing),
+              AppSaveButtons(
+                isLoading: _isCompleting || state.isLoading,
+                onCancel: () => context.pop(),
+                onSave: _onComplete,
+              ),
+            ],
+          );
+        }
+        final details = widget.creation;
+        return EditorWorkspace(
+          editingHeader: widget.editingHeader,
+          revision: widget.revision.toString(),
+          metadata: details == null
+              ? null
+              : {
+                  'name': details.name,
+                  'difficulty': details.difficulty.name,
+                  'isFavorite': details.isFavorite,
+                  'description': details.description.value,
+                  'editorType': details.editorType.name,
+                },
+          restoreMetadata: widget.restoreMetadata,
+          saveMetadata: widget.workoutId == 0 || details == null
+              ? null
+              : () async {
+                  final cubit = context.read<WorkoutCubit>();
+                  await cubit.updateWorkout(widget.workoutId, details);
+                  return cubit.state.error == null;
+                },
+
+          scope:
+              'advanced:${widget.workoutId == 0 ? 'new:${widget.creation?.name}' : widget.workoutId}',
+          title: 'Edit workout',
+          header: widget.header!,
+          items: _displayedSets.map((e) => e.toDraft()).toList(),
+          restore: (data) => setState(
+            () => _displayedSets = data
+                .map(ComplexSetEditorData.fromDraft)
+                .toList(),
+          ),
+          add: add,
+          addLabel: 'Add group',
+          save: _onComplete,
+          busy: _isCompleting || state.isLoading,
+          child: list,
         );
       },
     );
