@@ -465,9 +465,16 @@ void main() {
         );
         addTearDown(router.dispose);
 
+        final exercises = _FakeExerciseCubit(
+          cardioExercises: const [_runningExercise],
+        );
+        addTearDown(exercises.close);
         await tester.pumpWidget(
-          BlocProvider<WorkoutCubit>.value(
-            value: cubit,
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<WorkoutCubit>.value(value: cubit),
+              BlocProvider<ExerciseCubit>.value(value: exercises),
+            ],
             child: MaterialApp.router(routerConfig: router),
           ),
         );
@@ -499,10 +506,13 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
         await tester.pumpAndSettle();
 
-        expect(cubit.createdInputs, hasLength(1));
-        expect(cubit.createdInputs.first.name, 'Morning Tempo Run');
-        expect(cubit.createdInputs.first.editorType, EditorType.cardio);
-        expect(pushedLocations, ['/workouts/99/edit']);
+        expect(cubit.createdInputs, isEmpty);
+        expect(pushedLocations, isEmpty);
+        expect(
+          tester.widget<CardioEditor>(find.byType(CardioEditor)).creation?.name,
+          'Morning Tempo Run',
+        );
+        expect(find.text('ADD ACTIVITY'), findsOneWidget);
       },
     );
 
@@ -1842,9 +1852,10 @@ void main() {
     );
 
     testWidgets(
-      'Failed workout creation from CreateWorkoutDialog still shows a single error SnackBar',
+      'Opening a new workout draft does not publish an empty template',
       (tester) async {
         final workoutCubit = _FakeWorkoutCubit(
+          initialType: ExerciseType.cardio,
           createWorkoutError: const ErrorState(
             type: 'operationFailure',
             description: 'Could not create workout',
@@ -1868,9 +1879,16 @@ void main() {
         );
         addTearDown(router.dispose);
 
+        final exercises = _FakeExerciseCubit(
+          cardioExercises: const [_runningExercise],
+        );
+        addTearDown(exercises.close);
         await tester.pumpWidget(
-          BlocProvider<WorkoutCubit>.value(
-            value: workoutCubit,
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<WorkoutCubit>.value(value: workoutCubit),
+              BlocProvider<ExerciseCubit>.value(value: exercises),
+            ],
             child: MaterialApp.router(routerConfig: router),
           ),
         );
@@ -1889,15 +1907,9 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
         await tester.pumpAndSettle();
 
-        expect(find.byType(SnackBar), findsOneWidget);
-        expect(find.text('Could not create workout'), findsOneWidget);
-
-        // Dismiss the active SnackBar and confirm no duplicate was queued
-        final listContext = tester.element(find.byType(WorkoutsScreen));
-        ScaffoldMessenger.of(listContext).hideCurrentSnackBar();
-        await tester.pumpAndSettle();
-
+        expect(workoutCubit.createdInputs, isEmpty);
         expect(find.byType(SnackBar), findsNothing);
+        expect(find.text('Evening Run'), findsOneWidget);
       },
     );
 
