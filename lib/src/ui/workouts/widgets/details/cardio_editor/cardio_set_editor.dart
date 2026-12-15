@@ -201,7 +201,20 @@ class _CardioSetEditorState extends State<CardioSetEditor> {
             showEmptyValue: false,
             items: CardioSetType.values,
             labelBuilder: EnumDisplayNames.getCardioSetTypeDisplayName,
-            onChanged: (setType) {
+            onChanged: (setType) async {
+              if (setType == CardioSetType.constant &&
+                  (setData.exercises.length > 1 ||
+                      setData.rounds > 1 ||
+                      setData.exercises.any((e) => e.restSecs > 0))) {
+                final yes = await showAppConfirmationDialog(
+                  context: context,
+                  title: 'Switch to constant?',
+                  content: 'Only the first activity will remain. Interval rounds and rests will be removed.',
+                  onConfirm: () {},
+                  isDestructive: true,
+                );
+                if (!mounted || yes != true) return;
+              }
               if (widget.isLoading || setType == null) return;
               _emitSetChange((next) {
                 next.setType = setType;
