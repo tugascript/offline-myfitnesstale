@@ -661,6 +661,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
   }
 
   Future<void> batchUpsertBasicWorkoutSets({
+    WorkoutInput? creation,
     required int workoutId,
     required List<StandardSetInput> sets,
   }) async {
@@ -696,6 +697,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     }
 
     final result = await _workoutService.batchUpsertWorkoutSets(
+      creation: creation,
       workoutId: workoutId,
       inputs: setsToUpsert,
     );
@@ -715,10 +717,11 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
       return;
     }
 
-    await _getWorkout(workoutId, refresh: true, clearTargetHistory: true);
+    await _getWorkout(result.value, refresh: true, clearTargetHistory: true);
   }
 
   Future<void> batchUpsertComplexWorkoutSets({
+    WorkoutInput? creation,
     required int workoutId,
     required List<ComplexSetInput> sets,
   }) async {
@@ -771,6 +774,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     }
 
     final result = await _workoutService.batchUpsertWorkoutSets(
+      creation: creation,
       workoutId: workoutId,
       inputs: setsToUpsert,
     );
@@ -790,10 +794,11 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
       return;
     }
 
-    await _getWorkout(workoutId, refresh: true, clearTargetHistory: true);
+    await _getWorkout(result.value, refresh: true, clearTargetHistory: true);
   }
 
   Future<void> batchUpsertCardioWorkoutSets({
+    WorkoutInput? creation,
     required int workoutId,
     required List<WorkoutCardioSetUpsertInput> sets,
   }) async {
@@ -802,6 +807,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     emit(state.copyWith(isLoading: true, error: const Nullable(null)));
 
     final result = await _workoutService.batchUpsertCardioWorkoutSets(
+      creation: creation,
       workoutId: workoutId,
       inputs: sets,
     );

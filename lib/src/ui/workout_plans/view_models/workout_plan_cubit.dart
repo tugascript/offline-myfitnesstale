@@ -217,6 +217,7 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
   }
 
   Future<void> createWorkoutPlanVersionWithWeeks({
+    WorkoutPlanInput? creation,
     required int workoutPlanId,
     required List<WorkoutPlanWeekBatchCreateInput> weeks,
   }) async {
@@ -225,6 +226,7 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
     emit(state.copyWith(isLoading: true));
 
     final result = await _workoutPlanService.createWorkoutPlanVersionWithWeeks(
+      creation: creation,
       workoutPlanId: workoutPlanId,
       weeks: weeks,
     );

@@ -332,6 +332,7 @@ final class WorkoutPlanRepository implements Repository {
 
   Future<Result<WorkoutPlanDto, ServiceError<SingleErrorTypes>>>
   createWorkoutPlanVersionWithWeeks({
+    WorkoutPlanInput? creation,
     required int workoutPlanId,
     required List<WorkoutPlanWeekBatchCreateInput> weeks,
   }) async {
@@ -353,6 +354,20 @@ final class WorkoutPlanRepository implements Repository {
 
     try {
       return await _workoutPlanDao.startTransaction((txn) async {
+        if (creation != null && workoutPlanId == 0) {
+          final input = creation;
+          final model = WorkoutPlan.create(
+            name: input.name,
+            totalWeeks: input.totalWeeks,
+            difficulty: input.difficulty,
+            scheduleType: input.scheduleType,
+            isFavorite: input.isFavorite,
+            description: input.description.value,
+            picture: input.picture.value,
+            video: input.video.value,
+          );
+          workoutPlanId = await _workoutPlanDao.insert(model, txn);
+        }
         final plan = await _workoutPlanDao.selectOne(workoutPlanId, txn);
         if (plan == null) {
           return err(
@@ -363,9 +378,25 @@ final class WorkoutPlanRepository implements Repository {
           );
         }
 
+        if (creation != null && creation.scheduleType != plan.scheduleType) {
+          final count = await _weekDao.count(
+            where: WorkoutPlanWeekColumns.workoutPlanId.equal,
+            whereArgs: [workoutPlanId],
+            trx: txn,
+          );
+          if (count > 0) {
+            return err(
+              const ServiceError(
+                type: SingleErrorTypes.invalidInput,
+                description:
+                    'Cannot change schedule type after weeks have been added',
+              ),
+            );
+          }
+        }
         final validationResult = _validateVersionWeeks(
           sortedWeeks,
-          plan.scheduleType,
+          creation?.scheduleType ?? plan.scheduleType,
         );
         if (validationResult.isErr()) return err(validationResult.error);
         final resolvedModes = validationResult.value;
@@ -521,6 +552,11 @@ final class WorkoutPlanRepository implements Repository {
         }
 
         final updatedPlan = plan.copyWith(
+          name: creation?.name,
+          difficulty: creation?.difficulty,
+          isFavorite: creation?.isFavorite,
+          description: creation?.description,
+          scheduleType: creation?.scheduleType,
           version: targetVersion,
           totalWeeks: totalWeeks,
           totalDays: totalDays,

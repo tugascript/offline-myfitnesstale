@@ -238,6 +238,7 @@ class _FakeWorkoutCubit extends WorkoutCubit {
 
   @override
   Future<void> batchUpsertCardioWorkoutSets({
+    WorkoutInput? creation,
     required int workoutId,
     required List<WorkoutCardioSetUpsertInput> sets,
   }) async {
