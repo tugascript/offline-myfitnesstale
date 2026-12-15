@@ -26,9 +26,11 @@ import 'package:myfitnesstale/src/data/models/sqlite/workout_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_option_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_target_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_model.dart';
 import 'package:myfitnesstale/src/data/repositories/core/dtos/picture_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/core/dtos/video_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_exercise_target_upsert_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
 import 'package:myfitnesstale/src/data/utils/dates.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
@@ -988,5 +990,184 @@ void main() {
     expect(unchangedCardioSource.totalSets, 99);
     expect(unchangedCardioSource.totalReps, 42);
     expect(unchangedCardioSource.muscleGroups, const {MuscleGroup.push});
+  });
+
+  test('duplicates strength workout active and scheduled targets with remapped IDs while excluding superseded revisions', () async {
+    final db = await testDatabase.db;
+    final primaryEx = await createStrengthExercise(db);
+    final optionEx = await createStrengthExercise(db, primary: Muscle.triceps);
+
+    final sourceId = await db.insert(
+      Workout.table,
+      Workout.create(
+        name: 'Targeted Bench',
+        difficulty: Difficulty.intermediate,
+        editorType: EditorType.advanced,
+        createdBy: CreatedBy.system,
+      ).toMap(),
+    );
+    final setId = await db.insert(
+      WorkoutSet.table,
+      WorkoutSet.create(
+        position: 1,
+        workoutId: sourceId,
+        setType: WorkoutSetType.standard,
+        minSets: 3,
+        maxSets: 3,
+        recommendedRestSecs: 90,
+        workoutVersion: 1,
+        createdBy: CreatedBy.system,
+      ).toMap(),
+    );
+    final setExId = await db.insert(
+      WorkoutSetExercise.table,
+      WorkoutSetExercise.create(
+        position: 1,
+        workoutId: sourceId,
+        workoutVersion: 1,
+        workoutSetId: setId,
+        exerciseId: primaryEx,
+        minReps: 8,
+        maxReps: 10,
+        createdBy: CreatedBy.system,
+      ).toMap(),
+    );
+    await db.insert(
+      WorkoutSetExerciseOption.table,
+      WorkoutSetExerciseOption.create(
+        workoutId: sourceId,
+        workoutSetId: setId,
+        workoutSetExerciseId: setExId,
+        workoutVersion: 1,
+        exerciseId: optionEx,
+        position: 1,
+        createdBy: CreatedBy.system,
+      ).toMap(),
+    );
+
+    final int now = DateUtilities.getNowUtcUnix();
+    final int pastSupersededTs = now - 10000;
+    final int activeTs = now - 1000;
+    final int futureTs = now + 86400;
+
+    final upsertRes = await workoutRepository.upsertWorkoutTargets(
+      workoutId: sourceId,
+      targets: [
+        // Superseded primary default -> must NOT be cloned.
+        WorkoutSetExerciseTargetUpsertInput(
+          workoutSetExerciseId: setExId,
+          exerciseId: primaryEx,
+          targetReps: 8,
+          targetWeight: 60000,
+          effectiveFrom: pastSupersededTs,
+        ),
+        // Active primary default -> must be cloned.
+        WorkoutSetExerciseTargetUpsertInput(
+          workoutSetExerciseId: setExId,
+          exerciseId: primaryEx,
+          targetReps: 10,
+          targetWeight: 70000,
+          effectiveFrom: activeTs,
+        ),
+        // Active primary Set 2 override -> must be cloned.
+        WorkoutSetExerciseTargetUpsertInput(
+          workoutSetExerciseId: setExId,
+          exerciseId: primaryEx,
+          setNumber: 2,
+          targetReps: 8,
+          targetWeight: 75000,
+          effectiveFrom: activeTs,
+        ),
+        // Active option default -> must be cloned.
+        WorkoutSetExerciseTargetUpsertInput(
+          workoutSetExerciseId: setExId,
+          exerciseId: optionEx,
+          targetReps: 12,
+          targetWeight: 50000,
+          effectiveFrom: activeTs,
+        ),
+        // Scheduled future primary default -> must be cloned.
+        WorkoutSetExerciseTargetUpsertInput(
+          workoutSetExerciseId: setExId,
+          exerciseId: primaryEx,
+          targetReps: 10,
+          targetWeight: 80000,
+          effectiveFrom: futureTs,
+        ),
+      ],
+    );
+    expect(upsertRes.isOk(), isTrue);
+
+    final dupResult = await workoutRepository.duplicateWorkout(sourceId);
+    expect(dupResult.isOk(), isTrue);
+    final duplicated = dupResult.value;
+    final dupSet = duplicated.sets!.single;
+    final dupSetEx = dupSet.exercises!.single;
+    expect(dupSet.id, isNot(setId));
+    expect(dupSetEx.id, isNot(setExId));
+
+    // Returned DTO contains the active targets with remapped IDs.
+    expect(dupSetEx.targets, hasLength(3));
+    for (final target in dupSetEx.targets!) {
+      expect(target.workoutSetExerciseId, dupSetEx.id);
+    }
+    expect(
+      dupSetEx.targets!
+          .singleWhere((t) => t.exerciseId == primaryEx && t.setNumber == null)
+          .targetWeight,
+      70000,
+    );
+    expect(
+      dupSetEx.targets!
+          .singleWhere((t) => t.exerciseId == primaryEx && t.setNumber == 2)
+          .targetWeight,
+      75000,
+    );
+    expect(
+      dupSetEx.targets!
+          .singleWhere((t) => t.exerciseId == optionEx && t.setNumber == null)
+          .targetWeight,
+      50000,
+    );
+
+    // Persisted getWorkout(duplicated.id) matches returned DTO.
+    final reloaded = (await workoutRepository.getWorkout(duplicated.id)).value;
+    expect(reloaded.sets!.single.exercises!.single.targets, dupSetEx.targets);
+
+    // Scheduled future target is cloned and active at futureTs.
+    final futureReloaded = (await workoutRepository.getWorkout(
+      duplicated.id,
+      targetsAsOf: futureTs,
+    )).value;
+    expect(
+      futureReloaded.sets!.single.exercises!.single.targets!
+          .singleWhere((t) => t.exerciseId == primaryEx && t.setNumber == null)
+          .targetWeight,
+      80000,
+    );
+
+    // Superseded historical revision was excluded; only 4 target rows exist on duplicate.
+    final dupTargetRows = await db.query(
+      WorkoutSetExerciseTarget.table,
+      where: '${WorkoutSetExerciseTargetColumns.workoutId.value} = ?',
+      whereArgs: [duplicated.id],
+    );
+    expect(dupTargetRows, hasLength(4));
+    for (final row in dupTargetRows) {
+      final model = WorkoutSetExerciseTarget.fromMap(row);
+      expect(model.createdBy, CreatedBy.user);
+      expect(model.workoutVersion, 1);
+      expect(model.workoutSetId, dupSet.id);
+      expect(model.workoutSetExerciseId, dupSetEx.id);
+      expect(model.effectiveFrom, isNot(pastSupersededTs));
+    }
+
+    // Source workout still retains all 5 original target rows.
+    final sourceTargetRows = await db.query(
+      WorkoutSetExerciseTarget.table,
+      where: '${WorkoutSetExerciseTargetColumns.workoutId.value} = ?',
+      whereArgs: [sourceId],
+    );
+    expect(sourceTargetRows, hasLength(5));
   });
 }

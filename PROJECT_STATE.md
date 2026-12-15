@@ -325,7 +325,7 @@ records.
   `exerciseId` per `workoutSetExerciseId` across sets of a record, and
   recomputes `workout_records.muscle_groups` and `muscles` when an existing
   set exercise record's `exerciseId` changes.
-- Duplicates both system and user-created strength (basic/advanced, including sets, exercises, and alternatives) and cardio workouts via `WorkoutRepository.duplicateWorkout` and `DuplicateEntityModal` on `WorkoutDetailScreen`. Each duplicate is created as `CreatedBy.user` at `version: 1` with `isFavorite: false` and no execution records, defaulting to `(Duplicated) <name>` (auto-numbered `(Duplicated 2) ...` on collision) when no custom name is given, or rejecting colliding custom names with `invalidInput`.
+- Duplicates both system and user-created strength (basic/advanced, including sets, exercises, alternatives, and active/scheduled targets) and cardio workouts via `WorkoutRepository.duplicateWorkout` and `DuplicateEntityModal` on `WorkoutDetailScreen`. Each duplicate is created as `CreatedBy.user` at `version: 1` with `isFavorite: false` and no execution records, defaulting to `(Duplicated) <name>` (auto-numbered `(Duplicated 2) ...` on collision) when no custom name is given, or rejecting colliding custom names with `invalidInput`.
 
 ### Weight and goals
 

@@ -60,6 +60,7 @@ class _RecordingWorkoutCubit extends WorkoutCubit {
     this.deleteCompleter,
     this.updateSelectedOnUpsert = false,
     this.simulateRefreshFailureOnUpsert = false,
+    this.simulateGetWorkoutError = false,
     Set<int>? failHistoryOffsets,
   }) : _workout = workout,
        _historyEntries = List<WorkoutSetExerciseTargetDto>.from(historyEntries),
@@ -76,6 +77,7 @@ class _RecordingWorkoutCubit extends WorkoutCubit {
   final Completer<void>? deleteCompleter;
   final bool updateSelectedOnUpsert;
   bool simulateRefreshFailureOnUpsert;
+  bool simulateGetWorkoutError;
   final Set<int> failHistoryOffsets;
 
   List<WorkoutSetExerciseTargetUpsertInput>? lastUpserts;
@@ -101,6 +103,21 @@ class _RecordingWorkoutCubit extends WorkoutCubit {
     lastTargetsAsOf = targetsAsOf;
     if (getWorkoutCompleter != null && !getWorkoutCompleter!.isCompleted) {
       await getWorkoutCompleter!.future;
+    }
+    if (simulateGetWorkoutError) {
+      simulateGetWorkoutError = false;
+      emit(
+        state.copyWith(
+          isLoading: false,
+          error: const Nullable(
+            ErrorState(
+              type: 'operationFailure',
+              description: 'Failed to refresh targets',
+            ),
+          ),
+        ),
+      );
+      return;
     }
     emit(
       state.copyWith(
@@ -1373,6 +1390,91 @@ void main() {
         expect(workoutCubit.lastHistoryOffset, 25);
         expect(find.text('Page 2 of 2'), findsOneWidget);
         expect(find.text('75 kg × 10'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'WorkoutTargetsScreen blocks editing/Save on cached entry refresh failure and recovers on Retry sync',
+      (tester) async {
+        final staleCachedWorkout = buildStrengthWorkout(
+          firstTargets: const [
+            WorkoutSetExerciseTargetDto(
+              id: 501,
+              workoutSetExerciseId: 100,
+              exerciseId: 101,
+              setNumber: null,
+              targetReps: 8,
+              targetWeight: 80000,
+              effectiveFrom: 1700000000,
+            ),
+          ],
+        );
+        final freshWorkout = buildStrengthWorkout(
+          firstTargets: const [
+            WorkoutSetExerciseTargetDto(
+              id: 502,
+              workoutSetExerciseId: 100,
+              exerciseId: 101,
+              setNumber: null,
+              targetReps: 10,
+              targetWeight: 95000,
+              effectiveFrom: 1700500000,
+            ),
+          ],
+        );
+        final workoutCubit = _RecordingWorkoutCubit(
+          staleCachedWorkout,
+          refreshedWorkout: freshWorkout,
+          simulateGetWorkoutError: true,
+        );
+        workoutCubit.emit(
+          workoutCubit.state.copyWith(
+            selectedWorkout: Nullable(staleCachedWorkout),
+          ),
+        );
+        addTearDown(workoutCubit.close);
+
+        await pumpWithRouter(
+          tester,
+          workoutCubit: workoutCubit,
+          initialLocation: '/workouts/1/targets',
+        );
+
+        // Entry refresh failed while cached workout was present: Save is disabled
+        // and RETRY SYNC callout is displayed.
+        expect(find.text('RETRY SYNC'), findsOneWidget);
+        expect(
+          tester.widget<AppSaveButtons>(find.byType(AppSaveButtons)).onSave,
+          isNull,
+        );
+        expect(
+          tester
+              .widget<ExerciseTargetsInput>(
+                find.byType(ExerciseTargetsInput).first,
+              )
+              .isLoading,
+          isTrue,
+        );
+
+        // Tap RETRY SYNC -> succeeds, hydrates 95 kg, clears callout, enables Save.
+        await tester.tap(find.text('RETRY SYNC'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('RETRY SYNC'), findsNothing);
+        expect(find.text('95'), findsOneWidget);
+        expect(find.text('10'), findsOneWidget);
+        expect(
+          tester.widget<AppSaveButtons>(find.byType(AppSaveButtons)).onSave,
+          isNotNull,
+        );
+        expect(
+          tester
+              .widget<ExerciseTargetsInput>(
+                find.byType(ExerciseTargetsInput).first,
+              )
+              .isLoading,
+          isFalse,
+        );
       },
     );
   });

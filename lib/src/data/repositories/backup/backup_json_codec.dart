@@ -143,8 +143,6 @@ final class _ImportTableSpec {
 }
 
 sealed class BackupJsonCodec {
-  static const int _minUnixSeconds = -8640000000000;
-  static const int _maxUnixSeconds = 8640000000000;
   static const Set<String> _unixTimestampColumns = <String>{
     'created_at',
     'updated_at',
@@ -178,7 +176,8 @@ sealed class BackupJsonCodec {
   }
 
   static void _validateUnixTimestamp(int value) {
-    if (value < _minUnixSeconds || value > _maxUnixSeconds) {
+    if (value < DateUtilities.minUnixSeconds ||
+        value > DateUtilities.maxUnixSeconds) {
       throw const FormatException('Unix timestamp out of range');
     }
     DateUtilities.getDateFromUnix(value);

@@ -16,6 +16,9 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 sealed class DateUtilities {
+  static const int minUnixSeconds = -8640000000000;
+  static const int maxUnixSeconds = 8640000000000;
+
   static int getNowUtcUnix() {
     return DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
   }
