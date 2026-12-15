@@ -22,8 +22,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:myfitnesstale/src/data/repositories/backup/backup_binary_codec.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/backup_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/dtos/json_import_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/backup/dtos/remote_backup_file_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/backup/dtos/staged_import_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/macros/macro_tracking_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/onboarding/inputs/onboarding_input.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/dtos/profile_dto.dart';
@@ -37,12 +40,14 @@ import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/time_of_day_value.dart';
 import 'package:myfitnesstale/src/data/utils/weekday_time_of_day_value.dart';
 import 'package:myfitnesstale/src/routing/routes.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/home/screens/home_screen.dart';
 import 'package:myfitnesstale/src/ui/home/screens/main_navigation_screen.dart';
 import 'package:myfitnesstale/src/ui/home/screens/profile/onboarding_screen.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/backup_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
+import 'package:myfitnesstale/src/ui/home/widgets/profile/cloud_backup_picker_modal.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/profile/import_data_modal.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/profile/onboarding_form.dart';
 import 'package:myfitnesstale/src/ui/macros/view_models/macro_tracking_cubit.dart';
@@ -295,7 +300,7 @@ void main() {
           matching: find.byType(OutlinedButton),
         ),
       );
-      expect(driveButton.onPressed, isNull);
+      expect(driveButton.onPressed, isNotNull);
 
       await tester.tap(find.byKey(const ValueKey('import-data-from-files')));
       await tester.pumpAndSettle();
@@ -346,6 +351,192 @@ void main() {
       expect(find.text('Selected file is not valid JSON'), findsOneWidget);
       expect(find.byType(OnboardingScreen), findsOneWidget);
       expect(profileCubit.loadInitialDataCalls, 0);
+    },
+  );
+
+  testWidgets(
+    'OnboardingScreen supports cloud restore via CloudBackupPickerModal',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+      final profileCubit = _OnboardingProfileCubit(succeedOnAttempt: 1);
+      final backupCubit = _TestImportBackupCubit(
+        cloudFiles: [
+          RemoteBackupFileDto(
+            id: 'cloud-1',
+            fileName: 'my_fitness_tale_backup_20261216_010000.umftbackup',
+            sizeBytes: 4096,
+            modifiedAt: DateTime.utc(2026, 12, 16, 1, 0),
+            isEncrypted: false,
+          ),
+        ],
+      );
+      addTearDown(profileCubit.close);
+      addTearDown(backupCubit.close);
+
+      await _pumpOnboardingRouter(
+        tester,
+        profileCubit,
+        backupCubit: backupCubit,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('onboarding-import-data')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('import-data-from-drive')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CloudBackupPickerModal), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('cloud-backup-item-cloud-1')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('cloud-backup-item-cloud-1')));
+      await tester.pumpAndSettle();
+
+      expect(backupCubit.cloudRestoreCalls, 1);
+      expect(profileCubit.loadInitialDataCalls, 1);
+      expect(find.byType(HomeScreen), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'CloudBackupPickerModal renders loading, empty, error with retry, and 320px at 200% text scaling',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final backupCubit = _TestImportBackupCubit(
+        cloudFiles: [
+          RemoteBackupFileDto(
+            id: 'cloud-enc',
+            fileName: 'my_fitness_tale_backup_20261216_010000.emftbackup',
+            sizeBytes: 2048 * 1024,
+            modifiedAt: DateTime.utc(2026, 12, 16, 1, 0),
+            isEncrypted: true,
+          ),
+        ],
+      );
+      addTearDown(backupCubit.close);
+
+      await tester.pumpWidget(
+        BlocProvider<BackupCubit>.value(
+          value: backupCubit,
+          child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2.0)),
+              child: child!,
+            ),
+            home: AppSizesScope(
+              sizes: AppSizes.forScreenSize(AppScreenSize.sm),
+              child: const Scaffold(
+                body: SingleChildScrollView(
+                  child: CloudBackupPickerModal(
+                    provider: BackupProvider.googleDrive,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // Loading state
+      backupCubit.emitListingLoading();
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('cloud-backup-picker-loading')),
+        findsOneWidget,
+      );
+
+      // Error state + Retry
+      backupCubit.emitListingError('Drive temporarily unavailable');
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('cloud-backup-picker-error')),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('cloud-backup-picker-retry')),
+      );
+      await tester.tap(find.byKey(const ValueKey('cloud-backup-picker-retry')));
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('cloud-backup-picker-list')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+
+      // Empty state
+      backupCubit.emitListingEmpty();
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('cloud-backup-picker-empty')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'OnboardingScreen prompts password modal when encrypted cloud backup is selected',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+      final profileCubit = _OnboardingProfileCubit(succeedOnAttempt: 1);
+      final backupCubit = _TestImportBackupCubit(
+        requirePasswordOnCloudRestore: true,
+        cloudFiles: [
+          RemoteBackupFileDto(
+            id: 'cloud-enc',
+            fileName: 'my_fitness_tale_backup_20261216_010000.emftbackup',
+            sizeBytes: 4096,
+            modifiedAt: DateTime.utc(2026, 12, 16, 1, 0),
+            isEncrypted: true,
+          ),
+        ],
+      );
+      addTearDown(profileCubit.close);
+      addTearDown(backupCubit.close);
+
+      await _pumpOnboardingRouter(
+        tester,
+        profileCubit,
+        backupCubit: backupCubit,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('onboarding-import-data')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('import-data-from-drive')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey('cloud-backup-item-cloud-enc')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('import-password-input')),
+        findsOneWidget,
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('import-password-input')),
+        'cloud-secret',
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AppSaveButtons),
+          matching: find.byType(AppElevatedButton),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(profileCubit.loadInitialDataCalls, 1);
+      expect(find.byType(HomeScreen), findsOneWidget);
     },
   );
 }
@@ -601,9 +792,89 @@ final class _TestImportBackupCubit extends BackupCubit {
   bool cancelResult;
   String? errorDescription;
   int importCalls = 0;
+  int cloudRestoreCalls = 0;
+  final List<RemoteBackupFileDto> cloudFiles;
+  final bool requirePasswordOnCloudRestore;
 
-  _TestImportBackupCubit({this.cancelResult = false})
-    : super(backupRepository: BackupRepository.create());
+  _TestImportBackupCubit({
+    this.cancelResult = false,
+    this.cloudFiles = const [],
+    this.requirePasswordOnCloudRestore = false,
+  }) : super(backupRepository: BackupRepository.create());
+
+  void emitListingLoading() {
+    emit(
+      state.copyWith(
+        isListingCloudBackups: true,
+        cloudBackupsError: const Nullable(null),
+      ),
+    );
+  }
+
+  void emitListingError(String description) {
+    emit(
+      state.copyWith(
+        isListingCloudBackups: false,
+        cloudBackupsError: Nullable(
+          ErrorState(type: 'networkError', description: description),
+        ),
+      ),
+    );
+  }
+
+  void emitListingEmpty() {
+    emit(
+      state.copyWith(
+        isListingCloudBackups: false,
+        cloudBackups: const [],
+        cloudBackupsError: const Nullable(null),
+      ),
+    );
+  }
+
+  @override
+  Future<void> loadCloudBackupsForRestore(BackupProvider provider) async {
+    emit(
+      state.copyWith(
+        isListingCloudBackups: false,
+        cloudBackups: cloudFiles,
+        cloudBackupsError: const Nullable(null),
+      ),
+    );
+  }
+
+  @override
+  Future<void> restoreFromCloudBackup({
+    required BackupProvider provider,
+    required RemoteBackupFileDto file,
+  }) async {
+    cloudRestoreCalls++;
+    if (requirePasswordOnCloudRestore) {
+      emit(state.copyWith(isImporting: true));
+      emit(
+        state.copyWith(
+          isImporting: false,
+          pendingEncryptedImport: Nullable(
+            StagedImportDto(
+              filePath: '/tmp/${file.fileName}',
+              originalFileName: file.fileName,
+              format: BackupFileFormat.encryptedBackup,
+            ),
+          ),
+          importCancelled: false,
+          error: const Nullable(null),
+        ),
+      );
+      return;
+    }
+    await importDataFromJson();
+  }
+
+  @override
+  Future<void> submitImportPassword(String password) async {
+    emit(state.copyWith(pendingEncryptedImport: const Nullable(null)));
+    await importDataFromJson();
+  }
 
   @override
   Future<void> importBackupFromFile() => importDataFromJson();

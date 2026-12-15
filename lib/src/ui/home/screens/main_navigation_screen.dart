@@ -23,6 +23,7 @@ import '../../../routing/routes.dart';
 import '../../core/design_system/design_system.dart';
 import '../../macros/screens/macro_tracker_screen.dart';
 import '../../workout_plans/screens/current_workout_plan_screen.dart';
+import '../view_models/backup_cubit.dart';
 import '../view_models/profile_cubit.dart';
 import '../view_models/states/profile_state.dart';
 import './home_screen.dart';
@@ -78,10 +79,12 @@ class MainNavigationScreen extends StatefulWidget {
   State<MainNavigationScreen> createState() => _MainNavigationScreenState();
 }
 
-class _MainNavigationScreenState extends State<MainNavigationScreen> {
+class _MainNavigationScreenState extends State<MainNavigationScreen>
+    with WidgetsBindingObserver {
   int _currentIndex = 0;
   int _macroTabTapCount = 0;
   final Set<int> _visitedIndices = {0};
+  bool _backupCheckTriggered = false;
 
   bool _shouldRedirectToOnboarding(ProfileState state) =>
       !state.isLoading &&
@@ -92,21 +95,58 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final state = context.read<ProfileCubit>().state;
       if (_shouldRedirectToOnboarding(state)) {
         GoRouter.maybeOf(context)?.go(Routes.onboarding.name);
+        return;
+      }
+      if (state.profile != null && !state.isLoading) {
+        _triggerBackupReconcileIfNeeded(isStartup: true);
       }
     });
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _PageBuilder.clearBuiltPages();
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      final profileState = context.read<ProfileCubit>().state;
+      if (profileState.profile != null && !profileState.isLoading) {
+        _triggerBackupReconcileIfNeeded();
+      }
+    }
+  }
+
+  void _triggerBackupReconcileIfNeeded({bool isStartup = false}) {
+    if (isStartup && _backupCheckTriggered) return;
+    if (isStartup) {
+      _backupCheckTriggered = true;
+    }
+    try {
+      final backupCubit = context.read<BackupCubit>();
+      if (backupCubit.state.isBusy) return;
+      if (backupCubit.state.config == null &&
+          !backupCubit.state.isLoadingConfig) {
+        backupCubit.loadBackupConfig();
+      }
+      if (isStartup) {
+        backupCubit.reconcileAndCheckDueBackup();
+      } else {
+        backupCubit.checkDueBackupIfNeeded();
+      }
+    } on ProviderNotFoundException {
+      // Widget tests without BackupCubit in scope can skip background backup checks.
+    }
+  }
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
@@ -134,6 +174,17 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           return const CreateProfileButtonScreen();
         }
 
+        if (!hasStartupError &&
+            !isHomeLoading &&
+            !state.isLoading &&
+            state.profile != null &&
+            !_backupCheckTriggered) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              _triggerBackupReconcileIfNeeded(isStartup: true);
+            }
+          });
+        }
         final activeIndex = isHomeLoading ? 0 : _currentIndex;
 
         // design-system-allow: root navigation shell
