@@ -20,6 +20,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../tokens/build_context_tokens.dart';
 
 class AppDynamicListInput<T> extends StatelessWidget {
+  final bool showAdd;
+  final T Function(T)? duplicate;
+  final Future<bool> Function(T)? confirmDelete;
   final bool filled;
   final List<T> items;
   final Widget Function(BuildContext context, int index, T item) itemBuilder;
@@ -36,6 +39,9 @@ class AppDynamicListInput<T> extends StatelessWidget {
   const AppDynamicListInput({
     super.key,
     this.filled = false,
+    this.showAdd = true,
+    this.duplicate,
+    this.confirmDelete,
     required this.items,
     required this.itemBuilder,
     required this.onChanged,
@@ -116,42 +122,88 @@ class AppDynamicListInput<T> extends StatelessWidget {
                     ),
                   );
 
-                  final removeButton = Semantics(
-                    button: true,
-                    enabled: !isLoading,
-                    label: 'Remove item',
-                    child: InkWell(
-                      onTap: isLoading
-                          ? null
-                          : () {
-                              final List<T> newItems = List.from(items);
-                              newItems.removeAt(index);
-                              onChanged(newItems);
-                            },
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minWidth: sizes.minTapTarget,
-                          minHeight: sizes.minTapTarget,
-                        ),
-                        child: Center(
-                          widthFactor: 1,
-                          heightFactor: 1,
-                          child: Icon(
-                            Icons.close,
-                            color: isLoading ? colors.disabled : colors.danger,
-                            size: sizes.iconSm,
+                  final removeButton = duplicate != null
+                      ? PopupMenuButton<String>(
+                          tooltip: 'Item actions',
+                          enabled: !isLoading,
+                          itemBuilder: (_) => [
+                            if (index > 0)
+                              const PopupMenuItem(
+                                value: 'up',
+                                child: Text('Move up'),
+                              ),
+                            if (index + 1 < items.length)
+                              const PopupMenuItem(
+                                value: 'down',
+                                child: Text('Move down'),
+                              ),
+                            const PopupMenuItem(
+                              value: 'copy',
+                              child: Text('Duplicate'),
+                            ),
+                            const PopupMenuItem(
+                              value: 'delete',
+                              child: Text('Delete'),
+                            ),
+                          ],
+                          onSelected: (action) async {
+                            final next = List<T>.of(items);
+                            if (action == 'copy') {
+                              next.insert(index + 1, duplicate!(item));
+                            } else if (action == 'delete') {
+                              if (confirmDelete != null &&
+                                  !await confirmDelete!(item)) {
+                                return;
+                              }
+                              next.removeAt(index);
+                            } else {
+                              next.removeAt(index);
+                              next.insert(
+                                index + (action == 'up' ? -1 : 1),
+                                item,
+                              );
+                            }
+                            if (context.mounted) onChanged(next);
+                          },
+                        )
+                      : Semantics(
+                          button: true,
+                          enabled: !isLoading,
+                          label: 'Remove item',
+                          child: InkWell(
+                            onTap: isLoading
+                                ? null
+                                : () {
+                                    final List<T> newItems = List.from(items);
+                                    newItems.removeAt(index);
+                                    onChanged(newItems);
+                                  },
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minWidth: sizes.minTapTarget,
+                                minHeight: sizes.minTapTarget,
+                              ),
+                              child: Center(
+                                widthFactor: 1,
+                                heightFactor: 1,
+                                child: Icon(
+                                  Icons.close,
+                                  color: isLoading
+                                      ? colors.disabled
+                                      : colors.danger,
+                                  size: sizes.iconSm,
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                    ),
-                  );
+                        );
 
                   final child = itemBuilder(context, index, item);
 
                   return Container(
                     key: key,
                     margin: EdgeInsets.only(bottom: sizes.spacing),
-                    child: useStackedControls
+                    child: useStackedControls && duplicate == null
                         ? Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -175,24 +227,25 @@ class AppDynamicListInput<T> extends StatelessWidget {
               );
             },
           ),
-        SizedBox(
-          height: addButtonHeight,
-          child: FilledButton.icon(
-            onPressed: isLoading || !addEnabled ? null : onAdd,
-            icon: Icon(Icons.add, size: sizes.fontSize, color: addBtnColor),
-            label: Text(
-              addLabel,
-              style: TextStyle(fontSize: sizes.fontSize, color: addBtnColor),
-            ),
-            style: FilledButton.styleFrom(
-              backgroundColor: !filled
-                  ? theme.colorScheme.surface
-                  : theme.scaffoldBackgroundColor,
-              side: BorderSide(color: addBtnColor, width: 0.5),
-              shape: const BeveledRectangleBorder(),
+        if (showAdd)
+          SizedBox(
+            height: addButtonHeight,
+            child: FilledButton.icon(
+              onPressed: isLoading || !addEnabled ? null : onAdd,
+              icon: Icon(Icons.add, size: sizes.fontSize, color: addBtnColor),
+              label: Text(
+                addLabel,
+                style: TextStyle(fontSize: sizes.fontSize, color: addBtnColor),
+              ),
+              style: FilledButton.styleFrom(
+                backgroundColor: !filled
+                    ? theme.colorScheme.surface
+                    : theme.scaffoldBackgroundColor,
+                side: BorderSide(color: addBtnColor, width: 0.5),
+                shape: const BeveledRectangleBorder(),
+              ),
             ),
           ),
-        ),
       ],
     );
   }
