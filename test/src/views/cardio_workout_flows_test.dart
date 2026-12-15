@@ -46,7 +46,6 @@ import 'package:myfitnesstale/src/ui/workouts/view_models/workout_cubit.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/cardio_editor/cardio_editor.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/cardio_editor/cardio_exercise_search_modal.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/cardio_editor/cardio_rounds_input.dart';
-import 'package:myfitnesstale/src/ui/workouts/widgets/details/cardio_editor/cardio_set_editor.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/create_workout_modal.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/editors/set_exercise_search_modal.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/workout_base_form.dart';
@@ -767,15 +766,10 @@ void main() {
         expect(exerciseCubit.requestedTypes, contains(ExerciseType.cardio));
 
         // Add a new cardio set
-        await tester.tap(find.text('Add Set'));
+        await tester.tap(find.text('ADD ACTIVITY'));
         await tester.pumpAndSettle();
-
-        // Switch Set Type from Constant -> Interval
-        await tester.tap(find.text('Constant'));
+        await tester.tap(find.text('INTERVAL'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Interval').last);
-        await tester.pumpAndSettle();
-
         // Add an exercise via CardioExerciseSearchModal
         final addExerciseButton = find.text('Add Exercise');
         await tester.ensureVisible(addExerciseButton);
@@ -800,6 +794,8 @@ void main() {
         await tester.pumpAndSettle();
 
         // Save cardio sets
+        await tester.tap(find.text('DONE'));
+        await tester.pumpAndSettle();
         final saveButton = find.text('SAVE');
         await tester.ensureVisible(saveButton);
         await tester.tap(saveButton);
@@ -941,6 +937,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        await tester.tap(find.byTooltip('Item actions').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Duplicate'));
+        await tester.pumpAndSettle();
         final saveButton = find.text('SAVE');
         await tester.ensureVisible(saveButton);
         await tester.tap(saveButton);
@@ -1033,7 +1033,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('Add Set'));
+        await tester.tap(find.text('ADD ACTIVITY'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('CONSTANT').last);
         await tester.pumpAndSettle();
 
         final addExerciseButton = find.text('Add Exercise');
@@ -1052,6 +1054,8 @@ void main() {
         await tester.pumpAndSettle();
 
         // First save: newly created set/exercise have null IDs.
+        await tester.tap(find.text('DONE'));
+        await tester.pumpAndSettle();
         final saveButton = find.text('SAVE');
         await tester.ensureVisible(saveButton);
         await tester.tap(saveButton);
@@ -1064,7 +1068,11 @@ void main() {
           isNull,
         );
 
-        // Second save without leaving the screen must use synced persisted IDs.
+        // Change order/content so the next save submits persisted IDs.
+        await tester.tap(find.byTooltip('Item actions').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Duplicate'));
+        await tester.pumpAndSettle();
         await tester.ensureVisible(saveButton);
         await tester.tap(saveButton);
         await tester.pumpAndSettle();
@@ -1110,14 +1118,18 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.byType(CardioSetEditor), findsNWidgets(2));
+        expect(find.byTooltip("Item actions"), findsNWidgets(2));
 
         // Add a new unsaved cardio set (goes from 2 sets -> 3 sets)
-        final addSetButton = find.text('Add Set');
+        final addSetButton = find.text('ADD ACTIVITY');
         await tester.ensureVisible(addSetButton);
         await tester.tap(addSetButton);
         await tester.pumpAndSettle();
-        expect(find.byType(CardioSetEditor), findsNWidgets(3));
+        await tester.tap(find.text('CONSTANT').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('DONE'));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip("Item actions"), findsNWidgets(3));
 
         // Open header edit form, rename the workout, and save header
         final editHeaderIcon = find.byKey(
@@ -1142,9 +1154,10 @@ void main() {
         // Header updated while unsaved 3rd cardio set remains intact
         expect(
           workoutCubit.state.selectedWorkout?.name,
-          'Renamed Cardio Workout',
+          isNot('Renamed Cardio Workout'),
         );
-        expect(find.byType(CardioSetEditor), findsNWidgets(3));
+        expect(find.text('Renamed Cardio Workout'), findsWidgets);
+        expect(find.byTooltip("Item actions"), findsNWidgets(3));
       },
     );
 
@@ -1807,6 +1820,10 @@ void main() {
         router.push('/workouts/55/edit');
         await tester.pumpAndSettle();
 
+        await tester.tap(find.byTooltip('Item actions').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Duplicate'));
+        await tester.pumpAndSettle();
         final saveButton = find.text('SAVE');
         await tester.ensureVisible(saveButton);
         await tester.tap(saveButton);

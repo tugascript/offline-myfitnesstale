@@ -80,6 +80,7 @@ class WorkoutEditScreen extends StatefulWidget {
 
 class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
   late final WorkoutCubit _workoutCubit;
+  WorkoutInput? _details;
   bool _isEditingHeader = false;
   bool _isRefreshingEntry = false;
   bool _entryRefreshFailed = false;
@@ -136,6 +137,7 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.workoutId != widget.workoutId) {
       _isEditingHeader = false;
+      _details = null;
       _startEntryRefresh();
     }
   }
@@ -186,8 +188,6 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final sizes = context.appSizes;
-    final colors = context.appColors;
     final route = ModalRoute.of(context);
 
     return BlocConsumer<WorkoutCubit, WorkoutState>(
@@ -238,9 +238,127 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
         final bool useAdvancedEditor =
             workout.editorType == EditorType.advanced || hasComplexSets;
 
+        final changed = _details;
+        final preview = changed == null
+            ? workout
+            : workout.copyWith(
+                name: changed.name,
+                difficulty: changed.difficulty,
+                isFavorite: changed.isFavorite,
+                description: changed.description,
+                editorType: changed.editorType,
+              );
+        void restoreMetadata(Map<String, dynamic> map) {
+          final nameValue = map['name'] as String;
+          final difficulty = Difficulty.values.byName(
+            map['difficulty'] as String,
+          );
+          final isFavorite = map['isFavorite'] as bool;
+          final description = map['description'] as String?;
+          final editorType = EditorType.values.byName(
+            map['editorType'] as String,
+          );
+          setState(
+            () => _details = WorkoutInput(
+              name: nameValue,
+              isFavorite: isFavorite,
+              difficulty: difficulty,
+              editorType: editorType,
+              description: Nullable(description),
+              picture: Nullable(
+                workout.picture != null
+                    ? PictureData(
+                        uri: workout.picture!.uri,
+                        storage: workout.picture!.storage,
+                      )
+                    : null,
+              ),
+              video: Nullable(
+                workout.video != null
+                    ? VideoData(
+                        uri: workout.video!.uri,
+                        platform: workout.video!.platform,
+                      )
+                    : null,
+              ),
+              phase: Nullable(workout.phase),
+            ),
+          );
+        }
+
+        final header = _isEditingHeader
+            ? WorkoutHeaderEditCard(
+                workout: preview,
+                isLoading: state.isLoading,
+                onCancel: () {
+                  setState(() {
+                    _isEditingHeader = false;
+                  });
+                },
+                onSubmit:
+                    ({
+                      required String name,
+                      required bool isFavorite,
+                      required Difficulty difficulty,
+                      required EditorType editorType,
+                      String? description,
+                    }) async {
+                      _details = WorkoutInput(
+                        name: name,
+                        isFavorite: isFavorite,
+                        difficulty: difficulty,
+                        editorType: editorType,
+                        description: Nullable(description),
+                        picture: Nullable(
+                          workout.picture != null
+                              ? PictureData(
+                                  uri: workout.picture!.uri,
+                                  storage: workout.picture!.storage,
+                                )
+                              : null,
+                        ),
+                        video: Nullable(
+                          workout.video != null
+                              ? VideoData(
+                                  uri: workout.video!.uri,
+                                  platform: workout.video!.platform,
+                                )
+                              : null,
+                        ),
+                        phase: Nullable(workout.phase),
+                      );
+
+                      if (!mounted) return;
+
+                      setState(() {
+                        _isEditingHeader = false;
+                      });
+                    },
+              )
+            : WorkoutHeaderCard(
+                actionButtonIcon: Icons.edit_outlined,
+                actionButtonPress: () {
+                  setState(() {
+                    _isEditingHeader = true;
+                  });
+                },
+                workoutDto: preview,
+              );
+        final overviewHeader = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(preview.name, style: context.appTheme.textTheme.titleLarge),
+            header,
+          ],
+        );
         final Widget editor = useCardioEditor
             ? CardioEditor(
+                revision: workout.version,
+                editingHeader: _isEditingHeader,
+                restoreMetadata: restoreMetadata,
+                creation: changed,
                 workoutId: widget.workoutId,
+                header: overviewHeader,
                 initialSets: workout.cardioSets ?? [],
               )
             : BlocBuilder<ProfileCubit, ProfileState>(
@@ -248,111 +366,29 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
                   final units = profileState.system?.units ?? Units.metric;
                   return useAdvancedEditor
                       ? AdvancedEditor(
+                          revision: workout.version,
+                          editingHeader: _isEditingHeader,
+                          restoreMetadata: restoreMetadata,
+                          creation: changed,
                           workoutId: widget.workoutId,
+                          header: overviewHeader,
                           initialSets: workout.sets ?? [],
                           units: units,
                         )
                       : BasicEditor(
+                          revision: workout.version,
+                          editingHeader: _isEditingHeader,
+                          restoreMetadata: restoreMetadata,
+                          creation: changed,
                           workoutId: widget.workoutId,
+                          header: overviewHeader,
                           initialSets: workout.sets ?? [],
                           units: units,
                         );
                 },
               );
 
-        return AppScaffold(
-          title: workout.name,
-          showBackButton: false,
-          isEntity: true,
-          scrollable: true,
-          body: Padding(
-            padding: EdgeInsets.all(sizes.viewPadding),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (_isEditingHeader)
-                  WorkoutHeaderEditCard(
-                    workout: workout,
-                    isLoading: state.isLoading,
-                    onCancel: () {
-                      setState(() {
-                        _isEditingHeader = false;
-                      });
-                    },
-                    onSubmit:
-                        ({
-                          required String name,
-                          required bool isFavorite,
-                          required Difficulty difficulty,
-                          required EditorType editorType,
-                          String? description,
-                        }) async {
-                          await context.read<WorkoutCubit>().updateWorkout(
-                            workout.id,
-                            WorkoutInput(
-                              name: name,
-                              isFavorite: isFavorite,
-                              difficulty: difficulty,
-                              editorType: editorType,
-                              description: Nullable(description),
-                              picture: Nullable(
-                                workout.picture != null
-                                    ? PictureData(
-                                        uri: workout.picture!.uri,
-                                        storage: workout.picture!.storage,
-                                      )
-                                    : null,
-                              ),
-                              video: Nullable(
-                                workout.video != null
-                                    ? VideoData(
-                                        uri: workout.video!.uri,
-                                        platform: workout.video!.platform,
-                                      )
-                                    : null,
-                              ),
-                              phase: Nullable(workout.phase),
-                            ),
-                          );
-
-                          if (!mounted) return;
-
-                          setState(() {
-                            _isEditingHeader = false;
-                          });
-                        },
-                  )
-                else
-                  WorkoutHeaderCard(
-                    actionButtonIcon: Icons.edit_outlined,
-                    actionButtonPress: () {
-                      setState(() {
-                        _isEditingHeader = true;
-                      });
-                    },
-                    workoutDto: workout,
-                  ),
-                Column(
-                  mainAxisAlignment: MainAxisAlignment.start,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(height: sizes.halfSpacing),
-                    Text(
-                      'Sets',
-                      style: TextStyle(
-                        fontSize: sizes.titleFontSize,
-                        fontWeight: FontWeight.bold,
-                        color: colors.textMuted,
-                      ),
-                    ),
-                    SizedBox(height: sizes.spacing),
-                    editor,
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
+        return editor;
       },
     );
   }
