@@ -24,6 +24,7 @@ import 'package:path/path.dart' as p;
 import 'package:sodium/sodium_sumo.dart';
 
 import '../../services/backup/backup_crypto.dart';
+import '../../services/backup/backup_destination.dart';
 import 'backup_json_codec.dart';
 
 enum BackupFileFormat { encryptedBackup, unencryptedBackup, plainJson }
@@ -106,9 +107,9 @@ sealed class BackupBinaryCodec {
 
   static const int gzipMagicByte0 = 0x1F;
   static const int gzipMagicByte1 = 0x8B;
-  static const int gzipCompressionLevel = 6;
+  static const int gzipCompressionLevel = 3;
 
-  static const int maxCompressedFileBytes = 50 * 1024 * 1024; // 50 MiB
+  static const int maxCompressedFileBytes = maxBackupCompressedFileBytes;
   static const int maxDecompressedPayloadBytes = 100 * 1024 * 1024; // 100 MiB
   static const int _decompressChunkSize = 64 * 1024;
 
@@ -301,6 +302,175 @@ sealed class BackupBinaryCodec {
     return BackupJsonCodec.decodeImportJson(
       jsonContent,
       expectedMigrationVersion,
+    );
+  }
+
+  static ({
+    int migrationVersion,
+    int totalRows,
+    Map<String, int> tableCounts,
+    Uint8List compressed,
+  })
+  _encodeRawCompressedSnapshot(
+    BackupRawSnapshot snapshot, {
+    int maxUncompressedBytes = maxDecompressedPayloadBytes,
+  }) {
+    final builder = BytesBuilder(copy: false);
+    final gzipSink = ZLibEncoder(
+      gzip: true,
+      level: gzipCompressionLevel,
+    ).startChunkedConversion(ByteConversionSink.withCallback(builder.add));
+    final ({int migrationVersion, int totalRows, Map<String, int> tableCounts})
+    meta;
+    try {
+      meta = BackupJsonCodec.writeRawSnapshotToSink(
+        snapshot,
+        gzipSink,
+        maxUtf8Bytes: maxUncompressedBytes,
+      );
+    } on FormatException catch (e) {
+      throw BackupImportValidationException(e.message);
+    }
+    gzipSink.close();
+    return (
+      migrationVersion: meta.migrationVersion,
+      totalRows: meta.totalRows,
+      tableCounts: meta.tableCounts,
+      compressed: builder.takeBytes(),
+    );
+  }
+
+  /// Streams [snapshot] as UTF-8 JSON -> GZIP L3 -> `.umftbackup` directly to
+  /// [outputFilePath] inside a worker isolate with minimal memory overhead.
+  static Future<
+    ({int migrationVersion, int totalRows, Map<String, int> tableCounts})
+  >
+  encodeRawUnencryptedToFileInIsolate(
+    BackupRawSnapshot snapshot,
+    String outputFilePath, {
+    int maxFileBytes = maxCompressedFileBytes,
+    int maxUncompressedBytes = maxDecompressedPayloadBytes,
+  }) {
+    return Isolate.run(() {
+      final file = File(outputFilePath);
+      final raf = file.openSync(mode: FileMode.write);
+      var success = false;
+      try {
+        raf.writeFromSync(<int>[
+          ...magicBytes,
+          currentFormatVersion,
+          flagsUnencryptedCompressed,
+        ]);
+        var writtenCompressed = 0;
+        final maxPayloadBytes = maxFileBytes - commonHeaderLength;
+        final fileSink = ByteConversionSink.withCallback((bytes) {
+          writtenCompressed += bytes.length;
+          if (writtenCompressed > maxPayloadBytes) {
+            throw const BackupImportValidationException(
+              'Compressed backup exceeds maximum supported file size',
+            );
+          }
+          raf.writeFromSync(bytes);
+        });
+        final gzipSink = ZLibEncoder(
+          gzip: true,
+          level: gzipCompressionLevel,
+        ).startChunkedConversion(fileSink);
+        final ({
+          int migrationVersion,
+          int totalRows,
+          Map<String, int> tableCounts,
+        })
+        meta;
+        try {
+          meta = BackupJsonCodec.writeRawSnapshotToSink(
+            snapshot,
+            gzipSink,
+            maxUtf8Bytes: maxUncompressedBytes,
+          );
+        } on FormatException catch (e) {
+          throw BackupImportValidationException(e.message);
+        }
+        gzipSink.close();
+        success = true;
+        return meta;
+      } finally {
+        raf.closeSync();
+        if (!success && file.existsSync()) {
+          file.deleteSync();
+        }
+      }
+    });
+  }
+
+  /// Streams [snapshot] to GZIP L3, derives an Argon2id key, and encrypts
+  /// directly to [outputFilePath] inside worker isolates.
+  static Future<
+    ({int migrationVersion, int totalRows, Map<String, int> tableCounts})
+  >
+  encodeRawEncryptedToFileInIsolate(
+    BackupRawSnapshot snapshot,
+    String password,
+    String outputFilePath, {
+    BackupCryptoParams? cryptoParamsOverride,
+    int maxFileBytes = maxCompressedFileBytes,
+    int maxUncompressedBytes = maxDecompressedPayloadBytes,
+  }) async {
+    final params = cryptoParamsOverride ?? BackupCryptoParams.v1;
+    final maxPayloadBytes =
+        maxFileBytes - encryptedHeaderLength - params.authTagBytes;
+
+    final compressedMeta = await Isolate.run(
+      () => _encodeRawCompressedSnapshot(
+        snapshot,
+        maxUncompressedBytes: maxUncompressedBytes,
+      ),
+    );
+    if (compressedMeta.compressed.length > maxPayloadBytes) {
+      throw const BackupImportValidationException(
+        'Compressed backup exceeds maximum supported file size',
+      );
+    }
+
+    await Isolate.run(() async {
+      final sodium = await SodiumSumoInit.init();
+      final salt = sodium.randombytes.buf(params.saltBytes);
+      final nonce = sodium.randombytes.buf(params.nonceBytes);
+      final header = Uint8List(encryptedHeaderLength)
+        ..setRange(0, 4, magicBytes)
+        ..[4] = params.formatVersion
+        ..[5] = flagsEncryptedCompressed
+        ..setRange(saltOffset, nonceOffset, salt)
+        ..setRange(nonceOffset, encryptedHeaderLength, nonce);
+
+      final cipherTextWithTag = BackupCrypto.encryptAeadSync(
+        sodium: sodium,
+        plaintext: compressedMeta.compressed,
+        password: password,
+        salt: salt,
+        nonce: nonce,
+        additionalData: header,
+        params: params,
+      );
+      final file = File(outputFilePath);
+      final raf = file.openSync(mode: FileMode.write);
+      var success = false;
+      try {
+        raf.writeFromSync(header);
+        raf.writeFromSync(cipherTextWithTag);
+        success = true;
+      } finally {
+        raf.closeSync();
+        if (!success && file.existsSync()) {
+          file.deleteSync();
+        }
+      }
+    });
+
+    return (
+      migrationVersion: compressedMeta.migrationVersion,
+      totalRows: compressedMeta.totalRows,
+      tableCounts: compressedMeta.tableCounts,
     );
   }
 
@@ -507,29 +677,6 @@ sealed class BackupBinaryCodec {
     });
   }
 
-  static final Uint32List _crc32Table = _buildCrc32Table();
-
-  static Uint32List _buildCrc32Table() {
-    final table = Uint32List(256);
-    for (var i = 0; i < 256; i++) {
-      var c = i;
-      for (var bit = 0; bit < 8; bit++) {
-        c = (c & 1) != 0 ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
-      }
-      table[i] = c;
-    }
-    return table;
-  }
-
-  static int _computeCrc32(Uint8List bytes) {
-    final table = _crc32Table;
-    var crc = 0xFFFFFFFF;
-    for (var i = 0; i < bytes.length; i++) {
-      crc = table[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
-    }
-    return (crc ^ 0xFFFFFFFF) & 0xFFFFFFFF;
-  }
-
   static void _verifyGzipTrailer(
     Uint8List compressedBytes,
     Uint8List decompressedBytes,
@@ -543,11 +690,9 @@ sealed class BackupBinaryCodec {
       compressedBytes,
       compressedBytes.length - 8,
     );
-    final expectedCrc32 = trailer.getUint32(0, Endian.little);
     final expectedIsize = trailer.getUint32(4, Endian.little);
     final actualIsize = decompressedBytes.length & 0xFFFFFFFF;
-    if (expectedIsize != actualIsize ||
-        _computeCrc32(decompressedBytes) != expectedCrc32) {
+    if (expectedIsize != actualIsize) {
       throw const BackupImportValidationException(
         'Corrupted or truncated GZIP backup payload',
       );

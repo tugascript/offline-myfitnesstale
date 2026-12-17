@@ -63,612 +63,104 @@ import '../../models/sqlite/workout_set_exercise_record_model.dart';
 import '../../models/sqlite/workout_set_exercise_target_model.dart';
 import '../../models/sqlite/workout_set_model.dart';
 import '../../models/sqlite/workout_set_record_model.dart';
-import '../../services/sqlite/dao.dart';
 import '../../services/sqlite/database_helper.dart';
-import '../../services/sqlite/join_dao.dart';
 import '../../utils/enums.dart';
 import 'backup_json_codec.dart';
 
-/// Encapsulates multi-table snapshot reads and post-restore exercise integrity
-/// validation across all 42 exported user/app SQLite tables.
+/// Encapsulates single-batch raw multi-table snapshot reads and single-query
+/// post-restore exercise integrity validation across all 42 exported tables.
 final class BackupSnapshotStore {
-  final Dao<Profile> _profileDao;
-  final Dao<System> _systemDao;
-  final Dao<RemindersConfig> _remindersConfigDao;
-  final Dao<WeightRecord> _weightRecordDao;
-  final Dao<WeightGoal> _weightGoalDao;
-  final Dao<Equipment> _equipmentDao;
-  final Dao<Exercise> _exerciseDao;
-  final Dao<StrengthExercise> _strengthExerciseDao;
-  final Dao<CardioExercise> _cardioExerciseDao;
-  final JoinDao<ExerciseEquipment, Equipment, Exercise> _exerciseEquipmentDao;
-  final Dao<ExerciseRecord> _exerciseRecordDao;
-  final Dao<StrengthGoal> _strengthGoalDao;
-  final Dao<CardioGoal> _cardioGoalDao;
-  final Dao<Workout> _workoutDao;
-  final Dao<WorkoutSet> _workoutSetDao;
-  final Dao<WorkoutSetExercise> _workoutSetExerciseDao;
-  final Dao<WorkoutSetExerciseOption> _workoutSetExerciseOptionDao;
-  final Dao<WorkoutSetExerciseTarget> _workoutSetExerciseTargetDao;
-  final Dao<WorkoutCardioSet> _workoutCardioSetDao;
-  final Dao<WorkoutCardioSetExercise> _workoutCardioSetExerciseDao;
-  final Dao<WorkoutRecord> _workoutRecordDao;
-  final Dao<WorkoutSetRecord> _workoutSetRecordDao;
-  final Dao<WorkoutSetExerciseRecord> _workoutSetExerciseRecordDao;
-  final Dao<WorkoutCardioSetRecord> _workoutCardioSetRecordDao;
-  final Dao<WorkoutCardioSetExerciseRecord> _workoutCardioSetExerciseRecordDao;
-  final Dao<WorkoutPlan> _workoutPlanDao;
-  final Dao<WorkoutPlanWeek> _workoutPlanWeekDao;
-  final Dao<WorkoutPlanDay> _workoutPlanDayDao;
-  final Dao<WorkoutPlanWorkout> _workoutPlanWorkoutDao;
-  final Dao<WorkoutPlanRecord> _workoutPlanRecordDao;
-  final Dao<WorkoutPlanWeekRecord> _workoutPlanWeekRecordDao;
-  final Dao<WorkoutPlanDayRecord> _workoutPlanDayRecordDao;
-  final Dao<WorkoutPlanWorkoutRecord> _workoutPlanWorkoutRecordDao;
-  final Dao<Food> _foodDao;
-  final Dao<FoodPortion> _foodPortionDao;
-  final Dao<Recipe> _recipeDao;
-  final Dao<RecipeItem> _recipeItemDao;
-  final Dao<WeekMacroGoal> _weekMacroGoalDao;
-  final Dao<DayMacroGoal> _dayMacroGoalDao;
-  final Dao<DailyNutritionLog> _dailyNutritionLogDao;
-  final Dao<MealLog> _mealLogDao;
-  final Dao<MealLogItem> _mealLogItemDao;
-
   final Logger _logger = Logger('Backup Snapshot Store');
 
-  BackupSnapshotStore({
-    required this._profileDao,
-    required this._systemDao,
-    required this._remindersConfigDao,
-    required this._weightRecordDao,
-    required this._weightGoalDao,
-    required this._equipmentDao,
-    required this._exerciseDao,
-    required this._strengthExerciseDao,
-    required this._cardioExerciseDao,
-    required this._exerciseEquipmentDao,
-    required this._exerciseRecordDao,
-    required this._strengthGoalDao,
-    required this._cardioGoalDao,
-    required this._workoutDao,
-    required this._workoutSetDao,
-    required this._workoutSetExerciseDao,
-    required this._workoutSetExerciseOptionDao,
-    required this._workoutSetExerciseTargetDao,
-    required this._workoutCardioSetDao,
-    required this._workoutCardioSetExerciseDao,
-    required this._workoutRecordDao,
-    required this._workoutSetRecordDao,
-    required this._workoutSetExerciseRecordDao,
-    required this._workoutCardioSetRecordDao,
-    required this._workoutCardioSetExerciseRecordDao,
-    required this._workoutPlanDao,
-    required this._workoutPlanWeekDao,
-    required this._workoutPlanDayDao,
-    required this._workoutPlanWorkoutDao,
-    required this._workoutPlanRecordDao,
-    required this._workoutPlanWeekRecordDao,
-    required this._workoutPlanDayRecordDao,
-    required this._workoutPlanWorkoutRecordDao,
-    required this._foodDao,
-    required this._foodPortionDao,
-    required this._recipeDao,
-    required this._recipeItemDao,
-    required this._weekMacroGoalDao,
-    required this._dayMacroGoalDao,
-    required this._dailyNutritionLogDao,
-    required this._mealLogDao,
-    required this._mealLogItemDao,
-  });
+  BackupSnapshotStore();
 
-  factory BackupSnapshotStore.create({required DatabaseHelper databaseHelper}) {
-    return BackupSnapshotStore(
-      profileDao: Dao<Profile>(
-        databaseHelper: databaseHelper,
-        tableName: Profile.table,
-        fromMap: Profile.fromMap,
-      ),
-      systemDao: Dao<System>(
-        databaseHelper: databaseHelper,
-        tableName: System.table,
-        fromMap: System.fromMap,
-      ),
-      remindersConfigDao: Dao<RemindersConfig>(
-        databaseHelper: databaseHelper,
-        tableName: RemindersConfig.table,
-        fromMap: RemindersConfig.fromMap,
-      ),
-      weightRecordDao: Dao<WeightRecord>(
-        databaseHelper: databaseHelper,
-        tableName: WeightRecord.table,
-        fromMap: WeightRecord.fromMap,
-      ),
-      weightGoalDao: Dao<WeightGoal>(
-        databaseHelper: databaseHelper,
-        tableName: WeightGoal.table,
-        fromMap: WeightGoal.fromMap,
-      ),
-      equipmentDao: Dao<Equipment>(
-        databaseHelper: databaseHelper,
-        tableName: Equipment.table,
-        fromMap: Equipment.fromMap,
-      ),
-      exerciseDao: Dao<Exercise>(
-        databaseHelper: databaseHelper,
-        tableName: Exercise.table,
-        fromMap: Exercise.fromMap,
-      ),
-      strengthExerciseDao: Dao<StrengthExercise>(
-        databaseHelper: databaseHelper,
-        tableName: StrengthExercise.table,
-        fromMap: StrengthExercise.fromMap,
-      ),
-      cardioExerciseDao: Dao<CardioExercise>(
-        databaseHelper: databaseHelper,
-        tableName: CardioExercise.table,
-        fromMap: CardioExercise.fromMap,
-      ),
-      exerciseEquipmentDao: JoinDao<ExerciseEquipment, Equipment, Exercise>(
-        databaseHelper: databaseHelper,
-        tableName: ExerciseEquipment.table,
-        primaryKeys: ExerciseEquipment.primaryKeys,
-        fromMap: ExerciseEquipment.fromMap,
-        joinTableName: Equipment.table,
-        joinFromMap: Equipment.fromMap,
-        reverseTableName: Exercise.table,
-        reverseFromMap: Exercise.fromMap,
-      ),
-      exerciseRecordDao: Dao<ExerciseRecord>(
-        databaseHelper: databaseHelper,
-        tableName: ExerciseRecord.table,
-        fromMap: ExerciseRecord.fromMap,
-      ),
-      strengthGoalDao: Dao<StrengthGoal>(
-        databaseHelper: databaseHelper,
-        tableName: StrengthGoal.table,
-        fromMap: StrengthGoal.fromMap,
-      ),
-      cardioGoalDao: Dao<CardioGoal>(
-        databaseHelper: databaseHelper,
-        tableName: CardioGoal.table,
-        fromMap: CardioGoal.fromMap,
-      ),
-      workoutDao: Dao<Workout>(
-        databaseHelper: databaseHelper,
-        tableName: Workout.table,
-        fromMap: Workout.fromMap,
-      ),
-      workoutSetDao: Dao<WorkoutSet>(
-        databaseHelper: databaseHelper,
-        tableName: WorkoutSet.table,
-        fromMap: WorkoutSet.fromMap,
-      ),
-      workoutSetExerciseDao: Dao<WorkoutSetExercise>(
-        databaseHelper: databaseHelper,
-        tableName: WorkoutSetExercise.table,
-        fromMap: WorkoutSetExercise.fromMap,
-      ),
-      workoutSetExerciseOptionDao: Dao<WorkoutSetExerciseOption>(
-        databaseHelper: databaseHelper,
-        tableName: WorkoutSetExerciseOption.table,
-        fromMap: WorkoutSetExerciseOption.fromMap,
-      ),
-      workoutSetExerciseTargetDao: Dao<WorkoutSetExerciseTarget>(
-        databaseHelper: databaseHelper,
-        tableName: WorkoutSetExerciseTarget.table,
-        fromMap: WorkoutSetExerciseTarget.fromMap,
-      ),
-      workoutCardioSetDao: Dao<WorkoutCardioSet>(
-        databaseHelper: databaseHelper,
-        tableName: WorkoutCardioSet.table,
-        fromMap: WorkoutCardioSet.fromMap,
-      ),
-      workoutCardioSetExerciseDao: Dao<WorkoutCardioSetExercise>(
-        databaseHelper: databaseHelper,
-        tableName: WorkoutCardioSetExercise.table,
-        fromMap: WorkoutCardioSetExercise.fromMap,
-      ),
-      workoutRecordDao: Dao<WorkoutRecord>(
-        databaseHelper: databaseHelper,
-        tableName: WorkoutRecord.table,
-        fromMap: WorkoutRecord.fromMap,
-      ),
-      workoutSetRecordDao: Dao<WorkoutSetRecord>(
-        databaseHelper: databaseHelper,
-        tableName: WorkoutSetRecord.table,
-        fromMap: WorkoutSetRecord.fromMap,
-      ),
-      workoutSetExerciseRecordDao: Dao<WorkoutSetExerciseRecord>(
-        databaseHelper: databaseHelper,
-        tableName: WorkoutSetExerciseRecord.table,
-        fromMap: WorkoutSetExerciseRecord.fromMap,
-      ),
-      workoutCardioSetRecordDao: Dao<WorkoutCardioSetRecord>(
-        databaseHelper: databaseHelper,
-        tableName: WorkoutCardioSetRecord.table,
-        fromMap: WorkoutCardioSetRecord.fromMap,
-      ),
-      workoutCardioSetExerciseRecordDao: Dao<WorkoutCardioSetExerciseRecord>(
-        databaseHelper: databaseHelper,
-        tableName: WorkoutCardioSetExerciseRecord.table,
-        fromMap: WorkoutCardioSetExerciseRecord.fromMap,
-      ),
-      workoutPlanDao: Dao<WorkoutPlan>(
-        databaseHelper: databaseHelper,
-        tableName: WorkoutPlan.table,
-        fromMap: WorkoutPlan.fromMap,
-      ),
-      workoutPlanWeekDao: Dao<WorkoutPlanWeek>(
-        databaseHelper: databaseHelper,
-        tableName: WorkoutPlanWeek.table,
-        fromMap: WorkoutPlanWeek.fromMap,
-      ),
-      workoutPlanDayDao: Dao<WorkoutPlanDay>(
-        databaseHelper: databaseHelper,
-        tableName: WorkoutPlanDay.table,
-        fromMap: WorkoutPlanDay.fromMap,
-      ),
-      workoutPlanWorkoutDao: Dao<WorkoutPlanWorkout>(
-        databaseHelper: databaseHelper,
-        tableName: WorkoutPlanWorkout.table,
-        fromMap: WorkoutPlanWorkout.fromMap,
-      ),
-      workoutPlanRecordDao: Dao<WorkoutPlanRecord>(
-        databaseHelper: databaseHelper,
-        tableName: WorkoutPlanRecord.table,
-        fromMap: WorkoutPlanRecord.fromMap,
-      ),
-      workoutPlanWeekRecordDao: Dao<WorkoutPlanWeekRecord>(
-        databaseHelper: databaseHelper,
-        tableName: WorkoutPlanWeekRecord.table,
-        fromMap: WorkoutPlanWeekRecord.fromMap,
-      ),
-      workoutPlanDayRecordDao: Dao<WorkoutPlanDayRecord>(
-        databaseHelper: databaseHelper,
-        tableName: WorkoutPlanDayRecord.table,
-        fromMap: WorkoutPlanDayRecord.fromMap,
-      ),
-      workoutPlanWorkoutRecordDao: Dao<WorkoutPlanWorkoutRecord>(
-        databaseHelper: databaseHelper,
-        tableName: WorkoutPlanWorkoutRecord.table,
-        fromMap: WorkoutPlanWorkoutRecord.fromMap,
-      ),
-      foodDao: Dao<Food>(
-        databaseHelper: databaseHelper,
-        tableName: Food.table,
-        fromMap: Food.fromMap,
-      ),
-      foodPortionDao: Dao<FoodPortion>(
-        databaseHelper: databaseHelper,
-        tableName: FoodPortion.table,
-        fromMap: FoodPortion.fromMap,
-      ),
-      recipeDao: Dao<Recipe>(
-        databaseHelper: databaseHelper,
-        tableName: Recipe.table,
-        fromMap: Recipe.fromMap,
-      ),
-      recipeItemDao: Dao<RecipeItem>(
-        databaseHelper: databaseHelper,
-        tableName: RecipeItem.table,
-        fromMap: RecipeItem.fromMap,
-      ),
-      weekMacroGoalDao: Dao<WeekMacroGoal>(
-        databaseHelper: databaseHelper,
-        tableName: WeekMacroGoal.table,
-        fromMap: WeekMacroGoal.fromMap,
-      ),
-      dayMacroGoalDao: Dao<DayMacroGoal>(
-        databaseHelper: databaseHelper,
-        tableName: DayMacroGoal.table,
-        fromMap: DayMacroGoal.fromMap,
-      ),
-      dailyNutritionLogDao: Dao<DailyNutritionLog>(
-        databaseHelper: databaseHelper,
-        tableName: DailyNutritionLog.table,
-        fromMap: DailyNutritionLog.fromMap,
-      ),
-      mealLogDao: Dao<MealLog>(
-        databaseHelper: databaseHelper,
-        tableName: MealLog.table,
-        fromMap: MealLog.fromMap,
-      ),
-      mealLogItemDao: Dao<MealLogItem>(
-        databaseHelper: databaseHelper,
-        tableName: MealLogItem.table,
-        fromMap: MealLogItem.fromMap,
-      ),
-    );
-  }
+  factory BackupSnapshotStore.create({
+    required DatabaseHelper databaseHelper,
+  }) => BackupSnapshotStore();
 
-  Future<Result<BackupExportSnapshot, ServiceError<OperationErrorTypes>>>
-  captureSnapshot(Transaction txn, Migration latestMigration) async {
+  static final List<(String table, String orderBy)> _tableSpecs = [
+    (Profile.table, ProfileColumns.id.orderAsc),
+    (System.table, SystemColumns.id.orderAsc),
+    (RemindersConfig.table, RemindersConfigColumns.id.orderAsc),
+    (WeightRecord.table, WeightRecordColumns.id.orderAsc),
+    (WeightGoal.table, WeightGoalColumns.id.orderAsc),
+    (Equipment.table, EquipmentColumns.id.orderAsc),
+    (Exercise.table, ExerciseColumns.id.orderAsc),
+    (StrengthExercise.table, StrengthExerciseColumns.id.orderAsc),
+    (CardioExercise.table, CardioExerciseColumns.id.orderAsc),
+    (
+      ExerciseEquipment.table,
+      '${ExerciseEquipmentColumns.exerciseId.orderAsc}, ${ExerciseEquipmentColumns.equipmentId.orderAsc}',
+    ),
+    (ExerciseRecord.table, ExerciseRecordColumns.id.orderAsc),
+    (StrengthGoal.table, StrengthGoalColumns.id.orderAsc),
+    (CardioGoal.table, CardioGoalColumns.id.orderAsc),
+    (Workout.table, WorkoutColumns.id.orderAsc),
+    (WorkoutSet.table, WorkoutSetColumns.id.orderAsc),
+    (WorkoutSetExercise.table, WorkoutSetExerciseColumns.id.orderAsc),
+    (
+      WorkoutSetExerciseOption.table,
+      WorkoutSetExerciseOptionColumns.id.orderAsc,
+    ),
+    (
+      WorkoutSetExerciseTarget.table,
+      WorkoutSetExerciseTargetColumns.id.orderAsc,
+    ),
+    (WorkoutCardioSet.table, WorkoutCardioSetColumns.id.orderAsc),
+    (
+      WorkoutCardioSetExercise.table,
+      WorkoutCardioSetExerciseColumns.id.orderAsc,
+    ),
+    (WorkoutRecord.table, WorkoutRecordColumns.id.orderAsc),
+    (WorkoutSetRecord.table, WorkoutSetRecordColumns.id.orderAsc),
+    (
+      WorkoutSetExerciseRecord.table,
+      WorkoutSetExerciseRecordColumns.id.orderAsc,
+    ),
+    (WorkoutCardioSetRecord.table, WorkoutCardioSetRecordColumns.id.orderAsc),
+    (
+      WorkoutCardioSetExerciseRecord.table,
+      WorkoutCardioSetExerciseRecordColumns.id.orderAsc,
+    ),
+    (WorkoutPlan.table, WorkoutPlanColumns.id.orderAsc),
+    (WorkoutPlanWeek.table, WorkoutPlanWeekColumns.id.orderAsc),
+    (WorkoutPlanDay.table, WorkoutPlanDayColumns.id.orderAsc),
+    (WorkoutPlanWorkout.table, WorkoutPlanWorkoutColumns.id.orderAsc),
+    (WorkoutPlanRecord.table, WorkoutPlanRecordColumns.id.orderAsc),
+    (WorkoutPlanWeekRecord.table, WorkoutPlanWeekRecordColumns.id.orderAsc),
+    (WorkoutPlanDayRecord.table, WorkoutPlanDayRecordColumns.id.orderAsc),
+    (
+      WorkoutPlanWorkoutRecord.table,
+      WorkoutPlanWorkoutRecordColumns.id.orderAsc,
+    ),
+    (Food.table, FoodColumns.id.orderAsc),
+    (FoodPortion.table, FoodPortionColumns.id.orderAsc),
+    (Recipe.table, RecipeColumns.id.orderAsc),
+    (RecipeItem.table, RecipeItemColumns.id.orderAsc),
+    (WeekMacroGoal.table, WeekMacroGoalColumns.id.orderAsc),
+    (DayMacroGoal.table, DayMacroGoalColumns.id.orderAsc),
+    (DailyNutritionLog.table, DailyNutritionLogColumns.id.orderAsc),
+    (MealLog.table, MealLogColumns.id.orderAsc),
+    (MealLogItem.table, MealLogItemColumns.id.orderAsc),
+  ];
+
+  Future<Result<BackupRawSnapshot, ServiceError<OperationErrorTypes>>>
+  captureRawSnapshot(Transaction txn, Migration latestMigration) async {
     try {
-      final profiles = await _profileDao.selectMany(
-        orderBy: [ProfileColumns.id.orderAsc],
-        trx: txn,
-      );
-      final systems = await _systemDao.selectMany(
-        orderBy: [SystemColumns.id.orderAsc],
-        trx: txn,
-      );
-      final remindersConfigs = await _remindersConfigDao.selectMany(
-        orderBy: [RemindersConfigColumns.id.orderAsc],
-        trx: txn,
-      );
-      final weightRecords = await _weightRecordDao.selectMany(
-        orderBy: [WeightRecordColumns.id.orderAsc],
-        trx: txn,
-      );
-      final weightGoals = await _weightGoalDao.selectMany(
-        orderBy: [WeightGoalColumns.id.orderAsc],
-        trx: txn,
-      );
-      final equipment = await _equipmentDao.selectMany(
-        orderBy: [EquipmentColumns.id.orderAsc],
-        trx: txn,
-      );
-      final exercises = await _exerciseDao.selectMany(
-        orderBy: [ExerciseColumns.id.orderAsc],
-        trx: txn,
-      );
-      final strengthExercises = await _strengthExerciseDao.selectMany(
-        orderBy: [StrengthExerciseColumns.id.orderAsc],
-        trx: txn,
-      );
-      final cardioExercises = await _cardioExerciseDao.selectMany(
-        orderBy: [CardioExerciseColumns.id.orderAsc],
-        trx: txn,
-      );
-      final exerciseEquipment = await _exerciseEquipmentDao.selectMany(
-        orderBy: [
-          ExerciseEquipmentColumns.exerciseId.orderAsc,
-          ExerciseEquipmentColumns.equipmentId.orderAsc,
-        ],
-        trx: txn,
-      );
-      final exerciseRecords = await _exerciseRecordDao.selectMany(
-        orderBy: [ExerciseRecordColumns.id.orderAsc],
-        trx: txn,
-      );
-      final strengthGoals = await _strengthGoalDao.selectMany(
-        orderBy: [StrengthGoalColumns.id.orderAsc],
-        trx: txn,
-      );
-      final cardioGoals = await _cardioGoalDao.selectMany(
-        orderBy: [CardioGoalColumns.id.orderAsc],
-        trx: txn,
-      );
-      final workouts = await _workoutDao.selectMany(
-        orderBy: [WorkoutColumns.id.orderAsc],
-        trx: txn,
-      );
-      final workoutSets = await _workoutSetDao.selectMany(
-        orderBy: [WorkoutSetColumns.id.orderAsc],
-        trx: txn,
-      );
-      final workoutSetExercises = await _workoutSetExerciseDao.selectMany(
-        orderBy: [WorkoutSetExerciseColumns.id.orderAsc],
-        trx: txn,
-      );
-      final workoutSetExerciseOptions = await _workoutSetExerciseOptionDao
-          .selectMany(
-            orderBy: [WorkoutSetExerciseOptionColumns.id.orderAsc],
-            trx: txn,
-          );
-      final workoutSetExerciseTargets = await _workoutSetExerciseTargetDao
-          .selectMany(
-            orderBy: [WorkoutSetExerciseTargetColumns.id.orderAsc],
-            trx: txn,
-          );
-      final workoutCardioSets = await _workoutCardioSetDao.selectMany(
-        orderBy: [WorkoutCardioSetColumns.id.orderAsc],
-        trx: txn,
-      );
-      final workoutCardioSetExercises = await _workoutCardioSetExerciseDao
-          .selectMany(
-            orderBy: [WorkoutCardioSetExerciseColumns.id.orderAsc],
-            trx: txn,
-          );
-      final workoutRecords = await _workoutRecordDao.selectMany(
-        orderBy: [WorkoutRecordColumns.id.orderAsc],
-        trx: txn,
-      );
-      final workoutSetRecords = await _workoutSetRecordDao.selectMany(
-        orderBy: [WorkoutSetRecordColumns.id.orderAsc],
-        trx: txn,
-      );
-      final workoutSetExerciseRecords = await _workoutSetExerciseRecordDao
-          .selectMany(
-            orderBy: [WorkoutSetExerciseRecordColumns.id.orderAsc],
-            trx: txn,
-          );
-      final workoutCardioSetRecords = await _workoutCardioSetRecordDao
-          .selectMany(
-            orderBy: [WorkoutCardioSetRecordColumns.id.orderAsc],
-            trx: txn,
-          );
-      final workoutCardioSetExerciseRecords =
-          await _workoutCardioSetExerciseRecordDao.selectMany(
-            orderBy: [WorkoutCardioSetExerciseRecordColumns.id.orderAsc],
-            trx: txn,
-          );
-      final workoutPlans = await _workoutPlanDao.selectMany(
-        orderBy: [WorkoutPlanColumns.id.orderAsc],
-        trx: txn,
-      );
-      final workoutPlanWeeks = await _workoutPlanWeekDao.selectMany(
-        orderBy: [WorkoutPlanWeekColumns.id.orderAsc],
-        trx: txn,
-      );
-      final workoutPlanDays = await _workoutPlanDayDao.selectMany(
-        orderBy: [WorkoutPlanDayColumns.id.orderAsc],
-        trx: txn,
-      );
-      final workoutPlanWorkouts = await _workoutPlanWorkoutDao.selectMany(
-        orderBy: [WorkoutPlanWorkoutColumns.id.orderAsc],
-        trx: txn,
-      );
-      final workoutPlanRecords = await _workoutPlanRecordDao.selectMany(
-        orderBy: [WorkoutPlanRecordColumns.id.orderAsc],
-        trx: txn,
-      );
-      final workoutPlanWeekRecords = await _workoutPlanWeekRecordDao.selectMany(
-        orderBy: [WorkoutPlanWeekRecordColumns.id.orderAsc],
-        trx: txn,
-      );
-      final workoutPlanDayRecords = await _workoutPlanDayRecordDao.selectMany(
-        orderBy: [WorkoutPlanDayRecordColumns.id.orderAsc],
-        trx: txn,
-      );
-      final workoutPlanWorkoutRecords = await _workoutPlanWorkoutRecordDao
-          .selectMany(
-            orderBy: [WorkoutPlanWorkoutRecordColumns.id.orderAsc],
-            trx: txn,
-          );
-      final foods = await _foodDao.selectMany(
-        orderBy: [FoodColumns.id.orderAsc],
-        trx: txn,
-      );
-      final foodPortions = await _foodPortionDao.selectMany(
-        orderBy: [FoodPortionColumns.id.orderAsc],
-        trx: txn,
-      );
-      final recipes = await _recipeDao.selectMany(
-        orderBy: [RecipeColumns.id.orderAsc],
-        trx: txn,
-      );
-      final recipeItems = await _recipeItemDao.selectMany(
-        orderBy: [RecipeItemColumns.id.orderAsc],
-        trx: txn,
-      );
-      final weekMacroGoals = await _weekMacroGoalDao.selectMany(
-        orderBy: [WeekMacroGoalColumns.id.orderAsc],
-        trx: txn,
-      );
-      final dayMacroGoals = await _dayMacroGoalDao.selectMany(
-        orderBy: [DayMacroGoalColumns.id.orderAsc],
-        trx: txn,
-      );
-      final dailyNutritionLogs = await _dailyNutritionLogDao.selectMany(
-        orderBy: [DailyNutritionLogColumns.id.orderAsc],
-        trx: txn,
-      );
-      final mealLogs = await _mealLogDao.selectMany(
-        orderBy: [MealLogColumns.id.orderAsc],
-        trx: txn,
-      );
-      final mealLogItems = await _mealLogItemDao.selectMany(
-        orderBy: [MealLogItemColumns.id.orderAsc],
-        trx: txn,
-      );
-
+      final batch = txn.batch();
+      for (final (table, orderBy) in _tableSpecs) {
+        batch.query(table, orderBy: orderBy);
+      }
+      final results = await batch.commit();
+      final tables = <BackupRawTableRows>[
+        for (var i = 0; i < _tableSpecs.length; i++)
+          BackupRawTableRows(
+            _tableSpecs[i].$1,
+            (results[i] as List<Object?>).cast<Map<String, Object?>>(),
+          ),
+      ];
       return ok(
-        BackupExportSnapshot(
-          latestMigration: latestMigration,
-          tables: [
-            BackupExportTableRows.models(Profile.table, profiles),
-            BackupExportTableRows.models(System.table, systems),
-            BackupExportTableRows.models(
-              RemindersConfig.table,
-              remindersConfigs,
-            ),
-            BackupExportTableRows.models(WeightRecord.table, weightRecords),
-            BackupExportTableRows.models(WeightGoal.table, weightGoals),
-            BackupExportTableRows.models(Equipment.table, equipment),
-            BackupExportTableRows.models(Exercise.table, exercises),
-            BackupExportTableRows.models(
-              StrengthExercise.table,
-              strengthExercises,
-            ),
-            BackupExportTableRows.models(CardioExercise.table, cardioExercises),
-            BackupExportTableRows.joinModels(
-              ExerciseEquipment.table,
-              exerciseEquipment,
-            ),
-            BackupExportTableRows.models(ExerciseRecord.table, exerciseRecords),
-            BackupExportTableRows.models(StrengthGoal.table, strengthGoals),
-            BackupExportTableRows.models(CardioGoal.table, cardioGoals),
-            BackupExportTableRows.models(Workout.table, workouts),
-            BackupExportTableRows.models(WorkoutSet.table, workoutSets),
-            BackupExportTableRows.models(
-              WorkoutSetExercise.table,
-              workoutSetExercises,
-            ),
-            BackupExportTableRows.models(
-              WorkoutSetExerciseOption.table,
-              workoutSetExerciseOptions,
-            ),
-            BackupExportTableRows.models(
-              WorkoutSetExerciseTarget.table,
-              workoutSetExerciseTargets,
-            ),
-            BackupExportTableRows.models(
-              WorkoutCardioSet.table,
-              workoutCardioSets,
-            ),
-            BackupExportTableRows.models(
-              WorkoutCardioSetExercise.table,
-              workoutCardioSetExercises,
-            ),
-            BackupExportTableRows.models(WorkoutRecord.table, workoutRecords),
-            BackupExportTableRows.models(
-              WorkoutSetRecord.table,
-              workoutSetRecords,
-            ),
-            BackupExportTableRows.models(
-              WorkoutSetExerciseRecord.table,
-              workoutSetExerciseRecords,
-            ),
-            BackupExportTableRows.models(
-              WorkoutCardioSetRecord.table,
-              workoutCardioSetRecords,
-            ),
-            BackupExportTableRows.models(
-              WorkoutCardioSetExerciseRecord.table,
-              workoutCardioSetExerciseRecords,
-            ),
-            BackupExportTableRows.models(WorkoutPlan.table, workoutPlans),
-            BackupExportTableRows.models(
-              WorkoutPlanWeek.table,
-              workoutPlanWeeks,
-            ),
-            BackupExportTableRows.models(WorkoutPlanDay.table, workoutPlanDays),
-            BackupExportTableRows.models(
-              WorkoutPlanWorkout.table,
-              workoutPlanWorkouts,
-            ),
-            BackupExportTableRows.models(
-              WorkoutPlanRecord.table,
-              workoutPlanRecords,
-            ),
-            BackupExportTableRows.models(
-              WorkoutPlanWeekRecord.table,
-              workoutPlanWeekRecords,
-            ),
-            BackupExportTableRows.models(
-              WorkoutPlanDayRecord.table,
-              workoutPlanDayRecords,
-            ),
-            BackupExportTableRows.models(
-              WorkoutPlanWorkoutRecord.table,
-              workoutPlanWorkoutRecords,
-            ),
-            BackupExportTableRows.models(Food.table, foods),
-            BackupExportTableRows.models(FoodPortion.table, foodPortions),
-            BackupExportTableRows.models(Recipe.table, recipes),
-            BackupExportTableRows.models(RecipeItem.table, recipeItems),
-            BackupExportTableRows.models(WeekMacroGoal.table, weekMacroGoals),
-            BackupExportTableRows.models(DayMacroGoal.table, dayMacroGoals),
-            BackupExportTableRows.models(
-              DailyNutritionLog.table,
-              dailyNutritionLogs,
-            ),
-            BackupExportTableRows.models(MealLog.table, mealLogs),
-            BackupExportTableRows.models(MealLogItem.table, mealLogItems),
-          ],
-        ),
+        BackupRawSnapshot(latestMigration: latestMigration, tables: tables),
       );
     } catch (e, st) {
       _logger.severe('Failed to capture export snapshot', e, st);
@@ -681,131 +173,67 @@ final class BackupSnapshotStore {
     }
   }
 
-  Future<Result<bool, ServiceError<OperationErrorTypes>>>
-  _hasInvalidExerciseReference(
-    Transaction txn, {
-    required String tableName,
-    required String exerciseIdColumn,
-    required ExerciseType expectedType,
-  }) async {
-    try {
-      final rows = await txn.rawQuery(
-        'SELECT 1 FROM $tableName t '
-        'LEFT JOIN ${Exercise.table} e '
-        'ON e.${ExerciseColumns.id.value} = t.$exerciseIdColumn '
-        'WHERE e.${ExerciseColumns.id.value} IS NULL '
-        'OR e.${ExerciseColumns.type.value} != ? '
-        'LIMIT 1',
-        [expectedType.value],
-      );
-      return ok(rows.isNotEmpty);
-    } catch (e, st) {
-      _logger.severe('Failed to validate imported exercise integrity', e, st);
-      return err(
-        const ServiceError(
-          type: OperationErrorTypes.operationFailure,
-          description: 'Failed to validate imported exercise references',
-        ),
-      );
-    }
-  }
-
-  Future<Result<bool, ServiceError<OperationErrorTypes>>>
-  _hasMissingExerciseSubtype(
-    Transaction txn, {
-    required String subtypeTable,
-    required String exerciseIdColumn,
-    required ExerciseType exerciseType,
-  }) async {
-    try {
-      final rows = await txn.rawQuery(
-        'SELECT 1 FROM ${Exercise.table} e '
-        'LEFT JOIN $subtypeTable s '
-        'ON s.$exerciseIdColumn = e.${ExerciseColumns.id.value} '
-        'WHERE e.${ExerciseColumns.type.value} = ? '
-        'AND s.$exerciseIdColumn IS NULL '
-        'LIMIT 1',
-        [exerciseType.value],
-      );
-      return ok(rows.isNotEmpty);
-    } catch (e, st) {
-      _logger.severe('Failed to validate imported exercise integrity', e, st);
-      return err(
-        const ServiceError(
-          type: OperationErrorTypes.operationFailure,
-          description: 'Failed to validate imported exercise references',
-        ),
-      );
-    }
-  }
-
   Future<Result<void, ServiceError<OperationErrorTypes>>>
   validateImportedExerciseIntegrity(
     Transaction txn,
     Map<String, int> tableCounts,
   ) async {
     try {
-      final subtypeDetailChecks = <(String, String, ExerciseType)>[
-        (
-          StrengthExercise.table,
-          StrengthExerciseColumns.exerciseId.value,
-          ExerciseType.strength,
-        ),
-        (
-          CardioExercise.table,
-          CardioExerciseColumns.exerciseId.value,
-          ExerciseType.cardio,
-        ),
-      ];
+      final branches = <String>[];
+      final args = <Object?>[];
 
-      for (final (tableName, exerciseIdCol, expectedType)
-          in subtypeDetailChecks) {
-        if ((tableCounts[tableName] ?? 0) == 0) continue;
-        final checkResult = await _hasInvalidExerciseReference(
-          txn,
-          tableName: tableName,
-          exerciseIdColumn: exerciseIdCol,
-          expectedType: expectedType,
+      void addInvalidRefCheck(
+        String tableName,
+        String exerciseIdCol,
+        ExerciseType expectedType,
+      ) {
+        if ((tableCounts[tableName] ?? 0) == 0) return;
+        branches.add(
+          "SELECT 'incompatible_ref' AS err WHERE EXISTS ("
+          'SELECT 1 FROM $tableName t '
+          'LEFT JOIN ${Exercise.table} e '
+          'ON e.${ExerciseColumns.id.value} = t.$exerciseIdCol '
+          'WHERE e.${ExerciseColumns.id.value} IS NULL '
+          'OR e.${ExerciseColumns.type.value} != ?)',
         );
-        if (checkResult.isErr()) {
-          return err(checkResult.error);
-        }
-        if (checkResult.value) {
-          return err(
-            const ServiceError(
-              type: OperationErrorTypes.operationFailure,
-              description:
-                  'Imported JSON contains incompatible exercise references',
-            ),
-          );
-        }
+        args.add(expectedType.value);
       }
+
+      addInvalidRefCheck(
+        StrengthExercise.table,
+        StrengthExerciseColumns.exerciseId.value,
+        ExerciseType.strength,
+      );
+      addInvalidRefCheck(
+        CardioExercise.table,
+        CardioExerciseColumns.exerciseId.value,
+        ExerciseType.cardio,
+      );
 
       if ((tableCounts[Exercise.table] ?? 0) > 0) {
-        for (final (tableName, exerciseIdCol, exerciseType)
-            in subtypeDetailChecks) {
-          final checkResult = await _hasMissingExerciseSubtype(
-            txn,
-            subtypeTable: tableName,
-            exerciseIdColumn: exerciseIdCol,
-            exerciseType: exerciseType,
+        for (final (subTable, exCol, exType) in [
+          (
+            StrengthExercise.table,
+            StrengthExerciseColumns.exerciseId.value,
+            ExerciseType.strength,
+          ),
+          (
+            CardioExercise.table,
+            CardioExerciseColumns.exerciseId.value,
+            ExerciseType.cardio,
+          ),
+        ]) {
+          branches.add(
+            "SELECT 'missing_subtype' AS err WHERE EXISTS ("
+            'SELECT 1 FROM ${Exercise.table} e '
+            'LEFT JOIN $subTable s ON s.$exCol = e.${ExerciseColumns.id.value} '
+            'WHERE e.${ExerciseColumns.type.value} = ? AND s.$exCol IS NULL)',
           );
-          if (checkResult.isErr()) {
-            return err(checkResult.error);
-          }
-          if (checkResult.value) {
-            return err(
-              const ServiceError(
-                type: OperationErrorTypes.operationFailure,
-                description:
-                    'Imported JSON contains exercises missing subtype details',
-              ),
-            );
-          }
+          args.add(exType.value);
         }
       }
 
-      final referenceChecks = <(String, String, ExerciseType)>[
+      for (final (tableName, exCol, exType) in [
         (
           StrengthGoal.table,
           StrengthGoalColumns.exerciseId.value,
@@ -846,32 +274,13 @@ final class BackupSnapshotStore {
           WorkoutCardioSetExerciseRecordColumns.exerciseId.value,
           ExerciseType.cardio,
         ),
-      ];
-
-      for (final (tableName, exerciseIdCol, expectedType) in referenceChecks) {
-        if ((tableCounts[tableName] ?? 0) == 0) continue;
-        final checkResult = await _hasInvalidExerciseReference(
-          txn,
-          tableName: tableName,
-          exerciseIdColumn: exerciseIdCol,
-          expectedType: expectedType,
-        );
-        if (checkResult.isErr()) {
-          return err(checkResult.error);
-        }
-        if (checkResult.value) {
-          return err(
-            const ServiceError(
-              type: OperationErrorTypes.operationFailure,
-              description:
-                  'Imported JSON contains incompatible exercise references',
-            ),
-          );
-        }
+      ]) {
+        addInvalidRefCheck(tableName, exCol, exType);
       }
 
       if ((tableCounts[WorkoutSetExerciseTarget.table] ?? 0) > 0) {
-        final mismatchedTargets = await txn.rawQuery(
+        branches.add(
+          "SELECT 'mismatched_target' AS err WHERE EXISTS ("
           'SELECT 1 FROM ${WorkoutSetExerciseTarget.table} t '
           'INNER JOIN ${WorkoutSetExercise.table} se '
           'ON se.${WorkoutSetExerciseColumns.id.value} = '
@@ -881,19 +290,10 @@ final class BackupSnapshotStore {
           'OR t.${WorkoutSetExerciseTargetColumns.workoutVersion.value} != '
           'se.${WorkoutSetExerciseColumns.workoutVersion.value} '
           'OR t.${WorkoutSetExerciseTargetColumns.workoutSetId.value} != '
-          'se.${WorkoutSetExerciseColumns.workoutSetId.value} '
-          'LIMIT 1',
+          'se.${WorkoutSetExerciseColumns.workoutSetId.value})',
         );
-        if (mismatchedTargets.isNotEmpty) {
-          return err(
-            const ServiceError(
-              type: OperationErrorTypes.operationFailure,
-              description: 'Imported JSON contains workout targets mismatched with their parent set exercise',
-            ),
-          );
-        }
-
-        final unassignedTargets = await txn.rawQuery(
+        branches.add(
+          "SELECT 'unassigned_target' AS err WHERE EXISTS ("
           'SELECT 1 FROM ${WorkoutSetExerciseTarget.table} t '
           'INNER JOIN ${WorkoutSetExercise.table} se '
           'ON se.${WorkoutSetExerciseColumns.id.value} = '
@@ -905,19 +305,10 @@ final class BackupSnapshotStore {
           'WHERE o.${WorkoutSetExerciseOptionColumns.workoutSetExerciseId.value} = '
           'se.${WorkoutSetExerciseColumns.id.value} '
           'AND o.${WorkoutSetExerciseOptionColumns.exerciseId.value} = '
-          't.${WorkoutSetExerciseTargetColumns.exerciseId.value}'
-          ') LIMIT 1',
+          't.${WorkoutSetExerciseTargetColumns.exerciseId.value}))',
         );
-        if (unassignedTargets.isNotEmpty) {
-          return err(
-            const ServiceError(
-              type: OperationErrorTypes.operationFailure,
-              description: 'Imported JSON contains workout targets referencing unassigned exercises',
-            ),
-          );
-        }
-
-        final outOfBoundsTargets = await txn.rawQuery(
+        branches.add(
+          "SELECT 'oob_target' AS err WHERE EXISTS ("
           'SELECT 1 FROM ${WorkoutSetExerciseTarget.table} t '
           'INNER JOIN ${WorkoutSetExercise.table} se '
           'ON se.${WorkoutSetExerciseColumns.id.value} = '
@@ -927,20 +318,34 @@ final class BackupSnapshotStore {
           'se.${WorkoutSetExerciseColumns.workoutSetId.value} '
           'WHERE t.${WorkoutSetExerciseTargetColumns.setNumber.value} IS NOT NULL '
           'AND t.${WorkoutSetExerciseTargetColumns.setNumber.value} > '
-          'COALESCE(ws.${WorkoutSetColumns.maxSets.value}, ws.${WorkoutSetColumns.minSets.value}) '
-          'LIMIT 1',
+          'COALESCE(ws.${WorkoutSetColumns.maxSets.value}, ws.${WorkoutSetColumns.minSets.value}))',
         );
-        if (outOfBoundsTargets.isNotEmpty) {
-          return err(
-            const ServiceError(
-              type: OperationErrorTypes.operationFailure,
-              description: 'Imported JSON contains workout targets with set numbers exceeding the parent set limit',
-            ),
-          );
-        }
       }
 
-      return ok(null);
+      if (branches.isEmpty) return ok(null);
+
+      final rows = await txn.rawQuery(
+        '${branches.join(' UNION ALL ')} LIMIT 1',
+        args,
+      );
+      if (rows.isEmpty) return ok(null);
+
+      final message = switch (rows.first['err'] as String?) {
+        'incompatible_ref' =>
+          'Imported JSON contains incompatible exercise references',
+        'missing_subtype' =>
+          'Imported JSON contains exercises missing subtype details',
+        'mismatched_target' => 'Imported JSON contains workout targets mismatched with their parent set exercise',
+        'unassigned_target' => 'Imported JSON contains workout targets referencing unassigned exercises',
+        'oob_target' => 'Imported JSON contains workout targets with set numbers exceeding the parent set limit',
+        _ => 'Failed to validate imported exercise references',
+      };
+      return err(
+        ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: message,
+        ),
+      );
     } catch (e, st) {
       _logger.severe('Failed to validate imported exercise integrity', e, st);
       return err(

@@ -144,12 +144,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
     try {
       final backupCubit = context.read<BackupCubit>();
       if (backupCubit.state.isBusy) return;
-      if (backupCubit.state.config == null &&
-          !backupCubit.state.isLoadingConfig) {
-        backupCubit.loadBackupConfig();
-      }
       if (isStartup) {
-        backupCubit.reconcileAndCheckDueBackup();
+        backupCubit.initializeAndCheckDueBackup();
       } else {
         backupCubit.checkDueBackupIfNeeded();
       }
@@ -214,6 +210,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
         if (_shouldRedirectToOnboarding(state)) {
           GoRouter.maybeOf(context)?.go(Routes.onboarding.name);
         }
+        if (state.profile != null &&
+            !state.isLoading &&
+            !_backupCheckTriggered) {
+          _triggerBackupReconcileIfNeeded(isStartup: true);
+        }
       },
       builder: (context, state) {
         final hasStartupError =
@@ -236,13 +237,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
             !state.isLoading &&
             state.profile != null) {
           _startWarmUpIfNeeded();
-          if (!_backupCheckTriggered) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) {
-                _triggerBackupReconcileIfNeeded(isStartup: true);
-              }
-            });
-          }
         }
 
         final activeIndex = isHomeLoading ? 0 : _currentIndex;

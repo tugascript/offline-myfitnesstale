@@ -143,6 +143,34 @@ final class BackupCrypto {
     });
   }
 
+  /// Verifies [passkey] against any of [hashes] inside a single worker isolate.
+  Future<int?> verifyAnyPasskey(String passkey, List<String> hashes) async {
+    if (passkey.isEmpty || hashes.isEmpty || isBackupPasskeyTooLong(passkey)) {
+      return null;
+    }
+
+    return Isolate.run(() async {
+      final sodium = await SodiumSumoInit.init();
+      for (var i = 0; i < hashes.length; i++) {
+        final hash = hashes[i];
+        if (hash.isEmpty) continue;
+        try {
+          if (sodium.crypto.pwhash.strVerify(
+            passwordHash: hash,
+            password: passkey,
+          )) {
+            return i;
+          }
+        } on ArgumentError {
+          // Try next hash.
+        } on SodiumException {
+          // Try next hash.
+        }
+      }
+      return null;
+    });
+  }
+
   static SecureKey _deriveKeySync({
     required SodiumSumo sodium,
     required String password,

@@ -18,6 +18,7 @@
 import 'package:equatable/equatable.dart';
 
 import '../../../models/sqlite/backup_model.dart';
+import '../../../utils/dates.dart';
 import '../../../utils/enums.dart';
 
 final class BackupRecordDto extends Equatable {
@@ -52,15 +53,9 @@ final class BackupRecordDto extends Equatable {
       id: model.id ?? 0,
       provider: model.provider,
       status: model.status,
-      startedAt: DateTime.fromMillisecondsSinceEpoch(
-        model.startedAt * 1000,
-        isUtc: true,
-      ),
+      startedAt: DateUtilities.fromUtcUnix(model.startedAt),
       finishedAt: model.finishedAt != null
-          ? DateTime.fromMillisecondsSinceEpoch(
-              model.finishedAt! * 1000,
-              isUtc: true,
-            )
+          ? DateUtilities.fromUtcUnix(model.finishedAt!)
           : null,
       path: model.path,
       encrypted: model.encrypted,

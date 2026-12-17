@@ -26,6 +26,8 @@ import '../../view_models/backup_cubit.dart';
 import '../../view_models/states/backup_state.dart';
 
 class CloudBackupPickerModal extends StatelessWidget {
+  static final DateFormat _dateFormat = DateFormat.yMMMd().add_jm();
+
   final BackupProvider provider;
 
   const CloudBackupPickerModal({super.key, required this.provider});
@@ -34,11 +36,7 @@ class CloudBackupPickerModal extends StatelessWidget {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final colors = context.appColors;
-    final title = provider == BackupProvider.iCloud
-        ? 'iCloud Backups'
-        : 'Google Drive Backups';
-
-    final dateFormat = DateFormat.yMMMd().add_jm();
+    final title = '${provider.displayName} Backups';
 
     return AppModal(
       title: title,
@@ -87,9 +85,7 @@ class CloudBackupPickerModal extends StatelessWidget {
             return AppEmptyState(
               key: const ValueKey('cloud-backup-picker-empty'),
               title: 'No Backups Found',
-              subtitle: provider == BackupProvider.iCloud
-                  ? 'No backups were found in iCloud Drive.'
-                  : 'No backups were found in Google Drive.',
+              subtitle: 'No backups were found in ${provider.displayName}.',
               icon: Icons.cloud_queue,
             );
           }
@@ -110,7 +106,7 @@ class CloudBackupPickerModal extends StatelessWidget {
               for (final file in state.cloudBackups) ...[
                 _CloudBackupListItem(
                   file: file,
-                  dateFormat: dateFormat,
+                  dateFormat: _dateFormat,
                   onTap: () => Navigator.of(context).pop(file),
                 ),
                 SizedBox(height: sizes.halfSpacing),

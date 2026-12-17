@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import '../../utils/errors.dart';
+
 enum CreatedBy {
   user("user"),
   system("system");
@@ -23,10 +25,11 @@ enum CreatedBy {
 
   const CreatedBy(this.value);
 
-  static CreatedBy fromValue(String v) => CreatedBy.values.firstWhere(
-    (c) => c.value == v,
-    orElse: () => CreatedBy.user,
-  );
+  static CreatedBy fromValue(String v) => switch (v) {
+    "user" => CreatedBy.user,
+    "system" => CreatedBy.system,
+    _ => CreatedBy.user,
+  };
 }
 
 enum EditorType {
@@ -38,10 +41,12 @@ enum EditorType {
 
   const EditorType(this.value);
 
-  static EditorType fromValue(String v) => EditorType.values.firstWhere(
-    (e) => e.value == v,
-    orElse: () => EditorType.basic,
-  );
+  static EditorType fromValue(String v) => switch (v) {
+    "basic" => EditorType.basic,
+    "advanced" => EditorType.advanced,
+    "cardio" => EditorType.cardio,
+    _ => EditorType.basic,
+  };
 }
 
 enum MuscleGroup {
@@ -55,10 +60,14 @@ enum MuscleGroup {
 
   const MuscleGroup(this.value);
 
-  static MuscleGroup fromValue(String v) => MuscleGroup.values.firstWhere(
-    (m) => m.value == v,
-    orElse: () => MuscleGroup.full,
-  );
+  static MuscleGroup fromValue(String v) => switch (v) {
+    "full" => MuscleGroup.full,
+    "push" => MuscleGroup.push,
+    "pull" => MuscleGroup.pull,
+    "legs" => MuscleGroup.legs,
+    "core" => MuscleGroup.core,
+    _ => MuscleGroup.full,
+  };
 }
 
 enum Muscle {
@@ -97,8 +106,39 @@ enum Muscle {
 
   const Muscle(this.value);
 
-  static Muscle fromValue(String v) =>
-      Muscle.values.firstWhere((m) => m.value == v, orElse: () => Muscle.chest);
+  static Muscle fromValue(String v) => switch (v) {
+    "chest" => Muscle.chest,
+    "upper_chest" => Muscle.upperChest,
+    "lower_chest" => Muscle.lowerChest,
+    "inner_chest" => Muscle.innerChest,
+    "shoulders" => Muscle.shoulders,
+    "front_delts" => Muscle.frontDelts,
+    "side_delts" => Muscle.sideDelts,
+    "rear_delts" => Muscle.rearDelts,
+    "triceps" => Muscle.triceps,
+    "neck" => Muscle.neck,
+    "trapezius" => Muscle.trapezius,
+    "upper_trapezius" => Muscle.upperTrapezius,
+    "middle_trapezius" => Muscle.middleTrapezius,
+    "lower_trapezius" => Muscle.lowerTrapezius,
+    "rhomboids" => Muscle.rhomboids,
+    "lats" => Muscle.lats,
+    "biceps" => Muscle.biceps,
+    "brachialis" => Muscle.brachialis,
+    "forearms" => Muscle.forearms,
+    "quadriceps" => Muscle.quadriceps,
+    "hamstrings" => Muscle.hamstrings,
+    "glutes" => Muscle.glutes,
+    "calves" => Muscle.calves,
+    "tibialis" => Muscle.tibialis,
+    "adductors" => Muscle.adductors,
+    "abdominals" => Muscle.abdominals,
+    "upper_abs" => Muscle.upperAbs,
+    "lower_abs" => Muscle.lowerAbs,
+    "obliques" => Muscle.obliques,
+    "lower_back" => Muscle.lowerBack,
+    _ => Muscle.chest,
+  };
 
   static Set<Muscle> fromMuscleGroup(MuscleGroup mg) => switch (mg) {
     MuscleGroup.full => Muscle.values.toSet(),
@@ -153,8 +193,12 @@ enum Gender {
 
   const Gender(this.value);
 
-  static Gender fromValue(String v) =>
-      Gender.values.firstWhere((g) => g.value == v, orElse: () => Gender.other);
+  static Gender fromValue(String v) => switch (v) {
+    "male" => Gender.male,
+    "female" => Gender.female,
+    "other" => Gender.other,
+    _ => Gender.other,
+  };
 }
 
 enum Units {
@@ -165,8 +209,11 @@ enum Units {
 
   const Units(this.value);
 
-  static Units fromValue(String v) =>
-      Units.values.firstWhere((u) => u.value == v, orElse: () => Units.metric);
+  static Units fromValue(String v) => switch (v) {
+    "metric" => Units.metric,
+    "imperial" => Units.imperial,
+    _ => Units.metric,
+  };
 }
 
 enum ThemeType {
@@ -178,10 +225,12 @@ enum ThemeType {
 
   const ThemeType(this.value);
 
-  static ThemeType fromValue(String v) => ThemeType.values.firstWhere(
-    (t) => t.value == v,
-    orElse: () => ThemeType.system,
-  );
+  static ThemeType fromValue(String v) => switch (v) {
+    "system" => ThemeType.system,
+    "light" => ThemeType.light,
+    "dark" => ThemeType.dark,
+    _ => ThemeType.system,
+  };
 }
 
 enum VideoPlatform {
@@ -199,10 +248,18 @@ enum VideoPlatform {
 
   const VideoPlatform(this.value);
 
-  static VideoPlatform fromValue(String v) => VideoPlatform.values.firstWhere(
-    (p) => p.value == v,
-    orElse: () => VideoPlatform.youtube,
-  );
+  static VideoPlatform fromValue(String v) => switch (v) {
+    'youtube' => VideoPlatform.youtube,
+    'vimeo' => VideoPlatform.vimeo,
+    'facebook' => VideoPlatform.facebook,
+    'tiktok' => VideoPlatform.tiktok,
+    'instagram' => VideoPlatform.instagram,
+    'dailymotion' => VideoPlatform.dailymotion,
+    'assets' => VideoPlatform.assets,
+    'files' => VideoPlatform.files,
+    'custom' => VideoPlatform.custom,
+    _ => VideoPlatform.youtube,
+  };
 
   static const List<VideoPlatform> supportedVideoPlatforms = [
     VideoPlatform.youtube,
@@ -218,10 +275,12 @@ enum PictureStorage {
 
   const PictureStorage(this.value);
 
-  static PictureStorage fromValue(String v) => PictureStorage.values.firstWhere(
-    (p) => p.value == v,
-    orElse: () => PictureStorage.files,
-  );
+  static PictureStorage fromValue(String v) => switch (v) {
+    "assets" => PictureStorage.assets,
+    "files" => PictureStorage.files,
+    "network" => PictureStorage.network,
+    _ => PictureStorage.files,
+  };
 }
 
 enum Difficulty {
@@ -235,10 +294,14 @@ enum Difficulty {
 
   const Difficulty(this.value);
 
-  static Difficulty fromValue(int v) => Difficulty.values.firstWhere(
-    (d) => d.value == v,
-    orElse: () => Difficulty.beginner,
-  );
+  static Difficulty fromValue(int v) => switch (v) {
+    1 => Difficulty.beginner,
+    2 => Difficulty.beginnerIntermediate,
+    3 => Difficulty.intermediate,
+    4 => Difficulty.intermediateAdvanced,
+    5 => Difficulty.advanced,
+    _ => Difficulty.beginner,
+  };
 }
 
 enum WorkoutTimeOfDay {
@@ -252,8 +315,14 @@ enum WorkoutTimeOfDay {
 
   const WorkoutTimeOfDay(this.value);
 
-  static WorkoutTimeOfDay fromValue(String v) => WorkoutTimeOfDay.values
-      .firstWhere((t) => t.value == v, orElse: () => WorkoutTimeOfDay.anytime);
+  static WorkoutTimeOfDay fromValue(String v) => switch (v) {
+    "anytime" => WorkoutTimeOfDay.anytime,
+    "morning" => WorkoutTimeOfDay.morning,
+    "afternoon" => WorkoutTimeOfDay.afternoon,
+    "evening" => WorkoutTimeOfDay.evening,
+    "night" => WorkoutTimeOfDay.night,
+    _ => WorkoutTimeOfDay.anytime,
+  };
 }
 
 enum SetUpStatus {
@@ -265,10 +334,12 @@ enum SetUpStatus {
 
   const SetUpStatus(this.value);
 
-  static SetUpStatus fromValue(String v) => SetUpStatus.values.firstWhere(
-    (s) => s.value == v,
-    orElse: () => SetUpStatus.notStarted,
-  );
+  static SetUpStatus fromValue(String v) => switch (v) {
+    "not_started" => SetUpStatus.notStarted,
+    "skipped" => SetUpStatus.skipped,
+    "completed" => SetUpStatus.completed,
+    _ => SetUpStatus.notStarted,
+  };
 }
 
 enum ProgressStatus {
@@ -289,10 +360,13 @@ enum ProgressStatus {
   /// and detecting finished workout slots.
   bool get isFinished => isResolved || this == abandoned;
 
-  static ProgressStatus fromValue(String v) => ProgressStatus.values.firstWhere(
-    (p) => p.value == v,
-    orElse: () => ProgressStatus.inProgress,
-  );
+  static ProgressStatus fromValue(String v) => switch (v) {
+    "in_progress" => ProgressStatus.inProgress,
+    "completed" => ProgressStatus.completed,
+    "skipped" => ProgressStatus.skipped,
+    "abandoned" => ProgressStatus.abandoned,
+    _ => ProgressStatus.inProgress,
+  };
 }
 
 enum WeightGoalPhase {
@@ -304,8 +378,12 @@ enum WeightGoalPhase {
 
   const WeightGoalPhase(this.value);
 
-  static WeightGoalPhase fromValue(String v) => WeightGoalPhase.values
-      .firstWhere((g) => g.value == v, orElse: () => WeightGoalPhase.bulk);
+  static WeightGoalPhase fromValue(String v) => switch (v) {
+    "bulk" => WeightGoalPhase.bulk,
+    "cut" => WeightGoalPhase.cut,
+    "maintain" => WeightGoalPhase.maintain,
+    _ => WeightGoalPhase.bulk,
+  };
 }
 
 enum WorkoutPhase {
@@ -318,10 +396,13 @@ enum WorkoutPhase {
 
   const WorkoutPhase(this.value);
 
-  static WorkoutPhase fromValue(String v) => WorkoutPhase.values.firstWhere(
-    (p) => p.value == v,
-    orElse: () => WorkoutPhase.endurance,
-  );
+  static WorkoutPhase fromValue(String v) => switch (v) {
+    "endurance" => WorkoutPhase.endurance,
+    "hypertrophy" => WorkoutPhase.hypertrophy,
+    "max_strength" => WorkoutPhase.maxStrength,
+    "power" => WorkoutPhase.power,
+    _ => WorkoutPhase.endurance,
+  };
 }
 
 enum WorkoutSetExerciseDifficultyType {
@@ -333,11 +414,12 @@ enum WorkoutSetExerciseDifficultyType {
 
   const WorkoutSetExerciseDifficultyType(this.value);
 
-  static WorkoutSetExerciseDifficultyType fromValue(String v) =>
-      WorkoutSetExerciseDifficultyType.values.firstWhere(
-        (d) => d.value == v,
-        orElse: () => WorkoutSetExerciseDifficultyType.rir,
-      );
+  static WorkoutSetExerciseDifficultyType fromValue(String v) => switch (v) {
+    "RIR" => WorkoutSetExerciseDifficultyType.rir,
+    "RPE" => WorkoutSetExerciseDifficultyType.rpe,
+    "RMP" => WorkoutSetExerciseDifficultyType.rmp,
+    _ => WorkoutSetExerciseDifficultyType.rir,
+  };
 
   int get maxValue {
     switch (this) {
@@ -385,10 +467,15 @@ enum WorkoutSetType {
 
   const WorkoutSetType(this.value);
 
-  static WorkoutSetType fromValue(String v) => WorkoutSetType.values.firstWhere(
-    (t) => t.value == v,
-    orElse: () => WorkoutSetType.standard,
-  );
+  static WorkoutSetType fromValue(String v) => switch (v) {
+    "standard" => WorkoutSetType.standard,
+    "drop" => WorkoutSetType.drop,
+    "super" => WorkoutSetType.superSet,
+    "giant" => WorkoutSetType.giant,
+    "pyramid" => WorkoutSetType.pyramid,
+    "circuit" => WorkoutSetType.circuit,
+    _ => WorkoutSetType.standard,
+  };
 }
 
 enum WorkoutPlanScheduleType {
@@ -420,11 +507,13 @@ enum WorkoutPlanWeekScheduleMode {
 
   bool get isMoving => this == moving;
 
-  static WorkoutPlanWeekScheduleMode fromValue(String v) =>
-      WorkoutPlanWeekScheduleMode.values.firstWhere(
-        (s) => s.value == v,
-        orElse: () => WorkoutPlanWeekScheduleMode.automatic,
-      );
+  static WorkoutPlanWeekScheduleMode fromValue(String v) => switch (v) {
+    "automatic" => WorkoutPlanWeekScheduleMode.automatic,
+    "hybrid" => WorkoutPlanWeekScheduleMode.hybrid,
+    "manual" => WorkoutPlanWeekScheduleMode.manual,
+    "moving" => WorkoutPlanWeekScheduleMode.moving,
+    _ => WorkoutPlanWeekScheduleMode.automatic,
+  };
 }
 
 enum ReminderSchedule {
@@ -436,8 +525,12 @@ enum ReminderSchedule {
 
   const ReminderSchedule(this.value);
 
-  static ReminderSchedule fromValue(String v) => ReminderSchedule.values
-      .firstWhere((s) => s.value == v, orElse: () => ReminderSchedule.daily);
+  static ReminderSchedule fromValue(String v) => switch (v) {
+    "daily" => ReminderSchedule.daily,
+    "weekly" => ReminderSchedule.weekly,
+    "monthly" => ReminderSchedule.monthly,
+    _ => ReminderSchedule.daily,
+  };
 }
 
 enum DayOfWeek {
@@ -486,10 +579,23 @@ enum FoodCategory {
 
   const FoodCategory(this.value);
 
-  static FoodCategory fromValue(String v) => FoodCategory.values.firstWhere(
-    (c) => c.value == v,
-    orElse: () => FoodCategory.other,
-  );
+  static FoodCategory fromValue(String v) => switch (v) {
+    "meat_and_poultry" => FoodCategory.meatAndPoultry,
+    "fish_and_seafood" => FoodCategory.fishAndSeafood,
+    "dairy_and_eggs" => FoodCategory.dairyAndEggs,
+    "grains_and_cereals" => FoodCategory.grainsAndCereals,
+    "fruits" => FoodCategory.fruits,
+    "vegetables" => FoodCategory.vegetables,
+    "legumes" => FoodCategory.legumes,
+    "nuts_and_seeds" => FoodCategory.nutsAndSeeds,
+    "fats_and_oils" => FoodCategory.fatsAndOils,
+    "supplements" => FoodCategory.supplements,
+    "beverages" => FoodCategory.beverages,
+    "snacks_and_sweets" => FoodCategory.snacksAndSweets,
+    "prepared_meals" => FoodCategory.preparedMeals,
+    "other" => FoodCategory.other,
+    _ => FoodCategory.other,
+  };
 }
 
 enum MealType {
@@ -502,10 +608,13 @@ enum MealType {
 
   const MealType(this.value);
 
-  static MealType fromValue(String v) => MealType.values.firstWhere(
-    (m) => m.value == v,
-    orElse: () => MealType.snack,
-  );
+  static MealType fromValue(String v) => switch (v) {
+    "breakfast" => MealType.breakfast,
+    "lunch" => MealType.lunch,
+    "dinner" => MealType.dinner,
+    "snack" => MealType.snack,
+    _ => MealType.snack,
+  };
 }
 
 enum MacroGoalType {
@@ -516,10 +625,11 @@ enum MacroGoalType {
 
   const MacroGoalType(this.value);
 
-  static MacroGoalType fromValue(String v) => MacroGoalType.values.firstWhere(
-    (w) => w.value == v,
-    orElse: () => MacroGoalType.flat,
-  );
+  static MacroGoalType fromValue(String v) => switch (v) {
+    "flat" => MacroGoalType.flat,
+    "calorie_cycling" => MacroGoalType.calorieCycling,
+    _ => MacroGoalType.flat,
+  };
 }
 
 enum BackupProvider {
@@ -536,6 +646,14 @@ enum BackupProvider {
   bool get isCloudProvider =>
       this == BackupProvider.googleDrive || this == BackupProvider.iCloud;
 
+  String get displayName => switch (this) {
+    BackupProvider.googleDrive => 'Google Drive',
+    BackupProvider.iCloud => 'iCloud',
+    BackupProvider.localFile => 'Local File',
+    BackupProvider.oneDrive => 'OneDrive',
+    BackupProvider.myFitnessTale => 'My Fitness Tale',
+  };
+
   static BackupProvider defaultForIos(bool isIos) =>
       isIos ? BackupProvider.iCloud : BackupProvider.googleDrive;
 
@@ -543,10 +661,14 @@ enum BackupProvider {
       ? const [BackupProvider.iCloud, BackupProvider.localFile]
       : const [BackupProvider.googleDrive, BackupProvider.localFile];
 
-  static BackupProvider fromValue(String v) => BackupProvider.values.firstWhere(
-    (p) => p.value == v,
-    orElse: () => BackupProvider.googleDrive,
-  );
+  static BackupProvider fromValue(String v) => switch (v) {
+    "google_drive" => BackupProvider.googleDrive,
+    "icloud" => BackupProvider.iCloud,
+    "one_drive" => BackupProvider.oneDrive,
+    "local_file" => BackupProvider.localFile,
+    "my_fitness_tale" => BackupProvider.myFitnessTale,
+    _ => BackupProvider.googleDrive,
+  };
 
   static List<BackupProvider> supportedValues() => [
     BackupProvider.googleDrive,
@@ -572,10 +694,18 @@ enum BackupSchedule {
 
   int get intervalSeconds => interval.inSeconds;
 
-  static BackupSchedule fromValue(String v) => BackupSchedule.values.firstWhere(
-    (s) => s.value == v,
-    orElse: () => BackupSchedule.daily,
-  );
+  String get displayName => switch (this) {
+    BackupSchedule.daily => 'Daily',
+    BackupSchedule.weekly => 'Weekly',
+    BackupSchedule.monthly => 'Monthly',
+  };
+
+  static BackupSchedule fromValue(String v) => switch (v) {
+    "daily" => BackupSchedule.daily,
+    "weekly" => BackupSchedule.weekly,
+    "monthly" => BackupSchedule.monthly,
+    _ => BackupSchedule.daily,
+  };
 }
 
 enum BackupRunStatus {
@@ -587,11 +717,12 @@ enum BackupRunStatus {
 
   const BackupRunStatus(this.value);
 
-  static BackupRunStatus fromValue(String v) =>
-      BackupRunStatus.values.firstWhere(
-        (s) => s.value == v,
-        orElse: () => BackupRunStatus.inProgress,
-      );
+  static BackupRunStatus fromValue(String v) => switch (v) {
+    "in_progress" => BackupRunStatus.inProgress,
+    "completed" => BackupRunStatus.completed,
+    "failed" => BackupRunStatus.failed,
+    _ => BackupRunStatus.inProgress,
+  };
 }
 
 enum BackupErrorCode {
@@ -608,16 +739,30 @@ enum BackupErrorCode {
 
   const BackupErrorCode(this.value);
 
+  BackupDestinationErrorTypes get destinationErrorType => switch (this) {
+    BackupErrorCode.authRequired => BackupDestinationErrorTypes.authRequired,
+    BackupErrorCode.folderAccessLost || BackupErrorCode.icloudUnavailable =>
+      BackupDestinationErrorTypes.destinationUnavailable,
+    BackupErrorCode.wifiRequired => BackupDestinationErrorTypes.wifiRequired,
+    BackupErrorCode.passkeyMissing => BackupDestinationErrorTypes.invalidInput,
+    BackupErrorCode.networkError => BackupDestinationErrorTypes.networkError,
+    BackupErrorCode.storageFull => BackupDestinationErrorTypes.storageFull,
+    BackupErrorCode.unknown => BackupDestinationErrorTypes.operationFailure,
+  };
+
   static BackupErrorCode? tryFromValue(String? v) {
     if (v == null || v.isEmpty) return null;
-    for (final code in BackupErrorCode.values) {
-      if (code.value == v) return code;
-    }
-    return BackupErrorCode.unknown;
+    return switch (v) {
+      'auth_required' => BackupErrorCode.authRequired,
+      'folder_access_lost' => BackupErrorCode.folderAccessLost,
+      'wifi_required' => BackupErrorCode.wifiRequired,
+      'icloud_unavailable' => BackupErrorCode.icloudUnavailable,
+      'network_error' => BackupErrorCode.networkError,
+      'storage_full' => BackupErrorCode.storageFull,
+      'passkey_missing' => BackupErrorCode.passkeyMissing,
+      _ => BackupErrorCode.unknown,
+    };
   }
-
-  static BackupErrorCode fromValue(String v) =>
-      tryFromValue(v) ?? BackupErrorCode.unknown;
 }
 
 enum ExerciseType {
@@ -698,11 +843,14 @@ enum EquipmentRarity {
 
   const EquipmentRarity(this.value);
 
-  static EquipmentRarity fromValue(String v) =>
-      EquipmentRarity.values.firstWhere(
-        (r) => r.value == v,
-        orElse: () => EquipmentRarity.veryCommon,
-      );
+  static EquipmentRarity fromValue(String v) => switch (v) {
+    "very_common" => EquipmentRarity.veryCommon,
+    "common" => EquipmentRarity.common,
+    "uncommon" => EquipmentRarity.uncommon,
+    "rare" => EquipmentRarity.rare,
+    "legendary" => EquipmentRarity.legendary,
+    _ => EquipmentRarity.veryCommon,
+  };
 }
 
 enum MigrationStatus {
@@ -715,8 +863,13 @@ enum MigrationStatus {
 
   const MigrationStatus(this.value);
 
-  static MigrationStatus fromValue(String v) => MigrationStatus.values
-      .firstWhere((s) => s.value == v, orElse: () => MigrationStatus.pending);
+  static MigrationStatus fromValue(String v) => switch (v) {
+    "pending" => MigrationStatus.pending,
+    "applied" => MigrationStatus.applied,
+    "rolled_back" => MigrationStatus.rolledBack,
+    "failed" => MigrationStatus.failed,
+    _ => MigrationStatus.pending,
+  };
 }
 
 enum MigrationDirection {
@@ -727,6 +880,9 @@ enum MigrationDirection {
 
   const MigrationDirection(this.value);
 
-  static MigrationDirection fromValue(String v) => MigrationDirection.values
-      .firstWhere((d) => d.value == v, orElse: () => MigrationDirection.up);
+  static MigrationDirection fromValue(String v) => switch (v) {
+    "up" => MigrationDirection.up,
+    "down" => MigrationDirection.down,
+    _ => MigrationDirection.up,
+  };
 }

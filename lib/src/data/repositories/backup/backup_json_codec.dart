@@ -69,6 +69,23 @@ import '../../utils/enums.dart';
 import '../../utils/time_of_day_value.dart';
 import '../../utils/weekday_time_of_day_value.dart';
 
+final class BackupRawTableRows {
+  final String tableName;
+  final List<Map<String, Object?>> rows;
+
+  const BackupRawTableRows(this.tableName, this.rows);
+}
+
+final class BackupRawSnapshot {
+  final Migration latestMigration;
+  final List<BackupRawTableRows> tables;
+
+  const BackupRawSnapshot({
+    required this.latestMigration,
+    required this.tables,
+  });
+}
+
 final class BackupExportSnapshot {
   final Migration latestMigration;
   final List<BackupExportTableRows> tables;
@@ -159,6 +176,16 @@ sealed class BackupJsonCodec {
     _importTableSpecs.map((spec) => spec.tableName),
   );
 
+  static bool _isLeapYear(int year) =>
+      (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0);
+
+  static int _daysInMonth(int year, int month) => switch (month) {
+    1 || 3 || 5 || 7 || 8 || 10 || 12 => 31,
+    4 || 6 || 9 || 11 => 30,
+    2 => _isLeapYear(year) ? 29 : 28,
+    _ => 0,
+  };
+
   static void _validateNumericDate(int value) {
     if (value < 10000101 || value > 99991231) {
       throw const FormatException('Numeric date out of range');
@@ -166,11 +193,7 @@ sealed class BackupJsonCodec {
     final year = value ~/ 10000;
     final month = (value ~/ 100) % 100;
     final day = value % 100;
-    if (month < 1 || month > 12 || day < 1 || day > 31) {
-      throw const FormatException('Invalid calendar date');
-    }
-    final parsed = DateUtilities.convertNumericDate(value);
-    if (parsed.year != year || parsed.month != month || parsed.day != day) {
+    if (month < 1 || month > 12 || day < 1 || day > _daysInMonth(year, month)) {
       throw const FormatException('Invalid calendar date');
     }
   }
@@ -180,7 +203,6 @@ sealed class BackupJsonCodec {
         value > DateUtilities.maxUnixSeconds) {
       throw const FormatException('Unix timestamp out of range');
     }
-    DateUtilities.getDateFromUnix(value);
   }
 
   static void _validateRowTemporalFields(
@@ -210,6 +232,164 @@ sealed class BackupJsonCodec {
       }
       _validateUnixTimestamp(value);
     }
+  }
+
+  static const int _streamFlushThresholdChars = 32 * 1024;
+
+  static const Map<String, Set<String>> _boolColumnsByTable = {
+    DayMacroGoal.table: {'is_active'},
+    Equipment.table: {'is_favorite'},
+    Exercise.table: {'is_favorite'},
+    Food.table: {'is_favorite'},
+    Recipe.table: {'is_favorite'},
+    RemindersConfig.table: {
+      'macro_tracking_on',
+      'weight_records_on',
+      'workouts_on',
+    },
+    System.table: {'notifications_on'},
+    WeekMacroGoal.table: {'is_active'},
+    Workout.table: {'is_favorite'},
+    WorkoutPlanDay.table: {'is_optional', 'is_rest_day'},
+    WorkoutPlan.table: {'is_favorite'},
+    WorkoutPlanWorkout.table: {'is_optional'},
+    WorkoutSetExercise.table: {'to_max_reps'},
+  };
+
+  static const Map<String, Set<String>> _rawJsonColumnsByTable = {
+    DayMacroGoal.table: {'days'},
+    Equipment.table: {'picture'},
+    Exercise.table: {'picture', 'video'},
+    ExerciseRecord.table: {'picture', 'video'},
+    Food.table: {'micros'},
+    MealLogItem.table: {'logged_micros'},
+    RecipeItem.table: {'total_micros'},
+    Recipe.table: {'serving_micros'},
+    StrengthExercise.table: {'muscles'},
+    Workout.table: {'muscle_groups', 'muscles', 'picture', 'video'},
+    WorkoutPlan.table: {'picture', 'video'},
+    WorkoutRecord.table: {'muscle_groups', 'muscles'},
+    WorkoutSetExercise.table: {'difficulty'},
+    WorkoutSetExerciseRecord.table: {'difficulty'},
+  };
+
+  /// Streams [snapshot] directly as UTF-8 JSON bytes into [byteSink] in 32 KiB
+  /// chunks without materializing ORM Models or a full-document JSON buffer.
+  static ({int migrationVersion, int totalRows, Map<String, int> tableCounts})
+  writeRawSnapshotToSink(
+    BackupRawSnapshot snapshot,
+    Sink<List<int>> byteSink, {
+    int? maxUtf8Bytes,
+  }) {
+    final buf = StringBuffer();
+    var emittedBytes = 0;
+
+    void flushIfNeeded({bool force = false}) {
+      if (buf.isEmpty || (!force && buf.length < _streamFlushThresholdChars)) {
+        return;
+      }
+      final chunk = utf8.encode(buf.toString());
+      buf.clear();
+      emittedBytes += chunk.length;
+      if (maxUtf8Bytes != null && emittedBytes > maxUtf8Bytes) {
+        throw const FormatException(
+          'Backup payload exceeds maximum supported uncompressed size',
+        );
+      }
+      byteSink.add(chunk);
+    }
+
+    final m = snapshot.latestMigration;
+    buf
+      ..write('{"latest_migration_data":{')
+      ..write(jsonEncode(MigrationColumns.id.value))
+      ..write(':')
+      ..write(m.id ?? 'null')
+      ..write(',')
+      ..write(jsonEncode(MigrationColumns.version.value))
+      ..write(':')
+      ..write(m.version)
+      ..write(',')
+      ..write(jsonEncode(MigrationColumns.name.value))
+      ..write(':')
+      ..write(jsonEncode(m.name))
+      ..write('},"tables_data":{');
+
+    final tableCounts = <String, int>{};
+    var totalRows = 0;
+
+    for (var t = 0; t < snapshot.tables.length; t++) {
+      final entry = snapshot.tables[t];
+      if (t > 0) buf.write(',');
+      buf
+        ..write(jsonEncode(entry.tableName))
+        ..write(':[');
+
+      final boolCols = _boolColumnsByTable[entry.tableName];
+      final rawJsonCols = _rawJsonColumnsByTable[entry.tableName];
+      final rows = entry.rows;
+      tableCounts[entry.tableName] = rows.length;
+      totalRows += rows.length;
+
+      for (var r = 0; r < rows.length; r++) {
+        if (r > 0) buf.write(',');
+        buf.write('{');
+        final row = rows[r];
+        var firstCol = true;
+        for (final kv in row.entries) {
+          if (!firstCol) buf.write(',');
+          firstCol = false;
+          final key = kv.key;
+          final val = kv.value;
+          buf
+            ..write(jsonEncode(key))
+            ..write(':');
+          if (val == null) {
+            buf.write('null');
+          } else if (boolCols != null && boolCols.contains(key)) {
+            buf.write((val == 1 || val == true) ? 'true' : 'false');
+          } else if (rawJsonCols != null &&
+              rawJsonCols.contains(key) &&
+              val is String) {
+            buf.write(val);
+          } else if (val is num || val is bool) {
+            buf.write(val);
+          } else {
+            buf.write(jsonEncode(val));
+          }
+        }
+        buf.write('}');
+        flushIfNeeded();
+      }
+      buf.write(']');
+      flushIfNeeded();
+    }
+    buf.write('}}');
+    flushIfNeeded(force: true);
+
+    return (
+      migrationVersion: m.version,
+      totalRows: totalRows,
+      tableCounts: tableCounts,
+    );
+  }
+
+  static Future<
+    ({int migrationVersion, int totalRows, Map<String, int> tableCounts})
+  >
+  encodeRawExportToFileInIsolate(
+    BackupRawSnapshot snapshot,
+    String outputFilePath,
+  ) {
+    return Isolate.run(() {
+      final raf = File(outputFilePath).openSync(mode: FileMode.write);
+      try {
+        final sink = _RafByteSink(raf);
+        return writeRawSnapshotToSink(snapshot, sink);
+      } finally {
+        raf.closeSync();
+      }
+    });
   }
 
   static Future<BackupEncodedExport> encodeExportInIsolate(
@@ -582,4 +762,16 @@ sealed class BackupJsonCodec {
     _ImportTableSpec(MealLog.table, (j) => MealLog.fromJson(j).toMap()),
     _ImportTableSpec(MealLogItem.table, (j) => MealLogItem.fromJson(j).toMap()),
   ];
+}
+
+final class _RafByteSink implements Sink<List<int>> {
+  final RandomAccessFile _raf;
+
+  _RafByteSink(this._raf);
+
+  @override
+  void add(List<int> data) => _raf.writeFromSync(data);
+
+  @override
+  void close() {}
 }

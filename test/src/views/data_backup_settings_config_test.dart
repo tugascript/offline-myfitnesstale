@@ -521,7 +521,7 @@ void main() {
   );
 
   testWidgets(
-    'disables schedule, provider, and encrypted when backups are off while export buttons remain clickable',
+    'disables schedule and encrypted while keeping provider and export buttons clickable when backups are off',
     (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);

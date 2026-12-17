@@ -62,8 +62,8 @@ class MainActivity : FlutterActivity() {
   }
 
   override fun onDestroy() {
-    backupPlatformChannels?.cancelPendingResults()
     if (isFinishing || shouldDestroyEngineWithHost()) {
+      backupPlatformChannels?.cancelPendingResults()
       backupPlatformChannels?.dispose()
       backupPlatformChannels = null
     }

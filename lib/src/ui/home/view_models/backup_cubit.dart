@@ -39,8 +39,12 @@ class BackupCubit extends Cubit<BackupState> {
   final BackupRepository _backupRepository;
   final Logger _logger = Logger('Backup Cubit');
   DateTime? _lastDueCheckAt;
+  bool _isForegroundDueCheckInFlight = false;
 
   BackupCubit({required this._backupRepository}) : super(BackupState.initial());
+
+  ErrorState _toErrorState(ServiceError<ErrorTypes> error) =>
+      ErrorState(type: error.type.name, description: error.description);
 
   Future<void> _runExport<T>({
     required BackupExportKind kind,
@@ -218,18 +222,21 @@ class BackupCubit extends Cubit<BackupState> {
     );
   }
 
-  /// Picks a `.emftbackup`, `.umftbackup`, or `.json` file, validates its
-  /// extension and headers, and either imports immediately or pauses in
-  /// `pendingEncryptedImport` so the UI can prompt for the backup password.
-  Future<void> importBackupFromFile() async {
-    if (state.isBusy) {
-      _logger.info(
-        'Backup operation already in progress, skipping backup import',
-      );
-      return;
-    }
+  Future<void> importBackupFromFile() => _runStagedImport<OperationErrorTypes>(
+    startLogMessage: 'Picking backup file for import',
+    failureLogMessage: 'Failed to import backup file',
+    successLogSuffix: '',
+    stage: _backupRepository.pickImportBackup,
+  );
 
-    _logger.info('Picking backup file for import');
+  Future<void> _runStagedImport<E extends ErrorTypes>({
+    required String startLogMessage,
+    required String failureLogMessage,
+    required String successLogSuffix,
+    required Future<Result<StagedImportDto?, ServiceError<E>>> Function() stage,
+  }) async {
+    if (state.isBusy) return;
+    _logger.info(startLogMessage);
     emit(
       state.copyWith(
         isImporting: true,
@@ -239,39 +246,29 @@ class BackupCubit extends Cubit<BackupState> {
       ),
     );
 
-    final pickResult = await _backupRepository.pickImportBackup();
+    final stageResult = await stage();
     if (isClosed) {
-      if (pickResult.isOk() && pickResult.value != null) {
-        final cancelResult = await _backupRepository.cancelStagedImport(
-          pickResult.value!,
-        );
-        if (cancelResult.isErr()) {
-          _logger.warning(
-            'Failed to clean up staged import after cubit closed',
-            cancelResult.error,
-          );
-        }
+      if (stageResult.isOk() && stageResult.value != null) {
+        await _backupRepository.cancelStagedImport(stageResult.value!);
       }
       return;
     }
 
-    if (pickResult.isErr()) {
-      final error = pickResult.error;
-      _logger.warning('Failed to pick backup file', error);
+    if (stageResult.isErr()) {
+      final error = stageResult.error;
+      _logger.warning(failureLogMessage, error);
       emit(
         state.copyWith(
           isImporting: false,
           importCancelled: false,
           pendingEncryptedImport: const Nullable(null),
-          error: Nullable(
-            ErrorState(type: error.type.name, description: error.description),
-          ),
+          error: Nullable(_toErrorState(error)),
         ),
       );
       return;
     }
 
-    final staged = pickResult.value;
+    final staged = stageResult.value;
     if (staged == null) {
       _logger.info('Backup import cancelled by user');
       emit(
@@ -288,8 +285,8 @@ class BackupCubit extends Cubit<BackupState> {
 
     await _continueFromStagedImport(
       staged,
-      failureLogMessage: 'Failed to import backup file',
-      successLogSuffix: '',
+      failureLogMessage: failureLogMessage,
+      successLogSuffix: successLogSuffix,
     );
   }
 
@@ -461,13 +458,10 @@ class BackupCubit extends Cubit<BackupState> {
     if (isClosed) return;
 
     if (result.isErr()) {
-      final error = result.error;
       emit(
         state.copyWith(
           isLoadingConfig: false,
-          error: Nullable(
-            ErrorState(type: error.type.name, description: error.description),
-          ),
+          error: Nullable(_toErrorState(result.error)),
         ),
       );
       return;
@@ -478,15 +472,24 @@ class BackupCubit extends Cubit<BackupState> {
     );
   }
 
+  Future<void> initializeAndCheckDueBackup() async {
+    if (state.isBusy || _isForegroundDueCheckInFlight) return;
+    if (state.config == null && !state.isLoadingConfig) {
+      await loadBackupConfig();
+    }
+    if (isClosed || state.isBusy || state.config?.backupsOn != true) return;
+    await reconcileAndCheckDueBackup();
+  }
+
   Future<void> reconcileAndCheckDueBackup() async {
-    if (state.isBusy) return;
+    if (state.isBusy || _isForegroundDueCheckInFlight) return;
     await _backupRepository.reconcileBackupSchedule();
     if (isClosed || state.isBusy) return;
     await checkDueBackupIfNeeded(force: true);
   }
 
   Future<void> checkDueBackupIfNeeded({bool force = false}) async {
-    if (isClosed || state.isBusy) return;
+    if (isClosed || state.isBusy || _isForegroundDueCheckInFlight) return;
     final now = DateTime.now();
     if (!force &&
         _lastDueCheckAt != null &&
@@ -494,14 +497,19 @@ class BackupCubit extends Cubit<BackupState> {
       return;
     }
     _lastDueCheckAt = now;
-    final runResult = await _backupRepository.runScheduledBackupIfDue(
-      isBackground: false,
-    );
-    if (isClosed) return;
-    if ((runResult.isOk() &&
-            runResult.value.outcome == ScheduledBackupRunOutcome.completed) ||
-        runResult.isErr()) {
-      await loadBackupConfig();
+    _isForegroundDueCheckInFlight = true;
+    try {
+      final runResult = await _backupRepository.runScheduledBackupIfDue(
+        isBackground: false,
+      );
+      if (isClosed) return;
+      if ((runResult.isOk() &&
+              runResult.value.outcome == ScheduledBackupRunOutcome.completed) ||
+          runResult.isErr()) {
+        await loadBackupConfig();
+      }
+    } finally {
+      _isForegroundDueCheckInFlight = false;
     }
   }
 
@@ -537,54 +545,18 @@ class BackupCubit extends Cubit<BackupState> {
     passkey: passkey,
   );
 
-  Future<BackupDestinationSetupResult?> _connectProvider(
-    BackupProvider provider,
-  ) async {
-    emit(state.copyWith(isSavingConfig: true, error: const Nullable(null)));
-    final connectResult = await _backupRepository.connectBackupProvider(
-      provider,
-    );
-    if (isClosed) return null;
-
-    if (connectResult.isErr()) {
-      final error = connectResult.error;
-      emit(
-        state.copyWith(
-          isSavingConfig: false,
-          error: Nullable(
-            ErrorState(type: error.type.name, description: error.description),
-          ),
-        ),
-      );
-      return null;
-    }
-
-    final setup = connectResult.value;
-    if (setup.cancelled) {
-      emit(state.copyWith(isSavingConfig: false));
-      return null;
-    }
-    return setup;
-  }
-
-  Future<void> _saveConfig(BackupConfigInput input) async {
-    emit(state.copyWith(isSavingConfig: true, error: const Nullable(null)));
-    final result = await _backupRepository.saveBackupConfig(input);
-    if (isClosed) return;
-
+  bool _applyConfigResult(
+    Result<BackupConfigDto, ServiceError<ErrorTypes>> result,
+  ) {
     if (result.isErr()) {
-      final error = result.error;
       emit(
         state.copyWith(
           isSavingConfig: false,
-          error: Nullable(
-            ErrorState(type: error.type.name, description: error.description),
-          ),
+          error: Nullable(_toErrorState(result.error)),
         ),
       );
-      return;
+      return false;
     }
-
     emit(
       state.copyWith(
         isSavingConfig: false,
@@ -592,6 +564,42 @@ class BackupCubit extends Cubit<BackupState> {
         error: const Nullable(null),
       ),
     );
+    return true;
+  }
+
+  Future<void> _connectAndSave(
+    BackupConfigDto current, {
+    required BackupProvider provider,
+    required BackupConfigInput Function(BackupDestinationSetupResult setup)
+    buildInput,
+  }) async {
+    emit(state.copyWith(isSavingConfig: true, error: const Nullable(null)));
+    final connectResult = await _backupRepository.connectBackupProvider(
+      provider,
+    );
+    if (isClosed) return;
+    if (connectResult.isErr()) {
+      emit(
+        state.copyWith(
+          isSavingConfig: false,
+          error: Nullable(_toErrorState(connectResult.error)),
+        ),
+      );
+      return;
+    }
+    final setup = connectResult.value;
+    if (setup.cancelled) {
+      emit(state.copyWith(isSavingConfig: false));
+      return;
+    }
+    await _saveConfig(buildInput(setup));
+  }
+
+  Future<void> _saveConfig(BackupConfigInput input) async {
+    emit(state.copyWith(isSavingConfig: true, error: const Nullable(null)));
+    final result = await _backupRepository.saveBackupConfig(input);
+    if (isClosed) return;
+    _applyConfigResult(result);
   }
 
   Future<void> _runConfigMutation(
@@ -611,12 +619,10 @@ class BackupCubit extends Cubit<BackupState> {
           );
           return;
         }
-
-        final setup = await _connectProvider(current.provider);
-        if (isClosed || setup == null) return;
-
-        await _saveConfig(
-          _configInputFrom(
+        await _connectAndSave(
+          current,
+          provider: current.provider,
+          buildInput: (setup) => _configInputFrom(
             current,
             backupsOn: true,
             encrypted: current.encrypted && current.hasStoredPasskey,
@@ -635,7 +641,6 @@ class BackupCubit extends Cubit<BackupState> {
   Future<void> updateBackupProvider(BackupProvider provider) =>
       _runConfigMutation((current) async {
         if (current.provider == provider) return;
-
         if (!current.backupsOn) {
           await _saveConfig(
             _configInputFrom(
@@ -647,12 +652,10 @@ class BackupCubit extends Cubit<BackupState> {
           );
           return;
         }
-
-        final setup = await _connectProvider(provider);
-        if (isClosed || setup == null) return;
-
-        await _saveConfig(
-          _configInputFrom(
+        await _connectAndSave(
+          current,
+          provider: provider,
+          buildInput: (setup) => _configInputFrom(
             current,
             provider: provider,
             backupsOn: true,
@@ -667,15 +670,15 @@ class BackupCubit extends Cubit<BackupState> {
   Future<void> toggleBackupEncryption({
     required bool encrypted,
     String? passkey,
-  }) => _runConfigMutation((current) async {
-    await _saveConfig(
+  }) => _runConfigMutation(
+    (current) => _saveConfig(
       _configInputFrom(
         current,
         encrypted: encrypted,
         passkey: encrypted ? passkey : null,
       ),
-    );
-  });
+    ),
+  );
 
   Future<bool> changeBackupPasskey(String passkey) async {
     if (state.isBusy) return false;
@@ -684,28 +687,7 @@ class BackupCubit extends Cubit<BackupState> {
       passkey,
     );
     if (isClosed) return false;
-
-    if (result.isErr()) {
-      final error = result.error;
-      emit(
-        state.copyWith(
-          isSavingConfig: false,
-          error: Nullable(
-            ErrorState(type: error.type.name, description: error.description),
-          ),
-        ),
-      );
-      return false;
-    }
-
-    emit(
-      state.copyWith(
-        isSavingConfig: false,
-        config: Nullable(result.value),
-        error: const Nullable(null),
-      ),
-    );
-    return true;
+    return _applyConfigResult(result);
   }
 
   Future<void> toggleWifiOnly(bool wifiOnly) =>
@@ -714,12 +696,11 @@ class BackupCubit extends Cubit<BackupState> {
         await _saveConfig(_configInputFrom(current, wifiOnly: wifiOnly));
       });
 
-  Future<void> pickLocalBackupFolder() => _runConfigMutation((current) async {
-    final setup = await _connectProvider(BackupProvider.localFile);
-    if (isClosed || setup == null) return;
-
-    await _saveConfig(
-      _configInputFrom(
+  Future<void> pickLocalBackupFolder() => _runConfigMutation(
+    (current) => _connectAndSave(
+      current,
+      provider: BackupProvider.localFile,
+      buildInput: (setup) => _configInputFrom(
         current,
         provider: BackupProvider.localFile,
         destinationUri: setup.destinationUri,
@@ -727,21 +708,20 @@ class BackupCubit extends Cubit<BackupState> {
         clearDestination:
             setup.destinationUri == null && setup.destinationLabel == null,
       ),
-    );
-  });
+    ),
+  );
 
-  Future<void> reconnectBackupProvider() => _runConfigMutation((current) async {
-    final setup = await _connectProvider(current.provider);
-    if (isClosed || setup == null) return;
-
-    await _saveConfig(
-      _configInputFrom(
+  Future<void> reconnectBackupProvider() => _runConfigMutation(
+    (current) => _connectAndSave(
+      current,
+      provider: current.provider,
+      buildInput: (setup) => _configInputFrom(
         current,
         destinationUri: setup.destinationUri,
         destinationLabel: setup.destinationLabel,
       ),
-    );
-  });
+    ),
+  );
 
   Future<void> runBackupNow() async {
     if (state.isBusy) return;
@@ -752,7 +732,7 @@ class BackupCubit extends Cubit<BackupState> {
       ),
     );
 
-    final result = await _backupRepository.runBackupNow();
+    final result = await _backupRepository.runBackupNowWithOutcome();
     if (isClosed) return;
 
     final configResult = await _backupRepository.getBackupConfig();
@@ -762,13 +742,27 @@ class BackupCubit extends Cubit<BackupState> {
         : state.config;
 
     if (result.isErr()) {
-      final error = result.error;
       emit(
         state.copyWith(
           isRunningScheduledBackup: false,
           config: Nullable(refreshedConfig),
-          error: Nullable(
-            ErrorState(type: error.type.name, description: error.description),
+          error: Nullable(_toErrorState(result.error)),
+        ),
+      );
+      return;
+    }
+
+    if (result.value.outcome == ScheduledBackupRunOutcome.alreadyRunning) {
+      emit(
+        state.copyWith(
+          isRunningScheduledBackup: false,
+          config: Nullable(refreshedConfig),
+          lastScheduledBackup: const Nullable(null),
+          error: const Nullable(
+            ErrorState(
+              type: 'operationFailure',
+              description: 'A backup is already in progress',
+            ),
           ),
         ),
       );
@@ -779,7 +773,7 @@ class BackupCubit extends Cubit<BackupState> {
       state.copyWith(
         isRunningScheduledBackup: false,
         config: Nullable(refreshedConfig),
-        lastScheduledBackup: Nullable(result.value),
+        lastScheduledBackup: Nullable(result.value.record),
         error: const Nullable(null),
       ),
     );
@@ -799,14 +793,11 @@ class BackupCubit extends Cubit<BackupState> {
     if (isClosed) return;
 
     if (result.isErr()) {
-      final error = result.error;
       emit(
         state.copyWith(
           isListingCloudBackups: false,
           cloudBackups: const [],
-          cloudBackupsError: Nullable(
-            ErrorState(type: error.type.name, description: error.description),
-          ),
+          cloudBackupsError: Nullable(_toErrorState(result.error)),
         ),
       );
       return;
@@ -824,46 +815,13 @@ class BackupCubit extends Cubit<BackupState> {
   Future<void> restoreFromCloudBackup({
     required BackupProvider provider,
     required RemoteBackupFileDto file,
-  }) async {
-    if (state.isBusy) return;
-    emit(
-      state.copyWith(
-        isImporting: true,
-        pendingEncryptedImport: const Nullable(null),
-        importCancelled: false,
-        error: const Nullable(null),
-      ),
-    );
-
-    final downloadResult = await _backupRepository.downloadAndStageCloudBackup(
+  }) => _runStagedImport<BackupDestinationErrorTypes>(
+    startLogMessage: 'Downloading cloud backup ${file.fileName}',
+    failureLogMessage: 'Failed to restore cloud backup',
+    successLogSuffix: ' from cloud backup',
+    stage: () => _backupRepository.downloadAndStageCloudBackup(
       provider: provider,
       file: file,
-    );
-    if (isClosed) {
-      if (downloadResult.isOk()) {
-        await _backupRepository.cancelStagedImport(downloadResult.value);
-      }
-      return;
-    }
-
-    if (downloadResult.isErr()) {
-      final error = downloadResult.error;
-      emit(
-        state.copyWith(
-          isImporting: false,
-          importCancelled: false,
-          error: Nullable(
-            ErrorState(type: error.type.name, description: error.description),
-          ),
-        ),
-      );
-      return;
-    }
-
-    await _continueFromStagedImport(
-      downloadResult.value,
-      failureLogMessage: 'Failed to restore cloud backup',
-      successLogSuffix: ' from cloud backup',
-    );
-  }
+    ),
+  );
 }
