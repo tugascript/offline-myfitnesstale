@@ -17,12 +17,20 @@
 
 import 'dart:convert';
 
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/editor_draft_model.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_day_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_week_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/editor_draft_dao.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/view_models/workout_plan_cubit.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/workout_plan_weeks_editor.dart';
+import 'package:myfitnesstale/src/ui/workouts/view_models/workout_cubit.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/advanced_editor/advanced_set_editor.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/advanced_editor/complex_set_editor_data.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/cardio_editor/cardio_set_editor.dart';
@@ -32,6 +40,17 @@ import '../../support/test_database.dart';
 
 void main() {
   final testDatabase = TestDatabase();
+
+  Future<void> pumpUntilFound(WidgetTester tester, Finder finder) async {
+    for (int i = 0; i < 20; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 25)),
+      );
+      await tester.pump();
+      if (finder.evaluate().isNotEmpty) break;
+    }
+    await tester.pumpAndSettle();
+  }
 
   setUpAll(() async {
     await testDatabase.initialize();
@@ -193,6 +212,172 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.text('RESUME DRAFT'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'WorkoutPlanWeeksEditor moves _invalidKey cleanly when block 1 becomes invalid before invalid block 2',
+    (tester) async {
+      final planCubit = WorkoutPlanCubit(
+        workoutPlanRepository: WorkoutPlanRepository.create(),
+      );
+      final workoutCubit = WorkoutCubit(
+        workoutRepository: WorkoutRepository.create(),
+      );
+      addTearDown(() async {
+        await planCubit.close();
+        await workoutCubit.close();
+      });
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<WorkoutPlanCubit>.value(value: planCubit),
+            BlocProvider<WorkoutCubit>.value(value: workoutCubit),
+          ],
+          child: MaterialApp(
+            home: WorkoutPlanWeeksEditor(
+              workoutPlanId: 1,
+              currentVersion: 1,
+              scheduleType: WorkoutPlanScheduleType.moving,
+              initialWeeks: const [
+                WorkoutPlanWeekDto(
+                  id: 1,
+                  planVersion: 1,
+                  startWeek: 1,
+                  endWeek: 1,
+                  totalDays: 1,
+                  totalWorkouts: 0,
+                  scheduleMode: WorkoutPlanWeekScheduleMode.moving,
+                  days: [
+                    WorkoutPlanDayDto(
+                      id: 1,
+                      planVersion: 1,
+                      day: 1,
+                      totalWorkouts: 0,
+                      isRestDay: true,
+                      isOptional: false,
+                      planWorkouts: [],
+                    ),
+                  ],
+                ),
+                WorkoutPlanWeekDto(
+                  id: 2,
+                  planVersion: 1,
+                  startWeek: 2,
+                  endWeek: 2,
+                  totalDays: 0,
+                  totalWorkouts: 0,
+                  scheduleMode: WorkoutPlanWeekScheduleMode.moving,
+                  days: [],
+                ),
+              ],
+              header: const Text('Header'),
+            ),
+          ),
+        ),
+      );
+      await pumpUntilFound(tester, find.text('SAVE'));
+
+      // Open Block 1 (valid) and delete its only day so Block 1 becomes invalid
+      // while Block 2 already holds _invalidKey.
+      await tester.tap(find.text('Week 1'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byIcon(Icons.more_vert).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('DELETE'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('DONE'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Add at least one day to this block'), findsNWidgets(2));
+    },
+  );
+
+  testWidgets(
+    'WorkoutPlanWeeksEditor moves _invalidKey to block 2 when block 1 becomes valid',
+    (tester) async {
+      final planCubit = WorkoutPlanCubit(
+        workoutPlanRepository: WorkoutPlanRepository.create(),
+      );
+      final workoutCubit = WorkoutCubit(
+        workoutRepository: WorkoutRepository.create(),
+      );
+      addTearDown(() async {
+        await planCubit.close();
+        await workoutCubit.close();
+      });
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<WorkoutPlanCubit>.value(value: planCubit),
+            BlocProvider<WorkoutCubit>.value(value: workoutCubit),
+          ],
+          child: MaterialApp(
+            home: WorkoutPlanWeeksEditor(
+              workoutPlanId: 1,
+              currentVersion: 1,
+              scheduleType: WorkoutPlanScheduleType.moving,
+              initialWeeks: const [
+                WorkoutPlanWeekDto(
+                  id: 1,
+                  planVersion: 1,
+                  startWeek: 1,
+                  endWeek: 1,
+                  totalDays: 0,
+                  totalWorkouts: 0,
+                  scheduleMode: WorkoutPlanWeekScheduleMode.moving,
+                  days: [],
+                ),
+                WorkoutPlanWeekDto(
+                  id: 2,
+                  planVersion: 1,
+                  startWeek: 2,
+                  endWeek: 2,
+                  totalDays: 0,
+                  totalWorkouts: 0,
+                  scheduleMode: WorkoutPlanWeekScheduleMode.moving,
+                  days: [],
+                ),
+              ],
+              header: const Text('Header'),
+            ),
+          ),
+        ),
+      );
+      await pumpUntilFound(tester, find.text('SAVE'));
+
+      // Open Block 1 (holds _invalidKey) and add a Rest Day so Block 1 becomes valid.
+      await tester.tap(find.text('Week 1'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Add day'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rest day'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('DONE'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('DONE'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      // Block 2 should now be the only invalid block and hold _invalidKey.
+      expect(find.text('Add at least one day to this block'), findsOneWidget);
+      // Verify SAVE scrolls/validates cleanly without duplicate/missing key errors.
+      await tester.tap(find.text('SAVE'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(
+        find.text('A moving-days cycle must have at least 1 day'),
+        findsOneWidget,
+      );
     },
   );
 }
