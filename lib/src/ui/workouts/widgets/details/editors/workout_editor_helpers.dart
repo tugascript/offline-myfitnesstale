@@ -50,24 +50,6 @@ Future<void> scrollToInvalidItem(
   }
 }
 
-/// Collects invalid item IDs and the first invalid ID in a single pass.
-({Set<int> ids, int? firstId}) collectInvalidItemIds<T>(
-  List<T> items, {
-  required bool Function(T item) isInvalid,
-  required int Function(T item) idOf,
-}) {
-  final ids = <int>{};
-  int? firstId;
-  for (final item in items) {
-    if (isInvalid(item)) {
-      final id = idOf(item);
-      ids.add(id);
-      firstId ??= id;
-    }
-  }
-  return (ids: ids, firstId: firstId);
-}
-
 /// Shows a confirmation dialog before deleting a workout set or activity group.
 Future<bool> confirmDeleteWorkoutItem(BuildContext context) async {
   return await showAppConfirmationDialog(

@@ -122,17 +122,10 @@ class _CreateWorkoutDialogState extends State<CreateWorkoutDialog> {
                       entry.details,
                     );
                     if (restored == null) {
-                      final shared = EditorDraftCubit.maybeOf(context);
-                      if (shared != null) {
-                        await shared.deleteScope(entry.scope);
-                      } else {
-                        final fallback = EditorDraftCubit();
-                        try {
-                          await fallback.deleteScope(entry.scope);
-                        } finally {
-                          await fallback.close();
-                        }
-                      }
+                      await EditorDraftCubit.withContext(
+                        context,
+                        (cubit) => cubit.deleteScope(entry.scope),
+                      );
                       if (!context.mounted) return;
                       AppSnackBar.showError(
                         context,

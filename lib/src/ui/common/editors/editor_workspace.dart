@@ -225,6 +225,45 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     _resume();
   }
 
+  Future<_DraftRecoveryChoice?> _promptDraftRecovery(bool matches) {
+    if ((matches || widget.isUnpublished) && widget.autoResume) {
+      return Future.value(_DraftRecoveryChoice.resume);
+    }
+    return showEditorChoiceModal<_DraftRecoveryChoice>(
+      context,
+      title: matches ? 'Resume unfinished changes?' : 'Saved version changed',
+      message: matches
+          ? 'Continue from your local recovery draft or discard it to start from the saved version.'
+          : 'The saved template changed since this draft was created. Discard the outdated draft or leave the editor.',
+      icon: matches ? Icons.restore : Icons.warning_amber_outlined,
+      dismissible: false,
+      options: matches
+          ? const [
+              EditorChoiceOption(
+                label: 'Resume',
+                value: _DraftRecoveryChoice.resume,
+                isPrimary: true,
+              ),
+              EditorChoiceOption(
+                label: 'Discard',
+                value: _DraftRecoveryChoice.discard,
+                isDestructive: true,
+              ),
+            ]
+          : const [
+              EditorChoiceOption(
+                label: 'Discard',
+                value: _DraftRecoveryChoice.discard,
+                isDestructive: true,
+              ),
+              EditorChoiceOption(
+                label: 'Leave',
+                value: _DraftRecoveryChoice.leave,
+              ),
+            ],
+    );
+  }
+
   Future<void> _resume() async {
     if (widget.skipResume) {
       _syncSnapshot(scheduleAutosave: false);
@@ -249,46 +288,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         final record = jsonDecode(raw) as Map<String, dynamic>;
         final savedBase = record['base'] as String;
         final matches = savedBase == _baseHash || savedBase == _baseSnapshot;
-        final _DraftRecoveryChoice? answer;
-        if ((matches || widget.isUnpublished) && widget.autoResume) {
-          answer = _DraftRecoveryChoice.resume;
-        } else {
-          answer = await showEditorChoiceModal<_DraftRecoveryChoice>(
-            context,
-            title: matches
-                ? 'Resume unfinished changes?'
-                : 'Saved version changed',
-            message: matches
-                ? 'Continue from your local recovery draft or discard it to start from the saved version.'
-                : 'The saved template changed since this draft was created. Discard the outdated draft or leave the editor.',
-            icon: matches ? Icons.restore : Icons.warning_amber_outlined,
-            dismissible: false,
-            options: matches
-                ? const [
-                    EditorChoiceOption(
-                      label: 'Resume',
-                      value: _DraftRecoveryChoice.resume,
-                      isPrimary: true,
-                    ),
-                    EditorChoiceOption(
-                      label: 'Discard',
-                      value: _DraftRecoveryChoice.discard,
-                      isDestructive: true,
-                    ),
-                  ]
-                : const [
-                    EditorChoiceOption(
-                      label: 'Discard',
-                      value: _DraftRecoveryChoice.discard,
-                      isDestructive: true,
-                    ),
-                    EditorChoiceOption(
-                      label: 'Leave',
-                      value: _DraftRecoveryChoice.leave,
-                    ),
-                  ],
-          );
-        }
+        final answer = await _promptDraftRecovery(matches);
         if (!mounted) return;
         if (answer == _DraftRecoveryChoice.resume) {
           final data = record['items'] as Map<String, dynamic>;
@@ -359,35 +359,39 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     }
   }
 
+  Future<_LeaveEditorChoice?> _promptLeaveChoice() {
+    return showEditorChoiceModal<_LeaveEditorChoice>(
+      context,
+      title: 'Leave editor?',
+      message: 'Keep a local draft to resume later, continue editing, or discard your changes.',
+      icon: Icons.exit_to_app,
+      dismissible: false,
+      options: const [
+        EditorChoiceOption(
+          label: 'Keep draft and leave',
+          value: _LeaveEditorChoice.keepDraft,
+          isPrimary: true,
+        ),
+        EditorChoiceOption(
+          label: 'Continue editing',
+          value: _LeaveEditorChoice.continueEditing,
+        ),
+        EditorChoiceOption(
+          label: 'Discard',
+          value: _LeaveEditorChoice.discard,
+          isDestructive: true,
+        ),
+      ],
+    );
+  }
+
   Future<void> _leave() async {
     if (_closing || _saving || _leaving || widget.busy || !_ready) return;
     setState(() => _leaving = true);
     try {
       _materializeSnapshot(notifyUi: false);
       if (_dirty) {
-        final choice = await showEditorChoiceModal<_LeaveEditorChoice>(
-          context,
-          title: 'Leave editor?',
-          message: 'Keep a local draft to resume later, continue editing, or discard your changes.',
-          icon: Icons.exit_to_app,
-          dismissible: false,
-          options: const [
-            EditorChoiceOption(
-              label: 'Keep draft and leave',
-              value: _LeaveEditorChoice.keepDraft,
-              isPrimary: true,
-            ),
-            EditorChoiceOption(
-              label: 'Continue editing',
-              value: _LeaveEditorChoice.continueEditing,
-            ),
-            EditorChoiceOption(
-              label: 'Discard',
-              value: _LeaveEditorChoice.discard,
-              isDestructive: true,
-            ),
-          ],
-        );
+        final choice = await _promptLeaveChoice();
         if (!mounted ||
             choice == null ||
             choice == _LeaveEditorChoice.continueEditing) {
@@ -527,6 +531,130 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     );
   }
 
+  Widget _buildSaveAction(AppSizes sizes, bool emphasizeSave, bool disabled) {
+    final onPressed = disabled || widget.editingHeader ? null : _save;
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.only(right: sizes.halfPadding),
+        child: emphasizeSave
+            ? AppElevatedButton(
+                label: 'Save',
+                isDense: true,
+                onPressed: onPressed,
+              )
+            : AppTextButton(label: 'Save', isDense: true, onPressed: onPressed),
+      ),
+    );
+  }
+
+  Widget _buildBottomAddBar(
+    AppSizes sizes,
+    AppColorsExtension colors,
+    bool disabled,
+  ) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border(top: BorderSide(color: colors.divider, width: 1)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: sizes.viewPadding,
+            vertical: sizes.halfPadding,
+          ),
+          child: AppElevatedButton(
+            label: widget.addLabel,
+            icon: Icons.add,
+            fullWidth: true,
+            onPressed: disabled || widget.editingHeader ? null : widget.add,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSliverBody(
+    AppSizes sizes,
+    AppColorsExtension colors,
+    bool disabled,
+  ) {
+    return CustomScrollView(
+      controller: widget.scrollController,
+      slivers: [
+        SliverPadding(
+          padding: EdgeInsets.all(sizes.viewPadding),
+          sliver: SliverMainAxisGroup(
+            slivers: [
+              SliverToBoxAdapter(
+                child: AbsorbPointer(absorbing: disabled, child: widget.header),
+              ),
+              SliverToBoxAdapter(child: SizedBox(height: sizes.spacing)),
+              if (_ready) ...[
+                if (_dirty) ...[
+                  SliverToBoxAdapter(
+                    key: const ValueKey('editor_dirty_cue'),
+                    child: _buildDirtyCue(sizes, colors),
+                  ),
+                  SliverToBoxAdapter(
+                    key: const ValueKey('editor_dirty_gap'),
+                    child: SizedBox(height: sizes.halfSpacing),
+                  ),
+                ],
+                if (widget.sectionTitle != null) ...[
+                  SliverToBoxAdapter(
+                    key: const ValueKey('editor_section_header'),
+                    child: _buildSectionHeader(sizes, colors),
+                  ),
+                  SliverToBoxAdapter(
+                    key: const ValueKey('editor_section_gap'),
+                    child: SizedBox(height: sizes.halfSpacing),
+                  ),
+                ],
+                SliverIgnorePointer(
+                  key: const ValueKey('editor_sliver_body'),
+                  ignoring: disabled,
+                  sliver: widget.sliver!,
+                ),
+              ] else
+                SliverToBoxAdapter(child: AppSkeleton.detailPlaceholder()),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBoxBody(
+    AppSizes sizes,
+    AppColorsExtension colors,
+    bool disabled,
+  ) {
+    return Padding(
+      padding: EdgeInsets.all(sizes.viewPadding),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AbsorbPointer(absorbing: disabled, child: widget.header),
+          SizedBox(height: sizes.spacing),
+          if (_ready) ...[
+            if (_dirty) ...[
+              _buildDirtyCue(sizes, colors),
+              SizedBox(height: sizes.halfSpacing),
+            ],
+            if (widget.sectionTitle != null) ...[
+              _buildSectionHeader(sizes, colors),
+              SizedBox(height: sizes.halfSpacing),
+            ],
+            AbsorbPointer(absorbing: disabled, child: widget.child!),
+          ] else
+            AppSkeleton.detailPlaceholder(),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
@@ -547,123 +675,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         showBackButton: true,
         scrollable: !useSliverBody,
         isEntity: true,
-        actions: [
-          Center(
-            child: Padding(
-              padding: EdgeInsets.only(right: sizes.halfPadding),
-              child: emphasizeSave
-                  ? AppElevatedButton(
-                      label: 'Save',
-                      isDense: true,
-                      onPressed: disabled || widget.editingHeader
-                          ? null
-                          : _save,
-                    )
-                  : AppTextButton(
-                      label: 'Save',
-                      isDense: true,
-                      onPressed: disabled || widget.editingHeader
-                          ? null
-                          : _save,
-                    ),
-            ),
-          ),
-        ],
-        bottomNavigationBar: DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.surface,
-            border: Border(top: BorderSide(color: colors.divider, width: 1)),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: sizes.viewPadding,
-                vertical: sizes.halfPadding,
-              ),
-              child: AppElevatedButton(
-                label: widget.addLabel,
-                icon: Icons.add,
-                fullWidth: true,
-                onPressed: disabled || widget.editingHeader ? null : widget.add,
-              ),
-            ),
-          ),
-        ),
+        actions: [_buildSaveAction(sizes, emphasizeSave, disabled)],
+        bottomNavigationBar: _buildBottomAddBar(sizes, colors, disabled),
         body: useSliverBody
-            ? CustomScrollView(
-                controller: widget.scrollController,
-                slivers: [
-                  SliverPadding(
-                    padding: EdgeInsets.all(sizes.viewPadding),
-                    sliver: SliverMainAxisGroup(
-                      slivers: [
-                        SliverToBoxAdapter(
-                          child: AbsorbPointer(
-                            absorbing: disabled,
-                            child: widget.header,
-                          ),
-                        ),
-                        SliverToBoxAdapter(
-                          child: SizedBox(height: sizes.spacing),
-                        ),
-                        if (_ready) ...[
-                          if (_dirty) ...[
-                            SliverToBoxAdapter(
-                              key: const ValueKey('editor_dirty_cue'),
-                              child: _buildDirtyCue(sizes, colors),
-                            ),
-                            SliverToBoxAdapter(
-                              key: const ValueKey('editor_dirty_gap'),
-                              child: SizedBox(height: sizes.halfSpacing),
-                            ),
-                          ],
-                          if (widget.sectionTitle != null) ...[
-                            SliverToBoxAdapter(
-                              key: const ValueKey('editor_section_header'),
-                              child: _buildSectionHeader(sizes, colors),
-                            ),
-                            SliverToBoxAdapter(
-                              key: const ValueKey('editor_section_gap'),
-                              child: SizedBox(height: sizes.halfSpacing),
-                            ),
-                          ],
-                          SliverIgnorePointer(
-                            key: const ValueKey('editor_sliver_body'),
-                            ignoring: disabled,
-                            sliver: widget.sliver!,
-                          ),
-                        ] else
-                          SliverToBoxAdapter(
-                            child: AppSkeleton.detailPlaceholder(),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              )
-            : Padding(
-                padding: EdgeInsets.all(sizes.viewPadding),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    AbsorbPointer(absorbing: disabled, child: widget.header),
-                    SizedBox(height: sizes.spacing),
-                    if (_ready) ...[
-                      if (_dirty) ...[
-                        _buildDirtyCue(sizes, colors),
-                        SizedBox(height: sizes.halfSpacing),
-                      ],
-                      if (widget.sectionTitle != null) ...[
-                        _buildSectionHeader(sizes, colors),
-                        SizedBox(height: sizes.halfSpacing),
-                      ],
-                      AbsorbPointer(absorbing: disabled, child: widget.child!),
-                    ] else
-                      AppSkeleton.detailPlaceholder(),
-                  ],
-                ),
-              ),
+            ? _buildSliverBody(sizes, colors, disabled)
+            : _buildBoxBody(sizes, colors, disabled),
       ),
     );
   }
