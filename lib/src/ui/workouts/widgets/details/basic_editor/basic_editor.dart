@@ -16,7 +16,6 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../data/repositories/workouts/dtos/workout_set_dto.dart';
@@ -41,7 +40,7 @@ class BasicEditor extends StatefulWidget {
   final WorkoutInput? creation;
   final ValueChanged<Map<String, dynamic>>? restoreMetadata;
   final int revision;
-  final Widget? header;
+  final Widget header;
   final bool editingHeader;
   final bool autoResume;
   final String? draftScope;
@@ -55,7 +54,7 @@ class BasicEditor extends StatefulWidget {
     super.key,
     this.creation,
     this.restoreMetadata,
-    this.header,
+    required this.header,
     this.editingHeader = false,
     this.autoResume = false,
     this.draftScope,
@@ -207,24 +206,10 @@ class _BasicEditorState extends State<BasicEditor>
       );
     }
     setState(() => _isCompleting = false);
-    if (success && widget.header == null && context.canPop()) context.pop();
     return success;
   }
 
-  List<SetEditorData> _baseSetsFromState(WorkoutState state) {
-    final rawSets = state.selectedWorkout?.id == widget.workoutId
-        ? state.selectedWorkout?.sets ?? []
-        : (state.workouts
-                  .firstWhere(
-                    (workout) => workout.id == widget.workoutId,
-                    orElse: () => state.selectedWorkout!,
-                  )
-                  .sets ??
-              []);
-    return rawSets.map(_mapSetDto).toList();
-  }
-
-  Future<void> _addSet(WorkoutState state) async {
+  Future<void> _addSet(bool isLoading) async {
     final lastSet = _rows.lastOrNull;
     final item = SetEditorData(
       id: null,
@@ -244,7 +229,7 @@ class _BasicEditorState extends State<BasicEditor>
     await showAppModal<void>(
       context: context,
       builder: (dialogContext) => SetExerciseSearchModal(
-        isLoading: state.isLoading,
+        isLoading: isLoading,
         onExerciseSelected: (exercise) {
           if (!mounted) return;
           mutateRows(() {
@@ -267,7 +252,7 @@ class _BasicEditorState extends State<BasicEditor>
     BuildContext formContext,
     SetEditorData item,
     VoidCallback Function(VoidCallback) wrapMutate,
-    WorkoutState state,
+    bool isLoading,
   ) {
     void mutate(VoidCallback apply) {
       wrapMutate(() {
@@ -287,8 +272,7 @@ class _BasicEditorState extends State<BasicEditor>
     return BasicSetEditor(
       setData: item,
       units: widget.units,
-      wrapInCard: widget.header == null,
-      isLoading: _isCompleting || state.isLoading,
+      isLoading: _isCompleting || isLoading,
       onExerciseChanged: (value) {
         mutate(() {
           if (item.exerciseId != null &&
@@ -303,8 +287,7 @@ class _BasicEditorState extends State<BasicEditor>
       },
       onSetsChanged: (minSets, maxSets) async {
         final maxAllowed = effectiveMaxSets(minSets, maxSets);
-        if (widget.header != null &&
-            pruneTargetsToMaxSets(item.targets, maxAllowed).pruned) {
+        if (pruneTargetsToMaxSets(item.targets, maxAllowed).pruned) {
           final confirmed = await showAppConfirmationDialog(
             context: formContext,
             title: 'Reduce sets?',
@@ -354,30 +337,24 @@ class _BasicEditorState extends State<BasicEditor>
     return '$setsText × $repsText · $restText${formatDraftTargets(item.targets, widget.units)}';
   }
 
-  Widget _buildSetsList(WorkoutState state, bool isBusy) {
+  Widget _buildSetsList(bool isLoading, bool isBusy) {
     final colors = context.appColors;
 
     return AppDynamicListInput<EditorRowNotifier<SetEditorData>>(
       filled: true,
-      asSliver: widget.header != null,
-      cardWrapped: widget.header != null,
+      asSliver: true,
+      cardWrapped: true,
       itemListenable: (row) => row,
-      itemBorderColor: widget.header != null
-          ? (row) => _rows.isRowInvalid(row.value)
-                ? colors.danger
-                : colors.borderSubtle
-          : null,
-      itemAccentColor: widget.header != null
-          ? (row) => _rows.isRowInvalid(row.value) ? colors.danger : null
-          : null,
+      itemBorderColor: (row) =>
+          _rows.isRowInvalid(row.value) ? colors.danger : colors.borderSubtle,
+      itemAccentColor: (row) =>
+          _rows.isRowInvalid(row.value) ? colors.danger : null,
       items: _rows.rows,
       isLoading: isBusy,
       addLabel: 'Add Set',
-      onAdd: () => _addSet(state),
-      showAdd: widget.header == null,
-      duplicate: widget.header == null
-          ? null
-          : (row) => _rows.createRow(row.value.copy(clearIds: true)),
+      onAdd: () => _addSet(isLoading),
+      showAdd: false,
+      duplicate: (row) => _rows.createRow(row.value.copy(clearIds: true)),
       confirmDelete: (row) async {
         final oldIndex = _rows.rows.indexOf(row);
         showUndoRemoveExerciseSnackBar(context, () {
@@ -396,18 +373,6 @@ class _BasicEditorState extends State<BasicEditor>
           _notifyDraftSetsChanged();
         }
 
-        if (widget.header == null) {
-          return _buildSetForm(
-            context,
-            item,
-            (apply) => () {
-              apply();
-              _rows.markRowChanged(row);
-              _notifyDraftSetsChanged();
-            },
-            state,
-          );
-        }
         return EditorItem<SetEditorData>(
           key: _rows.keyIfFirstInvalid(item),
           index: index + 1,
@@ -423,13 +388,13 @@ class _BasicEditorState extends State<BasicEditor>
               apply();
               replace(current);
             },
-            state,
+            isLoading,
           ),
           commit: commit,
         );
       },
       onChanged: (items) {
-        if (state.isLoading) return;
+        if (isLoading) return;
         mutateRows(() => _rows.replaceRows(items));
         _notifyDraftSetsChanged();
       },
@@ -438,65 +403,18 @@ class _BasicEditorState extends State<BasicEditor>
 
   @override
   Widget build(BuildContext context) {
-    final sizes = context.appSizes;
-
-    return BlocConsumer<WorkoutCubit, WorkoutState>(
-      listenWhen: (previous, current) =>
-          widget.header == null &&
-          (previous.selectedWorkout != current.selectedWorkout ||
-              previous.isLoading != current.isLoading),
-      buildWhen: (previous, current) =>
-          widget.header == null || previous.isLoading != current.isLoading,
-      listener: (context, state) {
-        if (widget.header != null || state.isLoading) return;
-
-        if (state.error != null) {
-          AppSnackBar.showError(
-            context,
-            state.error?.description ?? 'Something went wrong',
-          );
-          return;
-        }
-
-        final selectedWorkout = state.selectedWorkout;
-        if (selectedWorkout != null && selectedWorkout.id == widget.workoutId) {
-          if (_isCompleting) return;
-          final sets = selectedWorkout.sets;
-          if (sets == null) return;
-
-          if (sets.any((set) => set.setType != WorkoutSetType.standard)) {
-            context.pop();
-            return;
-          }
-
-          final baseSets = _baseSetsFromState(state);
-          mutateRows(() => _rows.replaceAll(baseSets));
-        }
-      },
-      builder: (context, state) {
-        final isBusy = _isCompleting || state.isLoading;
-        final list = _buildSetsList(state, isBusy);
-
-        if (widget.header == null) {
-          return Column(
-            children: [
-              list,
-              SizedBox(height: sizes.halfSpacing),
-              AppSaveButtons(
-                isLoading: isBusy,
-                onCancel: () => context.pop(),
-                onSave: _onComplete,
-              ),
-            ],
-          );
-        }
+    return BlocSelector<WorkoutCubit, WorkoutState, bool>(
+      selector: (state) => state.isLoading,
+      builder: (_, isLoading) {
+        final isBusy = _isCompleting || isLoading;
+        final list = _buildSetsList(isLoading, isBusy);
 
         return WorkoutEditorWorkspace(
           workoutId: widget.workoutId,
           draftScope: widget.draftScope,
           revision: widget.revision,
           creation: widget.creation,
-          header: widget.header!,
+          header: widget.header,
           editingHeader: widget.editingHeader,
           autoResume: widget.autoResume,
           startsDirty: widget.startsDirty,
@@ -505,7 +423,7 @@ class _BasicEditorState extends State<BasicEditor>
           sectionTitle: 'Exercises',
           itemCount: _rows.length,
           addLabel: 'Add exercise',
-          onAdd: () => _addSet(state),
+          onAdd: () => _addSet(isLoading),
           onSave: _onComplete,
           busy: isBusy,
           dataVersion: _rows.dataVersion,

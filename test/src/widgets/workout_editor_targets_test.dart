@@ -208,11 +208,7 @@ void main() {
           path: '/',
           builder: (_, _) => const Scaffold(body: SizedBox.shrink()),
         ),
-        GoRoute(
-          path: '/edit',
-          builder: (_, _) =>
-              Scaffold(body: SingleChildScrollView(child: child)),
-        ),
+        GoRoute(path: '/edit', builder: (_, _) => child),
       ],
     );
     addTearDown(router.dispose);
@@ -235,6 +231,26 @@ void main() {
         ),
       ),
     );
+    for (int i = 0; i < 20; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 25)),
+      );
+      await tester.pump();
+      if (find.text('Exercises').evaluate().isNotEmpty ||
+          find.text('Set Groups').evaluate().isNotEmpty) {
+        break;
+      }
+    }
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openFirstSetSheet(WidgetTester tester) async {
+    await tester.tap(find.text('Bench Press').first);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tapDone(WidgetTester tester) async {
+    await tester.tap(find.text('DONE'));
     await tester.pumpAndSettle();
   }
 
@@ -301,10 +317,17 @@ void main() {
           tester,
           workoutCubit: workoutCubit,
           exerciseCubit: exerciseCubit,
-          child: BasicEditor(workoutId: 1, initialSets: sets),
+          child: BasicEditor(
+            header: const Text('Header'),
+            startsDirty: true,
+            workoutId: 1,
+            initialSets: sets,
+          ),
         );
 
+        await openFirstSetSheet(tester);
         expect(find.text('2 targets'), findsOneWidget);
+        await tapDone(tester);
 
         await tapSave(tester);
 
@@ -348,9 +371,14 @@ void main() {
           tester,
           workoutCubit: workoutCubit,
           exerciseCubit: exerciseCubit,
-          child: BasicEditor(workoutId: 1, initialSets: sets),
+          child: BasicEditor(
+            header: const Text('Header'),
+            workoutId: 1,
+            initialSets: sets,
+          ),
         );
 
+        await openFirstSetSheet(tester);
         await tester.tap(find.text('Targets'));
         await tester.pumpAndSettle();
 
@@ -387,6 +415,7 @@ void main() {
         await tester.enterText(updatedWeightFields.at(1), '0');
         await tester.enterText(repsFields.at(1), '12');
         await tester.pumpAndSettle();
+        await tapDone(tester);
         await tapSave(tester);
 
         final savedTargets = workoutCubit.lastBasicSets!.single.targets;
@@ -455,12 +484,14 @@ void main() {
         workoutCubit: workoutCubit,
         exerciseCubit: exerciseCubit,
         child: BasicEditor(
+          header: const Text('Header'),
           workoutId: 1,
           initialSets: sets,
           units: Units.imperial,
         ),
       );
 
+      await openFirstSetSheet(tester);
       expect(find.text('Target: 135 lb × 5'), findsOneWidget);
 
       await tester.tap(find.text('Target: 135 lb × 5'));
@@ -471,6 +502,7 @@ void main() {
       await tester.enterText(weightField, '225');
       await tester.pumpAndSettle();
 
+      await tapDone(tester);
       await tapSave(tester);
 
       final savedTargets = workoutCubit.lastBasicSets!.single.targets;
@@ -520,9 +552,14 @@ void main() {
           tester,
           workoutCubit: workoutCubit,
           exerciseCubit: exerciseCubit,
-          child: BasicEditor(workoutId: 1, initialSets: sets),
+          child: BasicEditor(
+            header: const Text('Header'),
+            workoutId: 1,
+            initialSets: sets,
+          ),
         );
 
+        await openFirstSetSheet(tester);
         await tester.tap(find.text('Targets'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('ADD TARGET'));
@@ -538,6 +575,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Outside 8–10 rep range'), findsOneWidget);
+        await tapDone(tester);
         await tapSave(tester);
 
         expect(workoutCubit.lastBasicSets, hasLength(1));
@@ -599,9 +637,14 @@ void main() {
         tester,
         workoutCubit: workoutCubit,
         exerciseCubit: exerciseCubit,
-        child: BasicEditor(workoutId: 1, initialSets: sets),
+        child: BasicEditor(
+          header: const Text('Header'),
+          workoutId: 1,
+          initialSets: sets,
+        ),
       );
 
+      await openFirstSetSheet(tester);
       await tester.tap(find.text('Target: 60 kg × 10'));
       await tester.pumpAndSettle();
 
@@ -610,6 +653,7 @@ void main() {
 
       expect(find.text('Targets'), findsOneWidget);
 
+      await tapDone(tester);
       await tapSave(tester);
 
       expect(workoutCubit.lastBasicSets!.single.targets, isEmpty);
@@ -681,14 +725,21 @@ void main() {
           tester,
           workoutCubit: workoutCubit,
           exerciseCubit: exerciseCubit,
-          child: BasicEditor(workoutId: 1, initialSets: sets),
+          child: BasicEditor(
+            header: const Text('Header'),
+            workoutId: 1,
+            initialSets: sets,
+          ),
         );
 
+        await openFirstSetSheet(tester);
         expect(find.text('3 targets'), findsOneWidget);
 
         // Shrink sets from 4 to 2 via BasicSetEditor callback (SetsInput.onSetsChanged)
         final setsInput = tester.widget<SetsInput>(find.byType(SetsInput));
         setsInput.onSetsChanged!(2, 2);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('REDUCE'));
         await tester.pumpAndSettle();
 
         expect(find.text('2 targets'), findsOneWidget);
@@ -702,6 +753,7 @@ void main() {
 
         expect(find.text('Targets'), findsOneWidget);
 
+        await tapDone(tester);
         await tapSave(tester);
 
         expect(workoutCubit.lastBasicSets!.single.targets, isEmpty);
@@ -783,16 +835,20 @@ void main() {
           tester,
           workoutCubit: workoutCubit,
           exerciseCubit: exerciseCubit,
-          child: AdvancedEditor(workoutId: 1, initialSets: sets),
+          child: AdvancedEditor(
+            header: const Text('Header'),
+            workoutId: 1,
+            initialSets: sets,
+          ),
         );
 
-        // Expand "2 exercises" section
-        await tester.tap(find.text('2 exercises'));
+        await tester.tap(find.text('Super').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Bench Press').first);
         await tester.pumpAndSettle();
 
         // First exercise shows only its main target in summary
         expect(find.text('Target: 80 kg × 10'), findsOneWidget);
-        expect(find.text('Targets'), findsOneWidget);
 
         // Expand and edit first exercise's main target weight
         await tester.tap(find.text('Target: 80 kg × 10'));
@@ -801,14 +857,14 @@ void main() {
         final weightField = find.widgetWithText(TextFormField, 'Weight');
         await tester.enterText(weightField, '85');
         await tester.pumpAndSettle();
+        await tapDone(tester);
 
         // Trigger another set mutation (_cloneSetData) to verify targets aren't dropped
         final setsInput = tester.widget<SetsInput>(find.byType(SetsInput));
         setsInput.onSetsChanged!(3, 4);
         await tester.pumpAndSettle();
 
-        expect(find.text('Target: 85 kg × 10'), findsOneWidget);
-
+        await tapDone(tester);
         await tapSave(tester);
 
         final savedSet = workoutCubit.lastComplexSets!.single;
@@ -850,28 +906,32 @@ void main() {
           textScale: 2.0,
           workoutCubit: workoutCubit,
           exerciseCubit: exerciseCubit,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: ExerciseTargetsInput(
-              targets: [
-                ExerciseTargetEditorData(
-                  setNumber: null,
-                  targetReps: 10,
-                  targetWeight: 80000,
+          child: Scaffold(
+            body: SingleChildScrollView(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: ExerciseTargetsInput(
+                  targets: [
+                    ExerciseTargetEditorData(
+                      setNumber: null,
+                      targetReps: 10,
+                      targetWeight: 80000,
+                    ),
+                    ExerciseTargetEditorData(
+                      setNumber: 1,
+                      targetReps: 8,
+                      targetWeight: 90000,
+                    ),
+                  ],
+                  maxAllowedSets: 3,
+                  minReps: 8,
+                  maxReps: 10,
+                  toMaxReps: false,
+                  units: Units.metric,
+                  isLoading: false,
+                  onChanged: (_) {},
                 ),
-                ExerciseTargetEditorData(
-                  setNumber: 1,
-                  targetReps: 8,
-                  targetWeight: 90000,
-                ),
-              ],
-              maxAllowedSets: 3,
-              minReps: 8,
-              maxReps: 10,
-              toMaxReps: false,
-              units: Units.metric,
-              isLoading: false,
-              onChanged: (_) {},
+              ),
             ),
           ),
         );
@@ -1098,12 +1158,21 @@ void main() {
           tester,
           workoutCubit: basicCubit,
           exerciseCubit: exerciseCubit,
-          child: BasicEditor(workoutId: 1, initialSets: sets),
+          child: BasicEditor(
+            header: const Text('Header'),
+            startsDirty: true,
+            workoutId: 1,
+            initialSets: sets,
+          ),
         );
+        await openFirstSetSheet(tester);
         expect(find.text('2 targets'), findsOneWidget);
         tester.widget<SetsInput>(find.byType(SetsInput)).onSetsChanged!(2, 2);
         await tester.pumpAndSettle();
+        await tester.tap(find.text('REDUCE'));
+        await tester.pumpAndSettle();
         expect(find.text('Target: 60 kg × 10'), findsOneWidget);
+        await tapDone(tester);
 
         await tapSave(tester);
         expect(basicCubit.lastBasicSets!.single.targets, isNull);
@@ -1115,14 +1184,22 @@ void main() {
           tester,
           workoutCubit: advCubit,
           exerciseCubit: exerciseCubit,
-          child: AdvancedEditor(workoutId: 1, initialSets: sets),
+          child: AdvancedEditor(
+            header: const Text('Header'),
+            startsDirty: true,
+            workoutId: 1,
+            initialSets: sets,
+          ),
         );
-        await tester.tap(find.text('1 exercise'));
+        await tester.tap(find.text('Standard').first);
         await tester.pumpAndSettle();
         expect(find.text('2 targets'), findsOneWidget);
         tester.widget<SetsInput>(find.byType(SetsInput)).onSetsChanged!(2, 2);
         await tester.pumpAndSettle();
+        await tester.tap(find.text('REDUCE'));
+        await tester.pumpAndSettle();
         expect(find.text('Target: 60 kg × 10'), findsOneWidget);
+        await tapDone(tester);
 
         await tapSave(tester);
         final advExercise = advCubit.lastComplexSets!.single.exercises.single;
