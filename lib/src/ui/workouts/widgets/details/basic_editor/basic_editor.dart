@@ -31,6 +31,7 @@ import '../../../view_models/states/workout_state.dart';
 import '../../../view_models/workout_cubit.dart';
 import '../editors/exercise_target_editor_data.dart';
 import '../editors/set_exercise_search_modal.dart';
+import '../editors/workout_editor_helpers.dart';
 import '../editors/workout_editor_workspace.dart';
 import '../editors/workout_summary_formatters.dart';
 import './basic_set_editor.dart';
@@ -159,11 +160,8 @@ class _BasicEditorState extends State<BasicEditor> {
       set.targets.any((target) => target.targetReps <= 0);
 
   Future<bool> _onComplete() async {
-    final invalidContext = _invalidKey.currentContext;
-    if (invalidContext != null) {
-      await Scrollable.ensureVisible(invalidContext, alignment: 0.5);
-      if (!mounted) return false;
-    }
+    await scrollToInvalidItem(_invalidKey);
+    if (!mounted) return false;
     if (widget.workoutId == 0 && _displayedSets.isEmpty) {
       AppSnackBar.showError(context, 'Add an exercise before saving.');
       return false;
@@ -349,26 +347,23 @@ class _BasicEditorState extends State<BasicEditor> {
 
   Widget _buildSetsList(WorkoutState state, bool isBusy) {
     final colors = context.appColors;
-    final invalidIds = <int>{};
-    int? firstInvalidId;
-    for (final set in _displayedSets) {
-      if (_isSetInvalid(set)) {
-        invalidIds.add(set.internalId);
-        firstInvalidId ??= set.internalId;
-      }
-    }
+    final invalid = collectInvalidItemIds(
+      _displayedSets,
+      isInvalid: _isSetInvalid,
+      idOf: (set) => set.internalId,
+    );
 
     return AppDynamicListInput<SetEditorData>(
       filled: true,
       cardWrapped: widget.header != null,
       itemBorderColor: widget.header != null
-          ? (item) => invalidIds.contains(item.internalId)
+          ? (item) => invalid.ids.contains(item.internalId)
                 ? colors.danger
                 : colors.borderSubtle
           : null,
       itemAccentColor: widget.header != null
           ? (item) =>
-                invalidIds.contains(item.internalId) ? colors.danger : null
+                invalid.ids.contains(item.internalId) ? colors.danger : null
           : null,
       items: _displayedSets,
       isLoading: isBusy,
@@ -380,25 +375,18 @@ class _BasicEditorState extends State<BasicEditor> {
           : (value) => value.copy(clearIds: true),
       confirmDelete: (item) async {
         final oldIndex = _displayedSets.indexOf(item);
-        AppSnackBar.showInfo(
-          context,
-          'Exercise removed',
-          action: SnackBarAction(
-            label: 'Undo',
-            onPressed: () {
-              if (mounted && !_displayedSets.contains(item)) {
-                setState(() {
-                  _displayedSets.insert(
-                    oldIndex.clamp(0, _displayedSets.length),
-                    item,
-                  );
-                  _dataVersion++;
-                });
-                _notifyDraftSetsChanged();
-              }
-            },
-          ),
-        );
+        showUndoRemoveExerciseSnackBar(context, () {
+          if (mounted && !_displayedSets.contains(item)) {
+            setState(() {
+              _displayedSets.insert(
+                oldIndex.clamp(0, _displayedSets.length),
+                item,
+              );
+              _dataVersion++;
+            });
+            _notifyDraftSetsChanged();
+          }
+        });
         return true;
       },
       keyBuilder: (item) => ValueKey(item.id ?? item.internalId),
@@ -429,11 +417,11 @@ class _BasicEditorState extends State<BasicEditor> {
           );
         }
         return EditorItem<SetEditorData>(
-          key: item.internalId == firstInvalidId ? _invalidKey : null,
+          key: item.internalId == invalid.firstId ? _invalidKey : null,
           framed: false,
           showChevron: true,
           index: index + 1,
-          error: invalidIds.contains(item.internalId)
+          error: invalid.ids.contains(item.internalId)
               ? 'Check exercise and targets'
               : null,
           title: item.exerciseName ?? 'Choose exercise',

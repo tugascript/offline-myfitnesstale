@@ -36,11 +36,6 @@ Future<T?> openEditorForm<T>(
   Widget buildContent(BuildContext routeContext) => StatefulBuilder(
     builder: (formContext, refresh) {
       final sizes = formContext.appSizes;
-      final done = AppTextButton(
-        label: 'Done',
-        isDense: true,
-        onPressed: () => Navigator.of(formContext).pop(value),
-      );
       final formChild = builder(
         formContext,
         value,
@@ -82,7 +77,11 @@ Future<T?> openEditorForm<T>(
         actions: [
           Padding(
             padding: EdgeInsets.only(right: sizes.halfPadding),
-            child: done,
+            child: AppTextButton(
+              label: 'Done',
+              isDense: true,
+              onPressed: () => Navigator.of(formContext).pop(value),
+            ),
           ),
         ],
         body: SingleChildScrollView(

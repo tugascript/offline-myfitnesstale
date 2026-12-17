@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:math' as math;
+
 import 'package:logging/logging.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -46,7 +48,7 @@ final class Dao<T extends Model> {
     List<String>? orderBy,
   }) async {
     _logger.info(
-      "selectPaginated: $limit, $offset, $where, $whereArgs, $orderBy",
+      () => "selectPaginated: $limit, $offset, $where, $whereArgs, $orderBy",
     );
     final db = await _databaseHelper.db;
     final List<Map<String, dynamic>> maps = await db.query(
@@ -58,7 +60,7 @@ final class Dao<T extends Model> {
       orderBy: orderBy?.join(", "),
     );
 
-    _logger.info("selectPaginated: ${maps.length}");
+    _logger.info(() => "selectPaginated: ${maps.length}");
     return maps.map((map) => _fromMap(map)).toList();
   }
 
@@ -70,7 +72,7 @@ final class Dao<T extends Model> {
     int? offset,
     Transaction? trx,
   }) async {
-    _logger.info("selectAll: $where, $whereArgs, $orderBy");
+    _logger.info(() => "selectAll: $where, $whereArgs, $orderBy");
     final DatabaseExecutor db = trx ?? await _databaseHelper.db;
     final List<Map<String, dynamic>> maps = await db.query(
       _tableName,
@@ -81,12 +83,12 @@ final class Dao<T extends Model> {
       offset: offset,
     );
 
-    _logger.info("selectMany: ${maps.length}");
+    _logger.info(() => "selectMany: ${maps.length}");
     return maps.map((map) => _fromMap(map)).toList();
   }
 
   Future<T?> selectOne(int id, [Transaction? trx]) async {
-    _logger.info("selectOne: $id");
+    _logger.info(() => "selectOne: $id");
     final DatabaseExecutor db = trx ?? await _databaseHelper.db;
     final List<Map<String, dynamic>> maps = await db.query(
       _tableName,
@@ -95,7 +97,7 @@ final class Dao<T extends Model> {
       whereArgs: [id],
     );
     if (maps.isNotEmpty) {
-      _logger.info("selectOne: ${maps.first}");
+      _logger.info(() => "selectOne: ${maps.first}");
       return _fromMap(maps.first);
     }
     return null;
@@ -106,7 +108,7 @@ final class Dao<T extends Model> {
     List<Object?>? whereArgs,
     Transaction? trx,
   }) async {
-    _logger.info("count: $where, $whereArgs");
+    _logger.info(() => "count: $where, $whereArgs");
     final DatabaseExecutor db = trx ?? await _databaseHelper.db;
     final String countQuery = where != null
         ? "$_baseCountQuery $_tableName WHERE $where"
@@ -125,7 +127,7 @@ final class Dao<T extends Model> {
     List<Object?>? arguments,
     Transaction? trx,
   ]) async {
-    _logger.info("rawCount: $query, $arguments");
+    _logger.info(() => "rawCount: $query, $arguments");
     final DatabaseExecutor db = trx ?? await _databaseHelper.db;
     final List<Map<String, dynamic>> maps = await db.rawQuery(query, arguments);
     return Sqflite.firstIntValue(maps) ?? 0;
@@ -152,7 +154,7 @@ final class Dao<T extends Model> {
     List<Object?>? arguments,
     Transaction? trx,
   }) async {
-    _logger.info("rawSelect: $query, $arguments");
+    _logger.info(() => "rawSelect: $query, $arguments");
     final DatabaseExecutor db = trx ?? await _databaseHelper.db;
     final List<Map<String, dynamic>> maps = await db.rawQuery(query, arguments);
     return maps.map((map) => _fromMap(map)).toList();
@@ -169,20 +171,65 @@ final class Dao<T extends Model> {
     );
   }
 
+  static void enqueueMultiRowInsert(
+    Batch batch, {
+    required String tableName,
+    required List<Map<String, Object?>> rows,
+    bool ignoreConflicts = false,
+  }) {
+    if (rows.isEmpty) return;
+    final columns = rows.first.keys.toList(growable: false);
+    final colList = columns.join(', ');
+    final rowPlaceholder = '(${List.filled(columns.length, '?').join(', ')})';
+    final maxRowsPerInsert = math.max(1, 999 ~/ columns.length);
+    final verb = ignoreConflicts ? 'INSERT OR IGNORE' : 'INSERT';
+
+    for (int offset = 0; offset < rows.length; offset += maxRowsPerInsert) {
+      final end = math.min(offset + maxRowsPerInsert, rows.length);
+      final chunkCount = end - offset;
+      final placeholders = List.filled(chunkCount, rowPlaceholder).join(', ');
+      final args = <Object?>[
+        for (int i = offset; i < end; i++)
+          for (final col in columns) rows[i][col],
+      ];
+      batch.rawInsert(
+        '$verb INTO $tableName ($colList) VALUES $placeholders',
+        args,
+      );
+    }
+  }
+
   Future<void> insertMany(List<T> models, [Transaction? trx]) async {
     if (models.isEmpty) return;
     final DatabaseExecutor db = trx ?? await _databaseHelper.db;
-    final Batch batch = db.batch();
     _logger.info(() => "insertMany: ${models.length}");
 
-    for (T model in models) {
-      batch.insert(
-        _tableName,
-        model.toMap(),
-        conflictAlgorithm: ConflictAlgorithm.ignore,
+    final rows = [for (final model in models) model.toMap()];
+    final columns = rows.first.keys.toList(growable: false);
+    final maxRowsPerInsert = math.max(1, 999 ~/ columns.length);
+
+    if (rows.length <= maxRowsPerInsert) {
+      final colList = columns.join(', ');
+      final rowPlaceholder = '(${List.filled(columns.length, '?').join(', ')})';
+      final placeholders = List.filled(rows.length, rowPlaceholder).join(', ');
+      final args = <Object?>[
+        for (final row in rows)
+          for (final col in columns) row[col],
+      ];
+      await db.rawInsert(
+        'INSERT OR IGNORE INTO $_tableName ($colList) VALUES $placeholders',
+        args,
       );
+      return;
     }
 
+    final Batch batch = db.batch();
+    enqueueMultiRowInsert(
+      batch,
+      tableName: _tableName,
+      rows: rows,
+      ignoreConflicts: true,
+    );
     await batch.commit(noResult: true);
   }
 
@@ -195,12 +242,15 @@ final class Dao<T extends Model> {
     final Batch batch = db.batch();
     _logger.info(() => "insertManyReturningIds: ${models.length}");
 
-    for (final T model in models) {
-      batch.insert(
-        _tableName,
-        model.toMap(),
-        conflictAlgorithm: ConflictAlgorithm.ignore,
-      );
+    final firstMap = models.first.toMap();
+    final columns = firstMap.keys.toList(growable: false);
+    final sql =
+        'INSERT OR IGNORE INTO $_tableName (${columns.join(', ')}) '
+        'VALUES (${List.filled(columns.length, '?').join(', ')})';
+
+    for (int i = 0; i < models.length; i++) {
+      final map = i == 0 ? firstMap : models[i].toMap();
+      batch.rawInsert(sql, [for (final col in columns) map[col]]);
     }
 
     final results = await batch.commit(noResult: false);
@@ -214,15 +264,14 @@ final class Dao<T extends Model> {
   }
 
   Future<bool> update(T model, [Transaction? trx]) async {
-    _logger.info("update: ${model.toMap()}");
     if (model.id == null) {
-      _logger.info("update: model.id is null");
+      _logger.info(() => "update: model.id is null");
       return false;
     }
 
     final DatabaseExecutor db = trx ?? await _databaseHelper.db;
     final modelMap = model.toMap();
-    _logger.info("update: $modelMap");
+    _logger.info(() => "update: $modelMap");
     final int rowsAffected = await db.update(
       _tableName,
       modelMap,
@@ -233,14 +282,14 @@ final class Dao<T extends Model> {
   }
 
   Future<bool> deleteOne(int id, [Transaction? trx]) async {
-    _logger.info("deleteOne: $id");
+    _logger.info(() => "deleteOne: $id");
     final DatabaseExecutor db = trx ?? await _databaseHelper.db;
     final int rowsAffected = await db.delete(
       _tableName,
       where: 'id = ?',
       whereArgs: [id],
     );
-    _logger.info("deleteOne: $rowsAffected");
+    _logger.info(() => "deleteOne: $rowsAffected");
     return rowsAffected > 0;
   }
 
@@ -249,19 +298,19 @@ final class Dao<T extends Model> {
     required List<Object?> whereArgs,
     Transaction? trx,
   }) async {
-    _logger.info("deleteMany: $where, $whereArgs");
+    _logger.info(() => "deleteMany: $where, $whereArgs");
     final DatabaseExecutor db = trx ?? await _databaseHelper.db;
     final int rowsAffected = await db.delete(
       _tableName,
       where: where,
       whereArgs: whereArgs,
     );
-    _logger.info("deleteMany: $rowsAffected");
+    _logger.info(() => "deleteMany: $rowsAffected");
     return rowsAffected;
   }
 
   Future<T?> selectLatest([Transaction? trx]) async {
-    _logger.info("selectLatest");
+    _logger.info(() => "selectLatest");
     final DatabaseExecutor db = trx ?? await _databaseHelper.db;
     final List<Map<String, dynamic>> maps = await db.query(
       _tableName,
@@ -269,14 +318,14 @@ final class Dao<T extends Model> {
       limit: 1,
     );
     if (maps.isNotEmpty) {
-      _logger.info("selectLatest: ${maps.first}");
+      _logger.info(() => "selectLatest: ${maps.first}");
       return _fromMap(maps.first);
     }
     return null;
   }
 
   Future<T?> selectFirst([Transaction? trx]) async {
-    _logger.info("selectFirst");
+    _logger.info(() => "selectFirst");
     final DatabaseExecutor db = trx ?? await _databaseHelper.db;
     final List<Map<String, dynamic>> maps = await db.query(
       _tableName,
@@ -284,11 +333,11 @@ final class Dao<T extends Model> {
       limit: 1,
     );
     if (maps.isNotEmpty) {
-      _logger.info("selectFirst: ${maps.first}");
+      _logger.info(() => "selectFirst: ${maps.first}");
       return _fromMap(maps.first);
     }
 
-    _logger.info("selectFirst: null");
+    _logger.info(() => "selectFirst: null");
     return null;
   }
 
@@ -296,7 +345,7 @@ final class Dao<T extends Model> {
     Future<R> Function(Transaction txn) action, {
     bool? exclusive,
   }) async {
-    _logger.info("startTransaction");
+    _logger.info(() => "startTransaction");
     final db = await _databaseHelper.db;
     // Keep the connection and callback in their owning isolate. Sqflite
     // dispatches database work to its background executor.
