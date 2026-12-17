@@ -45,8 +45,7 @@ class WorkoutEditorWorkspace extends StatelessWidget {
   final ValueListenable<int> dataVersion;
   final List<Map<String, Object?>> Function() buildItems;
   final ValueChanged<List<Map<String, dynamic>>> onRestore;
-  final Widget? child;
-  final Widget? sliver;
+  final Widget sliver;
   final ScrollController? scrollController;
 
   const WorkoutEditorWorkspace({
@@ -71,10 +70,9 @@ class WorkoutEditorWorkspace extends StatelessWidget {
     required this.dataVersion,
     required this.buildItems,
     required this.onRestore,
-    this.child,
-    this.sliver,
+    required this.sliver,
     this.scrollController,
-  }) : assert(child != null || sliver != null);
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -112,7 +110,6 @@ class WorkoutEditorWorkspace extends StatelessWidget {
       busy: busy,
       sliver: sliver,
       scrollController: scrollController,
-      child: child,
     );
   }
 }

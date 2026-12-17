@@ -84,7 +84,7 @@ void main() {
             addLabel: 'Add item',
             save: () async => true,
             busy: false,
-            child: const Text('Body'),
+            sliver: const SliverToBoxAdapter(child: Text('Body')),
           ),
         ),
       );
@@ -146,7 +146,7 @@ void main() {
             addLabel: 'Add item',
             save: () async => true,
             busy: false,
-            child: const Text('Body'),
+            sliver: const SliverToBoxAdapter(child: Text('Body')),
           ),
         ),
       );
@@ -364,7 +364,7 @@ void main() {
             addLabel: 'Add item',
             save: () async => true,
             busy: false,
-            child: const Text('Body'),
+            sliver: const SliverToBoxAdapter(child: Text('Body')),
           ),
         ),
       );
@@ -403,7 +403,7 @@ void main() {
               return true;
             },
             busy: false,
-            child: const Text('Body'),
+            sliver: const SliverToBoxAdapter(child: Text('Body')),
           ),
         ),
       );
@@ -548,31 +548,33 @@ void main() {
             addLabel: 'Add exercise',
             save: () async => true,
             busy: false,
-            child: PlanBlockOverview(
-              week: WorkoutPlanWeekEditorData(
-                startWeek: 1,
-                endWeek: 1,
-                days: [
-                  WorkoutPlanDayEditorData(
-                    day: 1,
-                    isRestDay: true,
-                    workouts: const [],
-                  ),
-                  WorkoutPlanDayEditorData(
-                    day: 2,
-                    isRestDay: false,
-                    workouts: [
-                      WorkoutPlanWorkoutEditorData(
-                        workoutId: 1,
-                        workoutName: 'Push Day',
-                      ),
-                    ],
-                  ),
-                ],
+            sliver: SliverToBoxAdapter(
+              child: PlanBlockOverview(
+                week: WorkoutPlanWeekEditorData(
+                  startWeek: 1,
+                  endWeek: 1,
+                  days: [
+                    WorkoutPlanDayEditorData(
+                      day: 1,
+                      isRestDay: true,
+                      workouts: const [],
+                    ),
+                    WorkoutPlanDayEditorData(
+                      day: 2,
+                      isRestDay: false,
+                      workouts: [
+                        WorkoutPlanWorkoutEditorData(
+                          workoutId: 1,
+                          workoutName: 'Push Day',
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                advanced: false,
+                moving: false,
+                onChanged: (_) {},
               ),
-              advanced: false,
-              moving: false,
-              onChanged: (_) {},
             ),
           ),
         ),
@@ -948,7 +950,7 @@ void main() {
           addLabel: 'Add item',
           save: () async => true,
           busy: false,
-          child: const Text('Body'),
+          sliver: const SliverToBoxAdapter(child: Text('Body')),
         ),
       );
 
