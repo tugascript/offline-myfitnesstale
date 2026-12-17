@@ -1016,4 +1016,176 @@ void main() {
       expect(find.text('Saved version changed'), findsNothing);
     },
   );
+
+  testWidgets(
+    'PlanBlockOverview unscheduled + opens Basic sheet, guards empty Done, and avoids Rest Day warning without selected workout',
+    (tester) async {
+      final week = WorkoutPlanWeekEditorData(
+        startWeek: 1,
+        endWeek: 1,
+        days: const [],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: PlanBlockOverview(
+                week: week,
+                advanced: false,
+                moving: false,
+                onChanged: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // Tap the + icon directly on unscheduled Monday
+      await tester.tap(find.byIcon(Icons.add).first);
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsOneWidget);
+
+      // Done must be disabled when no workout is selected and not a rest day
+      final doneButton = tester.widget<ElevatedButton>(
+        find.ancestor(
+          of: find.text('DONE'),
+          matching: find.byType(ElevatedButton),
+        ),
+      );
+      expect(doneButton.onPressed, isNull);
+
+      // Change Time Of Day without picking a workout, then toggle Rest day ON:
+      // no destructive confirmation dialog should appear.
+      await tester.tap(find.text('Anytime'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Morning').last);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Rest day'));
+      await tester.pumpAndSettle();
+      expect(find.text('Make this a rest day?'), findsNothing);
+
+      // Now Done is enabled for a Rest day
+      final enabledDone = tester.widget<ElevatedButton>(
+        find.ancestor(
+          of: find.text('DONE'),
+          matching: find.byType(ElevatedButton),
+        ),
+      );
+      expect(enabledDone.onPressed, isNotNull);
+    },
+  );
+
+  testWidgets(
+    'WorkoutPlanBaseForm locks Editor Mode to Advanced when Moving Days is selected',
+    (tester) async {
+      bool? submittedAdvanced;
+      final plan = WorkoutPlanDto(
+        id: 1,
+        name: 'Plan Lock Test',
+        isFavorite: false,
+        difficulty: Difficulty.beginner,
+        scheduleType: WorkoutPlanScheduleType.fixed,
+        currentVersion: 1,
+        totalWeeks: 0,
+        totalDays: 0,
+        totalWorkouts: 0,
+        createdBy: CreatedBy.user,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: WorkoutPlanHeaderEditCard(
+                plan: plan,
+                isLoading: false,
+                initialAdvanced: false,
+                canChangeEditorMode: true,
+                onAdvancedSubmitted: (v) => submittedAdvanced = v,
+                onCancel: () {},
+                onSubmit: ({
+                  required name,
+                  required isFavorite,
+                  required difficulty,
+                  required scheduleType,
+                  description,
+                }) {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Fixed Weekly'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Moving Days').last);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Advanced mode is required for moving-day cycles.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('UPDATE WORKOUT PLAN'));
+      await tester.pumpAndSettle();
+      expect(submittedAdvanced, isTrue);
+    },
+  );
+
+  testWidgets(
+    'Populated PlanBlockOverview moving cycle and Advanced day page fit 320px width and 2.0x text scale',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final week = WorkoutPlanWeekEditorData(
+        startWeek: 1,
+        endWeek: 2,
+        days: [
+          WorkoutPlanDayEditorData(
+            day: 1,
+            isRestDay: false,
+            workouts: [
+              WorkoutPlanWorkoutEditorData(
+                workoutId: 1,
+                workoutName: 'Push Heavy',
+              ),
+            ],
+          ),
+          WorkoutPlanDayEditorData(day: 2, isRestDay: true, workouts: const []),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(320, 844),
+            textScaler: TextScaler.linear(2.0),
+          ),
+          child: MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: PlanBlockOverview(
+                  week: week,
+                  advanced: true,
+                  moving: true,
+                  onChanged: (_) {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Day 1'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Add Workout'), findsOneWidget);
+    },
+  );
 }

@@ -21,6 +21,7 @@ import '../../../../../data/repositories/workout_plans/dtos/workout_plan_day_dto
 import '../../../../../data/repositories/workout_plans/dtos/workout_plan_week_dto.dart';
 import '../../../../../data/repositories/workout_plans/dtos/workout_plan_workout_dto.dart';
 import '../../../../../data/utils/enums.dart';
+import '../../../../../utils/nullable.dart';
 
 class WorkoutPlanWorkoutEditorData {
   final String internalId;
@@ -129,6 +130,23 @@ class WorkoutPlanDayEditorData {
     );
   }
 
+  WorkoutPlanDayEditorData copyWith({
+    int? day,
+    bool? isRestDay,
+    bool? isOptional,
+    List<WorkoutPlanWorkoutEditorData>? workouts,
+  }) {
+    return WorkoutPlanDayEditorData(
+      internalId: internalId,
+      id: id,
+      day: day ?? this.day,
+      isRestDay: isRestDay ?? this.isRestDay,
+      isOptional: isOptional ?? this.isOptional,
+      initiallyExpanded: initiallyExpanded,
+      workouts: workouts ?? this.workouts,
+    );
+  }
+
   Map<String, Object?> toDraft() => {
     'id': id,
     'day': day,
@@ -191,6 +209,23 @@ class WorkoutPlanWeekEditorData {
       phase: phase,
       initiallyExpanded: initiallyExpanded,
       days: days.map((d) => d.copy(clearIds: clearIds)).toList(),
+    );
+  }
+
+  WorkoutPlanWeekEditorData copyWith({
+    int? startWeek,
+    int? endWeek,
+    Nullable<WorkoutPhase?>? phase,
+    List<WorkoutPlanDayEditorData>? days,
+  }) {
+    return WorkoutPlanWeekEditorData(
+      internalId: internalId,
+      id: id,
+      startWeek: startWeek ?? this.startWeek,
+      endWeek: endWeek ?? this.endWeek,
+      phase: phase != null ? phase.value : this.phase,
+      initiallyExpanded: initiallyExpanded,
+      days: days ?? this.days,
     );
   }
 

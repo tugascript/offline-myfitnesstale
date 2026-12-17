@@ -25,10 +25,15 @@ String newUnpublishedPlanScope() =>
 
 String existingPlanScope(int planId) => 'plan:$planId';
 
+String planModeScope(int planId) => 'plan-mode:$planId';
+
 String? normalizePlanOptionalText(String? value) =>
     value == null || value.isEmpty ? null : value;
 
-Map<String, Object?>? planInputToDraftMetadata(WorkoutPlanInput? input) {
+Map<String, Object?>? planInputToDraftMetadata(
+  WorkoutPlanInput? input, {
+  bool? advanced,
+}) {
   if (input == null) return null;
   return {
     'name': input.name,
@@ -36,7 +41,13 @@ Map<String, Object?>? planInputToDraftMetadata(WorkoutPlanInput? input) {
     'isFavorite': input.isFavorite,
     'description': input.description.value,
     'scheduleType': input.scheduleType.name,
+    'advanced': ?advanced,
   };
+}
+
+bool? tryPlanAdvancedFromDraftMetadata(Map<String, dynamic>? map) {
+  final raw = map?['advanced'];
+  return raw is bool ? raw : null;
 }
 
 T? _enumByName<T extends Enum>(List<T> values, Object? raw) {

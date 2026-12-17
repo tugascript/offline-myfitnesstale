@@ -16,6 +16,7 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 
 import 'editor_row_notifier.dart';
 
@@ -41,7 +42,10 @@ final class EditorRowsController<T> {
   T? get lastOrNull => _rows.lastOrNull?.value;
 
   int? get firstInvalidIndex {
-    final idx = _rows.indexWhere((row) => isInvalid(row.value));
+    if (_invalidIds.isEmpty) return null;
+    final idx = _rows.indexWhere(
+      (row) => _invalidIds.contains(idOf(row.value)),
+    );
     return idx == -1 ? null : idx;
   }
 
@@ -53,6 +57,11 @@ final class EditorRowsController<T> {
     _ownedNotifiers.add(notifier);
     return notifier;
   }
+
+  Object? _computeFirstInvalidId() => _rows
+      .map((row) => idOf(row.value))
+      .where(_invalidIds.contains)
+      .firstOrNull;
 
   void _recomputeInvalid() {
     _invalidIds.clear();
@@ -74,22 +83,28 @@ final class EditorRowsController<T> {
     if (rowInvalid == wasInvalid) return;
     if (rowInvalid) {
       _invalidIds.add(id);
-      _firstInvalidId ??= id;
+      _firstInvalidId = _firstInvalidId == null ? id : _computeFirstInvalidId();
     } else {
       _invalidIds.remove(id);
       if (_firstInvalidId == id) {
-        _firstInvalidId = _rows
-            .map((row) => idOf(row.value))
-            .where(_invalidIds.contains)
-            .firstOrNull;
+        _firstInvalidId = _computeFirstInvalidId();
       }
     }
   }
 
   void replaceAll(List<T> items, {bool bumpVersion = true}) {
+    final previous = List<EditorRowNotifier<T>>.of(_ownedNotifiers);
+    _ownedNotifiers.clear();
     _rows = items.map(createRow).toList();
     _recomputeInvalid();
     if (bumpVersion) dataVersion.value++;
+    if (previous.isNotEmpty) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        for (final notifier in previous) {
+          notifier.dispose();
+        }
+      });
+    }
   }
 
   void replaceRows(List<EditorRowNotifier<T>> next, {bool bumpVersion = true}) {
@@ -114,10 +129,10 @@ final class EditorRowsController<T> {
     if (bumpVersion) dataVersion.value++;
   }
 
-  void updateRow(EditorRowNotifier<T> row, T next) {
+  void updateRow(EditorRowNotifier<T> row, T next, {bool bumpVersion = true}) {
     row.update(next);
     _updateRowInvalidity(next);
-    dataVersion.value++;
+    if (bumpVersion) dataVersion.value++;
   }
 
   void markRowChanged(EditorRowNotifier<T> row) {

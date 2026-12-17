@@ -24,6 +24,9 @@ Future<T?> openEditorForm<T>(
   required String title,
   required T initialValue,
   required bool sheet,
+  bool Function(T value)? canSubmit,
+  bool scrollable = true,
+  bool rebuildOnChange = true,
   required Widget Function(
     BuildContext formContext,
     T value,
@@ -36,8 +39,19 @@ Future<T?> openEditorForm<T>(
   Widget buildContent(BuildContext routeContext) => StatefulBuilder(
     builder: (formContext, refresh) {
       final sizes = formContext.appSizes;
+      final submitEnabled = canSubmit?.call(value) ?? true;
       final formChild = builder(formContext, value, (next) {
-        if (formContext.mounted) refresh(() => value = next);
+        if (!formContext.mounted) return;
+        if (rebuildOnChange) {
+          refresh(() => value = next);
+        } else {
+          final wasEnabled = canSubmit?.call(value) ?? true;
+          value = next;
+          final nowEnabled = canSubmit?.call(value) ?? true;
+          if (wasEnabled != nowEnabled) {
+            refresh(() {});
+          }
+        }
       });
 
       if (sheet) {
@@ -59,7 +73,9 @@ Future<T?> openEditorForm<T>(
                   AppElevatedButton(
                     label: 'Done',
                     fullWidth: true,
-                    onPressed: () => Navigator.of(formContext).pop(value),
+                    onPressed: submitEnabled
+                        ? () => Navigator.of(formContext).pop(value)
+                        : null,
                   ),
                 ],
               ),
@@ -78,24 +94,28 @@ Future<T?> openEditorForm<T>(
             child: AppTextButton(
               label: 'Done',
               isDense: true,
-              onPressed: () => Navigator.of(formContext).pop(value),
+              onPressed: submitEnabled
+                  ? () => Navigator.of(formContext).pop(value)
+                  : null,
             ),
           ),
         ],
-        body: SingleChildScrollView(
-          child: Builder(
-            builder: (insetsContext) => Padding(
-              padding: EdgeInsets.fromLTRB(
-                sizes.viewPadding,
-                sizes.viewPadding,
-                sizes.viewPadding,
-                sizes.viewPadding +
-                    MediaQuery.viewInsetsOf(insetsContext).bottom,
-              ),
-              child: formChild,
-            ),
-          ),
-        ),
+        body: scrollable
+            ? SingleChildScrollView(
+                child: Builder(
+                  builder: (insetsContext) => Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      sizes.viewPadding,
+                      sizes.viewPadding,
+                      sizes.viewPadding,
+                      sizes.viewPadding +
+                          MediaQuery.viewInsetsOf(insetsContext).bottom,
+                    ),
+                    child: formChild,
+                  ),
+                ),
+              )
+            : formChild,
       );
     },
   );

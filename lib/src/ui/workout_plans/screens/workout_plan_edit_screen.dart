@@ -51,6 +51,8 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
   bool _advanced = false;
   bool _requiresAdvanced = false;
 
+  bool get _effectiveAdvanced => _advanced || _requiresAdvanced;
+
   @override
   void initState() {
     super.initState();
@@ -59,11 +61,12 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
   }
 
   Future<void> _loadEditorMode() async {
+    final planId = widget.workoutPlanId;
     final value = await EditorDraftCubit.withContext(
       context,
-      (cubit) => cubit.readScope('plan-mode:${widget.workoutPlanId}'),
+      (cubit) => cubit.readScope(planModeScope(planId)),
     );
-    if (mounted && value == 'advanced') {
+    if (mounted && widget.workoutPlanId == planId && value == 'advanced') {
       setState(() => _advanced = true);
     }
   }
@@ -157,7 +160,7 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
     WorkoutPlanDto preview,
     bool isLoading,
   ) {
-    final effectiveAdvanced = _advanced || _requiresAdvanced;
+    final effectiveAdvanced = _effectiveAdvanced;
     if (_isEditingHeader) {
       final headerPlan = _hasDraftBlocks && preview.totalWeeks == 0
           ? preview.copyWith(totalWeeks: 1)
@@ -171,7 +174,7 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
           EditorDraftCubit.withContext(
             context,
             (cubit) => cubit.writeScope(
-              'plan-mode:${widget.workoutPlanId}',
+              planModeScope(widget.workoutPlanId),
               value ? 'advanced' : 'basic',
             ),
           );
@@ -236,93 +239,110 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final route = ModalRoute.of(context);
+    return _PlanErrorListener(
+      child: BlocBuilder<WorkoutPlanCubit, WorkoutPlanState>(
+        buildWhen: (previous, current) =>
+            previous.isLoading != current.isLoading ||
+            previous.isDetailLoading != current.isDetailLoading ||
+            previous.selectedWorkoutPlan != current.selectedWorkoutPlan,
+        builder: (context, state) {
+          final plan = state.selectedWorkoutPlan;
 
-    return BlocConsumer<WorkoutPlanCubit, WorkoutPlanState>(
-      builder: (context, state) {
-        final plan = state.selectedWorkoutPlan;
+          if (plan == null || plan.id != widget.workoutPlanId) {
+            return AppScaffold(
+              title: 'Edit Workout Plan',
+              showBackButton: true,
+              isEntity: true,
+              body: Padding(
+                padding: EdgeInsets.all(context.appSizes.viewPadding),
+                child: AppSkeleton.detailPlaceholder(),
+              ),
+            );
+          }
 
-        if (plan == null || plan.id != widget.workoutPlanId) {
-          return AppScaffold(
-            title: 'Edit Workout Plan',
-            showBackButton: true,
-            isEntity: true,
-            body: Padding(
-              padding: EdgeInsets.all(context.appSizes.viewPadding),
-              child: AppSkeleton.detailPlaceholder(),
-            ),
-          );
-        }
+          final changed = _details;
+          final preview = changed == null
+              ? plan
+              : plan.copyWith(
+                  name: changed.name,
+                  difficulty: changed.difficulty,
+                  isFavorite: changed.isFavorite,
+                  description: changed.description,
+                  scheduleType: changed.scheduleType,
+                );
 
-        final changed = _details;
-        final preview = changed == null
-            ? plan
-            : plan.copyWith(
-                name: changed.name,
-                difficulty: changed.difficulty,
-                isFavorite: changed.isFavorite,
-                description: changed.description,
-                scheduleType: changed.scheduleType,
-              );
+          void restoreMetadata(Map<String, dynamic> map) {
+            final restored = planInputFromDraftMetadata(map);
+            setState(
+              () => _details = _buildDetailsInput(
+                plan,
+                name: restored.name,
+                isFavorite: restored.isFavorite,
+                difficulty: restored.difficulty,
+                description: restored.description.value,
+                scheduleType: restored.scheduleType,
+              ),
+            );
+          }
 
-        void restoreMetadata(Map<String, dynamic> map) {
-          final restored = planInputFromDraftMetadata(map);
-          setState(
-            () => _details = _buildDetailsInput(
+          return WorkoutPlanWeeksEditor(
+            key: ValueKey(plan.id),
+            draftScope: existingPlanScope(plan.id),
+            editingHeader: _isEditingHeader,
+            advanced: _effectiveAdvanced,
+            onRequiresAdvancedChanged: (req) {
+              if (_requiresAdvanced != req) {
+                setState(() => _requiresAdvanced = req);
+              }
+            },
+            restoreMetadata: restoreMetadata,
+            creation: changed,
+            workoutPlanId: plan.id,
+            currentVersion: plan.currentVersion,
+            scheduleType: preview.scheduleType,
+            initialWeeks: plan.weeks ?? const [],
+            onHasWeeksChanged: (hasWeeks) {
+              if (_hasDraftBlocks == hasWeeks) return;
+              if (_isEditingHeader) {
+                setState(() => _hasDraftBlocks = hasWeeks);
+              } else {
+                _hasDraftBlocks = hasWeeks;
+              }
+            },
+            header: _buildOverviewHeader(
+              context,
               plan,
-              name: restored.name,
-              isFavorite: restored.isFavorite,
-              difficulty: restored.difficulty,
-              description: restored.description.value,
-              scheduleType: restored.scheduleType,
+              preview,
+              state.isLoading,
             ),
           );
-        }
+        },
+      ),
+    );
+  }
+}
 
-        return WorkoutPlanWeeksEditor(
-          key: ValueKey(plan.id),
-          draftScope: existingPlanScope(plan.id),
-          editingHeader: _isEditingHeader,
-          advanced: _advanced || _requiresAdvanced,
-          onRequiresAdvancedChanged: (req) {
-            if (_requiresAdvanced != req) {
-              setState(() => _requiresAdvanced = req);
-            }
-          },
-          restoreMetadata: restoreMetadata,
-          creation: changed,
-          workoutPlanId: plan.id,
-          currentVersion: plan.currentVersion,
-          scheduleType: preview.scheduleType,
-          initialWeeks: plan.weeks ?? const [],
-          onHasWeeksChanged: (hasWeeks) {
-            if (_hasDraftBlocks != hasWeeks) {
-              setState(() => _hasDraftBlocks = hasWeeks);
-            }
-          },
-          header: _buildOverviewHeader(context, plan, preview, state.isLoading),
-        );
-      },
-      listener: (context, state) {
-        if (state.isLoading) {
-          return;
-        }
+class _PlanErrorListener extends StatelessWidget {
+  final Widget child;
 
-        if (state.error != null) {
-          AppSnackBar.showError(context, state.error!.description);
-        }
-      },
-      buildWhen: (previous, current) =>
-          previous.isLoading != current.isLoading ||
-          previous.isDetailLoading != current.isDetailLoading ||
-          previous.selectedWorkoutPlan != current.selectedWorkoutPlan ||
-          previous.error != current.error,
+  const _PlanErrorListener({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final isCurrent = ModalRoute.isCurrentOf(context) ?? true;
+    return BlocListener<WorkoutPlanCubit, WorkoutPlanState>(
       listenWhen: (previous, current) =>
-          (route?.isCurrent ?? true) &&
+          isCurrent &&
           ((previous.isLoading &&
                   !current.isLoading &&
                   current.error != null) ||
               (previous.error != current.error && current.error != null)),
+      listener: (context, state) {
+        if (!state.isLoading && state.error != null) {
+          AppSnackBar.showError(context, state.error!.description);
+        }
+      },
+      child: child,
     );
   }
 }
