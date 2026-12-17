@@ -219,10 +219,11 @@ import 'package:myfitnesstale/src/ui/common/common.dart';
 ```
 
 - **Badges (`badges/`)**: `DifficultyBadge`, `SetTypeBadge`, `CardioSetTypeBadge`, `GoalPhaseBadge`, `ProgressStatusBadge`, `OptionalBadge`, `MuscleBadge`, `MuscleGroupBadge`.
-- **Summary & Editor Cards (`cards/`)**: `LatestRecordCard`, `ActiveGoalCard`, `EntityHeaderEditCard`, `WorkoutSetSummary`.
+- **Summary & Editor Cards (`cards/`)**: `LatestRecordCard`, `ActiveGoalCard`, `DraftEntityHeaderCard`, `EntityHeaderEditCard`, `WorkoutSetSummary`.
 - **Modals (`modals/`)**: `DuplicateEntityModal`, `showDuplicateEntityModal`.
 - **History & Charts (`history/`)**: `RecordHistorySection` (header + optional chart/list toggle + date-range filter + content), `ChartPointDetailsModal`.
 - **Controls (`controls/`)**: `ExerciseTypeToggle`, `CardioDurationInput`, `FavoriteIconButton`, `FavoriteCheckbox`, `CreatedByIcon`, `CreatedByCheckbox`.
+- **Editors (`editors/`)**: `EditorWorkspace`, `EditorItem`, `UnpublishedEditors`, `EditorChoiceOption`, `showEditorChoiceModal`, `openEditorForm`.
 - **Search (`search/`)**: `CommonEntitySearchForm`, `SearchFavoriteForm`, `EntitySearchModal`, `ModalSearchForm`, `ModalSearchCard`, `ModalSearchEntityName`.
 - **Muscles (`muscles/`)**: `MusclesDiagram`, `MusclesSvgLoader`, `MusclesData`, `MusclesWrap`, `MusclesCarousel`.
 - **Media (`media/`)**: `AppPicture`, `AppPictureEditor` + `showPictureEditorDialog`, `AppVideoPlayer`, `YoutubeVideoPlayer`.
