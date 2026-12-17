@@ -160,7 +160,7 @@ void main() {
       await tester.pump();
     }
     swRow.stop();
-    expect(buildItemsCallCount, callsAfterWarmup + 50);
+    expect(buildItemsCallCount, callsAfterWarmup);
 
     final swNoop = Stopwatch()..start();
     for (int i = 0; i < 50; i++) {
@@ -168,10 +168,11 @@ void main() {
       await tester.pump();
     }
     swNoop.stop();
-    expect(buildItemsCallCount, callsAfterWarmup + 50);
+    expect(buildItemsCallCount, callsAfterWarmup);
 
     // Flush any pending debounce timer before teardown
     await tester.pump(const Duration(milliseconds: 400));
+    expect(buildItemsCallCount, callsAfterWarmup + 1);
     expect(tester.takeException(), isNull);
 
     debugPrint(
