@@ -43,7 +43,7 @@ final class EditorRowsController<T> {
   final ScrollController scrollController = ScrollController();
   final GlobalKey _invalidKey = GlobalKey();
   late List<EditorRowNotifier<T>> _rows = [];
-  final List<EditorRowNotifier<T>> _ownedNotifiers = [];
+  final Set<EditorRowNotifier<T>> _ownedNotifiers = {};
   final ValueNotifier<int> dataVersion = ValueNotifier<int>(0);
   final Set<Object> _invalidIds = {};
   Object? _firstInvalidId;
@@ -67,10 +67,10 @@ final class EditorRowsController<T> {
         _rows.isNotEmpty) {
       for (int attempt = 0; attempt < 3 && invalidContext == null; attempt++) {
         final maxExtent = scrollController.position.maxScrollExtent;
-        final targetOffset = (maxExtent * (invalidIndex / _rows.length)).clamp(
-          0.0,
-          maxExtent,
-        );
+        final fraction = _rows.length <= 1
+            ? 0.0
+            : invalidIndex / (_rows.length - 1);
+        final targetOffset = (maxExtent * fraction).clamp(0.0, maxExtent);
         await scrollController.animateTo(
           targetOffset,
           duration: const Duration(milliseconds: 200),
@@ -175,6 +175,7 @@ final class EditorRowsController<T> {
   }
 
   void insertRow(int index, EditorRowNotifier<T> row) {
+    _ownedNotifiers.add(row);
     _rows.insert(index.clamp(0, _rows.length), row);
     _recomputeInvalid();
   }

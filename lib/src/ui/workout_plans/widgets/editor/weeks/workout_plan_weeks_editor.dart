@@ -16,6 +16,7 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../data/repositories/workout_plans/dtos/workout_plan_week_dto.dart';
@@ -71,6 +72,7 @@ class WorkoutPlanWeeksEditor extends StatefulWidget {
 
 class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
     with EditorRowsHost<WorkoutPlanWeeksEditor, WorkoutPlanWeekEditorData> {
+  static final Logger _logger = Logger('WorkoutPlanWeeksEditor');
   late final _rows = EditorRowsController<WorkoutPlanWeekEditorData>(
     isInvalid: (week) => week.isIncompleteFor(widget.scheduleType.isMoving),
     idOf: (week) => week.internalId,
@@ -165,13 +167,16 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
       if (error == null) {
         final id = cubit.state.selectedWorkoutPlan?.id;
         if (id != null && mounted) {
-          await EditorDraftCubit.withContext(
+          final wroteMode = await EditorDraftCubit.withContext(
             context,
             (draftCubit) => draftCubit.writeScope(
               planModeScope(id),
               advanced ? 'advanced' : 'basic',
             ),
           );
+          if (!wroteMode) {
+            _logger.warning('Failed to persist plan mode scope for plan $id');
+          }
         }
       } else {
         _showError(error.description);
