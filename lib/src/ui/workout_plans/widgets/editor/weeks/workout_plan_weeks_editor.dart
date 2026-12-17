@@ -28,6 +28,7 @@ import '../../../../../data/repositories/workout_plans/utils/workout_plan_schedu
 import '../../../../../data/utils/display_names.dart';
 import '../../../../../data/utils/enums.dart';
 import '../../../../common/common.dart';
+import '../../../../common/editors/editor_draft_session.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/view_models/editor_draft_cubit.dart';
 import '../../../../workouts/view_models/workout_cubit.dart';
@@ -77,7 +78,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
   bool _isSaving = false;
   int _dataVersion = 0;
 
-  late final _mode = EditorDraftCubit('plan-mode:${widget.workoutPlanId}');
+  late final EditorDraftSession _mode;
   late final String _resolvedDraftScope =
       widget.draftScope ??
       (widget.workoutPlanId == 0
@@ -97,7 +98,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
       );
   @override
   void dispose() {
-    _mode.close();
+    _mode.dispose();
     super.dispose();
   }
 
@@ -152,12 +153,21 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
     );
     if (widget.workoutPlanId == 0 && cubit.state.error == null) {
       final id = cubit.state.selectedWorkoutPlan?.id;
-      if (id != null) {
-        final modeDraft = EditorDraftCubit('plan-mode:$id');
-        try {
-          await modeDraft.flush(advanced ? 'advanced' : 'basic');
-        } finally {
-          await modeDraft.close();
+      if (id != null && mounted) {
+        final modeScope = 'plan-mode:$id';
+        final shared = EditorDraftCubit.maybeOf(context);
+        if (shared != null) {
+          await shared.writeScope(modeScope, advanced ? 'advanced' : 'basic');
+        } else {
+          final fallback = EditorDraftCubit();
+          try {
+            await fallback.writeScope(
+              modeScope,
+              advanced ? 'advanced' : 'basic',
+            );
+          } finally {
+            await fallback.close();
+          }
         }
       }
     } else if (widget.workoutPlanId == 0 && cubit.state.error != null) {
@@ -411,6 +421,10 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
   @override
   void initState() {
     super.initState();
+    _mode = EditorDraftSession(
+      scope: 'plan-mode:${widget.workoutPlanId}',
+      context: context,
+    );
     _resetFromWidget();
     if (widget.header != null && widget.creation == null) {
       _mode.read().then((value) {

@@ -29,7 +29,7 @@ remain.
 Repository facts at this review:
 
 - 578 Dart source files under `lib/`;
-- 46 SQLite tables (`migrations` created before transactional schema setup, plus 45 domain/backup tables in the create schema, including `workout_set_exercise_targets`);
+- 47 SQLite tables (`migrations` created before transactional schema setup, plus 46 domain/backup/draft tables in the create schema, including `workout_set_exercise_targets` and `editor_drafts`);
 - database schema version 1;
 - 89 seeded exercises and 25 seeded equipment entries;
 - 16 optional starter workouts and one 16-week starter plan;
@@ -240,11 +240,12 @@ records.
 - Creation opens an unpublished template. Save inserts the template and its content in
   the same SQLite transaction. Existing templates stage metadata and content together.
   Metadata-only saves reuse existing update APIs without creating a content version.
-- Local recovery uses a lazily created version-1 SQLite table, `editor_drafts`, outside
-  the published template tables. Recovery covers changes applied to the overview with
-  Done. Open sheets and unfinished text input inside them are not checkpoints.
-  New drafts are keyed by editor kind and name. Existing drafts compare their original
-  content and version before resuming. Drafts are local and excluded from JSON export.
+- Local recovery uses the version-1 SQLite table, `editor_drafts`, created by
+  `DatabaseHelper` outside the published template tables. Recovery covers changes applied
+  to the overview with Done. Open sheets and unfinished text input inside them are not
+  checkpoints. New drafts are keyed by scope (`workout:new:<ts>`, `plan:new:<ts>`).
+  Existing drafts compare their original content and version before resuming. Drafts are
+  local and excluded from JSON export.
 - The overview supports reordering, accessible move actions and duplication. Basic
   strength and constant cardio use sheets. Advanced strength and intervals use screens.
   Strength targets use numeric input with optional per-set exceptions.

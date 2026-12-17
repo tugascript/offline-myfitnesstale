@@ -105,9 +105,10 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
         )) {
       return false;
     }
-    final draft = EditorDraftCubit(existingWorkoutScope(workout.id));
+    final shared = EditorDraftCubit.maybeOf(context);
+    final draft = shared ?? EditorDraftCubit();
     try {
-      final raw = await draft.read();
+      final raw = await draft.readScope(existingWorkoutScope(workout.id));
       if (raw == null) return false;
       final record = jsonDecode(raw) as Map<String, dynamic>;
       final items = record['items'];
@@ -119,7 +120,9 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
     } catch (_) {
       return false;
     } finally {
-      await draft.close();
+      if (shared == null) {
+        await draft.close();
+      }
     }
   }
 

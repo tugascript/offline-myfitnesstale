@@ -15,31 +15,17 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
-import 'package:sqflite/sqflite.dart';
-
 import '../../models/sqlite/editor_draft_model.dart';
 import 'database_helper.dart';
 
 final class EditorDraftDao {
-  static Database? _ensuredDb;
-
   final DatabaseHelper _databaseHelper;
 
   EditorDraftDao([DatabaseHelper? databaseHelper])
     : _databaseHelper = databaseHelper ?? DatabaseHelper();
 
-  Future<Database> _open() async {
-    final db = await _databaseHelper.db;
-    if (!identical(_ensuredDb, db)) {
-      // Also support existing pre-release version 1 databases.
-      await db.execute(EditorDraft.tableCreate);
-      _ensuredDb = db;
-    }
-    return db;
-  }
-
   Future<String?> read(String scope) async {
-    final db = await _open();
+    final db = await _databaseHelper.db;
     final rows = await db.query(
       EditorDraft.table,
       columns: [EditorDraftColumns.payload.value],
@@ -57,7 +43,7 @@ final class EditorDraftDao {
   ) async {
     final uniquePrefixes = prefixes.toSet();
     if (uniquePrefixes.isEmpty) return const [];
-    final db = await _open();
+    final db = await _databaseHelper.db;
     final predicate =
         '(${EditorDraftColumns.scope.greaterThanOrEqual} AND ${EditorDraftColumns.scope.lessThan})';
     final where = List.filled(uniquePrefixes.length, predicate).join(' OR ');
@@ -84,7 +70,7 @@ final class EditorDraftDao {
   }
 
   Future<void> write(String scope, String? payload) async {
-    final db = await _open();
+    final db = await _databaseHelper.db;
     if (payload == null) {
       await db.delete(
         EditorDraft.table,

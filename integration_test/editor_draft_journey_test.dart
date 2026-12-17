@@ -29,17 +29,15 @@ void main() {
       final harness = DeviceTestHarness();
       addTearDown(() => harness.dispose(tester));
       await harness.launchFresh(tester);
-      final first = EditorDraftCubit('basic:1');
-      expect(await first.flush('draft'), isTrue);
+      final first = EditorDraftCubit();
+      expect(await first.writeScope('basic:1', 'draft'), isTrue);
       await first.close();
-      final second = EditorDraftCubit('basic:1');
-      final plan = EditorDraftCubit('plan:1');
-      expect(await second.read(), 'draft');
-      expect(await plan.read(), isNull);
-      expect(await second.flush(null), isTrue);
-      expect(await second.read(), isNull);
+      final second = EditorDraftCubit();
+      expect(await second.readScope('basic:1'), 'draft');
+      expect(await second.readScope('plan:1'), isNull);
+      expect(await second.writeScope('basic:1', null), isTrue);
+      expect(await second.readScope('basic:1'), isNull);
       await second.close();
-      await plan.close();
     },
   );
 }

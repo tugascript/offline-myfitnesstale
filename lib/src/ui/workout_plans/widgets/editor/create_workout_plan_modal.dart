@@ -101,11 +101,16 @@ class _CreateWorkoutPlanModalState extends State<CreateWorkoutPlanModal> {
                       entry.details,
                     );
                     if (restored == null) {
-                      final cleanup = EditorDraftCubit('cleanup');
-                      try {
-                        await cleanup.deleteScope(entry.scope);
-                      } finally {
-                        await cleanup.close();
+                      final shared = EditorDraftCubit.maybeOf(context);
+                      if (shared != null) {
+                        await shared.deleteScope(entry.scope);
+                      } else {
+                        final fallback = EditorDraftCubit();
+                        try {
+                          await fallback.deleteScope(entry.scope);
+                        } finally {
+                          await fallback.close();
+                        }
                       }
                       if (!context.mounted) return;
                       AppSnackBar.showError(
