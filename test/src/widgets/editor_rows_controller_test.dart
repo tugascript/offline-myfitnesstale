@@ -57,7 +57,9 @@ void main() {
       controller.add(const _RowItem(4));
       expect(controller.length, 4);
       expect(controller.lastOrNull?.id, 4);
-      expect(controller.dataVersion.value, 2);
+      expect(controller.dataVersion.value, 0);
+      controller.bumpVersion();
+      expect(controller.dataVersion.value, 1);
 
       final inserted = controller.createRow(const _RowItem(0, invalid: true));
       controller.insertRow(0, inserted);

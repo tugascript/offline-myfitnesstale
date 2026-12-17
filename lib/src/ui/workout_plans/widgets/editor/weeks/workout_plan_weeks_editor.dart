@@ -71,16 +71,18 @@ class WorkoutPlanWeeksEditor extends StatefulWidget {
   State<WorkoutPlanWeeksEditor> createState() => _WorkoutPlanWeeksEditorState();
 }
 
-class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
+class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
+    with EditorRowsHost<WorkoutPlanWeeksEditor, WorkoutPlanWeekEditorData> {
   late final _rows = EditorRowsController<WorkoutPlanWeekEditorData>(
     isInvalid: (week) => week.isIncompleteFor(widget.scheduleType.isMoving),
     idOf: (week) => week.internalId,
   );
-  final _invalidKey = GlobalKey();
-  final _scrollController = ScrollController();
   String? _baselineFingerprint;
   String _baselineSeed = '';
   bool _isSaving = false;
+
+  @override
+  EditorRowsController<WorkoutPlanWeekEditorData> get rows => _rows;
 
   late final String _resolvedDraftScope =
       widget.draftScope ??
@@ -103,7 +105,6 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
   @override
   void dispose() {
     _rows.dispose();
-    _scrollController.dispose();
     super.dispose();
   }
 
@@ -121,11 +122,10 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
 
   void _replace(List<WorkoutPlanWeekEditorData> blocks) {
     final hadWeeks = _rows.isNotEmpty;
-    setState(() {
-      _rows.replaceAll(blocks, bumpVersion: false);
+    mutateRows(() {
+      _rows.replaceAll(blocks);
       _renumberFrom(0);
     });
-    _rows.bumpVersion();
     _notifyMetaChanges(hadWeeks: hadWeeks);
   }
 
@@ -135,12 +135,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
       );
 
   Future<bool> _savePlan(bool advanced) async {
-    await scrollToInvalidItem(
-      _invalidKey,
-      scrollController: _scrollController,
-      invalidIndex: _rows.firstInvalidIndex,
-      itemCount: _rows.length,
-    );
+    await _rows.revealFirstInvalid();
     if (!mounted) return false;
 
     final currentWeeks = _rows.values;
@@ -217,11 +212,10 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
     if (!mounted || result == null) return;
 
     final hadWeeks = _rows.isNotEmpty;
-    setState(() {
-      _rows.add(result, bumpVersion: false);
+    mutateRows(() {
+      _rows.add(result);
       _renumberFrom(_rows.length - 1);
     });
-    _rows.bumpVersion();
     _notifyMetaChanges(hadWeeks: hadWeeks);
   }
 
@@ -276,17 +270,16 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
           false,
       onChanged: (items) {
         final hadWeeks = _rows.isNotEmpty;
-        setState(() {
-          _rows.replaceRows(items, bumpVersion: false);
+        mutateRows(() {
+          _rows.replaceRows(items);
           _renumberFrom(0);
         });
-        _rows.bumpVersion();
         _notifyMetaChanges(hadWeeks: hadWeeks);
       },
       itemBuilder: (context, index, row) {
         final week = row.value;
         return EditorItem<WorkoutPlanWeekEditorData>(
-          key: _rows.isFirstInvalid(week) ? _invalidKey : null,
+          key: _rows.keyIfFirstInvalid(week),
           index: index + 1,
           title: week.label,
           trailingBadge: week.phase != null
@@ -339,7 +332,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
           : 'Edit Workout Plan',
       sectionTitle: 'Week Blocks',
       itemCount: _rows.length,
-      scrollController: _scrollController,
+      scrollController: _rows.scrollController,
       header: widget.header!,
       dataVersion: _rows.dataVersion,
       buildItems: () => [for (final row in _rows.rows) row.value.toDraft()],
@@ -403,7 +396,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
     final initial = widget.initialWeeks
         .map(WorkoutPlanWeekEditorData.fromDto)
         .toList();
-    _rows.replaceAll(initial, bumpVersion: false);
+    _rows.replaceAll(initial);
     _baselineFingerprint = null;
     _baselineSeed = _seedFromWidget();
     _rows.bumpVersion();
@@ -457,7 +450,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
               ],
             );
             setState(() {
-              _rows.add(created, bumpVersion: false);
+              _rows.add(created);
             });
           },
           onChanged: (items) {
@@ -474,7 +467,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
               currentStart += span + 1;
             }
             setState(() {
-              _rows.replaceAll(reorderedWeeks, bumpVersion: false);
+              _rows.replaceAll(reorderedWeeks);
             });
           },
           itemBuilder: (context, index, week) {
@@ -499,7 +492,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
                   currentStart += span + 1;
                 }
                 setState(() {
-                  _rows.replaceAll(updatedWeeks, bumpVersion: false);
+                  _rows.replaceAll(updatedWeeks);
                 });
               },
             );
