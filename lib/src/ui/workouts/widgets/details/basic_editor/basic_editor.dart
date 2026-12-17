@@ -379,7 +379,7 @@ class _BasicEditorState extends State<BasicEditor>
           error: _rows.isRowInvalid(item) ? 'Check exercise and targets' : null,
           title: item.exerciseName ?? 'Choose exercise',
           summary: _formatSetSummary(item),
-          sheet: true,
+          style: EditorFormStyle.sheet,
           copy: () => item.copy(),
           form: (sheetContext, current, replace) => _buildSetForm(
             sheetContext,

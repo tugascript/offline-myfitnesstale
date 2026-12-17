@@ -223,7 +223,7 @@ void main() {
             title: item['title']! as String,
             summary:
                 '${item['sets']} sets × ${item['reps']} reps · ${item['rest']}s',
-            sheet: true,
+            style: EditorFormStyle.sheet,
             copy: () => Map<String, Object?>.of(row.value),
             form: (_, current, _) => Text(current['title']! as String),
             commit: (updated) {

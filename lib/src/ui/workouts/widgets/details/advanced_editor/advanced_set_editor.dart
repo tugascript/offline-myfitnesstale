@@ -371,7 +371,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
           title: exerciseData.exerciseName ?? 'Select exercise',
           summary:
               '$repsStr${formatDraftTargets(exerciseData.targets, widget.units)}',
-          sheet: false,
+          style: EditorFormStyle.page,
           copy: () => exerciseData.copy(),
           form: (_, current, replace) {
             var latest = current;

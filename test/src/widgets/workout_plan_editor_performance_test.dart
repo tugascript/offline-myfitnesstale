@@ -218,14 +218,11 @@ void main() {
                     context,
                     title: 'Weeks 1–5',
                     initialValue: week,
-                    sheet: false,
-                    scrollable: false,
-                    rebuildOnChange: false,
+                    style: EditorFormStyle.ownedPage,
                     builder: (_, draft, replace) => PlanBlockOverview(
                       week: draft,
                       advanced: true,
                       moving: true,
-                      asSliver: true,
                       onChanged: replace,
                     ),
                   );
