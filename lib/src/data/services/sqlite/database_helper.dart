@@ -29,6 +29,7 @@ import '../../models/sqlite/cardio_exercise_model.dart';
 import '../../models/sqlite/cardio_goal_model.dart';
 import '../../models/sqlite/daily_nutrition_log_model.dart';
 import '../../models/sqlite/day_macro_goal_model.dart';
+import '../../models/sqlite/editor_draft_model.dart';
 import '../../models/sqlite/equipment_model.dart';
 import '../../models/sqlite/exercise_equipment_model.dart';
 import '../../models/sqlite/exercise_model.dart';
@@ -481,6 +482,7 @@ final class DatabaseHelper {
       DailyNutritionLog.tableCreate,
       MealLog.tableCreate,
       MealLogItem.tableCreate,
+      EditorDraft.tableCreate,
     ];
 
     final int startedAt = DateUtilities.getNowUtcUnix();

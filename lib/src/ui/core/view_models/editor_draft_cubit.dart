@@ -15,7 +15,6 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
-import 'dart:convert';
 import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -23,11 +22,18 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../data/repositories/core/editor_draft_repository.dart';
 
 final class EditorDraftCubit extends Cubit<String?> {
-  EditorDraftCubit(this.scope) : super(null);
+  EditorDraftCubit(this.scope, [EditorDraftRepository? repository])
+    : _repository = repository ?? EditorDraftRepository(),
+      super(null);
+
   final String scope;
-  final _repository = EditorDraftRepository();
+  final EditorDraftRepository _repository;
+
   Timer? _timer;
   Future<bool> _pending = Future.value(true);
+  String? _scheduledValue;
+  bool _hasScheduledWrite = false;
+
   Future<String?> read() async {
     final result = await _repository.read(scope);
     if (result.isErr()) {
@@ -39,11 +45,15 @@ final class EditorDraftCubit extends Cubit<String?> {
 
   void schedule(String? value) {
     _timer?.cancel();
+    _scheduledValue = value;
+    _hasScheduledWrite = true;
     _timer = Timer(const Duration(milliseconds: 350), () => flush(value));
   }
 
   Future<bool> flush(String? value) {
     _timer?.cancel();
+    _hasScheduledWrite = false;
+    _scheduledValue = null;
     return _pending = _pending.then((_) async {
       final result = await _repository.write(scope, value);
       if (!isClosed) emit(result.isErr() ? result.error.description : null);
@@ -51,29 +61,38 @@ final class EditorDraftCubit extends Cubit<String?> {
     });
   }
 
-  @override
-  Future<void> close() {
-    _timer?.cancel();
-    return super.close();
+  Future<bool> deleteScope(String targetScope) async {
+    final result = await _repository.write(targetScope, null);
+    return result.isOk();
+  }
+
+  Future<List<UnpublishedDraftEntry>> unpublishedEntries(
+    List<String> kinds,
+  ) async {
+    final result = await _repository.listUnpublishedDrafts(kinds);
+    if (result.isErr()) return const [];
+    return result.value;
   }
 
   Future<List<Map<String, dynamic>>> unpublished(List<String> kinds) async {
-    final drafts = <Map<String, dynamic>>[];
-    for (final kind in kinds) {
-      final keys = await _repository.unpublished(kind);
-      if (keys.isErr()) continue;
-      for (final key in keys.value) {
-        final result = await _repository.read(key);
-        if (result.isErr() || result.value == null) continue;
-        try {
-          final data = jsonDecode(result.value!) as Map<String, dynamic>;
-          final details = data['items']['details'];
-          if (details is Map<String, dynamic>) drafts.add(details);
-        } catch (_) {
-          continue;
-        }
-      }
+    final entries = await unpublishedEntries(kinds);
+    return [for (final entry in entries) entry.details];
+  }
+
+  @override
+  Future<void> close() {
+    if (_hasScheduledWrite && (_timer?.isActive ?? false)) {
+      _timer?.cancel();
+      _hasScheduledWrite = false;
+      final pendingValue = _scheduledValue;
+      _scheduledValue = null;
+      _pending = _pending.then((_) async {
+        final result = await _repository.write(scope, pendingValue);
+        return result.isOk();
+      });
+    } else {
+      _timer?.cancel();
     }
-    return drafts;
+    return super.close();
   }
 }

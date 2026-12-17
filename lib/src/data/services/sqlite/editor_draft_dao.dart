@@ -21,31 +21,66 @@ import '../../models/sqlite/editor_draft_model.dart';
 import 'database_helper.dart';
 
 final class EditorDraftDao {
+  static Database? _ensuredDb;
+
+  final DatabaseHelper _databaseHelper;
+
+  EditorDraftDao([DatabaseHelper? databaseHelper])
+    : _databaseHelper = databaseHelper ?? DatabaseHelper();
+
   Future<Database> _open() async {
-    final db = await DatabaseHelper().db;
-    // Also support existing pre-release version 1 databases.
-    await db.execute(EditorDraft.tableCreate);
+    final db = await _databaseHelper.db;
+    if (!identical(_ensuredDb, db)) {
+      // Also support existing pre-release version 1 databases.
+      await db.execute(EditorDraft.tableCreate);
+      _ensuredDb = db;
+    }
     return db;
   }
 
   Future<String?> read(String scope) async {
-    final rows = await (await _open()).query(
+    final db = await _open();
+    final rows = await db.query(
       EditorDraft.table,
+      columns: [EditorDraftColumns.payload.value],
       where: EditorDraftColumns.scope.equal,
       whereArgs: [scope],
+      limit: 1,
     );
-    return rows.isEmpty ? null : EditorDraft.fromMap(rows.single).payload;
+    return rows.isEmpty
+        ? null
+        : rows.single[EditorDraftColumns.payload.value] as String;
   }
 
-  Future<List<String>> unpublished(String prefix) async {
-    final rows = await (await _open()).query(
+  Future<List<({String scope, String payload})>> readUnpublished(
+    List<String> prefixes,
+  ) async {
+    final uniquePrefixes = prefixes.toSet();
+    if (uniquePrefixes.isEmpty) return const [];
+    final db = await _open();
+    final predicate =
+        '(${EditorDraftColumns.scope.greaterThanOrEqual} AND ${EditorDraftColumns.scope.lessThan})';
+    final where = List.filled(uniquePrefixes.length, predicate).join(' OR ');
+    final args = [
+      for (final prefix in uniquePrefixes) ...['$prefix:new:', '$prefix:new;'],
+    ];
+    final rows = await db.query(
       EditorDraft.table,
-      columns: [EditorDraftColumns.scope.value],
-      where: 'scope LIKE ?',
-      whereArgs: ['$prefix:new:%'],
+      columns: [
+        EditorDraftColumns.scope.value,
+        EditorDraftColumns.payload.value,
+      ],
+      where: where,
+      whereArgs: args,
       orderBy: EditorDraftColumns.updatedAt.orderDesc,
     );
-    return rows.map((row) => row['scope'] as String).toList();
+    return [
+      for (final row in rows)
+        (
+          scope: row[EditorDraftColumns.scope.value] as String,
+          payload: row[EditorDraftColumns.payload.value] as String,
+        ),
+    ];
   }
 
   Future<void> write(String scope, String? payload) async {
@@ -59,10 +94,15 @@ final class EditorDraftDao {
       return;
     }
     final draft = EditorDraft.create(scope, payload);
-    await db.insert(
-      EditorDraft.table,
-      draft.toMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
+    await db.rawInsert(
+      'INSERT INTO ${EditorDraft.table} '
+      '(${EditorDraftColumns.scope.value}, ${EditorDraftColumns.payload.value}, '
+      '${EditorDraftColumns.createdAt.value}, ${EditorDraftColumns.updatedAt.value}) '
+      'VALUES (?, ?, ?, ?) '
+      'ON CONFLICT(${EditorDraftColumns.scope.value}) DO UPDATE SET '
+      '${EditorDraftColumns.payload.value} = excluded.${EditorDraftColumns.payload.value}, '
+      '${EditorDraftColumns.updatedAt.value} = excluded.${EditorDraftColumns.updatedAt.value}',
+      [draft.scope, draft.payload, draft.createdAt, draft.updatedAt],
     );
   }
 }
