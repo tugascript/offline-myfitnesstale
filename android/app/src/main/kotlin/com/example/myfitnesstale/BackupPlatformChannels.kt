@@ -4,7 +4,10 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.database.Cursor
 import android.net.Uri
+import android.os.Build
+import android.os.FileUtils
 import android.os.Handler
 import android.os.Looper
 import android.provider.DocumentsContract
@@ -22,8 +25,8 @@ import com.google.android.gms.common.api.Scope
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.util.PathUtils
 import java.io.File
-import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -40,18 +43,19 @@ object BackupExecutionLock {
 
 class BackupPlatformChannels(
   private val appContext: Context,
-  activityProvider: (() -> Activity?)? = null,
+  private val activityProvider: (() -> Activity?)? = null,
 ) {
+  private class ChannelError(val code: String, override val message: String) : Exception(message)
+
   private val mainHandler = Handler(Looper.getMainLooper())
-  private val ioExecutor = Executors.newSingleThreadExecutor()
-  private val activityProviderRef = activityProvider
+  private val ioExecutor = Executors.newFixedThreadPool(4)
 
   private var pendingDriveAuthResult: MethodChannel.Result? = null
   private var pendingFolderPickResult: MethodChannel.Result? = null
   private var lastAccessToken: String? = null
 
   fun register(messenger: BinaryMessenger) {
-    MethodChannel(messenger, EXECUTION_LOCK_CHANNEL).setMethodCallHandler { call, result ->
+    bind(messenger, EXECUTION_LOCK_CHANNEL) { call, result ->
       when (call.method) {
         "tryAcquire" -> result.success(BackupExecutionLock.tryAcquire())
         "release" -> {
@@ -61,29 +65,58 @@ class BackupPlatformChannels(
         else -> result.notImplemented()
       }
     }
-
-    MethodChannel(messenger, GOOGLE_DRIVE_AUTH_CHANNEL).setMethodCallHandler { call, result ->
-      handleGoogleDriveAuthCall(call, result)
+    bind(messenger, GOOGLE_DRIVE_AUTH_CHANNEL) { call, result ->
+      when (call.method) {
+        "authorize" -> authorizeGoogleDrive(call, result)
+        "clearToken" -> clearGoogleDriveToken(call, result)
+        else -> result.notImplemented()
+      }
     }
-
-    MethodChannel(messenger, LOCAL_FOLDER_CHANNEL).setMethodCallHandler { call, result ->
-      handleLocalFolderCall(call, result)
+    bind(messenger, LOCAL_FOLDER_CHANNEL) { call, result ->
+      when (call.method) {
+        "pickFolder" -> pickLocalFolder(result)
+        "isFolderAccessible" -> isLocalFolderAccessible(call, result)
+        "writeFile" -> writeLocalFolderFile(call, result)
+        "listFiles" -> listLocalFolderFiles(call, result)
+        "deleteFile" -> deleteLocalFolderFile(call, result)
+        "deleteFiles" -> deleteLocalFolderFiles(call, result)
+        else -> result.notImplemented()
+      }
     }
-
-    MethodChannel(messenger, BACKUP_SCHEDULER_CHANNEL).setMethodCallHandler { call, result ->
-      handleSchedulerCall(call, result)
-    }
+    bind(messenger, BACKUP_SCHEDULER_CHANNEL, ::handleSchedulerCall)
   }
+
+  private fun bind(
+    messenger: BinaryMessenger,
+    name: String,
+    handler: (MethodCall, MethodChannel.Result) -> Unit,
+  ) = MethodChannel(messenger, name).setMethodCallHandler(handler)
 
   fun dispose() {
     ioExecutor.shutdown()
   }
 
-  private fun activeActivity(): Activity? {
-    val activity = activityProviderRef?.invoke() ?: return null
-    val ref = WeakReference(activity).get() ?: return null
-    if (ref.isFinishing || ref.isDestroyed) return null
-    return ref
+  private fun activeActivity(): Activity? =
+    activityProvider?.invoke()?.takeUnless { it.isFinishing || it.isDestroyed }
+
+  private fun runIo(
+    result: MethodChannel.Result,
+    fallbackCode: String,
+    fallbackMessage: String,
+    block: () -> Any?,
+  ) {
+    ioExecutor.execute {
+      try {
+        val value = block()
+        mainHandler.post { result.success(value) }
+      } catch (e: ChannelError) {
+        mainHandler.post { result.error(e.code, e.message, null) }
+      } catch (e: Exception) {
+        mainHandler.post {
+          result.error(fallbackCode, e.localizedMessage ?: fallbackMessage, null)
+        }
+      }
+    }
   }
 
   fun handleActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
@@ -100,10 +133,21 @@ class BackupPlatformChannels(
     }
   }
 
+  private fun completeToken(result: MethodChannel.Result, token: String?, cancelled: Boolean) {
+    if (!token.isNullOrEmpty()) {
+      lastAccessToken = token
+      result.success(mapOf("accessToken" to token, "authRequired" to false))
+    } else {
+      result.success(
+        if (cancelled) mapOf("cancelled" to true, "authRequired" to true)
+        else mapOf("authRequired" to true),
+      )
+    }
+  }
+
   private fun handleGoogleDriveAuthResult(resultCode: Int, data: Intent?) {
-    val result = pendingDriveAuthResult
+    val result = pendingDriveAuthResult ?: return
     pendingDriveAuthResult = null
-    if (result == null) return
     if (resultCode != Activity.RESULT_OK || data == null) {
       result.success(mapOf("cancelled" to true, "authRequired" to true))
       return
@@ -111,13 +155,7 @@ class BackupPlatformChannels(
     try {
       val authResult = Identity.getAuthorizationClient(appContext)
         .getAuthorizationResultFromIntent(data)
-      val token = authResult.accessToken
-      if (!token.isNullOrEmpty()) {
-        lastAccessToken = token
-        result.success(mapOf("accessToken" to token, "authRequired" to false))
-      } else {
-        result.success(mapOf("cancelled" to true, "authRequired" to true))
-      }
+      completeToken(result, authResult.accessToken, cancelled = true)
     } catch (e: Exception) {
       result.error(
         "GOOGLE_DRIVE_AUTH_FAILED",
@@ -128,20 +166,18 @@ class BackupPlatformChannels(
   }
 
   private fun handleFolderPickResult(resultCode: Int, data: Intent?) {
-    val result = pendingFolderPickResult
+    val result = pendingFolderPickResult ?: return
     pendingFolderPickResult = null
-    if (result == null) return
     val treeUri = data?.data
     if (resultCode != Activity.RESULT_OK || treeUri == null) {
       result.success(null)
       return
     }
     try {
-      val takeFlags =
-        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-      appContext.contentResolver.takePersistableUriPermission(treeUri, takeFlags)
-      val docTree = DocumentFile.fromTreeUri(appContext, treeUri)
-      val label = docTree?.name?.takeIf { it.isNotBlank() } ?: "Selected folder"
+      val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+      appContext.contentResolver.takePersistableUriPermission(treeUri, flags)
+      val label = DocumentFile.fromTreeUri(appContext, treeUri)?.name
+        ?.takeIf { it.isNotBlank() } ?: "Selected folder"
       result.success(mapOf("uri" to treeUri.toString(), "displayName" to label))
     } catch (e: Exception) {
       result.error(
@@ -159,21 +195,12 @@ class BackupPlatformChannels(
       null,
     )
     pendingDriveAuthResult = null
-
     pendingFolderPickResult?.error(
       "PICK_FOLDER_INTERRUPTED",
       "Activity was destroyed before folder selection completed.",
       null,
     )
     pendingFolderPickResult = null
-  }
-
-  private fun handleGoogleDriveAuthCall(call: MethodCall, result: MethodChannel.Result) {
-    when (call.method) {
-      "authorize" -> authorizeGoogleDrive(call, result)
-      "clearToken" -> clearGoogleDriveToken(result)
-      else -> result.notImplemented()
-    }
   }
 
   private fun authorizeGoogleDrive(call: MethodCall, result: MethodChannel.Result) {
@@ -221,14 +248,7 @@ class BackupPlatformChannels(
           }
           return@addOnSuccessListener
         }
-
-        val token = authResult.accessToken
-        if (token.isNullOrEmpty()) {
-          result.success(mapOf("authRequired" to true))
-        } else {
-          lastAccessToken = token
-          result.success(mapOf("accessToken" to token, "authRequired" to false))
-        }
+        completeToken(result, authResult.accessToken, cancelled = false)
       }
       .addOnFailureListener { e ->
         result.error(
@@ -239,33 +259,22 @@ class BackupPlatformChannels(
       }
   }
 
-  private fun clearGoogleDriveToken(result: MethodChannel.Result) {
-    val token = lastAccessToken
+  private fun clearGoogleDriveToken(call: MethodCall, result: MethodChannel.Result) {
+    val token = call.argument<String>("accessToken")?.takeIf { it.isNotBlank() } ?: lastAccessToken
     lastAccessToken = null
     if (token.isNullOrEmpty()) {
       result.success(null)
       return
     }
-    ioExecutor.execute {
+    runIo(result, "GOOGLE_DRIVE_AUTH_FAILED", "Failed to clear token") {
+      @Suppress("DEPRECATION")
       runCatching { GoogleAuthUtil.clearToken(appContext, token) }
-      mainHandler.post { result.success(null) }
-    }
-  }
-
-  private fun handleLocalFolderCall(call: MethodCall, result: MethodChannel.Result) {
-    when (call.method) {
-      "pickFolder" -> pickLocalFolder(result)
-      "isFolderAccessible" -> isLocalFolderAccessible(call, result)
-      "writeFile" -> writeLocalFolderFile(call, result)
-      "listFiles" -> listLocalFolderFiles(call, result)
-      "deleteFile" -> deleteLocalFolderFile(call, result)
-      else -> result.notImplemented()
+      null
     }
   }
 
   private fun pickLocalFolder(result: MethodChannel.Result) {
-    val activity = activeActivity()
-    if (activity == null) {
+    val activity = activeActivity() ?: run {
       result.error("NO_ACTIVITY", "Folder picker requires an active foreground screen.", null)
       return
     }
@@ -291,18 +300,32 @@ class BackupPlatformChannels(
     }
   }
 
-  private fun resolveTreeDocument(treeUriStr: String?, requireWrite: Boolean): DocumentFile? {
+  private fun resolveAccessibleTreeUri(treeUriStr: String?, requireWrite: Boolean): Uri? {
     if (treeUriStr.isNullOrBlank()) return null
     val treeUri = Uri.parse(treeUriStr)
     val hasPerm = appContext.contentResolver.persistedUriPermissions.any {
       it.uri == treeUri && it.isReadPermission && (!requireWrite || it.isWritePermission)
     }
     if (!hasPerm) return null
-    val docTree = DocumentFile.fromTreeUri(appContext, treeUri) ?: return null
-    if (!docTree.exists() || !docTree.canRead() || (requireWrite && !docTree.canWrite())) {
-      return null
+
+    val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
+    val treeDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId)
+    val projection = arrayOf(
+      DocumentsContract.Document.COLUMN_MIME_TYPE,
+      DocumentsContract.Document.COLUMN_FLAGS,
+    )
+    return appContext.contentResolver.query(treeDocUri, projection, null, null, null)?.use { c ->
+      if (!c.moveToFirst()) return@use null
+      val mime = c.str(DocumentsContract.Document.COLUMN_MIME_TYPE)
+      if (mime != DocumentsContract.Document.MIME_TYPE_DIR) return@use null
+      if (requireWrite) {
+        val flags = c.lng(DocumentsContract.Document.COLUMN_FLAGS).toInt()
+        if ((flags and DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE) == 0) {
+          return@use null
+        }
+      }
+      treeUri
     }
-    return docTree
   }
 
   private fun isLocalFolderAccessible(call: MethodCall, result: MethodChannel.Result) {
@@ -311,12 +334,23 @@ class BackupPlatformChannels(
       result.success(false)
       return
     }
-    ioExecutor.execute {
-      val accessible = runCatching {
-        resolveTreeDocument(treeUriStr, requireWrite = true) != null
-      }.getOrDefault(false)
-      mainHandler.post { result.success(accessible) }
+    runIo(result, "FOLDER_ACCESS_LOST", "Failed to check folder access") {
+      runCatching { resolveAccessibleTreeUri(treeUriStr, requireWrite = true) != null }
+        .getOrDefault(false)
     }
+  }
+
+  private fun resolveAllowedExportSource(sourcePath: String): File {
+    val exportsDir = File(PathUtils.getDataDirectory(appContext), "exports").canonicalFile
+    val sourceFile = File(sourcePath).canonicalFile
+    val exportsPrefix = exportsDir.path.trimEnd(File.separatorChar) + File.separatorChar
+    if (!sourceFile.path.startsWith(exportsPrefix)) {
+      throw ChannelError("INVALID_ARGS", "Source path is outside exports directory.")
+    }
+    if (!sourceFile.exists() || !sourceFile.isFile) {
+      throw ChannelError("FILE_NOT_FOUND", "Source backup file not found.")
+    }
+    return sourceFile
   }
 
   private fun writeLocalFolderFile(call: MethodCall, result: MethodChannel.Result) {
@@ -331,55 +365,93 @@ class BackupPlatformChannels(
       result.error("INVALID_ARGS", "Invalid backup file name.", null)
       return
     }
-    ioExecutor.execute {
-      var createdDoc: DocumentFile? = null
-      try {
-        val sourceFile = File(sourcePath)
-        if (!sourceFile.exists() || !sourceFile.isFile) {
-          mainHandler.post { result.error("FILE_NOT_FOUND", "Source backup file not found.", null) }
-          return@execute
-        }
-        val docTree = resolveTreeDocument(treeUriStr, requireWrite = true)
-        if (docTree == null) {
-          mainHandler.post {
-            result.error("FOLDER_ACCESS_LOST", "Backup folder is no longer accessible.", null)
-          }
-          return@execute
-        }
 
-        docTree.findFile(fileName)?.delete()
-        val targetDoc = docTree.createFile("application/octet-stream", fileName)
-          ?: throw IllegalStateException("Failed to create backup file in selected folder.")
-        createdDoc = targetDoc
-        val outputStream = appContext.contentResolver.openOutputStream(targetDoc.uri)
-          ?: throw IllegalStateException("Failed to open output stream for selected folder.")
-        outputStream.use { out ->
-          sourceFile.inputStream().use { input ->
-            input.copyTo(out)
+    runIo(result, "WRITE_FAILED", "Failed to write backup to folder.") {
+      val sourceFile = resolveAllowedExportSource(sourcePath)
+      val treeUri = resolveAccessibleTreeUri(treeUriStr, requireWrite = true)
+        ?: throw ChannelError("FOLDER_ACCESS_LOST", "Backup folder is no longer accessible.")
+      val parentDocId = DocumentsContract.getTreeDocumentId(treeUri)
+      val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+      val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId)
+
+      // Single-query lookup for existing file with same display name (avoids O(N) DocumentFile IPCs).
+      appContext.contentResolver.query(
+        childrenUri,
+        arrayOf(
+          DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+          DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        ),
+        null,
+        null,
+        null,
+      )?.use { cursor ->
+        while (cursor.moveToNext()) {
+          if (cursor.str(DocumentsContract.Document.COLUMN_DISPLAY_NAME) == fileName) {
+            val docId = cursor.str(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            if (!docId.isNullOrEmpty()) {
+              runCatching {
+                DocumentsContract.deleteDocument(
+                  appContext.contentResolver,
+                  DocumentsContract.buildDocumentUriUsingTree(treeUri, docId),
+                )
+              }
+            }
+            break
           }
-          out.flush()
-        }
-        val sizeBytes = sourceFile.length()
-        mainHandler.post {
-          result.success(
-            mapOf(
-              "id" to targetDoc.uri.toString(),
-              "sizeBytes" to sizeBytes,
-            ),
-          )
-        }
-      } catch (e: Exception) {
-        runCatching { createdDoc?.delete() }
-        mainHandler.post {
-          result.error(
-            "WRITE_FAILED",
-            e.localizedMessage ?: "Failed to write backup to folder.",
-            null,
-          )
         }
       }
+
+      var targetUri = DocumentsContract.createDocument(
+        appContext.contentResolver,
+        parentDocUri,
+        "application/octet-stream",
+        fileName,
+      ) ?: throw IllegalStateException("Failed to create backup file in selected folder.")
+
+      var resolvedName = fileName
+      try {
+        val createdName = queryDisplayName(targetUri)
+        if (createdName != null && createdName != fileName && createdName == "$fileName.bin") {
+          targetUri = DocumentsContract.renameDocument(appContext.contentResolver, targetUri, fileName)
+            ?: targetUri
+          resolvedName = queryDisplayName(targetUri) ?: fileName
+        } else if (createdName != null) {
+          resolvedName = createdName
+        }
+
+        val out = appContext.contentResolver.openOutputStream(targetUri)
+          ?: throw IllegalStateException("Failed to open output stream for selected folder.")
+        out.use { outputStream ->
+          sourceFile.inputStream().use { inputStream ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+              FileUtils.copy(inputStream, outputStream)
+            } else {
+              inputStream.copyTo(outputStream, COPY_BUFFER_BYTES)
+            }
+          }
+          outputStream.flush()
+        }
+      } catch (e: Exception) {
+        runCatching { DocumentsContract.deleteDocument(appContext.contentResolver, targetUri) }
+        throw e
+      }
+
+      mapOf(
+        "id" to targetUri.toString(),
+        "fileName" to resolvedName,
+        "sizeBytes" to sourceFile.length(),
+      )
     }
   }
+
+  private fun queryDisplayName(uri: Uri): String? =
+    appContext.contentResolver.query(
+      uri,
+      arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+      null,
+      null,
+      null,
+    )?.use { c -> if (c.moveToFirst()) c.str(DocumentsContract.Document.COLUMN_DISPLAY_NAME) else null }
 
   private fun listLocalFolderFiles(call: MethodCall, result: MethodChannel.Result) {
     val treeUriStr = call.argument<String>("treeUri")?.trim()
@@ -387,83 +459,86 @@ class BackupPlatformChannels(
       result.error("FOLDER_ACCESS_LOST", "Backup folder URI is missing.", null)
       return
     }
-    ioExecutor.execute {
-      try {
-        val docTree = resolveTreeDocument(treeUriStr, requireWrite = false)
-        if (docTree == null) {
-          mainHandler.post {
-            result.error("FOLDER_ACCESS_LOST", "Backup folder is no longer accessible.", null)
-          }
-          return@execute
-        }
-        val treeUri = Uri.parse(treeUriStr)
-        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
-          treeUri,
-          DocumentsContract.getTreeDocumentId(treeUri),
-        )
-        val projection = arrayOf(
-          DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-          DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-          DocumentsContract.Document.COLUMN_MIME_TYPE,
-          DocumentsContract.Document.COLUMN_SIZE,
-          DocumentsContract.Document.COLUMN_LAST_MODIFIED,
-        )
-        val entries = mutableListOf<Map<String, Any>>()
-        appContext.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
-          val idIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-          val nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-          val mimeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
-          val sizeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
-          val modIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
-          while (cursor.moveToNext()) {
-            val docId = if (idIdx >= 0) cursor.getString(idIdx) else null
-            val name = if (nameIdx >= 0) cursor.getString(nameIdx) else null
-            val mime = if (mimeIdx >= 0) cursor.getString(mimeIdx) else null
-            if (docId.isNullOrEmpty() || name.isNullOrEmpty()) continue
-            if (mime == DocumentsContract.Document.MIME_TYPE_DIR) continue
-            if (!isManagedBackupFileName(name)) continue
-            val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
-            val sizeBytes = if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) cursor.getLong(sizeIdx) else 0L
-            val modifiedAtMs = if (modIdx >= 0 && !cursor.isNull(modIdx)) cursor.getLong(modIdx) else 0L
-            entries.add(
-              mapOf(
-                "id" to docUri.toString(),
-                "fileName" to name,
-                "sizeBytes" to sizeBytes,
-                "modifiedAtMs" to modifiedAtMs,
-              ),
-            )
-          }
-        }
-        entries.sortWith(
-          compareByDescending<Map<String, Any>> { (it["modifiedAtMs"] as? Long) ?: 0L }
-            .thenByDescending { (it["fileName"] as? String) ?: "" },
-        )
-        mainHandler.post { result.success(entries) }
-      } catch (e: Exception) {
-        mainHandler.post {
-          result.error("FOLDER_ACCESS_LOST", e.localizedMessage ?: "Failed to list folder.", null)
+    runIo(result, "FOLDER_ACCESS_LOST", "Failed to list folder.") {
+      val treeUri = resolveAccessibleTreeUri(treeUriStr, requireWrite = false)
+        ?: throw ChannelError("FOLDER_ACCESS_LOST", "Backup folder is no longer accessible.")
+      val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
+        treeUri,
+        DocumentsContract.getTreeDocumentId(treeUri),
+      )
+      val projection = arrayOf(
+        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        DocumentsContract.Document.COLUMN_MIME_TYPE,
+        DocumentsContract.Document.COLUMN_SIZE,
+        DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+      )
+      val entries = mutableListOf<Map<String, Any>>()
+      appContext.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+        while (cursor.moveToNext()) {
+          val docId = cursor.str(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+          val name = cursor.str(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+          val mime = cursor.str(DocumentsContract.Document.COLUMN_MIME_TYPE)
+          if (docId.isNullOrEmpty() || name.isNullOrEmpty()) continue
+          if (mime == DocumentsContract.Document.MIME_TYPE_DIR) continue
+          if (!isManagedBackupFileName(name)) continue
+          entries.add(
+            mapOf(
+              "id" to DocumentsContract.buildDocumentUriUsingTree(treeUri, docId).toString(),
+              "fileName" to name,
+              "sizeBytes" to cursor.lng(DocumentsContract.Document.COLUMN_SIZE),
+              "modifiedAtMs" to cursor.lng(DocumentsContract.Document.COLUMN_LAST_MODIFIED),
+            ),
+          )
         }
       }
+      entries.sortWith(
+        compareByDescending<Map<String, Any>> { (it["modifiedAtMs"] as? Long) ?: 0L }
+          .thenByDescending { (it["fileName"] as? String) ?: "" },
+      )
+      entries
     }
   }
 
   private fun deleteLocalFolderFile(call: MethodCall, result: MethodChannel.Result) {
+    val treeUriStr = call.argument<String>("treeUri")?.trim()
     val fileUriStr = call.argument<String>("fileUri")?.trim()
-    if (fileUriStr.isNullOrEmpty()) {
+    if (treeUriStr.isNullOrEmpty() || fileUriStr.isNullOrEmpty()) {
       result.success(null)
       return
     }
-    ioExecutor.execute {
-      runCatching {
-        val fileUri = Uri.parse(fileUriStr)
-        val doc = DocumentFile.fromSingleUri(appContext, fileUri)
-        val name = doc?.name
-        if (doc != null && name != null && isManagedBackupFileName(name)) {
-          doc.delete()
+    deleteTreeFileUris(treeUriStr, listOf(fileUriStr), result)
+  }
+
+  private fun deleteLocalFolderFiles(call: MethodCall, result: MethodChannel.Result) {
+    val treeUriStr = call.argument<String>("treeUri")?.trim()
+    val fileUris = call.argument<List<String>>("fileUris")
+    if (treeUriStr.isNullOrEmpty() || fileUris.isNullOrEmpty()) {
+      result.success(null)
+      return
+    }
+    deleteTreeFileUris(treeUriStr, fileUris, result)
+  }
+
+  private fun deleteTreeFileUris(
+    treeUriStr: String,
+    fileUriStrs: List<String>,
+    result: MethodChannel.Result,
+  ) {
+    runIo(result, "FOLDER_ACCESS_LOST", "Failed to delete backup files.") {
+      val treeUri = resolveAccessibleTreeUri(treeUriStr, requireWrite = true) ?: return@runIo null
+      val expectedTreeId = DocumentsContract.getTreeDocumentId(treeUri)
+      for (uriStr in fileUriStrs) {
+        runCatching {
+          val fileUri = Uri.parse(uriStr)
+          if (DocumentsContract.getTreeDocumentId(fileUri) != expectedTreeId) return@runCatching
+          val name = queryDisplayName(fileUri)
+          if (name != null && isManagedBackupFileName(name)) {
+            DocumentsContract.deleteDocument(appContext.contentResolver, fileUri)
+          }
         }
       }
-      mainHandler.post { result.success(null) }
+      null
     }
   }
 
@@ -480,19 +555,16 @@ class BackupPlatformChannels(
         val intervalHours = (call.argument<Int>("intervalHours") ?: 24).coerceAtLeast(1)
         val requiresNetwork = call.argument<Boolean>("requiresNetwork") ?: true
         val requiresUnmetered = call.argument<Boolean>("requiresUnmetered") ?: true
-
         val networkType = when {
           !requiresNetwork -> NetworkType.NOT_REQUIRED
           requiresUnmetered -> NetworkType.UNMETERED
           else -> NetworkType.CONNECTED
         }
-
         val constraints = Constraints.Builder()
           .setRequiredNetworkType(networkType)
           .setRequiresBatteryNotLow(true)
           .setRequiresStorageNotLow(true)
           .build()
-
         val request = PeriodicWorkRequestBuilder<ScheduledBackupWorker>(
           intervalHours.toLong(),
           TimeUnit.HOURS,
@@ -500,7 +572,6 @@ class BackupPlatformChannels(
           .setConstraints(constraints)
           .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
           .build()
-
         workManager.enqueueUniquePeriodicWork(
           UNIQUE_WORK_NAME,
           ExistingPeriodicWorkPolicy.UPDATE,
@@ -516,6 +587,16 @@ class BackupPlatformChannels(
     }
   }
 
+  private fun Cursor.str(column: String): String? {
+    val idx = getColumnIndex(column)
+    return if (idx >= 0 && !isNull(idx)) getString(idx) else null
+  }
+
+  private fun Cursor.lng(column: String): Long {
+    val idx = getColumnIndex(column)
+    return if (idx >= 0 && !isNull(idx)) getLong(idx) else 0L
+  }
+
   companion object {
     const val EXECUTION_LOCK_CHANNEL = "myfitnesstale/backup_execution_lock"
     const val GOOGLE_DRIVE_AUTH_CHANNEL = "myfitnesstale/google_drive_auth"
@@ -526,6 +607,7 @@ class BackupPlatformChannels(
     private const val DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file"
     private const val GOOGLE_DRIVE_AUTH_REQUEST_CODE = 4203
     private const val PICK_FOLDER_REQUEST_CODE = 4204
+    private const val COPY_BUFFER_BYTES = 128 * 1024
 
     fun isManagedBackupFileName(name: String): Boolean {
       if (name.isEmpty() || name.contains('/') || name.contains('\\') || name.contains("..")) {

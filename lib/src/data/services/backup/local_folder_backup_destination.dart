@@ -19,7 +19,6 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
-import '../../repositories/backup/dtos/remote_backup_file_dto.dart';
 import '../../utils/enums.dart';
 import '../secure_storage/secure_storage_service.dart';
 import 'backup_destination.dart';
@@ -42,9 +41,7 @@ abstract interface class LocalFolderBackupClient {
 
 final class MethodChannelLocalFolderBackupClient
     implements LocalFolderBackupClient {
-  static const MethodChannel _channel = MethodChannel(
-    'myfitnesstale/local_folder_backup',
-  );
+  static const _channel = MethodChannel('myfitnesstale/local_folder_backup');
 
   final bool isIos;
 
@@ -53,66 +50,57 @@ final class MethodChannelLocalFolderBackupClient
   String get _folderRefKey => isIos ? 'bookmark' : 'treeUri';
 
   @override
-  Future<Map<String, dynamic>?> pickFolder() {
-    return _channel.invokeMapMethod<String, dynamic>('pickFolder');
-  }
+  Future<Map<String, dynamic>?> pickFolder() =>
+      _channel.invokeMapMethod<String, dynamic>('pickFolder');
 
   @override
-  Future<bool> isFolderAccessible({required String folderRef}) async {
-    return await _channel.invokeMethod<bool>(
-          'isFolderAccessible',
-          <String, dynamic>{_folderRefKey: folderRef},
-        ) ??
-        false;
-  }
+  Future<bool> isFolderAccessible({required String folderRef}) async =>
+      await _channel.invokeMethod<bool>('isFolderAccessible', {
+        _folderRefKey: folderRef,
+      }) ??
+      false;
 
   @override
   Future<Map<String, dynamic>> writeFile({
     required String folderRef,
     required String sourcePath,
     required String fileName,
-  }) async {
-    final result = await _channel.invokeMapMethod<String, dynamic>(
-      'writeFile',
-      <String, dynamic>{
+  }) async =>
+      await _channel.invokeMapMethod<String, dynamic>('writeFile', {
         _folderRefKey: folderRef,
         'sourcePath': sourcePath,
         'fileName': fileName,
-      },
-    );
-    return result ?? const <String, dynamic>{};
-  }
+      }) ??
+      const <String, dynamic>{};
 
   @override
-  Future<List<Map<String, dynamic>>> listFiles({
-    required String folderRef,
-  }) async {
-    final rawList = await _channel.invokeListMethod<dynamic>(
-      'listFiles',
-      <String, dynamic>{_folderRefKey: folderRef},
-    );
-    if (rawList == null) return const [];
-    return rawList
-        .whereType<Map<Object?, Object?>>()
-        .map((m) => m.map((k, v) => MapEntry(k.toString(), v)))
-        .toList();
-  }
+  Future<List<Map<String, dynamic>>> listFiles({required String folderRef}) =>
+      invokeChannelMapList(_channel, 'listFiles', {_folderRefKey: folderRef});
 
   @override
   Future<void> deleteFile({
     required String folderRef,
     required String fileRef,
-  }) async {
-    await _channel.invokeMethod<void>(
-      'deleteFile',
-      isIos
-          ? <String, dynamic>{'bookmark': folderRef, 'fileName': fileRef}
-          : <String, dynamic>{'fileUri': fileRef},
-    );
-  }
+  }) => _channel.invokeMethod<void>(
+    'deleteFile',
+    isIos
+        ? {'bookmark': folderRef, 'fileName': fileRef}
+        : {'treeUri': folderRef, 'fileUri': fileRef},
+  );
+
+  Future<void> deleteFiles({
+    required String folderRef,
+    required List<String> fileRefs,
+  }) => _channel.invokeMethod<void>(
+    'deleteFiles',
+    isIos
+        ? {'bookmark': folderRef, 'fileNames': fileRefs}
+        : {'treeUri': folderRef, 'fileUris': fileRefs},
+  );
 }
 
-final class LocalFolderBackupDestination implements BackupDestination {
+final class LocalFolderBackupDestination
+    implements BatchDeletableBackupDestination {
   final LocalFolderBackupClient _client;
   final SecureStorageService secureStorageService;
   final bool _isIos;
@@ -131,6 +119,11 @@ final class LocalFolderBackupDestination implements BackupDestination {
 
   @override
   void dispose() {}
+
+  static BackupErrorCode _mapWriteError(String? code) =>
+      code == 'FOLDER_ACCESS_LOST'
+      ? BackupErrorCode.folderAccessLost
+      : BackupErrorCode.unknown;
 
   @override
   Future<BackupDestinationSetupResult> connect() async {
@@ -166,7 +159,6 @@ final class LocalFolderBackupDestination implements BackupDestination {
         destinationLabel: displayName,
       );
     }
-
     final uri = picked['uri'] as String?;
     if (uri == null || uri.isEmpty) {
       return const BackupDestinationSetupResult(cancelled: true);
@@ -184,12 +176,9 @@ final class LocalFolderBackupDestination implements BackupDestination {
     }
   }
 
-  Future<String?> _resolveFolderRef(String? destinationUri) async {
-    if (_isIos) {
-      return secureStorageService.readLocalFolderBookmark();
-    }
-    return destinationUri;
-  }
+  Future<String?> _resolveFolderRef(String? destinationUri) => _isIos
+      ? secureStorageService.readLocalFolderBookmark()
+      : Future.value(destinationUri);
 
   Future<String> _requireFolderRef(String? destinationUri) async {
     final ref = await _resolveFolderRef(destinationUri);
@@ -224,29 +213,26 @@ final class LocalFolderBackupDestination implements BackupDestination {
     String? destinationUri,
   }) async {
     final folderRef = await _requireFolderRef(destinationUri);
-    try {
-      final result = await _client.writeFile(
-        folderRef: folderRef,
-        sourcePath: stagedFile.path,
-        fileName: fileName,
-      );
-      final remoteId = (result['id'] as String?) ?? fileName;
-      final sizeBytes =
-          (result['sizeBytes'] as num?)?.toInt() ?? await stagedFile.length();
-      return UploadedBackupFile(
-        remoteFileId: remoteId,
-        fileName: fileName,
-        sizeBytes: sizeBytes,
-        destinationUri: destinationUri,
-      );
-    } on PlatformException catch (e) {
-      throw BackupDestinationException(
-        e.code == 'FOLDER_ACCESS_LOST'
-            ? BackupErrorCode.folderAccessLost
-            : BackupErrorCode.unknown,
-        e.message ?? 'Failed to write backup to local folder.',
-      );
-    }
+    return guardPlatformCall(
+      () async {
+        final result = await _client.writeFile(
+          folderRef: folderRef,
+          sourcePath: stagedFile.path,
+          fileName: fileName,
+        );
+        await _persistRefreshedBookmarkIfPresent(result['refreshedBookmark']);
+        return UploadedBackupFile(
+          remoteFileId: (result['id'] as String?) ?? fileName,
+          fileName: (result['fileName'] as String?) ?? fileName,
+          sizeBytes:
+              (result['sizeBytes'] as num?)?.toInt() ??
+              await stagedFile.length(),
+          destinationUri: destinationUri,
+        );
+      },
+      mapCode: _mapWriteError,
+      fallbackMessage: 'Failed to write backup to local folder.',
+    );
   }
 
   @override
@@ -256,15 +242,13 @@ final class LocalFolderBackupDestination implements BackupDestination {
     bool includeCloudDiscovery = true,
   }) async {
     final folderRef = await _requireFolderRef(destinationUri);
-    try {
-      final entries = await _client.listFiles(folderRef: folderRef);
-      return parseManagedBackupFileEntries(entries);
-    } on PlatformException catch (e) {
-      throw BackupDestinationException(
-        BackupErrorCode.folderAccessLost,
-        e.message ?? 'Selected backup folder is no longer accessible.',
-      );
-    }
+    return guardPlatformCall(
+      () async => parseManagedBackupFileEntries(
+        await _client.listFiles(folderRef: folderRef),
+      ),
+      mapCode: (_) => BackupErrorCode.folderAccessLost,
+      fallbackMessage: 'Selected backup folder is no longer accessible.',
+    );
   }
 
   @override
@@ -291,6 +275,34 @@ final class LocalFolderBackupDestination implements BackupDestination {
       await _client.deleteFile(folderRef: folderRef, fileRef: remoteFileId);
     } on PlatformException {
       // Retention cleanup failure should not fail an already-succeeded backup.
+    }
+  }
+
+  @override
+  Future<void> deleteBackups({
+    required List<String> remoteFileIds,
+    String? destinationUri,
+  }) async {
+    if (remoteFileIds.isEmpty) return;
+    final folderRef = await _resolveFolderRef(destinationUri);
+    if (folderRef == null || folderRef.isEmpty) return;
+    try {
+      if (_client case final MethodChannelLocalFolderBackupClient mc) {
+        await mc.deleteFiles(folderRef: folderRef, fileRefs: remoteFileIds);
+        return;
+      }
+      await Future.wait([
+        for (final id in remoteFileIds)
+          _client.deleteFile(folderRef: folderRef, fileRef: id),
+      ]);
+    } on PlatformException {
+      // Retention cleanup failure should not fail an already-succeeded backup.
+    }
+  }
+
+  Future<void> _persistRefreshedBookmarkIfPresent(Object? rawBookmark) async {
+    if (_isIos && rawBookmark is String && rawBookmark.isNotEmpty) {
+      await secureStorageService.writeLocalFolderBookmark(rawBookmark);
     }
   }
 }

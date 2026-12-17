@@ -33,33 +33,122 @@ import '../../models/sqlite/workout_set_exercise_option_model.dart';
 import '../../models/sqlite/workout_set_exercise_record_model.dart';
 import '../../models/sqlite/workout_set_exercise_target_model.dart';
 import '../../models/sqlite/workout_set_model.dart';
+import '../../models/sqlite/workout_set_record_model.dart';
+import '../../services/sqlite/database_helper.dart';
 import '../../utils/enums.dart';
 import 'backup_json_codec.dart';
 
-/// Encapsulates multi-table snapshot reads and post-restore exercise integrity
-/// validation across all 42 exported user/app SQLite tables.
+/// Encapsulates single-batch raw multi-table snapshot reads and single-query
+/// post-restore exercise integrity validation across all 42 exported tables.
 final class BackupSnapshotStore {
   final Logger _logger = Logger('Backup Snapshot Store');
 
   BackupSnapshotStore();
+  factory BackupSnapshotStore.create({
+    required DatabaseHelper databaseHelper,
+  }) => BackupSnapshotStore();
 
   /// Reads raw SQLite rows for every exported table inside [txn] without
   /// deserializing models on the main isolate. Model mapping and JSON encoding
   /// run inside the backup worker isolate via [BackupJsonCodec].
-  ///
-  /// Verified against `sqflite_common` 2.5.17: `QueryResultSet` / `QueryRow`
-  /// hold only pure Dart lists/maps of primitive column values, so they are
-  /// safely sendable across [Isolate.run] on Android, iOS, and FFI.
   Future<Result<BackupExportSnapshot, ServiceError<OperationErrorTypes>>>
   captureSnapshot(Transaction txn, Migration latestMigration) async {
+    final rawResult = await captureRawSnapshot(txn, latestMigration);
+    if (rawResult.isErr()) return err(rawResult.error);
+    return ok(
+      BackupExportSnapshot(
+        latestMigration: rawResult.value.latestMigration,
+        tables: [
+          for (final table in rawResult.value.tables)
+            BackupExportTableRows.rawRows(table.tableName, table.rows),
+        ],
+      ),
+    );
+  }
+
+  static final List<(String table, String orderBy)> _tableSpecs = [
+    (Profile.table, ProfileColumns.id.orderAsc),
+    (System.table, SystemColumns.id.orderAsc),
+    (RemindersConfig.table, RemindersConfigColumns.id.orderAsc),
+    (WeightRecord.table, WeightRecordColumns.id.orderAsc),
+    (WeightGoal.table, WeightGoalColumns.id.orderAsc),
+    (Equipment.table, EquipmentColumns.id.orderAsc),
+    (Exercise.table, ExerciseColumns.id.orderAsc),
+    (StrengthExercise.table, StrengthExerciseColumns.id.orderAsc),
+    (CardioExercise.table, CardioExerciseColumns.id.orderAsc),
+    (
+      ExerciseEquipment.table,
+      '${ExerciseEquipmentColumns.exerciseId.orderAsc}, ${ExerciseEquipmentColumns.equipmentId.orderAsc}',
+    ),
+    (ExerciseRecord.table, ExerciseRecordColumns.id.orderAsc),
+    (StrengthGoal.table, StrengthGoalColumns.id.orderAsc),
+    (CardioGoal.table, CardioGoalColumns.id.orderAsc),
+    (Workout.table, WorkoutColumns.id.orderAsc),
+    (WorkoutSet.table, WorkoutSetColumns.id.orderAsc),
+    (WorkoutSetExercise.table, WorkoutSetExerciseColumns.id.orderAsc),
+    (
+      WorkoutSetExerciseOption.table,
+      WorkoutSetExerciseOptionColumns.id.orderAsc,
+    ),
+    (
+      WorkoutSetExerciseTarget.table,
+      WorkoutSetExerciseTargetColumns.id.orderAsc,
+    ),
+    (WorkoutCardioSet.table, WorkoutCardioSetColumns.id.orderAsc),
+    (
+      WorkoutCardioSetExercise.table,
+      WorkoutCardioSetExerciseColumns.id.orderAsc,
+    ),
+    (WorkoutRecord.table, WorkoutRecordColumns.id.orderAsc),
+    (WorkoutSetRecord.table, WorkoutSetRecordColumns.id.orderAsc),
+    (
+      WorkoutSetExerciseRecord.table,
+      WorkoutSetExerciseRecordColumns.id.orderAsc,
+    ),
+    (WorkoutCardioSetRecord.table, WorkoutCardioSetRecordColumns.id.orderAsc),
+    (
+      WorkoutCardioSetExerciseRecord.table,
+      WorkoutCardioSetExerciseRecordColumns.id.orderAsc,
+    ),
+    (WorkoutPlan.table, WorkoutPlanColumns.id.orderAsc),
+    (WorkoutPlanWeek.table, WorkoutPlanWeekColumns.id.orderAsc),
+    (WorkoutPlanDay.table, WorkoutPlanDayColumns.id.orderAsc),
+    (WorkoutPlanWorkout.table, WorkoutPlanWorkoutColumns.id.orderAsc),
+    (WorkoutPlanRecord.table, WorkoutPlanRecordColumns.id.orderAsc),
+    (WorkoutPlanWeekRecord.table, WorkoutPlanWeekRecordColumns.id.orderAsc),
+    (WorkoutPlanDayRecord.table, WorkoutPlanDayRecordColumns.id.orderAsc),
+    (
+      WorkoutPlanWorkoutRecord.table,
+      WorkoutPlanWorkoutRecordColumns.id.orderAsc,
+    ),
+    (Food.table, FoodColumns.id.orderAsc),
+    (FoodPortion.table, FoodPortionColumns.id.orderAsc),
+    (Recipe.table, RecipeColumns.id.orderAsc),
+    (RecipeItem.table, RecipeItemColumns.id.orderAsc),
+    (WeekMacroGoal.table, WeekMacroGoalColumns.id.orderAsc),
+    (DayMacroGoal.table, DayMacroGoalColumns.id.orderAsc),
+    (DailyNutritionLog.table, DailyNutritionLogColumns.id.orderAsc),
+    (MealLog.table, MealLogColumns.id.orderAsc),
+    (MealLogItem.table, MealLogItemColumns.id.orderAsc),
+  ];
+
+  Future<Result<BackupRawSnapshot, ServiceError<OperationErrorTypes>>>
+  captureRawSnapshot(Transaction txn, Migration latestMigration) async {
     try {
-      final tables = <BackupExportTableRows>[];
-      for (final spec in BackupJsonCodec.exportTableQueries) {
-        final rows = await txn.query(spec.tableName, orderBy: spec.orderBy);
-        tables.add(BackupExportTableRows.rawRows(spec.tableName, rows));
+      final batch = txn.batch();
+      for (final (table, orderBy) in _tableSpecs) {
+        batch.query(table, orderBy: orderBy);
       }
+      final results = await batch.commit();
+      final tables = <BackupRawTableRows>[
+        for (var i = 0; i < _tableSpecs.length; i++)
+          BackupRawTableRows(
+            _tableSpecs[i].$1,
+            (results[i] as List<Object?>).cast<Map<String, Object?>>(),
+          ),
+      ];
       return ok(
-        BackupExportSnapshot(latestMigration: latestMigration, tables: tables),
+        BackupRawSnapshot(latestMigration: latestMigration, tables: tables),
       );
     } catch (e, st) {
       _logger.severe('Failed to capture export snapshot', e, st);
@@ -72,131 +161,67 @@ final class BackupSnapshotStore {
     }
   }
 
-  Future<Result<bool, ServiceError<OperationErrorTypes>>>
-  _hasInvalidExerciseReference(
-    Transaction txn, {
-    required String tableName,
-    required String exerciseIdColumn,
-    required ExerciseType expectedType,
-  }) async {
-    try {
-      final rows = await txn.rawQuery(
-        'SELECT 1 FROM $tableName t '
-        'LEFT JOIN ${Exercise.table} e '
-        'ON e.${ExerciseColumns.id.value} = t.$exerciseIdColumn '
-        'WHERE e.${ExerciseColumns.id.value} IS NULL '
-        'OR e.${ExerciseColumns.type.value} != ? '
-        'LIMIT 1',
-        [expectedType.value],
-      );
-      return ok(rows.isNotEmpty);
-    } catch (e, st) {
-      _logger.severe('Failed to validate imported exercise integrity', e, st);
-      return err(
-        const ServiceError(
-          type: OperationErrorTypes.operationFailure,
-          description: 'Failed to validate imported exercise references',
-        ),
-      );
-    }
-  }
-
-  Future<Result<bool, ServiceError<OperationErrorTypes>>>
-  _hasMissingExerciseSubtype(
-    Transaction txn, {
-    required String subtypeTable,
-    required String exerciseIdColumn,
-    required ExerciseType exerciseType,
-  }) async {
-    try {
-      final rows = await txn.rawQuery(
-        'SELECT 1 FROM ${Exercise.table} e '
-        'LEFT JOIN $subtypeTable s '
-        'ON s.$exerciseIdColumn = e.${ExerciseColumns.id.value} '
-        'WHERE e.${ExerciseColumns.type.value} = ? '
-        'AND s.$exerciseIdColumn IS NULL '
-        'LIMIT 1',
-        [exerciseType.value],
-      );
-      return ok(rows.isNotEmpty);
-    } catch (e, st) {
-      _logger.severe('Failed to validate imported exercise integrity', e, st);
-      return err(
-        const ServiceError(
-          type: OperationErrorTypes.operationFailure,
-          description: 'Failed to validate imported exercise references',
-        ),
-      );
-    }
-  }
-
   Future<Result<void, ServiceError<OperationErrorTypes>>>
   validateImportedExerciseIntegrity(
     Transaction txn,
     Map<String, int> tableCounts,
   ) async {
     try {
-      final subtypeDetailChecks = <(String, String, ExerciseType)>[
-        (
-          StrengthExercise.table,
-          StrengthExerciseColumns.exerciseId.value,
-          ExerciseType.strength,
-        ),
-        (
-          CardioExercise.table,
-          CardioExerciseColumns.exerciseId.value,
-          ExerciseType.cardio,
-        ),
-      ];
+      final branches = <String>[];
+      final args = <Object?>[];
 
-      for (final (tableName, exerciseIdCol, expectedType)
-          in subtypeDetailChecks) {
-        if ((tableCounts[tableName] ?? 0) == 0) continue;
-        final checkResult = await _hasInvalidExerciseReference(
-          txn,
-          tableName: tableName,
-          exerciseIdColumn: exerciseIdCol,
-          expectedType: expectedType,
+      void addInvalidRefCheck(
+        String tableName,
+        String exerciseIdCol,
+        ExerciseType expectedType,
+      ) {
+        if ((tableCounts[tableName] ?? 0) == 0) return;
+        branches.add(
+          "SELECT 'incompatible_ref' AS err WHERE EXISTS ("
+          'SELECT 1 FROM $tableName t '
+          'LEFT JOIN ${Exercise.table} e '
+          'ON e.${ExerciseColumns.id.value} = t.$exerciseIdCol '
+          'WHERE e.${ExerciseColumns.id.value} IS NULL '
+          'OR e.${ExerciseColumns.type.value} != ?)',
         );
-        if (checkResult.isErr()) {
-          return err(checkResult.error);
-        }
-        if (checkResult.value) {
-          return err(
-            const ServiceError(
-              type: OperationErrorTypes.operationFailure,
-              description:
-                  'Imported JSON contains incompatible exercise references',
-            ),
-          );
-        }
+        args.add(expectedType.value);
       }
+
+      addInvalidRefCheck(
+        StrengthExercise.table,
+        StrengthExerciseColumns.exerciseId.value,
+        ExerciseType.strength,
+      );
+      addInvalidRefCheck(
+        CardioExercise.table,
+        CardioExerciseColumns.exerciseId.value,
+        ExerciseType.cardio,
+      );
 
       if ((tableCounts[Exercise.table] ?? 0) > 0) {
-        for (final (tableName, exerciseIdCol, exerciseType)
-            in subtypeDetailChecks) {
-          final checkResult = await _hasMissingExerciseSubtype(
-            txn,
-            subtypeTable: tableName,
-            exerciseIdColumn: exerciseIdCol,
-            exerciseType: exerciseType,
+        for (final (subTable, exCol, exType) in [
+          (
+            StrengthExercise.table,
+            StrengthExerciseColumns.exerciseId.value,
+            ExerciseType.strength,
+          ),
+          (
+            CardioExercise.table,
+            CardioExerciseColumns.exerciseId.value,
+            ExerciseType.cardio,
+          ),
+        ]) {
+          branches.add(
+            "SELECT 'missing_subtype' AS err WHERE EXISTS ("
+            'SELECT 1 FROM ${Exercise.table} e '
+            'LEFT JOIN $subTable s ON s.$exCol = e.${ExerciseColumns.id.value} '
+            'WHERE e.${ExerciseColumns.type.value} = ? AND s.$exCol IS NULL)',
           );
-          if (checkResult.isErr()) {
-            return err(checkResult.error);
-          }
-          if (checkResult.value) {
-            return err(
-              const ServiceError(
-                type: OperationErrorTypes.operationFailure,
-                description:
-                    'Imported JSON contains exercises missing subtype details',
-              ),
-            );
-          }
+          args.add(exType.value);
         }
       }
 
-      final referenceChecks = <(String, String, ExerciseType)>[
+      for (final (tableName, exCol, exType) in [
         (
           StrengthGoal.table,
           StrengthGoalColumns.exerciseId.value,
@@ -237,32 +262,13 @@ final class BackupSnapshotStore {
           WorkoutCardioSetExerciseRecordColumns.exerciseId.value,
           ExerciseType.cardio,
         ),
-      ];
-
-      for (final (tableName, exerciseIdCol, expectedType) in referenceChecks) {
-        if ((tableCounts[tableName] ?? 0) == 0) continue;
-        final checkResult = await _hasInvalidExerciseReference(
-          txn,
-          tableName: tableName,
-          exerciseIdColumn: exerciseIdCol,
-          expectedType: expectedType,
-        );
-        if (checkResult.isErr()) {
-          return err(checkResult.error);
-        }
-        if (checkResult.value) {
-          return err(
-            const ServiceError(
-              type: OperationErrorTypes.operationFailure,
-              description:
-                  'Imported JSON contains incompatible exercise references',
-            ),
-          );
-        }
+      ]) {
+        addInvalidRefCheck(tableName, exCol, exType);
       }
 
       if ((tableCounts[WorkoutSetExerciseTarget.table] ?? 0) > 0) {
-        final mismatchedTargets = await txn.rawQuery(
+        branches.add(
+          "SELECT 'mismatched_target' AS err WHERE EXISTS ("
           'SELECT 1 FROM ${WorkoutSetExerciseTarget.table} t '
           'INNER JOIN ${WorkoutSetExercise.table} se '
           'ON se.${WorkoutSetExerciseColumns.id.value} = '
@@ -272,19 +278,10 @@ final class BackupSnapshotStore {
           'OR t.${WorkoutSetExerciseTargetColumns.workoutVersion.value} != '
           'se.${WorkoutSetExerciseColumns.workoutVersion.value} '
           'OR t.${WorkoutSetExerciseTargetColumns.workoutSetId.value} != '
-          'se.${WorkoutSetExerciseColumns.workoutSetId.value} '
-          'LIMIT 1',
+          'se.${WorkoutSetExerciseColumns.workoutSetId.value})',
         );
-        if (mismatchedTargets.isNotEmpty) {
-          return err(
-            const ServiceError(
-              type: OperationErrorTypes.operationFailure,
-              description: 'Imported JSON contains workout targets mismatched with their parent set exercise',
-            ),
-          );
-        }
-
-        final unassignedTargets = await txn.rawQuery(
+        branches.add(
+          "SELECT 'unassigned_target' AS err WHERE EXISTS ("
           'SELECT 1 FROM ${WorkoutSetExerciseTarget.table} t '
           'INNER JOIN ${WorkoutSetExercise.table} se '
           'ON se.${WorkoutSetExerciseColumns.id.value} = '
@@ -296,19 +293,10 @@ final class BackupSnapshotStore {
           'WHERE o.${WorkoutSetExerciseOptionColumns.workoutSetExerciseId.value} = '
           'se.${WorkoutSetExerciseColumns.id.value} '
           'AND o.${WorkoutSetExerciseOptionColumns.exerciseId.value} = '
-          't.${WorkoutSetExerciseTargetColumns.exerciseId.value}'
-          ') LIMIT 1',
+          't.${WorkoutSetExerciseTargetColumns.exerciseId.value}))',
         );
-        if (unassignedTargets.isNotEmpty) {
-          return err(
-            const ServiceError(
-              type: OperationErrorTypes.operationFailure,
-              description: 'Imported JSON contains workout targets referencing unassigned exercises',
-            ),
-          );
-        }
-
-        final outOfBoundsTargets = await txn.rawQuery(
+        branches.add(
+          "SELECT 'oob_target' AS err WHERE EXISTS ("
           'SELECT 1 FROM ${WorkoutSetExerciseTarget.table} t '
           'INNER JOIN ${WorkoutSetExercise.table} se '
           'ON se.${WorkoutSetExerciseColumns.id.value} = '
@@ -318,20 +306,34 @@ final class BackupSnapshotStore {
           'se.${WorkoutSetExerciseColumns.workoutSetId.value} '
           'WHERE t.${WorkoutSetExerciseTargetColumns.setNumber.value} IS NOT NULL '
           'AND t.${WorkoutSetExerciseTargetColumns.setNumber.value} > '
-          'COALESCE(ws.${WorkoutSetColumns.maxSets.value}, ws.${WorkoutSetColumns.minSets.value}) '
-          'LIMIT 1',
+          'COALESCE(ws.${WorkoutSetColumns.maxSets.value}, ws.${WorkoutSetColumns.minSets.value}))',
         );
-        if (outOfBoundsTargets.isNotEmpty) {
-          return err(
-            const ServiceError(
-              type: OperationErrorTypes.operationFailure,
-              description: 'Imported JSON contains workout targets with set numbers exceeding the parent set limit',
-            ),
-          );
-        }
       }
 
-      return ok(null);
+      if (branches.isEmpty) return ok(null);
+
+      final rows = await txn.rawQuery(
+        '${branches.join(' UNION ALL ')} LIMIT 1',
+        args,
+      );
+      if (rows.isEmpty) return ok(null);
+
+      final message = switch (rows.first['err'] as String?) {
+        'incompatible_ref' =>
+          'Imported JSON contains incompatible exercise references',
+        'missing_subtype' =>
+          'Imported JSON contains exercises missing subtype details',
+        'mismatched_target' => 'Imported JSON contains workout targets mismatched with their parent set exercise',
+        'unassigned_target' => 'Imported JSON contains workout targets referencing unassigned exercises',
+        'oob_target' => 'Imported JSON contains workout targets with set numbers exceeding the parent set limit',
+        _ => 'Failed to validate imported exercise references',
+      };
+      return err(
+        ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: message,
+        ),
+      );
     } catch (e, st) {
       _logger.severe('Failed to validate imported exercise integrity', e, st);
       return err(

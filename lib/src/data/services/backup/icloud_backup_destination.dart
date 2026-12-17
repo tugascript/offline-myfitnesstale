@@ -19,7 +19,6 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
-import '../../repositories/backup/dtos/remote_backup_file_dto.dart';
 import '../../utils/enums.dart';
 import 'backup_destination.dart';
 
@@ -44,64 +43,50 @@ abstract interface class ICloudBackupClient {
 }
 
 final class MethodChannelICloudBackupClient implements ICloudBackupClient {
-  static const MethodChannel _channel = MethodChannel(
-    'myfitnesstale/icloud_backup',
-  );
+  static const _channel = MethodChannel('myfitnesstale/icloud_backup');
 
   const MethodChannelICloudBackupClient();
 
   @override
-  Future<bool> isAvailable() async {
-    return await _channel.invokeMethod<bool>('isAvailable') ?? false;
-  }
+  Future<bool> isAvailable() async =>
+      await _channel.invokeMethod<bool>('isAvailable') ?? false;
 
   @override
   Future<Map<String, dynamic>> uploadFile({
     required String sourcePath,
     required String fileName,
-  }) async {
-    final result = await _channel.invokeMapMethod<String, dynamic>(
-      'uploadFile',
-      <String, dynamic>{'sourcePath': sourcePath, 'fileName': fileName},
-    );
-    return result ?? const <String, dynamic>{};
-  }
+  }) async =>
+      await _channel.invokeMapMethod<String, dynamic>('uploadFile', {
+        'sourcePath': sourcePath,
+        'fileName': fileName,
+      }) ??
+      const <String, dynamic>{};
 
   @override
   Future<List<Map<String, dynamic>>> listFiles({
     bool includeCloudDiscovery = true,
-  }) async {
-    final rawList = await _channel.invokeListMethod<dynamic>(
-      'listFiles',
-      <String, dynamic>{'includeCloudDiscovery': includeCloudDiscovery},
-    );
-    if (rawList == null) return const [];
-    return rawList
-        .whereType<Map<Object?, Object?>>()
-        .map((m) => m.map((k, v) => MapEntry(k.toString(), v)))
-        .toList();
-  }
+  }) => invokeChannelMapList(_channel, 'listFiles', {
+    'includeCloudDiscovery': includeCloudDiscovery,
+  });
 
   @override
   Future<void> downloadFile({
     required String remoteId,
     required String destinationPath,
-  }) async {
-    await _channel.invokeMethod<void>('downloadFile', <String, dynamic>{
-      'remoteId': remoteId,
-      'destinationPath': destinationPath,
-    });
-  }
+  }) => _channel.invokeMethod<void>('downloadFile', {
+    'remoteId': remoteId,
+    'destinationPath': destinationPath,
+  });
 
   @override
-  Future<void> deleteFile({required String remoteId}) async {
-    await _channel.invokeMethod<void>('deleteFile', <String, dynamic>{
-      'remoteId': remoteId,
-    });
-  }
+  Future<void> deleteFile({required String remoteId}) =>
+      _channel.invokeMethod<void>('deleteFile', {'remoteId': remoteId});
+
+  Future<void> deleteFiles({required List<String> remoteIds}) =>
+      _channel.invokeMethod<void>('deleteFiles', {'remoteIds': remoteIds});
 }
 
-final class ICloudBackupDestination implements BackupDestination {
+final class ICloudBackupDestination implements BatchDeletableBackupDestination {
   static const String iCloudFolderLabel = 'iCloud Drive • My Fitness Tale';
 
   final ICloudBackupClient _client;
@@ -115,10 +100,14 @@ final class ICloudBackupDestination implements BackupDestination {
   @override
   void dispose() {}
 
+  static BackupErrorCode _mapErrorCode(String? code) =>
+      code == 'ICLOUD_UNAVAILABLE'
+      ? BackupErrorCode.icloudUnavailable
+      : BackupErrorCode.unknown;
+
   @override
   Future<BackupDestinationSetupResult> connect() async {
-    final available = await isAvailable();
-    if (!available) {
+    if (!await isAvailable()) {
       throw const BackupDestinationException(
         BackupErrorCode.icloudUnavailable,
         'iCloud Drive is unavailable. Sign in to iCloud in iOS Settings.',
@@ -151,45 +140,37 @@ final class ICloudBackupDestination implements BackupDestination {
     required bool encrypted,
     required int schemaVersion,
     String? destinationUri,
-  }) async {
-    try {
+  }) => guardPlatformCall(
+    () async {
       final result = await _client.uploadFile(
         sourcePath: stagedFile.path,
         fileName: fileName,
       );
-      final remoteId = (result['id'] as String?) ?? fileName;
-      final sizeBytes =
-          (result['sizeBytes'] as num?)?.toInt() ?? await stagedFile.length();
       return UploadedBackupFile(
-        remoteFileId: remoteId,
+        remoteFileId: (result['id'] as String?) ?? fileName,
         fileName: fileName,
-        sizeBytes: sizeBytes,
+        sizeBytes:
+            (result['sizeBytes'] as num?)?.toInt() ?? await stagedFile.length(),
         destinationUri: 'icloud_documents',
         destinationLabel: iCloudFolderLabel,
       );
-    } on PlatformException catch (e) {
-      throw _mapPlatformException(e, fallback: 'Failed to upload to iCloud.');
-    }
-  }
+    },
+    mapCode: _mapErrorCode,
+    fallbackMessage: 'Failed to upload to iCloud.',
+  );
 
   @override
   Future<List<RemoteBackupFileDto>> listBackups({
     String? destinationUri,
     bool interactiveAuth = false,
     bool includeCloudDiscovery = true,
-  }) async {
-    try {
-      final entries = await _client.listFiles(
-        includeCloudDiscovery: includeCloudDiscovery,
-      );
-      return parseManagedBackupFileEntries(entries);
-    } on PlatformException catch (e) {
-      throw _mapPlatformException(
-        e,
-        fallback: 'Failed to list iCloud backups.',
-      );
-    }
-  }
+  }) => guardPlatformCall(
+    () async => parseManagedBackupFileEntries(
+      await _client.listFiles(includeCloudDiscovery: includeCloudDiscovery),
+    ),
+    mapCode: _mapErrorCode,
+    fallbackMessage: 'Failed to list iCloud backups.',
+  );
 
   @override
   Future<void> downloadBackup({
@@ -197,48 +178,42 @@ final class ICloudBackupDestination implements BackupDestination {
     required File destinationFile,
     String? destinationUri,
     bool interactiveAuth = false,
-  }) async {
-    try {
-      await _client.downloadFile(
-        remoteId: file.id,
-        destinationPath: destinationFile.path,
-      );
-    } on PlatformException catch (e) {
-      throw _mapPlatformException(
-        e,
-        fallback: 'Failed to download backup from iCloud.',
-      );
-    }
-  }
+  }) => guardPlatformCall(
+    () => _client.downloadFile(
+      remoteId: file.id,
+      destinationPath: destinationFile.path,
+    ),
+    mapCode: _mapErrorCode,
+    fallbackMessage: 'Failed to download backup from iCloud.',
+  );
 
   @override
   Future<void> deleteBackup({
     required String remoteFileId,
     String? destinationUri,
-  }) async {
-    try {
-      await _client.deleteFile(remoteId: remoteFileId);
-    } on PlatformException catch (e) {
-      throw _mapPlatformException(
-        e,
-        fallback: 'Failed to delete old iCloud backup.',
-      );
-    }
-  }
+  }) => guardPlatformCall(
+    () => _client.deleteFile(remoteId: remoteFileId),
+    mapCode: _mapErrorCode,
+    fallbackMessage: 'Failed to delete old iCloud backup.',
+  );
 
-  BackupDestinationException _mapPlatformException(
-    PlatformException e, {
-    required String fallback,
-  }) {
-    if (e.code == 'ICLOUD_UNAVAILABLE') {
-      return BackupDestinationException(
-        BackupErrorCode.icloudUnavailable,
-        e.message ?? 'iCloud Drive is unavailable on this device.',
+  @override
+  Future<void> deleteBackups({
+    required List<String> remoteFileIds,
+    String? destinationUri,
+  }) async {
+    if (remoteFileIds.isEmpty) return;
+    if (_client case final MethodChannelICloudBackupClient mc) {
+      await guardPlatformCall(
+        () => mc.deleteFiles(remoteIds: remoteFileIds),
+        mapCode: _mapErrorCode,
+        fallbackMessage: 'Failed to delete old iCloud backups.',
       );
+      return;
     }
-    return BackupDestinationException(
-      BackupErrorCode.unknown,
-      e.message ?? fallback,
-    );
+    await Future.wait([
+      for (final id in remoteFileIds)
+        deleteBackup(remoteFileId: id, destinationUri: destinationUri),
+    ]);
   }
 }

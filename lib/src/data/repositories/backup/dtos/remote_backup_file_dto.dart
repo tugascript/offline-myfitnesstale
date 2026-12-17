@@ -15,32 +15,5 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
-import 'package:equatable/equatable.dart';
-
-final class RemoteBackupFileDto extends Equatable {
-  final String id;
-  final String fileName;
-  final int sizeBytes;
-  final DateTime modifiedAt;
-  final bool isEncrypted;
-  final bool isDownloaded;
-
-  const RemoteBackupFileDto({
-    required this.id,
-    required this.fileName,
-    required this.sizeBytes,
-    required this.modifiedAt,
-    required this.isEncrypted,
-    this.isDownloaded = true,
-  });
-
-  @override
-  List<Object?> get props => [
-    id,
-    fileName,
-    sizeBytes,
-    modifiedAt,
-    isEncrypted,
-    isDownloaded,
-  ];
-}
+export '../../../services/backup/backup_destination.dart'
+    show RemoteBackupFileDto;

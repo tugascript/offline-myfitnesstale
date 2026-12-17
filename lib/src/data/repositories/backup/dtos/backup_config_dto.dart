@@ -19,6 +19,7 @@ import 'package:equatable/equatable.dart';
 
 import '../../../../utils/nullable.dart';
 import '../../../models/sqlite/backup_config_model.dart';
+import '../../../utils/dates.dart';
 import '../../../utils/enums.dart';
 import 'backup_record_dto.dart';
 
@@ -80,10 +81,7 @@ final class BackupConfigDto extends Equatable {
       lastError: model.lastError,
       lastErrorCode: model.lastErrorCode,
       lastErrorAt: model.lastErrorAt != null
-          ? DateTime.fromMillisecondsSinceEpoch(
-              model.lastErrorAt! * 1000,
-              isUtc: true,
-            )
+          ? DateUtilities.fromUtcUnix(model.lastErrorAt!)
           : null,
       lastCompletedBackup: lastCompletedBackup,
       hasStoredPasskey: hasStoredPasskey,

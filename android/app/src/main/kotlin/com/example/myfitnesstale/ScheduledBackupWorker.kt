@@ -8,6 +8,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugins.GeneratedPluginRegistrant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -69,6 +70,8 @@ class ScheduledBackupWorker(
         "retry" -> Result.retry()
         else -> Result.failure()
       }
+    } catch (e: CancellationException) {
+      throw e
     } catch (_: Exception) {
       return Result.retry()
     } finally {

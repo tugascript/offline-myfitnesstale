@@ -38,47 +38,38 @@ import UserNotifications
   }
 
   private func handleScheduledBackupTask(_ task: BGProcessingTask) {
-    var finished = false
-    let stateLock = NSLock()
-    var bgEngine: FlutterEngine?
-    var bgChannels: BackupPlatformChannels?
-
-    let cleanup: (Bool) -> Void = { success in
-      stateLock.lock()
-      if finished {
-        stateLock.unlock()
-        return
-      }
-      finished = true
-      let engineToDestroy = bgEngine
-      bgEngine = nil
-      bgChannels = nil
-      stateLock.unlock()
-
-      engineToDestroy?.destroyContext()
-      BackupExecutionLock.shared.release()
-      BackupPlatformChannels.rescheduleBackgroundTaskFromDefaultsIfEnabled()
-      task.setTaskCompleted(success: success)
-    }
-
-    task.expirationHandler = {
-      DispatchQueue.main.async {
-        cleanup(false)
-      }
-    }
-
     guard BackupExecutionLock.shared.tryAcquire() else {
       BackupPlatformChannels.rescheduleBackgroundTaskFromDefaultsIfEnabled()
       task.setTaskCompleted(success: true)
       return
     }
 
-    DispatchQueue.main.async {
-      stateLock.lock()
-      let alreadyFinished = finished
-      stateLock.unlock()
-      if alreadyFinished { return }
+    var finished = false
+    var bgEngine: FlutterEngine?
+    var bgChannels: BackupPlatformChannels?
 
+    let cleanup: (Bool) -> Void = { success in
+      dispatchPrecondition(condition: .onQueue(.main))
+      guard !finished else { return }
+      finished = true
+      let engineToDestroy = bgEngine
+      bgEngine = nil
+      bgChannels = nil
+
+      DispatchQueue.main.async {
+        engineToDestroy?.destroyContext()
+      }
+      BackupExecutionLock.shared.release()
+      BackupPlatformChannels.rescheduleBackgroundTaskFromDefaultsIfEnabled()
+      task.setTaskCompleted(success: success)
+    }
+
+    task.expirationHandler = {
+      DispatchQueue.main.async { cleanup(false) }
+    }
+
+    DispatchQueue.main.async {
+      guard !finished else { return }
       let engine = FlutterEngine(name: "scheduled_backup_engine", project: nil, allowHeadlessExecution: true)
       bgEngine = engine
 
@@ -493,23 +484,15 @@ private final class ImportDocumentPickerDelegate: NSObject,
         }
       }
 
-      var coordinatorError: NSError?
-      var copyError: Error?
-      let coordinator = NSFileCoordinator()
-      coordinator.coordinate(readingItemAt: sourceURL, options: [], error: &coordinatorError) {
-        coordinatedURL in
-        do {
+      do {
+        try BackupPlatformChannels.coordinateReading(at: sourceURL) { coordinatedURL in
           try BackupPlatformChannels.copyFileWithLimit(
             from: coordinatedURL,
             to: destinationURL,
             maxBytes: maxImportBytes
           )
-        } catch {
-          copyError = error
         }
-      }
-
-      if let error = copyError ?? coordinatorError {
+      } catch {
         try? FileManager.default.removeItem(at: destinationURL)
         let isSizeLimit = error.localizedDescription.contains("maximum supported size")
         let code = isSizeLimit ? "IMPORT_FILE_TOO_LARGE" : "PICK_IMPORT_FAILED"

@@ -313,7 +313,7 @@ void main() {
   );
 
   testWidgets(
-    'ImportDataModal labels disabled drive button as iCloud on iOS and handles cancel/error snackbars',
+    'ImportDataModal labels cloud button as iCloud on iOS and handles cancel/error snackbars',
     (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
