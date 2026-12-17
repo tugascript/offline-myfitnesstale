@@ -91,7 +91,6 @@ void main() {
             body: SingleChildScrollView(
               child: StatefulBuilder(
                 builder: (context, setState) => AdvancedSetEditor(
-                  compact: true,
                   setData: latestSet,
                   isLoading: false,
                   onChanged: (next) => setState(() => latestSet = next),

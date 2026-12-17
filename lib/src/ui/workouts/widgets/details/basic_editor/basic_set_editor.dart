@@ -32,7 +32,6 @@ class BasicSetEditor extends StatelessWidget {
   final SetEditorData setData;
   final Units units;
   final bool isLoading;
-  final bool wrapInCard;
   final ValueChanged<(int, String)>? onExerciseChanged;
   final ValueChanged<String>? onMinSetsChanged;
   final ValueChanged<String>? onMaxSetsChanged;
@@ -49,7 +48,6 @@ class BasicSetEditor extends StatelessWidget {
     required this.setData,
     this.units = Units.metric,
     this.isLoading = false,
-    this.wrapInCard = true,
     this.onToMaxRepsChanged,
     this.onExerciseChanged,
     this.onMinSetsChanged,
@@ -136,7 +134,6 @@ class BasicSetEditor extends StatelessWidget {
       ],
     );
 
-    if (!wrapInCard) return content;
-    return AppCard(child: content);
+    return content;
   }
 }

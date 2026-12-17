@@ -185,12 +185,6 @@ final class EditorRowsController<T> {
     if (bumpVersion) dataVersion.value++;
   }
 
-  void markRowChanged(EditorRowNotifier<T> row) {
-    row.markChanged();
-    _updateRowInvalidity(row.value, notifyFirstInvalidChange: true);
-    dataVersion.value++;
-  }
-
   void bumpVersion() {
     dataVersion.value++;
   }

@@ -77,62 +77,65 @@ class AppBottomSheet extends StatelessWidget {
         color: colors.surface,
         border: Border(top: BorderSide(color: colors.borderSubtle, width: 1)),
       ),
-      child: SafeArea(
-        top: false,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: maxSheetHeight),
-          child: Padding(
-            padding: padding ?? EdgeInsets.all(sizes.padding),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (hasHeader) ...[
-                  Row(
-                    children: [
-                      if (leading != null) ...[
-                        Flexible(child: leading!),
-                        SizedBox(width: sizes.halfSpacing),
-                      ],
-                      if (title != null)
-                        Expanded(
-                          child: Text(
-                            title!,
-                            textAlign: leading != null
-                                ? TextAlign.center
-                                : TextAlign.start,
-                            maxLines: 2,
-                            softWrap: true,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: sizes.subtitleFontSize,
-                              fontWeight: FontWeight.w600,
+      child: Material(
+        type: MaterialType.transparency,
+        child: SafeArea(
+          top: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxSheetHeight),
+            child: Padding(
+              padding: padding ?? EdgeInsets.all(sizes.padding),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (hasHeader) ...[
+                    Row(
+                      children: [
+                        if (leading != null) ...[
+                          Flexible(child: leading!),
+                          SizedBox(width: sizes.halfSpacing),
+                        ],
+                        if (title != null)
+                          Expanded(
+                            child: Text(
+                              title!,
+                              textAlign: leading != null
+                                  ? TextAlign.center
+                                  : TextAlign.start,
+                              maxLines: 2,
+                              softWrap: true,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: sizes.subtitleFontSize,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
+                          )
+                        else
+                          const Spacer(),
+                        if (trailing != null) ...[
+                          SizedBox(width: sizes.halfSpacing),
+                          Flexible(child: trailing!),
+                        ],
+                        if (trailing != null && showCloseButton)
+                          SizedBox(width: sizes.quarterSpacing),
+                        if (showCloseButton)
+                          AppIconButton(
+                            key: closeButtonKey,
+                            icon: Icons.close,
+                            tooltip: 'Close',
+                            onPressed: () => Navigator.of(context).maybePop(),
                           ),
-                        )
-                      else
-                        const Spacer(),
-                      if (trailing != null) ...[
-                        SizedBox(width: sizes.halfSpacing),
-                        Flexible(child: trailing!),
                       ],
-                      if (trailing != null && showCloseButton)
-                        SizedBox(width: sizes.quarterSpacing),
-                      if (showCloseButton)
-                        AppIconButton(
-                          key: closeButtonKey,
-                          icon: Icons.close,
-                          tooltip: 'Close',
-                          onPressed: () => Navigator.of(context).maybePop(),
-                        ),
-                    ],
-                  ),
-                  SizedBox(height: sizes.halfSpacing),
-                  const AppDivider(height: 1),
-                  SizedBox(height: sizes.halfSpacing),
+                    ),
+                    SizedBox(height: sizes.halfSpacing),
+                    const AppDivider(height: 1),
+                    SizedBox(height: sizes.halfSpacing),
+                  ],
+                  Flexible(child: child),
                 ],
-                Flexible(child: child),
-              ],
+              ),
             ),
           ),
         ),
