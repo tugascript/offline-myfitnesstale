@@ -247,14 +247,20 @@ records.
   Existing drafts compare their original content and version before resuming. Drafts are
   local and excluded from JSON export.
 - The overview supports reordering, accessible move actions and duplication. Basic
-  strength and constant cardio use sheets. Advanced strength and intervals use screens.
-  Strength targets use numeric input with optional per-set exceptions.
+  strength and constant cardio use sheets (`EditorFormStyle.sheet`). Advanced strength
+  and intervals use full-page screens (`EditorFormStyle.page`). Strength targets use
+  numeric input with optional per-set exceptions. Legacy inline editor modes have been
+  removed.
 - Basic plans use fixed weekdays and one workout per day (edited in a bottom sheet).
   Advanced mode also supports multiple daily workouts (edited in a full-page screen) and
   moving cycles. The plan overview displays lazy Week Block cards that open a full-page
-  Block Schedule screen; block duration drives contiguous ranges, and Basic/Advanced
+  Block Schedule screen (`EditorFormStyle.ownedPage`, modularized across
+  `PlanBlockOverview`, `PlanBlockFixedSchedule`, `PlanBlockMovingCycle`, and
+  `PlanBlockDayItem`); block duration drives contiguous ranges, pure week validation and
+  canonical fingerprinting live in `workout_plan_editor_rules.dart`, and Basic/Advanced
   mode is selected in the plan header (`plan-mode:<id>`) and locked to Advanced when
-  required by schedule data.
+  required by schedule data. Full-page editor forms (`EditorFormStyle.page` and
+  `ownedPage`) confirm before discarding unsaved edits via `PopScope`.
 - Run `flutter test integration_test/editor_journeys.dart -d <device-id>` to exercise
   recovery, ordered strength selection, cardio intervals, workout and plan history.
 
@@ -1134,7 +1140,7 @@ PR #36 review follow-up:
 UI code is organized into three enforced layers documented in [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md):
 
 - **`lib/src/ui/core/design_system/`**: Domain-agnostic design tokens (`AppColorsExtension`, `AppSizes`, `AppBarTokens`, `AppSizesScope`, and `context.appColors` / `context.appSizes` / `context.appBarTokens` / `context.appTheme` extensions) plus normalized `App*` primitives (`AppCard`, `AppCallout`, `AppElevatedButton`, `AppOutlinedButton`, `AppTextButton`, `AppIconButton`, `AppEditIconButton`, `AppDeleteIconButton`, `AppFab`, `AppSegmentedButton`, `AppTextFormField`, `AppDropdown`, `AppSwitch`, `AppSwitchTile`, `AppCheckboxTile`, `AppIconsSwitch`, `AppWheelPickerSheet`/`Field`, `AppDatePickerField`, `AppTimePickerField`, `AppDateRangeFilterBar`, `AppModal`, `AppConfirmationDialog`, `AppBottomSheet`, `AppSnackBar`, `AppBadge`, `AppChip`, `AppMetricTile`, `AppLinearProgressBar`, `AppCarousel`, `AppPaginatedList`/`Grid`, `AppLineChart`, `AppEmptyState`, `AppErrorState`, `AppEntityErrorScreen`, `AppNotFoundScreen`, `AppSkeleton`, `AppScaffold`, `AppSection`, `AppExpandingSection`, `AppResponsiveFields`) exported via `design_system.dart`.
-- **`lib/src/ui/common/`**: Shared fitness-domain widgets and multi-feature shells (`DifficultyBadge`, `SetTypeBadge`, `CardioSetTypeBadge`, `GoalPhaseBadge`, `ProgressStatusBadge`, `OptionalBadge`, `MuscleBadge`, `MuscleGroupBadge`, `MusclesDiagram`, `MusclesSvgLoader`, `MusclesData`, `MusclesWrap`, `MusclesCarousel`, `ExerciseTypeToggle`, `CardioDurationInput`, `FavoriteIconButton`, `FavoriteCheckbox`, `CreatedByIcon`, `CreatedByCheckbox`, `EntityHeaderEditCard`, `LatestRecordCard`, `ActiveGoalCard`, `WorkoutSetSummary`, `RecordHistorySection`, `ChartPointDetailsModal`, `CommonEntitySearchForm`, `SearchFavoriteForm`, `EntitySearchModal`, `AppPicture`, `AppPictureEditor`, `AppVideoPlayer`, `YoutubeVideoPlayer`) exported via `common.dart`.
+- **`lib/src/ui/common/`**: Shared fitness-domain widgets and multi-feature shells (`DifficultyBadge`, `SetTypeBadge`, `CardioSetTypeBadge`, `GoalPhaseBadge`, `ProgressStatusBadge`, `OptionalBadge`, `MuscleBadge`, `MuscleGroupBadge`, `MusclesDiagram`, `MusclesSvgLoader`, `MusclesData`, `MusclesWrap`, `MusclesCarousel`, `ExerciseTypeToggle`, `CardioDurationInput`, `FavoriteIconButton`, `FavoriteCheckbox`, `CreatedByIcon`, `CreatedByCheckbox`, `EntityHeaderEditCard`, `LatestRecordCard`, `ActiveGoalCard`, `WorkoutSetSummary`, `RecordHistorySection`, `ChartPointDetailsModal`, `CommonEntitySearchForm`, `SearchFavoriteForm`, `EntitySearchModal`, `EditorWorkspace`, `EditorItem`, `EditorFormStyle`, `EditorRowNotifier`, `EditorRowsController`, `EditorRowsHost`, `UnpublishedEditors`, `EditorChoiceOption`, `showEditorChoiceModal`, `openEditorForm`, `AppPicture`, `AppPictureEditor`, `AppVideoPlayer`, `YoutubeVideoPlayer`) exported via `common.dart`.
 - **`lib/src/ui/<feature>/`**: All eight feature folders (`foods`, `recipes`, `weight`, `macros`, `home`, `workout_plans`, `exercises`, `workouts`) compose screens and widgets on top of `core/design_system/` and `common/` without `sizes` prop-drilling.
 - **Automated enforcement**: `test/src/architecture/design_system_guard_test.dart` runs in `flutter test` and verifies layer import isolation, zero rounded-corner/circular geometry usage, zero `MediaQuery.of` usage, zero `ThemeData`/`AppSizes`/`AppColorsExtension` widget constructor fields, zero hardcoded `Colors.*` outside `core/`, and zero unapproved raw Material primitives outside `core/design_system/` (requiring explicit `// design-system-allow: <reason>` comments for genuinely custom exceptions).
 
