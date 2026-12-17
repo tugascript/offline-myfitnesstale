@@ -260,6 +260,8 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
           cardWrapped: true,
           itemBorderColor: (w) =>
               identical(w, selected) ? colors.primary : colors.borderSubtle,
+          itemAccentColor: (w) =>
+              identical(w, selected) ? colors.primary : null,
           items: _weeks,
           showAdd: false,
           addLabel: 'Add block',

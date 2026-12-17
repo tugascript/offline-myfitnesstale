@@ -33,6 +33,7 @@ class AppDynamicListInput<T> extends StatelessWidget {
   final bool filled;
   final bool cardWrapped;
   final Color? Function(T item)? itemBorderColor;
+  final Color? Function(T item)? itemAccentColor;
   final List<T> items;
   final Widget Function(BuildContext context, int index, T item) itemBuilder;
   final ValueChanged<List<T>> onChanged;
@@ -50,6 +51,7 @@ class AppDynamicListInput<T> extends StatelessWidget {
     this.filled = false,
     this.cardWrapped = false,
     this.itemBorderColor,
+    this.itemAccentColor,
     this.showAdd = true,
     this.duplicate,
     this.confirmDelete,
@@ -244,10 +246,9 @@ class AppDynamicListInput<T> extends StatelessWidget {
     required bool useStackedControls,
   }) {
     if (cardWrapped) {
-      return AppCard(
-        fullWidth: true,
+      final accentColor = itemAccentColor?.call(item);
+      final row = Padding(
         padding: EdgeInsets.symmetric(vertical: sizes.quarterPadding),
-        borderColor: itemBorderColor?.call(item),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -256,6 +257,21 @@ class AppDynamicListInput<T> extends StatelessWidget {
             actionButton,
           ],
         ),
+      );
+      return AppCard(
+        fullWidth: true,
+        padding: EdgeInsets.zero,
+        borderColor: itemBorderColor?.call(item),
+        child: accentColor == null
+            ? row
+            : DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(
+                    left: BorderSide(color: accentColor, width: 3),
+                  ),
+                ),
+                child: row,
+              ),
       );
     }
 

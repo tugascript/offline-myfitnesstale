@@ -509,4 +509,86 @@ void main() {
       expect(find.text('DISCARD'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'EditorWorkspace itemCount & dirty cue and PlanBlockOverview day states render cleanly at 320px/200% scale',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: EditorWorkspace(
+            scope: 'test:polish-state',
+            initiallyDirty: true,
+            title: 'Edit Workout',
+            sectionTitle: 'Exercises',
+            itemCount: 3,
+            header: const Text('Header'),
+            items: const [
+              {'id': 1},
+            ],
+            restore: (_) {},
+            add: () {},
+            addLabel: 'Add exercise',
+            save: () async => true,
+            busy: false,
+            child: PlanBlockOverview(
+              week: WorkoutPlanWeekEditorData(
+                startWeek: 1,
+                endWeek: 1,
+                days: [
+                  WorkoutPlanDayEditorData(
+                    day: 1,
+                    isRestDay: true,
+                    workouts: const [],
+                  ),
+                  WorkoutPlanDayEditorData(
+                    day: 2,
+                    isRestDay: false,
+                    workouts: [
+                      WorkoutPlanWorkoutEditorData(
+                        workoutId: 1,
+                        workoutName: 'Push Day',
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              advanced: false,
+              moving: false,
+              onChanged: (_) {},
+            ),
+          ),
+        ),
+      );
+      for (int i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump();
+        if (find.text('Recovery day').evaluate().isNotEmpty) {
+          break;
+        }
+      }
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(
+        find.text('Unsaved changes · Draft saved locally'),
+        findsOneWidget,
+      );
+      expect(find.text('3'), findsOneWidget);
+      expect(find.text('Rest'), findsOneWidget);
+      expect(find.text('Recovery day'), findsOneWidget);
+      expect(find.text('Push Day'), findsOneWidget);
+      expect(find.text('Unscheduled'), findsNWidgets(5));
+    },
+  );
 }

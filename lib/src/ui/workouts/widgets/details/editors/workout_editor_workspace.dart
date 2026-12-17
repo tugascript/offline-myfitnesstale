@@ -35,6 +35,7 @@ class WorkoutEditorWorkspace extends StatelessWidget {
   final bool forceFullSave;
   final ValueChanged<Map<String, dynamic>>? restoreMetadata;
   final String sectionTitle;
+  final int? itemCount;
   final String addLabel;
   final VoidCallback onAdd;
   final Future<bool> Function() onSave;
@@ -57,6 +58,7 @@ class WorkoutEditorWorkspace extends StatelessWidget {
     this.forceFullSave = false,
     this.restoreMetadata,
     required this.sectionTitle,
+    this.itemCount,
     required this.addLabel,
     required this.onAdd,
     required this.onSave,
@@ -76,6 +78,7 @@ class WorkoutEditorWorkspace extends StatelessWidget {
       scope: resolvedScope,
       title: workoutId == 0 ? 'Create Workout' : 'Edit Workout',
       sectionTitle: sectionTitle,
+      itemCount: itemCount,
       header: header,
       editingHeader: editingHeader,
       autoResume: autoResume,

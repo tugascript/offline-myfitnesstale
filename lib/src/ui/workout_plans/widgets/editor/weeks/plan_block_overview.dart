@@ -67,7 +67,7 @@ class PlanBlockOverview extends StatelessWidget {
 
   String _formatDaySummary(WorkoutPlanDayEditorData? current) {
     if (current == null) return 'Unscheduled';
-    if (current.isRestDay) return 'Rest';
+    if (current.isRestDay) return 'Recovery day';
     if (current.workouts.isEmpty) return 'Choose workout';
     return current.workouts
         .map(
@@ -102,6 +102,10 @@ class PlanBlockOverview extends StatelessWidget {
     final item = EditorItem<WorkoutPlanDayEditorData>(
       framed: framed,
       title: title,
+      isMuted: current == null,
+      trailingBadge: current != null && current.isRestDay
+          ? AppBadge(label: 'Rest', color: colors.textSubtle, isCompact: true)
+          : null,
       error: hasError ? 'Select a workout or mark as rest' : null,
       summary: _formatDaySummary(current),
       sheet: true,
@@ -130,7 +134,7 @@ class PlanBlockOverview extends StatelessWidget {
 
     if (moving) return item;
 
-    return Row(
+    final row = Row(
       children: [
         Expanded(child: item),
         if (current != null)
@@ -200,13 +204,33 @@ class PlanBlockOverview extends StatelessWidget {
             height: sizes.minTapTarget,
             child: Center(
               child: Icon(
-                Icons.chevron_right,
+                current == null ? Icons.add : Icons.chevron_right,
                 size: sizes.iconSm,
                 color: colors.textSubtle,
               ),
             ),
           ),
       ],
+    );
+
+    final Color? accentColor;
+    if (current == null) {
+      accentColor = null;
+    } else if (hasError) {
+      accentColor = colors.danger;
+    } else if (current.isRestDay) {
+      accentColor = colors.borderSubtle;
+    } else {
+      accentColor = colors.primary;
+    }
+
+    if (accentColor == null) return row;
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(left: BorderSide(color: accentColor, width: 3)),
+      ),
+      child: row,
     );
   }
 
@@ -304,6 +328,14 @@ class PlanBlockOverview extends StatelessWidget {
                 (v.workouts.isEmpty ||
                     v.workouts.any((w) => w.workoutId == null));
             return hasError ? colors.danger : colors.borderSubtle;
+          },
+          itemAccentColor: (v) {
+            final hasError =
+                !v.isRestDay &&
+                (v.workouts.isEmpty ||
+                    v.workouts.any((w) => w.workoutId == null));
+            if (hasError) return colors.danger;
+            return v.isRestDay ? colors.borderSubtle : colors.primary;
           },
           items: days,
           keyBuilder: (v) => ValueKey(v.internalId),
