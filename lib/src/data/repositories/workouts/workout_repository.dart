@@ -1799,10 +1799,13 @@ class WorkoutRepository implements Repository {
     required int version,
     required int excludeId,
   }) async {
+    final duplicateWhere = WhereBuilder()
+      ..and(WorkoutColumns.name.equal, name)
+      ..and(WorkoutColumns.version.equal, version)
+      ..and(WorkoutColumns.id.notEqual, excludeId);
     final duplicateCount = await _workoutDao.count(
-      where:
-          '${WorkoutColumns.name.equal} AND ${WorkoutColumns.version.equal} AND ${WorkoutColumns.id.notEqual}',
-      whereArgs: [name, version, excludeId],
+      where: duplicateWhere.where,
+      whereArgs: duplicateWhere.args,
       trx: txn,
     );
     if (duplicateCount > 0) {

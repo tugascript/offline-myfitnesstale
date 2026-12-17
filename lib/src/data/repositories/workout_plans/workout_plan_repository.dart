@@ -377,10 +377,12 @@ final class WorkoutPlanRepository implements Repository {
     }
 
     if (creation != null && creation.name != plan.name) {
+      final duplicateWhere = WhereBuilder()
+        ..and(WorkoutPlanColumns.name.equal, creation.name)
+        ..and(WorkoutPlanColumns.id.notEqual, workoutPlanId);
       final duplicateCount = await _workoutPlanDao.count(
-        where:
-            '${WorkoutPlanColumns.name.equal} AND ${WorkoutPlanColumns.id.notEqual}',
-        whereArgs: [creation.name, workoutPlanId],
+        where: duplicateWhere.where,
+        whereArgs: duplicateWhere.args,
         trx: txn,
       );
       if (duplicateCount > 0) {

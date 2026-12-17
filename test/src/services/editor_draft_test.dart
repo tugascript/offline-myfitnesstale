@@ -19,6 +19,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/editor_draft_model.dart';
 import 'package:myfitnesstale/src/data/repositories/core/editor_draft_repository.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/editor_draft_dao.dart';
+import 'package:myfitnesstale/src/data/utils/where_builder.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/editor_draft_cubit.dart';
 
 import '../../support/test_database.dart';
@@ -228,4 +229,38 @@ void main() {
       expect(await reader.readScope('workout:close:1'), '{"v":42}');
     },
   );
+
+  test('WhereBuilder grouped and multi-arg helpers and Columns.notInList', () {
+    expect(EditorDraftColumns.id.notInList(3), 'id NOT IN (?, ?, ?)');
+
+    final grouped = WhereBuilder()
+      ..orArgs(EditorDraftColumns.id.notInList(2), [10, 20])
+      ..or(EditorDraftColumns.updatedAt.greaterThan, 100);
+    final outer = WhereBuilder()
+      ..and(EditorDraftColumns.scope.equal, 'workout:1')
+      ..andGroup(grouped);
+
+    expect(
+      outer.where,
+      '(scope = ?) AND ((id NOT IN (?, ?)) OR (updated_at > ?))',
+    );
+    expect(outer.args, ['workout:1', 10, 20, 100]);
+
+    final orGrouped = WhereBuilder()
+      ..orGroup(
+        WhereBuilder()
+          ..and(EditorDraftColumns.scope.greaterThanOrEqual, 'a:new:')
+          ..and(EditorDraftColumns.scope.lessThan, 'a:new;'),
+      )
+      ..orGroup(
+        WhereBuilder()
+          ..and(EditorDraftColumns.scope.greaterThanOrEqual, 'b:new:')
+          ..and(EditorDraftColumns.scope.lessThan, 'b:new;'),
+      );
+    expect(
+      orGrouped.where,
+      '((scope >= ?) AND (scope < ?)) OR ((scope >= ?) AND (scope < ?))',
+    );
+    expect(orGrouped.args, ['a:new:', 'a:new;', 'b:new:', 'b:new;']);
+  });
 }

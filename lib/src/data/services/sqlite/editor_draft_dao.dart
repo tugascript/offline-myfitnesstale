@@ -16,26 +16,29 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import '../../models/sqlite/editor_draft_model.dart';
+import '../../utils/dates.dart';
+import '../../utils/where_builder.dart';
+import 'dao.dart';
 import 'database_helper.dart';
 
 final class EditorDraftDao {
-  final DatabaseHelper _databaseHelper;
+  final Dao<EditorDraft> _dao;
 
   EditorDraftDao([DatabaseHelper? databaseHelper])
-    : _databaseHelper = databaseHelper ?? DatabaseHelper();
+    : _dao = Dao<EditorDraft>(
+        databaseHelper: databaseHelper ?? DatabaseHelper(),
+        tableName: EditorDraft.table,
+        fromMap: EditorDraft.fromMap,
+      );
 
   Future<String?> read(String scope) async {
-    final db = await _databaseHelper.db;
-    final rows = await db.query(
-      EditorDraft.table,
-      columns: [EditorDraftColumns.payload.value],
-      where: EditorDraftColumns.scope.equal,
-      whereArgs: [scope],
+    final where = WhereBuilder()..and(EditorDraftColumns.scope.equal, scope);
+    final rows = await _dao.selectMany(
+      where: where.where,
+      whereArgs: where.args,
       limit: 1,
     );
-    return rows.isEmpty
-        ? null
-        : rows.single[EditorDraftColumns.payload.value] as String;
+    return rows.firstOrNull?.payload;
   }
 
   Future<List<({String scope, String payload})>> readUnpublished(
@@ -43,55 +46,45 @@ final class EditorDraftDao {
   ) async {
     final uniquePrefixes = prefixes.toSet();
     if (uniquePrefixes.isEmpty) return const [];
-    final db = await _databaseHelper.db;
-    final predicate =
-        '(${EditorDraftColumns.scope.greaterThanOrEqual} AND ${EditorDraftColumns.scope.lessThan})';
-    final where = List.filled(uniquePrefixes.length, predicate).join(' OR ');
-    final args = [
-      for (final prefix in uniquePrefixes) ...['$prefix:new:', '$prefix:new;'],
-    ];
-    final rows = await db.query(
-      EditorDraft.table,
-      columns: [
-        EditorDraftColumns.scope.value,
-        EditorDraftColumns.payload.value,
-      ],
-      where: where,
-      whereArgs: args,
-      orderBy: EditorDraftColumns.updatedAt.orderDesc,
+    final where = WhereBuilder();
+    for (final prefix in uniquePrefixes) {
+      where.orGroup(
+        WhereBuilder()
+          ..and(EditorDraftColumns.scope.greaterThanOrEqual, '$prefix:new:')
+          ..and(EditorDraftColumns.scope.lessThan, '$prefix:new;'),
+      );
+    }
+    final rows = await _dao.selectMany(
+      where: where.where,
+      whereArgs: where.args,
+      orderBy: [EditorDraftColumns.updatedAt.orderDesc],
     );
-    return [
-      for (final row in rows)
-        (
-          scope: row[EditorDraftColumns.scope.value] as String,
-          payload: row[EditorDraftColumns.payload.value] as String,
-        ),
-    ];
+    return [for (final row in rows) (scope: row.scope, payload: row.payload)];
   }
 
   Future<void> write(String scope, String? payload) async {
-    final db = await _databaseHelper.db;
+    final where = WhereBuilder()..and(EditorDraftColumns.scope.equal, scope);
     if (payload == null) {
-      await db.delete(
-        EditorDraft.table,
-        where: EditorDraftColumns.scope.equal,
-        whereArgs: [scope],
-      );
+      await _dao.deleteMany(where: where.where!, whereArgs: where.args!);
       return;
     }
-    final draft = EditorDraft.create(scope, payload);
-    await db.transaction((txn) async {
-      final updated = await txn.update(
-        EditorDraft.table,
-        {
-          EditorDraftColumns.payload.value: draft.payload,
-          EditorDraftColumns.updatedAt.value: draft.updatedAt,
-        },
-        where: EditorDraftColumns.scope.equal,
-        whereArgs: [draft.scope],
+    await _dao.startTransaction((txn) async {
+      final existing = await _dao.selectMany(
+        where: where.where,
+        whereArgs: where.args,
+        limit: 1,
+        trx: txn,
       );
-      if (updated == 0) {
-        await txn.insert(EditorDraft.table, draft.toMap());
+      if (existing.isEmpty) {
+        await _dao.insert(EditorDraft.create(scope, payload), txn);
+      } else {
+        await _dao.update(
+          existing.single.copyWith(
+            payload: payload,
+            updatedAt: DateUtilities.getNowUtcUnix(),
+          ),
+          txn,
+        );
       }
     });
   }
