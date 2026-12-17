@@ -582,7 +582,11 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
                       child: SizedBox(height: sizes.halfSpacing),
                     ),
                   ],
-                  _buildMovingCycleInput(context, sliver: true),
+                  ListenableBuilder(
+                    listenable: _settingsVersion,
+                    builder: (context, _) =>
+                        _buildMovingCycleInput(context, sliver: true),
+                  ),
                 ],
               ],
             ),
@@ -609,7 +613,11 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
             ),
             SizedBox(height: sizes.halfSpacing),
           ],
-          _buildMovingCycleInput(context, sliver: false),
+          ListenableBuilder(
+            listenable: _settingsVersion,
+            builder: (context, _) =>
+                _buildMovingCycleInput(context, sliver: false),
+          ),
         ],
       ],
     );
