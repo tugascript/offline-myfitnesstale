@@ -336,13 +336,7 @@ class AppDynamicListInput<T> extends StatelessWidget {
   ) {
     final item = items[index];
     final dragHandle = _buildDragHandle(sizes, colors, index);
-    final actionButton = _buildItemAction(
-      context,
-      sizes,
-      colors,
-      index,
-      item,
-    );
+    final actionButton = _buildItemAction(context, sizes, colors, index, item);
     final bottomMargin = index < items.length - 1
         ? sizes.halfSpacing
         : (showAdd ? sizes.spacing : 0.0);
@@ -371,11 +365,7 @@ class AppDynamicListInput<T> extends StatelessWidget {
     );
   }
 
-  Widget _buildAddButton(
-    ThemeData theme,
-    AppSizes sizes,
-    Color addBtnColor,
-  ) {
+  Widget _buildAddButton(ThemeData theme, AppSizes sizes, Color addBtnColor) {
     return ConstrainedBox(
       constraints: BoxConstraints(
         minHeight: math.max(addButtonHeight ?? 0, sizes.minTapTarget),

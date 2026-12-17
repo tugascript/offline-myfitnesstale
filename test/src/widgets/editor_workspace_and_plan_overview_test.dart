@@ -73,7 +73,8 @@ void main() {
             scope: scope,
             title: 'Test Editor',
             header: const Text('Header'),
-            items: const [
+            dataVersion: 0,
+            buildItems: () => const [
               {'id': 1},
             ],
             restore: (_) {},
@@ -134,7 +135,8 @@ void main() {
             autoResume: true,
             title: 'Test Editor',
             header: const Text('Header'),
-            items: const [
+            dataVersion: 0,
+            buildItems: () => const [
               {'id': 1},
             ],
             restore: (rows) => restored = rows,
@@ -353,7 +355,8 @@ void main() {
             header: const Text('Header'),
             metadata: const {'name': 'Renamed Draft Name'},
             restoreMetadata: (meta) => restoredMeta = meta,
-            items: const [],
+            dataVersion: 0,
+            buildItems: () => const [],
             restore: (rows) => restoredRows = rows,
             add: () {},
             addLabel: 'Add item',
@@ -387,7 +390,8 @@ void main() {
             forceFullSave: true,
             title: 'Upgraded Editor',
             header: const Text('Header'),
-            items: const [
+            dataVersion: 0,
+            buildItems: () => const [
               {'id': 1},
             ],
             restore: (_) {},
@@ -534,7 +538,8 @@ void main() {
             sectionTitle: 'Exercises',
             itemCount: 3,
             header: const Text('Header'),
-            items: const [
+            dataVersion: 0,
+            buildItems: () => const [
               {'id': 1},
             ],
             restore: (_) {},
@@ -772,6 +777,97 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.text('DONE MANAGING BLOCKS'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'EditorWorkspace preserves base hash across resume, edit, keep draft, and reopen',
+    (tester) async {
+      const scope = 'workout:double-resume';
+      final dataVersion = ValueNotifier<int>(0);
+      addTearDown(dataVersion.dispose);
+      List<Map<String, Object?>> rows = [
+        {'id': 1, 'reps': 8},
+      ];
+
+      Widget buildEditor(Key key) => MaterialApp(
+        home: EditorWorkspace(
+          key: key,
+          scope: scope,
+          title: 'Test Editor',
+          header: const Text('Header'),
+          dataVersionListenable: dataVersion,
+          buildItems: () => rows,
+          restore: (restored) => rows = restored.cast<Map<String, Object?>>(),
+          add: () {},
+          addLabel: 'Add item',
+          save: () async => true,
+          busy: false,
+          child: const Text('Body'),
+        ),
+      );
+
+      // 1. Open, edit, and flush draft after 400ms
+      await tester.pumpWidget(buildEditor(const ValueKey('session-1')));
+      for (int i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+        if (find.text('Body').evaluate().isNotEmpty) break;
+      }
+      rows = [
+        {'id': 1, 'reps': 10},
+      ];
+      dataVersion.value++;
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 30)),
+      );
+
+      // 2. Reopen -> Resume -> edit again -> flush
+      rows = [
+        {'id': 1, 'reps': 8},
+      ];
+      await tester.pumpWidget(buildEditor(const ValueKey('session-2')));
+      for (int i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+        if (find.text('Resume unfinished changes?').evaluate().isNotEmpty) {
+          break;
+        }
+      }
+      expect(find.text('Resume unfinished changes?'), findsOneWidget);
+      await tester.tap(find.text('RESUME'));
+      await tester.pumpAndSettle();
+
+      rows = [
+        {'id': 1, 'reps': 12},
+      ];
+      dataVersion.value++;
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 30)),
+      );
+
+      // 3. Reopen third time -> must STILL match saved base (not "Saved version changed")
+      rows = [
+        {'id': 1, 'reps': 8},
+      ];
+      await tester.pumpWidget(buildEditor(const ValueKey('session-3')));
+      for (int i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+        if (find.text('Resume unfinished changes?').evaluate().isNotEmpty) {
+          break;
+        }
+      }
+      expect(find.text('Resume unfinished changes?'), findsOneWidget);
+      expect(find.text('Saved version changed'), findsNothing);
     },
   );
 }
