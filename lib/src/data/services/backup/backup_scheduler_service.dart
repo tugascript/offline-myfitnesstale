@@ -40,10 +40,10 @@ abstract interface class BackupSchedulerClient {
 
 final class _MethodChannelBackupSchedulerClient
     implements BackupSchedulerClient {
-  static const MethodChannel _schedulerChannel = MethodChannel(
+  static const _schedulerChannel = MethodChannel(
     'myfitnesstale/backup_scheduler',
   );
-  static const MethodChannel _lockChannel = MethodChannel(
+  static const _lockChannel = MethodChannel(
     'myfitnesstale/backup_execution_lock',
   );
 
@@ -56,33 +56,25 @@ final class _MethodChannelBackupSchedulerClient
     required int earliestBeginSeconds,
     required bool requiresNetwork,
     required bool requiresUnmetered,
-  }) async {
-    await _schedulerChannel.invokeMethod<void>(
-      'syncSchedule',
-      <String, dynamic>{
-        'enabled': enabled,
-        'intervalHours': intervalHours,
-        'earliestBeginSeconds': earliestBeginSeconds,
-        'requiresNetwork': requiresNetwork,
-        'requiresUnmetered': requiresUnmetered,
-      },
-    );
-  }
+  }) => _schedulerChannel.invokeMethod<void>('syncSchedule', <String, dynamic>{
+    'enabled': enabled,
+    'intervalHours': intervalHours,
+    'earliestBeginSeconds': earliestBeginSeconds,
+    'requiresNetwork': requiresNetwork,
+    'requiresUnmetered': requiresUnmetered,
+  });
 
   @override
-  Future<void> cancelSchedule() async {
-    await _schedulerChannel.invokeMethod<void>('cancelSchedule');
-  }
+  Future<void> cancelSchedule() =>
+      _schedulerChannel.invokeMethod<void>('cancelSchedule');
 
   @override
-  Future<bool> tryAcquireExecutionLock() async {
-    return await _lockChannel.invokeMethod<bool>('tryAcquire') ?? true;
-  }
+  Future<bool> tryAcquireExecutionLock() async =>
+      await _lockChannel.invokeMethod<bool>('tryAcquire') ?? true;
 
   @override
-  Future<void> releaseExecutionLock() async {
-    await _lockChannel.invokeMethod<void>('release');
-  }
+  Future<void> releaseExecutionLock() =>
+      _lockChannel.invokeMethod<void>('release');
 }
 
 final class _NoOpBackupSchedulerClient implements BackupSchedulerClient {
@@ -113,19 +105,19 @@ final class BackupSchedulerService {
   final BackupSchedulerClient _client;
 
   BackupSchedulerService({BackupSchedulerClient? client})
-    : _client = client ?? _defaultClient();
+    : _client =
+          client ??
+          (Platform.isAndroid || Platform.isIOS
+              ? const _MethodChannelBackupSchedulerClient()
+              : const _NoOpBackupSchedulerClient());
 
   factory BackupSchedulerService.create({BackupSchedulerClient? client}) =>
       BackupSchedulerService(client: client);
 
-  static BackupSchedulerClient _defaultClient() {
-    if (Platform.isAndroid || Platform.isIOS) {
-      return const _MethodChannelBackupSchedulerClient();
-    }
-    return const _NoOpBackupSchedulerClient();
-  }
-
-  Future<void> syncSchedule(BackupConfig config) async {
+  Future<void> syncSchedule(
+    BackupConfig config, {
+    int? earliestBeginSecondsOverride,
+  }) async {
     if (!config.backupsOn) {
       await cancelSchedule();
       return;
@@ -134,7 +126,8 @@ final class BackupSchedulerService {
     await _client.syncSchedule(
       enabled: true,
       intervalHours: config.schedule.interval.inHours,
-      earliestBeginSeconds: config.schedule.intervalSeconds,
+      earliestBeginSeconds:
+          earliestBeginSecondsOverride ?? config.schedule.intervalSeconds,
       requiresNetwork: requiresNetwork,
       requiresUnmetered: requiresNetwork && config.wifiOnly,
     );
@@ -151,24 +144,33 @@ final class BackupSchedulerService {
     }
   }
 
-  Future<bool> tryAcquireExecutionLock() async {
-    try {
-      return await _client.tryAcquireExecutionLock();
-    } on MissingPluginException {
-      return true;
-    } on PlatformException catch (e, st) {
-      _logger.warning('Failed to acquire backup execution lock', e, st);
-      return false;
-    }
-  }
+  Future<bool> tryAcquireExecutionLock() => _guardLock(
+    _client.tryAcquireExecutionLock,
+    fallback: true,
+    onErrorResult: false,
+    message: 'Failed to acquire backup execution lock',
+  );
 
-  Future<void> releaseExecutionLock() async {
+  Future<void> releaseExecutionLock() => _guardLock(
+    _client.releaseExecutionLock,
+    fallback: null,
+    onErrorResult: null,
+    message: 'Failed to release backup execution lock',
+  );
+
+  Future<T> _guardLock<T>(
+    Future<T> Function() action, {
+    required T fallback,
+    required T onErrorResult,
+    required String message,
+  }) async {
     try {
-      await _client.releaseExecutionLock();
+      return await action();
     } on MissingPluginException {
-      // Ignore in test environments.
+      return fallback;
     } on PlatformException catch (e, st) {
-      _logger.warning('Failed to release backup execution lock', e, st);
+      _logger.warning(message, e, st);
+      return onErrorResult;
     }
   }
 }

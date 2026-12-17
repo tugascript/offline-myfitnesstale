@@ -95,6 +95,8 @@ final class LocalFileStorageService {
     backupFileImportHandler: backupFileImportHandler,
   );
 
+  static final Set<String> _excludedDirs = <String>{};
+
   Future<void> _excludeEntityFromBackup(FileSystemEntity entity) async {
     final handler = _backupExclusionHandler;
     if (handler != null) {
@@ -106,11 +108,19 @@ final class LocalFileStorageService {
       return;
     }
 
+    if (_excludedDirs.contains(entity.path) ||
+        (entity is File && _excludedDirs.contains(entity.parent.path))) {
+      return;
+    }
+
     try {
       await _backupExclusionChannel.invokeMethod<void>(
         'excludeFromBackup',
         <String, String>{'path': entity.path},
       );
+      if (entity is Directory) {
+        _excludedDirs.add(entity.path);
+      }
     } on MissingPluginException catch (e) {
       _logger.warning(
         'Backup exclusion channel unavailable for ${entity.path}',
@@ -318,6 +328,19 @@ final class LocalFileStorageService {
       _logger.warning('Failed to clean up import files', e, st);
     }
   }
+
+  Future<File> stageExportFileWith(
+    Future<void> Function(String outputPath) writer, {
+    required String extension,
+    String prefix = 'my_fitness_tale_backup',
+  }) => _stageExportFile(
+    prefix: prefix,
+    fallbackPrefix: 'my_fitness_tale_backup',
+    extension: extension,
+    fallbackExtension: 'umftbackup',
+    cleanupLabel: 'staged export file',
+    writeFile: (file, _) => writer(file.path),
+  );
 
   Future<File> saveExportBytes(
     Uint8List bytes, {

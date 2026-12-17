@@ -112,7 +112,7 @@ final class Backup extends Equatable implements Model {
         ON DELETE SET NULL
     );
 
-    CREATE INDEX IF NOT EXISTS idx_backups_provider ON $_table (${BackupColumns.provider.value});
+    CREATE INDEX IF NOT EXISTS idx_backups_provider_status_finished_at ON $_table (${BackupColumns.provider.value}, ${BackupColumns.status.value}, ${BackupColumns.finishedAt.value} DESC, ${BackupColumns.id.value} DESC);
     CREATE INDEX IF NOT EXISTS idx_backups_status_finished_at ON $_table (${BackupColumns.status.value}, ${BackupColumns.finishedAt.value} DESC);
     CREATE INDEX IF NOT EXISTS idx_backups_started_at ON $_table (${BackupColumns.startedAt.value});
     CREATE INDEX IF NOT EXISTS idx_backups_backup_config_id ON $_table (${BackupColumns.backupConfigId.value});
@@ -120,48 +120,32 @@ final class Backup extends Equatable implements Model {
     ''';
 
   @override
-  Map<String, Object?> toMap() {
-    return {
-      BackupColumns.id.value: id,
-      BackupColumns.provider.value: provider.value,
-      BackupColumns.status.value: status.value,
-      BackupColumns.startedAt.value: startedAt,
-      BackupColumns.finishedAt.value: finishedAt,
-      BackupColumns.path.value: path,
-      BackupColumns.encrypted.value: encrypted ? 1 : 0,
-      BackupColumns.schemaVersion.value: schemaVersion,
-      BackupColumns.sizeBytes.value: sizeBytes,
-      BackupColumns.remoteFileId.value: remoteFileId,
-      BackupColumns.errorMessage.value: errorMessage,
-      BackupColumns.backupConfigId.value: backupConfigId,
-      BackupColumns.backupPasskeyId.value: backupPasskeyId,
-      BackupColumns.createdAt.value: createdAt,
-      BackupColumns.updatedAt.value: updatedAt,
-    };
-  }
+  Map<String, Object?> toMap() => {
+    ...toJson(),
+    BackupColumns.encrypted.value: encrypted ? 1 : 0,
+  };
 
   @override
-  Map<String, dynamic> toJson() {
-    return {
-      BackupColumns.id.value: id,
-      BackupColumns.provider.value: provider.value,
-      BackupColumns.status.value: status.value,
-      BackupColumns.startedAt.value: startedAt,
-      BackupColumns.finishedAt.value: finishedAt,
-      BackupColumns.path.value: path,
-      BackupColumns.encrypted.value: encrypted,
-      BackupColumns.schemaVersion.value: schemaVersion,
-      BackupColumns.sizeBytes.value: sizeBytes,
-      BackupColumns.remoteFileId.value: remoteFileId,
-      BackupColumns.errorMessage.value: errorMessage,
-      BackupColumns.backupConfigId.value: backupConfigId,
-      BackupColumns.backupPasskeyId.value: backupPasskeyId,
-      BackupColumns.createdAt.value: createdAt,
-      BackupColumns.updatedAt.value: updatedAt,
-    };
-  }
+  Map<String, dynamic> toJson() => {
+    BackupColumns.id.value: id,
+    BackupColumns.provider.value: provider.value,
+    BackupColumns.status.value: status.value,
+    BackupColumns.startedAt.value: startedAt,
+    BackupColumns.finishedAt.value: finishedAt,
+    BackupColumns.path.value: path,
+    BackupColumns.encrypted.value: encrypted,
+    BackupColumns.schemaVersion.value: schemaVersion,
+    BackupColumns.sizeBytes.value: sizeBytes,
+    BackupColumns.remoteFileId.value: remoteFileId,
+    BackupColumns.errorMessage.value: errorMessage,
+    BackupColumns.backupConfigId.value: backupConfigId,
+    BackupColumns.backupPasskeyId.value: backupPasskeyId,
+    BackupColumns.createdAt.value: createdAt,
+    BackupColumns.updatedAt.value: updatedAt,
+  };
 
-  factory Backup.fromMap(Map<String, Object?> map) {
+  factory Backup._fromRecord(Map<String, Object?> map) {
+    final rawEncrypted = map[BackupColumns.encrypted.value];
     final rawStatus = map[BackupColumns.status.value] as String?;
     return Backup(
       id: map[BackupColumns.id.value] as int?,
@@ -174,7 +158,9 @@ final class Backup extends Equatable implements Model {
       startedAt: map[BackupColumns.startedAt.value]! as int,
       finishedAt: map[BackupColumns.finishedAt.value] as int?,
       path: map[BackupColumns.path.value]! as String,
-      encrypted: map[BackupColumns.encrypted.value]! as int == 1,
+      encrypted: rawEncrypted is bool
+          ? rawEncrypted
+          : rawEncrypted! as int == 1,
       schemaVersion: map[BackupColumns.schemaVersion.value]! as int,
       sizeBytes: map[BackupColumns.sizeBytes.value] as int?,
       remoteFileId: map[BackupColumns.remoteFileId.value] as String?,
@@ -186,31 +172,10 @@ final class Backup extends Equatable implements Model {
     );
   }
 
-  factory Backup.fromJson(Map<String, dynamic> json) {
-    final rawEncrypted = json[BackupColumns.encrypted.value];
-    final rawStatus = json[BackupColumns.status.value] as String?;
-    return Backup(
-      id: json[BackupColumns.id.value] as int?,
-      provider: BackupProvider.fromValue(
-        json[BackupColumns.provider.value] as String,
-      ),
-      status: rawStatus != null
-          ? BackupRunStatus.fromValue(rawStatus)
-          : BackupRunStatus.inProgress,
-      startedAt: json[BackupColumns.startedAt.value] as int,
-      finishedAt: json[BackupColumns.finishedAt.value] as int?,
-      path: json[BackupColumns.path.value] as String,
-      encrypted: rawEncrypted is bool ? rawEncrypted : rawEncrypted as int == 1,
-      schemaVersion: json[BackupColumns.schemaVersion.value] as int,
-      sizeBytes: json[BackupColumns.sizeBytes.value] as int?,
-      remoteFileId: json[BackupColumns.remoteFileId.value] as String?,
-      errorMessage: json[BackupColumns.errorMessage.value] as String?,
-      backupConfigId: json[BackupColumns.backupConfigId.value] as int?,
-      backupPasskeyId: json[BackupColumns.backupPasskeyId.value] as int?,
-      createdAt: json[BackupColumns.createdAt.value] as int,
-      updatedAt: json[BackupColumns.updatedAt.value] as int,
-    );
-  }
+  factory Backup.fromMap(Map<String, Object?> map) => Backup._fromRecord(map);
+
+  factory Backup.fromJson(Map<String, dynamic> json) =>
+      Backup._fromRecord(json);
 
   factory Backup.create({
     required BackupProvider provider,

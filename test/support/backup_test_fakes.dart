@@ -20,7 +20,6 @@ import 'dart:io';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:myfitnesstale/src/data/repositories/backup/dtos/remote_backup_file_dto.dart';
 import 'package:myfitnesstale/src/data/services/backup/backup_destination.dart';
 import 'package:myfitnesstale/src/data/services/backup/backup_scheduler_service.dart';
 import 'package:myfitnesstale/src/data/services/network/network_connectivity_service.dart';
@@ -88,6 +87,7 @@ class FakeBackupSchedulerClient implements BackupSchedulerClient {
   bool throwOnSync = false;
   bool throwOnCancel = false;
   bool lockAcquired = true;
+  int? lastEarliestBeginSeconds;
 
   @override
   Future<void> cancelSchedule() async {
@@ -109,6 +109,7 @@ class FakeBackupSchedulerClient implements BackupSchedulerClient {
     required bool requiresUnmetered,
   }) async {
     syncCalls++;
+    lastEarliestBeginSeconds = earliestBeginSeconds;
     if (throwOnSync) {
       throw PlatformException(code: 'SCHEDULER_ERR');
     }

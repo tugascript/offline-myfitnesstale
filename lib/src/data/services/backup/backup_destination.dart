@@ -17,10 +17,45 @@
 
 import 'dart:io';
 
+import 'package:equatable/equatable.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
-import '../../repositories/backup/dtos/remote_backup_file_dto.dart';
 import '../../utils/enums.dart';
+
+const int maxBackupCompressedFileBytes = 50 * 1024 * 1024; // 50 MiB
+
+final RegExp _managedBackupTimestampPattern = RegExp(
+  r'^my_fitness_tale_backup_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})',
+);
+
+final class RemoteBackupFileDto extends Equatable {
+  final String id;
+  final String fileName;
+  final int sizeBytes;
+  final DateTime modifiedAt;
+  final bool isEncrypted;
+  final bool isDownloaded;
+
+  const RemoteBackupFileDto({
+    required this.id,
+    required this.fileName,
+    required this.sizeBytes,
+    required this.modifiedAt,
+    required this.isEncrypted,
+    this.isDownloaded = true,
+  });
+
+  @override
+  List<Object?> get props => [
+    id,
+    fileName,
+    sizeBytes,
+    modifiedAt,
+    isEncrypted,
+    isDownloaded,
+  ];
+}
 
 bool isManagedBackupFileName(String fileName) {
   if (fileName.isEmpty ||
@@ -34,6 +69,21 @@ bool isManagedBackupFileName(String fileName) {
       (fileName.endsWith('.emftbackup') || fileName.endsWith('.umftbackup'));
 }
 
+DateTime parseManagedBackupTimestampOrEpoch(String fileName) {
+  final match = _managedBackupTimestampPattern.firstMatch(fileName);
+  if (match != null) {
+    return DateTime.utc(
+      int.parse(match.group(1)!),
+      int.parse(match.group(2)!),
+      int.parse(match.group(3)!),
+      int.parse(match.group(4)!),
+      int.parse(match.group(5)!),
+      int.parse(match.group(6)!),
+    );
+  }
+  return DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+}
+
 List<RemoteBackupFileDto> parseManagedBackupFileEntries(
   List<Map<String, dynamic>> entries,
 ) {
@@ -44,24 +94,49 @@ List<RemoteBackupFileDto> parseManagedBackupFileEntries(
     if (id == null || fileName == null || !isManagedBackupFileName(fileName)) {
       continue;
     }
-    final sizeBytes = (entry['sizeBytes'] as num?)?.toInt() ?? 0;
     final modifiedAtMs = (entry['modifiedAtMs'] as num?)?.toInt() ?? 0;
-    final isDownloaded = entry['isDownloaded'] as bool? ?? true;
     files.add(
       RemoteBackupFileDto(
         id: id,
         fileName: fileName,
-        sizeBytes: sizeBytes,
-        modifiedAt: DateTime.fromMillisecondsSinceEpoch(
-          modifiedAtMs,
-          isUtc: true,
-        ),
+        sizeBytes: (entry['sizeBytes'] as num?)?.toInt() ?? 0,
+        modifiedAt: modifiedAtMs > 0
+            ? DateTime.fromMillisecondsSinceEpoch(modifiedAtMs, isUtc: true)
+            : parseManagedBackupTimestampOrEpoch(fileName),
         isEncrypted: fileName.endsWith('.emftbackup'),
-        isDownloaded: isDownloaded,
+        isDownloaded: entry['isDownloaded'] as bool? ?? true,
       ),
     );
   }
   return files;
+}
+
+Future<List<Map<String, dynamic>>> invokeChannelMapList(
+  MethodChannel channel,
+  String method, [
+  Map<String, dynamic>? arguments,
+]) async {
+  final rawList = await channel.invokeMethod<List<dynamic>>(method, arguments);
+  if (rawList == null) return const [];
+  return [
+    for (final raw in rawList)
+      if (raw is Map) raw.map((key, value) => MapEntry(key.toString(), value)),
+  ];
+}
+
+Future<T> guardPlatformCall<T>(
+  Future<T> Function() action, {
+  required BackupErrorCode Function(String? code) mapCode,
+  required String fallbackMessage,
+}) async {
+  try {
+    return await action();
+  } on PlatformException catch (e) {
+    throw BackupDestinationException(
+      mapCode(e.code),
+      e.message ?? fallbackMessage,
+    );
+  }
 }
 
 final class UploadedBackupFile {
@@ -138,4 +213,41 @@ abstract interface class BackupDestination {
   });
 
   void dispose();
+}
+
+abstract interface class BatchDeletableBackupDestination
+    implements BackupDestination {
+  Future<void> deleteBackups({
+    required List<String> remoteFileIds,
+    String? destinationUri,
+  });
+}
+
+Future<void> deleteBackupsFromDestination(
+  BackupDestination destination, {
+  required List<String> remoteFileIds,
+  String? destinationUri,
+  int maxConcurrency = 6,
+}) async {
+  if (remoteFileIds.isEmpty) return;
+  if (destination is BatchDeletableBackupDestination) {
+    await destination.deleteBackups(
+      remoteFileIds: remoteFileIds,
+      destinationUri: destinationUri,
+    );
+    return;
+  }
+  for (var i = 0; i < remoteFileIds.length; i += maxConcurrency) {
+    final batch = remoteFileIds.sublist(
+      i,
+      (i + maxConcurrency).clamp(0, remoteFileIds.length),
+    );
+    await Future.wait([
+      for (final id in batch)
+        destination.deleteBackup(
+          remoteFileId: id,
+          destinationUri: destinationUri,
+        ),
+    ]);
+  }
 }

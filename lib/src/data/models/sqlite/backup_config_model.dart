@@ -99,46 +99,37 @@ final class BackupConfig extends Equatable implements Model {
     );
     ''';
 
-  @override
-  Map<String, Object?> toMap() {
-    return {
-      BackupConfigColumns.id.value: id,
-      BackupConfigColumns.provider.value: provider.value,
-      BackupConfigColumns.schedule.value: schedule.value,
-      BackupConfigColumns.backupsOn.value: backupsOn ? 1 : 0,
-      BackupConfigColumns.encrypted.value: encrypted ? 1 : 0,
-      BackupConfigColumns.wifiOnly.value: wifiOnly ? 1 : 0,
-      BackupConfigColumns.destinationUri.value: destinationUri,
-      BackupConfigColumns.destinationLabel.value: destinationLabel,
-      BackupConfigColumns.lastError.value: lastError,
-      BackupConfigColumns.lastErrorCode.value: lastErrorCode?.value,
-      BackupConfigColumns.lastErrorAt.value: lastErrorAt,
-      BackupConfigColumns.createdAt.value: createdAt,
-      BackupConfigColumns.updatedAt.value: updatedAt,
-    };
+  static bool _parseBool(Object? raw, {bool defaultValue = false}) {
+    if (raw == null) return defaultValue;
+    return raw is bool ? raw : raw as int == 1;
   }
 
   @override
-  Map<String, dynamic> toJson() {
-    return {
-      BackupConfigColumns.id.value: id,
-      BackupConfigColumns.provider.value: provider.value,
-      BackupConfigColumns.schedule.value: schedule.value,
-      BackupConfigColumns.backupsOn.value: backupsOn,
-      BackupConfigColumns.encrypted.value: encrypted,
-      BackupConfigColumns.wifiOnly.value: wifiOnly,
-      BackupConfigColumns.destinationUri.value: destinationUri,
-      BackupConfigColumns.destinationLabel.value: destinationLabel,
-      BackupConfigColumns.lastError.value: lastError,
-      BackupConfigColumns.lastErrorCode.value: lastErrorCode?.value,
-      BackupConfigColumns.lastErrorAt.value: lastErrorAt,
-      BackupConfigColumns.createdAt.value: createdAt,
-      BackupConfigColumns.updatedAt.value: updatedAt,
-    };
-  }
+  Map<String, Object?> toMap() => {
+    ...toJson(),
+    BackupConfigColumns.backupsOn.value: backupsOn ? 1 : 0,
+    BackupConfigColumns.encrypted.value: encrypted ? 1 : 0,
+    BackupConfigColumns.wifiOnly.value: wifiOnly ? 1 : 0,
+  };
 
-  factory BackupConfig.fromMap(Map<String, Object?> map) {
-    final rawWifiOnly = map[BackupConfigColumns.wifiOnly.value];
+  @override
+  Map<String, dynamic> toJson() => {
+    BackupConfigColumns.id.value: id,
+    BackupConfigColumns.provider.value: provider.value,
+    BackupConfigColumns.schedule.value: schedule.value,
+    BackupConfigColumns.backupsOn.value: backupsOn,
+    BackupConfigColumns.encrypted.value: encrypted,
+    BackupConfigColumns.wifiOnly.value: wifiOnly,
+    BackupConfigColumns.destinationUri.value: destinationUri,
+    BackupConfigColumns.destinationLabel.value: destinationLabel,
+    BackupConfigColumns.lastError.value: lastError,
+    BackupConfigColumns.lastErrorCode.value: lastErrorCode?.value,
+    BackupConfigColumns.lastErrorAt.value: lastErrorAt,
+    BackupConfigColumns.createdAt.value: createdAt,
+    BackupConfigColumns.updatedAt.value: updatedAt,
+  };
+
+  factory BackupConfig._fromRecord(Map<String, Object?> map) {
     return BackupConfig(
       id: map[BackupConfigColumns.id.value] as int?,
       provider: BackupProvider.fromValue(
@@ -147,9 +138,12 @@ final class BackupConfig extends Equatable implements Model {
       schedule: BackupSchedule.fromValue(
         map[BackupConfigColumns.schedule.value]! as String,
       ),
-      backupsOn: map[BackupConfigColumns.backupsOn.value]! as int == 1,
-      encrypted: map[BackupConfigColumns.encrypted.value]! as int == 1,
-      wifiOnly: rawWifiOnly == null ? true : rawWifiOnly as int == 1,
+      backupsOn: _parseBool(map[BackupConfigColumns.backupsOn.value]),
+      encrypted: _parseBool(map[BackupConfigColumns.encrypted.value]),
+      wifiOnly: _parseBool(
+        map[BackupConfigColumns.wifiOnly.value],
+        defaultValue: true,
+      ),
       destinationUri: map[BackupConfigColumns.destinationUri.value] as String?,
       destinationLabel:
           map[BackupConfigColumns.destinationLabel.value] as String?,
@@ -163,35 +157,11 @@ final class BackupConfig extends Equatable implements Model {
     );
   }
 
-  factory BackupConfig.fromJson(Map<String, dynamic> json) {
-    final rawBackupsOn = json[BackupConfigColumns.backupsOn.value];
-    final rawEncrypted = json[BackupConfigColumns.encrypted.value];
-    final rawWifiOnly = json[BackupConfigColumns.wifiOnly.value];
-    return BackupConfig(
-      id: json[BackupConfigColumns.id.value] as int?,
-      provider: BackupProvider.fromValue(
-        json[BackupConfigColumns.provider.value] as String,
-      ),
-      schedule: BackupSchedule.fromValue(
-        json[BackupConfigColumns.schedule.value] as String,
-      ),
-      backupsOn: rawBackupsOn is bool ? rawBackupsOn : rawBackupsOn as int == 1,
-      encrypted: rawEncrypted is bool ? rawEncrypted : rawEncrypted as int == 1,
-      wifiOnly: rawWifiOnly == null
-          ? true
-          : (rawWifiOnly is bool ? rawWifiOnly : rawWifiOnly as int == 1),
-      destinationUri: json[BackupConfigColumns.destinationUri.value] as String?,
-      destinationLabel:
-          json[BackupConfigColumns.destinationLabel.value] as String?,
-      lastError: json[BackupConfigColumns.lastError.value] as String?,
-      lastErrorCode: BackupErrorCode.tryFromValue(
-        json[BackupConfigColumns.lastErrorCode.value] as String?,
-      ),
-      lastErrorAt: json[BackupConfigColumns.lastErrorAt.value] as int?,
-      createdAt: json[BackupConfigColumns.createdAt.value] as int,
-      updatedAt: json[BackupConfigColumns.updatedAt.value] as int,
-    );
-  }
+  factory BackupConfig.fromMap(Map<String, Object?> map) =>
+      BackupConfig._fromRecord(map);
+
+  factory BackupConfig.fromJson(Map<String, dynamic> json) =>
+      BackupConfig._fromRecord(json);
 
   factory BackupConfig.create({
     required BackupProvider provider,

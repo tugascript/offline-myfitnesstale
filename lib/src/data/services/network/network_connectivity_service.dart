@@ -27,24 +27,20 @@ abstract interface class NetworkConnectivityClient {
 
 final class _PluginNetworkConnectivityClient
     implements NetworkConnectivityClient {
-  final Connectivity _connectivity;
-
-  _PluginNetworkConnectivityClient([Connectivity? connectivity])
-    : _connectivity = connectivity ?? Connectivity();
+  final Connectivity _connectivity = Connectivity();
 
   @override
-  Future<List<ConnectivityResult>> checkConnectivity() {
-    return _connectivity.checkConnectivity();
-  }
+  Future<List<ConnectivityResult>> checkConnectivity() =>
+      _connectivity.checkConnectivity();
 }
 
 final class _AlwaysWifiConnectivityClient implements NetworkConnectivityClient {
   const _AlwaysWifiConnectivityClient();
 
   @override
-  Future<List<ConnectivityResult>> checkConnectivity() async {
-    return const [ConnectivityResult.wifi];
-  }
+  Future<List<ConnectivityResult>> checkConnectivity() async => const [
+    ConnectivityResult.wifi,
+  ];
 }
 
 final class NetworkConnectivityService {
@@ -53,40 +49,38 @@ final class NetworkConnectivityService {
   final NetworkConnectivityClient _client;
 
   NetworkConnectivityService({NetworkConnectivityClient? client})
-    : _client = client ?? _defaultClient();
+    : _client =
+          client ??
+          (Platform.isAndroid || Platform.isIOS
+              ? _PluginNetworkConnectivityClient()
+              : const _AlwaysWifiConnectivityClient());
 
   factory NetworkConnectivityService.create({
     NetworkConnectivityClient? client,
   }) => NetworkConnectivityService(client: client);
 
-  static NetworkConnectivityClient _defaultClient() {
-    if (Platform.isAndroid || Platform.isIOS) {
-      return _PluginNetworkConnectivityClient();
-    }
-    return const _AlwaysWifiConnectivityClient();
-  }
+  Future<bool> isConnected() => _check(
+    (results) => results.any((r) => r != ConnectivityResult.none),
+    'network connectivity',
+  );
 
-  Future<bool> isConnected() async {
+  Future<bool> isOnWifi() => _check(
+    (results) =>
+        results.contains(ConnectivityResult.wifi) ||
+        results.contains(ConnectivityResult.ethernet),
+    'Wi-Fi connectivity',
+  );
+
+  Future<bool> _check(
+    bool Function(List<ConnectivityResult>) predicate,
+    String label,
+  ) async {
     try {
-      final results = await _client.checkConnectivity();
-      return results.any((result) => result != ConnectivityResult.none);
+      return predicate(await _client.checkConnectivity());
     } on MissingPluginException {
       return true;
     } catch (e, st) {
-      _logger.warning('Failed to check network connectivity', e, st);
-      return false;
-    }
-  }
-
-  Future<bool> isOnWifi() async {
-    try {
-      final results = await _client.checkConnectivity();
-      return results.contains(ConnectivityResult.wifi) ||
-          results.contains(ConnectivityResult.ethernet);
-    } on MissingPluginException {
-      return true;
-    } catch (e, st) {
-      _logger.warning('Failed to check Wi-Fi connectivity', e, st);
+      _logger.warning('Failed to check $label', e, st);
       return false;
     }
   }

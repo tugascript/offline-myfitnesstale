@@ -1080,5 +1080,38 @@ void main() {
       expect(cubit.state.lastImport, isNotNull);
       expect(cubit.state.pendingEncryptedImport, isNull);
     });
+
+    test(
+      'runBackupNow surfaces error when backup is already running',
+      () async {
+        final scheduler = FakeBackupSchedulerClient()..lockAcquired = false;
+        final repo = BackupRepository.create(
+          databaseHelper: DatabaseHelper(),
+          fileStorageService: LocalFileStorageService.create(
+            directoryProvider: () async => tempDir,
+          ),
+          secureStorageService: SecureStorageService(
+            storage: InMemoryFlutterSecureStorage(),
+          ),
+          schedulerService: BackupSchedulerService(client: scheduler),
+          connectivityService: NetworkConnectivityService(
+            client: FakeNetworkConnectivityClient(),
+          ),
+          destinations: {
+            BackupProvider.googleDrive: FakeBackupDestination(
+              BackupProvider.googleDrive,
+            ),
+          },
+        );
+        final cubit = BackupCubit(backupRepository: repo);
+        addTearDown(cubit.close);
+
+        await cubit.runBackupNow();
+        expect(
+          cubit.state.error?.description,
+          'A backup is already in progress',
+        );
+      },
+    );
   });
 }

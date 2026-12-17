@@ -25,7 +25,6 @@ import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 
 import 'package:myfitnesstale/src/data/repositories/backup/backup_binary_codec.dart';
-import 'package:myfitnesstale/src/data/repositories/backup/dtos/remote_backup_file_dto.dart';
 import 'package:myfitnesstale/src/data/services/backup/backup_destination.dart';
 import 'package:myfitnesstale/src/data/services/backup/google_drive_backup_destination.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
@@ -350,4 +349,64 @@ void main() {
       );
     },
   );
+
+  test('listBackups returns mutable empty list when folder does not exist and rejects unsafe folderId', () async {
+    final auth = _FakeGoogleDriveAuthClient([
+      const GoogleDriveAuthResult(accessToken: 'token-1'),
+    ]);
+    final client = MockClient((request) async {
+      if (request.method == 'GET' && request.url.path == '/drive/v3/files') {
+        return http.Response(jsonEncode({'files': []}), 200);
+      }
+      return http.Response('unexpected', 500);
+    });
+    final dest = GoogleDriveBackupDestination(
+      authClient: auth,
+      httpClient: client,
+    );
+
+    final emptyFiles = await dest.listBackups();
+    expect(emptyFiles, isEmpty);
+    expect(
+      () => emptyFiles.sort((a, b) => b.modifiedAt.compareTo(a.modifiedAt)),
+      returnsNormally,
+    );
+
+    final safeFiles = await dest.listBackups(destinationUri: "bad'folder");
+    expect(safeFiles, isEmpty);
+  });
+
+  test('disconnect revokes OAuth token and deleteBackups prunes concurrently with single auth', () async {
+    final auth = _FakeGoogleDriveAuthClient([
+      const GoogleDriveAuthResult(accessToken: 'token-abc'),
+    ]);
+    var revoked = false;
+    final deletedIds = <String>[];
+    final client = MockClient((request) async {
+      if (request.method == 'POST' &&
+          request.url.host == 'oauth2.googleapis.com' &&
+          request.url.path == '/revoke') {
+        revoked = request.body.contains('token=token-abc');
+        return http.Response('', 200);
+      }
+      if (request.method == 'DELETE' &&
+          request.url.path.startsWith('/drive/v3/files/')) {
+        deletedIds.add(request.url.pathSegments.last);
+        return http.Response('', 204);
+      }
+      return http.Response('unexpected', 500);
+    });
+    final dest = GoogleDriveBackupDestination(
+      authClient: auth,
+      httpClient: client,
+    );
+
+    await dest.deleteBackups(remoteFileIds: ['f1', 'f2', 'f3']);
+    expect(deletedIds, unorderedEquals(['f1', 'f2', 'f3']));
+    expect(auth.authorizeCalls, 1);
+
+    await dest.disconnect();
+    expect(revoked, isTrue);
+    expect(auth.clearTokenCalls, 1);
+  });
 }
