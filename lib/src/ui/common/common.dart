@@ -40,6 +40,7 @@ export 'controls/favorite_icon_button.dart';
 export 'editors/editor_choice_modal.dart';
 export 'editors/editor_form_route.dart';
 export 'editors/editor_item.dart';
+export 'editors/editor_row_notifier.dart';
 export 'editors/editor_workspace.dart';
 export 'editors/unpublished_editors.dart';
 

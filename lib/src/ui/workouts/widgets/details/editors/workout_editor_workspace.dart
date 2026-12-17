@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -42,7 +43,8 @@ class WorkoutEditorWorkspace extends StatelessWidget {
   final VoidCallback onAdd;
   final Future<bool> Function() onSave;
   final bool busy;
-  final int dataVersion;
+  final int? dataVersion;
+  final ValueListenable<int>? dataVersionListenable;
   final List<Map<String, Object?>> Function() buildItems;
   final ValueChanged<List<Map<String, dynamic>>> onRestore;
   final Widget? child;
@@ -69,7 +71,8 @@ class WorkoutEditorWorkspace extends StatelessWidget {
     required this.onAdd,
     required this.onSave,
     required this.busy,
-    required this.dataVersion,
+    this.dataVersion,
+    this.dataVersionListenable,
     required this.buildItems,
     required this.onRestore,
     this.child,
@@ -106,6 +109,7 @@ class WorkoutEditorWorkspace extends StatelessWidget {
               return cubit.state.error == null;
             },
       dataVersion: dataVersion,
+      dataVersionListenable: dataVersionListenable,
       buildItems: buildItems,
       restore: onRestore,
       add: onAdd,

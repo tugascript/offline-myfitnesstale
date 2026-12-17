@@ -66,14 +66,61 @@ class CardioEditor extends StatefulWidget {
 }
 
 class _CardioEditorState extends State<CardioEditor> {
-  late List<CardioSetEditorData> _displayedSets;
+  late List<EditorRowNotifier<CardioSetEditorData>> _rows;
+  final List<EditorRowNotifier<CardioSetEditorData>> _ownedNotifiers = [];
   bool _isCompleting = false;
-  int _dataVersion = 0;
+  final _dataVersion = ValueNotifier<int>(0);
+  final Set<int> _invalidIds = {};
+  int? _firstInvalidId;
   final _invalidKey = GlobalKey();
   final _scrollController = ScrollController();
 
+  EditorRowNotifier<CardioSetEditorData> _newRow(CardioSetEditorData data) {
+    final notifier = EditorRowNotifier<CardioSetEditorData>(data);
+    _ownedNotifiers.add(notifier);
+    return notifier;
+  }
+
+  void _recomputeInvalid() {
+    _invalidIds.clear();
+    _firstInvalidId = null;
+    for (final row in _rows) {
+      if (_isActivityInvalid(row.value)) {
+        _invalidIds.add(row.value.internalId);
+        _firstInvalidId ??= row.value.internalId;
+      }
+    }
+  }
+
+  void _updateRowInvalidity(CardioSetEditorData item) {
+    final isInvalid = _isActivityInvalid(item);
+    final wasInvalid = _invalidIds.contains(item.internalId);
+    if (isInvalid == wasInvalid) return;
+    if (isInvalid) {
+      _invalidIds.add(item.internalId);
+      _firstInvalidId ??= item.internalId;
+    } else {
+      _invalidIds.remove(item.internalId);
+      if (_firstInvalidId == item.internalId) {
+        _firstInvalidId = _rows
+            .where((r) => _invalidIds.contains(r.value.internalId))
+            .map((r) => r.value.internalId)
+            .firstOrNull;
+      }
+    }
+  }
+
+  void _replaceRows(List<CardioSetEditorData> items) {
+    _rows = items.map(_newRow).toList();
+    _recomputeInvalid();
+  }
+
   @override
   void dispose() {
+    for (final notifier in _ownedNotifiers) {
+      notifier.dispose();
+    }
+    _dataVersion.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -81,7 +128,7 @@ class _CardioEditorState extends State<CardioEditor> {
   @override
   void initState() {
     super.initState();
-    _displayedSets = _mapSets(widget.initialSets);
+    _replaceRows(_mapSets(widget.initialSets));
     context.read<ExerciseCubit>().getSelectionExercises(
       type: ExerciseType.cardio,
     );
@@ -138,39 +185,41 @@ class _CardioEditorState extends State<CardioEditor> {
       );
 
   Future<bool> _onComplete() async {
-    final firstInvalidIndex = _displayedSets.indexWhere(_isActivityInvalid);
+    final firstInvalidIndex = _rows.indexWhere(
+      (r) => _isActivityInvalid(r.value),
+    );
     await scrollToInvalidItem(
       _invalidKey,
       scrollController: _scrollController,
       invalidIndex: firstInvalidIndex == -1 ? null : firstInvalidIndex,
-      itemCount: _displayedSets.length,
+      itemCount: _rows.length,
     );
     if (!mounted) return false;
-    if (widget.workoutId == 0 && _displayedSets.isEmpty) {
+    if (widget.workoutId == 0 && _rows.isEmpty) {
       AppSnackBar.showError(context, 'Add an exercise before saving.');
       return false;
     }
     if (_isCompleting) return false;
 
-    if (_displayedSets.isEmpty) {
+    if (_rows.isEmpty) {
       _showValidationError('Add at least one set before completing.');
       return false;
     }
 
-    if (_displayedSets.any((set) => set.exercises.isEmpty)) {
+    if (_rows.any((r) => r.value.exercises.isEmpty)) {
       _showValidationError('All sets must include at least one exercise.');
       return false;
     }
 
-    if (_displayedSets.any(
-      (set) => set.exercises.any((exercise) => exercise.exerciseId == null),
+    if (_rows.any(
+      (r) => r.value.exercises.any((exercise) => exercise.exerciseId == null),
     )) {
       _showValidationError('Select a cardio exercise for all set exercises.');
       return false;
     }
 
-    if (_displayedSets.any(
-      (set) => set.exercises.any((exercise) => exercise.quantity <= 0),
+    if (_rows.any(
+      (r) => r.value.exercises.any((exercise) => exercise.quantity <= 0),
     )) {
       _showValidationError('All exercises must have a quantity above 0.');
       return false;
@@ -179,7 +228,7 @@ class _CardioEditorState extends State<CardioEditor> {
     setState(() => _isCompleting = true);
 
     final normalizedSets = _normalizeSetPositions(
-      List<CardioSetEditorData>.from(_displayedSets),
+      _rows.map((r) => r.value).toList(),
     );
 
     final workoutCubit = context.read<WorkoutCubit>();
@@ -219,8 +268,8 @@ class _CardioEditorState extends State<CardioEditor> {
     if (success && !context.canPop()) {
       final updated = workoutCubit.state.selectedWorkout;
       if (updated != null && updated.id == widget.workoutId) {
-        _displayedSets = _mapSets(updated.cardioSets ?? const []);
-        _dataVersion++;
+        _replaceRows(_mapSets(updated.cardioSets ?? const []));
+        _dataVersion.value++;
       }
     }
     setState(() => _isCompleting = false);
@@ -249,10 +298,10 @@ class _CardioEditorState extends State<CardioEditor> {
     );
     if (!mounted || type == null) return;
 
-    final lastSet = _displayedSets.lastOrNull;
+    final lastSet = _rows.lastOrNull?.value;
     final initial = CardioSetEditorData(
       id: null,
-      position: _displayedSets.length + 1,
+      position: _rows.length + 1,
       setType: type,
       restSecs: lastSet?.restSecs ?? 60,
       rounds: lastSet?.setType == CardioSetType.interval ? lastSet!.rounds : 1,
@@ -269,9 +318,10 @@ class _CardioEditorState extends State<CardioEditor> {
     );
     if (mounted && result != null) {
       setState(() {
-        _displayedSets.add(result);
-        _dataVersion++;
+        _rows.add(_newRow(result));
+        _recomputeInvalid();
       });
+      _dataVersion.value++;
     }
   }
 
@@ -293,40 +343,44 @@ class _CardioEditorState extends State<CardioEditor> {
 
   Widget _buildActivitiesList(bool isBusy) {
     final colors = context.appColors;
-    final invalid = collectInvalidItemIds(
-      _displayedSets,
-      isInvalid: _isActivityInvalid,
-      idOf: (activity) => activity.internalId,
-    );
 
-    return AppDynamicListInput<CardioSetEditorData>(
+    return AppDynamicListInput<EditorRowNotifier<CardioSetEditorData>>(
       filled: true,
       asSliver: true,
       cardWrapped: true,
-      itemBorderColor: (item) => invalid.ids.contains(item.internalId)
+      itemListenable: (row) => row,
+      itemBorderColor: (row) => _invalidIds.contains(row.value.internalId)
           ? colors.danger
           : colors.borderSubtle,
-      itemAccentColor: (item) => invalid.ids.contains(item.internalId)
+      itemAccentColor: (row) => _invalidIds.contains(row.value.internalId)
           ? colors.danger
-          : (item.setType == CardioSetType.interval ? colors.primary : null),
+          : (row.value.setType == CardioSetType.interval
+                ? colors.primary
+                : null),
       stackControlsOnCompact: true,
-      items: _displayedSets,
+      items: _rows,
       isLoading: isBusy,
       addLabel: 'Add Set',
-      keyBuilder: (item) => ValueKey(item.id ?? item.internalId),
+      keyBuilder: (row) => ValueKey(row.value.id ?? row.value.internalId),
       onAdd: _addActivity,
       showAdd: false,
-      duplicate: (value) => value.copy(clearIds: true),
+      duplicate: (row) => _newRow(row.value.copy(clearIds: true)),
       confirmDelete: (_) => confirmDeleteWorkoutItem(context),
       onChanged: (items) {
+        final normalized = _normalizeSetPositions(
+          items.map((row) => row.value).toList(),
+        );
+        for (int i = 0; i < items.length; i++) {
+          items[i].update(normalized[i]);
+        }
         setState(() {
-          _displayedSets = _normalizeSetPositions(
-            List<CardioSetEditorData>.from(items),
-          );
-          _dataVersion++;
+          _rows = List<EditorRowNotifier<CardioSetEditorData>>.from(items);
+          _recomputeInvalid();
         });
+        _dataVersion.value++;
       },
-      itemBuilder: (context, index, setData) {
+      itemBuilder: (context, index, row) {
+        final setData = row.value;
         Widget form(
           BuildContext _,
           CardioSetEditorData currentSet,
@@ -340,26 +394,20 @@ class _CardioEditorState extends State<CardioEditor> {
         }
 
         void commit(CardioSetEditorData updated) {
-          setState(() {
-            final currentIndex = _displayedSets.indexWhere(
-              (existing) => existing.internalId == updated.internalId,
-            );
-            if (currentIndex != -1) {
-              _displayedSets[currentIndex] = updated;
-              _dataVersion++;
-            }
-          });
+          row.update(updated);
+          _updateRowInvalidity(updated);
+          _dataVersion.value++;
         }
 
         final title = EnumDisplayNames.getCardioSetTypeDisplayName(
           setData.setType,
         );
         return EditorItem<CardioSetEditorData>(
-          key: setData.internalId == invalid.firstId ? _invalidKey : null,
+          key: setData.internalId == _firstInvalidId ? _invalidKey : null,
           framed: false,
           showChevron: true,
           index: index + 1,
-          error: invalid.ids.contains(setData.internalId)
+          error: _invalidIds.contains(setData.internalId)
               ? 'Check exercise and duration/distance'
               : null,
           title: title,
@@ -391,19 +439,21 @@ class _CardioEditorState extends State<CardioEditor> {
           restoreMetadata: widget.restoreMetadata,
           scrollController: _scrollController,
           sectionTitle: 'Activities',
-          itemCount: _displayedSets.length,
+          itemCount: _rows.length,
           addLabel: 'Add activity',
           onAdd: _addActivity,
           onSave: _onComplete,
           busy: isBusy,
-          dataVersion: _dataVersion,
-          buildItems: () => _displayedSets.map((set) => set.toDraft()).toList(),
-          onRestore: (data) => setState(() {
-            _displayedSets = data.map(CardioSetEditorData.fromDraft).toList();
-            _dataVersion++;
-          }),
-          sliver: _displayedSets.isEmpty ? null : _buildActivitiesList(isBusy),
-          child: _displayedSets.isEmpty
+          dataVersionListenable: _dataVersion,
+          buildItems: () => _rows.map((r) => r.value.toDraft()).toList(),
+          onRestore: (data) {
+            setState(() {
+              _replaceRows(data.map(CardioSetEditorData.fromDraft).toList());
+            });
+            _dataVersion.value++;
+          },
+          sliver: _rows.isEmpty ? null : _buildActivitiesList(isBusy),
+          child: _rows.isEmpty
               ? const AppEmptyState(
                   icon: Icons.directions_run,
                   title: 'No activities yet',
