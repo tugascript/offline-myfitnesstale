@@ -25,7 +25,7 @@ Future<bool?> showAppConfirmationDialog({
   required BuildContext context,
   required String title,
   required String content,
-  required VoidCallback onConfirm,
+  VoidCallback? onConfirm,
   String confirmLabel = 'Confirm',
   String cancelLabel = 'Cancel',
   bool isDestructive = false,
@@ -52,7 +52,7 @@ class AppConfirmationDialog extends StatelessWidget {
   final String content;
   final String confirmLabel;
   final String cancelLabel;
-  final VoidCallback onConfirm;
+  final VoidCallback? onConfirm;
   final bool isDestructive;
   final IconData? icon;
 
@@ -60,7 +60,7 @@ class AppConfirmationDialog extends StatelessWidget {
     super.key,
     required this.title,
     required this.content,
-    required this.onConfirm,
+    this.onConfirm,
     this.confirmLabel = 'Confirm',
     this.cancelLabel = 'Cancel',
     this.isDestructive = false,
@@ -98,7 +98,7 @@ class AppConfirmationDialog extends StatelessWidget {
                 fontWeight: FontWeight.bold,
                 onPressed: () {
                   Navigator.of(context).pop(true);
-                  onConfirm();
+                  onConfirm?.call();
                 },
               ),
             ],

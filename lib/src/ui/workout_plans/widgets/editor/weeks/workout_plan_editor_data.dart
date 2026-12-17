@@ -52,10 +52,10 @@ class WorkoutPlanWorkoutEditorData {
     );
   }
 
-  WorkoutPlanWorkoutEditorData copy() {
+  WorkoutPlanWorkoutEditorData copy({bool clearIds = false}) {
     return WorkoutPlanWorkoutEditorData(
-      internalId: internalId,
-      id: id,
+      internalId: clearIds ? null : internalId,
+      id: clearIds ? null : id,
       workoutId: workoutId,
       workoutName: workoutName,
       isCardio: isCardio,
@@ -72,6 +72,7 @@ class WorkoutPlanWorkoutEditorData {
     'isOptional': isOptional,
     'timeOfDay': timeOfDay?.name,
   };
+
   factory WorkoutPlanWorkoutEditorData.fromDraft(Map<String, dynamic> map) =>
       WorkoutPlanWorkoutEditorData(
         id: map['id'] as int?,
@@ -116,15 +117,15 @@ class WorkoutPlanDayEditorData {
     );
   }
 
-  WorkoutPlanDayEditorData copy() {
+  WorkoutPlanDayEditorData copy({bool clearIds = false}) {
     return WorkoutPlanDayEditorData(
-      internalId: internalId,
-      id: id,
+      internalId: clearIds ? null : internalId,
+      id: clearIds ? null : id,
       day: day,
       isRestDay: isRestDay,
       isOptional: isOptional,
       initiallyExpanded: initiallyExpanded,
-      workouts: workouts.map((w) => w.copy()).toList(),
+      workouts: workouts.map((w) => w.copy(clearIds: clearIds)).toList(),
     );
   }
 
@@ -135,6 +136,7 @@ class WorkoutPlanDayEditorData {
     'isOptional': isOptional,
     'workouts': workouts.map((v) => v.toDraft()).toList(),
   };
+
   factory WorkoutPlanDayEditorData.fromDraft(Map<String, dynamic> map) =>
       WorkoutPlanDayEditorData(
         id: map['id'] as int?,
@@ -180,15 +182,15 @@ class WorkoutPlanWeekEditorData {
     );
   }
 
-  WorkoutPlanWeekEditorData copy() {
+  WorkoutPlanWeekEditorData copy({bool clearIds = false}) {
     return WorkoutPlanWeekEditorData(
-      internalId: internalId,
-      id: id,
+      internalId: clearIds ? null : internalId,
+      id: clearIds ? null : id,
       startWeek: startWeek,
       endWeek: endWeek,
       phase: phase,
       initiallyExpanded: initiallyExpanded,
-      days: days.map((d) => d.copy()).toList(),
+      days: days.map((d) => d.copy(clearIds: clearIds)).toList(),
     );
   }
 
@@ -199,6 +201,7 @@ class WorkoutPlanWeekEditorData {
     'phase': phase?.name,
     'days': days.map((v) => v.toDraft()).toList(),
   };
+
   factory WorkoutPlanWeekEditorData.fromDraft(Map<String, dynamic> map) =>
       WorkoutPlanWeekEditorData(
         id: map['id'] as int?,

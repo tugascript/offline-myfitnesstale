@@ -17,7 +17,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:myfitnesstale/src/ui/common/editor_item.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 
 void main() {
@@ -43,7 +43,7 @@ void main() {
                 summary: '3 sets × 8–12 reps',
                 sheet: sheet,
                 copy: () => saved,
-                form: (value, replace, refresh) => AppTextButton(
+                form: (_, value, replace) => AppTextButton(
                   label: 'Add',
                   onPressed: () => replace(value + 1),
                 ),
@@ -55,6 +55,13 @@ void main() {
         for (final done in [false, true]) {
           await tester.tap(find.text('Bench press'));
           await tester.pumpAndSettle();
+          if (sheet && !done) {
+            final sheetRight = tester
+                .getRect(find.byType(AppBottomSheet))
+                .right;
+            final closeRight = tester.getRect(find.byTooltip('Close')).right;
+            expect(sheetRight - closeRight, lessThanOrEqualTo(24));
+          }
           await tester.tap(find.text('ADD'));
           await tester.pumpAndSettle();
           expect(saved, 1);

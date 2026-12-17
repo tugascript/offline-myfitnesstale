@@ -1,0 +1,512 @@
+// Copyright (C) 2026 Afonso Barracha
+//
+// This file is part of My Fitness Tale.
+//
+// My Fitness Tale is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// My Fitness Tale is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
+
+import 'dart:convert';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/editor_draft_model.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/workout_plan_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/standard_set_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
+import 'package:myfitnesstale/src/data/services/sqlite/editor_draft_dao.dart';
+import 'package:myfitnesstale/src/data/utils/enums.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/view_models/workout_plan_cubit.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/plan_block_overview.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/workout_plan_editor_data.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/workout_plan_weeks_editor.dart';
+import 'package:myfitnesstale/src/ui/workouts/view_models/workout_cubit.dart';
+
+import '../../support/test_database.dart';
+import '../../support/workout_test_fixtures.dart';
+
+void main() {
+  final testDatabase = TestDatabase();
+
+  setUpAll(() async {
+    await testDatabase.initialize();
+  });
+
+  tearDown(() async {
+    final db = await testDatabase.db;
+    await db.delete(EditorDraft.table);
+    await testDatabase.clearWorkoutPlanTables();
+    await testDatabase.clearWorkoutTables();
+  });
+
+  tearDownAll(() async {
+    await testDatabase.destroy();
+  });
+
+  testWidgets(
+    'EditorWorkspace clears corrupt draft, respects autoResume, and does not freeze when !canPop',
+    (tester) async {
+      final dao = EditorDraftDao();
+      const scope = 'test:workspace';
+      await tester.runAsync(() => dao.write(scope, '{corrupt'));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EditorWorkspace(
+            scope: scope,
+            title: 'Test Editor',
+            header: const Text('Header'),
+            items: const [
+              {'id': 1},
+            ],
+            restore: (_) {},
+            add: () {},
+            addLabel: 'Add item',
+            save: () async => true,
+            busy: false,
+            child: const Text('Body'),
+          ),
+        ),
+      );
+      for (int i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump();
+        if (find.text('Body').evaluate().isNotEmpty) break;
+      }
+      await tester.pumpAndSettle();
+
+      expect(await tester.runAsync(() => dao.read(scope)), isNull);
+      expect(find.text('Body'), findsOneWidget);
+
+      // Verify !canPop() back tap does not freeze the editor
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.text('Body'), findsOneWidget);
+
+      // Verify autoResume restores directly without a second prompt
+      final base = jsonEncode({
+        'revision': '',
+        'details': null,
+        'rows': [
+          {'id': 1},
+        ],
+      });
+      await tester.runAsync(
+        () => dao.write(
+          scope,
+          jsonEncode({
+            'base': base,
+            'items': {
+              'revision': '',
+              'details': null,
+              'rows': [
+                {'id': 99},
+              ],
+            },
+          }),
+        ),
+      );
+      List<Map<String, dynamic>>? restored;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EditorWorkspace(
+            key: const ValueKey('auto'),
+            scope: scope,
+            autoResume: true,
+            title: 'Test Editor',
+            header: const Text('Header'),
+            items: const [
+              {'id': 1},
+            ],
+            restore: (rows) => restored = rows,
+            add: () {},
+            addLabel: 'Add item',
+            save: () async => true,
+            busy: false,
+            child: const Text('Body'),
+          ),
+        ),
+      );
+      for (int i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump();
+        if (find.text('Body').evaluate().isNotEmpty) break;
+      }
+      await tester.pumpAndSettle();
+      expect(restored, [
+        {'id': 99},
+      ]);
+      expect(find.text('Resume unfinished changes?'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'PlanBlockOverview handles >12 week duration at 320px/200% scale and uses weekday names in copy menu',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      var week = WorkoutPlanWeekEditorData(
+        startWeek: 1,
+        endWeek: 16,
+        days: [
+          WorkoutPlanDayEditorData(day: 1, isRestDay: true, workouts: const []),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: PlanBlockOverview(
+                week: week,
+                advanced: false,
+                moving: false,
+                onChanged: (next) => week = next,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('16 weeks'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Day actions'));
+      await tester.pumpAndSettle();
+      expect(find.text('Copy to Tuesday'), findsOneWidget);
+      expect(find.text('Copy to day 2'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'WorkoutPlanWeeksEditor saves staged header metadata even when week fingerprint matches',
+    (tester) async {
+      final planId = await tester.runAsync(() async {
+        final planRepo = WorkoutPlanRepository.create();
+        final res = await planRepo.createWorkoutPlan(
+          const WorkoutPlanInput(
+            name: 'Original Plan Name',
+            difficulty: Difficulty.beginner,
+          ),
+        );
+        return res.value.id;
+      });
+
+      final planCubit = WorkoutPlanCubit(
+        workoutPlanRepository: WorkoutPlanRepository.create(),
+      );
+      final workoutCubit = WorkoutCubit(
+        workoutRepository: WorkoutRepository.create(),
+      );
+      addTearDown(() async {
+        await planCubit.close();
+        await workoutCubit.close();
+      });
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<WorkoutPlanCubit>.value(value: planCubit),
+            BlocProvider<WorkoutCubit>.value(value: workoutCubit),
+          ],
+          child: MaterialApp(
+            home: WorkoutPlanWeeksEditor(
+              workoutPlanId: planId!,
+              currentVersion: 1,
+              initialWeeks: const [],
+              creation: const WorkoutPlanInput(
+                name: 'Renamed Plan Header',
+                difficulty: Difficulty.intermediate,
+              ),
+              header: const Text('Header'),
+            ),
+          ),
+        ),
+      );
+      for (int i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump();
+        if (find.text('Body').evaluate().isNotEmpty) break;
+      }
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('SAVE'));
+      for (int i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump();
+        if (find.text('Body').evaluate().isNotEmpty) break;
+      }
+      await tester.pumpAndSettle();
+
+      final refreshed = await tester.runAsync(
+        () => WorkoutPlanRepository.create().getWorkoutPlan(planId),
+      );
+      expect(refreshed!.value.name, 'Renamed Plan Header');
+      expect(refreshed.value.difficulty, Difficulty.intermediate);
+    },
+  );
+
+  test('WorkoutCubit refreshes state.workouts on atomic creation', () async {
+    final db = await testDatabase.db;
+    final exId = await createTestStrengthExercise(
+      db,
+      name: 'Atomic Refresh Ex',
+    );
+    final cubit = WorkoutCubit(workoutRepository: WorkoutRepository.create());
+    addTearDown(cubit.close);
+
+    await cubit.batchUpsertBasicWorkoutSets(
+      workoutId: 0,
+      creation: const WorkoutInput(
+        name: 'Atomic Created Workout',
+        difficulty: Difficulty.beginner,
+        editorType: EditorType.basic,
+      ),
+      sets: [
+        StandardSetInput(
+          minSets: 3,
+          maxSets: 0,
+          minReps: 8,
+          maxReps: 12,
+          toMaxReps: false,
+          recommendedRestSecs: 90,
+          maxRestSecs: 0,
+          exerciseId: exId,
+        ),
+      ],
+    );
+
+    expect(cubit.state.error, isNull);
+    expect(
+      cubit.state.workouts.any((w) => w.name == 'Atomic Created Workout'),
+      isTrue,
+    );
+  });
+
+  testWidgets(
+    'EditorWorkspace restores unpublished draft when header metadata changed and supports forceFullSave',
+    (tester) async {
+      final dao = EditorDraftDao();
+      const scope = 'workout:new:opaque-1';
+      await tester.runAsync(
+        () => dao.write(
+          scope,
+          jsonEncode({
+            'base': jsonEncode({
+              'revision': '',
+              'details': {'name': 'Original Draft Name'},
+              'rows': <Map<String, dynamic>>[],
+            }),
+            'items': {
+              'revision': '',
+              'details': {'name': 'Renamed Draft Name'},
+              'rows': [
+                {'id': 42},
+              ],
+            },
+          }),
+        ),
+      );
+
+      List<Map<String, dynamic>>? restoredRows;
+      Map<String, dynamic>? restoredMeta;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EditorWorkspace(
+            scope: scope,
+            isUnpublished: true,
+            autoResume: true,
+            title: 'Unpublished Editor',
+            header: const Text('Header'),
+            metadata: const {'name': 'Renamed Draft Name'},
+            restoreMetadata: (meta) => restoredMeta = meta,
+            items: const [],
+            restore: (rows) => restoredRows = rows,
+            add: () {},
+            addLabel: 'Add item',
+            save: () async => true,
+            busy: false,
+            child: const Text('Body'),
+          ),
+        ),
+      );
+      for (int i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump();
+        if (find.text('Body').evaluate().isNotEmpty) break;
+      }
+      await tester.pumpAndSettle();
+
+      expect(restoredMeta?['name'], 'Renamed Draft Name');
+      expect(restoredRows, [
+        {'id': 42},
+      ]);
+
+      int saveCalls = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EditorWorkspace(
+            key: const ValueKey('force-save'),
+            scope: 'workout:999',
+            initiallyDirty: true,
+            forceFullSave: true,
+            title: 'Upgraded Editor',
+            header: const Text('Header'),
+            items: const [
+              {'id': 1},
+            ],
+            restore: (_) {},
+            add: () {},
+            addLabel: 'Add item',
+            save: () async {
+              saveCalls++;
+              return true;
+            },
+            busy: false,
+            child: const Text('Body'),
+          ),
+        ),
+      );
+      for (int i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump();
+        if (find.text('Body').evaluate().isNotEmpty) break;
+      }
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('SAVE'));
+      await tester.pumpAndSettle();
+      expect(saveCalls, 1);
+    },
+  );
+
+  testWidgets(
+    'UnpublishedEditors discards draft on delete tap and showEditorChoiceModal handles 320px/200% scale',
+    (tester) async {
+      final dao = EditorDraftDao();
+      const scope = 'workout:new:discard-me';
+      await tester.runAsync(
+        () => dao.write(
+          scope,
+          jsonEncode({
+            'base': 'x',
+            'items': {
+              'details': {'name': 'Discardable Workout'},
+            },
+          }),
+        ),
+      );
+
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => Column(
+                children: [
+                  UnpublishedEditors(
+                    kinds: const ['workout'],
+                    onSelect: (_) {},
+                  ),
+                  AppElevatedButton(
+                    label: 'Open Choice',
+                    onPressed: () => showEditorChoiceModal<String>(
+                      context,
+                      title: 'Resume unfinished changes?',
+                      icon: Icons.restore_outlined,
+                      message:
+                          'You have unsaved edits from an earlier session.',
+                      options: const [
+                        EditorChoiceOption(
+                          value: 'resume',
+                          label: 'Resume',
+                          isPrimary: true,
+                        ),
+                        EditorChoiceOption(
+                          value: 'discard',
+                          label: 'Discard',
+                          isDestructive: true,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      for (int i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump();
+        if (find.text('RESUME DISCARDABLE WORKOUT').evaluate().isNotEmpty) {
+          break;
+        }
+      }
+      await tester.pumpAndSettle();
+
+      expect(find.text('RESUME DISCARDABLE WORKOUT'), findsOneWidget);
+      await tester.tap(find.byTooltip('Discard draft'));
+      for (int i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump();
+        if (find.text('RESUME DISCARDABLE WORKOUT').evaluate().isEmpty) break;
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('RESUME DISCARDABLE WORKOUT'), findsNothing);
+      expect(await tester.runAsync(() => dao.read(scope)), isNull);
+
+      await tester.tap(find.text('OPEN CHOICE'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Resume unfinished changes?'), findsOneWidget);
+      expect(find.text('RESUME'), findsOneWidget);
+      expect(find.text('DISCARD'), findsOneWidget);
+    },
+  );
+}

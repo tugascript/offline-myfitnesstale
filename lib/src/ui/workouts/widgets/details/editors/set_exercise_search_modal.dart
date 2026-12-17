@@ -65,6 +65,9 @@ class _SetExerciseSearchModalState extends State<SetExerciseSearchModal> {
     return BlocConsumer<ExerciseCubit, ExerciseState>(
       listenWhen: (previous, current) =>
           previous.isLoading && !current.isLoading,
+      buildWhen: (previous, current) =>
+          previous.isLoading != current.isLoading ||
+          previous.exerciseSelection != current.exerciseSelection,
       listener: (context, state) {
         if (state.isLoading) {
           return;
@@ -78,6 +81,7 @@ class _SetExerciseSearchModalState extends State<SetExerciseSearchModal> {
         }
       },
       builder: (context, state) {
+        final sizes = context.appSizes;
         final isBusy = state.isLoading || widget.isLoading;
         final strengthExercises = state.exerciseSelection
             .where((exercise) => exercise.type == ExerciseType.strength)
@@ -90,25 +94,53 @@ class _SetExerciseSearchModalState extends State<SetExerciseSearchModal> {
           icon: Icons.fitness_center,
           searchForm: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (_selection.isNotEmpty) ...[
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
+                AppCallout(
+                  tone: AppCalloutTone.accent,
+                  padding: EdgeInsets.all(sizes.halfPadding),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      for (final (i, e) in _selection.indexed)
-                        AppTextButton(
-                          label: '${i + 1}. ${e.name} ×',
-                          onPressed: () =>
-                              setState(() => _selection.removeAt(i)),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            for (final (index, exercise) in _selection.indexed)
+                              Padding(
+                                padding: EdgeInsets.only(
+                                  right: sizes.quarterSpacing,
+                                ),
+                                child: AppChip(
+                                  label: '${index + 1}. ${exercise.name}',
+                                  isCompact: true,
+                                  onDeleted: isBusy
+                                      ? null
+                                      : () => setState(
+                                          () => _selection.removeAt(index),
+                                        ),
+                                ),
+                              ),
+                          ],
                         ),
+                      ),
+                      SizedBox(height: sizes.halfSpacing),
+                      AppElevatedButton(
+                        label: 'Add selected',
+                        icon: Icons.check,
+                        isDense: true,
+                        fullWidth: true,
+                        onPressed: isBusy
+                            ? null
+                            : () =>
+                                  widget.onSelected?.call(List.of(_selection)),
+                      ),
                     ],
                   ),
                 ),
-                AppTextButton(
-                  label: 'Add selected',
-                  onPressed: () => widget.onSelected?.call(List.of(_selection)),
-                ),
+                SizedBox(height: sizes.halfSpacing),
               ],
               ModalSearchForm(
                 isLoading: state.isLoading,
@@ -145,6 +177,11 @@ class _SetExerciseSearchModalState extends State<SetExerciseSearchModal> {
                   if (widget.onSelected != null) {
                     if (_selection.length < widget.capacity) {
                       setState(() => _selection.add(exercise));
+                    } else {
+                      AppSnackBar.showInfo(
+                        context,
+                        'Maximum ${widget.capacity} exercises selected.',
+                      );
                     }
                     return;
                   }

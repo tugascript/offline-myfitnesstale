@@ -1,4 +1,3 @@
-import 'package:myfitnesstale/src/ui/workouts/widgets/details/editors/exercise_targets_input.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -11,6 +10,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/workout_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_model.dart';
 import 'package:myfitnesstale/src/ui/workouts/screens/workout_history_screen.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/details/editors/exercise_targets_input.dart';
 
 import 'support/device_test_harness.dart';
 
@@ -100,8 +100,6 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('workout-add')));
       await harness.pumpUntilFound(tester, find.text('RESUME JOURNEY WORKOUT'));
       await tester.tap(find.text('RESUME JOURNEY WORKOUT'));
-      await harness.pumpUntilFound(tester, find.text('RESUME'));
-      await tester.tap(find.text('RESUME'));
       await harness.pumpUntilFound(
         tester,
         find.textContaining('Target: 80 kg × 10'),

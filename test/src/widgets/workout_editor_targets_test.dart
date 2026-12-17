@@ -1,4 +1,3 @@
-import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_input.dart';
 // Copyright (C) 2026 Afonso Barracha
 //
 // This file is part of My Fitness Tale.
@@ -33,6 +32,7 @@ import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_ex
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_exercise_target_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/complex_set_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/standard_set_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_exercise_target_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
@@ -375,7 +375,7 @@ void main() {
         await tester.enterText(repsFields.first, '10');
         await tester.pumpAndSettle();
         // Add per-set override for Set 1 with 0 kg bodyweight and 12 reps
-        final overrideBtn = find.text('SET 1 · DEFAULT');
+        final overrideBtn = find.text('Add Set 1');
         await tester.ensureVisible(overrideBtn);
         await tester.tap(overrideBtn);
         await tester.pumpAndSettle();

@@ -1,0 +1,415 @@
+// Copyright (C) 2026 Afonso Barracha
+//
+// This file is part of My Fitness Tale.
+//
+// My Fitness Tale is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// My Fitness Tale is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
+
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/design_system/design_system.dart';
+import '../../core/view_models/editor_draft_cubit.dart';
+import 'editor_choice_modal.dart';
+
+enum _DraftRecoveryChoice { resume, discard, leave }
+
+enum _LeaveEditorChoice { keepDraft, continueEditing, discard }
+
+class EditorWorkspace extends StatefulWidget {
+  final String scope;
+  final String title;
+  final String addLabel;
+  final String? sectionTitle;
+  final Widget header;
+  final Widget child;
+  final List<Map<String, Object?>>? items;
+  final List<Map<String, Object?>> Function()? buildItems;
+  final int? dataVersion;
+  final ValueChanged<List<Map<String, dynamic>>> restore;
+  final VoidCallback? add;
+  final Future<bool> Function() save;
+  final bool busy;
+  final bool editingHeader;
+  final bool autoResume;
+  final bool isUnpublished;
+  final bool initiallyDirty;
+  final bool forceFullSave;
+  final Map<String, Object?>? metadata;
+  final ValueChanged<Map<String, dynamic>>? restoreMetadata;
+  final Future<bool> Function()? saveMetadata;
+  final String revision;
+
+  const EditorWorkspace({
+    super.key,
+    this.metadata,
+    this.restoreMetadata,
+    this.saveMetadata,
+    this.revision = '',
+    this.sectionTitle,
+    this.autoResume = false,
+    this.isUnpublished = false,
+    this.initiallyDirty = false,
+    this.forceFullSave = false,
+    this.items,
+    this.buildItems,
+    this.dataVersion,
+    required this.scope,
+    required this.title,
+    required this.header,
+    required this.child,
+    required this.restore,
+    required this.add,
+    required this.addLabel,
+    required this.save,
+    required this.busy,
+    this.editingHeader = false,
+  }) : assert(items != null || buildItems != null);
+
+  @override
+  State<EditorWorkspace> createState() => _EditorWorkspaceState();
+}
+
+class _EditorWorkspaceState extends State<EditorWorkspace>
+    with WidgetsBindingObserver {
+  late final _draft = EditorDraftCubit(widget.scope);
+  late String _base;
+  late String _initialItems;
+  late String _current;
+  late String _currentItemsJson;
+  bool _ready = false;
+  bool _closing = false;
+  bool _saving = false;
+  bool _suppressNextAutosave = false;
+
+  bool get _dirty => _base != _current;
+
+  List<Map<String, Object?>> _resolveItems() =>
+      widget.buildItems?.call() ?? widget.items!;
+
+  String _encodeSnapshot(String itemsJson) => jsonEncode({
+    'revision': widget.revision,
+    'details': widget.metadata,
+    'rows': jsonDecode(itemsJson),
+  });
+
+  String _encodeFromRows(List<Map<String, Object?>> rows) => jsonEncode({
+    'revision': widget.revision,
+    'details': widget.metadata,
+    'rows': rows,
+  });
+
+  String? get _payload =>
+      _dirty ? '{"base":${jsonEncode(_base)},"items":$_current}' : null;
+
+  @override
+  void initState() {
+    super.initState();
+    final rows = _resolveItems();
+    _initialItems = _currentItemsJson = jsonEncode(rows);
+    final encoded = _encodeFromRows(rows);
+    _current = encoded;
+    _base = widget.initiallyDirty ? '' : encoded;
+    WidgetsBinding.instance.addObserver(this);
+    _resume();
+  }
+
+  Future<void> _resume() async {
+    final raw = await _draft.read();
+    if (!mounted) return;
+
+    if (raw != null) {
+      try {
+        final record = jsonDecode(raw) as Map<String, dynamic>;
+        final savedBase = record['base'] as String;
+        final matches = savedBase == _base;
+        final _DraftRecoveryChoice? answer;
+        if ((matches || widget.isUnpublished) && widget.autoResume) {
+          answer = _DraftRecoveryChoice.resume;
+        } else {
+          answer = await showEditorChoiceModal<_DraftRecoveryChoice>(
+            context,
+            title: matches
+                ? 'Resume unfinished changes?'
+                : 'Saved version changed',
+            message: matches
+                ? 'Continue from your local recovery draft or discard it to start from the saved version.'
+                : 'The saved template changed since this draft was created. Discard the outdated draft or leave the editor.',
+            icon: matches ? Icons.restore : Icons.warning_amber_outlined,
+            dismissible: false,
+            options: matches
+                ? const [
+                    EditorChoiceOption(
+                      label: 'Resume',
+                      value: _DraftRecoveryChoice.resume,
+                      isPrimary: true,
+                    ),
+                    EditorChoiceOption(
+                      label: 'Discard',
+                      value: _DraftRecoveryChoice.discard,
+                      isDestructive: true,
+                    ),
+                  ]
+                : const [
+                    EditorChoiceOption(
+                      label: 'Discard',
+                      value: _DraftRecoveryChoice.discard,
+                      isDestructive: true,
+                    ),
+                    EditorChoiceOption(
+                      label: 'Leave',
+                      value: _DraftRecoveryChoice.leave,
+                    ),
+                  ],
+          );
+        }
+        if (!mounted) return;
+        if (answer == _DraftRecoveryChoice.resume) {
+          _base = savedBase;
+          _suppressNextAutosave = true;
+          final data = record['items'] as Map<String, dynamic>;
+          widget.restore((data['rows'] as List).cast<Map<String, dynamic>>());
+          if (data['details'] != null) {
+            widget.restoreMetadata?.call(
+              data['details'] as Map<String, dynamic>,
+            );
+          }
+        } else if (answer == _DraftRecoveryChoice.discard) {
+          await _draft.flush(null);
+        } else {
+          if (Navigator.of(context).canPop()) Navigator.of(context).pop();
+          return;
+        }
+      } catch (_) {
+        await _draft.flush(null);
+        if (mounted) AppSnackBar.showError(context, 'Unable to restore draft.');
+      }
+    }
+    if (mounted) setState(() => _ready = true);
+  }
+
+  @override
+  void didUpdateWidget(EditorWorkspace old) {
+    super.didUpdateWidget(old);
+    if (!_ready || _closing || _saving) return;
+
+    final dataVersionChanged =
+        widget.dataVersion == null ||
+        old.dataVersion == null ||
+        widget.dataVersion != old.dataVersion;
+    final metadataChanged =
+        widget.revision != old.revision ||
+        !mapEquals(widget.metadata, old.metadata);
+
+    if (!dataVersionChanged && !metadataChanged) return;
+
+    if (dataVersionChanged) {
+      _currentItemsJson = jsonEncode(_resolveItems());
+    }
+    final next = _encodeSnapshot(_currentItemsJson);
+    if (next != _current) {
+      _current = next;
+      if (_suppressNextAutosave) {
+        _suppressNextAutosave = false;
+      } else {
+        _draft.schedule(_payload);
+      }
+    } else if (_suppressNextAutosave) {
+      _suppressNextAutosave = false;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed && _dirty && !_closing && _ready) {
+      _draft.flush(_payload);
+    }
+  }
+
+  Future<void> _leave() async {
+    if (_closing || _saving || widget.busy || !_ready) return;
+    if (_dirty) {
+      final choice = await showEditorChoiceModal<_LeaveEditorChoice>(
+        context,
+        title: 'Leave editor?',
+        message: 'Keep a local draft to resume later, continue editing, or discard your changes.',
+        icon: Icons.exit_to_app,
+        dismissible: false,
+        options: const [
+          EditorChoiceOption(
+            label: 'Keep draft and leave',
+            value: _LeaveEditorChoice.keepDraft,
+            isPrimary: true,
+          ),
+          EditorChoiceOption(
+            label: 'Continue editing',
+            value: _LeaveEditorChoice.continueEditing,
+          ),
+          EditorChoiceOption(
+            label: 'Discard',
+            value: _LeaveEditorChoice.discard,
+            isDestructive: true,
+          ),
+        ],
+      );
+      if (!mounted ||
+          choice == null ||
+          choice == _LeaveEditorChoice.continueEditing) {
+        return;
+      }
+      final flushed = await _draft.flush(
+        choice == _LeaveEditorChoice.discard ? null : _payload,
+      );
+      if (!flushed) {
+        if (mounted) AppSnackBar.showError(context, 'Could not update draft.');
+        return;
+      }
+    }
+    if (mounted && Navigator.of(context).canPop()) {
+      _closing = true;
+      Navigator.of(context).pop();
+    }
+  }
+
+  Future<void> _save() async {
+    if (_saving || widget.busy) return;
+    setState(() => _saving = true);
+    try {
+      final currentRows = _resolveItems();
+      final currentRowsJson = jsonEncode(currentRows);
+      if (_dirty || currentRows.isEmpty || widget.forceFullSave) {
+        final canUseMetadataOnlySave =
+            !widget.forceFullSave &&
+            currentRowsJson == _initialItems &&
+            widget.metadata != null &&
+            widget.saveMetadata != null;
+        final saveAction = canUseMetadataOnlySave
+            ? widget.saveMetadata!
+            : widget.save;
+        if (!await saveAction()) {
+          if (mounted && _dirty) {
+            await _draft.flush(_payload);
+          }
+          return;
+        }
+      }
+      _closing = true;
+      final cleared = await _draft.flush(null);
+      if (mounted && !cleared) {
+        AppSnackBar.showError(
+          context,
+          'Saved, but the recovery draft could not be removed.',
+        );
+      }
+      if (mounted && Navigator.of(context).canPop()) {
+        Navigator.of(context).pop(true);
+      } else {
+        if (mounted) {
+          _initialItems = _currentItemsJson = currentRowsJson;
+          final encoded = _encodeFromRows(currentRows);
+          _base = encoded;
+          _current = encoded;
+        }
+        _closing = false;
+      }
+    } finally {
+      if (mounted && !_closing) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _draft.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+    final disabled = widget.busy || _saving || !_ready;
+
+    return PopScope(
+      canPop: !_dirty && !_saving,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _leave();
+      },
+      child: AppScaffold(
+        title: widget.title,
+        onBack: _leave,
+        showBackButton: true,
+        scrollable: true,
+        isEntity: true,
+        actions: [
+          Padding(
+            padding: EdgeInsets.only(right: sizes.halfPadding),
+            child: AppTextButton(
+              label: 'Save',
+              isDense: true,
+              onPressed: disabled || widget.editingHeader ? null : _save,
+            ),
+          ),
+        ],
+        bottomNavigationBar: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.surface,
+            border: Border(top: BorderSide(color: colors.divider, width: 1)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: sizes.viewPadding,
+                vertical: sizes.halfPadding,
+              ),
+              child: AppElevatedButton(
+                label: widget.addLabel,
+                icon: Icons.add,
+                fullWidth: true,
+                onPressed: disabled || widget.editingHeader ? null : widget.add,
+              ),
+            ),
+          ),
+        ),
+        body: Padding(
+          padding: EdgeInsets.all(sizes.viewPadding),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AbsorbPointer(absorbing: disabled, child: widget.header),
+              SizedBox(height: sizes.spacing),
+              if (_ready) ...[
+                if (widget.sectionTitle != null) ...[
+                  Text(
+                    widget.sectionTitle!,
+                    style: TextStyle(
+                      fontSize: sizes.subtitleFontSize,
+                      fontWeight: FontWeight.w600,
+                      color: colors.textMuted,
+                    ),
+                  ),
+                  SizedBox(height: sizes.halfSpacing),
+                ],
+                AbsorbPointer(absorbing: disabled, child: widget.child),
+              ] else
+                AppSkeleton.detailPlaceholder(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
