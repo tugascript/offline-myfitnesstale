@@ -45,8 +45,7 @@ class BasicEditor extends StatefulWidget {
   final bool editingHeader;
   final bool autoResume;
   final String? draftScope;
-  final bool initiallyDirty;
-  final bool forceFullSave;
+  final bool startsDirty;
   final int workoutId;
   final List<WorkoutSetDto> initialSets;
   final Units units;
@@ -60,8 +59,7 @@ class BasicEditor extends StatefulWidget {
     this.editingHeader = false,
     this.autoResume = false,
     this.draftScope,
-    this.initiallyDirty = false,
-    this.forceFullSave = false,
+    this.startsDirty = false,
     this.revision = 0,
     required this.workoutId,
     required this.initialSets,
@@ -518,8 +516,7 @@ class _BasicEditorState extends State<BasicEditor> {
           header: widget.header!,
           editingHeader: widget.editingHeader,
           autoResume: widget.autoResume,
-          initiallyDirty: widget.initiallyDirty,
-          forceFullSave: widget.forceFullSave,
+          startsDirty: widget.startsDirty,
           restoreMetadata: widget.restoreMetadata,
           scrollController: _scrollController,
           sectionTitle: 'Exercises',

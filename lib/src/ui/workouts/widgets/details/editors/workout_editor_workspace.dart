@@ -32,8 +32,7 @@ class WorkoutEditorWorkspace extends StatelessWidget {
   final Widget header;
   final bool editingHeader;
   final bool autoResume;
-  final bool initiallyDirty;
-  final bool forceFullSave;
+  final bool startsDirty;
   final bool skipResume;
   final VoidCallback? onDraftDiscarded;
   final ValueChanged<Map<String, dynamic>>? restoreMetadata;
@@ -59,8 +58,7 @@ class WorkoutEditorWorkspace extends StatelessWidget {
     required this.header,
     required this.editingHeader,
     required this.autoResume,
-    this.initiallyDirty = false,
-    this.forceFullSave = false,
+    this.startsDirty = false,
     this.skipResume = false,
     this.onDraftDiscarded,
     this.restoreMetadata,
@@ -92,8 +90,7 @@ class WorkoutEditorWorkspace extends StatelessWidget {
       editingHeader: editingHeader,
       autoResume: autoResume,
       isUnpublished: workoutId == 0,
-      initiallyDirty: initiallyDirty,
-      forceFullSave: forceFullSave,
+      startsDirty: startsDirty,
       skipResume: skipResume,
       onDraftDiscarded: onDraftDiscarded,
       revision: revision.toString(),

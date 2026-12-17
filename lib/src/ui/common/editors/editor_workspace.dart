@@ -48,8 +48,7 @@ class EditorWorkspace extends StatefulWidget {
   final bool editingHeader;
   final bool autoResume;
   final bool isUnpublished;
-  final bool initiallyDirty;
-  final bool forceFullSave;
+  final bool startsDirty;
   final bool skipResume;
   final VoidCallback? onDraftDiscarded;
   final Map<String, Object?>? metadata;
@@ -67,8 +66,7 @@ class EditorWorkspace extends StatefulWidget {
     this.itemCount,
     this.autoResume = false,
     this.isUnpublished = false,
-    this.initiallyDirty = false,
-    this.forceFullSave = false,
+    this.startsDirty = false,
     this.skipResume = false,
     this.onDraftDiscarded,
     required this.buildItems,
@@ -213,7 +211,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     _recordSyncedInputs();
     final encoded = _encodeSnapshot(_currentItemsJson);
     _current = encoded;
-    _baseSnapshot = widget.initiallyDirty ? '' : encoded;
+    _baseSnapshot = widget.startsDirty ? '' : encoded;
     _baseHash = _baseSnapshot.isEmpty ? '' : _hashSnapshot(_baseSnapshot);
     _dirty = _baseSnapshot != _current;
     widget.dataVersion.addListener(_onDataVersionChanged);
@@ -329,7 +327,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       }
       if (!restoredFromDraft &&
           raw == null &&
-          widget.initiallyDirty &&
+          widget.startsDirty &&
           !_closing &&
           _dirty) {
         _draft.scheduleLazy(_materializePayload);
@@ -419,9 +417,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       _syncSnapshot(scheduleAutosave: false);
       _materializeSnapshot(notifyUi: false);
       final currentRowsJson = _currentItemsJson;
-      if (_dirty || currentRowsJson == '[]' || widget.forceFullSave) {
+      if (_dirty || currentRowsJson == '[]' || widget.startsDirty) {
         final canUseMetadataOnlySave =
-            !widget.forceFullSave &&
+            !widget.startsDirty &&
             currentRowsJson == _initialItems &&
             widget.metadata != null &&
             widget.saveMetadata != null;
@@ -656,8 +654,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     final sizes = context.appSizes;
     final colors = context.appColors;
     final disabled = widget.busy || _saving || _leaving || !_ready;
-    final emphasizeSave =
-        _dirty || widget.forceFullSave || widget.isUnpublished;
+    final emphasizeSave = _dirty || widget.startsDirty || widget.isUnpublished;
     final useSliverBody = widget.sliver != null;
 
     return PopScope(
