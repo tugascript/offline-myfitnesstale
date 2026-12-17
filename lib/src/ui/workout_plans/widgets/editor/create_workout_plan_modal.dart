@@ -45,42 +45,43 @@ class _CreateWorkoutPlanModalState extends State<CreateWorkoutPlanModal> {
   int _draftsRefreshKey = 0;
   bool _selectedAdvanced = false;
 
+  Future<void> _openEditor({
+    required String name,
+    required bool isFavorite,
+    required Difficulty difficulty,
+    required WorkoutPlanScheduleType scheduleType,
+    String? description,
+    String? draftScope,
+    bool autoResume = false,
+    bool? initialAdvanced,
+  }) async {
+    final input = WorkoutPlanInput(
+      name: name,
+      isFavorite: isFavorite,
+      difficulty: difficulty,
+      scheduleType: scheduleType,
+      description: Nullable(normalizePlanOptionalText(description)),
+    );
+    final router = GoRouter.of(context);
+    final cubit = context.read<WorkoutPlanCubit>();
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => _UnpublishedWorkoutPlanEditorPage(
+          initialInput: input,
+          initialAdvanced: initialAdvanced ?? _selectedAdvanced,
+          draftScope: draftScope,
+          autoResume: autoResume,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    final id = cubit.state.selectedWorkoutPlan?.id;
+    Navigator.of(context).pop();
+    if (saved == true && id != null) router.push('/workout-plans/$id');
+  }
+
   @override
   Widget build(BuildContext context) {
-    Future<void> open({
-      required String name,
-      required bool isFavorite,
-      required Difficulty difficulty,
-      required WorkoutPlanScheduleType scheduleType,
-      String? description,
-      String? draftScope,
-      bool autoResume = false,
-    }) async {
-      final input = WorkoutPlanInput(
-        name: name,
-        isFavorite: isFavorite,
-        difficulty: difficulty,
-        scheduleType: scheduleType,
-        description: Nullable(normalizePlanOptionalText(description)),
-      );
-      final router = GoRouter.of(context);
-      final cubit = context.read<WorkoutPlanCubit>();
-      final saved = await Navigator.of(context).push<bool>(
-        MaterialPageRoute(
-          builder: (_) => _UnpublishedWorkoutPlanEditorPage(
-            initialInput: input,
-            initialAdvanced: _selectedAdvanced,
-            draftScope: draftScope,
-            autoResume: autoResume,
-          ),
-        ),
-      );
-      if (!context.mounted) return;
-      final id = cubit.state.selectedWorkoutPlan?.id;
-      Navigator.of(context).pop();
-      if (saved == true && id != null) router.push('/workout-plans/$id');
-    }
-
     return BlocBuilder<WorkoutPlanCubit, WorkoutPlanState>(
       buildWhen: (previous, current) => previous.isLoading != current.isLoading,
       builder: (context, state) {
@@ -115,7 +116,7 @@ class _CreateWorkoutPlanModalState extends State<CreateWorkoutPlanModal> {
                       setState(() => _draftsRefreshKey++);
                       return;
                     }
-                    await open(
+                    await _openEditor(
                       name: restored.name,
                       isFavorite: restored.isFavorite,
                       difficulty: restored.difficulty,
@@ -123,6 +124,9 @@ class _CreateWorkoutPlanModalState extends State<CreateWorkoutPlanModal> {
                       description: restored.description.value,
                       draftScope: entry.scope,
                       autoResume: true,
+                      initialAdvanced: tryPlanAdvancedFromDraftMetadata(
+                        entry.details,
+                      ),
                     );
                   },
                 ),
@@ -136,7 +140,7 @@ class _CreateWorkoutPlanModalState extends State<CreateWorkoutPlanModal> {
                   initialAdvanced: _selectedAdvanced,
                   onAdvancedSubmitted: (value) => _selectedAdvanced = value,
                   initialDescription: null,
-                  onSubmit: open,
+                  onSubmit: _openEditor,
                 ),
               ],
             ),
@@ -189,14 +193,20 @@ class _UnpublishedWorkoutPlanEditorPageState
     createdBy: CreatedBy.user,
   );
 
+  bool get _effectiveAdvanced => _advanced || _requiresAdvanced;
+
   void _restoreMetadata(Map<String, dynamic> map) {
     setState(() {
       _input = planInputFromDraftMetadata(map);
+      final restoredAdv = tryPlanAdvancedFromDraftMetadata(map);
+      if (restoredAdv != null) {
+        _advanced = restoredAdv;
+      }
     });
   }
 
   Widget _buildHeaderCard(BuildContext context, bool isLoading) {
-    final effectiveAdvanced = _advanced || _requiresAdvanced;
+    final effectiveAdvanced = _effectiveAdvanced;
     if (_isEditingHeader) {
       return WorkoutPlanHeaderEditCard(
         plan: _previewDto,
@@ -264,7 +274,7 @@ class _UnpublishedWorkoutPlanEditorPageState
       scheduleType: _input.scheduleType,
       initialWeeks: const [],
       editingHeader: _isEditingHeader,
-      advanced: _advanced || _requiresAdvanced,
+      advanced: _effectiveAdvanced,
       onRequiresAdvancedChanged: (req) {
         if (_requiresAdvanced != req) {
           setState(() => _requiresAdvanced = req);
@@ -272,7 +282,14 @@ class _UnpublishedWorkoutPlanEditorPageState
       },
       autoResume: widget.autoResume,
       restoreMetadata: _restoreMetadata,
-      onHasWeeksChanged: (hasWeeks) => setState(() => _hasBlocks = hasWeeks),
+      onHasWeeksChanged: (hasWeeks) {
+        if (_hasBlocks == hasWeeks) return;
+        if (_isEditingHeader) {
+          setState(() => _hasBlocks = hasWeeks);
+        } else {
+          _hasBlocks = hasWeeks;
+        }
+      },
       header: _buildHeaderCard(context, isLoading),
     );
   }
