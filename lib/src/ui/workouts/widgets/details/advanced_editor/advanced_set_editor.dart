@@ -107,11 +107,41 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
     });
   }
 
+  bool _isSharedExerciseSetType(WorkoutSetType type) =>
+      type == WorkoutSetType.drop || type == WorkoutSetType.pyramid;
+
+  bool _isSingleExercisePickerSetType(WorkoutSetType type) =>
+      type == WorkoutSetType.standard || _isSharedExerciseSetType(type);
+
+  void _syncSharedExercise(ComplexSetEditorData setData) {
+    if (!_isSharedExerciseSetType(setData.setType) ||
+        setData.exercises.length <= 1) {
+      return;
+    }
+    final first = setData.exercises.first;
+    for (int i = 1; i < setData.exercises.length; i++) {
+      final step = setData.exercises[i];
+      if (step.exerciseId != null &&
+          step.exerciseId != first.exerciseId &&
+          step.targets.isNotEmpty) {
+        step.targets = [];
+        step.targetsModified = true;
+      }
+      step.exerciseId = first.exerciseId;
+      step.exerciseName = first.exerciseName;
+      step.exerciseMuscleGroup = first.exerciseMuscleGroup;
+      step.alternativeExercises = Set<AlternativeExerciseData>.from(
+        first.alternativeExercises,
+      );
+    }
+  }
+
   Widget _buildExerciseEditor(
     ComplexSetEditorData setData,
     int index,
     ComplexSetExerciseEditorData exerciseData, {
     ValueChanged<ComplexSetExerciseEditorData>? onReplace,
+    bool lockExercise = false,
   }) {
     void update(void Function(ComplexSetExerciseEditorData) change) {
       if (onReplace == null) {
@@ -128,6 +158,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
       maxAllowedSets: effectiveMaxSets(setData.minSets, setData.maxSets),
       units: widget.units,
       isLoading: widget.isLoading,
+      lockExercise: lockExercise,
       onExerciseChanged: (value) {
         update((exercise) {
           if (exercise.exerciseId != null &&
@@ -229,6 +260,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
             }
             _emitSetChange((setData) {
               setData.setType = setType;
+              _syncSharedExercise(setData);
             });
           },
           onSaved: (setType) {
@@ -237,6 +269,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
             }
             _emitSetChange((setData) {
               setData.setType = setType;
+              _syncSharedExercise(setData);
             });
           },
           filled: true,
@@ -357,6 +390,9 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
               );
               if (targetIndex != -1) {
                 group.exercises[targetIndex] = entry;
+                if (targetIndex == 0) {
+                  _syncSharedExercise(group);
+                }
               }
             });
         if (setData.setType == WorkoutSetType.standard) {
@@ -379,6 +415,8 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
               setData,
               index,
               latest,
+              lockExercise:
+                  _isSharedExerciseSetType(setData.setType) && index > 0,
               onReplace: (next) {
                 latest = next;
                 replace(next);
@@ -483,10 +521,11 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
           });
         }
 
+        final singleSelect = _isSingleExercisePickerSetType(setType);
         return SetExerciseSearchModal(
           isLoading: widget.isLoading,
-          capacity: _remaining(_workingSetData),
-          onSelected: setType == WorkoutSetType.standard
+          capacity: singleSelect ? 1 : _remaining(_workingSetData),
+          onSelected: singleSelect
               ? null
               : (values) {
                   addMany(values);
@@ -507,8 +546,9 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
     }
 
     final setType = setData.setType;
+    final firstExercise = setData.exercises.firstOrNull;
     final lastExercise = setData.exercises.lastOrNull;
-    if (lastExercise == null) {
+    if (firstExercise == null || lastExercise == null) {
       _openExercisePicker(context, lastExercise: null, setType: setType);
       return;
     }
@@ -531,10 +571,12 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
               maxReps: maxReps != null && maxReps > 0 ? maxReps : null,
               toMaxReps:
                   setData.exercises.length >= 2 || lastExercise.toMaxReps,
-              exerciseId: lastExercise.exerciseId,
-              exerciseName: lastExercise.exerciseName,
-              exerciseMuscleGroup: lastExercise.exerciseMuscleGroup,
-              alternativeExercises: lastExercise.alternativeExercises,
+              exerciseId: firstExercise.exerciseId,
+              exerciseName: firstExercise.exerciseName,
+              exerciseMuscleGroup: firstExercise.exerciseMuscleGroup,
+              alternativeExercises: Set<AlternativeExerciseData>.from(
+                firstExercise.alternativeExercises,
+              ),
               difficulty: _calculateDifficulty(
                 setType,
                 lastExercise.difficulty,
@@ -556,10 +598,12 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
               minReps: minReps,
               maxReps: maxReps,
               toMaxReps: lastExercise.toMaxReps,
-              exerciseId: lastExercise.exerciseId,
-              exerciseName: lastExercise.exerciseName,
-              exerciseMuscleGroup: lastExercise.exerciseMuscleGroup,
-              alternativeExercises: lastExercise.alternativeExercises,
+              exerciseId: firstExercise.exerciseId,
+              exerciseName: firstExercise.exerciseName,
+              exerciseMuscleGroup: firstExercise.exerciseMuscleGroup,
+              alternativeExercises: Set<AlternativeExerciseData>.from(
+                firstExercise.alternativeExercises,
+              ),
               difficulty: _calculateDifficulty(
                 setType,
                 lastExercise.difficulty,
