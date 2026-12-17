@@ -78,6 +78,13 @@ class _BasicEditorState extends State<BasicEditor> {
   bool _isCompleting = false;
   int _dataVersion = 0;
   final _invalidKey = GlobalKey();
+  final _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   SetEditorData _mapSetDto(WorkoutSetDto dto) {
     final exercise = dto.exercises?.firstOrNull;
@@ -160,7 +167,13 @@ class _BasicEditorState extends State<BasicEditor> {
       set.targets.any((target) => target.targetReps <= 0);
 
   Future<bool> _onComplete() async {
-    await scrollToInvalidItem(_invalidKey);
+    final firstInvalidIndex = _displayedSets.indexWhere(_isSetInvalid);
+    await scrollToInvalidItem(
+      _invalidKey,
+      scrollController: _scrollController,
+      invalidIndex: firstInvalidIndex == -1 ? null : firstInvalidIndex,
+      itemCount: _displayedSets.length,
+    );
     if (!mounted) return false;
     if (widget.workoutId == 0 && _displayedSets.isEmpty) {
       AppSnackBar.showError(context, 'Add an exercise before saving.');
@@ -355,6 +368,7 @@ class _BasicEditorState extends State<BasicEditor> {
 
     return AppDynamicListInput<SetEditorData>(
       filled: true,
+      asSliver: widget.header != null,
       cardWrapped: widget.header != null,
       itemBorderColor: widget.header != null
           ? (item) => invalid.ids.contains(item.internalId)
@@ -520,6 +534,7 @@ class _BasicEditorState extends State<BasicEditor> {
           initiallyDirty: widget.initiallyDirty,
           forceFullSave: widget.forceFullSave,
           restoreMetadata: widget.restoreMetadata,
+          scrollController: _scrollController,
           sectionTitle: 'Exercises',
           itemCount: _displayedSets.length,
           addLabel: 'Add exercise',
@@ -535,6 +550,7 @@ class _BasicEditorState extends State<BasicEditor> {
             });
             _notifyDraftSetsChanged();
           },
+          sliver: _displayedSets.isEmpty ? null : list,
           child: _displayedSets.isEmpty
               ? const AppEmptyState(
                   icon: Icons.fitness_center,
@@ -542,7 +558,7 @@ class _BasicEditorState extends State<BasicEditor> {
                   subtitle:
                       'Tap "Add exercise" below to add your first exercise.',
                 )
-              : list,
+              : null,
         );
       },
     );

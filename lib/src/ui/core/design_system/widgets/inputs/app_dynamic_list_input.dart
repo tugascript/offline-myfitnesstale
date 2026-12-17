@@ -45,6 +45,7 @@ class AppDynamicListInput<T> extends StatelessWidget {
   final double? addButtonHeight;
   final void Function(int oldIndex, int newIndex)? onReorder;
   final bool stackControlsOnCompact;
+  final bool asSliver;
 
   const AppDynamicListInput({
     super.key,
@@ -66,6 +67,7 @@ class AppDynamicListInput<T> extends StatelessWidget {
     this.onReorder,
     this.addEnabled = true,
     this.stackControlsOnCompact = false,
+    this.asSliver = false,
   });
 
   Widget _buildDragHandle(
@@ -297,6 +299,94 @@ class AppDynamicListInput<T> extends StatelessWidget {
     );
   }
 
+  Key _keyForItem(T item) =>
+      keyBuilder?.call(item) ??
+      (item is Object ? ObjectKey(item) : ValueKey(item));
+
+  void _handleReorder(int oldIndex, int newIndex) {
+    final newItems = List<T>.from(items);
+    final item = newItems.removeAt(oldIndex);
+    newItems.insert(newIndex, item);
+    onChanged(newItems);
+    onReorder?.call(oldIndex, newIndex);
+  }
+
+  bool _shouldStackControls(
+    BuildContext context,
+    AppSizes sizes,
+    double maxWidth,
+  ) {
+    final textScaler = MediaQuery.textScalerOf(context);
+    final minContentWidth = textScaler.scale(
+      stackControlsOnCompact
+          ? sizes.formFieldMinWidth * 2
+          : sizes.formFieldMinWidth,
+    );
+    return maxWidth < minContentWidth + sizes.minTapTarget * 2;
+  }
+
+  Widget _buildListItem(
+    BuildContext context,
+    AppSizes sizes,
+    AppColorsExtension colors,
+    int index,
+    bool useStackedControls,
+  ) {
+    final item = items[index];
+    final dragHandle = _buildDragHandle(sizes, colors, index);
+    final actionButton = _buildItemAction(
+      context,
+      sizes,
+      colors,
+      index,
+      item,
+    );
+    final child = itemBuilder(context, index, item);
+    final bottomMargin = index < items.length - 1
+        ? sizes.halfSpacing
+        : (showAdd ? sizes.spacing : 0.0);
+
+    return Container(
+      key: _keyForItem(item),
+      margin: EdgeInsets.only(bottom: bottomMargin),
+      child: _buildItemContent(
+        sizes: sizes,
+        dragHandle: dragHandle,
+        child: child,
+        actionButton: actionButton,
+        item: item,
+        useStackedControls: useStackedControls,
+      ),
+    );
+  }
+
+  Widget _buildAddButton(
+    ThemeData theme,
+    AppSizes sizes,
+    Color addBtnColor,
+  ) {
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minHeight: math.max(addButtonHeight ?? 0, sizes.minTapTarget),
+      ),
+      child: FilledButton.icon(
+        onPressed: isLoading || !addEnabled ? null : onAdd,
+        icon: Icon(Icons.add, size: sizes.fontSize, color: addBtnColor),
+        label: Text(
+          addLabel,
+          style: TextStyle(fontSize: sizes.fontSize, color: addBtnColor),
+        ),
+        style: FilledButton.styleFrom(
+          backgroundColor: !filled
+              ? theme.colorScheme.surface
+              : theme.scaffoldBackgroundColor,
+          side: BorderSide(color: addBtnColor, width: 0.5),
+          shape: const BeveledRectangleBorder(),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
@@ -306,90 +396,77 @@ class AppDynamicListInput<T> extends StatelessWidget {
         ? theme.colorScheme.secondary
         : colors.disabled;
 
+    if (asSliver) {
+      return SliverLayoutBuilder(
+        builder: (context, constraints) {
+          final useStackedControls = _shouldStackControls(
+            context,
+            sizes,
+            constraints.crossAxisExtent,
+          );
+          final keyToIndex = <Key, int>{
+            for (int i = 0; i < items.length; i++) _keyForItem(items[i]): i,
+          };
+
+          return SliverMainAxisGroup(
+            slivers: [
+              if (items.isNotEmpty)
+                SliverReorderableList(
+                  itemCount: items.length,
+                  onReorder: (oldIndex, newIndex) {
+                    final target = oldIndex < newIndex
+                        ? newIndex - 1
+                        : newIndex;
+                    _handleReorder(oldIndex, target);
+                  },
+                  findChildIndexCallback: (key) => keyToIndex[key],
+                  itemBuilder: (context, index) => _buildListItem(
+                    context,
+                    sizes,
+                    colors,
+                    index,
+                    useStackedControls,
+                  ),
+                ),
+              if (showAdd)
+                SliverToBoxAdapter(
+                  child: _buildAddButton(theme, sizes, addBtnColor),
+                ),
+            ],
+          );
+        },
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (items.isNotEmpty)
           LayoutBuilder(
             builder: (context, constraints) {
-              final textScaler = MediaQuery.textScalerOf(context);
-              final minContentWidth = textScaler.scale(
-                stackControlsOnCompact
-                    ? sizes.formFieldMinWidth * 2
-                    : sizes.formFieldMinWidth,
+              final useStackedControls = _shouldStackControls(
+                context,
+                sizes,
+                constraints.maxWidth,
               );
-              final useStackedControls =
-                  constraints.maxWidth <
-                  minContentWidth + sizes.minTapTarget * 2;
 
               return ReorderableListView.builder(
                 shrinkWrap: true,
                 buildDefaultDragHandles: false,
                 physics: const NeverScrollableScrollPhysics(),
                 itemCount: items.length,
-                onReorderItem: (oldIndex, newIndex) {
-                  final newItems = List<T>.from(items);
-                  final item = newItems.removeAt(oldIndex);
-                  newItems.insert(newIndex, item);
-                  onChanged(newItems);
-                  onReorder?.call(oldIndex, newIndex);
-                },
-                itemBuilder: (context, index) {
-                  final item = items[index];
-                  final key =
-                      keyBuilder?.call(item) ??
-                      (item is Object ? ObjectKey(item) : ValueKey(item));
-
-                  final dragHandle = _buildDragHandle(sizes, colors, index);
-                  final actionButton = _buildItemAction(
-                    context,
-                    sizes,
-                    colors,
-                    index,
-                    item,
-                  );
-                  final child = itemBuilder(context, index, item);
-                  final bottomMargin = index < items.length - 1
-                      ? sizes.halfSpacing
-                      : (showAdd ? sizes.spacing : 0.0);
-
-                  return Container(
-                    key: key,
-                    margin: EdgeInsets.only(bottom: bottomMargin),
-                    child: _buildItemContent(
-                      sizes: sizes,
-                      dragHandle: dragHandle,
-                      child: child,
-                      actionButton: actionButton,
-                      item: item,
-                      useStackedControls: useStackedControls,
-                    ),
-                  );
-                },
+                onReorderItem: _handleReorder,
+                itemBuilder: (context, index) => _buildListItem(
+                  context,
+                  sizes,
+                  colors,
+                  index,
+                  useStackedControls,
+                ),
               );
             },
           ),
-        if (showAdd)
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              minHeight: math.max(addButtonHeight ?? 0, sizes.minTapTarget),
-            ),
-            child: FilledButton.icon(
-              onPressed: isLoading || !addEnabled ? null : onAdd,
-              icon: Icon(Icons.add, size: sizes.fontSize, color: addBtnColor),
-              label: Text(
-                addLabel,
-                style: TextStyle(fontSize: sizes.fontSize, color: addBtnColor),
-              ),
-              style: FilledButton.styleFrom(
-                backgroundColor: !filled
-                    ? theme.colorScheme.surface
-                    : theme.scaffoldBackgroundColor,
-                side: BorderSide(color: addBtnColor, width: 0.5),
-                shape: const BeveledRectangleBorder(),
-              ),
-            ),
-          ),
+        if (showAdd) _buildAddButton(theme, sizes, addBtnColor),
       ],
     );
   }
