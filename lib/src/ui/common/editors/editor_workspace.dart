@@ -40,8 +40,7 @@ class EditorWorkspace extends StatefulWidget {
   final Widget? sliver;
   final ScrollController? scrollController;
   final List<Map<String, Object?>> Function() buildItems;
-  final int? dataVersion;
-  final ValueListenable<int>? dataVersionListenable;
+  final ValueListenable<int> dataVersion;
   final ValueChanged<List<Map<String, dynamic>>> restore;
   final VoidCallback? add;
   final Future<bool> Function() save;
@@ -73,8 +72,7 @@ class EditorWorkspace extends StatefulWidget {
     this.skipResume = false,
     this.onDraftDiscarded,
     required this.buildItems,
-    this.dataVersion,
-    this.dataVersionListenable,
+    required this.dataVersion,
     required this.scope,
     required this.title,
     required this.header,
@@ -87,8 +85,7 @@ class EditorWorkspace extends StatefulWidget {
     required this.save,
     required this.busy,
     this.editingHeader = false,
-  }) : assert(dataVersion != null || dataVersionListenable != null),
-       assert(child != null || sliver != null);
+  }) : assert(child != null || sliver != null);
 
   @override
   State<EditorWorkspace> createState() => _EditorWorkspaceState();
@@ -116,8 +113,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   bool _itemsStale = false;
   bool _metadataStale = false;
 
-  int get _effectiveDataVersion =>
-      widget.dataVersionListenable?.value ?? widget.dataVersion!;
+  int get _effectiveDataVersion => widget.dataVersion.value;
 
   static String _hashSnapshot(String input) {
     int h1 = 0x811c9dc5;
@@ -220,7 +216,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     _baseSnapshot = widget.initiallyDirty ? '' : encoded;
     _baseHash = _baseSnapshot.isEmpty ? '' : _hashSnapshot(_baseSnapshot);
     _dirty = _baseSnapshot != _current;
-    widget.dataVersionListenable?.addListener(_onDataVersionChanged);
+    widget.dataVersion.addListener(_onDataVersionChanged);
     WidgetsBinding.instance.addObserver(this);
     _resume();
   }
@@ -344,9 +340,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   @override
   void didUpdateWidget(EditorWorkspace old) {
     super.didUpdateWidget(old);
-    if (old.dataVersionListenable != widget.dataVersionListenable) {
-      old.dataVersionListenable?.removeListener(_onDataVersionChanged);
-      widget.dataVersionListenable?.addListener(_onDataVersionChanged);
+    if (old.dataVersion != widget.dataVersion) {
+      old.dataVersion.removeListener(_onDataVersionChanged);
+      widget.dataVersion.addListener(_onDataVersionChanged);
     }
     if (!_ready || _closing || _saving) return;
     _syncSnapshot(scheduleAutosave: true);
@@ -479,7 +475,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
 
   @override
   void dispose() {
-    widget.dataVersionListenable?.removeListener(_onDataVersionChanged);
+    widget.dataVersion.removeListener(_onDataVersionChanged);
     WidgetsBinding.instance.removeObserver(this);
     _draft.dispose();
     super.dispose();

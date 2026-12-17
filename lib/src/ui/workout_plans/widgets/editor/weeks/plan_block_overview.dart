@@ -183,8 +183,6 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
         : _weekdayNames[dayNumber - 1];
 
     return EditorItem<WorkoutPlanDayEditorData>(
-      framed: false,
-      showChevron: true,
       chevronIcon: current == null ? Icons.add : null,
       title: title,
       isMuted: current == null,

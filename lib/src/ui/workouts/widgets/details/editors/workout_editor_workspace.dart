@@ -43,8 +43,7 @@ class WorkoutEditorWorkspace extends StatelessWidget {
   final VoidCallback onAdd;
   final Future<bool> Function() onSave;
   final bool busy;
-  final int? dataVersion;
-  final ValueListenable<int>? dataVersionListenable;
+  final ValueListenable<int> dataVersion;
   final List<Map<String, Object?>> Function() buildItems;
   final ValueChanged<List<Map<String, dynamic>>> onRestore;
   final Widget? child;
@@ -71,8 +70,7 @@ class WorkoutEditorWorkspace extends StatelessWidget {
     required this.onAdd,
     required this.onSave,
     required this.busy,
-    this.dataVersion,
-    this.dataVersionListenable,
+    required this.dataVersion,
     required this.buildItems,
     required this.onRestore,
     this.child,
@@ -109,7 +107,6 @@ class WorkoutEditorWorkspace extends StatelessWidget {
               return cubit.state.error == null;
             },
       dataVersion: dataVersion,
-      dataVersionListenable: dataVersionListenable,
       buildItems: buildItems,
       restore: onRestore,
       add: onAdd,

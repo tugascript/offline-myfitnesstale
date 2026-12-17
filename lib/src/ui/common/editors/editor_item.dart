@@ -28,10 +28,7 @@ class EditorItem<T> extends StatelessWidget {
   final String? error;
   final Widget Function(BuildContext, T, ValueChanged<T>) form;
   final ValueChanged<T> commit;
-  final bool framed;
-  final bool showChevron;
   final IconData? chevronIcon;
-  final Widget? leadingBadge;
   final Widget? trailingBadge;
   final int? index;
   final bool isMuted;
@@ -48,10 +45,7 @@ class EditorItem<T> extends StatelessWidget {
     required this.sheet,
     required this.form,
     required this.commit,
-    this.framed = true,
-    this.showChevron = false,
     this.chevronIcon,
-    this.leadingBadge,
     this.trailingBadge,
     this.index,
     this.isMuted = false,
@@ -87,8 +81,7 @@ class EditorItem<T> extends StatelessWidget {
         color: isMuted ? colors.textMuted : colors.textPrimary,
       ),
     );
-    final hasTitleRowExtras =
-        index != null || leadingBadge != null || trailingBadge != null;
+    final hasTitleRowExtras = index != null || trailingBadge != null;
 
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -121,7 +114,6 @@ class EditorItem<T> extends StatelessWidget {
                     ),
                   ),
                 ),
-              ?leadingBadge,
               titleWidget,
               ?trailingBadge,
             ],
@@ -163,29 +155,17 @@ class EditorItem<T> extends StatelessWidget {
       ],
     );
 
-    final row = showChevron
-        ? Row(
-            children: [
-              Expanded(child: body),
-              SizedBox(width: sizes.halfSpacing),
-              Icon(
-                chevronIcon ?? Icons.chevron_right,
-                size: sizes.iconSm,
-                color: colors.textSubtle,
-              ),
-            ],
-          )
-        : body;
-
-    if (framed) {
-      return AppCard(
-        fullWidth: true,
-        borderColor: error != null ? colors.danger : colors.borderSubtle,
-        padding: EdgeInsets.all(sizes.padding),
-        onTap: () => _edit(context),
-        child: row,
-      );
-    }
+    final row = Row(
+      children: [
+        Expanded(child: body),
+        SizedBox(width: sizes.halfSpacing),
+        Icon(
+          chevronIcon ?? Icons.chevron_right,
+          size: sizes.iconSm,
+          color: colors.textSubtle,
+        ),
+      ],
+    );
 
     return InkWell(
       onTap: () => _edit(context),
