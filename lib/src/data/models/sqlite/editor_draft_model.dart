@@ -20,6 +20,8 @@ import 'package:equatable/equatable.dart';
 import '../../utils/dates.dart';
 import 'model.dart';
 
+const String _table = 'editor_drafts';
+
 enum EditorDraftColumns with Columns {
   id('id'),
   scope('scope'),
@@ -34,17 +36,29 @@ enum EditorDraftColumns with Columns {
 
 /// Local recovery state. Never part of a published template or its history.
 final class EditorDraft extends Equatable implements Model {
-  static const table = 'editor_drafts';
-  static const tableCreate = '''CREATE TABLE IF NOT EXISTS $table (
- id INTEGER PRIMARY KEY, scope TEXT NOT NULL UNIQUE, payload TEXT NOT NULL,
- created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)''';
+  static const String table = _table;
+  static final String tableCreate =
+      '''
+  CREATE TABLE IF NOT EXISTS $_table (
+    ${EditorDraftColumns.id.value} INTEGER PRIMARY KEY AUTOINCREMENT,
+    ${EditorDraftColumns.scope.value} TEXT NOT NULL UNIQUE,
+    ${EditorDraftColumns.payload.value} TEXT NOT NULL,
+    ${EditorDraftColumns.createdAt.value} INTEGER NOT NULL,
+    ${EditorDraftColumns.updatedAt.value} INTEGER NOT NULL
+  );
+  ''';
+
   @override
   final int? id;
-  final String scope, payload;
+  final String scope;
+  final String payload;
+
   @override
   final int createdAt;
+
   @override
   final int updatedAt;
+
   const EditorDraft({
     this.id,
     required this.scope,
@@ -52,6 +66,7 @@ final class EditorDraft extends Equatable implements Model {
     required this.createdAt,
     required this.updatedAt,
   });
+
   factory EditorDraft.create(String scope, String payload) {
     final now = DateUtilities.getNowUtcUnix();
     return EditorDraft(
@@ -61,13 +76,18 @@ final class EditorDraft extends Equatable implements Model {
       updatedAt: now,
     );
   }
+
   factory EditorDraft.fromMap(Map<String, Object?> row) => EditorDraft(
-    id: row['id'] as int?,
-    scope: row['scope'] as String,
-    payload: row['payload'] as String,
-    createdAt: row['created_at'] as int,
-    updatedAt: row['updated_at'] as int,
+    id: row[EditorDraftColumns.id.value] as int?,
+    scope: row[EditorDraftColumns.scope.value] as String,
+    payload: row[EditorDraftColumns.payload.value] as String,
+    createdAt: row[EditorDraftColumns.createdAt.value] as int,
+    updatedAt: row[EditorDraftColumns.updatedAt.value] as int,
   );
+
+  factory EditorDraft.fromJson(Map<String, dynamic> json) =>
+      EditorDraft.fromMap(json);
+
   @override
   EditorDraft copyWith({String? payload, int? updatedAt}) => EditorDraft(
     id: id,
@@ -76,16 +96,19 @@ final class EditorDraft extends Equatable implements Model {
     createdAt: createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
+
   @override
   Map<String, dynamic> toMap() => {
-    if (id != null) 'id': id,
-    'scope': scope,
-    'payload': payload,
-    'created_at': createdAt,
-    'updated_at': updatedAt,
+    if (id != null) EditorDraftColumns.id.value: id,
+    EditorDraftColumns.scope.value: scope,
+    EditorDraftColumns.payload.value: payload,
+    EditorDraftColumns.createdAt.value: createdAt,
+    EditorDraftColumns.updatedAt.value: updatedAt,
   };
+
   @override
   Map<String, dynamic> toJson() => toMap();
+
   @override
   List<Object?> get props => [id, scope, payload, createdAt, updatedAt];
 }

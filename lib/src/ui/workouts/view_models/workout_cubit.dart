@@ -667,7 +667,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
   }) async {
     _logger.info('Batch updating workout sets for workout $workoutId');
     _prefetchedWorkout = null;
-    emit(state.copyWith(isLoading: true));
+    emit(state.copyWith(isLoading: true, error: const Nullable(null)));
 
     final List<WorkoutSetUpsertInput> setsToUpsert = [];
     for (int i = 0; i < sets.length; i++) {
@@ -718,6 +718,11 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     }
 
     await _getWorkout(result.value, refresh: true, clearTargetHistory: true);
+    if (!isClosed &&
+        state.error == null &&
+        (workoutId == 0 || creation != null)) {
+      await _refreshWorkouts(state);
+    }
   }
 
   Future<void> batchUpsertComplexWorkoutSets({
@@ -727,7 +732,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
   }) async {
     _logger.info('Batch updating complex workout sets for workout $workoutId');
     _prefetchedWorkout = null;
-    emit(state.copyWith(isLoading: true));
+    emit(state.copyWith(isLoading: true, error: const Nullable(null)));
 
     if (sets.isEmpty) {
       emit(state.copyWith(isLoading: false));
@@ -795,6 +800,11 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     }
 
     await _getWorkout(result.value, refresh: true, clearTargetHistory: true);
+    if (!isClosed &&
+        state.error == null &&
+        (workoutId == 0 || creation != null)) {
+      await _refreshWorkouts(state);
+    }
   }
 
   Future<void> batchUpsertCardioWorkoutSets({
@@ -842,16 +852,19 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
               .toList()
         : null;
 
-    emit(
-      state.copyWith(
-        selectedWorkout: Nullable(updatedWorkout),
-        targetRefreshFailed: false,
-        selectedWorkoutRequestId: state.selectedWorkoutRequestId + 1,
-        workouts: updatedWorkouts,
-        isLoading: false,
-        error: const Nullable(null),
-      ),
+    final nextState = state.copyWith(
+      selectedWorkout: Nullable(updatedWorkout),
+      targetRefreshFailed: false,
+      selectedWorkoutRequestId: state.selectedWorkoutRequestId + 1,
+      workouts: updatedWorkouts,
+      isLoading: false,
+      error: const Nullable(null),
     );
+    if (workoutId == 0 || creation != null) {
+      await _refreshWorkouts(nextState);
+    } else {
+      emit(nextState);
+    }
   }
 
   Future<void> getSelectionWorkouts({
