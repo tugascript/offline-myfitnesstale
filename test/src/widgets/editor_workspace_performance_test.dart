@@ -19,6 +19,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/editor_draft_model.dart';
 import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 
 import '../../support/test_database.dart';
 
@@ -181,4 +182,184 @@ void main() {
       'workspace_noop_rebuild_us=${swNoop.elapsedMicroseconds}',
     );
   });
+
+  for (final groupCount in [25, 100]) {
+    testWidgets('benchmark $groupCount-group list build, edit, reorder, add, delete', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      late void Function(VoidCallback) hostSetState;
+      int dataVersion = 0;
+      int rowsBuilt = 0;
+      final items = List<Map<String, Object?>>.generate(
+        groupCount,
+        (i) => {
+          'id': i + 1,
+          'title': 'Exercise ${i + 1}',
+          'sets': 3,
+          'reps': 10,
+          'rest': 90,
+        },
+      );
+
+      Widget buildRow(int index, Map<String, Object?> item) {
+        rowsBuilt++;
+        return EditorItem<Map<String, Object?>>(
+          framed: false,
+          showChevron: true,
+          index: index + 1,
+          title: item['title']! as String,
+          summary:
+              '${item['sets']} sets × ${item['reps']} reps · ${item['rest']}s',
+          sheet: true,
+          copy: () => Map<String, Object?>.of(item),
+          form: (_, current, __) => Text(current['title']! as String),
+          commit: (updated) {
+            hostSetState(() {
+              items[index] = updated;
+              dataVersion++;
+            });
+          },
+        );
+      }
+
+      Widget buildHost() => StatefulBuilder(
+        builder: (context, setState) {
+          hostSetState = setState;
+          return MaterialApp(
+            home: EditorWorkspace(
+              scope: 'workout:perf:$groupCount',
+              title: 'Perf $groupCount',
+              header: const Text('Header'),
+              revision: '1',
+              dataVersion: dataVersion,
+              buildItems: () => items,
+              restore: (_) {},
+              add: () {
+                hostSetState(() {
+                  items.add({
+                    'id': items.length + 1,
+                    'title': 'Exercise ${items.length + 1}',
+                    'sets': 3,
+                    'reps': 10,
+                    'rest': 90,
+                  });
+                  dataVersion++;
+                });
+              },
+              addLabel: 'Add exercise',
+              save: () async => true,
+              busy: false,
+              sliver: AppDynamicListInput<Map<String, Object?>>(
+                filled: true,
+                asSliver: true,
+                cardWrapped: true,
+                showAdd: false,
+                items: items,
+                isLoading: false,
+                addLabel: 'Add exercise',
+                onAdd: () {},
+                keyBuilder: (item) => ValueKey(item['id']),
+                onChanged: (next) {
+                  hostSetState(() {
+                    items
+                      ..clear()
+                      ..addAll(next);
+                    dataVersion++;
+                  });
+                },
+                itemBuilder: (context, index, item) => buildRow(index, item),
+              ),
+            ),
+          );
+        },
+      );
+
+      final swInit = Stopwatch()..start();
+      await tester.pumpWidget(buildHost());
+      for (int i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+        if (find.byType(AppDynamicListInput<Map<String, Object?>>).evaluate().isNotEmpty) {
+          break;
+        }
+      }
+      await tester.pumpAndSettle();
+      swInit.stop();
+      final initRowsBuilt = rowsBuilt;
+      expect(initRowsBuilt, lessThanOrEqualTo(16));
+
+      // Single row edit
+      rowsBuilt = 0;
+      final swEdit = Stopwatch()..start();
+      hostSetState(() {
+        items[0] = {
+          ...items[0],
+          'reps': 12,
+        };
+        dataVersion++;
+      });
+      await tester.pump();
+      swEdit.stop();
+      final editRowsBuilt = rowsBuilt;
+
+      // Reorder
+      rowsBuilt = 0;
+      final swReorder = Stopwatch()..start();
+      hostSetState(() {
+        final moved = items.removeAt(0);
+        items.insert(2, moved);
+        dataVersion++;
+      });
+      await tester.pump();
+      swReorder.stop();
+      final reorderRowsBuilt = rowsBuilt;
+
+      // Add
+      rowsBuilt = 0;
+      final swAdd = Stopwatch()..start();
+      hostSetState(() {
+        items.add({
+          'id': 9999,
+          'title': 'Added Exercise',
+          'sets': 4,
+          'reps': 8,
+          'rest': 120,
+        });
+        dataVersion++;
+      });
+      await tester.pump();
+      swAdd.stop();
+      final addRowsBuilt = rowsBuilt;
+
+      // Delete
+      rowsBuilt = 0;
+      final swDelete = Stopwatch()..start();
+      hostSetState(() {
+        items.removeLast();
+        dataVersion++;
+      });
+      await tester.pump();
+      swDelete.stop();
+      final deleteRowsBuilt = rowsBuilt;
+
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.takeException(), isNull);
+
+      debugPrint(
+        'LIST_BENCHMARK_${groupCount} '
+        'init_us=${swInit.elapsedMicroseconds} init_rows=$initRowsBuilt '
+        'edit_us=${swEdit.elapsedMicroseconds} edit_rows=$editRowsBuilt '
+        'reorder_us=${swReorder.elapsedMicroseconds} reorder_rows=$reorderRowsBuilt '
+        'add_us=${swAdd.elapsedMicroseconds} add_rows=$addRowsBuilt '
+        'delete_us=${swDelete.elapsedMicroseconds} delete_rows=$deleteRowsBuilt',
+      );
+    });
+  }
 }

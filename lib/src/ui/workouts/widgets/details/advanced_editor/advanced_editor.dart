@@ -83,6 +83,13 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
   bool _isCompleting = false;
   int _dataVersion = 0;
   final _invalidKey = GlobalKey();
+  final _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -159,7 +166,13 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
       );
 
   Future<bool> _onComplete() async {
-    await scrollToInvalidItem(_invalidKey);
+    final firstInvalidIndex = _displayedSets.indexWhere(_isGroupInvalid);
+    await scrollToInvalidItem(
+      _invalidKey,
+      scrollController: _scrollController,
+      invalidIndex: firstInvalidIndex == -1 ? null : firstInvalidIndex,
+      itemCount: _displayedSets.length,
+    );
     if (!mounted) return false;
     if (widget.workoutId == 0 && _displayedSets.isEmpty) {
       AppSnackBar.showError(context, 'Add an exercise before saving.');
@@ -352,6 +365,7 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
 
     return AppDynamicListInput<ComplexSetEditorData>(
       filled: true,
+      asSliver: widget.header != null,
       cardWrapped: widget.header != null,
       itemBorderColor: widget.header != null
           ? (item) => invalid.ids.contains(item.internalId)
@@ -495,6 +509,7 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
           skipResume: widget.skipResume,
           onDraftDiscarded: widget.onDraftDiscarded,
           restoreMetadata: widget.restoreMetadata,
+          scrollController: _scrollController,
           sectionTitle: 'Set Groups',
           itemCount: _displayedSets.length,
           addLabel: 'Add group',
@@ -507,6 +522,7 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
             _displayedSets = data.map(ComplexSetEditorData.fromDraft).toList();
             _dataVersion++;
           }),
+          sliver: _displayedSets.isEmpty ? null : list,
           child: _displayedSets.isEmpty
               ? const AppEmptyState(
                   icon: Icons.fitness_center,
@@ -514,7 +530,7 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
                   subtitle:
                       'Tap "Add group" below to add your first set group.',
                 )
-              : list,
+              : null,
         );
       },
     );
