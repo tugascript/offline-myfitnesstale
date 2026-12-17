@@ -18,6 +18,7 @@
 import 'dart:async';
 
 import 'package:clock/clock.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
@@ -174,6 +175,7 @@ class ActiveCardioTimeExerciseState extends State<ActiveCardioTimeExercise>
   }
 
   void _togglePause() {
+    HapticFeedback.selectionClick();
     setState(() {
       final runningSince = _runningSince;
       if (runningSince != null) {
@@ -191,6 +193,7 @@ class ActiveCardioTimeExerciseState extends State<ActiveCardioTimeExercise>
 
   Future<void> triggerComplete() async {
     if (_isSubmitting || widget.isLoading) return;
+    HapticFeedback.mediumImpact();
     final elapsedSecs = _elapsedSeconds;
     setState(() {
       _isSubmitting = true;

@@ -24,6 +24,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../core/design_system/design_system.dart';
 import 'active_effort_sheet_row.dart';
+import 'active_numeric_field.dart';
 import 'active_target_evaluation.dart';
 import 'active_target_tracker.dart';
 
@@ -204,6 +205,7 @@ class ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
   }
 
   void _togglePause() {
+    HapticFeedback.selectionClick();
     setState(() {
       final runningSince = _runningSince;
       if (runningSince != null) {
@@ -222,9 +224,26 @@ class ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
   void _matchTarget() {
     final target = widget.targetQuantity ?? widget.initialQuantity;
     if (target <= 0) return;
+    HapticFeedback.selectionClick();
     setState(() {
       _quantity = target;
       _quantityController.text = '$target';
+    });
+    _notifyState();
+  }
+
+  int _nudgeStep(int target) {
+    if (target >= 500) return 50;
+    if (target >= 100) return 10;
+    if (target >= 20) return 5;
+    return 1;
+  }
+
+  void _nudgeQuantity(int delta) {
+    final next = (_quantity + delta).clamp(0, 99999);
+    setState(() {
+      _quantity = next;
+      _quantityController.text = next > 0 ? '$next' : '';
     });
     _notifyState();
   }
@@ -236,6 +255,7 @@ class ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
       AppSnackBar.showError(context, 'Please enter a valid completed amount');
       return;
     }
+    HapticFeedback.mediumImpact();
     final elapsedSecs = _elapsedSeconds;
     setState(() {
       _isSubmitting = true;
@@ -343,20 +363,37 @@ class ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
               ),
             ],
             SizedBox(height: sizes.inputSpacing),
-            AppTextFormField(
-              controller: _quantityController,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              labelText: quantityLabel,
-              hintText: '${widget.initialQuantity}',
-              isLoading: widget.isLoading || _isSubmitting,
-              filled: true,
-              prefixIcon: Icon(Icons.straighten, size: sizes.iconSm),
-              onChanged: (value) {
-                setState(() {
-                  _quantity = int.tryParse(value.trim()) ?? 0;
-                });
-                _notifyState();
+            Builder(
+              builder: (context) {
+                final step = _nudgeStep(effectiveTarget);
+                return ActiveNumericField(
+                  fieldKey: const ValueKey('active-cardio-units-input'),
+                  decrementKey: const ValueKey('active-cardio-units-decrement'),
+                  incrementKey: const ValueKey('active-cardio-units-increment'),
+                  controller: _quantityController,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  textInputAction: TextInputAction.done,
+                  labelText: quantityLabel,
+                  hintText: '${widget.initialQuantity}',
+                  isLoading: widget.isLoading || _isSubmitting,
+                  prefixIcon: Icon(Icons.straighten, size: sizes.iconSm),
+                  decrementLabel: '-$step',
+                  incrementLabel: '+$step',
+                  decrementSemanticLabel: 'Decrease completed amount by $step',
+                  incrementSemanticLabel: 'Increase completed amount by $step',
+                  canDecrement: _quantity > 0,
+                  canIncrement: _quantity < 99999,
+                  onDecrement: () => _nudgeQuantity(-step),
+                  onIncrement: () => _nudgeQuantity(step),
+                  onChanged: (value) {
+                    setState(() {
+                      _quantity = int.tryParse(value.trim()) ?? 0;
+                    });
+                    _notifyState();
+                  },
+                  onFieldSubmitted: (_) => FocusScope.of(context).unfocus(),
+                );
               },
             ),
             SizedBox(height: sizes.inputSpacing),

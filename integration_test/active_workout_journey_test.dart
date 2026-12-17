@@ -152,6 +152,13 @@ void main() {
       expect(find.text('Target: 80 kg × 10'), findsOneWidget);
       expect(find.text('On target'), findsOneWidget);
 
+      await tester.tap(find.byKey(const ValueKey('active-weight-increment')));
+      await tester.pump();
+      expect(find.text('+2.5 kg'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('active-reps-increment')));
+      await tester.pump();
+
       await tester.enterText(
         find.byKey(const ValueKey('active-weight-input')),
         '75',
@@ -176,6 +183,11 @@ void main() {
 
       await tester.tap(find.text('LOG SET'));
       await harness.pumpUntilFound(tester, find.byType(ActiveRestTimer));
+
+      await tester.tap(find.byKey(const ValueKey('active-rest-plus-15')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('active-rest-minus-15')));
+      await tester.pump();
 
       // Wait until rest timer crosses maxRestSecs (3s) into negative overtime
       await _pumpUntilFoundWithRealTime(
