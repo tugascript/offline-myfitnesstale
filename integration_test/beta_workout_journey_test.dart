@@ -115,6 +115,10 @@ void main() {
         tester,
         find.byKey(const ValueKey('workout-header-edit')),
       );
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('workout-header-edit')),
+      );
       await tester.tap(find.byKey(const ValueKey('workout-header-edit')));
       await harness.pumpUntilFound(tester, find.text('UPDATE WORKOUT'));
       await _enterField(tester, 'Name', 'Journey Workout Updated');
@@ -161,9 +165,10 @@ void main() {
         destination: find.text('LOG SET'),
       );
       expect(await _singleRecordId(db, workoutId), activeRecordId);
-      await tester.ensureVisible(find.text('CANCEL'));
-      await tester.tap(find.text('CANCEL'));
-      await harness.pumpUntilFound(tester, find.text('CANCEL WORKOUT'));
+      await tester.tap(find.byTooltip('Workout actions'));
+      await harness.pumpUntilFound(tester, find.text('Cancel Workout'));
+      await tester.tap(find.text('Cancel Workout'));
+      await harness.pumpUntilFound(tester, find.text('YES, CANCEL'));
       await tester.tap(find.text('YES, CANCEL'));
       await harness.pumpUntilFound(tester, find.text('START'));
       expect(
@@ -175,8 +180,9 @@ void main() {
 
       await tester.tap(find.text('START'));
       await harness.pumpUntilFound(tester, find.text('LOG SET'));
-      await tester.ensureVisible(find.text('COMPLETE'));
-      await tester.tap(find.text('COMPLETE'));
+      await tester.tap(find.byTooltip('Workout actions'));
+      await harness.pumpUntilFound(tester, find.text('Finish Workout'));
+      await tester.tap(find.text('Finish Workout'));
       await harness.pumpUntilFound(tester, find.text('COMPLETE WORKOUT'));
       await tester.tap(find.text('YES'));
       await harness.pumpUntilFound(tester, find.text('START'));

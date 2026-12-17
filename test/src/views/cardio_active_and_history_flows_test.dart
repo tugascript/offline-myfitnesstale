@@ -603,10 +603,10 @@ void main() {
         );
         await tester.pump();
 
-        // Step 1: Time-based exercise renders circular progress timer
+        // Step 1: Time-based exercise renders sharp linear progress timer
         expect(find.byType(ActiveCardioExerciseCard), findsOneWidget);
         expect(find.byType(ActiveCardioTimeExercise), findsOneWidget);
-        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(find.byType(AppLinearProgressBar), findsNWidgets(2));
         expect(find.textContaining('Round 1 of 2'), findsOneWidget);
         expect(find.text('00:00'), findsOneWidget);
 
@@ -636,8 +636,8 @@ void main() {
 
         // Advance rest by 2s and tap Next -> persists rest and shows units exercise
         await tester.pump(const Duration(seconds: 2));
-        await tester.ensureVisible(find.text('Next'));
-        await tester.tap(find.text('Next'));
+        await tester.ensureVisible(find.text('NEXT'));
+        await tester.tap(find.text('NEXT'));
         await tester.pump();
 
         expect(activeCubit.loggedCalls, hasLength(2));
@@ -646,7 +646,7 @@ void main() {
 
         // Step 2: Units-based exercise renders live elapsed timer + prefilled units
         expect(find.byType(ActiveCardioUnitsExercise), findsOneWidget);
-        expect(find.text('Elapsed Time'), findsOneWidget);
+        expect(find.text('00:00'), findsOneWidget);
         expect(find.text('500'), findsWidgets);
 
         await tester.pump(const Duration(seconds: 4));
@@ -728,8 +728,8 @@ void main() {
 
         // Tap Next -> simulated rest upsert fails -> escape hatch appears
         await tester.pump(const Duration(seconds: 2));
-        await tester.ensureVisible(find.text('Next'));
-        await tester.tap(find.text('Next'));
+        await tester.ensureVisible(find.text('NEXT'));
+        await tester.tap(find.text('NEXT'));
         await tester.pump();
 
         expect(find.byType(ActiveRestTimer), findsOneWidget);
@@ -794,10 +794,10 @@ void main() {
 
         // Double-tap Next while the first rest upsert is still pending
         await tester.pump(const Duration(seconds: 2));
-        await tester.ensureVisible(find.text('Next'));
-        await tester.tap(find.text('Next'));
+        await tester.ensureVisible(find.text('NEXT'));
+        await tester.tap(find.text('NEXT'));
         await tester.pump();
-        await tester.tap(find.text('Next'), warnIfMissed: false);
+        await tester.tap(find.text('NEXT'), warnIfMissed: false);
         await tester.pump();
 
         expect(activeCubit.loggedCalls, hasLength(2));
@@ -863,8 +863,8 @@ void main() {
         await tester.pump();
         expect(find.byType(ActiveRestTimer), findsOneWidget);
 
-        await tester.ensureVisible(find.text('Next'));
-        await tester.tap(find.text('Next'));
+        await tester.ensureVisible(find.text('NEXT'));
+        await tester.tap(find.text('NEXT'));
         await tester.pump();
         expect(find.byType(ActiveCardioUnitsExercise), findsOneWidget);
         expect(activeCubit.loggedCalls, hasLength(2));
@@ -1671,7 +1671,7 @@ void main() {
         await tester.ensureVisible(find.text('PAUSE'));
         await tester.tap(find.text('PAUSE'));
         await tester.pump();
-        expect(find.text('04:00'), findsOneWidget);
+        expect(find.textContaining('04:00'), findsOneWidget);
 
         currentTime = currentTime.add(const Duration(minutes: 2));
         await tester.ensureVisible(find.text('RESUME'));
@@ -1707,9 +1707,9 @@ void main() {
           AppLifecycleState.resumed,
         );
         await tester.pump();
-        expect(find.text('02:00'), findsOneWidget);
+        expect(find.text('-01:00'), findsOneWidget);
 
-        await tester.tap(find.text('Next'));
+        await tester.tap(find.text('NEXT'));
         await tester.pump();
         expect(restElapsed, 120);
       },
