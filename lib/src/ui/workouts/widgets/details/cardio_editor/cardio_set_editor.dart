@@ -34,14 +34,12 @@ const int _maxIntervalExercises = 10;
 
 class CardioSetEditor extends StatefulWidget {
   final CardioSetEditorData setData;
-  final bool compact;
   final bool isLoading;
   final ValueChanged<CardioSetEditorData> onChanged;
 
   const CardioSetEditor({
     super.key,
     required this.setData,
-    this.compact = false,
     required this.isLoading,
     required this.onChanged,
   });
@@ -315,7 +313,7 @@ class _CardioSetEditorState extends State<CardioSetEditor> {
     final setData = widget.setData;
     final isInterval = setData.setType == CardioSetType.interval;
 
-    if (widget.compact && !isInterval) {
+    if (!isInterval) {
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -327,42 +325,19 @@ class _CardioSetEditorState extends State<CardioSetEditor> {
       );
     }
 
-    if (widget.compact && isInterval) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppCard(fullWidth: true, child: _buildSettingsFields(setData, true)),
-          SizedBox(height: sizes.spacing),
-          AppSection(
-            wrapInCard: false,
-            title:
-                '${setData.exercises.length} exercise${setData.exercises.length == 1 ? '' : 's'}',
-            icon: Icons.directions_run,
-            child: _buildExercisesList(setData),
-          ),
-        ],
-      );
-    }
-
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _buildSettingsFields(setData, isInterval),
-          SizedBox(height: sizes.halfSpacing),
-          AppExpandingSection(
-            icon: Icons.directions_run,
-            dense: true,
-            title:
-                '${setData.exercises.length} exercise${setData.exercises.length == 1 ? '' : 's'}',
-            titleFontSize: sizes.fontSize,
-            initiallyExpanded: setData.exercises.isEmpty,
-            titleFontWeight: FontWeight.w500,
-            contentPadding: EdgeInsets.all(sizes.halfSpacing),
-            children: [_buildExercisesList(setData)],
-          ),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppCard(fullWidth: true, child: _buildSettingsFields(setData, true)),
+        SizedBox(height: sizes.spacing),
+        AppSection(
+          wrapInCard: false,
+          title:
+              '${setData.exercises.length} exercise${setData.exercises.length == 1 ? '' : 's'}',
+          icon: Icons.directions_run,
+          child: _buildExercisesList(setData),
+        ),
+      ],
     );
   }
 }

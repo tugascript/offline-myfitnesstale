@@ -81,23 +81,36 @@ class PlanBlockOverview extends StatelessWidget {
         .join('\n');
   }
 
+  bool _isDayInvalid(WorkoutPlanDayEditorData? day) =>
+      day != null &&
+      !day.isRestDay &&
+      (day.workouts.isEmpty || day.workouts.any((w) => w.workoutId == null));
+
+  List<WorkoutPlanDayEditorData> _orderedDays(
+    List<WorkoutPlanDayEditorData> rawDays,
+  ) {
+    for (int i = 1; i < rawDays.length; i++) {
+      if (rawDays[i - 1].day > rawDays[i].day) {
+        return List<WorkoutPlanDayEditorData>.of(rawDays)
+          ..sort((a, b) => a.day.compareTo(b.day));
+      }
+    }
+    return rawDays;
+  }
+
   Widget _buildDayRow(
     BuildContext context,
     int n,
     WorkoutPlanDayEditorData? current,
     List<WorkoutPlanDayEditorData> days,
     Map<int, WorkoutPlanDayEditorData> daysByNumber,
+    bool hasError,
     ValueChanged<List<WorkoutPlanDayEditorData>> update, {
     required bool framed,
   }) {
     final sizes = context.appSizes;
     final colors = context.appColors;
     final title = moving ? 'Day $n' : _weekdayNames[n - 1];
-    final hasError =
-        current != null &&
-        !current.isRestDay &&
-        (current.workouts.isEmpty ||
-            current.workouts.any((v) => v.workoutId == null));
 
     final item = EditorItem<WorkoutPlanDayEditorData>(
       framed: framed,
@@ -204,7 +217,7 @@ class PlanBlockOverview extends StatelessWidget {
             height: sizes.minTapTarget,
             child: Center(
               child: Icon(
-                current == null ? Icons.add : Icons.chevron_right,
+                Icons.add,
                 size: sizes.iconSm,
                 color: colors.textSubtle,
               ),
@@ -273,6 +286,7 @@ class PlanBlockOverview extends StatelessWidget {
     BuildContext context,
     List<WorkoutPlanDayEditorData> days,
     Map<int, WorkoutPlanDayEditorData> daysByNumber,
+    Set<int> invalidDays,
     ValueChanged<List<WorkoutPlanDayEditorData>> update,
   ) {
     return AppCard(
@@ -289,6 +303,7 @@ class PlanBlockOverview extends StatelessWidget {
               daysByNumber[i],
               days,
               daysByNumber,
+              invalidDays.contains(i),
               update,
               framed: false,
             ),
@@ -302,6 +317,7 @@ class PlanBlockOverview extends StatelessWidget {
     BuildContext context,
     List<WorkoutPlanDayEditorData> days,
     Map<int, WorkoutPlanDayEditorData> daysByNumber,
+    Set<int> invalidDays,
     int limit,
     ValueChanged<List<WorkoutPlanDayEditorData>> update,
   ) {
@@ -322,19 +338,10 @@ class PlanBlockOverview extends StatelessWidget {
         AppDynamicListInput<WorkoutPlanDayEditorData>(
           filled: true,
           cardWrapped: true,
-          itemBorderColor: (v) {
-            final hasError =
-                !v.isRestDay &&
-                (v.workouts.isEmpty ||
-                    v.workouts.any((w) => w.workoutId == null));
-            return hasError ? colors.danger : colors.borderSubtle;
-          },
+          itemBorderColor: (v) =>
+              invalidDays.contains(v.day) ? colors.danger : colors.borderSubtle,
           itemAccentColor: (v) {
-            final hasError =
-                !v.isRestDay &&
-                (v.workouts.isEmpty ||
-                    v.workouts.any((w) => w.workoutId == null));
-            if (hasError) return colors.danger;
+            if (invalidDays.contains(v.day)) return colors.danger;
             return v.isRestDay ? colors.borderSubtle : colors.primary;
           },
           items: days,
@@ -372,6 +379,7 @@ class PlanBlockOverview extends StatelessWidget {
             v,
             days,
             daysByNumber,
+            invalidDays.contains(v.day),
             update,
             framed: false,
           ),
@@ -386,8 +394,12 @@ class PlanBlockOverview extends StatelessWidget {
     final colors = context.appColors;
     final rawDuration = week.endWeek - week.startWeek + 1;
     final duration = rawDuration < 1 ? 1 : rawDuration;
-    final days = week.days.toList()..sort((a, b) => a.day.compareTo(b.day));
+    final days = _orderedDays(week.days);
     final daysByNumber = {for (final day in days) day.day: day};
+    final invalidDays = {
+      for (final day in days)
+        if (_isDayInvalid(day)) day.day,
+    };
     final limit = moving
         ? (duration * 7).clamp(1, WorkoutPlanScheduleUtils.maxMovingCycleDays)
         : 7;
@@ -422,9 +434,22 @@ class PlanBlockOverview extends StatelessWidget {
         ),
         SizedBox(height: sizes.halfSpacing),
         if (!moving)
-          _buildFixedWeekSchedule(context, days, daysByNumber, update)
+          _buildFixedWeekSchedule(
+            context,
+            days,
+            daysByNumber,
+            invalidDays,
+            update,
+          )
         else
-          _buildMovingCycleList(context, days, daysByNumber, limit, update),
+          _buildMovingCycleList(
+            context,
+            days,
+            daysByNumber,
+            invalidDays,
+            limit,
+            update,
+          ),
       ],
     );
   }

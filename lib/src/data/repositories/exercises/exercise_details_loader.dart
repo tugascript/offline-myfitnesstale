@@ -159,7 +159,9 @@ loadExerciseDetailsMap<E extends ErrorTypes>({
   required Dao<CardioExercise> cardioExerciseDao,
   Transaction? trx,
 }) async {
-  final List<Exercise> exerciseList = exercises.toList();
+  final List<Exercise> exerciseList = exercises is List<Exercise>
+      ? exercises
+      : exercises.toList(growable: false);
   if (exerciseList.isEmpty) {
     return ok(<int, ExerciseDetails>{});
   }
@@ -285,7 +287,9 @@ hydrateExerciseDtoMap<E extends ErrorTypes>({
   required Dao<CardioExercise> cardioExerciseDao,
   Transaction? trx,
 }) async {
-  final List<Exercise> exerciseList = exercises.toList();
+  final List<Exercise> exerciseList = exercises is List<Exercise>
+      ? exercises
+      : exercises.toList(growable: false);
   final detailsResult = await loadExerciseDetailsMap(
     failureType: failureType,
     exercises: exerciseList,

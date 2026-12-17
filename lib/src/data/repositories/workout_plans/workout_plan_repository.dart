@@ -337,11 +337,16 @@ final class WorkoutPlanRepository implements Repository {
     Transaction txn, {
     required int workoutPlanId,
     required WorkoutPlanInput? creation,
+    int totalWeeks = 0,
+    int totalDays = 0,
+    int totalWorkouts = 0,
   }) async {
     if (creation != null && workoutPlanId == 0) {
       final model = WorkoutPlan.create(
         name: creation.name,
-        totalWeeks: creation.totalWeeks,
+        totalWeeks: totalWeeks,
+        totalDays: totalDays,
+        totalWorkouts: totalWorkouts,
         difficulty: creation.difficulty,
         scheduleType: creation.scheduleType,
         isFavorite: creation.isFavorite,
@@ -614,38 +619,84 @@ final class WorkoutPlanRepository implements Repository {
     final sortedWeeks = List<WorkoutPlanWeekBatchCreateInput>.from(weeks)
       ..sort((a, b) => a.startWeek.compareTo(b.startWeek));
 
+    final workoutIds = sortedWeeks
+        .expand((week) => week.days)
+        .expand((day) => day.workouts)
+        .map((workout) => workout.workoutId)
+        .toSet();
+
     try {
+      final workoutsResult = await selectManyInChunks(
+        failureType: SingleErrorTypes.operationFailure,
+        dao: _workoutDao,
+        column: WorkoutColumns.id,
+        values: workoutIds,
+      );
+      if (workoutsResult.isErr()) return err(workoutsResult.error);
+      final workouts = workoutsResult.value;
+
+      List<WorkoutPlanWeekScheduleMode>? prevalidatedModes;
+      int preTotalWeeks = 0;
+      int preTotalDays = 0;
+      int preTotalWorkouts = 0;
+      if (creation != null && workoutPlanId == 0) {
+        final preValidation = _validateVersionWeeks(
+          sortedWeeks,
+          creation.scheduleType,
+        );
+        if (preValidation.isErr()) return err(preValidation.error);
+        prevalidatedModes = preValidation.value;
+        for (int wIdx = 0; wIdx < sortedWeeks.length; wIdx++) {
+          final weekInput = sortedWeeks[wIdx];
+          final daySummaries = [
+            for (final day in weekInput.days)
+              WorkoutPlanScheduleUtils.summarizeDay(
+                day: day.day,
+                isRestDay: day.isRestDay,
+                isOptional: day.isOptional,
+                workoutOptionalFlags: day.workouts.map((w) => w.isOptional),
+              ),
+          ];
+          final (
+            :templateTotals,
+            :blockTotals,
+          ) = WorkoutPlanScheduleUtils.computeWeekTotals(
+            scheduleMode: prevalidatedModes[wIdx],
+            startWeek: weekInput.startWeek,
+            endWeek: weekInput.endWeek,
+            daySummaries: daySummaries,
+          );
+          preTotalWeeks += weekInput.endWeek - weekInput.startWeek + 1;
+          preTotalDays += blockTotals.totalDays;
+          preTotalWorkouts += blockTotals.totalWorkouts;
+        }
+      }
+
       return await _workoutPlanDao.startTransaction((txn) async {
         final resolvedResult = await _resolvePlanForVersion(
           txn,
           workoutPlanId: workoutPlanId,
           creation: creation,
+          totalWeeks: preTotalWeeks,
+          totalDays: preTotalDays,
+          totalWorkouts: preTotalWorkouts,
         );
         if (resolvedResult.isErr()) return err(resolvedResult.error);
         final (:plan, :isNew) = resolvedResult.value;
         workoutPlanId = plan.id!;
 
-        final validationResult = _validateVersionWeeks(
-          sortedWeeks,
-          creation?.scheduleType ?? plan.scheduleType,
-        );
-        if (validationResult.isErr()) return err(validationResult.error);
-        final resolvedModes = validationResult.value;
+        final List<WorkoutPlanWeekScheduleMode> resolvedModes;
+        if (prevalidatedModes != null) {
+          resolvedModes = prevalidatedModes;
+        } else {
+          final validationResult = _validateVersionWeeks(
+            sortedWeeks,
+            creation?.scheduleType ?? plan.scheduleType,
+          );
+          if (validationResult.isErr()) return err(validationResult.error);
+          resolvedModes = validationResult.value;
+        }
 
-        final workoutIds = sortedWeeks
-            .expand((week) => week.days)
-            .expand((day) => day.workouts)
-            .map((workout) => workout.workoutId)
-            .toSet();
-        final workoutsResult = await selectManyInChunks(
-          failureType: SingleErrorTypes.operationFailure,
-          dao: _workoutDao,
-          column: WorkoutColumns.id,
-          values: workoutIds,
-          trx: txn,
-        );
-        if (workoutsResult.isErr()) return err(workoutsResult.error);
-        final workouts = workoutsResult.value;
         if (workouts.length != workoutIds.length) {
           return err(
             const ServiceError(
@@ -686,21 +737,26 @@ final class WorkoutPlanRepository implements Repository {
           workoutMap: workoutMap,
         );
 
-        final updatedPlan = plan.copyWith(
-          name: creation?.name,
-          difficulty: creation?.difficulty,
-          isFavorite: creation?.isFavorite,
-          description: creation?.description,
-          scheduleType: creation?.scheduleType,
-          version: targetVersion,
-          totalWeeks: tree.totalWeeks,
-          totalDays: tree.totalDays,
-          totalWorkouts: tree.totalWorkouts,
-          updatedAt: DateUtilities.getNowUtcUnix(),
-        );
-        await _workoutPlanDao.update(updatedPlan, txn);
+        final WorkoutPlan finalPlan;
+        if (isNew && prevalidatedModes != null) {
+          finalPlan = plan;
+        } else {
+          finalPlan = plan.copyWith(
+            name: creation?.name,
+            difficulty: creation?.difficulty,
+            isFavorite: creation?.isFavorite,
+            description: creation?.description,
+            scheduleType: creation?.scheduleType,
+            version: targetVersion,
+            totalWeeks: tree.totalWeeks,
+            totalDays: tree.totalDays,
+            totalWorkouts: tree.totalWorkouts,
+            updatedAt: DateUtilities.getNowUtcUnix(),
+          );
+          await _workoutPlanDao.update(finalPlan, txn);
+        }
 
-        return ok(WorkoutPlanDto.fromModel(updatedPlan, weeks: tree.weeks));
+        return ok(WorkoutPlanDto.fromModel(finalPlan, weeks: tree.weeks));
       });
     } catch (e) {
       _logger.severe(

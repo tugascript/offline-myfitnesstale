@@ -676,11 +676,13 @@ final class WorkoutTargetStore {
     Batch batch,
     Iterable<WorkoutSetExerciseTarget> targets,
   ) {
-    for (final target in targets) {
-      // Use batch.insert directly (default ConflictAlgorithm.abort) instead of
-      // Dao.insert/insertMany, which hardcode ConflictAlgorithm.ignore.
-      batch.insert(WorkoutSetExerciseTarget.table, target.toMap());
-    }
+    final rows = [for (final target in targets) target.toMap()];
+    Dao.enqueueMultiRowInsert(
+      batch,
+      tableName: WorkoutSetExerciseTarget.table,
+      rows: rows,
+      ignoreConflicts: false,
+    );
   }
 
   List<WorkoutSetExerciseTarget> _buildInlineTargetModels({
@@ -738,7 +740,9 @@ final class WorkoutTargetStore {
         now: now,
       );
       final Batch batch = txn.batch();
-      _enqueueTargets(batch, built);
+      for (final target in built) {
+        batch.insert(WorkoutSetExerciseTarget.table, target.toMap());
+      }
       final List<Object?> insertedIds = await batch.commit(noResult: false);
       return ok([
         for (int i = 0; i < built.length; i++)

@@ -32,6 +32,7 @@ import '../../../../exercises/view_models/exercise_cubit.dart';
 import '../../../view_models/states/workout_state.dart';
 import '../../../view_models/workout_cubit.dart';
 import '../editors/exercise_target_editor_data.dart';
+import '../editors/workout_editor_helpers.dart';
 import '../editors/workout_editor_workspace.dart';
 import '../editors/workout_summary_formatters.dart';
 import './advanced_set_editor.dart';
@@ -154,11 +155,8 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
       );
 
   Future<bool> _onComplete() async {
-    final invalidContext = _invalidKey.currentContext;
-    if (invalidContext != null) {
-      await Scrollable.ensureVisible(invalidContext, alignment: 0.5);
-      if (!mounted) return false;
-    }
+    await scrollToInvalidItem(_invalidKey);
+    if (!mounted) return false;
     if (widget.workoutId == 0 && _displayedSets.isEmpty) {
       AppSnackBar.showError(context, 'Add an exercise before saving.');
       return false;
@@ -342,25 +340,22 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
 
   Widget _buildGroupsList(bool isBusy) {
     final colors = context.appColors;
-    final invalidIds = <int>{};
-    int? firstInvalidId;
-    for (final group in _displayedSets) {
-      if (_isGroupInvalid(group)) {
-        invalidIds.add(group.internalId);
-        firstInvalidId ??= group.internalId;
-      }
-    }
+    final invalid = collectInvalidItemIds(
+      _displayedSets,
+      isInvalid: _isGroupInvalid,
+      idOf: (group) => group.internalId,
+    );
 
     return AppDynamicListInput<ComplexSetEditorData>(
       filled: true,
       cardWrapped: widget.header != null,
       itemBorderColor: widget.header != null
-          ? (item) => invalidIds.contains(item.internalId)
+          ? (item) => invalid.ids.contains(item.internalId)
                 ? colors.danger
                 : colors.borderSubtle
           : null,
       itemAccentColor: widget.header != null
-          ? (item) => invalidIds.contains(item.internalId)
+          ? (item) => invalid.ids.contains(item.internalId)
                 ? colors.danger
                 : (item.setType != WorkoutSetType.standard
                       ? colors.primary
@@ -376,15 +371,7 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
       duplicate: widget.header == null
           ? null
           : (value) => value.copy(clearIds: true),
-      confirmDelete: (_) async =>
-          await showAppConfirmationDialog(
-            context: context,
-            title: 'Delete item?',
-            content: 'Remove this item from the workout?',
-            confirmLabel: 'Delete',
-            isDestructive: true,
-          ) ??
-          false,
+      confirmDelete: (_) => confirmDeleteWorkoutItem(context),
       onChanged: (items) {
         setState(() {
           _displayedSets = _normalizeSetPositions(
@@ -423,11 +410,11 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
         if (widget.header == null) return form(context, setData, commit);
         final title = EnumDisplayNames.getSetTypeDisplayName(setData.setType);
         return EditorItem<ComplexSetEditorData>(
-          key: setData.internalId == firstInvalidId ? _invalidKey : null,
+          key: setData.internalId == invalid.firstId ? _invalidKey : null,
           framed: false,
           showChevron: true,
           index: index + 1,
-          error: invalidIds.contains(setData.internalId)
+          error: invalid.ids.contains(setData.internalId)
               ? 'Check exercise and targets'
               : null,
           title: title,

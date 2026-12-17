@@ -28,6 +28,8 @@ import '../editors/exercise_target_editor_data.dart';
 import '../editors/rest_input.dart';
 import '../editors/set_exercise_search_modal.dart';
 import '../editors/sets_input.dart';
+import '../editors/workout_editor_helpers.dart';
+import '../editors/workout_summary_formatters.dart';
 import './complex_set_editor_data.dart';
 import './set_exercise_editor.dart';
 
@@ -308,29 +310,22 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
       items: setData.exercises,
       duplicate: widget.compact ? (v) => v.copy(clearIds: true) : null,
       confirmDelete: (entry) async {
-        AppSnackBar.showInfo(
-          context,
-          'Exercise removed',
-          action: SnackBarAction(
-            label: 'Undo',
-            onPressed: () {
-              if (!mounted ||
-                  _remaining(_workingSetData) <= 0 ||
-                  _workingSetData.exercises.any(
-                    (e) => e.internalId == entry.internalId,
-                  )) {
-                return;
-              }
-              _emitSetChange((next) {
-                next.exercises.insert(
-                  (entry.position - 1).clamp(0, next.exercises.length),
-                  entry,
-                );
-                _normalizeExercisePositions(next.exercises);
-              });
-            },
-          ),
-        );
+        showUndoRemoveExerciseSnackBar(context, () {
+          if (!mounted ||
+              _remaining(_workingSetData) <= 0 ||
+              _workingSetData.exercises.any(
+                (e) => e.internalId == entry.internalId,
+              )) {
+            return;
+          }
+          _emitSetChange((next) {
+            next.exercises.insert(
+              (entry.position - 1).clamp(0, next.exercises.length),
+              entry,
+            );
+            _normalizeExercisePositions(next.exercises);
+          });
+        });
         return true;
       },
       isLoading: widget.isLoading,
@@ -363,12 +358,11 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
         if (!widget.compact || setData.setType == WorkoutSetType.standard) {
           return _buildExerciseEditor(setData, index, exerciseData);
         }
-        final repsStr = exerciseData.toMaxReps
-            ? '${exerciseData.minReps}+ reps'
-            : (exerciseData.maxReps != null &&
-                      exerciseData.maxReps! > exerciseData.minReps
-                  ? '${exerciseData.minReps}–${exerciseData.maxReps} reps'
-                  : '${exerciseData.minReps} reps');
+        final repsStr = formatRepCountRange(
+          exerciseData.minReps,
+          exerciseData.maxReps,
+          toMaxReps: exerciseData.toMaxReps,
+        );
         return EditorItem<ComplexSetExerciseEditorData>(
           framed: false,
           showChevron: true,

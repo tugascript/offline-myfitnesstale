@@ -22,6 +22,7 @@ import '../../../data/repositories/core/editor_draft_repository.dart';
 import '../../../data/utils/display_names.dart';
 import '../../../data/utils/enums.dart';
 import '../../core/design_system/design_system.dart';
+import '../../core/view_models/editor_draft_cubit.dart';
 import '../badges/difficulty_badge.dart';
 
 class UnpublishedEditors extends StatefulWidget {
@@ -39,38 +40,47 @@ class UnpublishedEditors extends StatefulWidget {
 }
 
 class _UnpublishedEditorsState extends State<UnpublishedEditors> {
-  final _repository = EditorDraftRepository();
+  final _draftCubit = EditorDraftCubit('unpublished');
   late Future<List<UnpublishedDraftEntry>> _entriesFuture;
 
   @override
   void initState() {
     super.initState();
-    _entriesFuture = _load();
+    _entriesFuture = _draftCubit.unpublishedEntries(widget.kinds);
   }
 
   @override
   void didUpdateWidget(covariant UnpublishedEditors oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!listEquals(oldWidget.kinds, widget.kinds)) {
-      _entriesFuture = _load();
+      _entriesFuture = _draftCubit.unpublishedEntries(widget.kinds);
     }
   }
 
-  Future<List<UnpublishedDraftEntry>> _load() async {
-    final result = await _repository.listUnpublishedDrafts(widget.kinds);
-    return result.isOk() ? result.value : const [];
+  @override
+  void dispose() {
+    _draftCubit.close();
+    super.dispose();
   }
 
   Future<void> _discard(String scope) async {
-    final result = await _repository.write(scope, null);
+    final deleted = await _draftCubit.deleteScope(scope);
     if (!mounted) return;
-    if (result.isErr()) {
+    if (!deleted) {
       AppSnackBar.showError(context, 'Could not discard draft.');
       return;
     }
     setState(() {
-      _entriesFuture = _load();
+      _entriesFuture = _draftCubit.unpublishedEntries(widget.kinds);
     });
+  }
+
+  T? _findEnumByName<T extends Enum>(List<T> values, String? name) {
+    if (name == null) return null;
+    for (final value in values) {
+      if (value.name == name) return value;
+    }
+    return null;
   }
 
   List<Widget> _buildDraftBadges(
@@ -78,53 +88,80 @@ class _UnpublishedEditorsState extends State<UnpublishedEditors> {
     Map<String, dynamic> details,
   ) {
     final colors = context.appColors;
-    final badges = <Widget>[];
+    final difficulty = _findEnumByName(
+      Difficulty.values,
+      details['difficulty'] as String?,
+    );
+    final editorType = _findEnumByName(
+      EditorType.values,
+      details['editorType'] as String?,
+    );
+    final scheduleType = _findEnumByName(
+      WorkoutPlanScheduleType.values,
+      details['scheduleType'] as String?,
+    );
 
-    final difficultyName = details['difficulty'] as String?;
-    if (difficultyName != null) {
-      for (final difficulty in Difficulty.values) {
-        if (difficulty.name == difficultyName) {
-          badges.add(DifficultyBadge(difficulty: difficulty, isCompact: true));
-          break;
-        }
-      }
-    }
+    return [
+      if (difficulty != null)
+        DifficultyBadge(difficulty: difficulty, isCompact: true),
+      if (editorType != null)
+        AppBadge(
+          label: EnumDisplayNames.getEditorTypeDisplayName(editorType),
+          color: colors.primary,
+          isCompact: true,
+        ),
+      if (scheduleType != null)
+        AppBadge(
+          label: EnumDisplayNames.getWorkoutPlanScheduleTypeDisplayName(
+            scheduleType,
+          ),
+          color: colors.primary,
+          isCompact: true,
+        ),
+    ];
+  }
 
-    final editorTypeName = details['editorType'] as String?;
-    if (editorTypeName != null) {
-      for (final editorType in EditorType.values) {
-        if (editorType.name == editorTypeName) {
-          badges.add(
-            AppBadge(
-              label: EnumDisplayNames.getEditorTypeDisplayName(editorType),
-              color: colors.primary,
-              isCompact: true,
+  Widget _buildDraftRow(BuildContext context, UnpublishedDraftEntry entry) {
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+    final badges = _buildDraftBadges(context, entry.details);
+
+    return AppCard(
+      fullWidth: true,
+      borderColor: colors.borderSubtle,
+      padding: EdgeInsets.all(sizes.halfPadding),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (badges.isNotEmpty) ...[
+            Wrap(
+              spacing: sizes.quarterSpacing,
+              runSpacing: sizes.quarterSpacing,
+              children: badges,
             ),
-          );
-          break;
-        }
-      }
-    }
-
-    final scheduleTypeName = details['scheduleType'] as String?;
-    if (scheduleTypeName != null) {
-      for (final scheduleType in WorkoutPlanScheduleType.values) {
-        if (scheduleType.name == scheduleTypeName) {
-          badges.add(
-            AppBadge(
-              label: EnumDisplayNames.getWorkoutPlanScheduleTypeDisplayName(
-                scheduleType,
+            SizedBox(height: sizes.halfSpacing),
+          ],
+          Row(
+            children: [
+              Expanded(
+                child: AppOutlinedButton(
+                  label: 'Resume ${entry.details["name"]}',
+                  icon: Icons.play_arrow,
+                  isDense: true,
+                  fullWidth: true,
+                  onPressed: () => widget.onSelect(entry),
+                ),
               ),
-              color: colors.primary,
-              isCompact: true,
-            ),
-          );
-          break;
-        }
-      }
-    }
-
-    return badges;
+              AppDeleteIconButton(
+                tooltip: 'Discard draft',
+                onDelete: () => _discard(entry.scope),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -166,48 +203,7 @@ class _UnpublishedEditorsState extends State<UnpublishedEditors> {
                 SizedBox(height: sizes.halfSpacing),
                 for (int i = 0; i < entries.length; i++) ...[
                   if (i > 0) SizedBox(height: sizes.halfSpacing),
-                  Builder(
-                    builder: (context) {
-                      final entry = entries[i];
-                      final badges = _buildDraftBadges(context, entry.details);
-                      return AppCard(
-                        fullWidth: true,
-                        borderColor: colors.borderSubtle,
-                        padding: EdgeInsets.all(sizes.halfPadding),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (badges.isNotEmpty) ...[
-                              Wrap(
-                                spacing: sizes.quarterSpacing,
-                                runSpacing: sizes.quarterSpacing,
-                                children: badges,
-                              ),
-                              SizedBox(height: sizes.halfSpacing),
-                            ],
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: AppOutlinedButton(
-                                    label: 'Resume ${entry.details["name"]}',
-                                    icon: Icons.play_arrow,
-                                    isDense: true,
-                                    fullWidth: true,
-                                    onPressed: () => widget.onSelect(entry),
-                                  ),
-                                ),
-                                AppDeleteIconButton(
-                                  tooltip: 'Discard draft',
-                                  onDelete: () => _discard(entry.scope),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
+                  _buildDraftRow(context, entries[i]),
                 ],
               ],
             ),
