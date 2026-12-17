@@ -15,7 +15,6 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -33,6 +32,7 @@ import '../../../../core/utils/converters.dart';
 import '../../../../exercises/view_models/exercise_cubit.dart';
 import '../../../view_models/states/workout_state.dart';
 import '../../../view_models/workout_cubit.dart';
+import '../editors/workout_editor_helpers.dart';
 import '../editors/workout_editor_workspace.dart';
 import './cardio_set_editor.dart';
 import './cardio_set_editor_data.dart';
@@ -41,7 +41,7 @@ class CardioEditor extends StatefulWidget {
   final WorkoutInput? creation;
   final ValueChanged<Map<String, dynamic>>? restoreMetadata;
   final int revision;
-  final Widget? header;
+  final Widget header;
   final bool editingHeader;
   final bool autoResume;
   final String? draftScope;
@@ -52,7 +52,7 @@ class CardioEditor extends StatefulWidget {
     super.key,
     this.creation,
     this.restoreMetadata,
-    this.header,
+    required this.header,
     this.editingHeader = false,
     this.autoResume = false,
     this.draftScope,
@@ -66,7 +66,6 @@ class CardioEditor extends StatefulWidget {
 }
 
 class _CardioEditorState extends State<CardioEditor> {
-  late List<WorkoutCardioSetDto> _lastSyncedCardioSets;
   late List<CardioSetEditorData> _displayedSets;
   bool _isCompleting = false;
   int _dataVersion = 0;
@@ -75,25 +74,10 @@ class _CardioEditorState extends State<CardioEditor> {
   @override
   void initState() {
     super.initState();
-    _lastSyncedCardioSets = List<WorkoutCardioSetDto>.unmodifiable(
-      widget.initialSets,
-    );
-    _displayedSets = _mapSets(_lastSyncedCardioSets);
+    _displayedSets = _mapSets(widget.initialSets);
     context.read<ExerciseCubit>().getSelectionExercises(
       type: ExerciseType.cardio,
     );
-  }
-
-  @override
-  void didUpdateWidget(covariant CardioEditor oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.workoutId != widget.workoutId) {
-      _lastSyncedCardioSets = List<WorkoutCardioSetDto>.unmodifiable(
-        widget.initialSets,
-      );
-      _displayedSets = _mapSets(_lastSyncedCardioSets);
-      _dataVersion++;
-    }
   }
 
   List<CardioSetEditorData> _mapSets(List<WorkoutCardioSetDto> sets) {
@@ -147,11 +131,8 @@ class _CardioEditorState extends State<CardioEditor> {
       );
 
   Future<bool> _onComplete() async {
-    final invalidContext = _invalidKey.currentContext;
-    if (invalidContext != null) {
-      await Scrollable.ensureVisible(invalidContext, alignment: 0.5);
-      if (!mounted) return false;
-    }
+    await scrollToInvalidItem(_invalidKey);
+    if (!mounted) return false;
     if (widget.workoutId == 0 && _displayedSets.isEmpty) {
       AppSnackBar.showError(context, 'Add an exercise before saving.');
       return false;
@@ -225,13 +206,11 @@ class _CardioEditorState extends State<CardioEditor> {
     if (success && !context.canPop()) {
       final updated = workoutCubit.state.selectedWorkout;
       if (updated != null && updated.id == widget.workoutId) {
-        _lastSyncedCardioSets = List.unmodifiable(updated.cardioSets ?? []);
-        _displayedSets = _mapSets(_lastSyncedCardioSets);
+        _displayedSets = _mapSets(updated.cardioSets ?? const []);
         _dataVersion++;
       }
     }
     setState(() => _isCompleting = false);
-    if (success && widget.header == null && context.canPop()) context.pop();
     return success;
   }
 
@@ -241,22 +220,20 @@ class _CardioEditorState extends State<CardioEditor> {
   };
 
   Future<void> _addActivity() async {
-    final type = widget.header == null
-        ? CardioSetType.values.first
-        : await showEditorChoiceModal<CardioSetType>(
-            context,
-            title: 'Add activity',
-            icon: Icons.directions_run,
-            options: [
-              for (final type in CardioSetType.values)
-                EditorChoiceOption(
-                  label: EnumDisplayNames.getCardioSetTypeDisplayName(type),
-                  value: type,
-                  leading: CardioSetTypeBadge(setType: type),
-                  subtitle: _cardioTypeSubtitle(type),
-                ),
-            ],
-          );
+    final type = await showEditorChoiceModal<CardioSetType>(
+      context,
+      title: 'Add activity',
+      icon: Icons.directions_run,
+      options: [
+        for (final type in CardioSetType.values)
+          EditorChoiceOption(
+            label: EnumDisplayNames.getCardioSetTypeDisplayName(type),
+            value: type,
+            leading: CardioSetTypeBadge(setType: type),
+            subtitle: _cardioTypeSubtitle(type),
+          ),
+      ],
+    );
     if (!mounted || type == null) return;
 
     final lastSet = _displayedSets.lastOrNull;
@@ -268,25 +245,14 @@ class _CardioEditorState extends State<CardioEditor> {
       rounds: lastSet?.setType == CardioSetType.interval ? lastSet!.rounds : 1,
       exercises: [],
     );
-    if (widget.header == null) {
-      setState(() {
-        _displayedSets.add(initial);
-        _dataVersion++;
-      });
-      return;
-    }
 
     final result = await openEditorForm<CardioSetEditorData>(
       context,
       title: EnumDisplayNames.getCardioSetTypeDisplayName(type),
       initialValue: initial,
       sheet: type == CardioSetType.constant,
-      builder: (_, draft, replace) => CardioSetEditor(
-        setData: draft,
-        compact: true,
-        isLoading: false,
-        onChanged: replace,
-      ),
+      builder: (_, draft, replace) =>
+          CardioSetEditor(setData: draft, isLoading: false, onChanged: replace),
     );
     if (mounted && result != null) {
       setState(() {
@@ -314,49 +280,30 @@ class _CardioEditorState extends State<CardioEditor> {
 
   Widget _buildActivitiesList(bool isBusy) {
     final colors = context.appColors;
-    final invalidIds = <int>{};
-    int? firstInvalidId;
-    for (final activity in _displayedSets) {
-      if (_isActivityInvalid(activity)) {
-        invalidIds.add(activity.internalId);
-        firstInvalidId ??= activity.internalId;
-      }
-    }
+    final invalid = collectInvalidItemIds(
+      _displayedSets,
+      isInvalid: _isActivityInvalid,
+      idOf: (activity) => activity.internalId,
+    );
 
     return AppDynamicListInput<CardioSetEditorData>(
       filled: true,
-      cardWrapped: widget.header != null,
-      itemBorderColor: widget.header != null
-          ? (item) => invalidIds.contains(item.internalId)
-                ? colors.danger
-                : colors.borderSubtle
-          : null,
-      itemAccentColor: widget.header != null
-          ? (item) => invalidIds.contains(item.internalId)
-                ? colors.danger
-                : (item.setType == CardioSetType.interval
-                      ? colors.primary
-                      : null)
-          : null,
+      cardWrapped: true,
+      itemBorderColor: (item) => invalid.ids.contains(item.internalId)
+          ? colors.danger
+          : colors.borderSubtle,
+      itemAccentColor: (item) => invalid.ids.contains(item.internalId)
+          ? colors.danger
+          : (item.setType == CardioSetType.interval ? colors.primary : null),
       stackControlsOnCompact: true,
       items: _displayedSets,
       isLoading: isBusy,
       addLabel: 'Add Set',
       keyBuilder: (item) => ValueKey(item.id ?? item.internalId),
       onAdd: _addActivity,
-      showAdd: widget.header == null,
-      duplicate: widget.header == null
-          ? null
-          : (value) => value.copy(clearIds: true),
-      confirmDelete: (_) async =>
-          await showAppConfirmationDialog(
-            context: context,
-            title: 'Delete item?',
-            content: 'Remove this item from the workout?',
-            confirmLabel: 'Delete',
-            isDestructive: true,
-          ) ??
-          false,
+      showAdd: false,
+      duplicate: (value) => value.copy(clearIds: true),
+      confirmDelete: (_) => confirmDeleteWorkoutItem(context),
       onChanged: (items) {
         setState(() {
           _displayedSets = _normalizeSetPositions(
@@ -373,7 +320,6 @@ class _CardioEditorState extends State<CardioEditor> {
         ) {
           return CardioSetEditor(
             setData: currentSet,
-            compact: widget.header != null,
             isLoading: isBusy,
             onChanged: replace,
           );
@@ -391,16 +337,15 @@ class _CardioEditorState extends State<CardioEditor> {
           });
         }
 
-        if (widget.header == null) return form(context, setData, commit);
         final title = EnumDisplayNames.getCardioSetTypeDisplayName(
           setData.setType,
         );
         return EditorItem<CardioSetEditorData>(
-          key: setData.internalId == firstInvalidId ? _invalidKey : null,
+          key: setData.internalId == invalid.firstId ? _invalidKey : null,
           framed: false,
           showChevron: true,
           index: index + 1,
-          error: invalidIds.contains(setData.internalId)
+          error: invalid.ids.contains(setData.internalId)
               ? 'Check exercise and duration/distance'
               : null,
           title: title,
@@ -416,69 +361,17 @@ class _CardioEditorState extends State<CardioEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final sizes = context.appSizes;
-
-    return BlocConsumer<WorkoutCubit, WorkoutState>(
-      listenWhen: (previous, current) =>
-          widget.header == null &&
-          (previous.selectedWorkout?.id != current.selectedWorkout?.id ||
-              !listEquals(
-                previous.selectedWorkout?.cardioSets,
-                current.selectedWorkout?.cardioSets,
-              ) ||
-              (previous.isLoading && !current.isLoading)),
-      buildWhen: (previous, current) =>
-          widget.header == null || previous.isLoading != current.isLoading,
-      listener: (context, state) {
-        if (widget.header != null ||
-            state.isLoading ||
-            state.error != null ||
-            _isCompleting) {
-          return;
-        }
-
-        final selectedWorkout = state.selectedWorkout;
-        if (selectedWorkout == null || selectedWorkout.id != widget.workoutId) {
-          return;
-        }
-
-        final incomingSets = selectedWorkout.cardioSets ?? const [];
-        if (listEquals(_lastSyncedCardioSets, incomingSets)) {
-          return;
-        }
-
-        setState(() {
-          _lastSyncedCardioSets = List<WorkoutCardioSetDto>.unmodifiable(
-            incomingSets,
-          );
-          _displayedSets = _mapSets(incomingSets);
-          _dataVersion++;
-        });
-      },
-      builder: (context, state) {
-        final isBusy = state.isLoading || _isCompleting;
-        final list = _buildActivitiesList(isBusy);
-
-        if (widget.header == null) {
-          return Column(
-            children: [
-              list,
-              SizedBox(height: sizes.halfSpacing),
-              AppSaveButtons(
-                isLoading: isBusy,
-                onCancel: () => context.pop(),
-                onSave: _onComplete,
-              ),
-            ],
-          );
-        }
+    return BlocSelector<WorkoutCubit, WorkoutState, bool>(
+      selector: (state) => state.isLoading,
+      builder: (context, stateLoading) {
+        final isBusy = stateLoading || _isCompleting;
 
         return WorkoutEditorWorkspace(
           workoutId: widget.workoutId,
           draftScope: widget.draftScope,
           revision: widget.revision,
           creation: widget.creation,
-          header: widget.header!,
+          header: widget.header,
           editingHeader: widget.editingHeader,
           autoResume: widget.autoResume,
           restoreMetadata: widget.restoreMetadata,
@@ -501,7 +394,7 @@ class _CardioEditorState extends State<CardioEditor> {
                   subtitle:
                       'Tap "Add activity" below to add your first activity.',
                 )
-              : list,
+              : _buildActivitiesList(isBusy),
         );
       },
     );

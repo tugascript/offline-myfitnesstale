@@ -91,6 +91,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   late String _initialItems;
   late String _current;
   late String _currentItemsJson;
+  late String _snapshotPrefix;
   bool _ready = false;
   bool _closing = false;
   bool _saving = false;
@@ -101,17 +102,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   List<Map<String, Object?>> _resolveItems() =>
       widget.buildItems?.call() ?? widget.items!;
 
-  String _encodeSnapshot(String itemsJson) => jsonEncode({
-    'revision': widget.revision,
-    'details': widget.metadata,
-    'rows': jsonDecode(itemsJson),
-  });
+  String _buildSnapshotPrefix() =>
+      '{"revision":${jsonEncode(widget.revision)},"details":${jsonEncode(widget.metadata)},"rows":';
 
-  String _encodeFromRows(List<Map<String, Object?>> rows) => jsonEncode({
-    'revision': widget.revision,
-    'details': widget.metadata,
-    'rows': rows,
-  });
+  String _encodeSnapshot(String itemsJson) => '$_snapshotPrefix$itemsJson}';
 
   String? get _payload =>
       _dirty ? '{"base":${jsonEncode(_base)},"items":$_current}' : null;
@@ -119,9 +113,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   @override
   void initState() {
     super.initState();
-    final rows = _resolveItems();
-    _initialItems = _currentItemsJson = jsonEncode(rows);
-    final encoded = _encodeFromRows(rows);
+    _initialItems = _currentItemsJson = jsonEncode(_resolveItems());
+    _snapshotPrefix = _buildSnapshotPrefix();
+    final encoded = _encodeSnapshot(_currentItemsJson);
     _current = encoded;
     _base = widget.initiallyDirty ? '' : encoded;
     WidgetsBinding.instance.addObserver(this);
@@ -220,6 +214,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     if (dataVersionChanged) {
       _currentItemsJson = jsonEncode(_resolveItems());
     }
+    if (metadataChanged) {
+      _snapshotPrefix = _buildSnapshotPrefix();
+    }
     final next = _encodeSnapshot(_currentItemsJson);
     if (next != _current) {
       _current = next;
@@ -289,9 +286,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     if (_saving || widget.busy) return;
     setState(() => _saving = true);
     try {
-      final currentRows = _resolveItems();
-      final currentRowsJson = jsonEncode(currentRows);
-      if (_dirty || currentRows.isEmpty || widget.forceFullSave) {
+      final currentRowsJson = widget.dataVersion != null
+          ? _currentItemsJson
+          : jsonEncode(_resolveItems());
+      if (_dirty || currentRowsJson == '[]' || widget.forceFullSave) {
         final canUseMetadataOnlySave =
             !widget.forceFullSave &&
             currentRowsJson == _initialItems &&
@@ -320,7 +318,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       } else {
         if (mounted) {
           _initialItems = _currentItemsJson = currentRowsJson;
-          final encoded = _encodeFromRows(currentRows);
+          _snapshotPrefix = _buildSnapshotPrefix();
+          final encoded = _encodeSnapshot(currentRowsJson);
           _base = encoded;
           _current = encoded;
         }

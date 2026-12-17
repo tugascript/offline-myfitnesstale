@@ -48,6 +48,19 @@ class SetExerciseSearchModal extends StatefulWidget {
 
 class _SetExerciseSearchModalState extends State<SetExerciseSearchModal> {
   final _selection = <ExerciseDto>[];
+  List<ExerciseDto>? _lastExerciseSelection;
+  List<ExerciseDto> _cachedStrengthExercises = const [];
+
+  List<ExerciseDto> _resolveStrengthExercises(List<ExerciseDto> source) {
+    if (!identical(_lastExerciseSelection, source)) {
+      _lastExerciseSelection = source;
+      _cachedStrengthExercises = source
+          .where((exercise) => exercise.type == ExerciseType.strength)
+          .toList(growable: false);
+    }
+    return _cachedStrengthExercises;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -83,9 +96,9 @@ class _SetExerciseSearchModalState extends State<SetExerciseSearchModal> {
       builder: (context, state) {
         final sizes = context.appSizes;
         final isBusy = state.isLoading || widget.isLoading;
-        final strengthExercises = state.exerciseSelection
-            .where((exercise) => exercise.type == ExerciseType.strength)
-            .toList();
+        final strengthExercises = _resolveStrengthExercises(
+          state.exerciseSelection,
+        );
 
         return EntitySearchModal(
           title: widget.onSelected == null
