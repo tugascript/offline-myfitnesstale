@@ -537,15 +537,16 @@ class _BasicEditorState extends State<BasicEditor> {
             _rows.bumpVersion();
             _notifyDraftSetsChanged();
           },
-          sliver: _rows.isEmpty ? null : list,
-          child: _rows.isEmpty
-              ? const AppEmptyState(
-                  icon: Icons.fitness_center,
-                  title: 'No exercises yet',
-                  subtitle:
-                      'Tap "Add exercise" below to add your first exercise.',
+          sliver: _rows.isEmpty
+              ? const SliverToBoxAdapter(
+                  child: AppEmptyState(
+                    icon: Icons.fitness_center,
+                    title: 'No exercises yet',
+                    subtitle:
+                        'Tap "Add exercise" below to add your first exercise.',
+                  ),
                 )
-              : null,
+              : list,
         );
       },
     );

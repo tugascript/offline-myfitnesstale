@@ -349,15 +349,16 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
       addLabel: 'Add block',
       busy: busy,
       save: () => _savePlan(effectiveAdvanced),
-      sliver: _rows.isEmpty ? null : _buildBlocksList(busy, effectiveAdvanced),
-      child: _rows.isEmpty
-          ? const AppEmptyState(
-              icon: Icons.calendar_month,
-              title: 'No week blocks yet',
-              subtitle:
-                  'Tap "Add block" below to start building your schedule.',
+      sliver: _rows.isEmpty
+          ? const SliverToBoxAdapter(
+              child: AppEmptyState(
+                icon: Icons.calendar_month,
+                title: 'No week blocks yet',
+                subtitle:
+                    'Tap "Add block" below to start building your schedule.',
+              ),
             )
-          : null,
+          : _buildBlocksList(busy, effectiveAdvanced),
     );
   }
 
