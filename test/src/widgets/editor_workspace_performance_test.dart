@@ -115,7 +115,7 @@ void main() {
             addLabel: 'Add group',
             save: () async => true,
             busy: false,
-            child: const Text('Body'),
+            sliver: const SliverToBoxAdapter(child: Text('Body')),
           ),
         );
       },

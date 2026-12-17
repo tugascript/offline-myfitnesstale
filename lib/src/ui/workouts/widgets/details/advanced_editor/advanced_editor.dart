@@ -522,15 +522,16 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
             });
             _rows.bumpVersion();
           },
-          sliver: _rows.isEmpty ? null : list,
-          child: _rows.isEmpty
-              ? const AppEmptyState(
-                  icon: Icons.fitness_center,
-                  title: 'No set groups yet',
-                  subtitle:
-                      'Tap "Add group" below to add your first set group.',
+          sliver: _rows.isEmpty
+              ? const SliverToBoxAdapter(
+                  child: AppEmptyState(
+                    icon: Icons.fitness_center,
+                    title: 'No set groups yet',
+                    subtitle:
+                        'Tap "Add group" below to add your first set group.',
+                  ),
                 )
-              : null,
+              : list,
         );
       },
     );

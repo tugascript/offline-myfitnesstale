@@ -29,6 +29,10 @@ enum _DraftRecoveryChoice { resume, discard, leave }
 
 enum _LeaveEditorChoice { keepDraft, continueEditing, discard }
 
+enum _Phase { loading, idle, leaving, saving, closing }
+
+enum _RestoreOutcome { restored, discarded, left, failed }
+
 class EditorWorkspace extends StatefulWidget {
   final String scope;
   final String title;
@@ -36,8 +40,7 @@ class EditorWorkspace extends StatefulWidget {
   final String? sectionTitle;
   final int? itemCount;
   final Widget header;
-  final Widget? child;
-  final Widget? sliver;
+  final Widget sliver;
   final ScrollController? scrollController;
   final List<Map<String, Object?>> Function() buildItems;
   final ValueListenable<int> dataVersion;
@@ -74,8 +77,7 @@ class EditorWorkspace extends StatefulWidget {
     required this.scope,
     required this.title,
     required this.header,
-    this.child,
-    this.sliver,
+    required this.sliver,
     this.scrollController,
     required this.restore,
     required this.add,
@@ -83,7 +85,7 @@ class EditorWorkspace extends StatefulWidget {
     required this.save,
     required this.busy,
     this.editingHeader = false,
-  }) : assert(child != null || sliver != null);
+  });
 
   @override
   State<EditorWorkspace> createState() => _EditorWorkspaceState();
@@ -102,14 +104,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   int? _syncedDataVersion;
   late String _syncedRevision;
   Map<String, Object?>? _syncedMetadata;
-  bool _ready = false;
-  bool _closing = false;
-  bool _saving = false;
-  bool _leaving = false;
+  _Phase _phase = _Phase.loading;
   bool _suppressNextAutosave = false;
   bool _dirty = false;
   bool _itemsStale = false;
   bool _metadataStale = false;
+
+  bool get _interactive => _phase == _Phase.idle;
+  bool get _ready => _phase != _Phase.loading;
 
   int get _effectiveDataVersion => widget.dataVersion.value;
 
@@ -166,7 +168,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   }
 
   void _onDataVersionChanged() {
-    if (!mounted || !_ready || _closing || _saving) return;
+    if (!mounted || (_phase != _Phase.idle && _phase != _Phase.leaving)) {
+      return;
+    }
     final wasDirty = _dirty;
     _syncSnapshot(scheduleAutosave: true);
     if (_dirty != wasDirty) {
@@ -262,9 +266,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     if (widget.skipResume) {
       _syncSnapshot(scheduleAutosave: false);
       _materializeSnapshot(notifyUi: false);
-      setState(() => _ready = true);
+      if (!mounted) return;
+      setState(() => _phase = _Phase.idle);
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_closing && _dirty) {
+        if (mounted && _phase != _Phase.closing && _dirty) {
           _draft.flush(_materializePayload());
         }
       });
@@ -276,50 +281,19 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
 
     var restoredFromDraft = false;
     if (raw != null) {
-      final previousBaseSnapshot = _baseSnapshot;
-      final previousBaseHash = _baseHash;
-      try {
-        final record = jsonDecode(raw) as Map<String, dynamic>;
-        final savedBase = record['base'] as String;
-        final matches = savedBase == _baseHash || savedBase == _baseSnapshot;
-        final answer = await _promptDraftRecovery(matches);
-        if (!mounted) return;
-        if (answer == _DraftRecoveryChoice.resume) {
-          final data = record['items'] as Map<String, dynamic>;
-          final rows = (data['rows'] as List).cast<Map<String, dynamic>>();
-          final details = data['details'] as Map<String, dynamic>?;
-          _baseHash = savedBase;
-          if (!matches) {
-            _baseSnapshot = '';
-          }
-          _suppressNextAutosave = true;
-          widget.restore(rows);
-          if (details != null) {
-            widget.restoreMetadata?.call(details);
-          }
-          restoredFromDraft = true;
-        } else if (answer == _DraftRecoveryChoice.discard) {
-          await _draft.flush(null);
-          if (!mounted) return;
-          widget.onDraftDiscarded?.call();
-        } else {
-          if (Navigator.of(context).canPop()) Navigator.of(context).pop();
-          return;
-        }
-      } catch (error, stackTrace) {
-        _logger.warning('Failed to restore draft', error, stackTrace);
-        _baseSnapshot = previousBaseSnapshot;
-        _baseHash = previousBaseHash;
-        _suppressNextAutosave = false;
-        await _draft.flush(null);
-        if (mounted) AppSnackBar.showError(context, 'Unable to restore draft.');
+      final outcome = await _restoreFromRecord(raw);
+      if (!mounted) return;
+      if (outcome == _RestoreOutcome.left) {
+        if (Navigator.of(context).canPop()) Navigator.of(context).pop();
+        return;
       }
+      restoredFromDraft = outcome == _RestoreOutcome.restored;
     }
 
     if (!mounted) return;
     _syncSnapshot(scheduleAutosave: false);
     _materializeSnapshot(notifyUi: false);
-    setState(() => _ready = true);
+    setState(() => _phase = _Phase.idle);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (_suppressNextAutosave) {
@@ -328,11 +302,53 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       if (!restoredFromDraft &&
           raw == null &&
           widget.startsDirty &&
-          !_closing &&
+          _phase != _Phase.closing &&
           _dirty) {
         _draft.scheduleLazy(_materializePayload);
       }
     });
+  }
+
+  Future<_RestoreOutcome> _restoreFromRecord(String raw) async {
+    final previousBaseSnapshot = _baseSnapshot;
+    final previousBaseHash = _baseHash;
+    try {
+      final record = jsonDecode(raw) as Map<String, dynamic>;
+      final savedBase = record['base'] as String;
+      final matches = savedBase == _baseHash || savedBase == _baseSnapshot;
+      final answer = await _promptDraftRecovery(matches);
+      if (!mounted) return _RestoreOutcome.failed;
+      if (answer == _DraftRecoveryChoice.resume) {
+        final data = record['items'] as Map<String, dynamic>;
+        final rows = (data['rows'] as List).cast<Map<String, dynamic>>();
+        final details = data['details'] as Map<String, dynamic>?;
+        _baseHash = savedBase;
+        if (!matches) {
+          _baseSnapshot = '';
+        }
+        _suppressNextAutosave = true;
+        widget.restore(rows);
+        if (details != null) {
+          widget.restoreMetadata?.call(details);
+        }
+        return _RestoreOutcome.restored;
+      }
+      if (answer == _DraftRecoveryChoice.discard) {
+        await _draft.flush(null);
+        if (!mounted) return _RestoreOutcome.failed;
+        widget.onDraftDiscarded?.call();
+        return _RestoreOutcome.discarded;
+      }
+      return _RestoreOutcome.left;
+    } catch (error, stackTrace) {
+      _logger.warning('Failed to restore draft', error, stackTrace);
+      _baseSnapshot = previousBaseSnapshot;
+      _baseHash = previousBaseHash;
+      _suppressNextAutosave = false;
+      await _draft.flush(null);
+      if (mounted) AppSnackBar.showError(context, 'Unable to restore draft.');
+      return _RestoreOutcome.failed;
+    }
   }
 
   @override
@@ -342,13 +358,15 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       old.dataVersion.removeListener(_onDataVersionChanged);
       widget.dataVersion.addListener(_onDataVersionChanged);
     }
-    if (!_ready || _closing || _saving) return;
+    if (!_interactive) return;
     _syncSnapshot(scheduleAutosave: true);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed && !_closing && _ready) {
+    if (state != AppLifecycleState.resumed &&
+        _ready &&
+        _phase != _Phase.closing) {
       _draft.flushPending();
     }
   }
@@ -380,8 +398,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   }
 
   Future<void> _leave() async {
-    if (_closing || _saving || _leaving || widget.busy || !_ready) return;
-    setState(() => _leaving = true);
+    if (!_interactive || widget.busy) return;
+    setState(() => _phase = _Phase.leaving);
     try {
       _materializeSnapshot(notifyUi: false);
       if (_dirty) {
@@ -402,73 +420,83 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         }
       }
       if (mounted && Navigator.of(context).canPop()) {
-        _closing = true;
+        _phase = _Phase.closing;
         Navigator.of(context).pop();
       }
     } finally {
-      if (mounted && !_closing) setState(() => _leaving = false);
+      if (mounted && _phase != _Phase.closing) {
+        setState(() => _phase = _Phase.idle);
+      }
     }
   }
 
   Future<void> _save() async {
-    if (_saving || _leaving || widget.busy || !_ready) return;
-    setState(() => _saving = true);
+    if (!_interactive || widget.busy) return;
+    setState(() => _phase = _Phase.saving);
     try {
       _syncSnapshot(scheduleAutosave: false);
       _materializeSnapshot(notifyUi: false);
       final currentRowsJson = _currentItemsJson;
-      if (_dirty || currentRowsJson == '[]' || widget.startsDirty) {
-        final canUseMetadataOnlySave =
-            !widget.startsDirty &&
-            currentRowsJson == _initialItems &&
-            widget.metadata != null &&
-            widget.saveMetadata != null;
-        final saveAction = canUseMetadataOnlySave
-            ? widget.saveMetadata!
-            : widget.save;
-        if (!await saveAction()) {
-          if (mounted) {
-            _syncSnapshot(scheduleAutosave: false);
-            _materializeSnapshot(notifyUi: false);
-            if (_dirty) {
-              await _draft.flush(_materializePayload());
-            }
-          }
-          return;
-        }
-      }
-      _closing = true;
-      final cleared = await _draft.flush(null);
-      if (mounted && !cleared) {
-        AppSnackBar.showError(
-          context,
-          'Saved, but the recovery draft could not be removed.',
-        );
-      }
-      if (mounted && Navigator.of(context).canPop()) {
-        Navigator.of(context).pop(true);
-      } else {
-        if (mounted) {
-          _initialItems = _currentItemsJson = currentRowsJson;
-          _snapshotPrefix = _buildSnapshotPrefix();
-          _recordSyncedInputs();
-          final encoded = _encodeSnapshot(currentRowsJson);
-          _baseSnapshot = encoded;
-          _baseHash = _hashSnapshot(encoded);
-          _current = encoded;
-          _itemsStale = false;
-          _metadataStale = false;
-          _dirty = false;
-        }
-        _closing = false;
-      }
+      final saved = await _persist(currentRowsJson);
+      if (!saved) return;
+      await _afterSaved(currentRowsJson);
     } finally {
-      if (mounted && !_closing) {
+      if (mounted && _phase != _Phase.closing) {
         _syncSnapshot(scheduleAutosave: false);
         _materializeSnapshot(notifyUi: false);
-        setState(() => _saving = false);
+        setState(() => _phase = _Phase.idle);
       }
     }
+  }
+
+  Future<bool> _persist(String currentRowsJson) async {
+    if (!(_dirty || currentRowsJson == '[]' || widget.startsDirty)) {
+      return true;
+    }
+    final canUseMetadataOnlySave =
+        !widget.startsDirty &&
+        currentRowsJson == _initialItems &&
+        widget.metadata != null &&
+        widget.saveMetadata != null;
+    final saveAction = canUseMetadataOnlySave
+        ? widget.saveMetadata!
+        : widget.save;
+    if (await saveAction()) return true;
+    if (mounted) {
+      _syncSnapshot(scheduleAutosave: false);
+      _materializeSnapshot(notifyUi: false);
+      if (_dirty) {
+        await _draft.flush(_materializePayload());
+      }
+    }
+    return false;
+  }
+
+  Future<void> _afterSaved(String currentRowsJson) async {
+    _phase = _Phase.closing;
+    final cleared = await _draft.flush(null);
+    if (mounted && !cleared) {
+      AppSnackBar.showError(
+        context,
+        'Saved, but the recovery draft could not be removed.',
+      );
+    }
+    if (!mounted) return;
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    _initialItems = _currentItemsJson = currentRowsJson;
+    _snapshotPrefix = _buildSnapshotPrefix();
+    _recordSyncedInputs();
+    final encoded = _encodeSnapshot(currentRowsJson);
+    _baseSnapshot = encoded;
+    _baseHash = _hashSnapshot(encoded);
+    _current = encoded;
+    _itemsStale = false;
+    _metadataStale = false;
+    _dirty = false;
+    _phase = _Phase.idle;
   }
 
   @override
@@ -609,7 +637,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
                 SliverIgnorePointer(
                   key: const ValueKey('editor_sliver_body'),
                   ignoring: disabled,
-                  sliver: widget.sliver!,
+                  sliver: widget.sliver,
                 ),
               ] else
                 SliverToBoxAdapter(child: AppSkeleton.detailPlaceholder()),
@@ -620,45 +648,15 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     );
   }
 
-  Widget _buildBoxBody(
-    AppSizes sizes,
-    AppColorsExtension colors,
-    bool disabled,
-  ) {
-    return Padding(
-      padding: EdgeInsets.all(sizes.viewPadding),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AbsorbPointer(absorbing: disabled, child: widget.header),
-          SizedBox(height: sizes.spacing),
-          if (_ready) ...[
-            if (_dirty) ...[
-              _buildDirtyCue(sizes, colors),
-              SizedBox(height: sizes.halfSpacing),
-            ],
-            if (widget.sectionTitle != null) ...[
-              _buildSectionHeader(sizes, colors),
-              SizedBox(height: sizes.halfSpacing),
-            ],
-            AbsorbPointer(absorbing: disabled, child: widget.child!),
-          ] else
-            AppSkeleton.detailPlaceholder(),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final colors = context.appColors;
-    final disabled = widget.busy || _saving || _leaving || !_ready;
+    final disabled = widget.busy || !_interactive;
     final emphasizeSave = _dirty || widget.startsDirty || widget.isUnpublished;
-    final useSliverBody = widget.sliver != null;
 
     return PopScope(
-      canPop: !_dirty && !_saving && !_leaving && !widget.busy && _ready,
+      canPop: !_dirty && !widget.busy && _interactive,
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) _leave();
       },
@@ -666,13 +664,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         title: widget.title,
         onBack: _leave,
         showBackButton: true,
-        scrollable: !useSliverBody,
+        scrollable: false,
         isEntity: true,
         actions: [_buildSaveAction(sizes, emphasizeSave, disabled)],
         bottomNavigationBar: _buildBottomAddBar(sizes, colors, disabled),
-        body: useSliverBody
-            ? _buildSliverBody(sizes, colors, disabled)
-            : _buildBoxBody(sizes, colors, disabled),
+        body: _buildSliverBody(sizes, colors, disabled),
       ),
     );
   }

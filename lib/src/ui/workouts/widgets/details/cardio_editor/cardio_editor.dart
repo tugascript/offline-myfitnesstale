@@ -399,15 +399,16 @@ class _CardioEditorState extends State<CardioEditor> {
             });
             _rows.bumpVersion();
           },
-          sliver: _rows.isEmpty ? null : _buildActivitiesList(isBusy),
-          child: _rows.isEmpty
-              ? const AppEmptyState(
-                  icon: Icons.directions_run,
-                  title: 'No activities yet',
-                  subtitle:
-                      'Tap "Add activity" below to add your first activity.',
+          sliver: _rows.isEmpty
+              ? const SliverToBoxAdapter(
+                  child: AppEmptyState(
+                    icon: Icons.directions_run,
+                    title: 'No activities yet',
+                    subtitle:
+                        'Tap "Add activity" below to add your first activity.',
+                  ),
                 )
-              : null,
+              : _buildActivitiesList(isBusy),
         );
       },
     );
