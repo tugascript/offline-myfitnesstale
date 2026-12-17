@@ -22,6 +22,7 @@ import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/equipment_dto.dart';
 import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 
 void main() {
   Widget buildTestableWidget(Widget child, {TextScaler? textScaler}) {
@@ -223,5 +224,30 @@ void main() {
 
       expect(find.byType(MusclesCarousel), findsOneWidget);
     });
+
+    testWidgets(
+      'MuscleGroupBadge and MuscleBadge render tinted AppBadge widgets',
+      (tester) async {
+        await tester.pumpWidget(
+          buildTestableWidget(
+            const Row(
+              children: [
+                MuscleGroupBadge(muscleGroup: MuscleGroup.push),
+                MuscleBadge(muscle: Muscle.chest),
+              ],
+            ),
+          ),
+        );
+
+        final badges = tester
+            .widgetList<AppBadge>(find.byType(AppBadge))
+            .toList();
+        expect(badges, hasLength(2));
+        expect(badges[0].label, 'Push');
+        expect(badges[0].color, AppColorsExtension.light.primary);
+        expect(badges[1].label, 'Chest');
+        expect(badges[1].color, AppColorsExtension.light.secondary);
+      },
+    );
   });
 }

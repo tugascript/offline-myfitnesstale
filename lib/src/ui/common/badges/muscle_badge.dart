@@ -29,8 +29,9 @@ class MuscleBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AppChip(
+    return AppBadge(
       label: EnumDisplayNames.getMuscleDisplayName(muscle),
+      color: context.appColors.secondary,
       isCompact: isCompact,
     );
   }

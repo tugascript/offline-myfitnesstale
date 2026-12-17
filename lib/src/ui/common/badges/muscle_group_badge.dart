@@ -33,8 +33,9 @@ class MuscleGroupBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AppChip(
+    return AppBadge(
       label: EnumDisplayNames.getMuscleGroupDisplayName(muscleGroup),
+      color: context.appColors.primary,
       isCompact: isCompact,
     );
   }
