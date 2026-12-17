@@ -105,6 +105,15 @@ void main() {
           'workout_plan_id = ? AND plan_version = ?',
           [planId, planVersion],
         ),
+        7,
+      );
+      expect(
+        await _countWhere(
+          db,
+          WorkoutPlanDay.table,
+          'workout_plan_id = ? AND plan_version = ? AND is_rest_day = 0',
+          [planId, planVersion],
+        ),
         1,
       );
       expect(
