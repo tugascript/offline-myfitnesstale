@@ -116,11 +116,14 @@ class _DataRow extends StatelessWidget {
     if (left == null) return right!;
     if (right == null) return left!;
 
+    final sizes = context.appSizes;
+
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Expanded(child: left!),
+        SizedBox(width: sizes.spacing),
         Expanded(child: right!),
       ],
     );
@@ -152,8 +155,8 @@ class _MuscleGroupSection extends StatelessWidget {
         ),
         SizedBox(height: sizes.halfSpacing),
         Wrap(
-          spacing: sizes.quarterSpacing,
-          runSpacing: sizes.quarterSpacing,
+          spacing: sizes.halfSpacing,
+          runSpacing: sizes.halfSpacing,
           children: muscleGroups
               .map((mg) => MuscleGroupBadge(muscleGroup: mg))
               .toList(),
@@ -191,8 +194,8 @@ class _EquipmentData extends StatelessWidget {
         ),
         SizedBox(height: sizes.halfSpacing),
         Wrap(
-          spacing: sizes.quarterSpacing,
-          runSpacing: sizes.quarterSpacing,
+          spacing: sizes.halfSpacing,
+          runSpacing: sizes.halfSpacing,
           children: equipments
               .map(
                 (equipment) => AppChip(label: equipment.name, isCompact: true),

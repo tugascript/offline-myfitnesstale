@@ -191,8 +191,8 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 - `AppDatePickerField`, `AppTimePickerField`, `AppDateRangeFilterBar` — localized date/time/range pickers.
 
 ### Display & Data (`widgets/display/`)
-- `AppBadge` — square tinted-bordered status badge with optional leading `icon` and `isCompact`.
-- `AppChip` — square tag chip or selectable filter chip (`selected` + `onSelected`).
+- `AppBadge` — square tinted-bordered status badge with optional leading `icon` and `isCompact` (also used by `MuscleGroupBadge` and `MuscleBadge`).
+- `AppChip` — square tag chip (`surfaceVariant` fill, `borderSubtle` outline, `shrinkWrap` tap target when non-interactive) or selectable filter chip (`selected` + `onSelected`).
 - `AppMetricTile` — inline (`Label: Value`) or stacked (`Value` over `Label`) metric display with optional icon.
 - `AppDetailNumber` — primary-colored square index badge.
 - `AppLinearProgressBar` — sharp `BorderRadius.zero` progress indicator.

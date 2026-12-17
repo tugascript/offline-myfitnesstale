@@ -995,6 +995,25 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      'AppChip defaults to surfaceVariant fill, borderSubtle outline, and shrinkWrap when static',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: const Scaffold(body: AppChip(label: 'Barbell')),
+          ),
+        );
+
+        final chip = tester.widget<Chip>(find.byType(Chip));
+        final colors = AppColorsExtension.light;
+        expect(chip.backgroundColor, colors.surfaceVariant);
+        expect(chip.side, BorderSide(color: colors.borderSubtle));
+        expect(chip.materialTapTargetSize, MaterialTapTargetSize.shrinkWrap);
+      },
+    );
+
     testWidgets(
       'AppDetailNumber handles 200% text scale and multi-digit numbers without overflow',
       (tester) async {
