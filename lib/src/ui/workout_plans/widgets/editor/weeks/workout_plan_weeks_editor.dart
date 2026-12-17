@@ -76,7 +76,6 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
     isInvalid: (week) => week.isIncompleteFor(widget.scheduleType.isMoving),
     idOf: (week) => week.internalId,
   );
-  final Set<String> _advancedBlockIds = {};
   final _invalidKey = GlobalKey();
   final _scrollController = ScrollController();
   String? _baselineFingerprint;
@@ -90,25 +89,8 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
           : existingPlanScope(widget.workoutPlanId));
 
   bool _computeRequiresAdvanced() =>
-      widget.scheduleType.isMoving || _advancedBlockIds.isNotEmpty;
-
-  void _rebuildAdvancedBlockIds() {
-    _advancedBlockIds.clear();
-    for (final row in _rows.rows) {
-      final week = row.value;
-      if (week.requiresAdvanced) {
-        _advancedBlockIds.add(week.internalId);
-      }
-    }
-  }
-
-  void _updateAdvancedBlockId(WorkoutPlanWeekEditorData week) {
-    if (week.requiresAdvanced) {
-      _advancedBlockIds.add(week.internalId);
-    } else {
-      _advancedBlockIds.remove(week.internalId);
-    }
-  }
+      widget.scheduleType.isMoving ||
+      _rows.rows.any((row) => row.value.requiresAdvanced);
 
   void _notifyMetaChanges({required bool hadWeeks}) {
     final hasWeeks = _rows.isNotEmpty;
@@ -142,7 +124,6 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
     setState(() {
       _rows.replaceAll(blocks, bumpVersion: false);
       _renumberFrom(0);
-      _rebuildAdvancedBlockIds();
     });
     _rows.bumpVersion();
     _notifyMetaChanges(hadWeeks: hadWeeks);
@@ -239,7 +220,6 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
     setState(() {
       _rows.add(result, bumpVersion: false);
       _renumberFrom(_rows.length - 1);
-      _updateAdvancedBlockId(_rows.rows.last.value);
     });
     _rows.bumpVersion();
     _notifyMetaChanges(hadWeeks: hadWeeks);
@@ -262,7 +242,6 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
         _rows.bumpVersion();
       }
     }
-    _updateAdvancedBlockId(updated);
     widget.onRequiresAdvancedChanged?.call(_computeRequiresAdvanced());
   }
 
@@ -300,7 +279,6 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
         setState(() {
           _rows.replaceRows(items, bumpVersion: false);
           _renumberFrom(0);
-          _rebuildAdvancedBlockIds();
         });
         _rows.bumpVersion();
         _notifyMetaChanges(hadWeeks: hadWeeks);
@@ -425,7 +403,6 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
         .map(WorkoutPlanWeekEditorData.fromDto)
         .toList();
     _rows.replaceAll(initial, bumpVersion: false);
-    _rebuildAdvancedBlockIds();
     _baselineFingerprint = null;
     _baselineSeed = _seedFromWidget();
     _rows.bumpVersion();
