@@ -19,14 +19,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/design_system/design_system.dart';
 
+enum EditorFormStyle { sheet, page, ownedPage }
+
 Future<T?> openEditorForm<T>(
   BuildContext context, {
   required String title,
   required T initialValue,
-  required bool sheet,
+  required EditorFormStyle style,
   bool Function(T value)? canSubmit,
-  bool scrollable = true,
-  bool rebuildOnChange = true,
   required Widget Function(
     BuildContext formContext,
     T value,
@@ -34,6 +34,9 @@ Future<T?> openEditorForm<T>(
   )
   builder,
 }) {
+  final isSheet = style == EditorFormStyle.sheet;
+  final scrollable = style == EditorFormStyle.page;
+  final rebuildOnChange = style != EditorFormStyle.ownedPage;
   var value = initialValue;
 
   Widget buildContent(BuildContext routeContext) => StatefulBuilder(
@@ -54,7 +57,7 @@ Future<T?> openEditorForm<T>(
         }
       });
 
-      if (sheet) {
+      if (isSheet) {
         return Builder(
           builder: (insetsContext) => Padding(
             padding: EdgeInsets.only(
@@ -120,7 +123,7 @@ Future<T?> openEditorForm<T>(
     },
   );
 
-  if (sheet) {
+  if (isSheet) {
     return showAppBottomSheet<T>(context: context, builder: buildContent);
   }
   return Navigator.of(context)

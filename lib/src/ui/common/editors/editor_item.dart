@@ -24,7 +24,7 @@ class EditorItem<T> extends StatelessWidget {
   final T Function() copy;
   final String title;
   final String summary;
-  final bool sheet;
+  final EditorFormStyle style;
   final String? error;
   final Widget Function(BuildContext, T, ValueChanged<T>) form;
   final ValueChanged<T> commit;
@@ -33,8 +33,6 @@ class EditorItem<T> extends StatelessWidget {
   final int? index;
   final bool isMuted;
   final bool Function(T value)? canSubmit;
-  final bool scrollable;
-  final bool rebuildOnChange;
 
   const EditorItem({
     super.key,
@@ -42,7 +40,7 @@ class EditorItem<T> extends StatelessWidget {
     required this.copy,
     required this.title,
     required this.summary,
-    required this.sheet,
+    required this.style,
     required this.form,
     required this.commit,
     this.chevronIcon,
@@ -50,8 +48,6 @@ class EditorItem<T> extends StatelessWidget {
     this.index,
     this.isMuted = false,
     this.canSubmit,
-    this.scrollable = true,
-    this.rebuildOnChange = true,
   });
 
   Future<void> _edit(BuildContext context) async {
@@ -59,10 +55,8 @@ class EditorItem<T> extends StatelessWidget {
       context,
       title: title,
       initialValue: copy(),
-      sheet: sheet,
+      style: style,
       canSubmit: canSubmit,
-      scrollable: scrollable,
-      rebuildOnChange: rebuildOnChange,
       builder: form,
     );
     if (result != null && context.mounted) commit(result);

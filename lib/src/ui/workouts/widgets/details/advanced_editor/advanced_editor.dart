@@ -305,7 +305,7 @@ class _AdvancedEditorState extends State<AdvancedEditor>
       context,
       title: EnumDisplayNames.getSetTypeDisplayName(type),
       initialValue: initial,
-      sheet: false,
+      style: EditorFormStyle.page,
       builder: (_, draft, replace) => AdvancedSetEditor(
         setData: draft,
         units: widget.units,
@@ -398,7 +398,7 @@ class _AdvancedEditorState extends State<AdvancedEditor>
               : null,
           title: title,
           summary: _formatGroupSummary(setData),
-          sheet: false,
+          style: EditorFormStyle.page,
           copy: () => setData.copy(),
           form: form,
           commit: commit,
