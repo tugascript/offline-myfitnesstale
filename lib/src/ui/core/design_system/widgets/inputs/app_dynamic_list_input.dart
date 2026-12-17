@@ -46,6 +46,7 @@ class AppDynamicListInput<T> extends StatelessWidget {
   final void Function(int oldIndex, int newIndex)? onReorder;
   final bool stackControlsOnCompact;
   final bool asSliver;
+  final Listenable? Function(T item)? itemListenable;
 
   const AppDynamicListInput({
     super.key,
@@ -68,6 +69,7 @@ class AppDynamicListInput<T> extends StatelessWidget {
     this.addEnabled = true,
     this.stackControlsOnCompact = false,
     this.asSliver = false,
+    this.itemListenable,
   });
 
   Widget _buildDragHandle(
@@ -341,22 +343,31 @@ class AppDynamicListInput<T> extends StatelessWidget {
       index,
       item,
     );
-    final child = itemBuilder(context, index, item);
     final bottomMargin = index < items.length - 1
         ? sizes.halfSpacing
         : (showAdd ? sizes.spacing : 0.0);
+    final listenable = itemListenable?.call(item);
+
+    Widget buildRow(BuildContext rowContext) {
+      return _buildItemContent(
+        sizes: sizes,
+        dragHandle: dragHandle,
+        child: itemBuilder(rowContext, index, item),
+        actionButton: actionButton,
+        item: item,
+        useStackedControls: useStackedControls,
+      );
+    }
 
     return Container(
       key: _keyForItem(item),
       margin: EdgeInsets.only(bottom: bottomMargin),
-      child: _buildItemContent(
-        sizes: sizes,
-        dragHandle: dragHandle,
-        child: child,
-        actionButton: actionButton,
-        item: item,
-        useStackedControls: useStackedControls,
-      ),
+      child: listenable == null
+          ? buildRow(context)
+          : ListenableBuilder(
+              listenable: listenable,
+              builder: (rowContext, _) => buildRow(rowContext),
+            ),
     );
   }
 
@@ -397,44 +408,35 @@ class AppDynamicListInput<T> extends StatelessWidget {
         : colors.disabled;
 
     if (asSliver) {
-      return SliverLayoutBuilder(
-        builder: (context, constraints) {
-          final useStackedControls = _shouldStackControls(
-            context,
-            sizes,
-            constraints.crossAxisExtent,
-          );
-          final keyToIndex = <Key, int>{
-            for (int i = 0; i < items.length; i++) _keyForItem(items[i]): i,
-          };
+      final useStackedControls = _shouldStackControls(
+        context,
+        sizes,
+        MediaQuery.sizeOf(context).width - sizes.viewPadding * 2,
+      );
+      final keyToIndex = <Key, int>{
+        for (int i = 0; i < items.length; i++) _keyForItem(items[i]): i,
+      };
 
-          return SliverMainAxisGroup(
-            slivers: [
-              if (items.isNotEmpty)
-                SliverReorderableList(
-                  itemCount: items.length,
-                  onReorder: (oldIndex, newIndex) {
-                    final target = oldIndex < newIndex
-                        ? newIndex - 1
-                        : newIndex;
-                    _handleReorder(oldIndex, target);
-                  },
-                  findChildIndexCallback: (key) => keyToIndex[key],
-                  itemBuilder: (context, index) => _buildListItem(
-                    context,
-                    sizes,
-                    colors,
-                    index,
-                    useStackedControls,
-                  ),
-                ),
-              if (showAdd)
-                SliverToBoxAdapter(
-                  child: _buildAddButton(theme, sizes, addBtnColor),
-                ),
-            ],
-          );
-        },
+      return SliverMainAxisGroup(
+        slivers: [
+          if (items.isNotEmpty)
+            SliverReorderableList(
+              itemCount: items.length,
+              onReorderItem: _handleReorder,
+              findChildIndexCallback: (key) => keyToIndex[key],
+              itemBuilder: (context, index) => _buildListItem(
+                context,
+                sizes,
+                colors,
+                index,
+                useStackedControls,
+              ),
+            ),
+          if (showAdd)
+            SliverToBoxAdapter(
+              child: _buildAddButton(theme, sizes, addBtnColor),
+            ),
+        ],
       );
     }
 
