@@ -188,13 +188,11 @@ void main() {
             child: child!,
           ),
           home: Scaffold(
-            body: SingleChildScrollView(
-              child: PlanBlockOverview(
-                week: week,
-                advanced: false,
-                moving: false,
-                onChanged: (next) => week = next,
-              ),
+            body: PlanBlockOverview(
+              week: week,
+              advanced: false,
+              moving: false,
+              onChanged: (next) => week = next,
             ),
           ),
         ),
@@ -549,31 +547,34 @@ void main() {
             save: () async => true,
             busy: false,
             sliver: SliverToBoxAdapter(
-              child: PlanBlockOverview(
-                week: WorkoutPlanWeekEditorData(
-                  startWeek: 1,
-                  endWeek: 1,
-                  days: [
-                    WorkoutPlanDayEditorData(
-                      day: 1,
-                      isRestDay: true,
-                      workouts: const [],
-                    ),
-                    WorkoutPlanDayEditorData(
-                      day: 2,
-                      isRestDay: false,
-                      workouts: [
-                        WorkoutPlanWorkoutEditorData(
-                          workoutId: 1,
-                          workoutName: 'Push Day',
-                        ),
-                      ],
-                    ),
-                  ],
+              child: SizedBox(
+                height: 600,
+                child: PlanBlockOverview(
+                  week: WorkoutPlanWeekEditorData(
+                    startWeek: 1,
+                    endWeek: 1,
+                    days: [
+                      WorkoutPlanDayEditorData(
+                        day: 1,
+                        isRestDay: true,
+                        workouts: const [],
+                      ),
+                      WorkoutPlanDayEditorData(
+                        day: 2,
+                        isRestDay: false,
+                        workouts: [
+                          WorkoutPlanWorkoutEditorData(
+                            workoutId: 1,
+                            workoutName: 'Push Day',
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  advanced: false,
+                  moving: false,
+                  onChanged: (_) {},
                 ),
-                advanced: false,
-                moving: false,
-                onChanged: (_) {},
               ),
             ),
           ),
@@ -803,13 +804,11 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: SingleChildScrollView(
-              child: PlanBlockOverview(
-                week: week,
-                advanced: false,
-                moving: false,
-                onChanged: (_) {},
-              ),
+            body: PlanBlockOverview(
+              week: week,
+              advanced: false,
+              moving: false,
+              onChanged: (_) {},
             ),
           ),
         ),
@@ -826,13 +825,11 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: SingleChildScrollView(
-              child: PlanBlockOverview(
-                week: week,
-                advanced: true,
-                moving: false,
-                onChanged: (_) {},
-              ),
+            body: PlanBlockOverview(
+              week: week,
+              advanced: true,
+              moving: false,
+              onChanged: (_) {},
             ),
           ),
         ),
@@ -1030,13 +1027,11 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: SingleChildScrollView(
-              child: PlanBlockOverview(
-                week: week,
-                advanced: false,
-                moving: false,
-                onChanged: (_) {},
-              ),
+            body: PlanBlockOverview(
+              week: week,
+              advanced: false,
+              moving: false,
+              onChanged: (_) {},
             ),
           ),
         ),
@@ -1168,13 +1163,11 @@ void main() {
           ),
           child: MaterialApp(
             home: Scaffold(
-              body: SingleChildScrollView(
-                child: PlanBlockOverview(
-                  week: week,
-                  advanced: true,
-                  moving: true,
-                  onChanged: (_) {},
-                ),
+              body: PlanBlockOverview(
+                week: week,
+                advanced: true,
+                moving: true,
+                onChanged: (_) {},
               ),
             ),
           ),
@@ -1213,7 +1206,6 @@ void main() {
               week: latestWeek,
               advanced: false,
               moving: true,
-              asSliver: true,
               onChanged: (next) => latestWeek = next,
             ),
           ),

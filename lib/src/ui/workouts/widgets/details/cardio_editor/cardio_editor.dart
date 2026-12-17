@@ -260,7 +260,9 @@ class _CardioEditorState extends State<CardioEditor>
       context,
       title: EnumDisplayNames.getCardioSetTypeDisplayName(type),
       initialValue: initial,
-      sheet: type == CardioSetType.constant,
+      style: type == CardioSetType.constant
+          ? EditorFormStyle.sheet
+          : EditorFormStyle.page,
       builder: (_, draft, replace) =>
           CardioSetEditor(setData: draft, isLoading: false, onChanged: replace),
     );
@@ -347,7 +349,9 @@ class _CardioEditorState extends State<CardioEditor>
               : null,
           title: title,
           summary: _formatActivitySummary(setData),
-          sheet: setData.setType == CardioSetType.constant,
+          style: setData.setType == CardioSetType.constant
+              ? EditorFormStyle.sheet
+              : EditorFormStyle.page,
           copy: () => setData.copy(),
           form: form,
           commit: commit,

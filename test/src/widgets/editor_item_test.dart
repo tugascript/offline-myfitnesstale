@@ -41,7 +41,7 @@ void main() {
               body: EditorItem<int>(
                 title: 'Bench press',
                 summary: '3 sets × 8–12 reps',
-                sheet: sheet,
+                style: sheet ? EditorFormStyle.sheet : EditorFormStyle.page,
                 copy: () => saved,
                 form: (_, value, replace) => AppTextButton(
                   label: 'Add',
@@ -98,7 +98,7 @@ void main() {
               body: EditorItem<int>(
                 title: 'Squat',
                 summary: '3 x 8',
-                sheet: true,
+                style: EditorFormStyle.sheet,
                 copy: () => 0,
                 form: (_, value, replace) => const SizedBox(height: 240),
                 commit: (_) {},
