@@ -1202,4 +1202,35 @@ void main() {
     expect(shrinkWeek.isErr(), isTrue);
     expect(shrinkWeek.error.type, SingleErrorTypes.invalidInput);
   });
+
+  test('atomic creation rejects duplicate plan name as invalidInput', () async {
+    final db = await testDatabase.db;
+    final existingId = await createWorkoutPlan(db);
+    final existing = await getPlan(db, existingId);
+    final workoutId = await createWorkout(db);
+
+    final dupRes = await workoutPlanService.createWorkoutPlanVersionWithWeeks(
+      creation: WorkoutPlanInput(
+        name: existing.name,
+        difficulty: Difficulty.beginner,
+      ),
+      workoutPlanId: 0,
+      weeks: [
+        WorkoutPlanWeekBatchCreateInput(
+          startWeek: 1,
+          endWeek: 1,
+          days: [
+            WorkoutPlanDayBatchCreateInput(
+              day: 1,
+              workouts: [
+                WorkoutPlanWorkoutBatchCreateInput(workoutId: workoutId),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+    expect(dupRes.isErr(), isTrue);
+    expect(dupRes.error.type, SingleErrorTypes.invalidInput);
+  });
 }

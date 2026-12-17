@@ -815,6 +815,33 @@ final class WorkoutTargetStore {
     _enqueueTargets(batch, carried);
   }
 
+  void enqueuePruneOrphanedTargets({
+    required Batch batch,
+    required int workoutSetExerciseId,
+    required Set<int> allowedExerciseIds,
+    required int maxAllowedSets,
+  }) {
+    if (allowedExerciseIds.isEmpty) {
+      batch.delete(
+        WorkoutSetExerciseTarget.table,
+        where: WorkoutSetExerciseTargetColumns.workoutSetExerciseId.equal,
+        whereArgs: [workoutSetExerciseId],
+      );
+      return;
+    }
+
+    final allowedIds = allowedExerciseIds.toList();
+    final placeholders = List.filled(allowedIds.length, '?').join(', ');
+    batch.delete(
+      WorkoutSetExerciseTarget.table,
+      where:
+          '${WorkoutSetExerciseTargetColumns.workoutSetExerciseId.equal} '
+          'AND (${WorkoutSetExerciseTargetColumns.exerciseId.value} NOT IN ($placeholders) '
+          'OR ${WorkoutSetExerciseTargetColumns.setNumber.greaterThan})',
+      whereArgs: [workoutSetExerciseId, ...allowedIds, maxAllowedSets],
+    );
+  }
+
   Future<Result<void, ServiceError<SingleErrorTypes>>> pruneOrphanedTargets({
     required int workoutSetExerciseId,
     required Set<int> allowedExerciseIds,

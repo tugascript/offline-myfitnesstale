@@ -15,18 +15,30 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:convert';
+
+import 'package:logging/logging.dart';
+
 import '../../../utils/errors.dart';
 import '../../../utils/result.dart';
 import '../../services/sqlite/editor_draft_dao.dart';
 
+typedef UnpublishedDraftEntry = ({String scope, Map<String, dynamic> details});
+
 final class EditorDraftRepository {
-  final _dao = EditorDraftDao();
+  static final Logger _logger = Logger('EditorDraftRepository');
+
+  EditorDraftRepository([EditorDraftDao? dao]) : _dao = dao ?? EditorDraftDao();
+
+  final EditorDraftDao _dao;
+
   Future<Result<T, ServiceError<OperationErrorTypes>>> _run<T>(
     Future<T> Function() action,
   ) async {
     try {
       return ok(await action());
-    } catch (_) {
+    } catch (error, stackTrace) {
+      _logger.severe('Local draft operation failed', error, stackTrace);
       return err(
         const ServiceError(
           type: OperationErrorTypes.operationFailure,
@@ -39,11 +51,30 @@ final class EditorDraftRepository {
   Future<Result<String?, ServiceError<OperationErrorTypes>>> read(
     String scope,
   ) => _run(() => _dao.read(scope));
+
   Future<Result<void, ServiceError<OperationErrorTypes>>> write(
     String scope,
     String? payload,
   ) => _run(() => _dao.write(scope, payload));
-  Future<Result<List<String>, ServiceError<OperationErrorTypes>>> unpublished(
-    String prefix,
-  ) => _run(() => _dao.unpublished(prefix));
+
+  Future<Result<List<UnpublishedDraftEntry>, ServiceError<OperationErrorTypes>>>
+  listUnpublishedDrafts(List<String> prefixes) => _run(() async {
+    final rows = await _dao.readUnpublished(prefixes);
+    final entries = <UnpublishedDraftEntry>[];
+    for (final row in rows) {
+      try {
+        final data = jsonDecode(row.payload);
+        if (data is! Map<String, dynamic>) continue;
+        final items = data['items'];
+        if (items is! Map<String, dynamic>) continue;
+        final details = items['details'];
+        if (details is Map<String, dynamic>) {
+          entries.add((scope: row.scope, details: details));
+        }
+      } catch (_) {
+        continue;
+      }
+    }
+    return entries;
+  });
 }

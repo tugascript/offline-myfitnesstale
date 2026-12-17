@@ -52,7 +52,6 @@ import './dtos/workout_set_dto.dart';
 import './dtos/workout_set_exercise_dto.dart';
 import './dtos/workout_set_exercise_option_dto.dart';
 import './dtos/workout_set_exercise_target_dto.dart';
-import './inputs/workout_cardio_set_exercise_upsert_input.dart';
 import './inputs/workout_cardio_set_upsert_input.dart';
 import './inputs/workout_input.dart';
 import './inputs/workout_registration_input.dart';
@@ -1602,6 +1601,673 @@ class WorkoutRepository implements Repository {
     );
   }
 
+  Future<
+    Result<({Workout workout, bool isNew}), ServiceError<SingleErrorTypes>>
+  >
+  _resolveWorkoutForBatch(
+    Transaction txn, {
+    required int workoutId,
+    required WorkoutInput? creation,
+    required bool isCardio,
+  }) async {
+    if (creation != null) {
+      final bool incompatible = isCardio
+          ? creation.editorType != EditorType.cardio
+          : creation.editorType == EditorType.cardio;
+      if (incompatible && workoutId == 0) {
+        return err(
+          const ServiceError(
+            type: SingleErrorTypes.invalidInput,
+            description: 'Incompatible workout type',
+          ),
+        );
+      }
+    }
+
+    if (creation != null && workoutId == 0) {
+      final model = Workout.create(
+        name: creation.name,
+        difficulty: creation.difficulty,
+        muscleGroups: <MuscleGroup>{},
+        description: creation.description.value,
+        isFavorite: creation.isFavorite,
+        picture: creation.picture.value,
+        video: creation.video.value,
+        phase: creation.phase.value,
+        editorType: creation.editorType,
+      );
+      final insertedId = await _workoutDao.insert(model, txn);
+      if (insertedId <= 0) {
+        return err(
+          const ServiceError(
+            type: SingleErrorTypes.invalidInput,
+            description: 'A workout with this name already exists',
+          ),
+        );
+      }
+      return ok((
+        workout: model.copyWith(id: Nullable(insertedId)),
+        isNew: true,
+      ));
+    }
+
+    final workout = await _workoutDao.selectOne(workoutId, txn);
+    if (workout == null) {
+      _logger.warning('Workout with id $workoutId not found');
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.notFound,
+          description: 'Workout not found',
+        ),
+      );
+    }
+
+    if (isCardio) {
+      if (creation != null && creation.editorType != EditorType.cardio) {
+        return err(
+          const ServiceError(
+            type: SingleErrorTypes.invalidInput,
+            description: 'Incompatible workout type',
+          ),
+        );
+      }
+      if (workout.editorType != EditorType.cardio) {
+        _logger.warning(
+          'Cannot save cardio sets for non-cardio workout $workoutId',
+        );
+        return err(
+          const ServiceError(
+            type: SingleErrorTypes.invalidInput,
+            description: 'Cannot save cardio sets for a strength workout',
+          ),
+        );
+      }
+    } else {
+      if (creation != null &&
+          creation.editorType != workout.editorType &&
+          !(workout.editorType == EditorType.basic &&
+              creation.editorType == EditorType.advanced)) {
+        return err(
+          const ServiceError(
+            type: SingleErrorTypes.invalidInput,
+            description: 'Incompatible workout type',
+          ),
+        );
+      }
+      if (workout.editorType == EditorType.cardio) {
+        _logger.warning(
+          'Cannot save strength sets for cardio workout $workoutId',
+        );
+        return err(
+          const ServiceError(
+            type: SingleErrorTypes.invalidInput,
+            description: 'Cannot save strength sets for a cardio workout',
+          ),
+        );
+      }
+    }
+
+    return ok((workout: workout, isNew: false));
+  }
+
+  Future<ServiceError<SingleErrorTypes>?> _ensureUniqueWorkoutName(
+    Transaction txn, {
+    required String name,
+    required int version,
+    required int excludeId,
+  }) async {
+    final duplicateCount = await _workoutDao.count(
+      where:
+          '${WorkoutColumns.name.equal} AND ${WorkoutColumns.version.equal} AND ${WorkoutColumns.id.notEqual}',
+      whereArgs: [name, version, excludeId],
+      trx: txn,
+    );
+    if (duplicateCount > 0) {
+      return const ServiceError(
+        type: SingleErrorTypes.invalidInput,
+        description: 'A workout with this name already exists',
+      );
+    }
+    return null;
+  }
+
+  ({
+    int totalSets,
+    int totalReps,
+    Set<MuscleGroup> muscleGroups,
+    TargetMuscles muscles,
+  })
+  _computeStrengthWorkoutTotals(
+    List<WorkoutSetUpsertInput> inputs,
+    Map<int, ExerciseDto> exerciseMap,
+  ) {
+    int totalSets = 0;
+    int totalReps = 0;
+    final muscleGroups = <MuscleGroup>{};
+    final primaryMuscles = <Muscle>{};
+    final secondaryMuscles = <Muscle>{};
+
+    for (final setInput in inputs) {
+      final int setMultiplier = setInput.maxSets ?? setInput.minSets;
+      int perSetReps = 0;
+      for (final exerciseInput in setInput.exercises) {
+        perSetReps += exerciseInput.maxReps ?? exerciseInput.minReps;
+        final strengthDetails = exerciseMap[exerciseInput.exerciseId]
+            ?.getDetails<StrengthExerciseDetails>();
+        if (strengthDetails != null) {
+          muscleGroups.add(strengthDetails.muscleGroup);
+          primaryMuscles.addAll(strengthDetails.muscles.primary);
+          secondaryMuscles.addAll(strengthDetails.muscles.secondary);
+        }
+      }
+      totalSets += setMultiplier;
+      totalReps += setMultiplier * perSetReps;
+    }
+
+    secondaryMuscles.removeAll(primaryMuscles);
+    return (
+      totalSets: totalSets,
+      totalReps: totalReps,
+      muscleGroups: muscleGroups,
+      muscles: TargetMuscles(
+        primary: primaryMuscles,
+        secondary: secondaryMuscles,
+      ),
+    );
+  }
+
+  void _collectAlternativeExerciseOptions({
+    required List<WorkoutSetExerciseOption> optionModels,
+    required List<int>? alternativeExerciseIds,
+    required int workoutVersion,
+    required int workoutId,
+    required int workoutSetId,
+    required int workoutSetExerciseId,
+  }) {
+    if (alternativeExerciseIds == null || alternativeExerciseIds.isEmpty) {
+      return;
+    }
+    for (int j = 0; j < alternativeExerciseIds.length; j++) {
+      optionModels.add(
+        WorkoutSetExerciseOption.create(
+          workoutVersion: workoutVersion,
+          workoutId: workoutId,
+          workoutSetId: workoutSetId,
+          workoutSetExerciseId: workoutSetExerciseId,
+          exerciseId: alternativeExerciseIds[j],
+          position: j + 1,
+        ),
+      );
+    }
+  }
+
+  Future<void> _deleteStrengthSetsBatch(
+    Transaction txn,
+    Set<int> setIds,
+  ) async {
+    if (setIds.isEmpty) return;
+
+    final targetsDeleted = await deleteManyInChunks(
+      failureType: SingleErrorTypes.operationFailure,
+      dao: _setExerciseTargetDao,
+      column: WorkoutSetExerciseTargetColumns.workoutSetId,
+      values: setIds,
+      trx: txn,
+    );
+    if (targetsDeleted.isErr()) throw targetsDeleted.error;
+
+    final optionsDeleted = await deleteManyInChunks(
+      failureType: SingleErrorTypes.operationFailure,
+      dao: _setExerciseOptionDao,
+      column: WorkoutSetExerciseOptionColumns.workoutSetId,
+      values: setIds,
+      trx: txn,
+    );
+    if (optionsDeleted.isErr()) throw optionsDeleted.error;
+
+    final exercisesDeleted = await deleteManyInChunks(
+      failureType: SingleErrorTypes.operationFailure,
+      dao: _setExerciseDao,
+      column: WorkoutSetExerciseColumns.workoutSetId,
+      values: setIds,
+      trx: txn,
+    );
+    if (exercisesDeleted.isErr()) throw exercisesDeleted.error;
+
+    final setsDeleted = await deleteManyInChunks(
+      failureType: SingleErrorTypes.operationFailure,
+      dao: _setDao,
+      column: WorkoutSetColumns.id,
+      values: setIds,
+      trx: txn,
+    );
+    if (setsDeleted.isErr()) throw setsDeleted.error;
+  }
+
+  Future<void> _createStrengthSetsBatch({
+    required Transaction txn,
+    required Batch writeBatch,
+    required List<WorkoutSetExerciseOption> optionModels,
+    required List<WorkoutSetUpsertInput> setsToCreate,
+    required int workoutId,
+    required int workoutVersion,
+    required int initialSetCount,
+    required bool hasUntouchedExistingSets,
+    required Map<int, List<WorkoutSetExerciseTarget>>
+    carriedForwardTargetsByOldSetExerciseId,
+    required int now,
+  }) async {
+    if (setsToCreate.isEmpty) return;
+
+    if (hasUntouchedExistingSets) {
+      int runningCount = initialSetCount;
+      for (final input in setsToCreate) {
+        if (input.position < runningCount + 1) {
+          await txn.rawUpdate(
+            """
+            UPDATE ${WorkoutSet.table}
+            SET ${WorkoutSetColumns.position.value} = ${WorkoutSetColumns.position.value} + 1
+            WHERE ${WorkoutSetColumns.workoutId.equal}
+              AND ${WorkoutSetColumns.workoutVersion.equal}
+              AND ${WorkoutSetColumns.position.greaterThanOrEqual};
+            """,
+            [workoutId, workoutVersion, input.position],
+          );
+        }
+        runningCount++;
+      }
+    }
+
+    final setModels = <WorkoutSet>[
+      for (final input in setsToCreate)
+        WorkoutSet.create(
+          workoutVersion: workoutVersion,
+          position: input.position,
+          workoutId: workoutId,
+          setType: input.setType,
+          minSets: input.minSets,
+          maxSets: input.maxSets,
+          recommendedRestSecs: input.recommendedRestSecs,
+          maxRestSecs: input.maxRestSecs,
+          totalExercises: input.exercises.length,
+          totalReps:
+              (input.maxSets ?? input.minSets) *
+              input.exercises.fold<int>(
+                0,
+                (acc, exercise) => acc + (exercise.maxReps ?? exercise.minReps),
+              ),
+        ),
+    ];
+    final setIds = await _setDao.insertManyReturningIds(setModels, txn);
+
+    final exerciseModels = <WorkoutSetExercise>[];
+    final exerciseInputs = <WorkoutSetExerciseUpsertInput>[];
+    final exerciseParentSetIds = <int>[];
+    final exerciseParentMaxSets = <int>[];
+
+    for (int sIdx = 0; sIdx < setsToCreate.length; sIdx++) {
+      final input = setsToCreate[sIdx];
+      final setId = setIds[sIdx];
+      final maxAllowedSets = input.maxSets ?? input.minSets;
+      for (int eIdx = 0; eIdx < input.exercises.length; eIdx++) {
+        final exInput = input.exercises[eIdx];
+        exerciseModels.add(
+          WorkoutSetExercise.create(
+            workoutVersion: workoutVersion,
+            position: eIdx + 1,
+            workoutId: workoutId,
+            workoutSetId: setId,
+            exerciseId: exInput.exerciseId,
+            minReps: exInput.minReps,
+            maxReps: exInput.maxReps,
+            toMaxReps: exInput.toMaxReps,
+            difficulty: exInput.difficulty,
+          ),
+        );
+        exerciseInputs.add(exInput);
+        exerciseParentSetIds.add(setId);
+        exerciseParentMaxSets.add(maxAllowedSets);
+      }
+    }
+
+    final setExerciseIds = exerciseModels.isEmpty
+        ? const <int>[]
+        : await _setExerciseDao.insertManyReturningIds(exerciseModels, txn);
+
+    for (int idx = 0; idx < exerciseInputs.length; idx++) {
+      final exInput = exerciseInputs[idx];
+      final setId = exerciseParentSetIds[idx];
+      final setExerciseId = setExerciseIds[idx];
+
+      _collectAlternativeExerciseOptions(
+        optionModels: optionModels,
+        alternativeExerciseIds: exInput.alternativeExerciseIds,
+        workoutVersion: workoutVersion,
+        workoutId: workoutId,
+        workoutSetId: setId,
+        workoutSetExerciseId: setExerciseId,
+      );
+
+      final inlineTargets = exInput.targets;
+      if (inlineTargets != null) {
+        _targetStore.enqueueInlineTargets(
+          batch: writeBatch,
+          targets: inlineTargets,
+          workoutId: workoutId,
+          workoutVersion: workoutVersion,
+          workoutSetId: setId,
+          workoutSetExerciseId: setExerciseId,
+          primaryExerciseId: exInput.exerciseId,
+          createdBy: CreatedBy.user,
+          now: now,
+        );
+      }
+      if (exInput.id != null &&
+          (inlineTargets == null || exInput.replacePrimaryTargetsOnly)) {
+        final previousTargets =
+            carriedForwardTargetsByOldSetExerciseId[exInput.id!];
+        final carryAllowedExerciseIds =
+            (inlineTargets != null && exInput.replacePrimaryTargetsOnly)
+            ? <int>{...?exInput.alternativeExerciseIds}
+                  .difference(<int>{exInput.exerciseId})
+            : <int>{exInput.exerciseId, ...?exInput.alternativeExerciseIds};
+        if (previousTargets != null && carryAllowedExerciseIds.isNotEmpty) {
+          _targetStore.enqueueCarryForwardTargets(
+            batch: writeBatch,
+            previousTargets: previousTargets,
+            workoutId: workoutId,
+            workoutVersion: workoutVersion,
+            workoutSetId: setId,
+            workoutSetExerciseId: setExerciseId,
+            allowedExerciseIds: carryAllowedExerciseIds,
+            maxAllowedSets: exerciseParentMaxSets[idx],
+            now: now,
+          );
+        }
+      }
+    }
+  }
+
+  Future<void> _updateStrengthSetsBatch({
+    required Transaction txn,
+    required Batch writeBatch,
+    required List<WorkoutSetExerciseOption> optionModels,
+    required List<WorkoutSetUpsertInput> setsToUpdate,
+    required Map<int, WorkoutSet> existingSetMap,
+    required int workoutId,
+    required int workoutVersion,
+    required int now,
+  }) async {
+    if (setsToUpdate.isEmpty) return;
+
+    final existingExercisesWhere = WhereBuilder()
+      ..and(WorkoutSetExerciseColumns.workoutId.equal, workoutId)
+      ..and(WorkoutSetExerciseColumns.workoutVersion.equal, workoutVersion);
+    final allExistingExercises = await _setExerciseDao.selectMany(
+      where: existingExercisesWhere.where,
+      whereArgs: existingExercisesWhere.args,
+      trx: txn,
+    );
+    final existingExercisesBySetId = <int, List<WorkoutSetExercise>>{};
+    final existingExerciseById = <int, WorkoutSetExercise>{};
+    for (final existingEx in allExistingExercises) {
+      existingExercisesBySetId
+          .putIfAbsent(existingEx.workoutSetId, () => [])
+          .add(existingEx);
+      existingExerciseById[existingEx.id!] = existingEx;
+    }
+
+    final setExerciseIdsToDelete = <int>{};
+    final createExerciseModels = <WorkoutSetExercise>[];
+    final createExerciseInputs = <WorkoutSetExerciseUpsertInput>[];
+    final createExerciseParentSets = <WorkoutSet>[];
+    final updateExercises =
+        <
+          ({
+            WorkoutSet workoutSet,
+            WorkoutSetExerciseUpsertInput input,
+            WorkoutSetExercise existing,
+          })
+        >[];
+    final exerciseIdsNeedingOptionClear = <int>[];
+    final exerciseIdsNeedingFullTargetClear = <int>[];
+
+    for (final input in setsToUpdate) {
+      final workoutSet = existingSetMap[input.id!]!;
+      final updatedWorkoutSet = workoutSet.copyWith(
+        setType: input.setType,
+        minSets: input.minSets,
+        recommendedRestSecs: input.recommendedRestSecs,
+        maxSets: Nullable(input.maxSets),
+        maxRestSecs: Nullable(input.maxRestSecs),
+        totalExercises: input.exercises.length,
+        totalReps:
+            (input.maxSets ?? input.minSets) *
+            input.exercises.fold<int>(
+              0,
+              (acc, element) => acc + (element.maxReps ?? element.minReps),
+            ),
+        position: input.position,
+        updatedAt: now,
+      );
+      writeBatch.update(
+        WorkoutSet.table,
+        updatedWorkoutSet.toMap(),
+        where: WorkoutSetColumns.id.equal,
+        whereArgs: [updatedWorkoutSet.id],
+      );
+
+      final existingForSet =
+          existingExercisesBySetId[workoutSet.id!] ?? const [];
+      final keepIds = <int>{};
+      for (final exInput in input.exercises) {
+        if (exInput.id == null) {
+          createExerciseModels.add(
+            WorkoutSetExercise.create(
+              workoutVersion: workoutSet.workoutVersion,
+              position: exInput.position,
+              workoutId: workoutId,
+              workoutSetId: workoutSet.id!,
+              exerciseId: exInput.exerciseId,
+              minReps: exInput.minReps,
+              maxReps: exInput.maxReps,
+              toMaxReps: exInput.toMaxReps,
+              difficulty: exInput.difficulty,
+            ),
+          );
+          createExerciseInputs.add(exInput);
+          createExerciseParentSets.add(updatedWorkoutSet);
+        } else {
+          final existingEx = existingExerciseById[exInput.id!];
+          if (existingEx == null) {
+            throw const ServiceError(
+              type: SingleErrorTypes.operationFailure,
+              description: 'Set exercise not found',
+            );
+          }
+          if (existingEx.workoutSetId != workoutSet.id) {
+            throw const ServiceError(
+              type: SingleErrorTypes.operationFailure,
+              description: 'Set exercise does not belong to workout set',
+            );
+          }
+          keepIds.add(exInput.id!);
+          updateExercises.add((
+            workoutSet: updatedWorkoutSet,
+            input: exInput,
+            existing: existingEx,
+          ));
+          exerciseIdsNeedingOptionClear.add(exInput.id!);
+          if (exInput.targets != null && !exInput.replacePrimaryTargetsOnly) {
+            exerciseIdsNeedingFullTargetClear.add(exInput.id!);
+          }
+        }
+      }
+
+      for (final existingEx in existingForSet) {
+        if (!keepIds.contains(existingEx.id)) {
+          setExerciseIdsToDelete.add(existingEx.id!);
+        }
+      }
+    }
+
+    if (setExerciseIdsToDelete.isNotEmpty) {
+      final targetsDeleted = await deleteManyInChunks(
+        failureType: SingleErrorTypes.operationFailure,
+        dao: _setExerciseTargetDao,
+        column: WorkoutSetExerciseTargetColumns.workoutSetExerciseId,
+        values: setExerciseIdsToDelete,
+        trx: txn,
+      );
+      if (targetsDeleted.isErr()) throw targetsDeleted.error;
+
+      final optionsDeleted = await deleteManyInChunks(
+        failureType: SingleErrorTypes.operationFailure,
+        dao: _setExerciseOptionDao,
+        column: WorkoutSetExerciseOptionColumns.workoutSetExerciseId,
+        values: setExerciseIdsToDelete,
+        trx: txn,
+      );
+      if (optionsDeleted.isErr()) throw optionsDeleted.error;
+
+      final exercisesDeleted = await deleteManyInChunks(
+        failureType: SingleErrorTypes.operationFailure,
+        dao: _setExerciseDao,
+        column: WorkoutSetExerciseColumns.id,
+        values: setExerciseIdsToDelete,
+        trx: txn,
+      );
+      if (exercisesDeleted.isErr()) throw exercisesDeleted.error;
+    }
+
+    if (exerciseIdsNeedingOptionClear.isNotEmpty) {
+      final clearedOptions = await deleteManyInChunks(
+        failureType: SingleErrorTypes.operationFailure,
+        dao: _setExerciseOptionDao,
+        column: WorkoutSetExerciseOptionColumns.workoutSetExerciseId,
+        values: exerciseIdsNeedingOptionClear,
+        trx: txn,
+      );
+      if (clearedOptions.isErr()) throw clearedOptions.error;
+    }
+
+    if (exerciseIdsNeedingFullTargetClear.isNotEmpty) {
+      final clearedTargets = await deleteManyInChunks(
+        failureType: SingleErrorTypes.operationFailure,
+        dao: _setExerciseTargetDao,
+        column: WorkoutSetExerciseTargetColumns.workoutSetExerciseId,
+        values: exerciseIdsNeedingFullTargetClear,
+        trx: txn,
+      );
+      if (clearedTargets.isErr()) throw clearedTargets.error;
+    }
+
+    final createdExerciseIds = createExerciseModels.isEmpty
+        ? const <int>[]
+        : await _setExerciseDao.insertManyReturningIds(
+            createExerciseModels,
+            txn,
+          );
+    for (int idx = 0; idx < createExerciseInputs.length; idx++) {
+      final exInput = createExerciseInputs[idx];
+      final parentSet = createExerciseParentSets[idx];
+      final setExerciseId = createdExerciseIds[idx];
+      _collectAlternativeExerciseOptions(
+        optionModels: optionModels,
+        alternativeExerciseIds: exInput.alternativeExerciseIds,
+        workoutVersion: parentSet.workoutVersion,
+        workoutId: workoutId,
+        workoutSetId: parentSet.id!,
+        workoutSetExerciseId: setExerciseId,
+      );
+      if (exInput.targets != null) {
+        _targetStore.enqueueInlineTargets(
+          batch: writeBatch,
+          targets: exInput.targets!,
+          workoutId: workoutId,
+          workoutVersion: parentSet.workoutVersion,
+          workoutSetId: parentSet.id!,
+          workoutSetExerciseId: setExerciseId,
+          primaryExerciseId: exInput.exerciseId,
+          createdBy: CreatedBy.user,
+          now: now,
+        );
+      }
+    }
+
+    for (final item in updateExercises) {
+      final workoutSet = item.workoutSet;
+      final exInput = item.input;
+      final existingEx = item.existing;
+      final updatedEx = existingEx.copyWith(
+        exerciseId: exInput.exerciseId,
+        position: exInput.position,
+        minReps: exInput.minReps,
+        maxReps: Nullable(exInput.maxReps),
+        toMaxReps: exInput.toMaxReps,
+        difficulty: Nullable(exInput.difficulty),
+        updatedAt: now,
+      );
+      writeBatch.update(
+        WorkoutSetExercise.table,
+        updatedEx.toMap(),
+        where: WorkoutSetExerciseColumns.id.equal,
+        whereArgs: [updatedEx.id],
+      );
+
+      _collectAlternativeExerciseOptions(
+        optionModels: optionModels,
+        alternativeExerciseIds: exInput.alternativeExerciseIds,
+        workoutVersion: workoutSet.workoutVersion,
+        workoutId: workoutId,
+        workoutSetId: workoutSet.id!,
+        workoutSetExerciseId: existingEx.id!,
+      );
+
+      final allowedExerciseIds = <int>{
+        exInput.exerciseId,
+        ...?exInput.alternativeExerciseIds,
+      };
+      final int maxAllowedSets = workoutSet.maxSets ?? workoutSet.minSets;
+      final inlineTargets = exInput.targets;
+      if (inlineTargets != null) {
+        if (exInput.replacePrimaryTargetsOnly) {
+          writeBatch.delete(
+            WorkoutSetExerciseTarget.table,
+            where:
+                '${WorkoutSetExerciseTargetColumns.workoutSetExerciseId.equal} '
+                'AND ${WorkoutSetExerciseTargetColumns.exerciseId.equal}',
+            whereArgs: [existingEx.id!, exInput.exerciseId],
+          );
+          _targetStore.enqueuePruneOrphanedTargets(
+            batch: writeBatch,
+            workoutSetExerciseId: existingEx.id!,
+            allowedExerciseIds: allowedExerciseIds,
+            maxAllowedSets: maxAllowedSets,
+          );
+        }
+        _targetStore.enqueueInlineTargets(
+          batch: writeBatch,
+          targets: inlineTargets,
+          workoutId: workoutId,
+          workoutVersion: workoutSet.workoutVersion,
+          workoutSetId: workoutSet.id!,
+          workoutSetExerciseId: existingEx.id!,
+          primaryExerciseId: exInput.exerciseId,
+          createdBy: CreatedBy.user,
+          now: now,
+        );
+      } else {
+        _targetStore.enqueuePruneOrphanedTargets(
+          batch: writeBatch,
+          workoutSetExerciseId: existingEx.id!,
+          allowedExerciseIds: allowedExerciseIds,
+          maxAllowedSets: maxAllowedSets,
+        );
+      }
+    }
+  }
+
   Future<Result<int, ServiceError<SingleErrorTypes>>> batchUpsertWorkoutSets({
     WorkoutInput? creation,
     required int workoutId,
@@ -1630,15 +2296,17 @@ class WorkoutRepository implements Repository {
       invalidInputType: SingleErrorTypes.invalidInput,
     );
     if (validationResult.isErr()) return err(validationResult.error);
-    final exerciseIds = inputs.fold(<int>{}, (previousValue, element) {
-      for (final exercise in element.exercises) {
-        previousValue.add(exercise.exerciseId);
+
+    final exerciseIds = <int>{};
+    for (final setInput in inputs) {
+      for (final exercise in setInput.exercises) {
+        exerciseIds.add(exercise.exerciseId);
         if (exercise.alternativeExerciseIds != null) {
-          previousValue.addAll(exercise.alternativeExerciseIds!);
+          exerciseIds.addAll(exercise.alternativeExerciseIds!);
         }
       }
-      return previousValue;
-    });
+    }
+
     try {
       final exercisesResult = await selectManyInChunks(
         failureType: SingleErrorTypes.operationFailure,
@@ -1660,10 +2328,7 @@ class WorkoutRepository implements Repository {
         );
       }
 
-      final bool hasNonStrength = exercises.any(
-        (exercise) => exercise.type != ExerciseType.strength,
-      );
-      if (hasNonStrength) {
+      if (exercises.any((e) => e.type != ExerciseType.strength)) {
         _logger.warning(
           'Cannot save non-strength exercises in strength workout $workoutId',
         );
@@ -1684,363 +2349,169 @@ class WorkoutRepository implements Repository {
       );
       if (exerciseMapResult.isErr()) return err(exerciseMapResult.error);
       final exerciseMap = exerciseMapResult.value;
-      return await _setDao.startTransaction<
-        Result<int, ServiceError<SingleErrorTypes>>
-      >((txn) async {
-        if (creation != null && workoutId == 0) {
-          final input = creation;
-          final model = Workout.create(
-            name: input.name,
-            difficulty: input.difficulty,
-            muscleGroups: <MuscleGroup>{},
-            description: input.description.value,
-            isFavorite: input.isFavorite,
-            picture: input.picture.value,
-            video: input.video.value,
-            phase: input.phase.value,
-            editorType: input.editorType,
-          );
-          workoutId = await _workoutDao.insert(model, txn);
-        }
-        final workout = await _workoutDao.selectOne(workoutId, txn);
-        if (workout == null) {
-          _logger.warning('Workout with id $workoutId not found');
-          return err(
-            const ServiceError(
-              type: SingleErrorTypes.notFound,
-              description: 'Workout not found',
-            ),
-          );
-        }
-        if (creation != null &&
-            creation.editorType != workout.editorType &&
-            !(workout.editorType == EditorType.basic &&
-                creation.editorType == EditorType.advanced)) {
-          return err(
-            const ServiceError(
-              type: SingleErrorTypes.invalidInput,
-              description: 'Incompatible workout type',
-            ),
-          );
-        }
-        if (workout.editorType == EditorType.cardio) {
-          _logger.warning(
-            'Cannot save strength sets for cardio workout $workoutId',
-          );
-          return err(
-            const ServiceError(
-              type: SingleErrorTypes.invalidInput,
-              description: 'Cannot save strength sets for a cardio workout',
-            ),
-          );
-        }
 
-        final existingSetQuery = WhereBuilder()
-          ..and(WorkoutSetColumns.workoutId.equal, workoutId)
-          ..and(WorkoutSetColumns.workoutVersion.equal, workout.version);
-        final workoutRecords = await _workoutRecordDao.count(
-          where: WorkoutRecordColumns.workoutId.equal,
-          whereArgs: [workoutId],
-          trx: txn,
-        );
-        final bool updateVersion = workoutRecords > 0;
-        final existingSets = await _setDao.selectMany(
-          where: existingSetQuery.where,
-          whereArgs: existingSetQuery.args,
-          trx: txn,
-        );
-        final Set<int> existingSetIds = existingSets
-            .map((set) => set.id!)
-            .toSet();
+      return await _setDao
+          .startTransaction<Result<int, ServiceError<SingleErrorTypes>>>((
+            txn,
+          ) async {
+            final workoutResult = await _resolveWorkoutForBatch(
+              txn,
+              workoutId: workoutId,
+              creation: creation,
+              isCardio: false,
+            );
+            if (workoutResult.isErr()) return err(workoutResult.error);
+            final (:workout, :isNew) = workoutResult.value;
+            workoutId = workout.id!;
 
-        final (
-          List<WorkoutSetUpsertInput> setsToCreate,
-          List<WorkoutSetUpsertInput> setsToUpdate,
-        ) = inputs.fold(([], []), (previousValue, element) {
-          if (element.id == null || updateVersion) {
-            previousValue.$1.add(element);
-            return previousValue;
-          }
-
-          if (existingSetIds.contains(element.id) && !updateVersion) {
-            previousValue.$2.add(element);
-            return previousValue;
-          }
-
-          return previousValue;
-        });
-
-        final Set<int> idsToDelete = updateVersion
-            ? <int>{}
-            : existingSetIds.difference(setsToUpdate.map((e) => e.id!).toSet());
-
-        final int workoutVersion = updateVersion
-            ? workout.version + 1
-            : workout.version;
-        final Map<int, List<WorkoutSetExerciseTarget>>
-        carriedForwardTargetsByOldSetExerciseId;
-        if (updateVersion) {
-          final carryResult = await _targetStore.loadCarryForwardTargets(
-            workoutId: workoutId,
-            sourceVersion: workout.version,
-            setsToCreate: setsToCreate,
-            now: now,
-            txn: txn,
-          );
-          if (carryResult.isErr()) throw carryResult.error;
-          carriedForwardTargetsByOldSetExerciseId = carryResult.value;
-        } else {
-          carriedForwardTargetsByOldSetExerciseId = const {};
-        }
-
-        final Batch targetInsertBatch = txn.batch();
-
-        int currentSetCount = updateVersion
-            ? 0
-            : existingSets.length - idsToDelete.length;
-        for (final id in idsToDelete) {
-          final result = await _doBatchSetDelete(id, txn);
-          if (result.isErr()) throw result.error;
-        }
-
-        for (final input in setsToCreate) {
-          final result = await _doBatchSetCreate(
-            workoutVersion: workoutVersion,
-            input: input,
-            txn: txn,
-            workoutId: workoutId,
-            workoutSetsCount: currentSetCount,
-            exerciseMap: exerciseMap,
-            now: now,
-            carriedForwardTargetsByOldSetExerciseId:
-                carriedForwardTargetsByOldSetExerciseId,
-            targetInsertBatch: targetInsertBatch,
-          );
-          if (result.isErr()) throw result.error;
-          currentSetCount++;
-        }
-
-        for (final input in setsToUpdate) {
-          final workoutSet = await _setDao.selectOne(input.id!, txn);
-          if (workoutSet == null) {
-            _logger.warning('Workout set not found');
-            continue;
-          }
-
-          final int oldPosition = workoutSet.position;
-          final updatedWorkoutSet = workoutSet.copyWith(
-            setType: input.setType,
-            minSets: input.minSets,
-            recommendedRestSecs: input.recommendedRestSecs,
-            maxSets: Nullable(input.maxSets),
-            maxRestSecs: Nullable(input.maxRestSecs),
-            totalExercises: input.exercises.length,
-            totalReps:
-                (input.maxSets ?? input.minSets) *
-                input.exercises.fold<int>(0, (previousValue, element) {
-                  return previousValue + (element.maxReps ?? element.minReps);
-                }),
-            position: input.position,
-            updatedAt: DateUtilities.getNowUtcUnix(),
-          );
-
-          if (oldPosition != input.position) {
-            if (oldPosition < input.position) {
-              await txn.rawUpdate(
-                """
-                UPDATE ${WorkoutSet.table}
-                SET ${WorkoutSetColumns.position.value} = ${WorkoutSetColumns.position.value} - 1
-                WHERE ${WorkoutSetColumns.workoutId.equal}
-                  AND ${WorkoutSetColumns.workoutVersion.equal}
-                  AND ${WorkoutSetColumns.position.greaterThan}
-                  AND ${WorkoutSetColumns.position.lessThanOrEqual};
-                """,
-                [workoutId, workoutVersion, oldPosition, input.position],
-              );
+            final bool updateVersion;
+            final List<WorkoutSet> existingSets;
+            if (isNew) {
+              updateVersion = false;
+              existingSets = const [];
             } else {
-              await txn.rawUpdate(
-                """
-                UPDATE ${WorkoutSet.table}
-                SET ${WorkoutSetColumns.position.value} = ${WorkoutSetColumns.position.value} + 1
-                WHERE ${WorkoutSetColumns.workoutId.equal}
-                  AND ${WorkoutSetColumns.workoutVersion.equal}
-                  AND ${WorkoutSetColumns.position.greaterThanOrEqual}
-                  AND ${WorkoutSetColumns.position.lessThan};
-                """,
-                [workoutId, workoutVersion, input.position, oldPosition],
-              );
-            }
-          }
-
-          await _setDao.update(updatedWorkoutSet, txn);
-
-          final (
-            List<WorkoutSetExerciseUpsertInput> createSetExercises,
-            List<WorkoutSetExerciseUpsertInput> updateSetExercises,
-          ) = input.exercises.fold(([], []), (arrs, ex) {
-            if (ex.id == null) {
-              arrs.$1.add(ex);
-            } else {
-              arrs.$2.add(ex);
-            }
-            return arrs;
-          });
-
-          final List<WorkoutSetExercise> existingSetExercises =
-              await _setExerciseDao.selectMany(
-                where: WorkoutSetExerciseColumns.workoutSetId.equal,
-                whereArgs: [workoutSet.id!],
+              final workoutRecords = await _workoutRecordDao.count(
+                where: WorkoutRecordColumns.workoutId.equal,
+                whereArgs: [workoutId],
                 trx: txn,
               );
-          final Set<int> setExerciseIdsToKeep = updateSetExercises
-              .map((setExercise) => setExercise.id!)
-              .toSet();
-          final List<int> setExerciseIdsToDelete = existingSetExercises
-              .where(
-                (setExercise) => !setExerciseIdsToKeep.contains(setExercise.id),
-              )
-              .map((setExercise) => setExercise.id!)
-              .toList();
+              updateVersion = workoutRecords > 0;
+              final existingSetQuery = WhereBuilder()
+                ..and(WorkoutSetColumns.workoutId.equal, workoutId)
+                ..and(WorkoutSetColumns.workoutVersion.equal, workout.version);
+              existingSets = await _setDao.selectMany(
+                where: existingSetQuery.where,
+                whereArgs: existingSetQuery.args,
+                trx: txn,
+              );
+            }
 
-          if (setExerciseIdsToDelete.isNotEmpty) {
-            final targetsDeleted = await deleteManyInChunks(
-              failureType: SingleErrorTypes.operationFailure,
-              dao: _setExerciseTargetDao,
-              column: WorkoutSetExerciseTargetColumns.workoutSetExerciseId,
-              values: setExerciseIdsToDelete,
-              trx: txn,
-            );
-            if (targetsDeleted.isErr()) throw targetsDeleted.error;
-            final optionsDeleted = await deleteManyInChunks(
-              failureType: SingleErrorTypes.operationFailure,
-              dao: _setExerciseOptionDao,
-              column: WorkoutSetExerciseOptionColumns.workoutSetExerciseId,
-              values: setExerciseIdsToDelete,
-              trx: txn,
-            );
-            if (optionsDeleted.isErr()) throw optionsDeleted.error;
-            final exercisesDeleted = await deleteManyInChunks(
-              failureType: SingleErrorTypes.operationFailure,
-              dao: _setExerciseDao,
-              column: WorkoutSetExerciseColumns.id,
-              values: setExerciseIdsToDelete,
-              trx: txn,
-            );
-            if (exercisesDeleted.isErr()) throw exercisesDeleted.error;
-          }
+            final int workoutVersion = updateVersion
+                ? workout.version + 1
+                : workout.version;
+            if (!isNew && creation != null && creation.name != workout.name) {
+              final nameError = await _ensureUniqueWorkoutName(
+                txn,
+                name: creation.name,
+                version: workoutVersion,
+                excludeId: workoutId,
+              );
+              if (nameError != null) return err(nameError);
+            }
 
-          if (createSetExercises.isNotEmpty) {
-            final int setCount =
-                existingSetExercises.length - setExerciseIdsToDelete.length;
-            for (int i = 0; i < createSetExercises.length; i++) {
-              final exerciseInput = createSetExercises[i];
-              if (!exerciseMap.containsKey(exerciseInput.exerciseId)) {
-                _logger.warning('Exercise not found');
-                throw Exception('Exercise not found');
+            final existingSetMap = <int, WorkoutSet>{
+              for (final set in existingSets) set.id!: set,
+            };
+            final setsToCreate = <WorkoutSetUpsertInput>[];
+            final setsToUpdate = <WorkoutSetUpsertInput>[];
+            final survivingInputs = <WorkoutSetUpsertInput>[];
+            final updatedSetIds = <int>{};
+            for (final input in inputs) {
+              if (input.id == null || updateVersion) {
+                setsToCreate.add(input);
+                survivingInputs.add(input);
+              } else if (existingSetMap.containsKey(input.id)) {
+                setsToUpdate.add(input);
+                survivingInputs.add(input);
+                updatedSetIds.add(input.id!);
               }
+            }
 
-              final result = await _batchCreateSetExercise(
-                exerciseInput: exerciseInput,
-                index: i,
-                setCount: setCount,
+            final idsToDelete = updateVersion
+                ? const <int>{}
+                : existingSetMap.keys.toSet().difference(updatedSetIds);
+
+            final Map<int, List<WorkoutSetExerciseTarget>>
+            carriedForwardTargetsByOldSetExerciseId;
+            if (updateVersion) {
+              final carryResult = await _targetStore.loadCarryForwardTargets(
                 workoutId: workoutId,
-                workoutSet: workoutSet,
-                txn: txn,
-                updatedWorkoutSet: updatedWorkoutSet,
+                sourceVersion: workout.version,
+                setsToCreate: setsToCreate,
                 now: now,
-                targetInsertBatch: targetInsertBatch,
-              );
-              if (result.isErr()) throw result.error;
-            }
-          }
-
-          if (updateSetExercises.isNotEmpty) {
-            for (int i = 0; i < updateSetExercises.length; i++) {
-              final exerciseInput = updateSetExercises[i];
-              if (!exerciseMap.containsKey(exerciseInput.exerciseId)) {
-                _logger.warning('Exercise not found');
-                throw Exception('Exercise not found');
-              }
-
-              final result = await _batchUpdateSetExercise(
-                exerciseInput: exerciseInput,
                 txn: txn,
-                workoutSet: updatedWorkoutSet,
-                now: now,
-                targetInsertBatch: targetInsertBatch,
               );
-              if (result.isErr()) throw result.error;
+              if (carryResult.isErr()) throw carryResult.error;
+              carriedForwardTargetsByOldSetExerciseId = carryResult.value;
+            } else {
+              carriedForwardTargetsByOldSetExerciseId = const {};
             }
-          }
-        }
 
-        if (targetInsertBatch.length > 0) {
-          await targetInsertBatch.commit(noResult: true);
-        }
+            final writeBatch = txn.batch();
+            final optionModels = <WorkoutSetExerciseOption>[];
+            await _deleteStrengthSetsBatch(txn, idsToDelete);
 
-        final updatedSetQuery = WhereBuilder()
-          ..and(WorkoutSetColumns.workoutId.equal, workoutId)
-          ..and(WorkoutSetColumns.workoutVersion.equal, workoutVersion);
-        final List<WorkoutSet> updatedSets = await _setDao.selectMany(
-          where: updatedSetQuery.where,
-          whereArgs: updatedSetQuery.args,
-          trx: txn,
-        );
-        final int updatedTotalSets = updatedSets.fold(
-          0,
-          (acc, set) => acc + (set.maxSets ?? set.minSets),
-        );
-        final int updatedTotalReps = updatedSets.fold(
-          0,
-          (acc, set) => acc + set.totalReps,
-        );
-
-        final updatedSetExerciseQuery = WhereBuilder()
-          ..and(WorkoutSetExerciseColumns.workoutId.equal, workoutId)
-          ..and(WorkoutSetExerciseColumns.workoutVersion.equal, workoutVersion);
-        final List<WorkoutSetExercise> updatedSetExercises =
-            await _setExerciseDao.selectMany(
-              where: updatedSetExerciseQuery.where,
-              whereArgs: updatedSetExerciseQuery.args,
-              trx: txn,
+            final int survivingExistingCount =
+                existingSets.length - idsToDelete.length;
+            await _createStrengthSetsBatch(
+              txn: txn,
+              writeBatch: writeBatch,
+              optionModels: optionModels,
+              setsToCreate: setsToCreate,
+              workoutId: workoutId,
+              workoutVersion: workoutVersion,
+              initialSetCount: updateVersion ? 0 : survivingExistingCount,
+              hasUntouchedExistingSets:
+                  !isNew &&
+                  !updateVersion &&
+                  survivingExistingCount > setsToUpdate.length,
+              carriedForwardTargetsByOldSetExerciseId:
+                  carriedForwardTargetsByOldSetExerciseId,
+              now: now,
             );
-        final Set<MuscleGroup> updatedMuscleGroups = {};
-        final TargetMuscles updatedMuscles = TargetMuscles(
-          primary: <Muscle>{},
-          secondary: <Muscle>{},
-        );
-        if (updatedSetExercises.isNotEmpty) {
-          for (final setExercise in updatedSetExercises) {
-            final strengthDetails = exerciseMap[setExercise.exerciseId]
-                ?.getDetails<StrengthExerciseDetails>();
-            if (strengthDetails == null) {
-              continue;
+
+            await _updateStrengthSetsBatch(
+              txn: txn,
+              writeBatch: writeBatch,
+              optionModels: optionModels,
+              setsToUpdate: setsToUpdate,
+              existingSetMap: existingSetMap,
+              workoutId: workoutId,
+              workoutVersion: workoutVersion,
+              now: now,
+            );
+
+            if (writeBatch.length > 0) {
+              await writeBatch.commit(noResult: true);
             }
 
-            updatedMuscleGroups.add(strengthDetails.muscleGroup);
-            updatedMuscles.primary.addAll(strengthDetails.muscles.primary);
-            updatedMuscles.secondary.addAll(strengthDetails.muscles.secondary);
-            updatedMuscles.secondary.removeAll(updatedMuscles.primary);
-          }
-        }
+            if (optionModels.isNotEmpty) {
+              try {
+                await _setExerciseOptionDao.insertMany(optionModels, txn);
+              } catch (error, stackTrace) {
+                _logger.severe(
+                  'Failed to save alternative exercises',
+                  error,
+                  stackTrace,
+                );
+                throw const ServiceError(
+                  type: SingleErrorTypes.operationFailure,
+                  description: 'Failed to save alternative exercises',
+                );
+              }
+            }
 
-        final updatedWorkout = workout.copyWith(
-          name: creation?.name,
-          difficulty: creation?.difficulty,
-          isFavorite: creation?.isFavorite,
-          description: creation?.description,
-          editorType: creation?.editorType,
-          muscleGroups: updatedMuscleGroups,
-          muscles: updatedMuscles,
-          totalSets: updatedTotalSets,
-          totalReps: updatedTotalReps,
-          version: workoutVersion,
-          updatedAt: DateUtilities.getNowUtcUnix(),
-        );
-        await _workoutDao.update(updatedWorkout, txn);
-        _logger.info('Batch upserting workout sets completed successfully');
-        return ok(workoutId);
-      });
+            final totals = _computeStrengthWorkoutTotals(
+              survivingInputs,
+              exerciseMap,
+            );
+            final updatedWorkout = workout.copyWith(
+              name: creation?.name,
+              difficulty: creation?.difficulty,
+              isFavorite: creation?.isFavorite,
+              description: creation?.description,
+              editorType: creation?.editorType,
+              muscleGroups: totals.muscleGroups,
+              muscles: totals.muscles,
+              totalSets: totals.totalSets,
+              totalReps: totals.totalReps,
+              version: workoutVersion,
+              updatedAt: DateUtilities.getNowUtcUnix(),
+            );
+            await _workoutDao.update(updatedWorkout, txn);
+            _logger.info('Batch upserting workout sets completed successfully');
+            return ok(workoutId);
+          });
     } on ServiceError<SingleErrorTypes> catch (error) {
       return err(error);
     } catch (e) {
@@ -2051,453 +2522,6 @@ class WorkoutRepository implements Repository {
           description: 'Error batch upserting workout sets: ${e.toString()}',
         ),
       );
-    }
-  }
-
-  Future<Result<void, ServiceError<SingleErrorTypes>>> _doBatchSetDelete(
-    int id,
-    Transaction txn,
-  ) async {
-    const failure = ServiceError(
-      type: SingleErrorTypes.operationFailure,
-      description: 'Failed to delete workout set',
-    );
-    try {
-      final workoutSet = await _setDao.selectOne(id, txn);
-      if (workoutSet == null) {
-        _logger.warning('Workout set with id $id not found');
-        return ok(null);
-      }
-
-      final int oldPosition = workoutSet.position;
-      await txn.delete(
-        WorkoutSetExerciseTarget.table,
-        where: WorkoutSetExerciseTargetColumns.workoutSetId.equal,
-        whereArgs: [id],
-      );
-      await txn.delete(
-        WorkoutSetExerciseOption.table,
-        where: WorkoutSetExerciseOptionColumns.workoutSetId.equal,
-        whereArgs: [id],
-      );
-      await txn.delete(
-        WorkoutSetExercise.table,
-        where: WorkoutSetExerciseColumns.workoutSetId.equal,
-        whereArgs: [id],
-      );
-      await _setDao.deleteOne(id, txn);
-      await txn.rawUpdate(
-        """
-      UPDATE ${WorkoutSet.table}
-      SET ${WorkoutSetColumns.position.value} = ${WorkoutSetColumns.position.value} - 1
-      WHERE ${WorkoutSetColumns.workoutId.equal}
-        AND ${WorkoutSetColumns.workoutVersion.equal}
-        AND ${WorkoutSetColumns.position.greaterThan};
-      """,
-        [workoutSet.workoutId, workoutSet.workoutVersion, oldPosition],
-      );
-      return ok(null);
-    } catch (error, stackTrace) {
-      _logger.severe(failure.description, error, stackTrace);
-      return err(failure);
-    }
-  }
-
-  Future<Result<void, ServiceError<SingleErrorTypes>>>
-  _insertAlternativeExerciseOptions({
-    required List<int>? alternativeExerciseIds,
-    required int workoutVersion,
-    required int workoutId,
-    required int workoutSetId,
-    required int workoutSetExerciseId,
-    required Transaction txn,
-  }) async {
-    const failure = ServiceError(
-      type: SingleErrorTypes.operationFailure,
-      description: 'Failed to save alternative exercises',
-    );
-    try {
-      if (alternativeExerciseIds == null || alternativeExerciseIds.isEmpty) {
-        return ok(null);
-      }
-
-      final options = [
-        for (int j = 0; j < alternativeExerciseIds.length; j++)
-          WorkoutSetExerciseOption.create(
-            workoutVersion: workoutVersion,
-            workoutId: workoutId,
-            workoutSetId: workoutSetId,
-            workoutSetExerciseId: workoutSetExerciseId,
-            exerciseId: alternativeExerciseIds[j],
-            position: j + 1,
-          ),
-      ];
-      await _setExerciseOptionDao.insertMany(options, txn);
-      return ok(null);
-    } catch (error, stackTrace) {
-      _logger.severe(failure.description, error, stackTrace);
-      return err(failure);
-    }
-  }
-
-  Future<Result<void, ServiceError<SingleErrorTypes>>> _batchUpdateSetExercise({
-    required WorkoutSetExerciseUpsertInput exerciseInput,
-    required Transaction txn,
-    required WorkoutSet workoutSet,
-    required int now,
-    required Batch targetInsertBatch,
-  }) async {
-    const failure = ServiceError(
-      type: SingleErrorTypes.operationFailure,
-      description: 'Failed to update workout set exercise',
-    );
-    try {
-      final setExercise = await _setExerciseDao.selectOne(
-        exerciseInput.id!,
-        txn,
-      );
-      if (setExercise == null) {
-        _logger.warning('Set exercise not found');
-        return err(
-          const ServiceError(
-            type: SingleErrorTypes.operationFailure,
-            description: 'Set exercise not found',
-          ),
-        );
-      }
-      if (setExercise.workoutSetId != workoutSet.id) {
-        _logger.warning('Set exercise does not belong to workout set');
-        return err(
-          const ServiceError(
-            type: SingleErrorTypes.operationFailure,
-            description: 'Set exercise does not belong to workout set',
-          ),
-        );
-      }
-
-      final int oldPosition = setExercise.position;
-      final updatedSetExercise = setExercise.copyWith(
-        exerciseId: exerciseInput.exerciseId,
-        position: exerciseInput.position,
-        minReps: exerciseInput.minReps,
-        maxReps: Nullable(exerciseInput.maxReps),
-        toMaxReps: exerciseInput.toMaxReps,
-        difficulty: Nullable(exerciseInput.difficulty),
-        updatedAt: DateUtilities.getNowUtcUnix(),
-      );
-
-      if (oldPosition != exerciseInput.position) {
-        if (oldPosition < exerciseInput.position) {
-          await txn.rawUpdate(
-            """
-          UPDATE ${WorkoutSetExercise.table}
-          SET ${WorkoutSetExerciseColumns.position.value} = ${WorkoutSetExerciseColumns.position.value} - 1
-          WHERE ${WorkoutSetExerciseColumns.workoutSetId.equal}
-            AND ${WorkoutSetExerciseColumns.position.greaterThan}
-            AND ${WorkoutSetExerciseColumns.position.lessThanOrEqual};
-          """,
-            [workoutSet.id!, oldPosition, exerciseInput.position],
-          );
-        } else {
-          await txn.rawUpdate(
-            """
-          UPDATE ${WorkoutSetExercise.table}
-          SET ${WorkoutSetExerciseColumns.position.value} = ${WorkoutSetExerciseColumns.position.value} + 1
-          WHERE ${WorkoutSetExerciseColumns.workoutSetId.equal}
-            AND ${WorkoutSetExerciseColumns.position.greaterThanOrEqual}
-            AND ${WorkoutSetExerciseColumns.position.lessThan};
-          """,
-            [workoutSet.id!, exerciseInput.position, oldPosition],
-          );
-        }
-      }
-
-      await _setExerciseOptionDao.deleteMany(
-        where: WorkoutSetExerciseOptionColumns.workoutSetExerciseId.equal,
-        whereArgs: [setExercise.id!],
-        trx: txn,
-      );
-      final optionsResult = await _insertAlternativeExerciseOptions(
-        alternativeExerciseIds: exerciseInput.alternativeExerciseIds,
-        workoutVersion: workoutSet.workoutVersion,
-        workoutId: workoutSet.workoutId,
-        workoutSetId: workoutSet.id!,
-        workoutSetExerciseId: setExercise.id!,
-        txn: txn,
-      );
-      if (optionsResult.isErr()) return err(optionsResult.error);
-
-      final Set<int> allowedExerciseIds = <int>{
-        exerciseInput.exerciseId,
-        ...?exerciseInput.alternativeExerciseIds,
-      };
-      final int maxAllowedSets = workoutSet.maxSets ?? workoutSet.minSets;
-      final inlineTargets = exerciseInput.targets;
-      if (inlineTargets != null) {
-        // In-place replacement is only reachable when the workout has no
-        // recorded sessions (updateVersion == false); recorded workouts bump
-        // versions or append via upsertWorkoutTargets.
-        if (exerciseInput.replacePrimaryTargetsOnly) {
-          await _setExerciseTargetDao.deleteMany(
-            where:
-                '${WorkoutSetExerciseTargetColumns.workoutSetExerciseId.equal} '
-                'AND ${WorkoutSetExerciseTargetColumns.exerciseId.equal}',
-            whereArgs: [setExercise.id!, exerciseInput.exerciseId],
-            trx: txn,
-          );
-          final pruneResult = await _targetStore.pruneOrphanedTargets(
-            workoutSetExerciseId: setExercise.id!,
-            allowedExerciseIds: allowedExerciseIds,
-            maxAllowedSets: maxAllowedSets,
-            txn: txn,
-          );
-          if (pruneResult.isErr()) return err(pruneResult.error);
-        } else {
-          await _setExerciseTargetDao.deleteMany(
-            where: WorkoutSetExerciseTargetColumns.workoutSetExerciseId.equal,
-            whereArgs: [setExercise.id!],
-            trx: txn,
-          );
-        }
-        _targetStore.enqueueInlineTargets(
-          batch: targetInsertBatch,
-          targets: inlineTargets,
-          workoutId: workoutSet.workoutId,
-          workoutVersion: workoutSet.workoutVersion,
-          workoutSetId: workoutSet.id!,
-          workoutSetExerciseId: setExercise.id!,
-          primaryExerciseId: exerciseInput.exerciseId,
-          createdBy: CreatedBy.user,
-          now: now,
-        );
-      } else {
-        final pruneResult = await _targetStore.pruneOrphanedTargets(
-          workoutSetExerciseId: setExercise.id!,
-          allowedExerciseIds: allowedExerciseIds,
-          maxAllowedSets: maxAllowedSets,
-          txn: txn,
-        );
-        if (pruneResult.isErr()) return err(pruneResult.error);
-      }
-
-      await _setExerciseDao.update(updatedSetExercise, txn);
-      return ok(null);
-    } catch (error, stackTrace) {
-      _logger.severe(failure.description, error, stackTrace);
-      return err(failure);
-    }
-  }
-
-  Future<Result<void, ServiceError<SingleErrorTypes>>> _batchCreateSetExercise({
-    required WorkoutSetExerciseUpsertInput exerciseInput,
-    required int index,
-    required int setCount,
-    required int workoutId,
-    required WorkoutSet workoutSet,
-    required Transaction txn,
-    required WorkoutSet updatedWorkoutSet,
-    required int now,
-    required Batch targetInsertBatch,
-  }) async {
-    const failure = ServiceError(
-      type: SingleErrorTypes.operationFailure,
-      description: 'Failed to create workout set exercise',
-    );
-    try {
-      final newPosition = setCount + 1 + index;
-      final setExercisePosition = exerciseInput.position;
-      final workoutSetExercise = WorkoutSetExercise.create(
-        workoutVersion: workoutSet.workoutVersion,
-        position: setExercisePosition,
-        workoutId: workoutId,
-        workoutSetId: workoutSet.id!,
-        exerciseId: exerciseInput.exerciseId,
-        minReps: exerciseInput.minReps,
-        maxReps: exerciseInput.maxReps,
-        toMaxReps: exerciseInput.toMaxReps,
-        difficulty: exerciseInput.difficulty,
-      );
-
-      if (newPosition > setExercisePosition) {
-        await txn.rawUpdate(
-          """
-        UPDATE ${WorkoutSetExercise.table} SET ${WorkoutSetExerciseColumns.position.value} = ${WorkoutSetExerciseColumns.position.value} + 1
-        WHERE ${WorkoutSetExerciseColumns.workoutSetId.equal} AND ${WorkoutSetExerciseColumns.position.greaterThanOrEqual};
-        """,
-          [updatedWorkoutSet.id!, setExercisePosition],
-        );
-      }
-      final setExerciseId = await _setExerciseDao.insert(
-        workoutSetExercise,
-        txn,
-      );
-
-      final optionsResult = await _insertAlternativeExerciseOptions(
-        alternativeExerciseIds: exerciseInput.alternativeExerciseIds,
-        workoutVersion: workoutSet.workoutVersion,
-        workoutId: workoutId,
-        workoutSetId: workoutSet.id!,
-        workoutSetExerciseId: setExerciseId,
-        txn: txn,
-      );
-      if (optionsResult.isErr()) return err(optionsResult.error);
-
-      final inlineTargets = exerciseInput.targets;
-      if (inlineTargets != null) {
-        _targetStore.enqueueInlineTargets(
-          batch: targetInsertBatch,
-          targets: inlineTargets,
-          workoutId: workoutId,
-          workoutVersion: workoutSet.workoutVersion,
-          workoutSetId: workoutSet.id!,
-          workoutSetExerciseId: setExerciseId,
-          primaryExerciseId: exerciseInput.exerciseId,
-          createdBy: CreatedBy.user,
-          now: now,
-        );
-      }
-      return ok(null);
-    } catch (error, stackTrace) {
-      _logger.severe(failure.description, error, stackTrace);
-      return err(failure);
-    }
-  }
-
-  Future<Result<void, ServiceError<SingleErrorTypes>>> _doBatchSetCreate({
-    required WorkoutSetUpsertInput input,
-    required Transaction txn,
-    required int workoutId,
-    required int workoutVersion,
-    required int workoutSetsCount,
-    required Map<int, ExerciseDto> exerciseMap,
-    required int now,
-    required Map<int, List<WorkoutSetExerciseTarget>>
-    carriedForwardTargetsByOldSetExerciseId,
-    required Batch targetInsertBatch,
-  }) async {
-    const failure = ServiceError(
-      type: SingleErrorTypes.operationFailure,
-      description: 'Failed to create workout set',
-    );
-    try {
-      final int extraSets = input.maxSets ?? input.minSets;
-      final int perSetReps = input.exercises.fold(
-        0,
-        (acc, exercise) => acc + (exercise.maxReps ?? exercise.minReps),
-      );
-      final int setTotalReps = extraSets * perSetReps;
-      final int newPosition = workoutSetsCount + 1;
-      final int setPosition = input.position;
-
-      if (setPosition < newPosition) {
-        await txn.rawUpdate(
-          """
-        UPDATE ${WorkoutSet.table}
-        SET ${WorkoutSetColumns.position.value} = ${WorkoutSetColumns.position.value} + 1
-        WHERE ${WorkoutSetColumns.workoutId.equal}
-          AND ${WorkoutSetColumns.workoutVersion.equal}
-          AND ${WorkoutSetColumns.position.greaterThanOrEqual};
-        """,
-          [workoutId, workoutVersion, setPosition],
-        );
-      }
-
-      final WorkoutSet workoutSet = WorkoutSet.create(
-        workoutVersion: workoutVersion,
-        position: setPosition,
-        workoutId: workoutId,
-        setType: input.setType,
-        minSets: input.minSets,
-        maxSets: input.maxSets,
-        recommendedRestSecs: input.recommendedRestSecs,
-        maxRestSecs: input.maxRestSecs,
-        totalExercises: input.exercises.length,
-        totalReps: setTotalReps,
-      );
-      final int setId = await _setDao.insert(workoutSet, txn);
-
-      for (int i = 0; i < input.exercises.length; i++) {
-        final exerciseInput = input.exercises[i];
-        if (!exerciseMap.containsKey(exerciseInput.exerciseId)) {
-          return err(
-            const ServiceError(
-              type: SingleErrorTypes.operationFailure,
-              description: 'Exercise not found',
-            ),
-          );
-        }
-        final workoutSetExercise = WorkoutSetExercise.create(
-          workoutVersion: workoutVersion,
-          position: i + 1,
-          workoutId: workoutId,
-          workoutSetId: setId,
-          exerciseId: exerciseInput.exerciseId,
-          minReps: exerciseInput.minReps,
-          maxReps: exerciseInput.maxReps,
-          toMaxReps: exerciseInput.toMaxReps,
-          difficulty: exerciseInput.difficulty,
-        );
-        final setExerciseId = await _setExerciseDao.insert(
-          workoutSetExercise,
-          txn,
-        );
-
-        final optionsResult = await _insertAlternativeExerciseOptions(
-          alternativeExerciseIds: exerciseInput.alternativeExerciseIds,
-          workoutVersion: workoutVersion,
-          workoutId: workoutId,
-          workoutSetId: setId,
-          workoutSetExerciseId: setExerciseId,
-          txn: txn,
-        );
-        if (optionsResult.isErr()) return err(optionsResult.error);
-
-        final inlineTargets = exerciseInput.targets;
-        if (inlineTargets != null) {
-          _targetStore.enqueueInlineTargets(
-            batch: targetInsertBatch,
-            targets: inlineTargets,
-            workoutId: workoutId,
-            workoutVersion: workoutVersion,
-            workoutSetId: setId,
-            workoutSetExerciseId: setExerciseId,
-            primaryExerciseId: exerciseInput.exerciseId,
-            createdBy: CreatedBy.user,
-            now: now,
-          );
-        }
-        if (exerciseInput.id != null &&
-            (inlineTargets == null ||
-                exerciseInput.replacePrimaryTargetsOnly)) {
-          final previousTargets =
-              carriedForwardTargetsByOldSetExerciseId[exerciseInput.id!];
-          final carryAllowedExerciseIds =
-              (inlineTargets != null && exerciseInput.replacePrimaryTargetsOnly)
-              ? <int>{...?exerciseInput.alternativeExerciseIds}
-                    .difference(<int>{exerciseInput.exerciseId})
-              : <int>{
-                  exerciseInput.exerciseId,
-                  ...?exerciseInput.alternativeExerciseIds,
-                };
-          if (previousTargets != null && carryAllowedExerciseIds.isNotEmpty) {
-            _targetStore.enqueueCarryForwardTargets(
-              batch: targetInsertBatch,
-              previousTargets: previousTargets,
-              workoutId: workoutId,
-              workoutVersion: workoutVersion,
-              workoutSetId: setId,
-              workoutSetExerciseId: setExerciseId,
-              allowedExerciseIds: carryAllowedExerciseIds,
-              maxAllowedSets: input.maxSets ?? input.minSets,
-              now: now,
-            );
-          }
-        }
-      }
-      return ok(null);
-    } catch (error, stackTrace) {
-      _logger.severe(failure.description, error, stackTrace);
-      return err(failure);
     }
   }
 
@@ -2809,6 +2833,244 @@ class WorkoutRepository implements Repository {
     return ok(null);
   }
 
+  Future<List<WorkoutCardioSetDto>> _createCardioSetsBatch({
+    required Transaction txn,
+    required List<WorkoutCardioSetUpsertInput> setsToCreate,
+    required int workoutId,
+    required int workoutVersion,
+    required Map<int, ExerciseDto> exerciseMap,
+  }) async {
+    if (setsToCreate.isEmpty) return const [];
+
+    final setModels = <WorkoutCardioSet>[
+      for (final input in setsToCreate)
+        WorkoutCardioSet.create(
+          position: input.position,
+          workoutId: workoutId,
+          workoutVersion: workoutVersion,
+          setType: input.setType,
+          restSecs: input.restSecs,
+          rounds: input.rounds,
+        ),
+    ];
+    final setIds = await _cardioSetDao.insertManyReturningIds(setModels, txn);
+    final hydratedSets = [
+      for (int i = 0; i < setModels.length; i++)
+        setModels[i].copyWith(id: Nullable(setIds[i])),
+    ];
+
+    final exerciseModels = <WorkoutCardioSetExercise>[];
+    final exerciseSetIndices = <int>[];
+    for (int sIdx = 0; sIdx < setsToCreate.length; sIdx++) {
+      final input = setsToCreate[sIdx];
+      final setId = setIds[sIdx];
+      for (final exInput in input.exercises) {
+        exerciseModels.add(
+          WorkoutCardioSetExercise.create(
+            position: exInput.position,
+            workoutId: workoutId,
+            workoutVersion: workoutVersion,
+            workoutCardioSetId: setId,
+            exerciseId: exInput.exerciseId,
+            mode: exInput.mode,
+            quantity: exInput.quantity,
+            restSecs: input.setType == CardioSetType.constant
+                ? 0
+                : exInput.restSecs,
+          ),
+        );
+        exerciseSetIndices.add(sIdx);
+      }
+    }
+
+    final exerciseIds = exerciseModels.isEmpty
+        ? const <int>[]
+        : await _cardioSetExerciseDao.insertManyReturningIds(
+            exerciseModels,
+            txn,
+          );
+    final exercisesBySetIdx = <int, List<WorkoutCardioSetExerciseDto>>{};
+    for (int i = 0; i < exerciseModels.length; i++) {
+      final model = exerciseModels[i].copyWith(id: Nullable(exerciseIds[i]));
+      exercisesBySetIdx
+          .putIfAbsent(exerciseSetIndices[i], () => [])
+          .add(
+            WorkoutCardioSetExerciseDto.fromModel(
+              model,
+              exercise: exerciseMap[model.exerciseId],
+            ),
+          );
+    }
+
+    return [
+      for (int sIdx = 0; sIdx < hydratedSets.length; sIdx++)
+        WorkoutCardioSetDto.fromModel(
+          hydratedSets[sIdx],
+          exercises: (exercisesBySetIdx[sIdx] ?? [])
+            ..sort((a, b) => a.position.compareTo(b.position)),
+        ),
+    ];
+  }
+
+  Future<List<WorkoutCardioSetDto>> _updateCardioSetsBatch({
+    required Transaction txn,
+    required Batch writeBatch,
+    required List<WorkoutCardioSetUpsertInput> setsToUpdate,
+    required Map<int, WorkoutCardioSet> existingSetMap,
+    required int workoutId,
+    required int workoutVersion,
+    required Map<int, ExerciseDto> exerciseMap,
+    required int now,
+  }) async {
+    if (setsToUpdate.isEmpty) return const [];
+
+    final existingExercisesWhere = WhereBuilder()
+      ..and(WorkoutCardioSetExerciseColumns.workoutId.equal, workoutId)
+      ..and(
+        WorkoutCardioSetExerciseColumns.workoutVersion.equal,
+        workoutVersion,
+      );
+    final allExistingExercises = await _cardioSetExerciseDao.selectMany(
+      where: existingExercisesWhere.where,
+      whereArgs: existingExercisesWhere.args,
+      trx: txn,
+    );
+    final existingExercisesBySetId = <int, List<WorkoutCardioSetExercise>>{};
+    final existingExerciseById = <int, WorkoutCardioSetExercise>{};
+    for (final existingEx in allExistingExercises) {
+      existingExercisesBySetId
+          .putIfAbsent(existingEx.workoutCardioSetId, () => [])
+          .add(existingEx);
+      existingExerciseById[existingEx.id!] = existingEx;
+    }
+
+    final updatedSets = <WorkoutCardioSet>[];
+    final exerciseIdsToDelete = <int>{};
+    final createExerciseModels = <WorkoutCardioSetExercise>[];
+    final createExerciseSetIndices = <int>[];
+    final exercisesBySetIdx = <int, List<WorkoutCardioSetExerciseDto>>{};
+
+    for (int sIdx = 0; sIdx < setsToUpdate.length; sIdx++) {
+      final input = setsToUpdate[sIdx];
+      final existingSet = existingSetMap[input.id!]!;
+      final updatedSet = existingSet.copyWith(
+        position: input.position,
+        setType: input.setType,
+        restSecs: input.restSecs,
+        rounds: input.rounds,
+        updatedAt: now,
+      );
+      updatedSets.add(updatedSet);
+      writeBatch.update(
+        WorkoutCardioSet.table,
+        updatedSet.toMap(),
+        where: WorkoutCardioSetColumns.id.equal,
+        whereArgs: [updatedSet.id],
+      );
+
+      final existingForSet =
+          existingExercisesBySetId[existingSet.id!] ?? const [];
+      final keepIds = <int>{};
+      final dtoList = exercisesBySetIdx.putIfAbsent(sIdx, () => []);
+
+      for (final exInput in input.exercises) {
+        final int normalizedRestSecs = input.setType == CardioSetType.constant
+            ? 0
+            : exInput.restSecs;
+        if (exInput.id == null) {
+          createExerciseModels.add(
+            WorkoutCardioSetExercise.create(
+              position: exInput.position,
+              workoutId: workoutId,
+              workoutVersion: workoutVersion,
+              workoutCardioSetId: existingSet.id!,
+              exerciseId: exInput.exerciseId,
+              mode: exInput.mode,
+              quantity: exInput.quantity,
+              restSecs: normalizedRestSecs,
+            ),
+          );
+          createExerciseSetIndices.add(sIdx);
+        } else {
+          final existingEx = existingExerciseById[exInput.id!];
+          if (existingEx == null ||
+              existingEx.workoutCardioSetId != existingSet.id) {
+            throw const ServiceError(
+              type: SingleErrorTypes.invalidInput,
+              description:
+                  'Cardio set exercise does not belong to this cardio set',
+            );
+          }
+          keepIds.add(exInput.id!);
+          final updatedEx = existingEx.copyWith(
+            position: exInput.position,
+            exerciseId: exInput.exerciseId,
+            restSecs: normalizedRestSecs,
+            mode: exInput.mode,
+            quantity: exInput.quantity,
+            updatedAt: now,
+          );
+          writeBatch.update(
+            WorkoutCardioSetExercise.table,
+            updatedEx.toMap(),
+            where: WorkoutCardioSetExerciseColumns.id.equal,
+            whereArgs: [updatedEx.id],
+          );
+          dtoList.add(
+            WorkoutCardioSetExerciseDto.fromModel(
+              updatedEx,
+              exercise: exerciseMap[updatedEx.exerciseId],
+            ),
+          );
+        }
+      }
+
+      for (final existingEx in existingForSet) {
+        if (!keepIds.contains(existingEx.id)) {
+          exerciseIdsToDelete.add(existingEx.id!);
+        }
+      }
+    }
+
+    if (exerciseIdsToDelete.isNotEmpty) {
+      final deletedExercises = await deleteManyInChunks(
+        failureType: SingleErrorTypes.operationFailure,
+        dao: _cardioSetExerciseDao,
+        column: WorkoutCardioSetExerciseColumns.id,
+        values: exerciseIdsToDelete,
+        trx: txn,
+      );
+      if (deletedExercises.isErr()) throw deletedExercises.error;
+    }
+
+    if (createExerciseModels.isNotEmpty) {
+      final createdIds = await _cardioSetExerciseDao.insertManyReturningIds(
+        createExerciseModels,
+        txn,
+      );
+      for (int i = 0; i < createExerciseModels.length; i++) {
+        final model = createExerciseModels[i].copyWith(
+          id: Nullable(createdIds[i]),
+        );
+        exercisesBySetIdx[createExerciseSetIndices[i]]!.add(
+          WorkoutCardioSetExerciseDto.fromModel(
+            model,
+            exercise: exerciseMap[model.exerciseId],
+          ),
+        );
+      }
+    }
+
+    return [
+      for (int sIdx = 0; sIdx < updatedSets.length; sIdx++)
+        WorkoutCardioSetDto.fromModel(
+          updatedSets[sIdx],
+          exercises: (exercisesBySetIdx[sIdx] ?? [])
+            ..sort((a, b) => a.position.compareTo(b.position)),
+        ),
+    ];
+  }
+
   Future<Result<WorkoutDto, ServiceError<SingleErrorTypes>>>
   batchUpsertCardioWorkoutSets({
     WorkoutInput? creation,
@@ -2819,14 +3081,15 @@ class WorkoutRepository implements Repository {
     final validationResult = _validateCardioWorkoutSetInputs(inputs);
     if (validationResult.isErr()) return err(validationResult.error);
 
-    final Set<int> exerciseIds = inputs.fold(<int>{}, (acc, setInput) {
+    final exerciseIds = <int>{};
+    for (final setInput in inputs) {
       for (final exercise in setInput.exercises) {
-        acc.add(exercise.exerciseId);
+        exerciseIds.add(exercise.exerciseId);
       }
-      return acc;
-    });
+    }
 
     try {
+      final Map<int, ExerciseDto> exerciseMap;
       if (exerciseIds.isNotEmpty) {
         final exercisesResult = await selectManyInChunks(
           failureType: SingleErrorTypes.operationFailure,
@@ -2848,10 +3111,7 @@ class WorkoutRepository implements Repository {
           );
         }
 
-        final bool hasNonCardio = exercises.any(
-          (exercise) => exercise.type != ExerciseType.cardio,
-        );
-        if (hasNonCardio) {
+        if (exercises.any((e) => e.type != ExerciseType.cardio)) {
           return err(
             const ServiceError(
               type: SingleErrorTypes.invalidInput,
@@ -2860,89 +3120,82 @@ class WorkoutRepository implements Repository {
             ),
           );
         }
+
+        final exerciseMapResult = await hydrateExerciseDtoMap(
+          failureType: SingleErrorTypes.operationFailure,
+          exercises: exercises,
+          strengthExerciseDao: _strengthExerciseDao,
+          cardioExerciseDao: _cardioExerciseDao,
+        );
+        if (exerciseMapResult.isErr()) return err(exerciseMapResult.error);
+        exerciseMap = exerciseMapResult.value;
+      } else {
+        exerciseMap = const {};
       }
 
       return await _cardioSetDao.startTransaction<
         Result<WorkoutDto, ServiceError<SingleErrorTypes>>
       >((txn) async {
-        if (creation != null && workoutId == 0) {
-          final input = creation;
-          final model = Workout.create(
-            name: input.name,
-            difficulty: input.difficulty,
-            muscleGroups: <MuscleGroup>{},
-            description: input.description.value,
-            isFavorite: input.isFavorite,
-            picture: input.picture.value,
-            video: input.video.value,
-            phase: input.phase.value,
-            editorType: input.editorType,
+        final workoutResult = await _resolveWorkoutForBatch(
+          txn,
+          workoutId: workoutId,
+          creation: creation,
+          isCardio: true,
+        );
+        if (workoutResult.isErr()) return err(workoutResult.error);
+        final (:workout, :isNew) = workoutResult.value;
+        workoutId = workout.id!;
+
+        final bool updateVersion;
+        final List<WorkoutCardioSet> existingSets;
+        if (isNew) {
+          updateVersion = false;
+          existingSets = const [];
+        } else {
+          final int workoutRecords = await _workoutRecordDao.count(
+            where: WorkoutRecordColumns.workoutId.equal,
+            whereArgs: [workoutId],
+            trx: txn,
           );
-          workoutId = await _workoutDao.insert(model, txn);
-        }
-        final workout = await _workoutDao.selectOne(workoutId, txn);
-        if (workout == null) {
-          _logger.warning('Workout with id $workoutId not found');
-          return err(
-            const ServiceError(
-              type: SingleErrorTypes.notFound,
-              description: 'Workout not found',
-            ),
-          );
-        }
-        if (creation != null &&
-            creation.editorType != workout.editorType &&
-            !(workout.editorType == EditorType.basic &&
-                creation.editorType == EditorType.advanced)) {
-          return err(
-            const ServiceError(
-              type: SingleErrorTypes.invalidInput,
-              description: 'Incompatible workout type',
-            ),
-          );
-        }
-        if (workout.editorType != EditorType.cardio) {
-          _logger.warning(
-            'Cannot save cardio sets for non-cardio workout $workoutId',
-          );
-          return err(
-            const ServiceError(
-              type: SingleErrorTypes.invalidInput,
-              description: 'Cannot save cardio sets for a strength workout',
-            ),
+          updateVersion = workoutRecords > 0;
+          final existingSetQuery = WhereBuilder()
+            ..and(WorkoutCardioSetColumns.workoutId.equal, workoutId)
+            ..and(
+              WorkoutCardioSetColumns.workoutVersion.equal,
+              workout.version,
+            );
+          existingSets = await _cardioSetDao.selectMany(
+            where: existingSetQuery.where,
+            whereArgs: existingSetQuery.args,
+            trx: txn,
           );
         }
 
-        final int workoutRecords = await _workoutRecordDao.count(
-          where: WorkoutRecordColumns.workoutId.equal,
-          whereArgs: [workoutId],
-          trx: txn,
-        );
-        final bool updateVersion = workoutRecords > 0;
         final int workoutVersion = updateVersion
             ? workout.version + 1
             : workout.version;
+        if (!isNew && creation != null && creation.name != workout.name) {
+          final nameError = await _ensureUniqueWorkoutName(
+            txn,
+            name: creation.name,
+            version: workoutVersion,
+            excludeId: workoutId,
+          );
+          if (nameError != null) return err(nameError);
+        }
 
-        final existingSetQuery = WhereBuilder()
-          ..and(WorkoutCardioSetColumns.workoutId.equal, workoutId)
-          ..and(WorkoutCardioSetColumns.workoutVersion.equal, workout.version);
-        final List<WorkoutCardioSet> existingSets = await _cardioSetDao
-            .selectMany(
-              where: existingSetQuery.where,
-              whereArgs: existingSetQuery.args,
-              trx: txn,
-            );
         final Map<int, WorkoutCardioSet> existingSetMap = {
           for (final set in existingSets) set.id!: set,
         };
-
-        final List<WorkoutCardioSetUpsertInput> setsToCreate = [];
-        final List<WorkoutCardioSetUpsertInput> setsToUpdate = [];
+        final setsToCreate = <WorkoutCardioSetUpsertInput>[];
+        final setsToUpdate = <WorkoutCardioSetUpsertInput>[];
+        final updatedSetIds = <int>{};
         for (final input in inputs) {
           if (input.id == null || updateVersion) {
             setsToCreate.add(input);
           } else if (existingSetMap.containsKey(input.id)) {
             setsToUpdate.add(input);
+            updatedSetIds.add(input.id!);
           } else {
             throw const ServiceError(
               type: SingleErrorTypes.invalidInput,
@@ -2951,11 +3204,9 @@ class WorkoutRepository implements Repository {
           }
         }
 
-        final Set<int> idsToDelete = updateVersion
-            ? <int>{}
-            : existingSetMap.keys.toSet().difference(
-                setsToUpdate.map((e) => e.id!).toSet(),
-              );
+        final idsToDelete = updateVersion
+            ? const <int>{}
+            : existingSetMap.keys.toSet().difference(updatedSetIds);
 
         if (idsToDelete.isNotEmpty) {
           final exercisesDeleted = await deleteManyInChunks(
@@ -2978,137 +3229,32 @@ class WorkoutRepository implements Repository {
         }
 
         final int now = DateUtilities.getNowUtcUnix();
-        for (final input in setsToUpdate) {
-          final existingSet = existingSetMap[input.id!]!;
-          final updatedSet = existingSet.copyWith(
-            position: input.position,
-            setType: input.setType,
-            restSecs: input.restSecs,
-            rounds: input.rounds,
-            updatedAt: now,
-          );
-          await _cardioSetDao.update(updatedSet, txn);
-
-          final List<WorkoutCardioSetExercise> existingExercises =
-              await _cardioSetExerciseDao.selectMany(
-                where: WorkoutCardioSetExerciseColumns.workoutCardioSetId.equal,
-                whereArgs: [existingSet.id!],
-                trx: txn,
-              );
-          final Map<int, WorkoutCardioSetExercise> existingExerciseMap = {
-            for (final exercise in existingExercises) exercise.id!: exercise,
-          };
-
-          final List<WorkoutCardioSetExerciseUpsertInput> exercisesToCreate =
-              [];
-          final List<WorkoutCardioSetExerciseUpsertInput> exercisesToUpdate =
-              [];
-          for (final exInput in input.exercises) {
-            if (exInput.id == null) {
-              exercisesToCreate.add(exInput);
-            } else if (existingExerciseMap.containsKey(exInput.id)) {
-              exercisesToUpdate.add(exInput);
-            } else {
-              throw const ServiceError(
-                type: SingleErrorTypes.invalidInput,
-                description:
-                    'Cardio set exercise does not belong to this cardio set',
-              );
-            }
-          }
-
-          final Set<int> exerciseIdsToDelete = existingExerciseMap.keys
-              .toSet()
-              .difference(exercisesToUpdate.map((e) => e.id!).toSet());
-          if (exerciseIdsToDelete.isNotEmpty) {
-            final deletedExercises = await deleteManyInChunks(
-              failureType: SingleErrorTypes.operationFailure,
-              dao: _cardioSetExerciseDao,
-              column: WorkoutCardioSetExerciseColumns.id,
-              values: exerciseIdsToDelete,
-              trx: txn,
-            );
-            if (deletedExercises.isErr()) throw deletedExercises.error;
-          }
-
-          for (final exInput in exercisesToUpdate) {
-            final existingExercise = existingExerciseMap[exInput.id!]!;
-            final int normalizedRestSecs =
-                input.setType == CardioSetType.constant ? 0 : exInput.restSecs;
-            await _cardioSetExerciseDao.update(
-              existingExercise.copyWith(
-                position: exInput.position,
-                exerciseId: exInput.exerciseId,
-                restSecs: normalizedRestSecs,
-                mode: exInput.mode,
-                quantity: exInput.quantity,
-                updatedAt: now,
-              ),
-              txn,
-            );
-          }
-
-          if (exercisesToCreate.isNotEmpty) {
-            final newExercises = exercisesToCreate
-                .map(
-                  (exInput) => WorkoutCardioSetExercise.create(
-                    position: exInput.position,
-                    workoutId: workoutId,
-                    workoutVersion: workoutVersion,
-                    workoutCardioSetId: existingSet.id!,
-                    exerciseId: exInput.exerciseId,
-                    mode: exInput.mode,
-                    quantity: exInput.quantity,
-                    restSecs: input.setType == CardioSetType.constant
-                        ? 0
-                        : exInput.restSecs,
-                  ),
-                )
-                .toList();
-            await _cardioSetExerciseDao.insertMany(newExercises, txn);
-          }
+        final writeBatch = txn.batch();
+        final updatedDtos = await _updateCardioSetsBatch(
+          txn: txn,
+          writeBatch: writeBatch,
+          setsToUpdate: setsToUpdate,
+          existingSetMap: existingSetMap,
+          workoutId: workoutId,
+          workoutVersion: workoutVersion,
+          exerciseMap: exerciseMap,
+          now: now,
+        );
+        if (writeBatch.length > 0) {
+          await writeBatch.commit(noResult: true);
         }
 
-        for (final input in setsToCreate) {
-          final cardioSet = WorkoutCardioSet.create(
-            position: input.position,
-            workoutId: workoutId,
-            workoutVersion: workoutVersion,
-            setType: input.setType,
-            restSecs: input.restSecs,
-            rounds: input.rounds,
-          );
-          final int cardioSetId = await _cardioSetDao.insert(cardioSet, txn);
+        final createdDtos = await _createCardioSetsBatch(
+          txn: txn,
+          setsToCreate: setsToCreate,
+          workoutId: workoutId,
+          workoutVersion: workoutVersion,
+          exerciseMap: exerciseMap,
+        );
 
-          final newExercises = input.exercises
-              .map(
-                (exInput) => WorkoutCardioSetExercise.create(
-                  position: exInput.position,
-                  workoutId: workoutId,
-                  workoutVersion: workoutVersion,
-                  workoutCardioSetId: cardioSetId,
-                  exerciseId: exInput.exerciseId,
-                  mode: exInput.mode,
-                  quantity: exInput.quantity,
-                  restSecs: input.setType == CardioSetType.constant
-                      ? 0
-                      : exInput.restSecs,
-                ),
-              )
-              .toList();
-          await _cardioSetExerciseDao.insertMany(newExercises, txn);
-        }
-
-        final updatedSetQuery = WhereBuilder()
-          ..and(WorkoutCardioSetColumns.workoutId.equal, workoutId)
-          ..and(WorkoutCardioSetColumns.workoutVersion.equal, workoutVersion);
-        final List<WorkoutCardioSet> updatedSets = await _cardioSetDao
-            .selectMany(
-              where: updatedSetQuery.where,
-              whereArgs: updatedSetQuery.args,
-              trx: txn,
-            );
-        final int updatedTotalSets = updatedSets.fold<int>(
+        final allCardioSetDtos = [...updatedDtos, ...createdDtos]
+          ..sort((a, b) => a.position.compareTo(b.position));
+        final int updatedTotalSets = inputs.fold<int>(
           0,
           (acc, set) => acc + set.rounds,
         );
@@ -3127,22 +3273,12 @@ class WorkoutRepository implements Repository {
           updatedAt: DateUtilities.getNowUtcUnix(),
         );
         await _workoutDao.update(updatedWorkout, txn);
-        final loadedSetsResult = await _loadWorkoutCardioSets(
-          workoutId,
-          workoutVersion,
-          SingleErrorTypes.operationFailure,
-          trx: txn,
-        );
-        if (loadedSetsResult.isErr()) throw loadedSetsResult.error;
 
         _logger.info(
           'Batch upserting cardio workout sets completed successfully',
         );
         return ok(
-          WorkoutDto.fromModel(
-            updatedWorkout,
-            cardioSets: loadedSetsResult.value,
-          ),
+          WorkoutDto.fromModel(updatedWorkout, cardioSets: allCardioSetDtos),
         );
       });
     } on ServiceError<SingleErrorTypes> catch (error) {

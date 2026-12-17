@@ -2574,4 +2574,29 @@ void main() {
     );
     expect(maxBoundaryRes.isOk(), isTrue);
   });
+
+  test(
+    'atomic creation rejects duplicate workout name as invalidInput',
+    () async {
+      final db = await testDatabase.db;
+      final exId = await createStrengthExercise(db);
+      await createTestWorkout(db, name: 'Existing Atomic Workout');
+
+      final dupRes = await workoutRepository.batchUpsertWorkoutSets(
+        creation: const WorkoutInput(
+          name: 'Existing Atomic Workout',
+          difficulty: Difficulty.beginner,
+          editorType: EditorType.basic,
+        ),
+        workoutId: 0,
+        inputs: [
+          buildStandardSetUpsert(
+            exercises: [buildSetExerciseUpsert(exerciseId: exId)],
+          ),
+        ],
+      );
+      expect(dupRes.isErr(), isTrue);
+      expect(dupRes.error.type, SingleErrorTypes.invalidInput);
+    },
+  );
 }

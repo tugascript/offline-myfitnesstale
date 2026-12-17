@@ -223,7 +223,7 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
   }) async {
     _logger.info('Creating workout plan version for plan $workoutPlanId');
     _prefetchedWorkoutPlan = null;
-    emit(state.copyWith(isLoading: true));
+    emit(state.copyWith(isLoading: true, error: const Nullable(null)));
 
     final result = await _workoutPlanService.createWorkoutPlanVersionWithWeeks(
       creation: creation,
@@ -259,7 +259,7 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
   Future<void> createWorkoutPlan(WorkoutPlanInput input) async {
     _logger.info('Creating workout plan');
     _prefetchedWorkoutPlan = null;
-    emit(state.copyWith(isLoading: true));
+    emit(state.copyWith(isLoading: true, error: const Nullable(null)));
 
     final result = await _workoutPlanService.createWorkoutPlan(input);
     if (result.isErr()) {
