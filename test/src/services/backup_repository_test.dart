@@ -18,9 +18,14 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:myfitnesstale/src/data/repositories/backup/inputs/backup_config_input.dart';
+import 'package:myfitnesstale/src/data/services/backup/backup_scheduler_service.dart';
+import 'package:myfitnesstale/src/data/services/network/network_connectivity_service.dart';
+import 'package:myfitnesstale/src/data/services/secure_storage/secure_storage_service.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/backup_config_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/backup_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/backup_passkeys_model.dart';
@@ -72,12 +77,14 @@ import 'package:myfitnesstale/src/data/models/sqlite/workout_set_record_model.da
 import 'package:myfitnesstale/src/data/repositories/backup/backup_binary_codec.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/backup_repository.dart';
 import 'package:myfitnesstale/src/data/services/backup/backup_crypto.dart';
+import 'package:myfitnesstale/src/data/services/backup/backup_destination.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/services/storage/local_file_storage_service.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/utils/errors.dart';
 
+import '../../support/backup_test_fakes.dart';
 import '../../support/test_database.dart';
 
 void main() {
@@ -2910,6 +2917,556 @@ void main() {
       );
       final importsDir = await storage.getImportsDirectory();
       expect(await importsDir.list().isEmpty, isTrue);
+    });
+  });
+
+  group('Scheduled backups & cloud restore', () {
+    const fastCrypto = BackupCrypto(
+      params: BackupCryptoParams(
+        formatVersion: 1,
+        memLimitBytes: 1024 * 1024,
+        opsLimit: 1,
+        saltBytes: 16,
+        nonceBytes: 24,
+        keyBytes: 32,
+        authTagBytes: 16,
+      ),
+    );
+
+    Future<void> seedProfile(Database db) async {
+      final now = DateTime.utc(2026, 12, 1).millisecondsSinceEpoch ~/ 1000;
+      await db.insert(Profile.table, {
+        ProfileColumns.id.value: 1,
+        ProfileColumns.name.value: 'Cloud Tester',
+        ProfileColumns.height.value: 180,
+        ProfileColumns.gender.value: Gender.male.value,
+        ProfileColumns.birthdate.value: 19950101,
+        ProfileColumns.createdAt.value: now,
+        ProfileColumns.updatedAt.value: now,
+      });
+      await db.insert(System.table, {
+        SystemColumns.id.value: 1,
+        SystemColumns.profileId.value: 1,
+        SystemColumns.units.value: Units.metric.value,
+        SystemColumns.theme.value: ThemeType.system.value,
+        SystemColumns.initialSetup.value: SetUpStatus.completed.value,
+        SystemColumns.notificationsOn.value: 0,
+        SystemColumns.createdAt.value: now,
+        SystemColumns.updatedAt.value: now,
+      });
+      await db.insert(RemindersConfig.table, {
+        RemindersConfigColumns.id.value: 1,
+        RemindersConfigColumns.profileId.value: 1,
+        RemindersConfigColumns.workoutsOn.value: 0,
+        RemindersConfigColumns.workoutsReminderTime.value: 480,
+        RemindersConfigColumns.weightRecordsOn.value: 0,
+        RemindersConfigColumns.weightRecordsReminderTime.value: 1920,
+        RemindersConfigColumns.macroTrackingOn.value: 0,
+        RemindersConfigColumns.macroTrackingReminderTime.value: 480,
+        RemindersConfigColumns.createdAt.value: now,
+        RemindersConfigColumns.updatedAt.value: now,
+      });
+    }
+
+    test('saveBackupConfig stores passkey only when encrypted & enabled, and rolls back if OS scheduler throws', () async {
+      final db = await DatabaseHelper().db;
+      await seedProfile(db);
+      final secureStorage = SecureStorageService(
+        storage: InMemoryFlutterSecureStorage(),
+      );
+      final schedulerClient = FakeBackupSchedulerClient();
+      final destination = FakeBackupDestination(BackupProvider.googleDrive);
+      final repo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: storage,
+        backupCrypto: fastCrypto,
+        secureStorageService: secureStorage,
+        schedulerService: BackupSchedulerService(client: schedulerClient),
+        connectivityService: NetworkConnectivityService(
+          client: FakeNetworkConnectivityClient([ConnectivityResult.wifi]),
+        ),
+        destinations: {BackupProvider.googleDrive: destination},
+        isIos: false,
+      );
+
+      final enabledRes = await repo.saveBackupConfig(
+        const BackupConfigInput(
+          provider: BackupProvider.googleDrive,
+          schedule: BackupSchedule.daily,
+          backupsOn: true,
+          encrypted: true,
+          wifiOnly: true,
+          passkey: 'my-strong-passkey',
+        ),
+      );
+      expect(enabledRes.isOk(), isTrue);
+      expect(enabledRes.value.hasStoredPasskey, isTrue);
+      expect(
+        await secureStorage.readScheduledBackupPasskey(),
+        'my-strong-passkey',
+      );
+      expect(schedulerClient.syncCalls, 1);
+
+      // Disabling encryption deletes stored passkey.
+      final unencryptedRes = await repo.saveBackupConfig(
+        const BackupConfigInput(
+          provider: BackupProvider.googleDrive,
+          schedule: BackupSchedule.daily,
+          backupsOn: true,
+          encrypted: false,
+          wifiOnly: true,
+        ),
+      );
+      expect(unencryptedRes.isOk(), isTrue);
+      expect(await secureStorage.readScheduledBackupPasskey(), isNull);
+
+      // Scheduler failure rolls back DB config & passkey.
+      schedulerClient.throwOnSync = true;
+      final failedRes = await repo.saveBackupConfig(
+        const BackupConfigInput(
+          provider: BackupProvider.googleDrive,
+          schedule: BackupSchedule.weekly,
+          backupsOn: true,
+          encrypted: true,
+          wifiOnly: false,
+          passkey: 'rollback-passkey',
+        ),
+      );
+      expect(failedRes.isErr(), isTrue);
+      final loaded = await repo.getBackupConfig();
+      expect(loaded.value.schedule, BackupSchedule.daily);
+      expect(loaded.value.encrypted, isFalse);
+      expect(await secureStorage.readScheduledBackupPasskey(), isNull);
+    });
+
+    test('runScheduledBackupIfDue enforces schedule interval, wifiOnly for cloud, 7-backup retention, and cloud restore', () async {
+      final db = await DatabaseHelper().db;
+      await seedProfile(db);
+      var currentNow = DateTime.utc(2026, 12, 16, 10, 0);
+      final secureStorage = SecureStorageService(
+        storage: InMemoryFlutterSecureStorage(),
+      );
+      final connectivity = FakeNetworkConnectivityClient([
+        ConnectivityResult.mobile,
+      ]);
+      final destination = FakeBackupDestination(BackupProvider.googleDrive);
+
+      final repo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: storage,
+        backupCrypto: fastCrypto,
+        secureStorageService: secureStorage,
+        schedulerService: BackupSchedulerService(
+          client: FakeBackupSchedulerClient(),
+        ),
+        connectivityService: NetworkConnectivityService(client: connectivity),
+        destinations: {BackupProvider.googleDrive: destination},
+        nowProvider: () => currentNow,
+        isIos: false,
+      );
+
+      await repo.saveBackupConfig(
+        const BackupConfigInput(
+          provider: BackupProvider.googleDrive,
+          schedule: BackupSchedule.daily,
+          backupsOn: true,
+          encrypted: true,
+          wifiOnly: true,
+          passkey: 'cloud-pass-123',
+        ),
+      );
+
+      // On cellular with wifiOnly = true -> deferredWifi.
+      final deferred = await repo.runScheduledBackupIfDue(isBackground: true);
+      expect(deferred.isOk(), isTrue);
+      expect(deferred.value.outcome, ScheduledBackupRunOutcome.deferredWifi);
+      expect(destination.storedBytes, isEmpty);
+
+      // Switch to Wi-Fi -> uploads encrypted .emftbackup.
+      connectivity.results = [ConnectivityResult.wifi];
+      final firstRun = await repo.runScheduledBackupIfDue(isBackground: true);
+      expect(firstRun.isOk(), isTrue);
+      expect(firstRun.value.outcome, ScheduledBackupRunOutcome.completed);
+      expect(destination.storedBytes, hasLength(1));
+
+      // 1 hour later -> not due.
+      currentNow = currentNow.add(const Duration(hours: 1));
+      final notDue = await repo.runScheduledBackupIfDue(isBackground: false);
+      expect(notDue.value.outcome, ScheduledBackupRunOutcome.notDue);
+
+      // Run 8 times total -> retention prunes oldest so 7 remain.
+      for (var i = 0; i < 7; i++) {
+        currentNow = currentNow.add(const Duration(hours: 25));
+        final res = await repo.runBackupNow();
+        expect(res.isOk(), isTrue);
+      }
+      expect(destination.storedBytes.length, 7);
+
+      // List cloud backups & restore into DB, verifying passkey is wiped post-restore.
+      final listed = await repo.listCloudBackups(BackupProvider.googleDrive);
+      expect(listed.isOk(), isTrue);
+      expect(listed.value, hasLength(7));
+
+      final staged = await repo.downloadAndStageCloudBackup(
+        provider: BackupProvider.googleDrive,
+        file: listed.value.first,
+      );
+      expect(staged.isOk(), isTrue);
+      expect(staged.value.requiresPassword, isTrue);
+
+      final imported = await repo.importBackupFromStagedFile(
+        staged: staged.value,
+        password: 'cloud-pass-123',
+      );
+      expect(imported.isOk(), isTrue);
+      expect(await secureStorage.readScheduledBackupPasskey(), isNull);
+    });
+
+    test('saveBackupConfig rolls back backup_passkeys row when secure storage write fails', () async {
+      final db = await DatabaseHelper().db;
+      await seedProfile(db);
+      final memoryStorage = InMemoryFlutterSecureStorage()..throwOnWrite = true;
+      final secureStorage = SecureStorageService(storage: memoryStorage);
+      final destination = FakeBackupDestination(BackupProvider.googleDrive);
+      final repo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: storage,
+        backupCrypto: fastCrypto,
+        secureStorageService: secureStorage,
+        schedulerService: BackupSchedulerService(
+          client: FakeBackupSchedulerClient(),
+        ),
+        connectivityService: NetworkConnectivityService(
+          client: FakeNetworkConnectivityClient(),
+        ),
+        destinations: {BackupProvider.googleDrive: destination},
+        isIos: false,
+      );
+
+      final result = await repo.saveBackupConfig(
+        const BackupConfigInput(
+          provider: BackupProvider.googleDrive,
+          schedule: BackupSchedule.daily,
+          backupsOn: true,
+          encrypted: true,
+          wifiOnly: true,
+          destinationUri: 'folder-1',
+          destinationLabel: 'My Fitness Tale Backups',
+          passkey: 'rollback-secret',
+        ),
+      );
+      expect(result.isErr(), isTrue);
+      expect(await db.query(BackupConfig.table), isEmpty);
+      expect(await db.query(BackupPasskeys.table), isEmpty);
+    });
+
+    test('runScheduledBackupIfDue defers offline when wifiOnly is false and scopes due check by provider', () async {
+      final db = await DatabaseHelper().db;
+      await seedProfile(db);
+      var currentNow = DateTime.utc(2026, 12, 16, 10, 0);
+      final connectivity = FakeNetworkConnectivityClient([
+        ConnectivityResult.none,
+      ]);
+      final driveDest = FakeBackupDestination(BackupProvider.googleDrive);
+      final localDest = FakeBackupDestination(BackupProvider.localFile);
+
+      final repo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: storage,
+        backupCrypto: fastCrypto,
+        secureStorageService: SecureStorageService(
+          storage: InMemoryFlutterSecureStorage(),
+        ),
+        schedulerService: BackupSchedulerService(
+          client: FakeBackupSchedulerClient(),
+        ),
+        connectivityService: NetworkConnectivityService(client: connectivity),
+        destinations: {
+          BackupProvider.googleDrive: driveDest,
+          BackupProvider.localFile: localDest,
+        },
+        nowProvider: () => currentNow,
+        isIos: false,
+      );
+
+      await repo.saveBackupConfig(
+        const BackupConfigInput(
+          provider: BackupProvider.googleDrive,
+          schedule: BackupSchedule.daily,
+          backupsOn: true,
+          encrypted: false,
+          wifiOnly: false,
+          destinationUri: 'folder-1',
+          destinationLabel: 'My Fitness Tale Backups',
+        ),
+      );
+
+      final offlineRes = await repo.runScheduledBackupIfDue(isBackground: true);
+      expect(offlineRes.isOk(), isTrue);
+      expect(
+        offlineRes.value.outcome,
+        ScheduledBackupRunOutcome.deferredOffline,
+      );
+
+      connectivity.results = const [ConnectivityResult.mobile];
+      final driveRun = await repo.runScheduledBackupIfDue(isBackground: true);
+      expect(driveRun.isOk(), isTrue);
+      expect(driveRun.value.outcome, ScheduledBackupRunOutcome.completed);
+
+      // Switch to localFile 1 hour later; should be due immediately for new provider.
+      currentNow = currentNow.add(const Duration(hours: 1));
+      await repo.saveBackupConfig(
+        const BackupConfigInput(
+          provider: BackupProvider.localFile,
+          schedule: BackupSchedule.daily,
+          backupsOn: true,
+          encrypted: false,
+          wifiOnly: false,
+          destinationUri: 'local-1',
+          destinationLabel: 'Backups',
+        ),
+      );
+      final localRun = await repo.runScheduledBackupIfDue(isBackground: true);
+      expect(localRun.isOk(), isTrue);
+      expect(localRun.value.outcome, ScheduledBackupRunOutcome.completed);
+    });
+
+    test('runScheduledBackupIfDue recovers backward-clock in_progress run and restore clears backup tables', () async {
+      final db = await DatabaseHelper().db;
+      await seedProfile(db);
+      final currentNow = DateTime.utc(2026, 12, 16, 10, 0);
+      final nowUnix = currentNow.millisecondsSinceEpoch ~/ 1000;
+      final destination = FakeBackupDestination(BackupProvider.googleDrive);
+
+      final repo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: storage,
+        backupCrypto: fastCrypto,
+        secureStorageService: SecureStorageService(
+          storage: InMemoryFlutterSecureStorage(),
+        ),
+        schedulerService: BackupSchedulerService(
+          client: FakeBackupSchedulerClient(),
+        ),
+        connectivityService: NetworkConnectivityService(
+          client: FakeNetworkConnectivityClient(),
+        ),
+        destinations: {BackupProvider.googleDrive: destination},
+        nowProvider: () => currentNow,
+        isIos: false,
+      );
+
+      await repo.saveBackupConfig(
+        const BackupConfigInput(
+          provider: BackupProvider.googleDrive,
+          schedule: BackupSchedule.daily,
+          backupsOn: true,
+          encrypted: false,
+          wifiOnly: true,
+          destinationUri: 'folder-1',
+          destinationLabel: 'My Fitness Tale Backups',
+        ),
+      );
+
+      // Simulate an in_progress row whose startedAt is in the future (clock jumped backward).
+      await db.insert(Backup.table, {
+        BackupColumns.provider.value: BackupProvider.googleDrive.value,
+        BackupColumns.status.value: BackupRunStatus.inProgress.value,
+        BackupColumns.startedAt.value: nowUnix + 3600,
+        BackupColumns.path.value: 'stale.umftbackup',
+        BackupColumns.encrypted.value: 0,
+        BackupColumns.schemaVersion.value: 1,
+        BackupColumns.createdAt.value: nowUnix,
+        BackupColumns.updatedAt.value: nowUnix,
+      });
+
+      final recoveredRun = await repo.runBackupNow();
+      expect(recoveredRun.isOk(), isTrue);
+      expect(recoveredRun.value?.provider, BackupProvider.googleDrive);
+
+      // Restoring from the uploaded backup clears backup_configs and backups tables.
+      final listRes = await repo.listCloudBackups(BackupProvider.googleDrive);
+      final stageRes = await repo.downloadAndStageCloudBackup(
+        provider: BackupProvider.googleDrive,
+        file: listRes.value.first,
+      );
+      final importRes = await repo.importBackupFromStagedFile(
+        staged: stageRes.value,
+      );
+      expect(importRes.isOk(), isTrue);
+      expect(await db.query(BackupConfig.table), isEmpty);
+      expect(await db.query(Backup.table), isEmpty);
+    });
+
+    test(
+      'listCloudBackups succeeds with empty list on fresh Google Drive account',
+      () async {
+        final dest = FakeBackupDestination(BackupProvider.googleDrive);
+        final repo = BackupRepository.create(
+          databaseHelper: DatabaseHelper(),
+          fileStorageService: storage,
+          destinations: {BackupProvider.googleDrive: dest},
+        );
+        final res = await repo.listCloudBackups(BackupProvider.googleDrive);
+        expect(res.isOk(), isTrue);
+        expect(res.value, isEmpty);
+      },
+    );
+
+    test('scheduled backup cleanup deletes only its staged file and preserves sibling export', () async {
+      final db = await database.db;
+      const now = 1764840000;
+      await db.insert(
+        Profile.table,
+        const Profile(
+          name: 'Exporter',
+          height: 175,
+          gender: Gender.other,
+          birthdate: 19950101,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+      await db.insert(
+        System.table,
+        const System(
+          theme: ThemeType.light,
+          units: Units.metric,
+          initialSetup: SetUpStatus.completed,
+          notificationsOn: false,
+          profileId: 1,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+
+      final exportsDir = await storage.getExportsDirectory();
+      final siblingExport = File('${exportsDir.path}/manual_export.json');
+      await siblingExport.writeAsString('{"keep":true}');
+
+      final dest = FakeBackupDestination(BackupProvider.googleDrive);
+      final repo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: storage,
+        secureStorageService: SecureStorageService(
+          storage: InMemoryFlutterSecureStorage(),
+        ),
+        schedulerService: BackupSchedulerService(
+          client: FakeBackupSchedulerClient(),
+        ),
+        connectivityService: NetworkConnectivityService(
+          client: FakeNetworkConnectivityClient(),
+        ),
+        destinations: {BackupProvider.googleDrive: dest},
+        nowProvider: () => DateTime.utc(2026, 12, 18, 0, 0, 0),
+      );
+      await repo.saveBackupConfig(
+        const BackupConfigInput(
+          provider: BackupProvider.googleDrive,
+          schedule: BackupSchedule.daily,
+          backupsOn: true,
+          encrypted: false,
+        ),
+      );
+      final runRes = await repo.runBackupNow();
+      expect(runRes.isOk(), isTrue);
+      expect(await siblingExport.exists(), isTrue);
+      expect(
+        exportsDir.listSync().whereType<File>().map((f) => f.path).toList(),
+        [siblingExport.path],
+      );
+    });
+
+    test('downloadAndStageCloudBackup rejects non-managed filenames', () async {
+      final dest = FakeBackupDestination(BackupProvider.googleDrive);
+      final repo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: storage,
+        destinations: {BackupProvider.googleDrive: dest},
+      );
+      final res = await repo.downloadAndStageCloudBackup(
+        provider: BackupProvider.googleDrive,
+        file: RemoteBackupFileDto(
+          id: 'bad',
+          fileName: '../evil.umftbackup',
+          sizeBytes: 10,
+          modifiedAt: DateTime.utc(2026, 12, 18),
+          isEncrypted: false,
+        ),
+      );
+      expect(res.isErr(), isTrue);
+    });
+
+    test('updateScheduledBackupPasskey rolls back backup_passkeys row on secure storage error', () async {
+      final db = await database.db;
+      final secure = InMemoryFlutterSecureStorage();
+      final repo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: storage,
+        secureStorageService: SecureStorageService(storage: secure),
+        schedulerService: BackupSchedulerService(
+          client: FakeBackupSchedulerClient(),
+        ),
+        connectivityService: NetworkConnectivityService(
+          client: FakeNetworkConnectivityClient(),
+        ),
+        destinations: {
+          BackupProvider.googleDrive: FakeBackupDestination(
+            BackupProvider.googleDrive,
+          ),
+        },
+      );
+      await repo.saveBackupConfig(
+        const BackupConfigInput(
+          provider: BackupProvider.googleDrive,
+          schedule: BackupSchedule.daily,
+          backupsOn: true,
+          encrypted: true,
+          passkey: 'initial-pass-123',
+        ),
+      );
+      final beforeCount = (await db.query(BackupPasskeys.table)).length;
+      secure.throwOnWrite = true;
+      final updateRes = await repo.updateScheduledBackupPasskey(
+        'updated-pass-456',
+      );
+      expect(updateRes.isErr(), isTrue);
+      expect((await db.query(BackupPasskeys.table)).length, beforeCount);
+    });
+
+    test('iOS reconcileBackupSchedule schedules remaining time until due and runBackupNowWithOutcome reports alreadyRunning', () async {
+      final schedulerClient = FakeBackupSchedulerClient();
+      final repo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: storage,
+        secureStorageService: SecureStorageService(
+          storage: InMemoryFlutterSecureStorage(),
+        ),
+        schedulerService: BackupSchedulerService(client: schedulerClient),
+        connectivityService: NetworkConnectivityService(
+          client: FakeNetworkConnectivityClient(),
+        ),
+        destinations: {
+          BackupProvider.iCloud: FakeBackupDestination(BackupProvider.iCloud),
+        },
+        nowProvider: () => DateTime.utc(2026, 12, 18, 12, 0, 0),
+        isIos: true,
+      );
+      await repo.saveBackupConfig(
+        const BackupConfigInput(
+          provider: BackupProvider.iCloud,
+          schedule: BackupSchedule.daily,
+          backupsOn: true,
+          encrypted: false,
+        ),
+      );
+      // No completed backup yet -> schedules promptly (60s)
+      expect(schedulerClient.lastEarliestBeginSeconds, 60);
+
+      schedulerClient.lockAcquired = false;
+      final lockedRes = await repo.runBackupNowWithOutcome();
+      expect(lockedRes.isOk(), isTrue);
+      expect(lockedRes.value.outcome, ScheduledBackupRunOutcome.alreadyRunning);
     });
   });
 }

@@ -21,10 +21,11 @@ require a backend or account.
 The app is suitable for continued development and simulator testing, but not
 for release or irreplaceable user data. Password-encrypted (`.emftbackup`),
 GZIP-compressed (`.umftbackup`), and plain JSON (`.json`) local export/import,
-plus local SQLite database snapshot export, are implemented, while SQLite
-snapshot import/restore and scheduled/cloud backup/restore remain absent,
-platform identifiers and signing are unfinished, and physical-device checks
-remain.
+local SQLite database snapshot export, scheduled cloud/local-folder backups
+(Google Drive on Android, iCloud Drive on iOS, and Local Folder on both
+platforms), and direct Onboarding cloud backup restore are implemented, while
+SQLite snapshot import/restore remains absent, platform identifiers and
+signing are unfinished, and physical-device checks remain.
 
 Repository facts at this review:
 
@@ -79,10 +80,14 @@ with 50 MiB compressed / 100 MiB decompressed limits in a worker isolate before
 touching SQLite, restore all 42 tables atomically in FK-safe order with
 `PRAGMA foreign_key_check`, and clean up `<appDocs>/imports/`.
 `OnboardingScreen` exposes `"Import data"` (`ImportDataModal` +
+`CloudBackupPickerModal` for Google Drive / iCloud Drive restore +
 `ImportPasswordModal` for `.emftbackup` decryption with retry on wrong password).
-There is still no SQLite snapshot import/restore workflow, scheduling engine,
-or cloud/provider integration; `BackupSettingsConfig` remains disabled/coming-soon
-without persistence.
+Scheduled backups are wired in `BackupSettingsConfig` (Daily/Weekly/Monthly,
+platform-scoped Google Drive / iCloud / Local Folder, Wi-Fi-only toggle for
+cloud providers, optional encryption with passkey change, error/reconnect
+callout, `"Back up now"` trigger, 7-backup rolling retention, Android WorkManager
++ iOS `BGProcessingTask` background workers, and foreground launch/resume
+catch-up). SQLite snapshot import/restore remains absent.
 
 Android backup rules exclude the secure-storage plugin's encrypted
 preferences, wrapped keys, and configuration files as well as plaintext JSON
@@ -90,9 +95,13 @@ exports/imports under `app_flutter/exports` and `app_flutter/imports` from
 legacy backup and Android 12+ cloud backup/device transfer. On iOS,
 `LocalFileStorageService` sets `NSURLIsExcludedFromBackupKey` on `exports/`,
 `imports/`, and staged export/import files via a native method channel. Other
-app data retains its existing OS backup behavior. Plaintext passwords and derived
-encryption keys are never cached or persisted; encrypted backups must always be
-unlocked with the backup password.
+app data retains its existing OS backup behavior. When scheduled encrypted
+backups are enabled, the passkey is stored strictly on-device in hardware-backed
+`SecureStorageService` (`first_unlock_this_device` without iCloud Keychain sync
+on iOS; Android Keystore excluded from OS backup) so background jobs can produce
+standard `.emftbackup` files; disabling scheduled encryption/backups or
+completing a restore deletes the stored passkey immediately. Manual encrypted
+exports still never persist passkeys.
 
 ## Implemented capabilities
 

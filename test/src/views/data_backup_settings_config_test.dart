@@ -23,6 +23,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:myfitnesstale/src/data/repositories/backup/backup_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/backup/dtos/backup_config_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/backup/dtos/backup_record_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/dtos/db_snapshot_export_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/dtos/json_export_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/dtos/profile_dto.dart';
@@ -89,9 +91,142 @@ class _TestBackupCubit extends BackupCubit {
   int compressedExportCalls = 0;
   String? lastEncryptedPassword;
   int snapshotExportCalls = 0;
+  int runBackupNowCalls = 0;
+  int reconnectCalls = 0;
 
-  _TestBackupCubit({this.gate, this.errorResult, this.cancelResult = false})
-    : super(backupRepository: BackupRepository.create());
+  _TestBackupCubit({
+    this.gate,
+    this.errorResult,
+    this.cancelResult = false,
+    BackupConfigDto? initialConfig,
+  }) : super(backupRepository: BackupRepository.create()) {
+    if (initialConfig != null) {
+      emit(state.copyWith(config: Nullable(initialConfig)));
+    }
+  }
+
+  @override
+  Future<void> loadBackupConfig() async {
+    if (state.config != null) return;
+    final isIos = defaultTargetPlatform == TargetPlatform.iOS;
+    emit(
+      state.copyWith(
+        isLoadingConfig: false,
+        config: Nullable(BackupConfigDto.initial(isIos: isIos)),
+      ),
+    );
+  }
+
+  @override
+  Future<void> toggleBackupsOn(bool enabled) async {
+    final current =
+        state.config ??
+        BackupConfigDto.initial(
+          isIos: defaultTargetPlatform == TargetPlatform.iOS,
+        );
+    emit(
+      state.copyWith(
+        config: Nullable(
+          current.copyWith(
+            backupsOn: enabled,
+            encrypted: enabled ? current.encrypted : false,
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Future<void> updateBackupSchedule(BackupSchedule schedule) async {
+    final current = state.config;
+    if (current == null) return;
+    emit(
+      state.copyWith(config: Nullable(current.copyWith(schedule: schedule))),
+    );
+  }
+
+  @override
+  Future<void> updateBackupProvider(BackupProvider provider) async {
+    final current = state.config;
+    if (current == null) return;
+    emit(
+      state.copyWith(config: Nullable(current.copyWith(provider: provider))),
+    );
+  }
+
+  @override
+  Future<void> toggleBackupEncryption({
+    required bool encrypted,
+    String? passkey,
+  }) async {
+    final current = state.config;
+    if (current == null) return;
+    emit(
+      state.copyWith(
+        config: Nullable(
+          current.copyWith(
+            encrypted: encrypted,
+            hasStoredPasskey: encrypted,
+            lastError: encrypted ? const Nullable(null) : null,
+            lastErrorCode: encrypted ? const Nullable(null) : null,
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Future<void> toggleWifiOnly(bool wifiOnly) async {
+    final current = state.config;
+    if (current == null) return;
+    emit(
+      state.copyWith(config: Nullable(current.copyWith(wifiOnly: wifiOnly))),
+    );
+  }
+
+  @override
+  Future<void> reconnectBackupProvider() async {
+    reconnectCalls++;
+    final current = state.config;
+    if (current == null) return;
+    emit(
+      state.copyWith(
+        config: Nullable(
+          current.copyWith(
+            lastError: const Nullable(null),
+            lastErrorCode: const Nullable(null),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Future<void> runBackupNow() async {
+    runBackupNowCalls++;
+    final current = state.config;
+    if (current == null) return;
+    final record = BackupRecordDto(
+      id: 1,
+      provider: current.provider,
+      status: BackupRunStatus.completed,
+      startedAt: DateTime.utc(2026, 12, 16, 10, 0),
+      finishedAt: DateTime.utc(2026, 12, 16, 10, 1),
+      path: 'my_fitness_tale_backup_20261216_100000.umftbackup',
+      encrypted: current.encrypted,
+      schemaVersion: 1,
+      sizeBytes: 1024,
+    );
+    emit(
+      state.copyWith(
+        isRunningScheduledBackup: false,
+        lastScheduledBackup: Nullable(record),
+        config: Nullable(
+          current.copyWith(lastCompletedBackup: Nullable(record)),
+        ),
+      ),
+    );
+  }
 
   @override
   Future<void> exportDataToJson() async {
@@ -303,7 +438,7 @@ void main() {
       );
       expect(find.byKey(const ValueKey('profile-data-export')), findsOneWidget);
       expect(find.text(' Backups'), findsOneWidget);
-      expect(find.text('(Coming Soon)'), findsOneWidget);
+      expect(find.text('(Coming Soon)'), findsNothing);
       expect(find.text(' Data Export'), findsOneWidget);
 
       expect(find.text('Backups'), findsOneWidget);
@@ -386,7 +521,7 @@ void main() {
   );
 
   testWidgets(
-    'disables schedule, provider, and encrypted when backups are off while export buttons remain clickable',
+    'disables schedule and encrypted while keeping provider and export buttons clickable when backups are off',
     (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -411,7 +546,9 @@ void main() {
         warnIfMissed: false,
       );
       await tester.pumpAndSettle();
-      expect(find.text('Local File'), findsNothing);
+      expect(find.text('Local File'), findsOneWidget);
+      await tester.tap(find.text('Google Drive').last);
+      await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const ValueKey('backup-encrypted')));
       await tester.pumpAndSettle();
@@ -447,21 +584,23 @@ void main() {
   );
 
   testWidgets(
-    'keeps backup controls disabled when tapped until backups are implemented',
+    'enables scheduled backups, configures encryption and wifi-only, triggers Back up now, and handles reconnect callout',
     (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
 
       final cubit = _TestProfileCubit();
+      final backupCubit = _TestBackupCubit();
       addTearDown(cubit.close);
+      addTearDown(backupCubit.close);
 
-      await tester.pumpWidget(buildSubject(cubit));
+      await tester.pumpWidget(buildSubject(cubit, backupCubit: backupCubit));
       await tester.pumpAndSettle();
 
       final backupsSwitch = tester.widget<AppSwitch>(
         find.byKey(const ValueKey('backup-backups-on')),
       );
-      expect(backupsSwitch.enabled, isFalse);
+      expect(backupsSwitch.enabled, isTrue);
       expect(backupsSwitch.value, isFalse);
 
       await tester.tap(find.byKey(const ValueKey('backup-backups-on')));
@@ -471,26 +610,71 @@ void main() {
         tester
             .widget<AppSwitch>(find.byKey(const ValueKey('backup-backups-on')))
             .value,
-        isFalse,
+        isTrue,
       );
-
-      await tester.tap(
-        find.byKey(const ValueKey('backup-schedule')),
-        warnIfMissed: false,
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Weekly'), findsNothing);
-
-      await tester.tap(
-        find.byKey(const ValueKey('backup-provider')),
-        warnIfMissed: false,
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Local File'), findsNothing);
+      expect(find.byKey(const ValueKey('backup-wifi-only')), findsOneWidget);
+      expect(find.byKey(const ValueKey('backup-now-button')), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('backup-encrypted')));
       await tester.pumpAndSettle();
-      expect(find.byType(BackupPasskeyModal), findsNothing);
+      expect(find.byType(BackupPasskeyModal), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('backup-passkey-input')),
+        'my-backup-passkey',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('backup-passkey-confirm-input')),
+        'my-backup-passkey',
+      );
+      await tester.tap(find.text('SAVE'));
+      await tester.pumpAndSettle();
+      expect(backupCubit.state.config?.encrypted, isTrue);
+      expect(
+        find.byKey(const ValueKey('backup-change-passkey')),
+        findsOneWidget,
+      );
+
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('backup-wifi-only')),
+      );
+      await tester.tap(find.byKey(const ValueKey('backup-wifi-only')));
+      await tester.pumpAndSettle();
+      expect(backupCubit.state.config?.wifiOnly, isFalse);
+
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('backup-now-button')),
+      );
+      await tester.tap(find.byKey(const ValueKey('backup-now-button')));
+      await tester.pumpAndSettle();
+      expect(backupCubit.runBackupNowCalls, 1);
+
+      // Error callout + Reconnect action
+      final errorCubit = _TestBackupCubit(
+        initialConfig: const BackupConfigDto(
+          provider: BackupProvider.googleDrive,
+          schedule: BackupSchedule.daily,
+          backupsOn: true,
+          encrypted: false,
+          lastError: 'Google Drive authorization expired.',
+          lastErrorCode: BackupErrorCode.authRequired,
+        ),
+      );
+      addTearDown(errorCubit.close);
+      await tester.pumpWidget(buildSubject(cubit, backupCubit: errorCubit));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('backup-error-callout')),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('backup-error-action')),
+      );
+      await tester.tap(find.byKey(const ValueKey('backup-error-action')));
+      await tester.pumpAndSettle();
+      expect(errorCubit.reconnectCalls, 1);
+      expect(find.byKey(const ValueKey('backup-error-callout')), findsNothing);
     },
   );
 
@@ -890,6 +1074,116 @@ void main() {
         find.textContaining('Database snapshot exported to'),
         findsNothing,
       );
+    },
+  );
+
+  testWidgets(
+    'BackupSettingsConfig renders without overflow at 320px width and 200% text scaling',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final cubit = _TestProfileCubit();
+      final backupCubit = _TestBackupCubit(
+        initialConfig: BackupConfigDto(
+          provider: BackupProvider.googleDrive,
+          schedule: BackupSchedule.daily,
+          backupsOn: true,
+          encrypted: true,
+          hasStoredPasskey: true,
+          wifiOnly: true,
+          destinationLabel: 'My Fitness Tale Backups',
+          lastError: 'Backup passkey is missing for scheduled backups.',
+          lastErrorCode: BackupErrorCode.passkeyMissing,
+        ),
+      );
+      addTearDown(cubit.close);
+      addTearDown(backupCubit.close);
+
+      await tester.pumpWidget(
+        BlocProvider<BackupCubit>.value(
+          value: backupCubit,
+          child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2.0)),
+              child: child!,
+            ),
+            home: AppSizesScope(
+              sizes: AppSizes.forScreenSize(AppScreenSize.sm),
+              child: const Scaffold(
+                body: SingleChildScrollView(
+                  child: Padding(
+                    padding: EdgeInsets.all(8),
+                    child: BackupSettingsConfig(isLoading: false),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(
+        find.byKey(const ValueKey('backup-error-callout')),
+        findsOneWidget,
+      );
+      expect(find.text('Set passkey'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'BackupErrorCode.passkeyMissing Set passkey action opens modal and re-enables encryption',
+    (tester) async {
+      final cubit = _TestProfileCubit();
+      final backupCubit = _TestBackupCubit(
+        initialConfig: BackupConfigDto(
+          provider: BackupProvider.googleDrive,
+          schedule: BackupSchedule.daily,
+          backupsOn: true,
+          encrypted: false,
+          hasStoredPasskey: false,
+          wifiOnly: true,
+          lastError: 'Scheduled backup passkey is missing.',
+          lastErrorCode: BackupErrorCode.passkeyMissing,
+        ),
+      );
+      addTearDown(cubit.close);
+      addTearDown(backupCubit.close);
+
+      await tester.pumpWidget(buildSubject(cubit, backupCubit: backupCubit));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('backup-error-action')),
+      );
+      await tester.tap(find.byKey(const ValueKey('backup-error-action')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(BackupPasskeyModal), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('backup-passkey-input')),
+        'recovered-passkey',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('backup-passkey-confirm-input')),
+        'recovered-passkey',
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AppSaveButtons),
+          matching: find.byType(AppElevatedButton),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(backupCubit.state.config?.encrypted, isTrue);
+      expect(backupCubit.state.config?.hasStoredPasskey, isTrue);
+      expect(backupCubit.state.config?.lastError, isNull);
     },
   );
 }

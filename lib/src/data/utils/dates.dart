@@ -34,6 +34,10 @@ sealed class DateUtilities {
     ).toLocal();
   }
 
+  static DateTime fromUtcUnix(int unixSeconds) {
+    return DateTime.fromMillisecondsSinceEpoch(unixSeconds * 1000, isUtc: true);
+  }
+
   static int getNumericDate(DateTime date) {
     return date.year * 10000 + date.month * 100 + date.day;
   }

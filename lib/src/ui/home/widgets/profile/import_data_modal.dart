@@ -20,7 +20,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/design_system/design_system.dart';
 
-enum ImportDataSource { localJsonFile }
+enum ImportDataSource { localJsonFile, cloudDrive }
 
 class ImportDataModal extends StatelessWidget {
   const ImportDataModal({super.key});
@@ -60,16 +60,9 @@ class ImportDataModal extends StatelessWidget {
             isLoading: false,
             label: driveLabel,
             icon: Icons.cloud_outlined,
-            onPressed: null,
-          ),
-          SizedBox(height: sizes.halfSpacing),
-          Text(
-            'Cloud backup restore coming soon',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: sizes.smallFontSize,
-              color: colors.textMuted,
-            ),
+            onPressed: () {
+              Navigator.of(context).pop(ImportDataSource.cloudDrive);
+            },
           ),
         ],
       ),

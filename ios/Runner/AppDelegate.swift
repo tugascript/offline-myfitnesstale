@@ -1,3 +1,4 @@
+import BackgroundTasks
 import Flutter
 import UIKit
 import UniformTypeIdentifiers
@@ -11,23 +12,100 @@ import UserNotifications
     "myfitnesstale/file_export"
   private static let fileImportChannel =
     "myfitnesstale/file_import"
+  private static let backupWorkerCallbackChannel =
+    "myfitnesstale/backup_worker_callback"
   private static let maxImportBytes: Int64 = 50 * 1024 * 1024
 
   private var activeImportDelegate: ImportDocumentPickerDelegate?
+  private var backupPlatformChannels: BackupPlatformChannels?
 
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     UNUserNotificationCenter.current().delegate = self as UNUserNotificationCenterDelegate
+    BGTaskScheduler.shared.register(
+      forTaskWithIdentifier: BackupPlatformChannels.scheduledBackupTaskId,
+      using: nil
+    ) { [weak self] task in
+      guard let processingTask = task as? BGProcessingTask else {
+        task.setTaskCompleted(success: false)
+        return
+      }
+      self?.handleScheduledBackupTask(processingTask)
+    }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
-  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
-    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+  private func handleScheduledBackupTask(_ task: BGProcessingTask) {
+    guard BackupExecutionLock.shared.tryAcquire() else {
+      BackupPlatformChannels.rescheduleBackgroundTaskFromDefaultsIfEnabled()
+      task.setTaskCompleted(success: true)
+      return
+    }
 
-    let messenger = engineBridge.applicationRegistrar.messenger()
+    var finished = false
+    var bgEngine: FlutterEngine?
+    var bgChannels: BackupPlatformChannels?
 
+    let cleanup: (Bool) -> Void = { success in
+      dispatchPrecondition(condition: .onQueue(.main))
+      guard !finished else { return }
+      finished = true
+      let engineToDestroy = bgEngine
+      bgEngine = nil
+      bgChannels = nil
+
+      DispatchQueue.main.async {
+        engineToDestroy?.destroyContext()
+      }
+      BackupExecutionLock.shared.release()
+      BackupPlatformChannels.rescheduleBackgroundTaskFromDefaultsIfEnabled()
+      task.setTaskCompleted(success: success)
+    }
+
+    task.expirationHandler = {
+      DispatchQueue.main.async { cleanup(false) }
+    }
+
+    DispatchQueue.main.async {
+      guard !finished else { return }
+      let engine = FlutterEngine(name: "scheduled_backup_engine", project: nil, allowHeadlessExecution: true)
+      bgEngine = engine
+
+      guard engine.run(
+        withEntrypoint: "runScheduledBackupEntrypoint",
+        libraryURI: "package:myfitnesstale/src/data/services/backup/backup_background_entrypoint.dart"
+      ) else {
+        cleanup(false)
+        return
+      }
+
+      GeneratedPluginRegistrant.register(with: engine)
+      let messenger = engine.binaryMessenger
+      Self.registerBackupExclusionChannel(messenger: messenger)
+      let channels = BackupPlatformChannels(presenterProvider: nil)
+      channels.register(messenger: messenger)
+      bgChannels = channels
+
+      let callbackChannel = FlutterMethodChannel(
+        name: Self.backupWorkerCallbackChannel,
+        binaryMessenger: messenger
+      )
+      callbackChannel.setMethodCallHandler { call, result in
+        if call.method == "complete" {
+          let args = call.arguments as? [String: Any]
+          let outcome = args?["outcome"] as? String ?? "failure"
+          result(nil)
+          cleanup(outcome == "success")
+        } else {
+          result(FlutterMethodNotImplemented)
+        }
+      }
+    }
+  }
+
+  private static func registerBackupExclusionChannel(messenger: FlutterBinaryMessenger) {
     let backupExclusionChannel = FlutterMethodChannel(
       name: Self.storageBackupExclusionChannel,
       binaryMessenger: messenger
@@ -69,6 +147,17 @@ import UserNotifications
         )
       }
     }
+  }
+
+  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+
+    let messenger = engineBridge.applicationRegistrar.messenger()
+
+    Self.registerBackupExclusionChannel(messenger: messenger)
+    let channels = BackupPlatformChannels(presenterProvider: { Self.topViewController() })
+    channels.register(messenger: messenger)
+    self.backupPlatformChannels = channels
 
     let exportChannel = FlutterMethodChannel(
       name: Self.fileExportChannel,
@@ -372,50 +461,6 @@ private final class ImportDocumentPickerDelegate: NSObject,
     completer.complete(value)
   }
 
-  private static func copyWithSizeLimit(
-    from sourceURL: URL,
-    to destinationURL: URL,
-    maxBytes: Int64
-  ) throws {
-    if let attributes = try? FileManager.default.attributesOfItem(atPath: sourceURL.path),
-      let fileSize = attributes[.size] as? NSNumber,
-      fileSize.int64Value > maxBytes
-    {
-      throw ImportSizeLimitError()
-    }
-
-    if FileManager.default.fileExists(atPath: destinationURL.path) {
-      try FileManager.default.removeItem(at: destinationURL)
-    }
-    FileManager.default.createFile(atPath: destinationURL.path, contents: nil)
-
-    let inputHandle = try FileHandle(forReadingFrom: sourceURL)
-    defer { try? inputHandle.close() }
-    let outputHandle = try FileHandle(forWritingTo: destinationURL)
-    defer { try? outputHandle.close() }
-
-    let chunkSize = 64 * 1024
-    var totalRead: Int64 = 0
-    while true {
-      let shouldContinue = try autoreleasepool { () -> Bool in
-        let chunk = try inputHandle.read(upToCount: chunkSize)
-        guard let data = chunk, !data.isEmpty else {
-          return false
-        }
-        totalRead += Int64(data.count)
-        if totalRead > maxBytes {
-          throw ImportSizeLimitError()
-        }
-        try outputHandle.write(contentsOf: data)
-        return true
-      }
-      if !shouldContinue {
-        break
-      }
-    }
-    try outputHandle.synchronize()
-  }
-
   func documentPicker(
     _ controller: UIDocumentPickerViewController,
     didPickDocumentsAt urls: [URL]
@@ -439,25 +484,17 @@ private final class ImportDocumentPickerDelegate: NSObject,
         }
       }
 
-      var coordinatorError: NSError?
-      var copyError: Error?
-      let coordinator = NSFileCoordinator()
-      coordinator.coordinate(readingItemAt: sourceURL, options: [], error: &coordinatorError) {
-        coordinatedURL in
-        do {
-          try Self.copyWithSizeLimit(
+      do {
+        try BackupPlatformChannels.coordinateReading(at: sourceURL) { coordinatedURL in
+          try BackupPlatformChannels.copyFileWithLimit(
             from: coordinatedURL,
             to: destinationURL,
             maxBytes: maxImportBytes
           )
-        } catch {
-          copyError = error
         }
-      }
-
-      if let error = copyError ?? coordinatorError {
+      } catch {
         try? FileManager.default.removeItem(at: destinationURL)
-        let isSizeLimit = error is ImportSizeLimitError
+        let isSizeLimit = error.localizedDescription.contains("maximum supported size")
         let code = isSizeLimit ? "IMPORT_FILE_TOO_LARGE" : "PICK_IMPORT_FAILED"
         let message =
           isSizeLimit
@@ -488,5 +525,3 @@ private final class ImportDocumentPickerDelegate: NSObject,
     finish(false)
   }
 }
-
-private struct ImportSizeLimitError: Error {}

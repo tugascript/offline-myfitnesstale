@@ -23,10 +23,14 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/migration_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/profile_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/reminders_config_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/system_model.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/backup_binary_codec.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/backup_repository.dart';
 import 'package:myfitnesstale/src/data/services/backup/backup_crypto.dart';
+import 'package:myfitnesstale/src/data/services/backup/backup_scheduler_service.dart';
+import 'package:myfitnesstale/src/data/services/network/network_connectivity_service.dart';
+import 'package:myfitnesstale/src/data/services/secure_storage/secure_storage_service.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/services/storage/local_file_storage_service.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
@@ -34,6 +38,7 @@ import 'package:myfitnesstale/src/ui/home/view_models/backup_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/states/backup_state.dart';
 import 'package:myfitnesstale/src/utils/errors.dart';
 
+import '../../support/backup_test_fakes.dart';
 import '../../support/test_database.dart';
 
 void main() {
@@ -966,6 +971,146 @@ void main() {
         await cubit.cancelPendingImport();
         expect(emitted, isEmpty);
         expect(cubit.state.importCancelled, isFalse);
+      },
+    );
+  });
+
+  group('Scheduled backups & cloud restore in BackupCubit', () {
+    const fastCrypto = BackupCrypto(
+      params: BackupCryptoParams(
+        formatVersion: 1,
+        memLimitBytes: 1024 * 1024,
+        opsLimit: 1,
+        saltBytes: 16,
+        nonceBytes: 24,
+        keyBytes: 32,
+        authTagBytes: 16,
+      ),
+    );
+
+    test('loads config, enables scheduled encrypted backup, runs backup now, and restores from cloud', () async {
+      final db = await DatabaseHelper().db;
+      final now = DateTime.utc(2026, 12, 16).millisecondsSinceEpoch ~/ 1000;
+      await db.insert(Profile.table, {
+        ProfileColumns.id.value: 1,
+        ProfileColumns.name.value: 'Cubit Cloud User',
+        ProfileColumns.height.value: 175,
+        ProfileColumns.gender.value: Gender.female.value,
+        ProfileColumns.birthdate.value: 19950101,
+        ProfileColumns.createdAt.value: now,
+        ProfileColumns.updatedAt.value: now,
+      });
+      await db.insert(System.table, {
+        SystemColumns.id.value: 1,
+        SystemColumns.profileId.value: 1,
+        SystemColumns.units.value: Units.metric.value,
+        SystemColumns.theme.value: ThemeType.system.value,
+        SystemColumns.initialSetup.value: SetUpStatus.completed.value,
+        SystemColumns.notificationsOn.value: 0,
+        SystemColumns.createdAt.value: now,
+        SystemColumns.updatedAt.value: now,
+      });
+      await db.insert(RemindersConfig.table, {
+        RemindersConfigColumns.id.value: 1,
+        RemindersConfigColumns.profileId.value: 1,
+        RemindersConfigColumns.workoutsOn.value: 0,
+        RemindersConfigColumns.workoutsReminderTime.value: 480,
+        RemindersConfigColumns.weightRecordsOn.value: 0,
+        RemindersConfigColumns.weightRecordsReminderTime.value: 1920,
+        RemindersConfigColumns.macroTrackingOn.value: 0,
+        RemindersConfigColumns.macroTrackingReminderTime.value: 480,
+        RemindersConfigColumns.createdAt.value: now,
+        RemindersConfigColumns.updatedAt.value: now,
+      });
+
+      final secureStorage = SecureStorageService(
+        storage: InMemoryFlutterSecureStorage(),
+      );
+      final dest = FakeBackupDestination(BackupProvider.googleDrive);
+      final repo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: storage,
+        backupCrypto: fastCrypto,
+        secureStorageService: secureStorage,
+        schedulerService: BackupSchedulerService(
+          client: FakeBackupSchedulerClient(),
+        ),
+        connectivityService: NetworkConnectivityService(
+          client: FakeNetworkConnectivityClient(),
+        ),
+        destinations: {BackupProvider.googleDrive: dest},
+        isIos: false,
+      );
+
+      final cubit = BackupCubit(backupRepository: repo);
+      addTearDown(cubit.close);
+
+      await cubit.loadBackupConfig();
+      expect(cubit.state.config?.backupsOn, isFalse);
+
+      await cubit.toggleBackupsOn(true);
+      expect(cubit.state.config?.backupsOn, isTrue);
+
+      await cubit.toggleBackupEncryption(
+        encrypted: true,
+        passkey: 'cubit-pass-123',
+      );
+      expect(cubit.state.config?.encrypted, isTrue);
+
+      await cubit.updateBackupSchedule(BackupSchedule.weekly);
+      expect(cubit.state.config?.schedule, BackupSchedule.weekly);
+
+      await cubit.toggleWifiOnly(false);
+      expect(cubit.state.config?.wifiOnly, isFalse);
+
+      await cubit.runBackupNow();
+      expect(cubit.state.lastScheduledBackup, isNotNull);
+      expect(cubit.state.error, isNull);
+
+      await cubit.loadCloudBackupsForRestore(BackupProvider.googleDrive);
+      expect(cubit.state.cloudBackups, hasLength(1));
+
+      await cubit.restoreFromCloudBackup(
+        provider: BackupProvider.googleDrive,
+        file: cubit.state.cloudBackups.first,
+      );
+      expect(cubit.state.pendingEncryptedImport, isNotNull);
+
+      await cubit.submitImportPassword('cubit-pass-123');
+      expect(cubit.state.lastImport, isNotNull);
+      expect(cubit.state.pendingEncryptedImport, isNull);
+    });
+
+    test(
+      'runBackupNow surfaces error when backup is already running',
+      () async {
+        final scheduler = FakeBackupSchedulerClient()..lockAcquired = false;
+        final repo = BackupRepository.create(
+          databaseHelper: DatabaseHelper(),
+          fileStorageService: LocalFileStorageService.create(
+            directoryProvider: () async => tempDir,
+          ),
+          secureStorageService: SecureStorageService(
+            storage: InMemoryFlutterSecureStorage(),
+          ),
+          schedulerService: BackupSchedulerService(client: scheduler),
+          connectivityService: NetworkConnectivityService(
+            client: FakeNetworkConnectivityClient(),
+          ),
+          destinations: {
+            BackupProvider.googleDrive: FakeBackupDestination(
+              BackupProvider.googleDrive,
+            ),
+          },
+        );
+        final cubit = BackupCubit(backupRepository: repo);
+        addTearDown(cubit.close);
+
+        await cubit.runBackupNow();
+        expect(
+          cubit.state.error?.description,
+          'A backup is already in progress',
+        );
       },
     );
   });

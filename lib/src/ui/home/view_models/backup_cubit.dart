@@ -19,10 +19,14 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
 
 import '../../../data/repositories/backup/backup_repository.dart';
+import '../../../data/repositories/backup/dtos/backup_config_dto.dart';
 import '../../../data/repositories/backup/dtos/db_snapshot_export_dto.dart';
 import '../../../data/repositories/backup/dtos/json_export_dto.dart';
 import '../../../data/repositories/backup/dtos/json_import_dto.dart';
+import '../../../data/repositories/backup/dtos/remote_backup_file_dto.dart';
 import '../../../data/repositories/backup/dtos/staged_import_dto.dart';
+import '../../../data/repositories/backup/inputs/backup_config_input.dart';
+import '../../../data/utils/enums.dart';
 import '../../../utils/errors.dart';
 import '../../../utils/nullable.dart';
 import '../../../utils/result.dart';
@@ -30,10 +34,17 @@ import '../../core/view_models/states/common_state.dart';
 import 'states/backup_state.dart';
 
 class BackupCubit extends Cubit<BackupState> {
+  static const Duration _dueCheckThrottle = Duration(minutes: 5);
+
   final BackupRepository _backupRepository;
   final Logger _logger = Logger('Backup Cubit');
+  DateTime? _lastDueCheckAt;
+  bool _isForegroundDueCheckInFlight = false;
 
   BackupCubit({required this._backupRepository}) : super(BackupState.initial());
+
+  ErrorState _toErrorState(ServiceError<ErrorTypes> error) =>
+      ErrorState(type: error.type.name, description: error.description);
 
   Future<void> _runExport<T>({
     required BackupExportKind kind,
@@ -211,18 +222,21 @@ class BackupCubit extends Cubit<BackupState> {
     );
   }
 
-  /// Picks a `.emftbackup`, `.umftbackup`, or `.json` file, validates its
-  /// extension and headers, and either imports immediately or pauses in
-  /// `pendingEncryptedImport` so the UI can prompt for the backup password.
-  Future<void> importBackupFromFile() async {
-    if (state.isBusy) {
-      _logger.info(
-        'Backup operation already in progress, skipping backup import',
-      );
-      return;
-    }
+  Future<void> importBackupFromFile() => _runStagedImport<OperationErrorTypes>(
+    startLogMessage: 'Picking backup file for import',
+    failureLogMessage: 'Failed to import backup file',
+    successLogSuffix: '',
+    stage: _backupRepository.pickImportBackup,
+  );
 
-    _logger.info('Picking backup file for import');
+  Future<void> _runStagedImport<E extends ErrorTypes>({
+    required String startLogMessage,
+    required String failureLogMessage,
+    required String successLogSuffix,
+    required Future<Result<StagedImportDto?, ServiceError<E>>> Function() stage,
+  }) async {
+    if (state.isBusy) return;
+    _logger.info(startLogMessage);
     emit(
       state.copyWith(
         isImporting: true,
@@ -232,39 +246,29 @@ class BackupCubit extends Cubit<BackupState> {
       ),
     );
 
-    final pickResult = await _backupRepository.pickImportBackup();
+    final stageResult = await stage();
     if (isClosed) {
-      if (pickResult.isOk() && pickResult.value != null) {
-        final cancelResult = await _backupRepository.cancelStagedImport(
-          pickResult.value!,
-        );
-        if (cancelResult.isErr()) {
-          _logger.warning(
-            'Failed to clean up staged import after cubit closed',
-            cancelResult.error,
-          );
-        }
+      if (stageResult.isOk() && stageResult.value != null) {
+        await _backupRepository.cancelStagedImport(stageResult.value!);
       }
       return;
     }
 
-    if (pickResult.isErr()) {
-      final error = pickResult.error;
-      _logger.warning('Failed to pick backup file', error);
+    if (stageResult.isErr()) {
+      final error = stageResult.error;
+      _logger.warning(failureLogMessage, error);
       emit(
         state.copyWith(
           isImporting: false,
           importCancelled: false,
           pendingEncryptedImport: const Nullable(null),
-          error: Nullable(
-            ErrorState(type: error.type.name, description: error.description),
-          ),
+          error: Nullable(_toErrorState(error)),
         ),
       );
       return;
     }
 
-    final staged = pickResult.value;
+    final staged = stageResult.value;
     if (staged == null) {
       _logger.info('Backup import cancelled by user');
       emit(
@@ -279,6 +283,18 @@ class BackupCubit extends Cubit<BackupState> {
       return;
     }
 
+    await _continueFromStagedImport(
+      staged,
+      failureLogMessage: failureLogMessage,
+      successLogSuffix: successLogSuffix,
+    );
+  }
+
+  Future<void> _continueFromStagedImport(
+    StagedImportDto staged, {
+    required String failureLogMessage,
+    required String successLogSuffix,
+  }) async {
     if (staged.requiresPassword) {
       _logger.info('Encrypted backup staged; awaiting password');
       emit(
@@ -301,8 +317,8 @@ class BackupCubit extends Cubit<BackupState> {
       result: importResult,
       staged: staged,
       allowPasswordRetry: false,
-      failureLogMessage: 'Failed to import backup file',
-      successLogSuffix: '',
+      failureLogMessage: failureLogMessage,
+      successLogSuffix: successLogSuffix,
     );
   }
 
@@ -431,6 +447,381 @@ class BackupCubit extends Cubit<BackupState> {
         );
       }
     }
+    _backupRepository.dispose();
     return super.close();
   }
+
+  Future<void> loadBackupConfig() async {
+    if (state.isLoadingConfig || state.isSavingConfig) return;
+    emit(state.copyWith(isLoadingConfig: true));
+    final result = await _backupRepository.getBackupConfig();
+    if (isClosed) return;
+
+    if (result.isErr()) {
+      emit(
+        state.copyWith(
+          isLoadingConfig: false,
+          error: Nullable(_toErrorState(result.error)),
+        ),
+      );
+      return;
+    }
+
+    emit(
+      state.copyWith(isLoadingConfig: false, config: Nullable(result.value)),
+    );
+  }
+
+  Future<void> initializeAndCheckDueBackup() async {
+    if (state.isBusy || _isForegroundDueCheckInFlight) return;
+    if (state.config == null && !state.isLoadingConfig) {
+      await loadBackupConfig();
+    }
+    if (isClosed || state.isBusy || state.config?.backupsOn != true) return;
+    await reconcileAndCheckDueBackup();
+  }
+
+  Future<void> reconcileAndCheckDueBackup() async {
+    if (state.isBusy || _isForegroundDueCheckInFlight) return;
+    await _backupRepository.reconcileBackupSchedule();
+    if (isClosed || state.isBusy) return;
+    await checkDueBackupIfNeeded(force: true);
+  }
+
+  Future<void> checkDueBackupIfNeeded({bool force = false}) async {
+    if (isClosed || state.isBusy || _isForegroundDueCheckInFlight) return;
+    final now = DateTime.now();
+    if (!force &&
+        _lastDueCheckAt != null &&
+        now.difference(_lastDueCheckAt!) < _dueCheckThrottle) {
+      return;
+    }
+    _lastDueCheckAt = now;
+    _isForegroundDueCheckInFlight = true;
+    try {
+      final runResult = await _backupRepository.runScheduledBackupIfDue(
+        isBackground: false,
+      );
+      if (isClosed) return;
+      if ((runResult.isOk() &&
+              runResult.value.outcome == ScheduledBackupRunOutcome.completed) ||
+          runResult.isErr()) {
+        await loadBackupConfig();
+      }
+    } finally {
+      _isForegroundDueCheckInFlight = false;
+    }
+  }
+
+  Future<BackupConfigDto?> _ensureConfigLoaded() async {
+    if (state.config != null) return state.config;
+    await loadBackupConfig();
+    return state.config;
+  }
+
+  BackupConfigInput _configInputFrom(
+    BackupConfigDto current, {
+    BackupProvider? provider,
+    BackupSchedule? schedule,
+    bool? backupsOn,
+    bool? encrypted,
+    bool? wifiOnly,
+    String? destinationUri,
+    String? destinationLabel,
+    bool clearDestination = false,
+    String? passkey,
+  }) => BackupConfigInput(
+    provider: provider ?? current.provider,
+    schedule: schedule ?? current.schedule,
+    backupsOn: backupsOn ?? current.backupsOn,
+    encrypted: encrypted ?? current.encrypted,
+    wifiOnly: wifiOnly ?? current.wifiOnly,
+    destinationUri: clearDestination
+        ? null
+        : (destinationUri ?? current.destinationUri),
+    destinationLabel: clearDestination
+        ? null
+        : (destinationLabel ?? current.destinationLabel),
+    passkey: passkey,
+  );
+
+  bool _applyConfigResult(
+    Result<BackupConfigDto, ServiceError<ErrorTypes>> result,
+  ) {
+    if (result.isErr()) {
+      emit(
+        state.copyWith(
+          isSavingConfig: false,
+          error: Nullable(_toErrorState(result.error)),
+        ),
+      );
+      return false;
+    }
+    emit(
+      state.copyWith(
+        isSavingConfig: false,
+        config: Nullable(result.value),
+        error: const Nullable(null),
+      ),
+    );
+    return true;
+  }
+
+  Future<void> _connectAndSave(
+    BackupConfigDto current, {
+    required BackupProvider provider,
+    required BackupConfigInput Function(BackupDestinationSetupResult setup)
+    buildInput,
+  }) async {
+    emit(state.copyWith(isSavingConfig: true, error: const Nullable(null)));
+    final connectResult = await _backupRepository.connectBackupProvider(
+      provider,
+    );
+    if (isClosed) return;
+    if (connectResult.isErr()) {
+      emit(
+        state.copyWith(
+          isSavingConfig: false,
+          error: Nullable(_toErrorState(connectResult.error)),
+        ),
+      );
+      return;
+    }
+    final setup = connectResult.value;
+    if (setup.cancelled) {
+      emit(state.copyWith(isSavingConfig: false));
+      return;
+    }
+    await _saveConfig(buildInput(setup));
+  }
+
+  Future<void> _saveConfig(BackupConfigInput input) async {
+    emit(state.copyWith(isSavingConfig: true, error: const Nullable(null)));
+    final result = await _backupRepository.saveBackupConfig(input);
+    if (isClosed) return;
+    _applyConfigResult(result);
+  }
+
+  Future<void> _runConfigMutation(
+    Future<void> Function(BackupConfigDto current) mutate,
+  ) async {
+    if (state.isBusy) return;
+    final current = await _ensureConfigLoaded();
+    if (isClosed || current == null) return;
+    await mutate(current);
+  }
+
+  Future<void> toggleBackupsOn(bool enabled) =>
+      _runConfigMutation((current) async {
+        if (!enabled) {
+          await _saveConfig(
+            _configInputFrom(current, backupsOn: false, encrypted: false),
+          );
+          return;
+        }
+        await _connectAndSave(
+          current,
+          provider: current.provider,
+          buildInput: (setup) => _configInputFrom(
+            current,
+            backupsOn: true,
+            encrypted: current.encrypted && current.hasStoredPasskey,
+            destinationUri: setup.destinationUri,
+            destinationLabel: setup.destinationLabel,
+          ),
+        );
+      });
+
+  Future<void> updateBackupSchedule(BackupSchedule schedule) =>
+      _runConfigMutation((current) async {
+        if (current.schedule == schedule) return;
+        await _saveConfig(_configInputFrom(current, schedule: schedule));
+      });
+
+  Future<void> updateBackupProvider(BackupProvider provider) =>
+      _runConfigMutation((current) async {
+        if (current.provider == provider) return;
+        if (!current.backupsOn) {
+          await _saveConfig(
+            _configInputFrom(
+              current,
+              provider: provider,
+              backupsOn: false,
+              clearDestination: true,
+            ),
+          );
+          return;
+        }
+        await _connectAndSave(
+          current,
+          provider: provider,
+          buildInput: (setup) => _configInputFrom(
+            current,
+            provider: provider,
+            backupsOn: true,
+            destinationUri: setup.destinationUri,
+            destinationLabel: setup.destinationLabel,
+            clearDestination:
+                setup.destinationUri == null && setup.destinationLabel == null,
+          ),
+        );
+      });
+
+  Future<void> toggleBackupEncryption({
+    required bool encrypted,
+    String? passkey,
+  }) => _runConfigMutation(
+    (current) => _saveConfig(
+      _configInputFrom(
+        current,
+        encrypted: encrypted,
+        passkey: encrypted ? passkey : null,
+      ),
+    ),
+  );
+
+  Future<bool> changeBackupPasskey(String passkey) async {
+    if (state.isBusy) return false;
+    emit(state.copyWith(isSavingConfig: true, error: const Nullable(null)));
+    final result = await _backupRepository.updateScheduledBackupPasskey(
+      passkey,
+    );
+    if (isClosed) return false;
+    return _applyConfigResult(result);
+  }
+
+  Future<void> toggleWifiOnly(bool wifiOnly) =>
+      _runConfigMutation((current) async {
+        if (current.wifiOnly == wifiOnly) return;
+        await _saveConfig(_configInputFrom(current, wifiOnly: wifiOnly));
+      });
+
+  Future<void> pickLocalBackupFolder() => _runConfigMutation(
+    (current) => _connectAndSave(
+      current,
+      provider: BackupProvider.localFile,
+      buildInput: (setup) => _configInputFrom(
+        current,
+        provider: BackupProvider.localFile,
+        destinationUri: setup.destinationUri,
+        destinationLabel: setup.destinationLabel,
+        clearDestination:
+            setup.destinationUri == null && setup.destinationLabel == null,
+      ),
+    ),
+  );
+
+  Future<void> reconnectBackupProvider() => _runConfigMutation(
+    (current) => _connectAndSave(
+      current,
+      provider: current.provider,
+      buildInput: (setup) => _configInputFrom(
+        current,
+        destinationUri: setup.destinationUri,
+        destinationLabel: setup.destinationLabel,
+      ),
+    ),
+  );
+
+  Future<void> runBackupNow() async {
+    if (state.isBusy) return;
+    emit(
+      state.copyWith(
+        isRunningScheduledBackup: true,
+        error: const Nullable(null),
+      ),
+    );
+
+    final result = await _backupRepository.runBackupNowWithOutcome();
+    if (isClosed) return;
+
+    final configResult = await _backupRepository.getBackupConfig();
+    if (isClosed) return;
+    final refreshedConfig = configResult.isOk()
+        ? configResult.value
+        : state.config;
+
+    if (result.isErr()) {
+      emit(
+        state.copyWith(
+          isRunningScheduledBackup: false,
+          config: Nullable(refreshedConfig),
+          error: Nullable(_toErrorState(result.error)),
+        ),
+      );
+      return;
+    }
+
+    if (result.value.outcome == ScheduledBackupRunOutcome.alreadyRunning) {
+      emit(
+        state.copyWith(
+          isRunningScheduledBackup: false,
+          config: Nullable(refreshedConfig),
+          lastScheduledBackup: const Nullable(null),
+          error: const Nullable(
+            ErrorState(
+              type: 'operationFailure',
+              description: 'A backup is already in progress',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+
+    emit(
+      state.copyWith(
+        isRunningScheduledBackup: false,
+        config: Nullable(refreshedConfig),
+        lastScheduledBackup: Nullable(result.value.record),
+        error: const Nullable(null),
+      ),
+    );
+  }
+
+  Future<void> loadCloudBackupsForRestore(BackupProvider provider) async {
+    if (state.isListingCloudBackups) return;
+    emit(
+      state.copyWith(
+        isListingCloudBackups: true,
+        cloudBackups: const [],
+        cloudBackupsError: const Nullable(null),
+      ),
+    );
+
+    final result = await _backupRepository.listCloudBackups(provider);
+    if (isClosed) return;
+
+    if (result.isErr()) {
+      emit(
+        state.copyWith(
+          isListingCloudBackups: false,
+          cloudBackups: const [],
+          cloudBackupsError: Nullable(_toErrorState(result.error)),
+        ),
+      );
+      return;
+    }
+
+    emit(
+      state.copyWith(
+        isListingCloudBackups: false,
+        cloudBackups: result.value,
+        cloudBackupsError: const Nullable(null),
+      ),
+    );
+  }
+
+  Future<void> restoreFromCloudBackup({
+    required BackupProvider provider,
+    required RemoteBackupFileDto file,
+  }) => _runStagedImport<BackupDestinationErrorTypes>(
+    startLogMessage: 'Downloading cloud backup ${file.fileName}',
+    failureLogMessage: 'Failed to restore cloud backup',
+    successLogSuffix: ' from cloud backup',
+    stage: () => _backupRepository.downloadAndStageCloudBackup(
+      provider: provider,
+      file: file,
+    ),
+  );
 }

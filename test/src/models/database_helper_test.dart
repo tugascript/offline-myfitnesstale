@@ -152,14 +152,17 @@ void main() {
 
       final backupIndexes = await db.rawQuery('PRAGMA index_list(backups)');
       for (final (name, column) in [
-        ('idx_backups_provider', BackupColumns.provider.value),
+        (
+          'idx_backups_provider_status_finished_at',
+          BackupColumns.provider.value,
+        ),
         ('idx_backups_started_at', BackupColumns.startedAt.value),
         ('idx_backups_backup_config_id', BackupColumns.backupConfigId.value),
         ('idx_backups_backup_passkey_id', BackupColumns.backupPasskeyId.value),
       ]) {
         expect(backupIndexes.map((row) => row['name']), contains(name));
         final info = await db.rawQuery('PRAGMA index_info($name)');
-        expect(info.single['name'], column);
+        expect(info.first['name'], column);
       }
       final passkeyIndexes = await db.rawQuery(
         'PRAGMA index_list(backup_passkeys)',

@@ -27,6 +27,7 @@ import '../../macros/screens/macro_tracker_screen.dart';
 import '../../macros/view_models/macro_tracking_cubit.dart';
 import '../../workout_plans/screens/current_workout_plan_screen.dart';
 import '../../workout_plans/view_models/workout_plan_record_cubit.dart';
+import '../view_models/backup_cubit.dart';
 import '../view_models/profile_cubit.dart';
 import '../view_models/states/profile_state.dart';
 import './home_screen.dart';
@@ -82,7 +83,8 @@ class MainNavigationScreen extends StatefulWidget {
   State<MainNavigationScreen> createState() => _MainNavigationScreenState();
 }
 
-class _MainNavigationScreenState extends State<MainNavigationScreen> {
+class _MainNavigationScreenState extends State<MainNavigationScreen>
+    with WidgetsBindingObserver {
   static const Duration _initialWarmUpDelay = Duration(milliseconds: 250);
   static const Duration _warmUpStepDelay = Duration(milliseconds: 150);
 
@@ -91,6 +93,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   final Set<int> _visitedIndices = {0};
   Timer? _warmUpTimer;
   bool _warmUpStarted = false;
+  bool _backupCheckTriggered = false;
 
   bool _shouldRedirectToOnboarding(ProfileState state) =>
       !state.isLoading &&
@@ -101,20 +104,54 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final state = context.read<ProfileCubit>().state;
       if (_shouldRedirectToOnboarding(state)) {
         GoRouter.maybeOf(context)?.go(Routes.onboarding.name);
+        return;
+      }
+      if (state.profile != null && !state.isLoading) {
+        _triggerBackupReconcileIfNeeded(isStartup: true);
       }
     });
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _warmUpTimer?.cancel();
     _PageBuilder.clearBuiltPages();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      final profileState = context.read<ProfileCubit>().state;
+      if (profileState.profile != null && !profileState.isLoading) {
+        _triggerBackupReconcileIfNeeded();
+      }
+    }
+  }
+
+  void _triggerBackupReconcileIfNeeded({bool isStartup = false}) {
+    if (isStartup && _backupCheckTriggered) return;
+    if (isStartup) {
+      _backupCheckTriggered = true;
+    }
+    try {
+      final backupCubit = context.read<BackupCubit>();
+      if (backupCubit.state.isBusy) return;
+      if (isStartup) {
+        backupCubit.initializeAndCheckDueBackup();
+      } else {
+        backupCubit.checkDueBackupIfNeeded();
+      }
+    } on ProviderNotFoundException {
+      // Widget tests without BackupCubit in scope can skip background backup checks.
+    }
   }
 
   int? _nextUnvisitedIndex() {
@@ -172,6 +209,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       listener: (context, state) {
         if (_shouldRedirectToOnboarding(state)) {
           GoRouter.maybeOf(context)?.go(Routes.onboarding.name);
+        }
+        if (state.profile != null &&
+            !state.isLoading &&
+            !_backupCheckTriggered) {
+          _triggerBackupReconcileIfNeeded(isStartup: true);
         }
       },
       builder: (context, state) {

@@ -1,0 +1,412 @@
+// Copyright (C) 2026 Afonso Barracha
+//
+// This file is part of My Fitness Tale.
+//
+// My Fitness Tale is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// My Fitness Tale is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
+
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:path/path.dart' as p;
+
+import 'package:myfitnesstale/src/data/repositories/backup/backup_binary_codec.dart';
+import 'package:myfitnesstale/src/data/services/backup/backup_destination.dart';
+import 'package:myfitnesstale/src/data/services/backup/google_drive_backup_destination.dart';
+import 'package:myfitnesstale/src/data/utils/enums.dart';
+
+class _FakeGoogleDriveAuthClient implements GoogleDriveAuthClient {
+  int authorizeCalls = 0;
+  int clearTokenCalls = 0;
+  List<GoogleDriveAuthResult> responses;
+
+  _FakeGoogleDriveAuthClient(this.responses);
+
+  @override
+  Future<GoogleDriveAuthResult> authorize({required bool interactive}) async {
+    authorizeCalls++;
+    if (responses.length == 1) {
+      return responses.first;
+    }
+    return responses.removeAt(0);
+  }
+
+  @override
+  Future<void> clearToken() async {
+    clearTokenCalls++;
+  }
+}
+
+void main() {
+  late Directory tempDir;
+
+  setUp(() async {
+    tempDir = await Directory.systemTemp.createTemp('gdrive_dest_test_');
+  });
+
+  tearDown(() async {
+    if (await tempDir.exists()) {
+      await tempDir.delete(recursive: true);
+    }
+  });
+
+  test('connect creates backup folder when none exists', () async {
+    final auth = _FakeGoogleDriveAuthClient([
+      const GoogleDriveAuthResult(accessToken: 'token-1'),
+    ]);
+    var createdFolder = false;
+    final client = MockClient((request) async {
+      if (request.method == 'GET' && request.url.path == '/drive/v3/files') {
+        return http.Response(jsonEncode({'files': []}), 200);
+      }
+      if (request.method == 'POST' && request.url.path == '/drive/v3/files') {
+        createdFolder = true;
+        return http.Response(jsonEncode({'id': 'folder-abc'}), 200);
+      }
+      return http.Response('Not Found', 404);
+    });
+
+    final dest = GoogleDriveBackupDestination(
+      authClient: auth,
+      httpClient: client,
+    );
+    final setup = await dest.connect();
+
+    expect(createdFolder, isTrue);
+    expect(setup.cancelled, isFalse);
+    expect(setup.destinationUri, 'folder-abc');
+    expect(
+      setup.destinationLabel,
+      GoogleDriveBackupDestination.backupFolderName,
+    );
+  });
+
+  test(
+    'uploadBackup recreates folder on 404 and retries once on 401',
+    () async {
+      final auth = _FakeGoogleDriveAuthClient([
+        const GoogleDriveAuthResult(accessToken: 'expired-token'),
+        const GoogleDriveAuthResult(accessToken: 'fresh-token'),
+      ]);
+
+      var uploadAttempts = 0;
+      final client = MockClient((request) async {
+        if (request.headers['Authorization'] == 'Bearer expired-token') {
+          return http.Response('Unauthorized', 401);
+        }
+        if (request.method == 'GET' &&
+            request.url.path == '/drive/v3/files/stale-folder') {
+          return http.Response(
+            jsonEncode({'id': 'stale-folder', 'trashed': false}),
+            200,
+          );
+        }
+        if (request.method == 'POST' &&
+            request.url.path == '/upload/drive/v3/files') {
+          uploadAttempts++;
+          if (uploadAttempts == 1) {
+            return http.Response('Folder missing', 404);
+          }
+          return http.Response(
+            jsonEncode({
+              'id': 'file-99',
+              'name': 'my_fitness_tale_backup_20261216_010000.emftbackup',
+              'size': '128',
+            }),
+            200,
+          );
+        }
+        if (request.method == 'GET' && request.url.path == '/drive/v3/files') {
+          return http.Response(jsonEncode({'files': []}), 200);
+        }
+        if (request.method == 'POST' && request.url.path == '/drive/v3/files') {
+          return http.Response(jsonEncode({'id': 'recreated-folder'}), 200);
+        }
+        return http.Response(
+          'Unexpected ${request.method} ${request.url}',
+          500,
+        );
+      });
+
+      final staged = File(p.join(tempDir.path, 'backup.emftbackup'));
+      await staged.writeAsBytes(Uint8List.fromList([1, 2, 3, 4]));
+
+      final dest = GoogleDriveBackupDestination(
+        authClient: auth,
+        httpClient: client,
+      );
+      final uploaded = await dest.uploadBackup(
+        stagedFile: staged,
+        fileName: 'my_fitness_tale_backup_20261216_010000.emftbackup',
+        encrypted: true,
+        schemaVersion: 1,
+        destinationUri: 'stale-folder',
+      );
+
+      expect(auth.clearTokenCalls, 1);
+      expect(uploadAttempts, 2);
+      expect(uploaded.remoteFileId, 'file-99');
+      expect(uploaded.destinationUri, 'recreated-folder');
+      expect(uploaded.sizeBytes, 128);
+    },
+  );
+
+  test(
+    'listBackups filters managed backup files and parses metadata',
+    () async {
+      final auth = _FakeGoogleDriveAuthClient([
+        const GoogleDriveAuthResult(accessToken: 'token-1'),
+      ]);
+      final client = MockClient((request) async {
+        if (request.url.queryParameters['q']?.contains('mft_backup_folder') ==
+            true) {
+          return http.Response(
+            jsonEncode({
+              'files': [
+                {'id': 'folder-1'},
+              ],
+            }),
+            200,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'files': [
+              {
+                'id': 'f-1',
+                'name': 'my_fitness_tale_backup_20261216_020000.emftbackup',
+                'size': '1024',
+                'modifiedTime': '2026-12-16T02:00:00Z',
+                'appProperties': {'mft_encrypted': 'true'},
+              },
+              {
+                'id': 'f-ignored',
+                'name': 'unrelated.txt',
+                'size': '10',
+                'modifiedTime': '2026-12-16T01:00:00Z',
+              },
+            ],
+          }),
+          200,
+        );
+      });
+
+      final dest = GoogleDriveBackupDestination(
+        authClient: auth,
+        httpClient: client,
+      );
+      final list = await dest.listBackups(interactiveAuth: true);
+      expect(list, hasLength(1));
+      expect(list.first.id, 'f-1');
+      expect(list.first.isEncrypted, isTrue);
+      expect(list.first.sizeBytes, 1024);
+    },
+  );
+
+  test('downloadBackup enforces maxCompressedFileBytes limit', () async {
+    final auth = _FakeGoogleDriveAuthClient([
+      const GoogleDriveAuthResult(accessToken: 'token-1'),
+    ]);
+    final client = MockClient.streaming((request, bodyStream) async {
+      final oversized = Uint8List(BackupBinaryCodec.maxCompressedFileBytes + 1);
+      return http.StreamedResponse(Stream.value(oversized), 200);
+    });
+
+    final dest = GoogleDriveBackupDestination(
+      authClient: auth,
+      httpClient: client,
+    );
+    final target = File(p.join(tempDir.path, 'oversized.emftbackup'));
+    final file = RemoteBackupFileDto(
+      id: 'f-big',
+      fileName: 'my_fitness_tale_backup_20261216_020000.emftbackup',
+      sizeBytes: BackupBinaryCodec.maxCompressedFileBytes + 1,
+      modifiedAt: DateTime.utc(2026, 12, 16),
+      isEncrypted: true,
+    );
+
+    await expectLater(
+      () => dest.downloadBackup(file: file, destinationFile: target),
+      throwsA(
+        isA<BackupDestinationException>().having(
+          (e) => e.code,
+          'code',
+          BackupErrorCode.unknown,
+        ),
+      ),
+    );
+    expect(await target.exists(), isFalse);
+  });
+
+  test(
+    'isManagedBackupFileName rejects path traversal and non-backup names',
+    () {
+      expect(
+        isManagedBackupFileName(
+          'my_fitness_tale_backup_20261216_010000.emftbackup',
+        ),
+        isTrue,
+      );
+      expect(
+        isManagedBackupFileName(
+          'my_fitness_tale_backup_20261216_010000.umftbackup',
+        ),
+        isTrue,
+      );
+      expect(isManagedBackupFileName('../secret.emftbackup'), isFalse);
+      expect(isManagedBackupFileName('dir/file.emftbackup'), isFalse);
+      expect(isManagedBackupFileName(r'dir\file.emftbackup'), isFalse);
+      expect(isManagedBackupFileName('notes.txt'), isFalse);
+    },
+  );
+
+  test(
+    'uploadBackup streams multipart request and handles non-JSON 200 error',
+    () async {
+      final auth = _FakeGoogleDriveAuthClient([
+        const GoogleDriveAuthResult(accessToken: 'token-1'),
+      ]);
+      final staged = File(
+        p.join(
+          tempDir.path,
+          'my_fitness_tale_backup_20261216_030000.umftbackup',
+        ),
+      );
+      await staged.writeAsBytes([1, 2, 3, 4, 5], flush: true);
+
+      String? uploadedBody;
+      var returnInvalidJsonOnUpload = true;
+      final client = MockClient((request) async {
+        if (request.url.path == '/drive/v3/files' && request.method == 'GET') {
+          return http.Response(
+            jsonEncode({
+              'files': [
+                {'id': 'folder-1', 'name': 'My Fitness Tale Backups'},
+              ],
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/upload/drive/v3/files' &&
+            request.method == 'POST') {
+          uploadedBody = request.body;
+          if (returnInvalidJsonOnUpload) {
+            return http.Response('<html>Bad Gateway</html>', 200);
+          }
+          return http.Response(
+            jsonEncode({
+              'id': 'uploaded-1',
+              'name': 'my_fitness_tale_backup_20261216_030000.umftbackup',
+              'size': '5',
+            }),
+            200,
+          );
+        }
+        return http.Response('unexpected', 500);
+      });
+
+      final dest = GoogleDriveBackupDestination(
+        authClient: auth,
+        httpClient: client,
+      );
+
+      await expectLater(
+        () => dest.uploadBackup(
+          stagedFile: staged,
+          fileName: 'my_fitness_tale_backup_20261216_030000.umftbackup',
+          encrypted: false,
+          schemaVersion: 1,
+        ),
+        throwsA(isA<BackupDestinationException>()),
+      );
+
+      returnInvalidJsonOnUpload = false;
+      final uploaded = await dest.uploadBackup(
+        stagedFile: staged,
+        fileName: 'my_fitness_tale_backup_20261216_030000.umftbackup',
+        encrypted: false,
+        schemaVersion: 1,
+      );
+      expect(uploaded.remoteFileId, 'uploaded-1');
+      expect(uploadedBody, contains('folder-1'));
+      expect(
+        uploadedBody,
+        contains('my_fitness_tale_backup_20261216_030000.umftbackup'),
+      );
+    },
+  );
+
+  test('listBackups returns mutable empty list when folder does not exist and rejects unsafe folderId', () async {
+    final auth = _FakeGoogleDriveAuthClient([
+      const GoogleDriveAuthResult(accessToken: 'token-1'),
+    ]);
+    final client = MockClient((request) async {
+      if (request.method == 'GET' && request.url.path == '/drive/v3/files') {
+        return http.Response(jsonEncode({'files': []}), 200);
+      }
+      return http.Response('unexpected', 500);
+    });
+    final dest = GoogleDriveBackupDestination(
+      authClient: auth,
+      httpClient: client,
+    );
+
+    final emptyFiles = await dest.listBackups();
+    expect(emptyFiles, isEmpty);
+    expect(
+      () => emptyFiles.sort((a, b) => b.modifiedAt.compareTo(a.modifiedAt)),
+      returnsNormally,
+    );
+
+    final safeFiles = await dest.listBackups(destinationUri: "bad'folder");
+    expect(safeFiles, isEmpty);
+  });
+
+  test('disconnect revokes OAuth token and deleteBackups prunes concurrently with single auth', () async {
+    final auth = _FakeGoogleDriveAuthClient([
+      const GoogleDriveAuthResult(accessToken: 'token-abc'),
+    ]);
+    var revoked = false;
+    final deletedIds = <String>[];
+    final client = MockClient((request) async {
+      if (request.method == 'POST' &&
+          request.url.host == 'oauth2.googleapis.com' &&
+          request.url.path == '/revoke') {
+        revoked = request.body.contains('token=token-abc');
+        return http.Response('', 200);
+      }
+      if (request.method == 'DELETE' &&
+          request.url.path.startsWith('/drive/v3/files/')) {
+        deletedIds.add(request.url.pathSegments.last);
+        return http.Response('', 204);
+      }
+      return http.Response('unexpected', 500);
+    });
+    final dest = GoogleDriveBackupDestination(
+      authClient: auth,
+      httpClient: client,
+    );
+
+    await dest.deleteBackups(remoteFileIds: ['f1', 'f2', 'f3']);
+    expect(deletedIds, unorderedEquals(['f1', 'f2', 'f3']));
+    expect(auth.authorizeCalls, 1);
+
+    await dest.disconnect();
+    expect(revoked, isTrue);
+    expect(auth.clearTokenCalls, 1);
+  });
+}
