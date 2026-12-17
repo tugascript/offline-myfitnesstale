@@ -114,6 +114,7 @@ class PlanBlockOverview extends StatelessWidget {
 
     final item = EditorItem<WorkoutPlanDayEditorData>(
       framed: framed,
+      showChevron: true,
       title: title,
       isMuted: current == null,
       trailingBadge: current != null && current.isRestDay
@@ -121,7 +122,7 @@ class PlanBlockOverview extends StatelessWidget {
           : null,
       error: hasError ? 'Select a workout or mark as rest' : null,
       summary: _formatDaySummary(current),
-      sheet: true,
+      sheet: !advanced,
       copy: () => WorkoutPlanDayEditorData(
         day: n,
         id: current?.id,
@@ -348,14 +349,29 @@ class PlanBlockOverview extends StatelessWidget {
           keyBuilder: (v) => ValueKey(v.internalId),
           addLabel: 'Add day',
           addEnabled: days.length < limit,
-          onAdd: () => update([
-            ...days,
-            WorkoutPlanDayEditorData(
+          onAdd: () async {
+            final initial = WorkoutPlanDayEditorData(
               day: days.length + 1,
               isRestDay: false,
               workouts: [],
-            ),
-          ]),
+            );
+            final result = await openEditorForm<WorkoutPlanDayEditorData>(
+              context,
+              title: 'Day ${initial.day}',
+              initialValue: initial,
+              sheet: !advanced,
+              builder: (_, v, replace) => WorkoutPlanDayEditor(
+                advanced: advanced,
+                collapsible: false,
+                isLoading: false,
+                day: v,
+                onChanged: replace,
+              ),
+            );
+            if (result != null && context.mounted) {
+              update([...days, result]);
+            }
+          },
           onChanged: (next) {
             if (next.length <= limit) {
               update(next);

@@ -30,6 +30,7 @@ class WorkoutPlanWorkoutRowEditor extends StatefulWidget {
   final bool advanced;
   final bool isLoading;
   final bool isDayOptional;
+  final bool autoOpenPicker;
   final WorkoutPlanWorkoutEditorData workout;
   final ValueChanged<WorkoutPlanWorkoutEditorData> onChanged;
 
@@ -38,6 +39,7 @@ class WorkoutPlanWorkoutRowEditor extends StatefulWidget {
     this.advanced = true,
     required this.isLoading,
     this.isDayOptional = false,
+    this.autoOpenPicker = true,
     required this.workout,
     required this.onChanged,
   });
@@ -52,7 +54,9 @@ class _WorkoutPlanWorkoutRowEditorState
   @override
   void initState() {
     super.initState();
-    if (widget.workout.workoutName == null && !widget.isLoading) {
+    if (widget.autoOpenPicker &&
+        widget.workout.workoutName == null &&
+        !widget.isLoading) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         await Future.delayed(const Duration(milliseconds: 50));
         if (mounted) {
@@ -92,6 +96,7 @@ class _WorkoutPlanWorkoutRowEditorState
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
+    final colors = context.appColors;
     final sizes = context.appSizes;
     final effectiveOptional = WorkoutPlanScheduleUtils.effectiveOptional(
       isDayOptional: widget.isDayOptional,
@@ -142,7 +147,7 @@ class _WorkoutPlanWorkoutRowEditorState
                 fontWeight: FontWeight.w500,
                 color: canToggleOptional
                     ? theme.colorScheme.onSurface
-                    : theme.colorScheme.onSurfaceVariant,
+                    : colors.textMuted,
               ),
               value: effectiveOptional,
               enabled: canToggleOptional,

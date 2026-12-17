@@ -84,51 +84,71 @@ class WorkoutPlanDayEditor extends StatelessWidget {
         SizedBox(
           height: collapsible ? sizes.quarterPadding : sizes.halfSpacing,
         ),
-        Padding(
-          padding: collapsible
-              ? EdgeInsets.symmetric(
-                  horizontal: sizes.halfPadding,
-                  vertical: sizes.quarterPadding,
-                )
-              : EdgeInsets.zero,
-          child: AppDynamicListInput<WorkoutPlanWorkoutEditorData>(
-            filled: true,
-            stackControlsOnCompact: true,
-            items: day.workouts,
-            isLoading: isLoading,
-            addLabel: 'Add Workout',
-            keyBuilder: (item) => ValueKey(item.internalId),
-            addEnabled: day.workouts.length < (advanced ? 3 : 1),
-            onAdd: () {
-              final updated = day.copy()
-                ..workouts = [
-                  ...day.workouts,
+        if (!collapsible && !advanced)
+          AppCard(
+            fullWidth: true,
+            padding: EdgeInsets.zero,
+            child: WorkoutPlanWorkoutRowEditor(
+              advanced: false,
+              autoOpenPicker: false,
+              isLoading: isLoading,
+              isDayOptional: day.isOptional,
+              workout:
+                  day.workouts.firstOrNull ??
                   WorkoutPlanWorkoutEditorData(isOptional: day.isOptional),
-                ];
-              onChanged(updated);
-            },
-            onChanged: (items) {
-              final updated = day.copy()..workouts = List.from(items);
-              onChanged(updated);
-            },
-            itemBuilder: (context, index, item) {
-              return WorkoutPlanWorkoutRowEditor(
-                advanced: advanced,
-                isLoading: isLoading,
-                isDayOptional: day.isOptional,
-                workout: item,
-                onChanged: (updatedWorkout) {
-                  final workouts = List<WorkoutPlanWorkoutEditorData>.from(
-                    day.workouts,
-                  );
-                  workouts[index] = updatedWorkout;
-                  final updated = day.copy()..workouts = workouts;
-                  onChanged(updated);
-                },
-              );
-            },
+              onChanged: (updatedWorkout) {
+                final updated = day.copy()..workouts = [updatedWorkout];
+                onChanged(updated);
+              },
+            ),
+          )
+        else
+          Padding(
+            padding: collapsible
+                ? EdgeInsets.symmetric(
+                    horizontal: sizes.halfPadding,
+                    vertical: sizes.quarterPadding,
+                  )
+                : EdgeInsets.zero,
+            child: AppDynamicListInput<WorkoutPlanWorkoutEditorData>(
+              filled: true,
+              cardWrapped: !collapsible,
+              stackControlsOnCompact: true,
+              items: day.workouts,
+              isLoading: isLoading,
+              addLabel: 'Add Workout',
+              keyBuilder: (item) => ValueKey(item.internalId),
+              addEnabled: day.workouts.length < (advanced ? 3 : 1),
+              onAdd: () {
+                final updated = day.copy()
+                  ..workouts = [
+                    ...day.workouts,
+                    WorkoutPlanWorkoutEditorData(isOptional: day.isOptional),
+                  ];
+                onChanged(updated);
+              },
+              onChanged: (items) {
+                final updated = day.copy()..workouts = List.from(items);
+                onChanged(updated);
+              },
+              itemBuilder: (context, index, item) {
+                return WorkoutPlanWorkoutRowEditor(
+                  advanced: advanced,
+                  isLoading: isLoading,
+                  isDayOptional: day.isOptional,
+                  workout: item,
+                  onChanged: (updatedWorkout) {
+                    final workouts = List<WorkoutPlanWorkoutEditorData>.from(
+                      day.workouts,
+                    );
+                    workouts[index] = updatedWorkout;
+                    final updated = day.copy()..workouts = workouts;
+                    onChanged(updated);
+                  },
+                );
+              },
+            ),
           ),
-        ),
       ],
     ];
 

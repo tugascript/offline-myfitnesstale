@@ -25,6 +25,7 @@ import '../../../data/utils/json_data.dart';
 import '../../../utils/nullable.dart';
 import '../../common/common.dart';
 import '../../core/design_system/design_system.dart';
+import '../../core/view_models/editor_draft_cubit.dart';
 import '../view_models/states/workout_plan_state.dart';
 import '../view_models/workout_plan_cubit.dart';
 import '../widgets/editor/weeks/workout_plan_weeks_editor.dart';
@@ -47,11 +48,24 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
   WorkoutPlanInput? _details;
   bool _isEditingHeader = false;
   bool _hasDraftBlocks = false;
+  bool _advanced = false;
+  bool _requiresAdvanced = false;
 
   @override
   void initState() {
     super.initState();
     _loadIfNeeded();
+    _loadEditorMode();
+  }
+
+  Future<void> _loadEditorMode() async {
+    final value = await EditorDraftCubit.withContext(
+      context,
+      (cubit) => cubit.readScope('plan-mode:${widget.workoutPlanId}'),
+    );
+    if (mounted && value == 'advanced') {
+      setState(() => _advanced = true);
+    }
   }
 
   @override
@@ -61,7 +75,10 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
       _details = null;
       _isEditingHeader = false;
       _hasDraftBlocks = false;
+      _advanced = false;
+      _requiresAdvanced = false;
       _loadIfNeeded();
+      _loadEditorMode();
     }
   }
 
@@ -140,12 +157,25 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
     WorkoutPlanDto preview,
     bool isLoading,
   ) {
+    final effectiveAdvanced = _advanced || _requiresAdvanced;
     if (_isEditingHeader) {
       final headerPlan = _hasDraftBlocks && preview.totalWeeks == 0
           ? preview.copyWith(totalWeeks: 1)
           : preview;
       return WorkoutPlanHeaderEditCard(
         plan: headerPlan,
+        initialAdvanced: effectiveAdvanced,
+        canChangeEditorMode: !_requiresAdvanced,
+        onAdvancedSubmitted: (value) {
+          setState(() => _advanced = value);
+          EditorDraftCubit.withContext(
+            context,
+            (cubit) => cubit.writeScope(
+              'plan-mode:${widget.workoutPlanId}',
+              value ? 'advanced' : 'basic',
+            ),
+          );
+        },
         onCancel: () {
           setState(() {
             _isEditingHeader = false;
@@ -186,6 +216,11 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
         DifficultyBadge(difficulty: preview.difficulty, isCompact: true),
         WorkoutPlanScheduleTypeBadge(
           scheduleType: preview.scheduleType,
+          isCompact: true,
+        ),
+        AppBadge(
+          label: effectiveAdvanced ? 'Advanced' : 'Basic',
+          color: effectiveAdvanced ? colors.primaryEmphasis : colors.textSubtle,
           isCompact: true,
         ),
         AppBadge(
@@ -248,6 +283,12 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
           key: ValueKey(plan.id),
           draftScope: existingPlanScope(plan.id),
           editingHeader: _isEditingHeader,
+          advanced: _advanced || _requiresAdvanced,
+          onRequiresAdvancedChanged: (req) {
+            if (_requiresAdvanced != req) {
+              setState(() => _requiresAdvanced = req);
+            }
+          },
           restoreMetadata: restoreMetadata,
           creation: changed,
           workoutPlanId: plan.id,
