@@ -102,8 +102,8 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
           ? newUnpublishedPlanScope()
           : existingPlanScope(widget.workoutPlanId));
 
-  static bool _isBlockInvalid(WorkoutPlanWeekEditorData week) =>
-      week.days.isEmpty ||
+  bool _isBlockInvalid(WorkoutPlanWeekEditorData week) =>
+      (widget.scheduleType.isMoving && week.days.isEmpty) ||
       week.days.any(
         (d) =>
             !d.isRestDay &&
