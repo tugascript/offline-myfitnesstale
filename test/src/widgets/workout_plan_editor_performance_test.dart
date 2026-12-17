@@ -262,4 +262,87 @@ void main() {
       );
     },
   );
+
+  final rebuildsByCount = <int, int>{};
+  for (final blockCount in [12, 52]) {
+    testWidgets(
+      'WorkoutPlanEditScreen single-block edit at $blockCount blocks rebuilds only 1 row',
+      (tester) async {
+        tester.view.physicalSize = const Size(400, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final planCubit = WorkoutPlanCubit(
+          workoutPlanRepository: WorkoutPlanRepository.create(),
+        );
+        final workoutCubit = WorkoutCubit(
+          workoutRepository: WorkoutRepository.create(),
+        );
+        final draftCubit = EditorDraftCubit();
+        addTearDown(planCubit.close);
+        addTearDown(workoutCubit.close);
+        addTearDown(draftCubit.close);
+
+        planCubit.emit(
+          planCubit.state.copyWith(
+            selectedWorkoutPlan: Nullable(
+              _buildSamplePlan(blockCount + 100, blockCount),
+            ),
+            isLoading: false,
+          ),
+        );
+
+        await tester.pumpWidget(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<WorkoutPlanCubit>.value(value: planCubit),
+              BlocProvider<WorkoutCubit>.value(value: workoutCubit),
+              BlocProvider<EditorDraftCubit>.value(value: draftCubit),
+            ],
+            child: MaterialApp(
+              home: WorkoutPlanEditScreen(workoutPlanId: blockCount + 100),
+            ),
+          ),
+        );
+        for (int i = 0; i < 20; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump();
+          if (find.text('Week 1').evaluate().isNotEmpty) break;
+        }
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Week 1'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('No phase'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Hypertrophy').last);
+        await tester.pumpAndSettle();
+
+        int rowRebuilds = 0;
+        final previousHook = debugOnRebuildDirtyWidget;
+        debugOnRebuildDirtyWidget = (element, builtOnce) {
+          if (element.widget is EditorItem<WorkoutPlanWeekEditorData>) {
+            rowRebuilds++;
+          }
+          previousHook?.call(element, builtOnce);
+        };
+        try {
+          await tester.tap(find.text('DONE'));
+          await tester.pumpAndSettle();
+        } finally {
+          debugOnRebuildDirtyWidget = previousHook;
+        }
+
+        expect(tester.takeException(), isNull);
+        expect(rowRebuilds, 1);
+        rebuildsByCount[blockCount] = rowRebuilds;
+        if (blockCount == 52) {
+          expect(rebuildsByCount[52], rebuildsByCount[12]);
+        }
+      },
+    );
+  }
 }
