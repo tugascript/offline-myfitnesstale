@@ -249,9 +249,12 @@ records.
 - The overview supports reordering, accessible move actions and duplication. Basic
   strength and constant cardio use sheets. Advanced strength and intervals use screens.
   Strength targets use numeric input with optional per-set exceptions.
-- Basic plans use fixed weekdays and one workout per day. Advanced mode also supports
-  multiple daily workouts and moving cycles. Block duration drives contiguous ranges.
-  Editor preference is local, and existing schedule data can require Advanced mode.
+- Basic plans use fixed weekdays and one workout per day (edited in a bottom sheet).
+  Advanced mode also supports multiple daily workouts (edited in a full-page screen) and
+  moving cycles. The plan overview displays lazy Week Block cards that open a full-page
+  Block Schedule screen; block duration drives contiguous ranges, and Basic/Advanced
+  mode is selected in the plan header (`plan-mode:<id>`) and locked to Advanced when
+  required by schedule data.
 - Run `flutter test integration_test/editor_journeys.dart -d <device-id>` to exercise
   recovery, ordered strength selection, cardio intervals, workout and plan history.
 

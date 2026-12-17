@@ -25,13 +25,13 @@ final class EditorRowsController<T> {
   EditorRowsController({required this.isInvalid, required this.idOf});
 
   final bool Function(T item) isInvalid;
-  final int Function(T item) idOf;
+  final Object Function(T item) idOf;
 
   late List<EditorRowNotifier<T>> _rows = [];
   final List<EditorRowNotifier<T>> _ownedNotifiers = [];
   final ValueNotifier<int> dataVersion = ValueNotifier<int>(0);
-  final Set<int> _invalidIds = {};
-  int? _firstInvalidId;
+  final Set<Object> _invalidIds = {};
+  Object? _firstInvalidId;
 
   List<EditorRowNotifier<T>> get rows => _rows;
   List<T> get values => [for (final row in _rows) row.value];

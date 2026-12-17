@@ -25,6 +25,9 @@ import './workout_plan_base_form.dart';
 class WorkoutPlanHeaderEditCard extends StatelessWidget {
   final WorkoutPlanDto plan;
   final bool isLoading;
+  final bool initialAdvanced;
+  final bool canChangeEditorMode;
+  final ValueChanged<bool>? onAdvancedSubmitted;
   final VoidCallback onCancel;
   final void Function({
     required String name,
@@ -39,6 +42,9 @@ class WorkoutPlanHeaderEditCard extends StatelessWidget {
     super.key,
     required this.plan,
     required this.isLoading,
+    this.initialAdvanced = false,
+    this.canChangeEditorMode = true,
+    this.onAdvancedSubmitted,
     required this.onCancel,
     required this.onSubmit,
   });
@@ -57,6 +63,10 @@ class WorkoutPlanHeaderEditCard extends StatelessWidget {
         initialScheduleType: plan.scheduleType,
         canChangeScheduleType:
             plan.totalWeeks == 0 && (plan.weeks?.isEmpty ?? true),
+        showEditorMode: true,
+        initialAdvanced: initialAdvanced,
+        canChangeEditorMode: canChangeEditorMode,
+        onAdvancedSubmitted: onAdvancedSubmitted,
         initialDescription: plan.description,
         onSubmit: onSubmit,
       ),
