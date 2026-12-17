@@ -156,4 +156,36 @@ void main() {
     ]);
     expect(afterDelete.map((e) => e.scope).toList(), ['basic:new:1']);
   });
+
+  test('EditorDraftDao.write update preserves id and created_at', () async {
+    const scope = 'workout:99';
+    await dao.write(scope, '{"base":"1","items":{"rows":[]}}');
+    final db = await testDatabase.db;
+    final initialRows = await db.query(
+      EditorDraft.table,
+      where: EditorDraftColumns.scope.equal,
+      whereArgs: [scope],
+    );
+    expect(initialRows, hasLength(1));
+    final initialId = initialRows.single[EditorDraftColumns.id.value];
+    final initialCreatedAt =
+        initialRows.single[EditorDraftColumns.createdAt.value];
+
+    await dao.write(scope, '{"base":"1","items":{"rows":[1]}}');
+    final updatedRows = await db.query(
+      EditorDraft.table,
+      where: EditorDraftColumns.scope.equal,
+      whereArgs: [scope],
+    );
+    expect(updatedRows, hasLength(1));
+    expect(updatedRows.single[EditorDraftColumns.id.value], initialId);
+    expect(
+      updatedRows.single[EditorDraftColumns.createdAt.value],
+      initialCreatedAt,
+    );
+    expect(
+      updatedRows.single[EditorDraftColumns.payload.value],
+      '{"base":"1","items":{"rows":[1]}}',
+    );
+  });
 }

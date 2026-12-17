@@ -156,7 +156,7 @@ class _SetExerciseSearchModalState extends State<SetExerciseSearchModal> {
                 SizedBox(height: sizes.halfSpacing),
               ],
               ModalSearchForm(
-                isLoading: state.isLoading,
+                isLoading: isBusy,
                 initialName: '',
                 initialMuscleGroup: widget.initialMuscleGroup,
                 initialIsFavorite: false,

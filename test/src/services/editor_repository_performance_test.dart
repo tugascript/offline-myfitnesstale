@@ -306,6 +306,29 @@ void main() {
     final planText = planRows.map((row) => row['detail'] as String).join(' | ');
     expect(planText, contains('USING INDEX'));
 
+    final predicate =
+        '(${EditorDraftColumns.scope.greaterThanOrEqual} AND ${EditorDraftColumns.scope.lessThan})';
+    final multiPrefixPlanRows = await db.rawQuery(
+      'EXPLAIN QUERY PLAN SELECT ${EditorDraftColumns.scope.value}, ${EditorDraftColumns.payload.value} '
+      'FROM ${EditorDraft.table} '
+      'WHERE ${List.filled(4, predicate).join(' OR ')} '
+      'ORDER BY ${EditorDraftColumns.updatedAt.orderDesc}',
+      const [
+        'workout:new:',
+        'workout:new;',
+        'basic:new:',
+        'basic:new;',
+        'advanced:new:',
+        'advanced:new;',
+        'cardio:new:',
+        'cardio:new;',
+      ],
+    );
+    final multiPrefixPlanText = multiPrefixPlanRows
+        .map((row) => row['detail'] as String)
+        .join(' | ');
+    expect(multiPrefixPlanText, contains('USING INDEX'));
+
     // 6. Verify version bump & atomic rollback on invalid editor type / duplicate name
     final badTypeRes = await workoutRepo.batchUpsertWorkoutSets(
       workoutId: 0,

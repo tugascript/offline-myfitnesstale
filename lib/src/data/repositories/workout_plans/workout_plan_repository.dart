@@ -413,6 +413,65 @@ final class WorkoutPlanRepository implements Repository {
     return ok((plan: plan, isNew: false));
   }
 
+  ({
+    List<List<WorkoutPlanDayBatchCreateInput>> sortedDaysPerWeek,
+    List<({int totalDays, int totalWorkouts})> templateTotalsPerWeek,
+    int totalWeeks,
+    int totalDays,
+    int totalWorkouts,
+  })
+  _preparePlanWeekBlocks(
+    List<WorkoutPlanWeekBatchCreateInput> sortedWeeks,
+    List<WorkoutPlanWeekScheduleMode> resolvedModes,
+  ) {
+    final sortedDaysPerWeek = <List<WorkoutPlanDayBatchCreateInput>>[];
+    final templateTotalsPerWeek = <({int totalDays, int totalWorkouts})>[];
+    int totalWeeks = 0;
+    int totalDays = 0;
+    int totalWorkouts = 0;
+
+    for (int wIdx = 0; wIdx < sortedWeeks.length; wIdx++) {
+      final weekInput = sortedWeeks[wIdx];
+      final sortedDays = List<WorkoutPlanDayBatchCreateInput>.from(
+        weekInput.days,
+      )..sort((a, b) => a.day.compareTo(b.day));
+      sortedDaysPerWeek.add(sortedDays);
+
+      final daySummaries = [
+        for (final day in sortedDays)
+          WorkoutPlanScheduleUtils.summarizeDay(
+            day: day.day,
+            isRestDay: day.isRestDay,
+            isOptional: day.isOptional,
+            workoutOptionalFlags: day.workouts.map((w) => w.isOptional),
+          ),
+      ];
+
+      final (
+        :templateTotals,
+        :blockTotals,
+      ) = WorkoutPlanScheduleUtils.computeWeekTotals(
+        scheduleMode: resolvedModes[wIdx],
+        startWeek: weekInput.startWeek,
+        endWeek: weekInput.endWeek,
+        daySummaries: daySummaries,
+      );
+
+      templateTotalsPerWeek.add(templateTotals);
+      totalWeeks += weekInput.endWeek - weekInput.startWeek + 1;
+      totalDays += blockTotals.totalDays;
+      totalWorkouts += blockTotals.totalWorkouts;
+    }
+
+    return (
+      sortedDaysPerWeek: sortedDaysPerWeek,
+      templateTotalsPerWeek: templateTotalsPerWeek,
+      totalWeeks: totalWeeks,
+      totalDays: totalDays,
+      totalWorkouts: totalWorkouts,
+    );
+  }
+
   Future<
     ({
       List<WorkoutPlanWeekDto> weeks,
@@ -429,59 +488,32 @@ final class WorkoutPlanRepository implements Repository {
     required List<WorkoutPlanWeekBatchCreateInput> sortedWeeks,
     required List<WorkoutPlanWeekScheduleMode> resolvedModes,
     required Map<int, WorkoutDto> workoutMap,
+    ({
+      List<List<WorkoutPlanDayBatchCreateInput>> sortedDaysPerWeek,
+      List<({int totalDays, int totalWorkouts})> templateTotalsPerWeek,
+      int totalWeeks,
+      int totalDays,
+      int totalWorkouts,
+    })?
+    preparedBlocks,
   }) async {
-    final weekModels = <WorkoutPlanWeek>[];
-    final sortedDaysPerWeek = <List<WorkoutPlanDayBatchCreateInput>>[];
-    int totalWeeks = 0;
-    int totalDays = 0;
-    int totalWorkouts = 0;
-
-    for (int wIdx = 0; wIdx < sortedWeeks.length; wIdx++) {
-      final weekInput = sortedWeeks[wIdx];
-      final sortedDays = List<WorkoutPlanDayBatchCreateInput>.from(
-        weekInput.days,
-      )..sort((a, b) => a.day.compareTo(b.day));
-      sortedDaysPerWeek.add(sortedDays);
-
-      final effectiveScheduleMode = resolvedModes[wIdx];
-      final daySummaries = [
-        for (final day in sortedDays)
-          WorkoutPlanScheduleUtils.summarizeDay(
-            day: day.day,
-            isRestDay: day.isRestDay,
-            isOptional: day.isOptional,
-            workoutOptionalFlags: day.workouts.map((w) => w.isOptional),
-          ),
-      ];
-
-      final (
-        :templateTotals,
-        :blockTotals,
-      ) = WorkoutPlanScheduleUtils.computeWeekTotals(
-        scheduleMode: effectiveScheduleMode,
-        startWeek: weekInput.startWeek,
-        endWeek: weekInput.endWeek,
-        daySummaries: daySummaries,
-      );
-
-      weekModels.add(
+    final prepared =
+        preparedBlocks ?? _preparePlanWeekBlocks(sortedWeeks, resolvedModes);
+    final sortedDaysPerWeek = prepared.sortedDaysPerWeek;
+    final weekModels = <WorkoutPlanWeek>[
+      for (int wIdx = 0; wIdx < sortedWeeks.length; wIdx++)
         WorkoutPlanWeek.create(
           workoutPlanId: workoutPlanId,
           planVersion: targetVersion,
-          startWeek: weekInput.startWeek,
-          endWeek: weekInput.endWeek,
-          phase: weekInput.phase,
-          totalDays: templateTotals.totalDays,
-          totalWorkouts: templateTotals.totalWorkouts,
-          scheduleMode: effectiveScheduleMode,
+          startWeek: sortedWeeks[wIdx].startWeek,
+          endWeek: sortedWeeks[wIdx].endWeek,
+          phase: sortedWeeks[wIdx].phase,
+          totalDays: prepared.templateTotalsPerWeek[wIdx].totalDays,
+          totalWorkouts: prepared.templateTotalsPerWeek[wIdx].totalWorkouts,
+          scheduleMode: resolvedModes[wIdx],
           createdBy: plan.createdBy,
         ),
-      );
-
-      totalWeeks += weekInput.endWeek - weekInput.startWeek + 1;
-      totalDays += blockTotals.totalDays;
-      totalWorkouts += blockTotals.totalWorkouts;
-    }
+    ];
 
     final weekIds = await _weekDao.insertManyReturningIds(weekModels, txn);
     final hydratedWeeks = [
@@ -591,9 +623,9 @@ final class WorkoutPlanRepository implements Repository {
 
     return (
       weeks: createdWeeks,
-      totalWeeks: totalWeeks,
-      totalDays: totalDays,
-      totalWorkouts: totalWorkouts,
+      totalWeeks: prepared.totalWeeks,
+      totalDays: prepared.totalDays,
+      totalWorkouts: prepared.totalWorkouts,
     );
   }
 
@@ -626,19 +658,15 @@ final class WorkoutPlanRepository implements Repository {
         .toSet();
 
     try {
-      final workoutsResult = await selectManyInChunks(
-        failureType: SingleErrorTypes.operationFailure,
-        dao: _workoutDao,
-        column: WorkoutColumns.id,
-        values: workoutIds,
-      );
-      if (workoutsResult.isErr()) return err(workoutsResult.error);
-      final workouts = workoutsResult.value;
-
       List<WorkoutPlanWeekScheduleMode>? prevalidatedModes;
-      int preTotalWeeks = 0;
-      int preTotalDays = 0;
-      int preTotalWorkouts = 0;
+      ({
+        List<List<WorkoutPlanDayBatchCreateInput>> sortedDaysPerWeek,
+        List<({int totalDays, int totalWorkouts})> templateTotalsPerWeek,
+        int totalWeeks,
+        int totalDays,
+        int totalWorkouts,
+      })?
+      preparedBlocks;
       if (creation != null && workoutPlanId == 0) {
         final preValidation = _validateVersionWeeks(
           sortedWeeks,
@@ -646,30 +674,7 @@ final class WorkoutPlanRepository implements Repository {
         );
         if (preValidation.isErr()) return err(preValidation.error);
         prevalidatedModes = preValidation.value;
-        for (int wIdx = 0; wIdx < sortedWeeks.length; wIdx++) {
-          final weekInput = sortedWeeks[wIdx];
-          final daySummaries = [
-            for (final day in weekInput.days)
-              WorkoutPlanScheduleUtils.summarizeDay(
-                day: day.day,
-                isRestDay: day.isRestDay,
-                isOptional: day.isOptional,
-                workoutOptionalFlags: day.workouts.map((w) => w.isOptional),
-              ),
-          ];
-          final (
-            :templateTotals,
-            :blockTotals,
-          ) = WorkoutPlanScheduleUtils.computeWeekTotals(
-            scheduleMode: prevalidatedModes[wIdx],
-            startWeek: weekInput.startWeek,
-            endWeek: weekInput.endWeek,
-            daySummaries: daySummaries,
-          );
-          preTotalWeeks += weekInput.endWeek - weekInput.startWeek + 1;
-          preTotalDays += blockTotals.totalDays;
-          preTotalWorkouts += blockTotals.totalWorkouts;
-        }
+        preparedBlocks = _preparePlanWeekBlocks(sortedWeeks, prevalidatedModes);
       }
 
       return await _workoutPlanDao.startTransaction((txn) async {
@@ -677,9 +682,9 @@ final class WorkoutPlanRepository implements Repository {
           txn,
           workoutPlanId: workoutPlanId,
           creation: creation,
-          totalWeeks: preTotalWeeks,
-          totalDays: preTotalDays,
-          totalWorkouts: preTotalWorkouts,
+          totalWeeks: preparedBlocks?.totalWeeks ?? 0,
+          totalDays: preparedBlocks?.totalDays ?? 0,
+          totalWorkouts: preparedBlocks?.totalWorkouts ?? 0,
         );
         if (resolvedResult.isErr()) return err(resolvedResult.error);
         final (:plan, :isNew) = resolvedResult.value;
@@ -697,6 +702,15 @@ final class WorkoutPlanRepository implements Repository {
           resolvedModes = validationResult.value;
         }
 
+        final workoutsResult = await selectManyInChunks(
+          failureType: SingleErrorTypes.operationFailure,
+          dao: _workoutDao,
+          column: WorkoutColumns.id,
+          values: workoutIds,
+          trx: txn,
+        );
+        if (workoutsResult.isErr()) return err(workoutsResult.error);
+        final workouts = workoutsResult.value;
         if (workouts.length != workoutIds.length) {
           return err(
             const ServiceError(
@@ -735,10 +749,11 @@ final class WorkoutPlanRepository implements Repository {
           sortedWeeks: sortedWeeks,
           resolvedModes: resolvedModes,
           workoutMap: workoutMap,
+          preparedBlocks: preparedBlocks,
         );
 
         final WorkoutPlan finalPlan;
-        if (isNew && prevalidatedModes != null) {
+        if (isNew && preparedBlocks != null) {
           finalPlan = plan;
         } else {
           finalPlan = plan.copyWith(
@@ -746,6 +761,8 @@ final class WorkoutPlanRepository implements Repository {
             difficulty: creation?.difficulty,
             isFavorite: creation?.isFavorite,
             description: creation?.description,
+            picture: creation?.picture,
+            video: creation?.video,
             scheduleType: creation?.scheduleType,
             version: targetVersion,
             totalWeeks: tree.totalWeeks,

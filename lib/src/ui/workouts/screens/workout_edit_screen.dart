@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:convert';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -26,6 +28,7 @@ import '../../../data/utils/json_data.dart';
 import '../../../utils/nullable.dart';
 import '../../common/common.dart';
 import '../../core/design_system/design_system.dart';
+import '../../core/view_models/editor_draft_cubit.dart';
 import '../../home/view_models/profile_cubit.dart';
 import '../../home/view_models/states/profile_state.dart';
 import '../view_models/states/workout_state.dart';
@@ -88,11 +91,37 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
   List<SetEditorData>? _latestBasicSets;
   List<ComplexSetEditorData>? _upgradedBasicSets;
   bool _upgradedFromBasic = false;
+  bool _resumeUpgradedAdvancedDraft = false;
   bool _isEditingHeader = false;
   bool _isRefreshingEntry = false;
   bool _entryRefreshFailed = false;
   int _entryRefreshToken = 0;
   int? _pendingEntryRequestId;
+
+  Future<bool> _hasSavedAdvancedUpgradeDraft(WorkoutDto workout) async {
+    if (workout.editorType != EditorType.basic ||
+        (workout.sets ?? []).any(
+          (set) => set.setType != WorkoutSetType.standard,
+        )) {
+      return false;
+    }
+    final draft = EditorDraftCubit(existingWorkoutScope(workout.id));
+    try {
+      final raw = await draft.read();
+      if (raw == null) return false;
+      final record = jsonDecode(raw) as Map<String, dynamic>;
+      final items = record['items'];
+      if (items is! Map<String, dynamic>) return false;
+      if (items['revision'] != '${workout.version}') return false;
+      final details = items['details'];
+      return details is Map<String, dynamic> &&
+          details['editorType'] == EditorType.advanced.name;
+    } catch (_) {
+      return false;
+    } finally {
+      await draft.close();
+    }
+  }
 
   void _startEntryRefresh() {
     final selected = _workoutCubit.state.selectedWorkout;
@@ -109,7 +138,7 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
     final int reqId = _workoutCubit.state.selectedWorkoutRequestId;
     _pendingEntryRequestId = reqId;
 
-    loadFuture.whenComplete(() {
+    loadFuture.whenComplete(() async {
       if (!mounted || _entryRefreshToken != token) return;
       if (_pendingEntryRequestId == reqId) {
         _pendingEntryRequestId = null;
@@ -125,9 +154,14 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
           _workoutCubit.state.error != null ||
           current == null ||
           current.id != widget.workoutId;
+      final resumeUpgraded = !failed
+          ? await _hasSavedAdvancedUpgradeDraft(current)
+          : false;
+      if (!mounted || _entryRefreshToken != token) return;
       setState(() {
         _isRefreshingEntry = false;
         _entryRefreshFailed = failed;
+        _resumeUpgradedAdvancedDraft = resumeUpgraded;
       });
     });
   }
@@ -147,6 +181,8 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
       _details = null;
       _latestBasicSets = null;
       _upgradedBasicSets = null;
+      _upgradedFromBasic = false;
+      _resumeUpgradedAdvancedDraft = false;
       _startEntryRefresh();
     }
   }
@@ -370,8 +406,18 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
                 header: overviewHeader,
                 initialSets: workout.sets ?? [],
                 initialEditorSets: _upgradedBasicSets,
-                initiallyDirty: _upgradedFromBasic,
-                forceFullSave: _upgradedFromBasic,
+                initiallyDirty:
+                    _upgradedFromBasic || _resumeUpgradedAdvancedDraft,
+                forceFullSave:
+                    _upgradedFromBasic || _resumeUpgradedAdvancedDraft,
+                skipResume: _upgradedFromBasic && !_resumeUpgradedAdvancedDraft,
+                onDraftDiscarded: () {
+                  setState(() {
+                    _resumeUpgradedAdvancedDraft = false;
+                    _upgradedFromBasic = false;
+                    _details = null;
+                  });
+                },
                 units: units,
               )
             : BasicEditor(
@@ -456,7 +502,9 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
         );
         final useCardioEditor = preview.editorType == EditorType.cardio;
         final useAdvancedEditor =
-            preview.editorType == EditorType.advanced || hasComplexSets;
+            preview.editorType == EditorType.advanced ||
+            hasComplexSets ||
+            _resumeUpgradedAdvancedDraft;
 
         void restoreMetadata(Map<String, dynamic> map) {
           final restored = workoutInputFromDraftMetadata(map, base: workout);

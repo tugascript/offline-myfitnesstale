@@ -46,6 +46,7 @@ class WorkoutPlanEditScreen extends StatefulWidget {
 class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
   WorkoutPlanInput? _details;
   bool _isEditingHeader = false;
+  bool _hasDraftBlocks = false;
 
   @override
   void initState() {
@@ -59,6 +60,7 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
     if (oldWidget.workoutPlanId != widget.workoutPlanId) {
       _details = null;
       _isEditingHeader = false;
+      _hasDraftBlocks = false;
       _loadIfNeeded();
     }
   }
@@ -139,8 +141,11 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
     bool isLoading,
   ) {
     if (_isEditingHeader) {
+      final headerPlan = _hasDraftBlocks && preview.totalWeeks == 0
+          ? preview.copyWith(totalWeeks: 1)
+          : preview;
       return WorkoutPlanHeaderEditCard(
-        plan: preview,
+        plan: headerPlan,
         onCancel: () {
           setState(() {
             _isEditingHeader = false;
@@ -196,6 +201,8 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final route = ModalRoute.of(context);
+
     return BlocConsumer<WorkoutPlanCubit, WorkoutPlanState>(
       builder: (context, state) {
         final plan = state.selectedWorkoutPlan;
@@ -247,6 +254,11 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
           currentVersion: plan.currentVersion,
           scheduleType: preview.scheduleType,
           initialWeeks: plan.weeks ?? const [],
+          onHasWeeksChanged: (hasWeeks) {
+            if (_hasDraftBlocks != hasWeeks) {
+              setState(() => _hasDraftBlocks = hasWeeks);
+            }
+          },
           header: _buildOverviewHeader(context, plan, preview, state.isLoading),
         );
       },
@@ -265,7 +277,11 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
           previous.selectedWorkoutPlan != current.selectedWorkoutPlan ||
           previous.error != current.error,
       listenWhen: (previous, current) =>
-          previous.isLoading != current.isLoading,
+          (route?.isCurrent ?? true) &&
+          ((previous.isLoading &&
+                  !current.isLoading &&
+                  current.error != null) ||
+              (previous.error != current.error && current.error != null)),
     );
   }
 }

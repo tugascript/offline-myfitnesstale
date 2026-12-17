@@ -75,8 +75,8 @@ class _UnpublishedEditorsState extends State<UnpublishedEditors> {
     });
   }
 
-  T? _findEnumByName<T extends Enum>(List<T> values, String? name) {
-    if (name == null) return null;
+  T? _findEnumByName<T extends Enum>(List<T> values, Object? name) {
+    if (name is! String) return null;
     for (final value in values) {
       if (value.name == name) return value;
     }
@@ -90,15 +90,15 @@ class _UnpublishedEditorsState extends State<UnpublishedEditors> {
     final colors = context.appColors;
     final difficulty = _findEnumByName(
       Difficulty.values,
-      details['difficulty'] as String?,
+      details['difficulty'],
     );
     final editorType = _findEnumByName(
       EditorType.values,
-      details['editorType'] as String?,
+      details['editorType'],
     );
     final scheduleType = _findEnumByName(
       WorkoutPlanScheduleType.values,
-      details['scheduleType'] as String?,
+      details['scheduleType'],
     );
 
     return [
@@ -125,6 +125,10 @@ class _UnpublishedEditorsState extends State<UnpublishedEditors> {
     final sizes = context.appSizes;
     final colors = context.appColors;
     final badges = _buildDraftBadges(context, entry.details);
+    final rawName = entry.details['name'];
+    final draftName = rawName is String && rawName.trim().isNotEmpty
+        ? rawName.trim()
+        : 'draft';
 
     return AppCard(
       fullWidth: true,
@@ -146,7 +150,7 @@ class _UnpublishedEditorsState extends State<UnpublishedEditors> {
             children: [
               Expanded(
                 child: AppOutlinedButton(
-                  label: 'Resume ${entry.details["name"]}',
+                  label: 'Resume $draftName',
                   icon: Icons.play_arrow,
                   isDense: true,
                   fullWidth: true,

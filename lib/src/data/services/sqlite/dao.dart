@@ -171,19 +171,20 @@ final class Dao<T extends Model> {
     );
   }
 
-  static void enqueueMultiRowInsert(
-    Batch batch, {
+  static List<({String sql, List<Object?> args})> _buildMultiRowInsertChunks({
     required String tableName,
     required List<Map<String, Object?>> rows,
-    bool ignoreConflicts = false,
+    required bool ignoreConflicts,
   }) {
-    if (rows.isEmpty) return;
+    if (rows.isEmpty) return const [];
     final columns = rows.first.keys.toList(growable: false);
+    if (columns.isEmpty) return const [];
     final colList = columns.join(', ');
     final rowPlaceholder = '(${List.filled(columns.length, '?').join(', ')})';
-    final maxRowsPerInsert = math.max(1, 999 ~/ columns.length);
+    final maxRowsPerInsert = math.min(500, math.max(1, 999 ~/ columns.length));
     final verb = ignoreConflicts ? 'INSERT OR IGNORE' : 'INSERT';
 
+    final chunks = <({String sql, List<Object?> args})>[];
     for (int offset = 0; offset < rows.length; offset += maxRowsPerInsert) {
       final end = math.min(offset + maxRowsPerInsert, rows.length);
       final chunkCount = end - offset;
@@ -192,10 +193,27 @@ final class Dao<T extends Model> {
         for (int i = offset; i < end; i++)
           for (final col in columns) rows[i][col],
       ];
-      batch.rawInsert(
-        '$verb INTO $tableName ($colList) VALUES $placeholders',
-        args,
-      );
+      chunks.add((
+        sql: '$verb INTO $tableName ($colList) VALUES $placeholders',
+        args: args,
+      ));
+    }
+    return chunks;
+  }
+
+  static void enqueueMultiRowInsert(
+    Batch batch, {
+    required String tableName,
+    required List<Map<String, Object?>> rows,
+    bool ignoreConflicts = false,
+  }) {
+    final chunks = _buildMultiRowInsertChunks(
+      tableName: tableName,
+      rows: rows,
+      ignoreConflicts: ignoreConflicts,
+    );
+    for (final chunk in chunks) {
+      batch.rawInsert(chunk.sql, chunk.args);
     }
   }
 
@@ -205,31 +223,22 @@ final class Dao<T extends Model> {
     _logger.info(() => "insertMany: ${models.length}");
 
     final rows = [for (final model in models) model.toMap()];
-    final columns = rows.first.keys.toList(growable: false);
-    final maxRowsPerInsert = math.max(1, 999 ~/ columns.length);
-
-    if (rows.length <= maxRowsPerInsert) {
-      final colList = columns.join(', ');
-      final rowPlaceholder = '(${List.filled(columns.length, '?').join(', ')})';
-      final placeholders = List.filled(rows.length, rowPlaceholder).join(', ');
-      final args = <Object?>[
-        for (final row in rows)
-          for (final col in columns) row[col],
-      ];
-      await db.rawInsert(
-        'INSERT OR IGNORE INTO $_tableName ($colList) VALUES $placeholders',
-        args,
-      );
-      return;
-    }
-
-    final Batch batch = db.batch();
-    enqueueMultiRowInsert(
-      batch,
+    final chunks = _buildMultiRowInsertChunks(
       tableName: _tableName,
       rows: rows,
       ignoreConflicts: true,
     );
+    if (chunks.isEmpty) return;
+
+    if (chunks.length == 1) {
+      await db.rawInsert(chunks.single.sql, chunks.single.args);
+      return;
+    }
+
+    final Batch batch = db.batch();
+    for (final chunk in chunks) {
+      batch.rawInsert(chunk.sql, chunk.args);
+    }
     await batch.commit(noResult: true);
   }
 

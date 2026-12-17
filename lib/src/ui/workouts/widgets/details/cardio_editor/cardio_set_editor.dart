@@ -50,6 +50,7 @@ class CardioSetEditor extends StatefulWidget {
 
 class _CardioSetEditorState extends State<CardioSetEditor> {
   late CardioSetEditorData _workingSetData;
+  int _setTypeResetCount = 0;
 
   @override
   void initState() {
@@ -165,6 +166,7 @@ class _CardioSetEditorState extends State<CardioSetEditor> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AppDropdown<CardioSetType>(
+          key: ValueKey((setData.setType, _setTypeResetCount)),
           isLoading: widget.isLoading,
           value: setData.setType,
           emptyLabel: 'Set Type',
@@ -184,7 +186,11 @@ class _CardioSetEditorState extends State<CardioSetEditor> {
                 confirmLabel: 'Switch',
                 isDestructive: true,
               );
-              if (!mounted || yes != true) return;
+              if (!mounted) return;
+              if (yes != true) {
+                setState(() => _setTypeResetCount++);
+                return;
+              }
             }
             if (widget.isLoading || setType == null) return;
             _emitSetChange((next) {
