@@ -21,20 +21,30 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/editor_draft_model.dart';
+import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/exercises/exercise_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_day_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_week_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/editor_draft_dao.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
+import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
+import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_cubit.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/view_models/workout_plan_cubit.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/workout_plan_weeks_editor.dart';
 import 'package:myfitnesstale/src/ui/workouts/view_models/workout_cubit.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/advanced_editor/advanced_set_editor.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/details/advanced_editor/alternative_exercises_input.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/advanced_editor/complex_set_editor_data.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/details/advanced_editor/set_exercise_editor.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/cardio_editor/cardio_set_editor.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/cardio_editor/cardio_set_editor_data.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/details/editors/exercise_selection_button.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/details/editors/exercise_target_editor_data.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/details/editors/set_exercise_search_modal.dart';
 
 import '../../support/test_database.dart';
 
@@ -507,4 +517,207 @@ void main() {
       expect(find.text('Add at least one day to this block'), findsOneWidget);
     },
   );
+
+  group('Drop set single shared exercise and alternatives', () {
+    const emptyMuscles = TargetMuscles(primary: {}, secondary: {});
+    const benchPress = ExerciseDto(
+      id: 1,
+      name: 'Bench Press',
+      description: '',
+      details: StrengthExerciseDetails(
+        muscleGroup: MuscleGroup.push,
+        muscles: emptyMuscles,
+        weightProgress: ExerciseWeightProgress.positive,
+      ),
+      createdBy: CreatedBy.system,
+    );
+    const inclinePress = ExerciseDto(
+      id: 2,
+      name: 'Incline Press',
+      description: '',
+      details: StrengthExerciseDetails(
+        muscleGroup: MuscleGroup.push,
+        muscles: emptyMuscles,
+        weightProgress: ExerciseWeightProgress.positive,
+      ),
+      createdBy: CreatedBy.system,
+    );
+
+    testWidgets(
+      'empty Drop set uses single-select modal, subsequent Add Exercise clones first exercise & alternatives, and editing step 1 syncs to step 2 while step 2 locks exercise',
+      (tester) async {
+        final exerciseCubit = ExerciseCubit(
+          exerciseRepository: ExerciseRepository.create(),
+        );
+        addTearDown(exerciseCubit.close);
+
+        var current = ComplexSetEditorData(
+          position: 1,
+          setType: WorkoutSetType.drop,
+          minSets: 3,
+          recommendedRestSecs: 90,
+          exercises: const [],
+        );
+
+        await tester.pumpWidget(
+          BlocProvider<ExerciseCubit>.value(
+            value: exerciseCubit,
+            child: MaterialApp(
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: StatefulBuilder(
+                    builder: (_, setState) => AdvancedSetEditor(
+                      setData: current,
+                      isLoading: false,
+                      onChanged: (next) => setState(() => current = next),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // 1. Empty Drop set Add Exercise opens single-select SetExerciseSearchModal.
+        await tester.tap(find.text('Add Exercise'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        final modal = tester.widget<SetExerciseSearchModal>(
+          find.byType(SetExerciseSearchModal),
+        );
+        expect(modal.capacity, 1);
+        expect(modal.onSelected, isNull);
+        modal.onExerciseSelected(benchPress);
+        await tester.pumpAndSettle();
+        expect(current.exercises, hasLength(1));
+        expect(current.exercises.single.exerciseId, 1);
+
+        // Seed alternative + targets on step 1, then add step 2.
+        current.exercises.first.alternativeExercises = {
+          AlternativeExerciseData(id: 3, name: 'Dumbbell Fly'),
+        };
+        await tester.tap(find.text('Add Exercise'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.byType(SetExerciseSearchModal), findsNothing);
+        expect(current.exercises, hasLength(2));
+        expect(current.exercises[1].exerciseId, 1);
+        expect(current.exercises[1].exerciseName, 'Bench Press');
+        expect(current.exercises[1].alternativeExercises.map((a) => a.id), [3]);
+
+        // Give step 2 a target so we can verify changing step 1 clears stale targets.
+        current.exercises[1].targets = [
+          ExerciseTargetEditorData(
+            setNumber: null,
+            targetReps: 8,
+            targetWeight: 50000,
+          ),
+        ];
+
+        // 2. Editing step 2 hides ExerciseSelectionButton & AlternativeExercisesInput.
+        await tester.tap(find.text('Bench Press').at(1));
+        await tester.pumpAndSettle();
+        expect(find.byType(SetExerciseEditor), findsOneWidget);
+        expect(find.byType(ExerciseSelectionButton), findsNothing);
+        expect(find.byType(AlternativeExercisesInput), findsNothing);
+        await tester.tap(find.text('DONE'));
+        await tester.pumpAndSettle();
+
+        // 3. Editing step 1 exposes ExerciseSelectionButton & AlternativeExercisesInput,
+        // and changing exercise + alternatives propagates to step 2 (clearing targets).
+        await tester.tap(find.text('Bench Press').first);
+        await tester.pumpAndSettle();
+        expect(find.byType(ExerciseSelectionButton), findsOneWidget);
+        expect(find.byType(AlternativeExercisesInput), findsOneWidget);
+
+        final editor = tester.widget<SetExerciseEditor>(
+          find.byType(SetExerciseEditor),
+        );
+        editor.onExerciseChanged!(inclinePress);
+        await tester.pumpAndSettle();
+        final updatedEditor = tester.widget<SetExerciseEditor>(
+          find.byType(SetExerciseEditor),
+        );
+        updatedEditor.onAlternativeExercisesChanged!({
+          AlternativeExerciseData(id: 4, name: 'Cable Fly'),
+        });
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('DONE'));
+        await tester.pumpAndSettle();
+
+        expect(current.exercises[0].exerciseId, 2);
+        expect(current.exercises[1].exerciseId, 2);
+        expect(current.exercises[1].exerciseName, 'Incline Press');
+        expect(current.exercises[1].alternativeExercises.map((a) => a.id), [4]);
+        expect(current.exercises[1].targets, isEmpty);
+        expect(current.exercises[1].targetsModified, isTrue);
+      },
+    );
+
+    testWidgets(
+      'switching a 2-exercise Superset to Drop syncs step 2 to step 1 exercise and alternatives',
+      (tester) async {
+        var current = ComplexSetEditorData(
+          position: 1,
+          setType: WorkoutSetType.superSet,
+          minSets: 3,
+          recommendedRestSecs: 90,
+          exercises: [
+            ComplexSetExerciseEditorData(
+              position: 1,
+              minReps: 10,
+              toMaxReps: false,
+              exerciseId: 1,
+              exerciseName: 'Bench Press',
+              alternativeExercises: {
+                AlternativeExerciseData(id: 3, name: 'Dumbbell Fly'),
+              },
+            ),
+            ComplexSetExerciseEditorData(
+              position: 2,
+              minReps: 12,
+              toMaxReps: false,
+              exerciseId: 2,
+              exerciseName: 'Incline Press',
+              targets: [
+                ExerciseTargetEditorData(
+                  setNumber: null,
+                  targetReps: 10,
+                  targetWeight: 40000,
+                ),
+              ],
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: StatefulBuilder(
+                  builder: (_, setState) => AdvancedSetEditor(
+                    setData: current,
+                    isLoading: false,
+                    onChanged: (next) => setState(() => current = next),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Super'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Drop').last);
+        await tester.pumpAndSettle();
+
+        expect(current.setType, WorkoutSetType.drop);
+        expect(current.exercises[1].exerciseId, 1);
+        expect(current.exercises[1].exerciseName, 'Bench Press');
+        expect(current.exercises[1].alternativeExercises.map((a) => a.id), [3]);
+        expect(current.exercises[1].targets, isEmpty);
+        expect(current.exercises[1].targetsModified, isTrue);
+      },
+    );
+  });
 }
