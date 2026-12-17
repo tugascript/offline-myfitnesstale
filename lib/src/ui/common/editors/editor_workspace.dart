@@ -33,6 +33,7 @@ class EditorWorkspace extends StatefulWidget {
   final String title;
   final String addLabel;
   final String? sectionTitle;
+  final int? itemCount;
   final Widget header;
   final Widget child;
   final List<Map<String, Object?>>? items;
@@ -59,6 +60,7 @@ class EditorWorkspace extends StatefulWidget {
     this.saveMetadata,
     this.revision = '',
     this.sectionTitle,
+    this.itemCount,
     this.autoResume = false,
     this.isUnpublished = false,
     this.initiallyDirty = false,
@@ -341,6 +343,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     final sizes = context.appSizes;
     final colors = context.appColors;
     final disabled = widget.busy || _saving || !_ready;
+    final emphasizeSave =
+        _dirty || widget.forceFullSave || widget.isUnpublished;
 
     return PopScope(
       canPop: !_dirty && !_saving,
@@ -354,12 +358,24 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         scrollable: true,
         isEntity: true,
         actions: [
-          Padding(
-            padding: EdgeInsets.only(right: sizes.halfPadding),
-            child: AppTextButton(
-              label: 'Save',
-              isDense: true,
-              onPressed: disabled || widget.editingHeader ? null : _save,
+          Center(
+            child: Padding(
+              padding: EdgeInsets.only(right: sizes.halfPadding),
+              child: emphasizeSave
+                  ? AppElevatedButton(
+                      label: 'Save',
+                      isDense: true,
+                      onPressed: disabled || widget.editingHeader
+                          ? null
+                          : _save,
+                    )
+                  : AppTextButton(
+                      label: 'Save',
+                      isDense: true,
+                      onPressed: disabled || widget.editingHeader
+                          ? null
+                          : _save,
+                    ),
             ),
           ),
         ],
@@ -392,14 +408,49 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
               AbsorbPointer(absorbing: disabled, child: widget.header),
               SizedBox(height: sizes.spacing),
               if (_ready) ...[
+                if (_dirty) ...[
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.save_as_outlined,
+                        size: sizes.iconXs,
+                        color: colors.primaryEmphasis,
+                      ),
+                      SizedBox(width: sizes.quarterSpacing),
+                      Expanded(
+                        child: Text(
+                          'Unsaved changes · Draft saved locally',
+                          style: TextStyle(
+                            fontSize: sizes.smallFontSize,
+                            color: colors.primaryEmphasis,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: sizes.halfSpacing),
+                ],
                 if (widget.sectionTitle != null) ...[
-                  Text(
-                    widget.sectionTitle!,
-                    style: TextStyle(
-                      fontSize: sizes.subtitleFontSize,
-                      fontWeight: FontWeight.w600,
-                      color: colors.textMuted,
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          widget.sectionTitle!,
+                          style: TextStyle(
+                            fontSize: sizes.subtitleFontSize,
+                            fontWeight: FontWeight.w600,
+                            color: colors.textMuted,
+                          ),
+                        ),
+                      ),
+                      if (widget.itemCount != null)
+                        AppBadge(
+                          label: '${widget.itemCount}',
+                          color: colors.textSubtle,
+                          isCompact: true,
+                        ),
+                    ],
                   ),
                   SizedBox(height: sizes.halfSpacing),
                 ],

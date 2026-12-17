@@ -366,6 +366,10 @@ class _BasicEditorState extends State<BasicEditor> {
                 ? colors.danger
                 : colors.borderSubtle
           : null,
+      itemAccentColor: widget.header != null
+          ? (item) =>
+                invalidIds.contains(item.internalId) ? colors.danger : null
+          : null,
       items: _displayedSets,
       isLoading: isBusy,
       addLabel: 'Add Set',
@@ -428,6 +432,7 @@ class _BasicEditorState extends State<BasicEditor> {
           key: item.internalId == firstInvalidId ? _invalidKey : null,
           framed: false,
           showChevron: true,
+          index: index + 1,
           error: invalidIds.contains(item.internalId)
               ? 'Check exercise and targets'
               : null,
@@ -528,6 +533,7 @@ class _BasicEditorState extends State<BasicEditor> {
           forceFullSave: widget.forceFullSave,
           restoreMetadata: widget.restoreMetadata,
           sectionTitle: 'Exercises',
+          itemCount: _displayedSets.length,
           addLabel: 'Add exercise',
           onAdd: () => _addSet(state),
           onSave: _onComplete,

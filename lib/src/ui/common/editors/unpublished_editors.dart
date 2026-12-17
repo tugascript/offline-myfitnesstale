@@ -19,7 +19,10 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/core/editor_draft_repository.dart';
+import '../../../data/utils/display_names.dart';
+import '../../../data/utils/enums.dart';
 import '../../core/design_system/design_system.dart';
+import '../badges/difficulty_badge.dart';
 
 class UnpublishedEditors extends StatefulWidget {
   final List<String> kinds;
@@ -70,6 +73,60 @@ class _UnpublishedEditorsState extends State<UnpublishedEditors> {
     });
   }
 
+  List<Widget> _buildDraftBadges(
+    BuildContext context,
+    Map<String, dynamic> details,
+  ) {
+    final colors = context.appColors;
+    final badges = <Widget>[];
+
+    final difficultyName = details['difficulty'] as String?;
+    if (difficultyName != null) {
+      for (final difficulty in Difficulty.values) {
+        if (difficulty.name == difficultyName) {
+          badges.add(DifficultyBadge(difficulty: difficulty, isCompact: true));
+          break;
+        }
+      }
+    }
+
+    final editorTypeName = details['editorType'] as String?;
+    if (editorTypeName != null) {
+      for (final editorType in EditorType.values) {
+        if (editorType.name == editorTypeName) {
+          badges.add(
+            AppBadge(
+              label: EnumDisplayNames.getEditorTypeDisplayName(editorType),
+              color: colors.primary,
+              isCompact: true,
+            ),
+          );
+          break;
+        }
+      }
+    }
+
+    final scheduleTypeName = details['scheduleType'] as String?;
+    if (scheduleTypeName != null) {
+      for (final scheduleType in WorkoutPlanScheduleType.values) {
+        if (scheduleType.name == scheduleTypeName) {
+          badges.add(
+            AppBadge(
+              label: EnumDisplayNames.getWorkoutPlanScheduleTypeDisplayName(
+                scheduleType,
+              ),
+              color: colors.primary,
+              isCompact: true,
+            ),
+          );
+          break;
+        }
+      }
+    }
+
+    return badges;
+  }
+
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
@@ -108,23 +165,48 @@ class _UnpublishedEditorsState extends State<UnpublishedEditors> {
                 ),
                 SizedBox(height: sizes.halfSpacing),
                 for (int i = 0; i < entries.length; i++) ...[
-                  if (i > 0) SizedBox(height: sizes.quarterSpacing),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: AppOutlinedButton(
-                          label: 'Resume ${entries[i].details["name"]}',
-                          icon: Icons.play_arrow,
-                          isDense: true,
-                          fullWidth: true,
-                          onPressed: () => widget.onSelect(entries[i]),
+                  if (i > 0) SizedBox(height: sizes.halfSpacing),
+                  Builder(
+                    builder: (context) {
+                      final entry = entries[i];
+                      final badges = _buildDraftBadges(context, entry.details);
+                      return AppCard(
+                        fullWidth: true,
+                        borderColor: colors.borderSubtle,
+                        padding: EdgeInsets.all(sizes.halfPadding),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (badges.isNotEmpty) ...[
+                              Wrap(
+                                spacing: sizes.quarterSpacing,
+                                runSpacing: sizes.quarterSpacing,
+                                children: badges,
+                              ),
+                              SizedBox(height: sizes.halfSpacing),
+                            ],
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: AppOutlinedButton(
+                                    label: 'Resume ${entry.details["name"]}',
+                                    icon: Icons.play_arrow,
+                                    isDense: true,
+                                    fullWidth: true,
+                                    onPressed: () => widget.onSelect(entry),
+                                  ),
+                                ),
+                                AppDeleteIconButton(
+                                  tooltip: 'Discard draft',
+                                  onDelete: () => _discard(entry.scope),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
-                      ),
-                      AppDeleteIconButton(
-                        tooltip: 'Discard draft',
-                        onDelete: () => _discard(entries[i].scope),
-                      ),
-                    ],
+                      );
+                    },
                   ),
                 ],
               ],

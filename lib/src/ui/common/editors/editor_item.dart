@@ -30,7 +30,11 @@ class EditorItem<T> extends StatelessWidget {
   final ValueChanged<T> commit;
   final bool framed;
   final bool showChevron;
+  final IconData? chevronIcon;
   final Widget? leadingBadge;
+  final Widget? trailingBadge;
+  final int? index;
+  final bool isMuted;
 
   const EditorItem({
     super.key,
@@ -43,7 +47,11 @@ class EditorItem<T> extends StatelessWidget {
     required this.commit,
     this.framed = true,
     this.showChevron = false,
+    this.chevronIcon,
     this.leadingBadge,
+    this.trailingBadge,
+    this.index,
+    this.isMuted = false,
   });
 
   Future<void> _edit(BuildContext context) async {
@@ -62,43 +70,62 @@ class EditorItem<T> extends StatelessWidget {
     final sizes = context.appSizes;
     final colors = context.appColors;
 
+    final titleWidget = Text(
+      title,
+      style: TextStyle(
+        fontSize: sizes.fontSize,
+        fontWeight: FontWeight.w600,
+        color: isMuted ? colors.textMuted : colors.textPrimary,
+      ),
+    );
+    final hasTitleRowExtras =
+        index != null || leadingBadge != null || trailingBadge != null;
+
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (leadingBadge != null)
+        if (hasTitleRowExtras)
           Wrap(
             spacing: sizes.halfSpacing,
             runSpacing: sizes.quarterSpacing,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              leadingBadge!,
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: sizes.fontSize,
-                  fontWeight: FontWeight.w600,
-                  color: colors.textPrimary,
+              if (index != null)
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.surfaceVariant,
+                    border: Border.all(color: colors.borderSubtle),
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: sizes.quarterPadding + 2,
+                      vertical: sizes.eighthPadding,
+                    ),
+                    child: Text(
+                      '$index',
+                      style: TextStyle(
+                        fontSize: sizes.smallFontSize,
+                        fontWeight: FontWeight.w700,
+                        color: colors.textMuted,
+                      ),
+                    ),
+                  ),
                 ),
-              ),
+              ?leadingBadge,
+              titleWidget,
+              ?trailingBadge,
             ],
           )
         else
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: sizes.fontSize,
-              fontWeight: FontWeight.w600,
-              color: colors.textPrimary,
-            ),
-          ),
+          titleWidget,
         SizedBox(height: sizes.quarterSpacing),
         Text(
           summary,
           style: TextStyle(
             fontSize: sizes.smallFontSize,
-            color: colors.textMuted,
-            height: 1.35,
+            color: isMuted ? colors.textSubtle : colors.textMuted,
+            height: 1.4,
           ),
         ),
         if (error != null) ...[
@@ -133,7 +160,7 @@ class EditorItem<T> extends StatelessWidget {
               Expanded(child: body),
               SizedBox(width: sizes.halfSpacing),
               Icon(
-                Icons.chevron_right,
+                chevronIcon ?? Icons.chevron_right,
                 size: sizes.iconSm,
                 color: colors.textSubtle,
               ),

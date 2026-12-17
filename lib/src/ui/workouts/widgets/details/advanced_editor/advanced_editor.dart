@@ -359,6 +359,13 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
                 ? colors.danger
                 : colors.borderSubtle
           : null,
+      itemAccentColor: widget.header != null
+          ? (item) => invalidIds.contains(item.internalId)
+                ? colors.danger
+                : (item.setType != WorkoutSetType.standard
+                      ? colors.primary
+                      : null)
+          : null,
       stackControlsOnCompact: true,
       items: _displayedSets,
       isLoading: isBusy,
@@ -419,6 +426,7 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
           key: setData.internalId == firstInvalidId ? _invalidKey : null,
           framed: false,
           showChevron: true,
+          index: index + 1,
           error: invalidIds.contains(setData.internalId)
               ? 'Check exercise and targets'
               : null,
@@ -495,6 +503,7 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
           forceFullSave: widget.forceFullSave,
           restoreMetadata: widget.restoreMetadata,
           sectionTitle: 'Set Groups',
+          itemCount: _displayedSets.length,
           addLabel: 'Add group',
           onAdd: _addGroup,
           onSave: _onComplete,
