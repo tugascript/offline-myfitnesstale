@@ -46,8 +46,7 @@ class AdvancedEditor extends StatefulWidget {
   final bool editingHeader;
   final bool autoResume;
   final String? draftScope;
-  final bool initiallyDirty;
-  final bool forceFullSave;
+  final bool startsDirty;
   final bool skipResume;
   final VoidCallback? onDraftDiscarded;
   final int workoutId;
@@ -63,8 +62,7 @@ class AdvancedEditor extends StatefulWidget {
     this.editingHeader = false,
     this.autoResume = false,
     this.draftScope,
-    this.initiallyDirty = false,
-    this.forceFullSave = false,
+    this.startsDirty = false,
     this.skipResume = false,
     this.onDraftDiscarded,
     this.revision = 0,
@@ -502,8 +500,7 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
           header: widget.header!,
           editingHeader: widget.editingHeader,
           autoResume: widget.autoResume,
-          initiallyDirty: widget.initiallyDirty,
-          forceFullSave: widget.forceFullSave,
+          startsDirty: widget.startsDirty,
           skipResume: widget.skipResume,
           onDraftDiscarded: widget.onDraftDiscarded,
           restoreMetadata: widget.restoreMetadata,
