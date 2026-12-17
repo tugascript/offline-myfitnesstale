@@ -65,26 +65,27 @@ class CardioEditor extends StatefulWidget {
   State<CardioEditor> createState() => _CardioEditorState();
 }
 
-class _CardioEditorState extends State<CardioEditor> {
+class _CardioEditorState extends State<CardioEditor>
+    with EditorRowsHost<CardioEditor, CardioSetEditorData> {
   late final _rows = EditorRowsController<CardioSetEditorData>(
     isInvalid: _isActivityInvalid,
     idOf: (activity) => activity.internalId,
   );
   bool _isCompleting = false;
-  final _invalidKey = GlobalKey();
-  final _scrollController = ScrollController();
+
+  @override
+  EditorRowsController<CardioSetEditorData> get rows => _rows;
 
   @override
   void dispose() {
     _rows.dispose();
-    _scrollController.dispose();
     super.dispose();
   }
 
   @override
   void initState() {
     super.initState();
-    _rows.replaceAll(_mapSets(widget.initialSets), bumpVersion: false);
+    _rows.replaceAll(_mapSets(widget.initialSets));
     context.read<ExerciseCubit>().getSelectionExercises(
       type: ExerciseType.cardio,
     );
@@ -141,12 +142,7 @@ class _CardioEditorState extends State<CardioEditor> {
       );
 
   Future<bool> _onComplete() async {
-    await scrollToInvalidItem(
-      _invalidKey,
-      scrollController: _scrollController,
-      invalidIndex: _rows.firstInvalidIndex,
-      itemCount: _rows.length,
-    );
+    await _rows.revealFirstInvalid();
     if (!mounted) return false;
     if (widget.workoutId == 0 && _rows.isEmpty) {
       AppSnackBar.showError(context, 'Add an exercise before saving.');
@@ -221,6 +217,7 @@ class _CardioEditorState extends State<CardioEditor> {
       final updated = workoutCubit.state.selectedWorkout;
       if (updated != null && updated.id == widget.workoutId) {
         _rows.replaceAll(_mapSets(updated.cardioSets ?? const []));
+        _rows.bumpVersion();
       }
     }
     setState(() => _isCompleting = false);
@@ -268,10 +265,7 @@ class _CardioEditorState extends State<CardioEditor> {
           CardioSetEditor(setData: draft, isLoading: false, onChanged: replace),
     );
     if (mounted && result != null) {
-      setState(() {
-        _rows.add(result, bumpVersion: false);
-      });
-      _rows.bumpVersion();
+      mutateRows(() => _rows.add(result));
     }
   }
 
@@ -322,10 +316,7 @@ class _CardioEditorState extends State<CardioEditor> {
         for (int i = 0; i < items.length; i++) {
           items[i].update(normalized[i]);
         }
-        setState(() {
-          _rows.replaceRows(items, bumpVersion: false);
-        });
-        _rows.bumpVersion();
+        mutateRows(() => _rows.replaceRows(items));
       },
       itemBuilder: (context, index, row) {
         final setData = row.value;
@@ -349,7 +340,7 @@ class _CardioEditorState extends State<CardioEditor> {
           setData.setType,
         );
         return EditorItem<CardioSetEditorData>(
-          key: _rows.isFirstInvalid(setData) ? _invalidKey : null,
+          key: _rows.keyIfFirstInvalid(setData),
           index: index + 1,
           error: _rows.isRowInvalid(setData)
               ? 'Check exercise and duration/distance'
@@ -381,7 +372,7 @@ class _CardioEditorState extends State<CardioEditor> {
           editingHeader: widget.editingHeader,
           autoResume: widget.autoResume,
           restoreMetadata: widget.restoreMetadata,
-          scrollController: _scrollController,
+          scrollController: _rows.scrollController,
           sectionTitle: 'Activities',
           itemCount: _rows.length,
           addLabel: 'Add activity',
@@ -390,15 +381,11 @@ class _CardioEditorState extends State<CardioEditor> {
           busy: isBusy,
           dataVersion: _rows.dataVersion,
           buildItems: () => _rows.values.map((set) => set.toDraft()).toList(),
-          onRestore: (data) {
-            setState(() {
-              _rows.replaceAll(
-                data.map(CardioSetEditorData.fromDraft).toList(),
-                bumpVersion: false,
-              );
-            });
-            _rows.bumpVersion();
-          },
+          onRestore: (data) => mutateRows(
+            () => _rows.replaceAll(
+              data.map(CardioSetEditorData.fromDraft).toList(),
+            ),
+          ),
           sliver: _rows.isEmpty
               ? const SliverToBoxAdapter(
                   child: AppEmptyState(

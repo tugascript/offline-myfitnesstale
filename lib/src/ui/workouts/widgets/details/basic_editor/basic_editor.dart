@@ -71,19 +71,20 @@ class BasicEditor extends StatefulWidget {
   State<BasicEditor> createState() => _BasicEditorState();
 }
 
-class _BasicEditorState extends State<BasicEditor> {
+class _BasicEditorState extends State<BasicEditor>
+    with EditorRowsHost<BasicEditor, SetEditorData> {
   late final _rows = EditorRowsController<SetEditorData>(
     isInvalid: _isSetInvalid,
     idOf: (set) => set.internalId,
   );
   bool _isCompleting = false;
-  final _invalidKey = GlobalKey();
-  final _scrollController = ScrollController();
+
+  @override
+  EditorRowsController<SetEditorData> get rows => _rows;
 
   @override
   void dispose() {
     _rows.dispose();
-    _scrollController.dispose();
     super.dispose();
   }
 
@@ -124,10 +125,7 @@ class _BasicEditorState extends State<BasicEditor> {
   @override
   void initState() {
     super.initState();
-    _rows.replaceAll(
-      widget.initialSets.map(_mapSetDto).toList(),
-      bumpVersion: false,
-    );
+    _rows.replaceAll(widget.initialSets.map(_mapSetDto).toList());
     if (_rows.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _notifyDraftSetsChanged();
@@ -171,12 +169,7 @@ class _BasicEditorState extends State<BasicEditor> {
       set.targets.any((target) => target.targetReps <= 0);
 
   Future<bool> _onComplete() async {
-    await scrollToInvalidItem(
-      _invalidKey,
-      scrollController: _scrollController,
-      invalidIndex: _rows.firstInvalidIndex,
-      itemCount: _rows.length,
-    );
+    await _rows.revealFirstInvalid();
     if (!mounted) return false;
     if (widget.workoutId == 0 && _rows.isEmpty) {
       AppSnackBar.showError(context, 'Add an exercise before saving.');
@@ -254,16 +247,15 @@ class _BasicEditorState extends State<BasicEditor> {
         isLoading: state.isLoading,
         onExerciseSelected: (exercise) {
           if (!mounted) return;
-          setState(() {
+          mutateRows(() {
             item.exerciseId = exercise.id;
             item.exerciseName = exercise.name;
             item.exerciseMuscleGroup = exercise
                 .getDetails<StrengthExerciseDetails>()
                 ?.muscleGroup;
             item.status = SetEditorDataStatus.pending;
-            _rows.add(item, bumpVersion: false);
+            _rows.add(item);
           });
-          _rows.bumpVersion();
           _notifyDraftSetsChanged();
           Navigator.of(dialogContext).pop();
         },
@@ -390,10 +382,7 @@ class _BasicEditorState extends State<BasicEditor> {
         final oldIndex = _rows.rows.indexOf(row);
         showUndoRemoveExerciseSnackBar(context, () {
           if (mounted && !_rows.rows.contains(row)) {
-            setState(() {
-              _rows.insertRow(oldIndex, row, bumpVersion: false);
-            });
-            _rows.bumpVersion();
+            mutateRows(() => _rows.insertRow(oldIndex, row));
             _notifyDraftSetsChanged();
           }
         });
@@ -420,7 +409,7 @@ class _BasicEditorState extends State<BasicEditor> {
           );
         }
         return EditorItem<SetEditorData>(
-          key: _rows.isFirstInvalid(item) ? _invalidKey : null,
+          key: _rows.keyIfFirstInvalid(item),
           index: index + 1,
           error: _rows.isRowInvalid(item) ? 'Check exercise and targets' : null,
           title: item.exerciseName ?? 'Choose exercise',
@@ -441,10 +430,7 @@ class _BasicEditorState extends State<BasicEditor> {
       },
       onChanged: (items) {
         if (state.isLoading) return;
-        setState(() {
-          _rows.replaceRows(items, bumpVersion: false);
-        });
-        _rows.bumpVersion();
+        mutateRows(() => _rows.replaceRows(items));
         _notifyDraftSetsChanged();
       },
     );
@@ -484,10 +470,7 @@ class _BasicEditorState extends State<BasicEditor> {
           }
 
           final baseSets = _baseSetsFromState(state);
-          setState(() {
-            _rows.replaceAll(baseSets, bumpVersion: false);
-          });
-          _rows.bumpVersion();
+          mutateRows(() => _rows.replaceAll(baseSets));
         }
       },
       builder: (context, state) {
@@ -518,7 +501,7 @@ class _BasicEditorState extends State<BasicEditor> {
           autoResume: widget.autoResume,
           startsDirty: widget.startsDirty,
           restoreMetadata: widget.restoreMetadata,
-          scrollController: _scrollController,
+          scrollController: _rows.scrollController,
           sectionTitle: 'Exercises',
           itemCount: _rows.length,
           addLabel: 'Add exercise',
@@ -528,13 +511,10 @@ class _BasicEditorState extends State<BasicEditor> {
           dataVersion: _rows.dataVersion,
           buildItems: () => _rows.values.map((set) => set.toDraft()).toList(),
           onRestore: (data) {
-            setState(() {
-              _rows.replaceAll(
-                data.map(SetEditorData.fromDraft).toList(),
-                bumpVersion: false,
-              );
-            });
-            _rows.bumpVersion();
+            mutateRows(
+              () =>
+                  _rows.replaceAll(data.map(SetEditorData.fromDraft).toList()),
+            );
             _notifyDraftSetsChanged();
           },
           sliver: _rows.isEmpty

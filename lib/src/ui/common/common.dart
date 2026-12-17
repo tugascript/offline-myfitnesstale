@@ -42,7 +42,6 @@ export 'editors/editor_form_route.dart';
 export 'editors/editor_item.dart';
 export 'editors/editor_row_notifier.dart';
 export 'editors/editor_rows_controller.dart';
-export 'editors/editor_scroll_helpers.dart';
 export 'editors/editor_workspace.dart';
 export 'editors/unpublished_editors.dart';
 
