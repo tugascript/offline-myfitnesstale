@@ -88,9 +88,7 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
   final _invalidKey = GlobalKey();
   final _scrollController = ScrollController();
 
-  EditorRowNotifier<ComplexSetEditorData> _newRow(
-    ComplexSetEditorData data,
-  ) {
+  EditorRowNotifier<ComplexSetEditorData> _newRow(ComplexSetEditorData data) {
     final notifier = EditorRowNotifier<ComplexSetEditorData>(data);
     _ownedNotifiers.add(notifier);
     return notifier;
