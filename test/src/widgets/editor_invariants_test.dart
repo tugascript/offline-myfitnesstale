@@ -256,49 +256,51 @@ void main() {
     },
   );
 
-  testWidgets('scrollToInvalidItem scrolls off-screen invalid item into view', (
-    tester,
-  ) async {
-    final controller = ScrollController();
-    addTearDown(controller.dispose);
-    final invalidKey = GlobalKey();
+  testWidgets(
+    'EditorRowsController.revealFirstInvalid scrolls off-screen invalid item into view',
+    (tester) async {
+      final controller = EditorRowsController<int>(
+        isInvalid: (i) => i == 25,
+        idOf: (i) => i,
+      );
+      addTearDown(controller.dispose);
+      controller.replaceAll([for (int i = 0; i < 30; i++) i]);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          floatingActionButton: FloatingActionButton(
-            onPressed: () {
-              scrollToInvalidItem(
-                invalidKey,
-                scrollController: controller,
-                invalidIndex: 25,
-                itemCount: 30,
-              );
-            },
-            child: const Text('SCROLL'),
-          ),
-          body: ListView.builder(
-            controller: controller,
-            itemExtent: 80,
-            itemCount: 30,
-            itemBuilder: (_, index) => SizedBox(
-              key: index == 25 ? invalidKey : null,
-              height: 80,
-              child: Text('Row $index'),
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            floatingActionButton: FloatingActionButton(
+              onPressed: () {
+                controller.revealFirstInvalid();
+              },
+              child: const Text('SCROLL'),
+            ),
+            body: ListView.builder(
+              controller: controller.scrollController,
+              itemExtent: 80,
+              itemCount: controller.length,
+              itemBuilder: (_, index) {
+                final item = controller.rows[index].value;
+                return SizedBox(
+                  key: controller.keyIfFirstInvalid(item),
+                  height: 80,
+                  child: Text('Row $item'),
+                );
+              },
             ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('Row 25'), findsNothing);
+      expect(find.text('Row 25'), findsNothing);
 
-    await tester.tap(find.text('SCROLL'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('SCROLL'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Row 25'), findsOneWidget);
-  });
+      expect(find.text('Row 25'), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'EditorWorkspace preserves draft on failed save and supports leave keep/discard/cancel',

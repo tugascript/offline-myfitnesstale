@@ -76,19 +76,20 @@ class AdvancedEditor extends StatefulWidget {
   State<AdvancedEditor> createState() => _AdvancedEditorState();
 }
 
-class _AdvancedEditorState extends State<AdvancedEditor> {
+class _AdvancedEditorState extends State<AdvancedEditor>
+    with EditorRowsHost<AdvancedEditor, ComplexSetEditorData> {
   late final _rows = EditorRowsController<ComplexSetEditorData>(
     isInvalid: _isGroupInvalid,
     idOf: (group) => group.internalId,
   );
   bool _isCompleting = false;
-  final _invalidKey = GlobalKey();
-  final _scrollController = ScrollController();
+
+  @override
+  EditorRowsController<ComplexSetEditorData> get rows => _rows;
 
   @override
   void dispose() {
     _rows.dispose();
-    _scrollController.dispose();
     super.dispose();
   }
 
@@ -99,7 +100,6 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
       widget.initialEditorSets != null
           ? widget.initialEditorSets!.map((set) => set.copy()).toList()
           : _mapSets(widget.initialSets),
-      bumpVersion: false,
     );
     context.read<ExerciseCubit>().getSelectionExercises(
       type: ExerciseType.strength,
@@ -170,12 +170,7 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
       );
 
   Future<bool> _onComplete() async {
-    await scrollToInvalidItem(
-      _invalidKey,
-      scrollController: _scrollController,
-      invalidIndex: _rows.firstInvalidIndex,
-      itemCount: _rows.length,
-    );
+    await _rows.revealFirstInvalid();
     if (!mounted) return false;
     if (widget.workoutId == 0 && _rows.isEmpty) {
       AppSnackBar.showError(context, 'Add an exercise before saving.');
@@ -310,10 +305,7 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
       exercises: [],
     );
     if (widget.header == null) {
-      setState(() {
-        _rows.add(initial, bumpVersion: false);
-      });
-      _rows.bumpVersion();
+      mutateRows(() => _rows.add(initial));
       return;
     }
 
@@ -331,10 +323,7 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
       ),
     );
     if (mounted && result != null) {
-      setState(() {
-        _rows.add(result, bumpVersion: false);
-      });
-      _rows.bumpVersion();
+      mutateRows(() => _rows.add(result));
     }
   }
 
@@ -395,10 +384,7 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
         for (int i = 0; i < items.length; i++) {
           items[i].update(normalized[i]);
         }
-        setState(() {
-          _rows.replaceRows(items, bumpVersion: false);
-        });
-        _rows.bumpVersion();
+        mutateRows(() => _rows.replaceRows(items));
       },
       itemBuilder: (context, index, row) {
         final setData = row.value;
@@ -423,7 +409,7 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
         if (widget.header == null) return form(context, setData, commit);
         final title = EnumDisplayNames.getSetTypeDisplayName(setData.setType);
         return EditorItem<ComplexSetEditorData>(
-          key: _rows.isFirstInvalid(setData) ? _invalidKey : null,
+          key: _rows.keyIfFirstInvalid(setData),
           index: index + 1,
           error: _rows.isRowInvalid(setData)
               ? 'Check exercise and targets'
@@ -465,13 +451,9 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
         if (selectedWorkout != null &&
             selectedWorkout.id == widget.workoutId &&
             !_isCompleting) {
-          setState(() {
-            _rows.replaceAll(
-              _mapSets(selectedWorkout.sets ?? []),
-              bumpVersion: false,
-            );
-          });
-          _rows.bumpVersion();
+          mutateRows(
+            () => _rows.replaceAll(_mapSets(selectedWorkout.sets ?? [])),
+          );
         }
       },
       builder: (context, state) {
@@ -504,7 +486,7 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
           skipResume: widget.skipResume,
           onDraftDiscarded: widget.onDraftDiscarded,
           restoreMetadata: widget.restoreMetadata,
-          scrollController: _scrollController,
+          scrollController: _rows.scrollController,
           sectionTitle: 'Set Groups',
           itemCount: _rows.length,
           addLabel: 'Add group',
@@ -513,15 +495,11 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
           busy: isBusy,
           dataVersion: _rows.dataVersion,
           buildItems: () => _rows.values.map((set) => set.toDraft()).toList(),
-          onRestore: (data) {
-            setState(() {
-              _rows.replaceAll(
-                data.map(ComplexSetEditorData.fromDraft).toList(),
-                bumpVersion: false,
-              );
-            });
-            _rows.bumpVersion();
-          },
+          onRestore: (data) => mutateRows(
+            () => _rows.replaceAll(
+              data.map(ComplexSetEditorData.fromDraft).toList(),
+            ),
+          ),
           sliver: _rows.isEmpty
               ? const SliverToBoxAdapter(
                   child: AppEmptyState(

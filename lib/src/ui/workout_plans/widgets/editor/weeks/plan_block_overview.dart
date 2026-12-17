@@ -92,7 +92,7 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
       idOf: (d) => d.internalId,
     );
     if (widget.moving) {
-      _movingRows.replaceAll(_orderedDays(_week.days), bumpVersion: false);
+      _movingRows.replaceAll(_orderedDays(_week.days));
     }
   }
 
@@ -102,7 +102,7 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
     if (widget.asSliver && identical(widget.week, _week)) return;
     _week = widget.week;
     if (widget.moving) {
-      _movingRows.replaceAll(_orderedDays(_week.days), bumpVersion: false);
+      _movingRows.replaceAll(_orderedDays(_week.days));
     }
     _settingsVersion.value++;
   }
@@ -456,7 +456,7 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
     );
     if (result != null && context.mounted) {
       setState(() {
-        _movingRows.add(result, bumpVersion: false);
+        _movingRows.add(result);
       });
       _emitWeek(_week.copyWith(days: _movingRows.values), updateSettings: true);
     }
@@ -502,7 +502,7 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
           normalized.add(updated);
         }
         setState(() {
-          _movingRows.replaceRows(next, bumpVersion: false);
+          _movingRows.replaceRows(next);
         });
         _emitWeek(_week.copyWith(days: normalized), updateSettings: true);
       },
