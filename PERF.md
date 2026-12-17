@@ -80,3 +80,22 @@ All measurements below were collected in debug `flutter test test/src/widgets/ed
 - Lazy initial build (`25` and `100` groups): `expect(initRowsBuilt, lessThanOrEqualTo(16))` (actual: `14`).
 - Scoped row edit (`25` and `100` groups): `expect(editRowsBuilt, 1)` (actual: `1`).
 - Deferred snapshot encoding (`50` rapid row edits): `expect(buildItemsCallCount, callsAfterWarmup)` during rapid edits, and `expect(buildItemsCallCount, callsAfterWarmup + 1)` after the 350ms debounce flush.
+
+---
+
+## 4. Workout Plan Editor Performance & Architecture (`test/src/widgets/workout_plan_editor_performance_test.dart`)
+
+Verified in `flutter test test/src/widgets/workout_plan_editor_performance_test.dart` (`+5: All tests passed!`):
+- **Lazy Week Block overview (`25` and `100` blocks)**: `visible_blocks=5` at both scales (`PLAN_SCREEN_BENCHMARK_25` and `PLAN_SCREEN_BENCHMARK_100`).
+- **Sliver-virtualized moving cycle (`35` days)**: `PLAN_BLOCK_MOVING_35` renders `visible_days=10` lazily via `PlanBlockMovingCycle` (`EditorRowsController` + `SliverReorderableList`) with scoped per-day rebuilds.
+- **Element-level O(1) row rebuilds on single-block edit**: Counting actual `EditorItem<WorkoutPlanWeekEditorData>` `Element` rebuilds via `debugOnRebuildDirtyWidget` confirms `rowRebuilds == 1` at both `12` blocks and `52` blocks.
+
+### Kept vs. Reverted/Skipped Optimizations
+- **Kept**:
+  - `EditorRowsController` + `EditorRowNotifier` + `ListenableBuilder` per-row scoping with required `ValueListenable<int> dataVersion`.
+  - Lazy sliver lists (`SliverReorderableList` / `CustomScrollView`) in both workout editors and `WorkoutPlanWeeksEditor` / `PlanBlockOverview`.
+  - Deferred `EditorDraftSession.scheduleLazy` with compact FNV-1a `_baseHash`.
+  - Pure `workout_plan_editor_rules.dart` for validation, completeness, and canonical fingerprinting.
+- **Reverted / Dropped**:
+  - Removed incremental `_advancedBlockIds` tracking set in favor of a direct scan over `_rows.values` on structural mutations (simpler, zero cache-drift risk).
+  - Removed eager `EditorDraftSession.schedule()` path and legacy inline editor modes.
