@@ -1,0 +1,198 @@
+// Copyright (C) 2026 Afonso Barracha
+//
+// This file is part of My Fitness Tale.
+//
+// My Fitness Tale is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// My Fitness Tale is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
+
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/editor_draft_model.dart';
+import 'package:myfitnesstale/src/data/services/sqlite/editor_draft_dao.dart';
+import 'package:myfitnesstale/src/data/utils/enums.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/details/advanced_editor/advanced_set_editor.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/details/advanced_editor/complex_set_editor_data.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/details/cardio_editor/cardio_set_editor.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/details/cardio_editor/cardio_set_editor_data.dart';
+
+import '../../support/test_database.dart';
+
+void main() {
+  final testDatabase = TestDatabase();
+
+  setUpAll(() async {
+    await testDatabase.initialize();
+  });
+
+  tearDown(() async {
+    final db = await testDatabase.db;
+    await db.delete(EditorDraft.table);
+  });
+
+  tearDownAll(() async {
+    await testDatabase.destroy();
+  });
+
+  testWidgets(
+    'compact AdvancedSetEditor updates minReps atomically on Superset exercises',
+    (tester) async {
+      var latestSet = ComplexSetEditorData(
+        setType: WorkoutSetType.superSet,
+        position: 1,
+        minSets: 3,
+        recommendedRestSecs: 90,
+        exercises: [
+          ComplexSetExerciseEditorData(
+            position: 1,
+            exerciseId: 1,
+            exerciseName: 'Bench Press',
+            minReps: 8,
+            maxReps: 12,
+            toMaxReps: false,
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: StatefulBuilder(
+                builder: (context, setState) => AdvancedSetEditor(
+                  compact: true,
+                  setData: latestSet,
+                  isLoading: false,
+                  onChanged: (next) => setState(() => latestSet = next),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Bench Press'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('8 - 12'));
+      await tester.pumpAndSettle();
+
+      final wheels = find.byType(ListWheelScrollView);
+      expect(wheels, findsNWidgets(2));
+      await tester.drag(wheels.first, const Offset(0, -100));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('CONFIRM'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('DONE'));
+      await tester.pumpAndSettle();
+
+      expect(latestSet.exercises.single.minReps, greaterThan(8));
+    },
+  );
+
+  testWidgets(
+    'CardioSetEditor visually reverts dropdown to Interval when Switch to constant is cancelled',
+    (tester) async {
+      var setData = CardioSetEditorData(
+        position: 1,
+        setType: CardioSetType.interval,
+        restSecs: 60,
+        rounds: 3,
+        exercises: [
+          CardioSetExerciseEditorData(
+            position: 1,
+            exerciseId: 1,
+            exerciseName: 'Rowing',
+            mode: CardioBaseMode.time,
+            quantity: 60,
+            restSecs: 15,
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: StatefulBuilder(
+                builder: (context, setState) => CardioSetEditor(
+                  setData: setData,
+                  isLoading: false,
+                  onChanged: (next) => setState(() => setData = next),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Interval'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Constant').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('SWITCH TO CONSTANT?'), findsOneWidget);
+      await tester.tap(find.text('CANCEL'));
+      await tester.pumpAndSettle();
+
+      expect(setData.setType, CardioSetType.interval);
+      expect(find.text('Interval'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'UnpublishedEditors renders fallback label when name is missing and ignores invalid badge types',
+    (tester) async {
+      final dao = EditorDraftDao();
+      await tester.runAsync(
+        () => dao.write(
+          'workout:new:bad',
+          jsonEncode({
+            'base': '',
+            'items': {
+              'revision': '',
+              'details': {'difficulty': 123, 'editorType': true},
+              'rows': const [],
+            },
+          }),
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: UnpublishedEditors(
+              kinds: const ['workout'],
+              onSelect: (_) {},
+            ),
+          ),
+        ),
+      );
+      for (int i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump();
+        if (find.text('RESUME DRAFT').evaluate().isNotEmpty) break;
+      }
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('RESUME DRAFT'), findsOneWidget);
+    },
+  );
+}

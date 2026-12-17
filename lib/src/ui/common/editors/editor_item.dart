@@ -99,7 +99,7 @@ class EditorItem<T> extends StatelessWidget {
                   ),
                   child: Padding(
                     padding: EdgeInsets.symmetric(
-                      horizontal: sizes.quarterPadding + 2,
+                      horizontal: sizes.thirdPadding,
                       vertical: sizes.eighthPadding,
                     ),
                     child: Text(

@@ -77,4 +77,41 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'openEditorForm sheet handles keyboard viewInsets at 320x568 and 2.0x text scale without overflow',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(320, 568),
+            textScaler: TextScaler.linear(2.0),
+            viewInsets: EdgeInsets.only(bottom: 280),
+          ),
+          child: MaterialApp(
+            home: Scaffold(
+              body: EditorItem<int>(
+                title: 'Squat',
+                summary: '3 x 8',
+                sheet: true,
+                copy: () => 0,
+                form: (_, value, replace) => const SizedBox(height: 240),
+                commit: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Squat'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('DONE'), findsOneWidget);
+    },
+  );
 }

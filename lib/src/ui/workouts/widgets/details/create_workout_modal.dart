@@ -27,6 +27,7 @@ import '../../../../data/utils/json_data.dart';
 import '../../../../utils/nullable.dart';
 import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
+import '../../../core/view_models/editor_draft_cubit.dart';
 import '../../../home/view_models/profile_cubit.dart';
 import '../../view_models/states/workout_state.dart';
 import '../../view_models/workout_cubit.dart';
@@ -39,13 +40,20 @@ import './editors/workout_draft_metadata.dart';
 import './workout_base_form.dart';
 import './workout_header_edit_card.dart';
 
-class CreateWorkoutDialog extends StatelessWidget {
+class CreateWorkoutDialog extends StatefulWidget {
   final EditorType initialEditorType;
 
   const CreateWorkoutDialog({
     super.key,
     this.initialEditorType = EditorType.basic,
   });
+
+  @override
+  State<CreateWorkoutDialog> createState() => _CreateWorkoutDialogState();
+}
+
+class _CreateWorkoutDialogState extends State<CreateWorkoutDialog> {
+  int _draftsRefreshKey = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -107,12 +115,28 @@ class CreateWorkoutDialog extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 UnpublishedEditors(
+                  key: ValueKey(_draftsRefreshKey),
                   kinds: const ['workout', 'basic', 'advanced', 'cardio'],
-                  onSelect: (entry) {
-                    final restored = workoutInputFromDraftMetadata(
+                  onSelect: (entry) async {
+                    final restored = tryWorkoutInputFromDraftMetadata(
                       entry.details,
                     );
-                    open(
+                    if (restored == null) {
+                      final cleanup = EditorDraftCubit('cleanup');
+                      try {
+                        await cleanup.deleteScope(entry.scope);
+                      } finally {
+                        await cleanup.close();
+                      }
+                      if (!context.mounted) return;
+                      AppSnackBar.showError(
+                        context,
+                        'Unable to restore draft.',
+                      );
+                      setState(() => _draftsRefreshKey++);
+                      return;
+                    }
+                    await open(
                       name: restored.name,
                       isFavorite: restored.isFavorite,
                       difficulty: restored.difficulty,
@@ -130,7 +154,7 @@ class CreateWorkoutDialog extends StatelessWidget {
                   initialName: '',
                   initialIsFavorite: false,
                   initialDifficulty: Difficulty.beginner,
-                  initialEditorType: initialEditorType,
+                  initialEditorType: widget.initialEditorType,
                   onSubmit: open,
                 ),
               ],
@@ -273,9 +297,10 @@ class _UnpublishedWorkoutEditorPageState
         initialEditorSets: _upgradedBasicSets,
         header: header,
         editingHeader: _isEditingHeader,
-        autoResume: widget.autoResume,
+        autoResume: widget.autoResume && !_upgradedFromBasic,
         initiallyDirty: _upgradedFromBasic,
         forceFullSave: _upgradedFromBasic,
+        skipResume: _upgradedFromBasic,
         restoreMetadata: _restoreMetadata,
         units: widget.units,
       ),

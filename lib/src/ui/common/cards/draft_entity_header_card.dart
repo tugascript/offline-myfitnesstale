@@ -80,13 +80,15 @@ class DraftEntityHeaderCard extends StatelessWidget {
               ),
             ],
           ),
-          SizedBox(height: sizes.quarterSpacing),
-          Wrap(
-            spacing: sizes.halfSpacing,
-            runSpacing: sizes.quarterSpacing,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: badges,
-          ),
+          if (badges.isNotEmpty) ...[
+            SizedBox(height: sizes.quarterSpacing),
+            Wrap(
+              spacing: sizes.halfSpacing,
+              runSpacing: sizes.quarterSpacing,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: badges,
+            ),
+          ],
           if (subtitleMetadata != null && subtitleMetadata!.isNotEmpty) ...[
             SizedBox(height: sizes.halfSpacing),
             Text(

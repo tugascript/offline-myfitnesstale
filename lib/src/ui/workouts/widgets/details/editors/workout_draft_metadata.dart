@@ -40,16 +40,37 @@ Map<String, Object?>? workoutInputToDraftMetadata(WorkoutInput? input) {
   };
 }
 
-WorkoutInput workoutInputFromDraftMetadata(
+T? _enumByName<T extends Enum>(List<T> values, Object? raw) {
+  if (raw is! String) return null;
+  for (final value in values) {
+    if (value.name == raw) return value;
+  }
+  return null;
+}
+
+WorkoutInput? tryWorkoutInputFromDraftMetadata(
   Map<String, dynamic> map, {
   WorkoutDto? base,
 }) {
+  final rawName = map['name'];
+  final rawIsFavorite = map['isFavorite'];
+  final difficulty = _enumByName(Difficulty.values, map['difficulty']);
+  final editorType = _enumByName(EditorType.values, map['editorType']);
+  final rawDescription = map['description'];
+  if (rawName is! String ||
+      rawName.trim().isEmpty ||
+      rawIsFavorite is! bool ||
+      difficulty == null ||
+      editorType == null ||
+      (rawDescription != null && rawDescription is! String)) {
+    return null;
+  }
   return WorkoutInput(
-    name: map['name'] as String,
-    isFavorite: map['isFavorite'] as bool,
-    difficulty: Difficulty.values.byName(map['difficulty'] as String),
-    editorType: EditorType.values.byName(map['editorType'] as String),
-    description: Nullable(normalizeOptionalText(map['description'] as String?)),
+    name: rawName,
+    isFavorite: rawIsFavorite,
+    difficulty: difficulty,
+    editorType: editorType,
+    description: Nullable(normalizeOptionalText(rawDescription as String?)),
     picture: Nullable(
       base?.picture != null
           ? PictureData(uri: base!.picture!.uri, storage: base.picture!.storage)
@@ -62,6 +83,17 @@ WorkoutInput workoutInputFromDraftMetadata(
     ),
     phase: Nullable(base?.phase),
   );
+}
+
+WorkoutInput workoutInputFromDraftMetadata(
+  Map<String, dynamic> map, {
+  WorkoutDto? base,
+}) {
+  final parsed = tryWorkoutInputFromDraftMetadata(map, base: base);
+  if (parsed == null) {
+    throw const FormatException('Invalid workout draft metadata');
+  }
+  return parsed;
 }
 
 bool isWorkoutMetadataUnchanged(

@@ -846,44 +846,6 @@ final class WorkoutTargetStore {
     );
   }
 
-  Future<Result<void, ServiceError<SingleErrorTypes>>> pruneOrphanedTargets({
-    required int workoutSetExerciseId,
-    required Set<int> allowedExerciseIds,
-    required int maxAllowedSets,
-    required Transaction txn,
-  }) async {
-    try {
-      if (allowedExerciseIds.isEmpty) {
-        await _setExerciseTargetDao.deleteMany(
-          where: WorkoutSetExerciseTargetColumns.workoutSetExerciseId.equal,
-          whereArgs: [workoutSetExerciseId],
-          trx: txn,
-        );
-        return ok(null);
-      }
-
-      final allowedIds = allowedExerciseIds.toList();
-      final placeholders = List.filled(allowedIds.length, '?').join(', ');
-      await _setExerciseTargetDao.deleteMany(
-        where:
-            '${WorkoutSetExerciseTargetColumns.workoutSetExerciseId.equal} '
-            'AND (${WorkoutSetExerciseTargetColumns.exerciseId.value} NOT IN ($placeholders) '
-            'OR ${WorkoutSetExerciseTargetColumns.setNumber.greaterThan})',
-        whereArgs: [workoutSetExerciseId, ...allowedIds, maxAllowedSets],
-        trx: txn,
-      );
-      return ok(null);
-    } catch (e, st) {
-      _logger.severe('Failed to prune orphaned workout targets', e, st);
-      return err(
-        const ServiceError(
-          type: SingleErrorTypes.operationFailure,
-          description: 'Failed to prune orphaned workout targets',
-        ),
-      );
-    }
-  }
-
   /// Appends or updates target timeline entries on the current `workout.version`.
   ///
   /// Retroactive `effectiveFrom` timestamps are intentionally allowed on the

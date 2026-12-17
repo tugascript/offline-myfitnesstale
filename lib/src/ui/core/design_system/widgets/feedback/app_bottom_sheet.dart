@@ -38,7 +38,7 @@ Future<T?> showAppBottomSheet<T>({
     useRootNavigator: useRootNavigator,
     isDismissible: isDismissible,
     enableDrag: enableDrag,
-    backgroundColor: Theme.of(context).cardColor,
+    backgroundColor: context.appColors.surface,
     shape: const BeveledRectangleBorder(),
     builder: builder,
   );
@@ -91,7 +91,7 @@ class AppBottomSheet extends StatelessWidget {
                   Row(
                     children: [
                       if (leading != null) ...[
-                        leading!,
+                        Flexible(child: leading!),
                         SizedBox(width: sizes.halfSpacing),
                       ],
                       if (title != null)
@@ -114,7 +114,7 @@ class AppBottomSheet extends StatelessWidget {
                         const Spacer(),
                       if (trailing != null) ...[
                         SizedBox(width: sizes.halfSpacing),
-                        trailing!,
+                        Flexible(child: trailing!),
                       ],
                       if (trailing != null && showCloseButton)
                         SizedBox(width: sizes.quarterSpacing),

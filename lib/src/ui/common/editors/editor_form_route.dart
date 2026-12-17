@@ -36,20 +36,18 @@ Future<T?> openEditorForm<T>(
   Widget buildContent(BuildContext routeContext) => StatefulBuilder(
     builder: (formContext, refresh) {
       final sizes = formContext.appSizes;
-      final formChild = builder(
-        formContext,
-        value,
-        (next) => refresh(() => value = next),
-      );
+      final formChild = builder(formContext, value, (next) {
+        if (formContext.mounted) refresh(() => value = next);
+      });
 
       if (sheet) {
-        return AppBottomSheet(
-          title: title,
-          child: Builder(
-            builder: (insetsContext) => Padding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.viewInsetsOf(insetsContext).bottom,
-              ),
+        return Builder(
+          builder: (insetsContext) => Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.viewInsetsOf(insetsContext).bottom,
+            ),
+            child: AppBottomSheet(
+              title: title,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -25,6 +25,7 @@ import '../../../../data/utils/enums.dart';
 import '../../../../utils/nullable.dart';
 import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
+import '../../../core/view_models/editor_draft_cubit.dart';
 import '../../view_models/states/workout_plan_state.dart';
 import '../../view_models/workout_plan_cubit.dart';
 import '../workout_plan_schedule_type_badge.dart';
@@ -33,8 +34,15 @@ import './workout_plan_base_form.dart';
 import './workout_plan_draft_metadata.dart';
 import './workout_plan_header_edit_card.dart';
 
-class CreateWorkoutPlanModal extends StatelessWidget {
+class CreateWorkoutPlanModal extends StatefulWidget {
   const CreateWorkoutPlanModal({super.key});
+
+  @override
+  State<CreateWorkoutPlanModal> createState() => _CreateWorkoutPlanModalState();
+}
+
+class _CreateWorkoutPlanModalState extends State<CreateWorkoutPlanModal> {
+  int _draftsRefreshKey = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -86,10 +94,28 @@ class CreateWorkoutPlanModal extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 UnpublishedEditors(
+                  key: ValueKey(_draftsRefreshKey),
                   kinds: const ['plan'],
-                  onSelect: (entry) {
-                    final restored = planInputFromDraftMetadata(entry.details);
-                    open(
+                  onSelect: (entry) async {
+                    final restored = tryPlanInputFromDraftMetadata(
+                      entry.details,
+                    );
+                    if (restored == null) {
+                      final cleanup = EditorDraftCubit('cleanup');
+                      try {
+                        await cleanup.deleteScope(entry.scope);
+                      } finally {
+                        await cleanup.close();
+                      }
+                      if (!context.mounted) return;
+                      AppSnackBar.showError(
+                        context,
+                        'Unable to restore draft.',
+                      );
+                      setState(() => _draftsRefreshKey++);
+                      return;
+                    }
+                    await open(
                       name: restored.name,
                       isFavorite: restored.isFavorite,
                       difficulty: restored.difficulty,
