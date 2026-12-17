@@ -21,11 +21,13 @@ import '../../../core/design_system/design_system.dart';
 
 class ActivePendingCompletionCard extends StatelessWidget {
   final bool isLoading;
+  final bool showFinishButton;
   final VoidCallback onFinishWorkout;
 
   const ActivePendingCompletionCard({
     super.key,
     required this.isLoading,
+    this.showFinishButton = true,
     required this.onFinishWorkout,
   });
 
@@ -64,15 +66,17 @@ class ActivePendingCompletionCard extends StatelessWidget {
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
-          SizedBox(height: sizes.spacing),
-          AppElevatedButton(
-            isLoading: isLoading,
-            isDense: true,
-            fullWidth: true,
-            icon: Icons.check,
-            label: 'Finish Workout',
-            onPressed: onFinishWorkout,
-          ),
+          if (showFinishButton) ...[
+            SizedBox(height: sizes.spacing),
+            AppElevatedButton(
+              isLoading: isLoading,
+              isDense: true,
+              fullWidth: true,
+              icon: Icons.check,
+              label: 'Finish Workout',
+              onPressed: onFinishWorkout,
+            ),
+          ],
         ],
       ),
     );

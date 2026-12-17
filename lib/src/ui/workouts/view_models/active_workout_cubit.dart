@@ -710,6 +710,16 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
     );
   }
 
+  void stopRest() {
+    emit(
+      state.copyWith(
+        isResting: false,
+        pendingRestSecs: const Nullable(null),
+        isRoundRest: true,
+      ),
+    );
+  }
+
   void nextExercise() {
     if (state.workout == null) return;
 

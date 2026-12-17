@@ -67,15 +67,14 @@ class ActiveCardioExerciseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.appTheme.colorScheme;
+    final colors = context.appColors;
     final sizes = context.appSizes;
-    final mutedColor = colors.onSurfaceVariant;
-    final targetLabel = _formatTarget();
     final showExerciseRest =
         setType == CardioSetType.interval && exerciseRestSecs > 0;
     final showSetRest = setRestSecs > 0;
 
     return AppCard(
+      fullWidth: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -90,133 +89,97 @@ class ActiveCardioExerciseCard extends StatelessWidget {
                 spacing: sizes.halfSpacing,
                 runSpacing: sizes.quarterSpacing,
                 children: [
-                  CardioSetTypeBadge(setType: setType),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.repeat,
-                        size: sizes.bodyIconSize,
-                        color: mutedColor,
-                      ),
-                      Flexible(
-                        child: Text(
-                          setType == CardioSetType.interval
-                              ? ' Round $currentRound of $totalRounds'
-                              : ' Block $currentBlock of $totalBlocks',
-                          style: TextStyle(
-                            fontSize: sizes.fontSize,
-                            color: mutedColor,
-                          ),
-                        ),
-                      ),
-                    ],
+                  CardioSetTypeBadge(setType: setType, isCompact: true),
+                  Text(
+                    setType == CardioSetType.interval
+                        ? 'Round $currentRound of $totalRounds'
+                        : 'Block $currentBlock of $totalBlocks',
+                    style: TextStyle(
+                      fontSize: sizes.smallFontSize,
+                      fontWeight: FontWeight.w600,
+                      color: colors.textMuted,
+                    ),
                   ),
                 ],
               ),
               if (totalExercises > 1)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.directions_run,
-                      size: sizes.bodyIconSize,
-                      color: mutedColor,
-                    ),
-                    Flexible(
-                      child: Text(
-                        ' Exercise $currentExercise of $totalExercises',
-                        style: TextStyle(
-                          fontSize: sizes.fontSize,
-                          color: mutedColor,
-                        ),
-                      ),
-                    ),
-                  ],
+                Text(
+                  'Exercise $currentExercise of $totalExercises',
+                  style: TextStyle(
+                    fontSize: sizes.smallFontSize,
+                    color: colors.textMuted,
+                  ),
                 ),
             ],
           ),
-          SizedBox(height: sizes.spacing),
-          Wrap(
-            alignment: WrapAlignment.center,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: sizes.halfSpacing,
-            runSpacing: sizes.quarterSpacing,
-            children: [
-              Text(
-                targetLabel,
-                style: TextStyle(
-                  fontSize: sizes.subtitleFontSize,
-                  fontWeight: FontWeight.w600,
-                  color: mutedColor,
-                ),
-              ),
-              Text(
-                exerciseName,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: sizes.subtitleFontSize,
-                  fontWeight: FontWeight.bold,
-                  color: colors.onSurface,
-                ),
-              ),
-            ],
-          ),
-          if (showExerciseRest || showSetRest) ...[
-            SizedBox(height: sizes.spacing),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: sizes.halfSpacing,
-              runSpacing: sizes.quarterSpacing,
-              children: [
-                if (showExerciseRest)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.timer_outlined,
-                        size: sizes.bodyIconSize,
-                        color: colors.onSurface,
-                      ),
-                      Flexible(
-                        child: Text(
-                          ' Exercise Rest: ${Converters.formatDuration(exerciseRestSecs)}',
-                          style: TextStyle(
-                            fontSize: sizes.fontSize,
-                            color: colors.onSurface,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                if (showSetRest)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.timer,
-                        size: sizes.bodyIconSize,
-                        color: colors.onSurface,
-                      ),
-                      Flexible(
-                        child: Text(
-                          setType == CardioSetType.interval
-                              ? ' Round Rest: ${Converters.formatDuration(setRestSecs)}'
-                              : ' Rest: ${Converters.formatDuration(setRestSecs)}',
-                          style: TextStyle(
-                            fontSize: sizes.fontSize,
-                            color: colors.onSurface,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-              ],
+          SizedBox(height: sizes.halfSpacing),
+          Text(
+            exerciseName,
+            style: TextStyle(
+              fontSize: sizes.titleFontSize,
+              fontWeight: FontWeight.bold,
+              color: colors.textPrimary,
             ),
-          ],
+          ),
+          SizedBox(height: sizes.halfSpacing),
+          Wrap(
+            spacing: sizes.spacing,
+            runSpacing: sizes.quarterSpacing,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              _CardioPrescriptionItem(
+                icon: mode == CardioBaseMode.time
+                    ? Icons.schedule
+                    : Icons.straighten,
+                label: 'Target ${_formatTarget()}',
+              ),
+              if (showExerciseRest)
+                _CardioPrescriptionItem(
+                  icon: Icons.timer_outlined,
+                  label:
+                      'Exercise Rest ${Converters.formatDuration(exerciseRestSecs)}',
+                ),
+              if (showSetRest)
+                _CardioPrescriptionItem(
+                  icon: Icons.timer,
+                  label: setType == CardioSetType.interval
+                      ? 'Round Rest ${Converters.formatDuration(setRestSecs)}'
+                      : 'Rest ${Converters.formatDuration(setRestSecs)}',
+                ),
+            ],
+          ),
         ],
       ),
+    );
+  }
+}
+
+class _CardioPrescriptionItem extends StatelessWidget {
+  final IconData icon;
+  final String label;
+
+  const _CardioPrescriptionItem({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: sizes.iconXs, color: colors.textSubtle),
+        SizedBox(width: sizes.quarterSpacing),
+        Flexible(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: sizes.smallFontSize,
+              color: colors.textMuted,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

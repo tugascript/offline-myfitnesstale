@@ -69,8 +69,9 @@ final class EditorDraftCubit extends Cubit<String?> {
   }
 
   Future<bool> writeScope(String scope, String? value) {
-    final previous = _pendingByScope[scope] ?? Future.value(true);
-    final next = previous.then((_) async {
+    final previous = _pendingByScope[scope] ?? Future<bool>.value(true);
+    late final Future<bool> next;
+    next = previous.then((_) async {
       try {
         final result = await _repository.write(scope, value);
         if (!isClosed) emit(result.isErr() ? result.error.description : null);
@@ -83,6 +84,10 @@ final class EditorDraftCubit extends Cubit<String?> {
         );
         if (!isClosed) emit('Could not access local draft.');
         return false;
+      } finally {
+        if (identical(_pendingByScope[scope], next)) {
+          _pendingByScope.remove(scope);
+        }
       }
     });
     _pendingByScope[scope] = next;
