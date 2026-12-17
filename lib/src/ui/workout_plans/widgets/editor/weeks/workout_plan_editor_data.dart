@@ -229,19 +229,25 @@ class WorkoutPlanWeekEditorData {
     'days': days.map((v) => v.toDraft()).toList(),
   };
 
-  factory WorkoutPlanWeekEditorData.fromDraft(Map<String, dynamic> map) =>
-      WorkoutPlanWeekEditorData(
-        id: map['id'] as int?,
-        startWeek: map['startWeek'] as int,
-        endWeek: map['endWeek'] as int,
-        phase: map['phase'] == null
-            ? null
-            : WorkoutPhase.values.byName(map['phase'] as String),
-        days: (map['days'] as List)
-            .map(
-              (v) =>
-                  WorkoutPlanDayEditorData.fromDraft(v as Map<String, dynamic>),
-            )
-            .toList(),
-      );
+  factory WorkoutPlanWeekEditorData.fromDraft(Map<String, dynamic> map) {
+    final startWeek = map['startWeek'] as int;
+    final endWeek = map['endWeek'] as int;
+    if (startWeek < 1 || endWeek < startWeek) {
+      throw const FormatException('Invalid week range in plan draft');
+    }
+    return WorkoutPlanWeekEditorData(
+      id: map['id'] as int?,
+      startWeek: startWeek,
+      endWeek: endWeek,
+      phase: map['phase'] == null
+          ? null
+          : WorkoutPhase.values.byName(map['phase'] as String),
+      days: (map['days'] as List)
+          .map(
+            (v) =>
+                WorkoutPlanDayEditorData.fromDraft(v as Map<String, dynamic>),
+          )
+          .toList(),
+    );
+  }
 }
