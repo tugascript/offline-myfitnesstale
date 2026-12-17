@@ -25,6 +25,11 @@ import '../../core/design_system/design_system.dart';
 import '../../core/view_models/editor_draft_cubit.dart';
 import '../badges/difficulty_badge.dart';
 
+T? _findEnumByName<T extends Enum>(List<T> values, Object? name) {
+  if (name is! String) return null;
+  return values.asNameMap()[name];
+}
+
 class UnpublishedEditors extends StatefulWidget {
   final List<String> kinds;
   final ValueChanged<UnpublishedDraftEntry> onSelect;
@@ -40,8 +45,14 @@ class UnpublishedEditors extends StatefulWidget {
 }
 
 class _UnpublishedEditorsState extends State<UnpublishedEditors> {
-  final _draftCubit = EditorDraftCubit('unpublished');
+  EditorDraftCubit? _ownedDraftCubit;
   late Future<List<UnpublishedDraftEntry>> _entriesFuture;
+
+  EditorDraftCubit get _draftCubit {
+    final shared = EditorDraftCubit.maybeOf(context);
+    if (shared != null) return shared;
+    return _ownedDraftCubit ??= EditorDraftCubit();
+  }
 
   @override
   void initState() {
@@ -59,7 +70,7 @@ class _UnpublishedEditorsState extends State<UnpublishedEditors> {
 
   @override
   void dispose() {
-    _draftCubit.close();
+    _ownedDraftCubit?.close();
     super.dispose();
   }
 
@@ -73,14 +84,6 @@ class _UnpublishedEditorsState extends State<UnpublishedEditors> {
     setState(() {
       _entriesFuture = _draftCubit.unpublishedEntries(widget.kinds);
     });
-  }
-
-  T? _findEnumByName<T extends Enum>(List<T> values, Object? name) {
-    if (name is! String) return null;
-    for (final value in values) {
-      if (value.name == name) return value;
-    }
-    return null;
   }
 
   List<Widget> _buildDraftBadges(

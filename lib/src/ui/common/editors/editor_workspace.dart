@@ -18,11 +18,12 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/design_system/design_system.dart';
-import '../../core/view_models/editor_draft_cubit.dart';
 import 'editor_choice_modal.dart';
+import 'editor_draft_session.dart';
 
 enum _DraftRecoveryChoice { resume, discard, leave }
 
@@ -90,7 +91,8 @@ class EditorWorkspace extends StatefulWidget {
 
 class _EditorWorkspaceState extends State<EditorWorkspace>
     with WidgetsBindingObserver {
-  late final _draft = EditorDraftCubit(widget.scope);
+  static final Logger _logger = Logger('EditorWorkspace');
+  late final _draft = EditorDraftSession(scope: widget.scope, context: context);
   late String _base;
   late String _initialItems;
   late String _current;
@@ -260,7 +262,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
           if (Navigator.of(context).canPop()) Navigator.of(context).pop();
           return;
         }
-      } catch (_) {
+      } catch (error, stackTrace) {
+        _logger.warning('Failed to restore draft', error, stackTrace);
         _base = previousBase;
         _suppressNextAutosave = false;
         await _draft.flush(null);
@@ -409,7 +412,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _draft.close();
+    _draft.dispose();
     super.dispose();
   }
 
