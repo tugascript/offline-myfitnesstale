@@ -193,21 +193,28 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       late void Function(VoidCallback) hostSetState;
-      int dataVersion = 0;
+      final dataVersion = ValueNotifier<int>(0);
+      addTearDown(dataVersion.dispose);
       int rowsBuilt = 0;
-      final items = List<Map<String, Object?>>.generate(
+      final rows = List<EditorRowNotifier<Map<String, Object?>>>.generate(
         groupCount,
-        (i) => {
+        (i) => EditorRowNotifier<Map<String, Object?>>({
           'id': i + 1,
           'title': 'Exercise ${i + 1}',
           'sets': 3,
           'reps': 10,
           'rest': 90,
-        },
+        }),
       );
+      addTearDown(() {
+        for (final r in rows) {
+          r.dispose();
+        }
+      });
 
-      Widget buildRow(int index, Map<String, Object?> item) {
+      Widget buildRow(int index, EditorRowNotifier<Map<String, Object?>> row) {
         rowsBuilt++;
+        final item = row.value;
         return EditorItem<Map<String, Object?>>(
           framed: false,
           showChevron: true,
@@ -216,13 +223,11 @@ void main() {
           summary:
               '${item['sets']} sets × ${item['reps']} reps · ${item['rest']}s',
           sheet: true,
-          copy: () => Map<String, Object?>.of(item),
-          form: (_, current, __) => Text(current['title']! as String),
+          copy: () => Map<String, Object?>.of(row.value),
+          form: (_, current, _) => Text(current['title']! as String),
           commit: (updated) {
-            hostSetState(() {
-              items[index] = updated;
-              dataVersion++;
-            });
+            row.update(updated);
+            dataVersion.value++;
           },
         );
       }
@@ -236,43 +241,46 @@ void main() {
               title: 'Perf $groupCount',
               header: const Text('Header'),
               revision: '1',
-              dataVersion: dataVersion,
-              buildItems: () => items,
+              dataVersionListenable: dataVersion,
+              buildItems: () => rows.map((r) => r.value).toList(),
               restore: (_) {},
               add: () {
                 hostSetState(() {
-                  items.add({
-                    'id': items.length + 1,
-                    'title': 'Exercise ${items.length + 1}',
-                    'sets': 3,
-                    'reps': 10,
-                    'rest': 90,
-                  });
-                  dataVersion++;
+                  rows.add(
+                    EditorRowNotifier<Map<String, Object?>>({
+                      'id': rows.length + 1,
+                      'title': 'Exercise ${rows.length + 1}',
+                      'sets': 3,
+                      'reps': 10,
+                      'rest': 90,
+                    }),
+                  );
                 });
+                dataVersion.value++;
               },
               addLabel: 'Add exercise',
               save: () async => true,
               busy: false,
-              sliver: AppDynamicListInput<Map<String, Object?>>(
+              sliver: AppDynamicListInput<EditorRowNotifier<Map<String, Object?>>>(
                 filled: true,
                 asSliver: true,
                 cardWrapped: true,
                 showAdd: false,
-                items: items,
+                itemListenable: (row) => row,
+                items: rows,
                 isLoading: false,
                 addLabel: 'Add exercise',
                 onAdd: () {},
-                keyBuilder: (item) => ValueKey(item['id']),
+                keyBuilder: (row) => ValueKey(row.value['id']),
                 onChanged: (next) {
                   hostSetState(() {
-                    items
+                    rows
                       ..clear()
                       ..addAll(next);
-                    dataVersion++;
                   });
+                  dataVersion.value++;
                 },
-                itemBuilder: (context, index, item) => buildRow(index, item),
+                itemBuilder: (context, index, row) => buildRow(index, row),
               ),
             ),
           );
@@ -286,7 +294,12 @@ void main() {
           () => Future<void>.delayed(const Duration(milliseconds: 20)),
         );
         await tester.pump();
-        if (find.byType(AppDynamicListInput<Map<String, Object?>>).evaluate().isNotEmpty) {
+        if (find
+            .byType(
+              AppDynamicListInput<EditorRowNotifier<Map<String, Object?>>>,
+            )
+            .evaluate()
+            .isNotEmpty) {
           break;
         }
       }
@@ -295,28 +308,27 @@ void main() {
       final initRowsBuilt = rowsBuilt;
       expect(initRowsBuilt, lessThanOrEqualTo(16));
 
-      // Single row edit
+      // Single row edit (per-row notifier, no parent setState)
       rowsBuilt = 0;
       final swEdit = Stopwatch()..start();
-      hostSetState(() {
-        items[0] = {
-          ...items[0],
-          'reps': 12,
-        };
-        dataVersion++;
+      rows[0].update({
+        ...rows[0].value,
+        'reps': 12,
       });
+      dataVersion.value++;
       await tester.pump();
       swEdit.stop();
       final editRowsBuilt = rowsBuilt;
+      expect(editRowsBuilt, 1);
 
       // Reorder
       rowsBuilt = 0;
       final swReorder = Stopwatch()..start();
       hostSetState(() {
-        final moved = items.removeAt(0);
-        items.insert(2, moved);
-        dataVersion++;
+        final moved = rows.removeAt(0);
+        rows.insert(2, moved);
       });
+      dataVersion.value++;
       await tester.pump();
       swReorder.stop();
       final reorderRowsBuilt = rowsBuilt;
@@ -324,16 +336,18 @@ void main() {
       // Add
       rowsBuilt = 0;
       final swAdd = Stopwatch()..start();
-      hostSetState(() {
-        items.add({
-          'id': 9999,
-          'title': 'Added Exercise',
-          'sets': 4,
-          'reps': 8,
-          'rest': 120,
-        });
-        dataVersion++;
+      final added = EditorRowNotifier<Map<String, Object?>>({
+        'id': 9999,
+        'title': 'Added Exercise',
+        'sets': 4,
+        'reps': 8,
+        'rest': 120,
       });
+      addTearDown(added.dispose);
+      hostSetState(() {
+        rows.add(added);
+      });
+      dataVersion.value++;
       await tester.pump();
       swAdd.stop();
       final addRowsBuilt = rowsBuilt;
@@ -342,9 +356,9 @@ void main() {
       rowsBuilt = 0;
       final swDelete = Stopwatch()..start();
       hostSetState(() {
-        items.removeLast();
-        dataVersion++;
+        rows.removeLast();
       });
+      dataVersion.value++;
       await tester.pump();
       swDelete.stop();
       final deleteRowsBuilt = rowsBuilt;
@@ -353,7 +367,7 @@ void main() {
       expect(tester.takeException(), isNull);
 
       debugPrint(
-        'LIST_BENCHMARK_${groupCount} '
+        'LIST_BENCHMARK_$groupCount '
         'init_us=${swInit.elapsedMicroseconds} init_rows=$initRowsBuilt '
         'edit_us=${swEdit.elapsedMicroseconds} edit_rows=$editRowsBuilt '
         'reorder_us=${swReorder.elapsedMicroseconds} reorder_rows=$reorderRowsBuilt '

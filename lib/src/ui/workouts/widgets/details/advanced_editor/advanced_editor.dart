@@ -79,14 +79,63 @@ class AdvancedEditor extends StatefulWidget {
 }
 
 class _AdvancedEditorState extends State<AdvancedEditor> {
-  late List<ComplexSetEditorData> _displayedSets;
+  late List<EditorRowNotifier<ComplexSetEditorData>> _rows;
+  final List<EditorRowNotifier<ComplexSetEditorData>> _ownedNotifiers = [];
   bool _isCompleting = false;
-  int _dataVersion = 0;
+  final _dataVersion = ValueNotifier<int>(0);
+  final Set<int> _invalidIds = {};
+  int? _firstInvalidId;
   final _invalidKey = GlobalKey();
   final _scrollController = ScrollController();
 
+  EditorRowNotifier<ComplexSetEditorData> _newRow(
+    ComplexSetEditorData data,
+  ) {
+    final notifier = EditorRowNotifier<ComplexSetEditorData>(data);
+    _ownedNotifiers.add(notifier);
+    return notifier;
+  }
+
+  void _recomputeInvalid() {
+    _invalidIds.clear();
+    _firstInvalidId = null;
+    for (final row in _rows) {
+      if (_isGroupInvalid(row.value)) {
+        _invalidIds.add(row.value.internalId);
+        _firstInvalidId ??= row.value.internalId;
+      }
+    }
+  }
+
+  void _updateRowInvalidity(ComplexSetEditorData item) {
+    final isInvalid = _isGroupInvalid(item);
+    final wasInvalid = _invalidIds.contains(item.internalId);
+    if (isInvalid == wasInvalid) return;
+    if (isInvalid) {
+      _invalidIds.add(item.internalId);
+      _firstInvalidId ??= item.internalId;
+    } else {
+      _invalidIds.remove(item.internalId);
+      if (_firstInvalidId == item.internalId) {
+        _firstInvalidId = _rows
+            .where((r) => _invalidIds.contains(r.value.internalId))
+            .map((r) => r.value.internalId)
+            .firstOrNull;
+      }
+    }
+  }
+
+  void _replaceRows(List<ComplexSetEditorData> items) {
+    _rows = items.map(_newRow).toList();
+    _recomputeInvalid();
+  }
+
   @override
   void dispose() {
+    for (final notifier in _ownedNotifiers) {
+      notifier.dispose();
+    }
+    _dataVersion.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -94,9 +143,11 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
   @override
   void initState() {
     super.initState();
-    _displayedSets = widget.initialEditorSets != null
-        ? widget.initialEditorSets!.map((set) => set.copy()).toList()
-        : _mapSets(widget.initialSets);
+    _replaceRows(
+      widget.initialEditorSets != null
+          ? widget.initialEditorSets!.map((set) => set.copy()).toList()
+          : _mapSets(widget.initialSets),
+    );
     context.read<ExerciseCubit>().getSelectionExercises(
       type: ExerciseType.strength,
     );
@@ -166,26 +217,26 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
       );
 
   Future<bool> _onComplete() async {
-    final firstInvalidIndex = _displayedSets.indexWhere(_isGroupInvalid);
+    final firstInvalidIndex = _rows.indexWhere((r) => _isGroupInvalid(r.value));
     await scrollToInvalidItem(
       _invalidKey,
       scrollController: _scrollController,
       invalidIndex: firstInvalidIndex == -1 ? null : firstInvalidIndex,
-      itemCount: _displayedSets.length,
+      itemCount: _rows.length,
     );
     if (!mounted) return false;
-    if (widget.workoutId == 0 && _displayedSets.isEmpty) {
+    if (widget.workoutId == 0 && _rows.isEmpty) {
       AppSnackBar.showError(context, 'Add an exercise before saving.');
       return false;
     }
     if (_isCompleting) return false;
 
-    if (_displayedSets.isEmpty) {
+    if (_rows.isEmpty) {
       AppSnackBar.showError(context, 'Add at least one set before completing.');
       return false;
     }
 
-    if (_displayedSets.any((set) => set.exercises.isEmpty)) {
+    if (_rows.any((r) => r.value.exercises.isEmpty)) {
       AppSnackBar.showError(
         context,
         'All sets must include at least one exercise.',
@@ -193,8 +244,8 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
       return false;
     }
 
-    if (_displayedSets.any(
-      (set) => set.exercises.any((exercise) => exercise.exerciseId == null),
+    if (_rows.any(
+      (r) => r.value.exercises.any((exercise) => exercise.exerciseId == null),
     )) {
       AppSnackBar.showError(
         context,
@@ -203,8 +254,8 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
       return false;
     }
 
-    if (_displayedSets.any(
-      (set) => set.exercises.any(
+    if (_rows.any(
+      (r) => r.value.exercises.any(
         (exercise) => exercise.targets.any((target) => target.targetReps <= 0),
       ),
     )) {
@@ -215,7 +266,7 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
     setState(() => _isCompleting = true);
 
     final normalizedSets = _normalizeSetPositions(
-      List<ComplexSetEditorData>.from(_displayedSets),
+      _rows.map((r) => r.value).toList(),
     );
 
     final workoutCubit = context.read<WorkoutCubit>();
@@ -296,11 +347,11 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
           );
     if (!mounted || type == null) return;
 
-    final lastSet = _displayedSets.lastOrNull;
+    final lastSet = _rows.lastOrNull?.value;
     final initial = ComplexSetEditorData(
       id: null,
       setType: type,
-      position: _displayedSets.length + 1,
+      position: _rows.length + 1,
       minSets: lastSet?.minSets ?? 3,
       maxSets: lastSet?.maxSets,
       recommendedRestSecs: lastSet?.recommendedRestSecs ?? 90,
@@ -309,9 +360,10 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
     );
     if (widget.header == null) {
       setState(() {
-        _displayedSets.add(initial);
-        _dataVersion++;
+        _rows.add(_newRow(initial));
+        _recomputeInvalid();
       });
+      _dataVersion.value++;
       return;
     }
 
@@ -330,9 +382,10 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
     );
     if (mounted && result != null) {
       setState(() {
-        _displayedSets.add(result);
-        _dataVersion++;
+        _rows.add(_newRow(result));
+        _recomputeInvalid();
       });
+      _dataVersion.value++;
     }
   }
 
@@ -357,48 +410,50 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
 
   Widget _buildGroupsList(bool isBusy) {
     final colors = context.appColors;
-    final invalid = collectInvalidItemIds(
-      _displayedSets,
-      isInvalid: _isGroupInvalid,
-      idOf: (group) => group.internalId,
-    );
 
-    return AppDynamicListInput<ComplexSetEditorData>(
+    return AppDynamicListInput<EditorRowNotifier<ComplexSetEditorData>>(
       filled: true,
       asSliver: widget.header != null,
       cardWrapped: widget.header != null,
+      itemListenable: (row) => row,
       itemBorderColor: widget.header != null
-          ? (item) => invalid.ids.contains(item.internalId)
+          ? (row) => _invalidIds.contains(row.value.internalId)
                 ? colors.danger
                 : colors.borderSubtle
           : null,
       itemAccentColor: widget.header != null
-          ? (item) => invalid.ids.contains(item.internalId)
+          ? (row) => _invalidIds.contains(row.value.internalId)
                 ? colors.danger
-                : (item.setType != WorkoutSetType.standard
+                : (row.value.setType != WorkoutSetType.standard
                       ? colors.primary
                       : null)
           : null,
       stackControlsOnCompact: true,
-      items: _displayedSets,
+      items: _rows,
       isLoading: isBusy,
       addLabel: 'Add Set',
-      keyBuilder: (item) => ValueKey(item.id ?? item.internalId),
+      keyBuilder: (row) => ValueKey(row.value.id ?? row.value.internalId),
       onAdd: _addGroup,
       showAdd: widget.header == null,
       duplicate: widget.header == null
           ? null
-          : (value) => value.copy(clearIds: true),
+          : (row) => _newRow(row.value.copy(clearIds: true)),
       confirmDelete: (_) => confirmDeleteWorkoutItem(context),
       onChanged: (items) {
+        final normalized = _normalizeSetPositions(
+          items.map((row) => row.value).toList(),
+        );
+        for (int i = 0; i < items.length; i++) {
+          items[i].update(normalized[i]);
+        }
         setState(() {
-          _displayedSets = _normalizeSetPositions(
-            List<ComplexSetEditorData>.from(items),
-          );
-          _dataVersion++;
+          _rows = List<EditorRowNotifier<ComplexSetEditorData>>.from(items);
+          _recomputeInvalid();
         });
+        _dataVersion.value++;
       },
-      itemBuilder: (context, index, setData) {
+      itemBuilder: (context, index, row) {
+        final setData = row.value;
         Widget form(
           BuildContext _,
           ComplexSetEditorData currentSet,
@@ -414,25 +469,19 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
         }
 
         void commit(ComplexSetEditorData updated) {
-          setState(() {
-            final currentIndex = _displayedSets.indexWhere(
-              (existing) => existing.internalId == updated.internalId,
-            );
-            if (currentIndex != -1) {
-              _displayedSets[currentIndex] = updated;
-              _dataVersion++;
-            }
-          });
+          row.update(updated);
+          _updateRowInvalidity(updated);
+          _dataVersion.value++;
         }
 
         if (widget.header == null) return form(context, setData, commit);
         final title = EnumDisplayNames.getSetTypeDisplayName(setData.setType);
         return EditorItem<ComplexSetEditorData>(
-          key: setData.internalId == invalid.firstId ? _invalidKey : null,
+          key: setData.internalId == _firstInvalidId ? _invalidKey : null,
           framed: false,
           showChevron: true,
           index: index + 1,
-          error: invalid.ids.contains(setData.internalId)
+          error: _invalidIds.contains(setData.internalId)
               ? 'Check exercise and targets'
               : null,
           title: title,
@@ -473,9 +522,9 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
             selectedWorkout.id == widget.workoutId &&
             !_isCompleting) {
           setState(() {
-            _displayedSets = _mapSets(selectedWorkout.sets ?? []);
-            _dataVersion++;
+            _replaceRows(_mapSets(selectedWorkout.sets ?? []));
           });
+          _dataVersion.value++;
         }
       },
       builder: (context, state) {
@@ -511,19 +560,21 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
           restoreMetadata: widget.restoreMetadata,
           scrollController: _scrollController,
           sectionTitle: 'Set Groups',
-          itemCount: _displayedSets.length,
+          itemCount: _rows.length,
           addLabel: 'Add group',
           onAdd: _addGroup,
           onSave: _onComplete,
           busy: isBusy,
-          dataVersion: _dataVersion,
-          buildItems: () => _displayedSets.map((set) => set.toDraft()).toList(),
-          onRestore: (data) => setState(() {
-            _displayedSets = data.map(ComplexSetEditorData.fromDraft).toList();
-            _dataVersion++;
-          }),
-          sliver: _displayedSets.isEmpty ? null : list,
-          child: _displayedSets.isEmpty
+          dataVersionListenable: _dataVersion,
+          buildItems: () => _rows.map((r) => r.value.toDraft()).toList(),
+          onRestore: (data) {
+            setState(() {
+              _replaceRows(data.map(ComplexSetEditorData.fromDraft).toList());
+            });
+            _dataVersion.value++;
+          },
+          sliver: _rows.isEmpty ? null : list,
+          child: _rows.isEmpty
               ? const AppEmptyState(
                   icon: Icons.fitness_center,
                   title: 'No set groups yet',

@@ -42,6 +42,7 @@ class EditorWorkspace extends StatefulWidget {
   final List<Map<String, Object?>>? items;
   final List<Map<String, Object?>> Function()? buildItems;
   final int? dataVersion;
+  final ValueListenable<int>? dataVersionListenable;
   final ValueChanged<List<Map<String, dynamic>>> restore;
   final VoidCallback? add;
   final Future<bool> Function() save;
@@ -75,6 +76,7 @@ class EditorWorkspace extends StatefulWidget {
     this.items,
     this.buildItems,
     this.dataVersion,
+    this.dataVersionListenable,
     required this.scope,
     required this.title,
     required this.header,
@@ -112,6 +114,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   bool _leaving = false;
   bool _suppressNextAutosave = false;
 
+  int? get _effectiveDataVersion =>
+      widget.dataVersionListenable?.value ?? widget.dataVersion;
+
   bool get _dirty => _base != _current;
 
   List<Map<String, Object?>> _resolveItems() =>
@@ -126,18 +131,28 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       _dirty ? '{"base":${jsonEncode(_base)},"items":$_current}' : null;
 
   void _recordSyncedInputs() {
-    _syncedDataVersion = widget.dataVersion;
+    _syncedDataVersion = _effectiveDataVersion;
     _syncedRevision = widget.revision;
     _syncedMetadata = widget.metadata == null
         ? null
         : Map<String, Object?>.of(widget.metadata!);
   }
 
+  void _onDataVersionChanged() {
+    if (!mounted || !_ready || _closing || _saving) return;
+    final wasDirty = _dirty;
+    _syncSnapshot(scheduleAutosave: true);
+    if (_dirty != wasDirty) {
+      setState(() {});
+    }
+  }
+
   void _syncSnapshot({required bool scheduleAutosave}) {
+    final effectiveVersion = _effectiveDataVersion;
     final dataVersionChanged =
-        widget.dataVersion == null ||
+        effectiveVersion == null ||
         _syncedDataVersion == null ||
-        widget.dataVersion != _syncedDataVersion;
+        effectiveVersion != _syncedDataVersion;
     final metadataChanged =
         widget.revision != _syncedRevision ||
         !mapEquals(widget.metadata, _syncedMetadata);
@@ -181,6 +196,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     final encoded = _encodeSnapshot(_currentItemsJson);
     _current = encoded;
     _base = widget.initiallyDirty ? '' : encoded;
+    widget.dataVersionListenable?.addListener(_onDataVersionChanged);
     WidgetsBinding.instance.addObserver(this);
     _resume();
   }
@@ -297,6 +313,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   @override
   void didUpdateWidget(EditorWorkspace old) {
     super.didUpdateWidget(old);
+    if (old.dataVersionListenable != widget.dataVersionListenable) {
+      old.dataVersionListenable?.removeListener(_onDataVersionChanged);
+      widget.dataVersionListenable?.addListener(_onDataVersionChanged);
+    }
     if (!_ready || _closing || _saving) return;
     _syncSnapshot(scheduleAutosave: true);
   }
@@ -416,6 +436,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
 
   @override
   void dispose() {
+    widget.dataVersionListenable?.removeListener(_onDataVersionChanged);
     WidgetsBinding.instance.removeObserver(this);
     _draft.dispose();
     super.dispose();
@@ -550,21 +571,26 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
                         if (_ready) ...[
                           if (_dirty) ...[
                             SliverToBoxAdapter(
+                              key: const ValueKey('editor_dirty_cue'),
                               child: _buildDirtyCue(sizes, colors),
                             ),
                             SliverToBoxAdapter(
+                              key: const ValueKey('editor_dirty_gap'),
                               child: SizedBox(height: sizes.halfSpacing),
                             ),
                           ],
                           if (widget.sectionTitle != null) ...[
                             SliverToBoxAdapter(
+                              key: const ValueKey('editor_section_header'),
                               child: _buildSectionHeader(sizes, colors),
                             ),
                             SliverToBoxAdapter(
+                              key: const ValueKey('editor_section_gap'),
                               child: SizedBox(height: sizes.halfSpacing),
                             ),
                           ],
                           SliverIgnorePointer(
+                            key: const ValueKey('editor_sliver_body'),
                             ignoring: disabled,
                             sliver: widget.sliver!,
                           ),
