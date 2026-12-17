@@ -1,8 +1,3 @@
-import '../../../common/unpublished_editors.dart';
-import './basic_editor/basic_editor.dart';
-import './advanced_editor/advanced_editor.dart';
-import './cardio_editor/cardio_editor.dart';
-import '../../../home/view_models/profile_cubit.dart';
 // Copyright (C) 2026 Afonso Barracha
 //
 // This file is part of My Fitness Tale.
@@ -24,13 +19,25 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../data/repositories/workouts/dtos/workout_dto.dart';
 import '../../../../data/repositories/workouts/inputs/workout_input.dart';
+import '../../../../data/utils/display_names.dart';
 import '../../../../data/utils/enums.dart';
+import '../../../../data/utils/json_data.dart';
 import '../../../../utils/nullable.dart';
+import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
+import '../../../home/view_models/profile_cubit.dart';
 import '../../view_models/states/workout_state.dart';
 import '../../view_models/workout_cubit.dart';
+import './advanced_editor/advanced_editor.dart';
+import './advanced_editor/complex_set_editor_data.dart';
+import './basic_editor/basic_editor.dart';
+import './basic_editor/set_editor_data.dart';
+import './cardio_editor/cardio_editor.dart';
+import './editors/workout_draft_metadata.dart';
 import './workout_base_form.dart';
+import './workout_header_edit_card.dart';
 
 class CreateWorkoutDialog extends StatelessWidget {
   final EditorType initialEditorType;
@@ -48,44 +55,35 @@ class CreateWorkoutDialog extends StatelessWidget {
       required Difficulty difficulty,
       required EditorType editorType,
       String? description,
+      String? draftScope,
+      bool autoResume = false,
     }) async {
       final input = WorkoutInput(
         name: name,
         isFavorite: isFavorite,
         difficulty: difficulty,
         editorType: editorType,
-        description: Nullable(description),
+        description: Nullable(normalizeOptionalText(description)),
       );
       final router = GoRouter.of(context);
       final cubit = context.read<WorkoutCubit>();
+      Units units = Units.metric;
+      if (editorType != EditorType.cardio) {
+        try {
+          units =
+              context.read<ProfileCubit>().state.system?.units ?? Units.metric;
+        } on ProviderNotFoundException {
+          units = Units.metric;
+        }
+      }
       final saved = await Navigator.of(context).push<bool>(
         MaterialPageRoute(
-          builder: (_) => switch (editorType) {
-            EditorType.basic => BasicEditor(
-              workoutId: 0,
-              creation: input,
-              initialSets: const [],
-              header: Text(name),
-              units:
-                  context.read<ProfileCubit>().state.system?.units ??
-                  Units.metric,
-            ),
-            EditorType.advanced => AdvancedEditor(
-              workoutId: 0,
-              creation: input,
-              initialSets: const [],
-              header: Text(name),
-              units:
-                  context.read<ProfileCubit>().state.system?.units ??
-                  Units.metric,
-            ),
-            EditorType.cardio => CardioEditor(
-              workoutId: 0,
-              creation: input,
-              initialSets: const [],
-              header: Text(name),
-            ),
-          },
+          builder: (_) => _UnpublishedWorkoutEditorPage(
+            initialInput: input,
+            units: units,
+            draftScope: draftScope,
+            autoResume: autoResume,
+          ),
         ),
       );
       if (!context.mounted) return;
@@ -94,42 +92,204 @@ class CreateWorkoutDialog extends StatelessWidget {
       if (saved == true && id != null) router.push('/workouts/$id');
     }
 
-    return AppModal(
-      title: 'Create Workout',
-      icon: Icons.fitness_center,
-      child: BlocBuilder<WorkoutCubit, WorkoutState>(
-        builder: (context, state) {
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              UnpublishedEditors(
-                kinds: const ['basic', 'advanced', 'cardio'],
-                onSelect: (data) => open(
-                  name: data['name'] as String,
-                  isFavorite: data['isFavorite'] as bool,
-                  difficulty: Difficulty.values.byName(
-                    data['difficulty'] as String,
-                  ),
-                  description: data['description'] as String?,
-                  editorType: EditorType.values.byName(
-                    data['editorType'] as String,
-                  ),
+    return BlocBuilder<WorkoutCubit, WorkoutState>(
+      buildWhen: (previous, current) => previous.isLoading != current.isLoading,
+      builder: (context, state) {
+        final canClose = !state.isLoading;
+        return PopScope(
+          canPop: canClose,
+          child: AppModal(
+            title: 'Create Workout',
+            icon: Icons.fitness_center,
+            canClose: canClose,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                UnpublishedEditors(
+                  kinds: const ['workout', 'basic', 'advanced', 'cardio'],
+                  onSelect: (entry) {
+                    final restored = workoutInputFromDraftMetadata(
+                      entry.details,
+                    );
+                    open(
+                      name: restored.name,
+                      isFavorite: restored.isFavorite,
+                      difficulty: restored.difficulty,
+                      editorType: restored.editorType,
+                      description: restored.description.value,
+                      draftScope: entry.scope,
+                      autoResume: true,
+                    );
+                  },
                 ),
-              ),
-              WorkoutBaseForm(
-                isLoading: state.isLoading,
-                isEditing: false,
-                submitLabel: "CREATE WORKOUT",
-                initialName: "",
-                initialIsFavorite: false,
-                initialDifficulty: Difficulty.beginner,
-                initialEditorType: initialEditorType,
-                onSubmit: open,
-              ),
-            ],
-          );
-        },
-      ),
+                WorkoutBaseForm(
+                  isLoading: state.isLoading,
+                  isEditing: false,
+                  submitLabel: 'CREATE WORKOUT',
+                  initialName: '',
+                  initialIsFavorite: false,
+                  initialDifficulty: Difficulty.beginner,
+                  initialEditorType: initialEditorType,
+                  onSubmit: open,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
+  }
+}
+
+class _UnpublishedWorkoutEditorPage extends StatefulWidget {
+  final WorkoutInput initialInput;
+  final Units units;
+  final String? draftScope;
+  final bool autoResume;
+
+  const _UnpublishedWorkoutEditorPage({
+    required this.initialInput,
+    required this.units,
+    this.draftScope,
+    required this.autoResume,
+  });
+
+  @override
+  State<_UnpublishedWorkoutEditorPage> createState() =>
+      _UnpublishedWorkoutEditorPageState();
+}
+
+class _UnpublishedWorkoutEditorPageState
+    extends State<_UnpublishedWorkoutEditorPage> {
+  late final String _draftScope =
+      widget.draftScope ?? newUnpublishedWorkoutScope();
+  late WorkoutInput _input = widget.initialInput;
+  bool _isEditingHeader = false;
+  bool _upgradedFromBasic = false;
+  List<SetEditorData> _latestBasicSets = const [];
+  List<ComplexSetEditorData>? _upgradedBasicSets;
+
+  WorkoutDto get _previewDto => WorkoutDto(
+    id: 0,
+    name: _input.name,
+    muscleGroups: const {},
+    muscles: const TargetMuscles(primary: {}, secondary: {}),
+    description: _input.description.value,
+    difficulty: _input.difficulty,
+    version: 1,
+    isFavorite: _input.isFavorite,
+    totalSets: 0,
+    totalReps: 0,
+    editorType: _input.editorType,
+    createdBy: CreatedBy.user,
+  );
+
+  void _restoreMetadata(Map<String, dynamic> map) {
+    setState(() {
+      _input = workoutInputFromDraftMetadata(map);
+    });
+  }
+
+  Widget _buildHeaderCard(BuildContext context, bool isLoading) {
+    if (_isEditingHeader) {
+      return WorkoutHeaderEditCard(
+        workout: _previewDto,
+        isLoading: isLoading,
+        onCancel: () => setState(() => _isEditingHeader = false),
+        onSubmit:
+            ({
+              required String name,
+              required bool isFavorite,
+              required Difficulty difficulty,
+              required EditorType editorType,
+              String? description,
+            }) {
+              setState(() {
+                if (_input.editorType == EditorType.basic &&
+                    editorType == EditorType.advanced) {
+                  _upgradedFromBasic = true;
+                  _upgradedBasicSets = basicSetsToComplexSets(_latestBasicSets);
+                }
+                _input = WorkoutInput(
+                  name: name,
+                  isFavorite: isFavorite,
+                  difficulty: difficulty,
+                  editorType: editorType,
+                  description: Nullable(normalizeOptionalText(description)),
+                );
+                _isEditingHeader = false;
+              });
+            },
+      );
+    }
+
+    final colors = context.appColors;
+    return DraftEntityHeaderCard(
+      name: _input.name,
+      isFavorite: _input.isFavorite,
+      description: _input.description.value,
+      editButtonKey: const ValueKey('workout-header-edit'),
+      editTooltip: 'Edit workout details',
+      onEdit: () => setState(() => _isEditingHeader = true),
+      badges: [
+        DifficultyBadge(difficulty: _input.difficulty, isCompact: true),
+        AppBadge(
+          label: EnumDisplayNames.getEditorTypeDisplayName(_input.editorType),
+          color: colors.primary,
+          isCompact: true,
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isLoading = context.select<WorkoutCubit, bool>(
+      (cubit) => cubit.state.isLoading,
+    );
+    final header = _buildHeaderCard(context, isLoading);
+
+    return switch (_input.editorType) {
+      EditorType.basic => BasicEditor(
+        key: ValueKey((_draftScope, EditorType.basic)),
+        draftScope: _draftScope,
+        workoutId: 0,
+        creation: _input,
+        initialSets: const [],
+        header: header,
+        editingHeader: _isEditingHeader,
+        autoResume: widget.autoResume,
+        restoreMetadata: _restoreMetadata,
+        units: widget.units,
+        onDraftSetsChanged: (sets) => _latestBasicSets = sets,
+      ),
+      EditorType.advanced => AdvancedEditor(
+        key: ValueKey((_draftScope, EditorType.advanced)),
+        draftScope: _draftScope,
+        workoutId: 0,
+        creation: _input,
+        initialSets: const [],
+        initialEditorSets: _upgradedBasicSets,
+        header: header,
+        editingHeader: _isEditingHeader,
+        autoResume: widget.autoResume,
+        initiallyDirty: _upgradedFromBasic,
+        forceFullSave: _upgradedFromBasic,
+        restoreMetadata: _restoreMetadata,
+        units: widget.units,
+      ),
+      EditorType.cardio => CardioEditor(
+        key: ValueKey((_draftScope, EditorType.cardio)),
+        draftScope: _draftScope,
+        workoutId: 0,
+        creation: _input,
+        initialSets: const [],
+        header: header,
+        editingHeader: _isEditingHeader,
+        autoResume: widget.autoResume,
+        restoreMetadata: _restoreMetadata,
+      ),
+    };
   }
 }

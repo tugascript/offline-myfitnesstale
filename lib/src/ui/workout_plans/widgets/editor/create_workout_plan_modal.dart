@@ -1,5 +1,3 @@
-import '../../../common/unpublished_editors.dart';
-import './weeks/workout_plan_weeks_editor.dart';
 // Copyright (C) 2026 Afonso Barracha
 //
 // This file is part of My Fitness Tale.
@@ -21,13 +19,19 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../data/repositories/workout_plans/dtos/workout_plan_dto.dart';
 import '../../../../data/repositories/workout_plans/inputs/workout_plan_input.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../utils/nullable.dart';
+import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../view_models/states/workout_plan_state.dart';
 import '../../view_models/workout_plan_cubit.dart';
+import '../workout_plan_schedule_type_badge.dart';
+import './weeks/workout_plan_weeks_editor.dart';
 import './workout_plan_base_form.dart';
+import './workout_plan_draft_metadata.dart';
+import './workout_plan_header_edit_card.dart';
 
 class CreateWorkoutPlanModal extends StatelessWidget {
   const CreateWorkoutPlanModal({super.key});
@@ -40,25 +44,24 @@ class CreateWorkoutPlanModal extends StatelessWidget {
       required Difficulty difficulty,
       required WorkoutPlanScheduleType scheduleType,
       String? description,
+      String? draftScope,
+      bool autoResume = false,
     }) async {
       final input = WorkoutPlanInput(
         name: name,
         isFavorite: isFavorite,
         difficulty: difficulty,
         scheduleType: scheduleType,
-        description: Nullable(description),
+        description: Nullable(normalizePlanOptionalText(description)),
       );
       final router = GoRouter.of(context);
       final cubit = context.read<WorkoutPlanCubit>();
       final saved = await Navigator.of(context).push<bool>(
         MaterialPageRoute(
-          builder: (_) => WorkoutPlanWeeksEditor(
-            workoutPlanId: 0,
-            creation: input,
-            currentVersion: 0,
-            scheduleType: scheduleType,
-            initialWeeks: const [],
-            header: Text(name),
+          builder: (_) => _UnpublishedWorkoutPlanEditorPage(
+            initialInput: input,
+            draftScope: draftScope,
+            autoResume: autoResume,
           ),
         ),
       );
@@ -68,41 +71,160 @@ class CreateWorkoutPlanModal extends StatelessWidget {
       if (saved == true && id != null) router.push('/workout-plans/$id');
     }
 
-    return AppModal(
-      title: 'Create Workout Plan',
-      icon: Icons.event_note,
-      child: BlocBuilder<WorkoutPlanCubit, WorkoutPlanState>(
-        builder: (context, state) {
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              UnpublishedEditors(
-                kinds: const ['plan'],
-                onSelect: (data) => open(
-                  name: data['name'] as String,
-                  isFavorite: data['isFavorite'] as bool,
-                  difficulty: Difficulty.values.byName(
-                    data['difficulty'] as String,
-                  ),
-                  description: data['description'] as String?,
-                  scheduleType: WorkoutPlanScheduleType.values.byName(
-                    data['scheduleType'] as String,
-                  ),
+    return BlocBuilder<WorkoutPlanCubit, WorkoutPlanState>(
+      buildWhen: (previous, current) => previous.isLoading != current.isLoading,
+      builder: (context, state) {
+        final canClose = !state.isLoading;
+        return PopScope(
+          canPop: canClose,
+          child: AppModal(
+            title: 'Create Workout Plan',
+            icon: Icons.event_note,
+            canClose: canClose,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                UnpublishedEditors(
+                  kinds: const ['plan'],
+                  onSelect: (entry) {
+                    final restored = planInputFromDraftMetadata(entry.details);
+                    open(
+                      name: restored.name,
+                      isFavorite: restored.isFavorite,
+                      difficulty: restored.difficulty,
+                      scheduleType: restored.scheduleType,
+                      description: restored.description.value,
+                      draftScope: entry.scope,
+                      autoResume: true,
+                    );
+                  },
                 ),
-              ),
-              WorkoutPlanBaseForm(
-                isLoading: state.isLoading,
-                submitLabel: 'CREATE WORKOUT PLAN',
-                initialName: '',
-                initialIsFavorite: false,
-                initialDifficulty: Difficulty.beginner,
-                initialDescription: null,
-                onSubmit: open,
-              ),
-            ],
-          );
-        },
-      ),
+                WorkoutPlanBaseForm(
+                  isLoading: state.isLoading,
+                  submitLabel: 'CREATE WORKOUT PLAN',
+                  initialName: '',
+                  initialIsFavorite: false,
+                  initialDifficulty: Difficulty.beginner,
+                  initialDescription: null,
+                  onSubmit: open,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _UnpublishedWorkoutPlanEditorPage extends StatefulWidget {
+  final WorkoutPlanInput initialInput;
+  final String? draftScope;
+  final bool autoResume;
+
+  const _UnpublishedWorkoutPlanEditorPage({
+    required this.initialInput,
+    this.draftScope,
+    required this.autoResume,
+  });
+
+  @override
+  State<_UnpublishedWorkoutPlanEditorPage> createState() =>
+      _UnpublishedWorkoutPlanEditorPageState();
+}
+
+class _UnpublishedWorkoutPlanEditorPageState
+    extends State<_UnpublishedWorkoutPlanEditorPage> {
+  late final String _draftScope =
+      widget.draftScope ?? newUnpublishedPlanScope();
+  late WorkoutPlanInput _input = widget.initialInput;
+  bool _isEditingHeader = false;
+  bool _hasBlocks = false;
+
+  WorkoutPlanDto get _previewDto => WorkoutPlanDto(
+    id: 0,
+    name: _input.name,
+    description: _input.description.value,
+    currentVersion: 1,
+    totalWeeks: _hasBlocks ? 1 : 0,
+    totalDays: 0,
+    totalWorkouts: 0,
+    scheduleType: _input.scheduleType,
+    difficulty: _input.difficulty,
+    isFavorite: _input.isFavorite,
+    createdBy: CreatedBy.user,
+  );
+
+  void _restoreMetadata(Map<String, dynamic> map) {
+    setState(() {
+      _input = planInputFromDraftMetadata(map);
+    });
+  }
+
+  Widget _buildHeaderCard(BuildContext context, bool isLoading) {
+    if (_isEditingHeader) {
+      return WorkoutPlanHeaderEditCard(
+        plan: _previewDto,
+        isLoading: isLoading,
+        onCancel: () => setState(() => _isEditingHeader = false),
+        onSubmit:
+            ({
+              required String name,
+              required bool isFavorite,
+              required Difficulty difficulty,
+              required WorkoutPlanScheduleType scheduleType,
+              String? description,
+            }) {
+              setState(() {
+                _input = WorkoutPlanInput(
+                  name: name,
+                  isFavorite: isFavorite,
+                  difficulty: difficulty,
+                  scheduleType: scheduleType,
+                  description: Nullable(normalizePlanOptionalText(description)),
+                );
+                _isEditingHeader = false;
+              });
+            },
+      );
+    }
+
+    return DraftEntityHeaderCard(
+      name: _input.name,
+      isFavorite: _input.isFavorite,
+      description: _input.description.value,
+      editButtonKey: const ValueKey('workout-plan-header-edit'),
+      editTooltip: 'Edit plan details',
+      onEdit: () => setState(() => _isEditingHeader = true),
+      badges: [
+        DifficultyBadge(difficulty: _input.difficulty, isCompact: true),
+        WorkoutPlanScheduleTypeBadge(
+          scheduleType: _input.scheduleType,
+          isCompact: true,
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isLoading = context.select<WorkoutPlanCubit, bool>(
+      (cubit) => cubit.state.isLoading,
+    );
+
+    return WorkoutPlanWeeksEditor(
+      draftScope: _draftScope,
+      workoutPlanId: 0,
+      creation: _input,
+      currentVersion: 0,
+      scheduleType: _input.scheduleType,
+      initialWeeks: const [],
+      editingHeader: _isEditingHeader,
+      autoResume: widget.autoResume,
+      restoreMetadata: _restoreMetadata,
+      onHasWeeksChanged: (hasWeeks) => setState(() => _hasBlocks = hasWeeks),
+      header: _buildHeaderCard(context, isLoading),
     );
   }
 }

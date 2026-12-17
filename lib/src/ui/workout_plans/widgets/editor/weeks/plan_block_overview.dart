@@ -15,20 +15,48 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../data/repositories/workout_plans/utils/workout_plan_schedule_utils.dart';
 import '../../../../../data/utils/display_names.dart';
 import '../../../../../data/utils/enums.dart';
+import '../../../../common/common.dart';
 import '../../../../core/design_system/design_system.dart';
-import '../../../../common/editor_item.dart';
-import 'workout_plan_editor_data.dart';
 import 'workout_plan_day_editor.dart';
+import 'workout_plan_editor_data.dart';
+
+const List<String> _weekdayNames = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
+
+sealed class _DayMenuAction {
+  const _DayMenuAction();
+}
+
+final class _DeleteDayAction extends _DayMenuAction {
+  const _DeleteDayAction();
+}
+
+final class _CopyToDayAction extends _DayMenuAction {
+  final int targetDay;
+
+  const _CopyToDayAction(this.targetDay);
+}
 
 class PlanBlockOverview extends StatelessWidget {
   final WorkoutPlanWeekEditorData week;
-  final bool advanced, moving;
+  final bool advanced;
+  final bool moving;
   final ValueChanged<WorkoutPlanWeekEditorData> onChanged;
+
   const PlanBlockOverview({
     super.key,
     required this.week,
@@ -36,193 +64,335 @@ class PlanBlockOverview extends StatelessWidget {
     required this.moving,
     required this.onChanged,
   });
-  @override
-  Widget build(BuildContext context) {
-    final duration = week.endWeek - week.startWeek + 1;
-    final days = week.days.toList()..sort((a, b) => a.day.compareTo(b.day));
-    final limit = moving
-        ? (duration * 7).clamp(1, WorkoutPlanScheduleUtils.maxMovingCycleDays)
-        : 7;
-    void update(List<WorkoutPlanDayEditorData> next) {
-      if (moving) {
-        for (final (i, d) in next.indexed) {
-          d.day = i + 1;
-        }
-      }
-      onChanged(week.copy()..days = next);
-    }
 
-    Widget row(int n) {
-      final current = days.where((d) => d.day == n).firstOrNull;
-      final title = moving
-          ? 'Day $n'
-          : const [
-              'Monday',
-              'Tuesday',
-              'Wednesday',
-              'Thursday',
-              'Friday',
-              'Saturday',
-              'Sunday',
-            ][n - 1];
-      return Row(
-        children: [
-          Expanded(
-            child: EditorItem<WorkoutPlanDayEditorData>(
-              title: title,
-              error:
-                  current != null &&
-                      !current.isRestDay &&
-                      (current.workouts.isEmpty ||
-                          current.workouts.any((v) => v.workoutId == null))
-                  ? 'Select a workout or mark as rest'
-                  : null,
-              summary: current == null
-                  ? 'Unscheduled'
-                  : current.isRestDay
-                  ? 'Rest'
-                  : current.workouts.isEmpty
-                  ? 'Choose workout'
-                  : current.workouts
-                        .map(
-                          (w) => [
-                            w.workoutName ?? 'Choose workout',
-                            if (w.timeOfDay != null)
-                              EnumDisplayNames.getTimeOfDayDisplayName(
-                                w.timeOfDay!,
-                              ),
-                            if (w.isOptional || current.isOptional) 'Optional',
-                          ].join(' · '),
-                        )
-                        .join('\n'),
-              sheet: true,
-              copy: () => WorkoutPlanDayEditorData(
-                day: n,
-                id: current?.id,
-                isRestDay: current?.isRestDay ?? false,
-                isOptional: current?.isOptional ?? false,
-                initiallyExpanded: true,
-                workouts: current?.copy().workouts ?? [],
+  String _formatDaySummary(WorkoutPlanDayEditorData? current) {
+    if (current == null) return 'Unscheduled';
+    if (current.isRestDay) return 'Rest';
+    if (current.workouts.isEmpty) return 'Choose workout';
+    return current.workouts
+        .map(
+          (w) => [
+            w.workoutName ?? 'Choose workout',
+            if (w.timeOfDay != null)
+              EnumDisplayNames.getTimeOfDayDisplayName(w.timeOfDay!),
+            if (w.isOptional || current.isOptional) 'Optional',
+          ].join(' · '),
+        )
+        .join('\n');
+  }
+
+  Widget _buildDayRow(
+    BuildContext context,
+    int n,
+    WorkoutPlanDayEditorData? current,
+    List<WorkoutPlanDayEditorData> days,
+    Map<int, WorkoutPlanDayEditorData> daysByNumber,
+    ValueChanged<List<WorkoutPlanDayEditorData>> update, {
+    required bool framed,
+  }) {
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+    final title = moving ? 'Day $n' : _weekdayNames[n - 1];
+    final hasError =
+        current != null &&
+        !current.isRestDay &&
+        (current.workouts.isEmpty ||
+            current.workouts.any((v) => v.workoutId == null));
+
+    final item = EditorItem<WorkoutPlanDayEditorData>(
+      framed: framed,
+      title: title,
+      error: hasError ? 'Select a workout or mark as rest' : null,
+      summary: _formatDaySummary(current),
+      sheet: true,
+      copy: () => WorkoutPlanDayEditorData(
+        day: n,
+        id: current?.id,
+        internalId: current?.internalId,
+        isRestDay: current?.isRestDay ?? false,
+        isOptional: current?.isOptional ?? false,
+        initiallyExpanded: true,
+        workouts: current?.copy().workouts ?? [],
+      ),
+      form: (_, v, replace) => WorkoutPlanDayEditor(
+        advanced: advanced,
+        collapsible: false,
+        isLoading: false,
+        day: v,
+        onChanged: replace,
+      ),
+      commit: (v) {
+        final next = [...days.where((d) => d.day != n), v]
+          ..sort((a, b) => a.day.compareTo(b.day));
+        update(next);
+      },
+    );
+
+    if (moving) return item;
+
+    return Row(
+      children: [
+        Expanded(child: item),
+        if (current != null)
+          PopupMenuButton<_DayMenuAction>(
+            tooltip: 'Day actions',
+            iconSize: sizes.iconSm,
+            iconColor: colors.textMuted,
+            itemBuilder: (_) => [
+              for (int i = 1; i <= 7; i++)
+                if (!daysByNumber.containsKey(i))
+                  PopupMenuItem<_DayMenuAction>(
+                    value: _CopyToDayAction(i),
+                    child: Row(
+                      children: [
+                        Icon(Icons.copy, size: sizes.iconSm),
+                        SizedBox(width: sizes.halfSpacing),
+                        Expanded(
+                          child: Text('Copy to ${_weekdayNames[i - 1]}'),
+                        ),
+                      ],
+                    ),
+                  ),
+              PopupMenuItem<_DayMenuAction>(
+                value: const _DeleteDayAction(),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.delete_outline,
+                      size: sizes.iconSm,
+                      color: colors.danger,
+                    ),
+                    SizedBox(width: sizes.halfSpacing),
+                    Expanded(
+                      child: Text(
+                        'Delete day',
+                        style: TextStyle(color: colors.danger),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              form: (v, replace, refresh) => WorkoutPlanDayEditor(
-                advanced: advanced,
-                isLoading: false,
-                day: v,
-                onChanged: replace,
-              ),
-              commit: (v) {
-                final next = [...days.where((d) => d.day != n), v]
-                  ..sort((a, b) => a.day.compareTo(b.day));
-                update(next);
-              },
-            ),
-          ),
-          if (current != null && !moving)
-            PopupMenuButton<int>(
-              tooltip: 'Day actions',
-              itemBuilder: (_) => [
-                for (int i = 1; i <= 7; i++)
-                  if (!days.any((d) => d.day == i))
-                    PopupMenuItem(value: i, child: Text('Copy to day $i')),
-                const PopupMenuItem(value: 0, child: Text('Delete day')),
-              ],
-              onSelected: (i) async {
-                if (i == 0) {
+            ],
+            onSelected: (action) async {
+              switch (action) {
+                case _DeleteDayAction():
                   final yes = await showAppConfirmationDialog(
                     context: context,
                     title: 'Delete day?',
                     content: 'Remove this day from the schedule?',
-                    onConfirm: () {},
+                    confirmLabel: 'Delete',
                     isDestructive: true,
                   );
                   if (yes == true && context.mounted) {
                     update([...days]..remove(current));
                   }
-                } else {
+                case _CopyToDayAction(:final targetDay):
                   update([
                     ...days,
-                    WorkoutPlanDayEditorData.fromDraft(
-                      current.toDraft()..['id'] = null,
-                    )..day = i,
+                    current.copy(clearIds: true)..day = targetDay,
                   ]);
-                }
-              },
+              }
+            },
+          )
+        else
+          SizedBox(
+            width: sizes.minTapTarget,
+            height: sizes.minTapTarget,
+            child: Center(
+              child: Icon(
+                Icons.chevron_right,
+                size: sizes.iconSm,
+                color: colors.textSubtle,
+              ),
             ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildBlockSettingsCard(int duration, List<int> durationItems) {
+    return AppCard(
+      fullWidth: true,
+      child: AppResponsiveFields(
+        children: [
+          AppDropdown<int>(
+            filled: true,
+            isLoading: false,
+            value: duration,
+            showEmptyValue: false,
+            emptyLabel: 'Duration',
+            labelText: 'Duration',
+            items: durationItems,
+            labelBuilder: (i) => i == 1 ? '1 week' : '$i weeks',
+            onChanged: (i) {
+              if (i != null) {
+                onChanged(week.copy()..endWeek = week.startWeek + i - 1);
+              }
+            },
+          ),
+          AppDropdown<WorkoutPhase>(
+            filled: true,
+            isLoading: false,
+            value: week.phase,
+            emptyLabel: 'No phase',
+            labelText: 'Phase',
+            items: WorkoutPhase.values,
+            labelBuilder: EnumDisplayNames.getWorkoutPhaseDisplayName,
+            onChanged: (phase) => onChanged(week.copy()..phase = phase),
+          ),
         ],
-      );
+      ),
+    );
+  }
+
+  Widget _buildFixedWeekSchedule(
+    BuildContext context,
+    List<WorkoutPlanDayEditorData> days,
+    Map<int, WorkoutPlanDayEditorData> daysByNumber,
+    ValueChanged<List<WorkoutPlanDayEditorData>> update,
+  ) {
+    return AppCard(
+      fullWidth: true,
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (int i = 1; i <= 7; i++) ...[
+            if (i > 1) const AppDivider(height: 1),
+            _buildDayRow(
+              context,
+              i,
+              daysByNumber[i],
+              days,
+              daysByNumber,
+              update,
+              framed: false,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMovingCycleList(
+    BuildContext context,
+    List<WorkoutPlanDayEditorData> days,
+    Map<int, WorkoutPlanDayEditorData> daysByNumber,
+    int limit,
+    ValueChanged<List<WorkoutPlanDayEditorData>> update,
+  ) {
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (days.isEmpty) ...[
+          const AppEmptyState(
+            icon: Icons.event_repeat,
+            title: 'No cycle days yet',
+            subtitle: 'Tap "Add day" below to build your moving cycle.',
+          ),
+          SizedBox(height: sizes.halfSpacing),
+        ],
+        AppDynamicListInput<WorkoutPlanDayEditorData>(
+          filled: true,
+          cardWrapped: true,
+          itemBorderColor: (v) {
+            final hasError =
+                !v.isRestDay &&
+                (v.workouts.isEmpty ||
+                    v.workouts.any((w) => w.workoutId == null));
+            return hasError ? colors.danger : colors.borderSubtle;
+          },
+          items: days,
+          keyBuilder: (v) => ValueKey(v.internalId),
+          addLabel: 'Add day',
+          addEnabled: days.length < limit,
+          onAdd: () => update([
+            ...days,
+            WorkoutPlanDayEditorData(
+              day: days.length + 1,
+              isRestDay: false,
+              workouts: [],
+            ),
+          ]),
+          onChanged: (next) {
+            if (next.length <= limit) {
+              update(next);
+            } else {
+              AppSnackBar.showError(context, 'Cycle is full.');
+            }
+          },
+          duplicate: (v) => v.copy(clearIds: true),
+          confirmDelete: (_) async =>
+              await showAppConfirmationDialog(
+                context: context,
+                title: 'Delete day?',
+                content: 'Remove this day from the cycle?',
+                confirmLabel: 'Delete',
+                isDestructive: true,
+              ) ??
+              false,
+          itemBuilder: (ctx, i, v) => _buildDayRow(
+            ctx,
+            v.day,
+            v,
+            days,
+            daysByNumber,
+            update,
+            framed: false,
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+    final rawDuration = week.endWeek - week.startWeek + 1;
+    final duration = rawDuration < 1 ? 1 : rawDuration;
+    final days = week.days.toList()..sort((a, b) => a.day.compareTo(b.day));
+    final daysByNumber = {for (final day in days) day.day: day};
+    final limit = moving
+        ? (duration * 7).clamp(1, WorkoutPlanScheduleUtils.maxMovingCycleDays)
+        : 7;
+    final maxDurationOption = math.max(12, duration);
+    final durationItems = [
+      for (int i = 1; i <= maxDurationOption; i++)
+        if (!moving || days.length <= i * 7 || i == duration) i,
+    ];
+
+    void update(List<WorkoutPlanDayEditorData> next) {
+      final normalized = moving
+          ? [
+              for (final (i, d) in next.indexed)
+                d.day == i + 1 ? d : (d.copy()..day = i + 1),
+            ]
+          : next;
+      onChanged(week.copy()..days = normalized);
     }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppResponsiveFields(
-          children: [
-            AppDropdown<int>(
-              filled: true,
-              isLoading: false,
-              value: duration,
-              showEmptyValue: false,
-              emptyLabel: 'Duration',
-              labelText: 'Duration',
-              items: [
-                for (int i = 1; i <= 12; i++)
-                  if (!moving || days.length <= i * 7) i,
-              ],
-              labelBuilder: (i) => i == 1 ? '1 week' : '$i weeks',
-              onChanged: (i) {
-                if (i != null) {
-                  onChanged(week.copy()..endWeek = week.startWeek + i - 1);
-                }
-              },
-            ),
-            AppDropdown<WorkoutPhase>(
-              filled: true,
-              isLoading: false,
-              value: week.phase,
-              emptyLabel: 'No phase',
-              labelText: 'Phase',
-              items: WorkoutPhase.values,
-              labelBuilder: EnumDisplayNames.getWorkoutPhaseDisplayName,
-              onChanged: (phase) => onChanged(week.copy()..phase = phase),
-            ),
-          ],
-        ),
-        if (!moving)
-          for (int i = 1; i <= 7; i++) row(i)
-        else
-          AppDynamicListInput<WorkoutPlanDayEditorData>(
-            items: days,
-            keyBuilder: (v) => ValueKey(v.internalId),
-            addLabel: 'Add day',
-            addEnabled: days.length < limit,
-            onAdd: () => update([
-              ...days,
-              WorkoutPlanDayEditorData(
-                day: days.length + 1,
-                isRestDay: false,
-                workouts: [],
-              ),
-            ]),
-            onChanged: (next) {
-              if (next.length <= limit) {
-                update(next);
-              } else {
-                AppSnackBar.showError(context, 'Cycle is full.');
-              }
-            },
-            duplicate: (v) =>
-                WorkoutPlanDayEditorData.fromDraft(v.toDraft()..['id'] = null),
-            confirmDelete: (_) async =>
-                await showAppConfirmationDialog(
-                  context: context,
-                  title: 'Delete day?',
-                  content: 'Remove this day from the cycle?',
-                  onConfirm: () {},
-                  isDestructive: true,
-                ) ??
-                false,
-            itemBuilder: (_, i, v) => row(v.day),
+        _buildBlockSettingsCard(duration, durationItems),
+        SizedBox(height: sizes.spacing),
+        Text(
+          moving ? 'Cycle Days' : 'Weekly Schedule',
+          style: TextStyle(
+            fontSize: sizes.subtitleFontSize,
+            fontWeight: FontWeight.w600,
+            color: colors.textMuted,
           ),
+        ),
+        SizedBox(height: sizes.halfSpacing),
+        if (!moving)
+          _buildFixedWeekSchedule(context, days, daysByNumber, update)
+        else
+          _buildMovingCycleList(context, days, daysByNumber, limit, update),
       ],
     );
   }

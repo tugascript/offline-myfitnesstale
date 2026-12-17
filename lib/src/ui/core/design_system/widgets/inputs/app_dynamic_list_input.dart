@@ -15,15 +15,24 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
+import '../../tokens/app_colors.dart';
+import '../../tokens/app_sizes.dart';
 import '../../tokens/build_context_tokens.dart';
+import '../surfaces/app_card.dart';
+
+enum _ListItemAction { moveUp, moveDown, duplicate, delete }
 
 class AppDynamicListInput<T> extends StatelessWidget {
   final bool showAdd;
   final T Function(T)? duplicate;
   final Future<bool> Function(T)? confirmDelete;
   final bool filled;
+  final bool cardWrapped;
+  final Color? Function(T item)? itemBorderColor;
   final List<T> items;
   final Widget Function(BuildContext context, int index, T item) itemBuilder;
   final ValueChanged<List<T>> onChanged;
@@ -39,6 +48,8 @@ class AppDynamicListInput<T> extends StatelessWidget {
   const AppDynamicListInput({
     super.key,
     this.filled = false,
+    this.cardWrapped = false,
+    this.itemBorderColor,
     this.showAdd = true,
     this.duplicate,
     this.confirmDelete,
@@ -54,6 +65,221 @@ class AppDynamicListInput<T> extends StatelessWidget {
     this.addEnabled = true,
     this.stackControlsOnCompact = false,
   });
+
+  Widget _buildDragHandle(
+    AppSizes sizes,
+    AppColorsExtension colors,
+    int index,
+  ) {
+    return ReorderableDragStartListener(
+      index: index,
+      enabled: !isLoading,
+      child: Semantics(
+        label: 'Reorder item',
+        enabled: !isLoading,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minWidth: sizes.minTapTarget,
+            minHeight: sizes.minTapTarget,
+          ),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Icon(
+              Icons.drag_indicator,
+              size: sizes.iconSm,
+              color: isLoading ? colors.disabled : colors.textMuted,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  PopupMenuItem<_ListItemAction> _buildMenuItem(
+    AppSizes sizes, {
+    required _ListItemAction value,
+    required IconData icon,
+    required String label,
+    Color? color,
+  }) {
+    return PopupMenuItem<_ListItemAction>(
+      value: value,
+      child: Row(
+        children: [
+          Icon(icon, size: sizes.iconSm, color: color),
+          SizedBox(width: sizes.halfSpacing),
+          Expanded(
+            child: Text(
+              label,
+              style: color != null ? TextStyle(color: color) : null,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _handleMenuAction(
+    BuildContext context,
+    _ListItemAction action,
+    T item,
+  ) async {
+    switch (action) {
+      case _ListItemAction.duplicate:
+        final currentIndex = items.indexOf(item);
+        if (currentIndex == -1 || duplicate == null) return;
+        final next = List<T>.of(items);
+        next.insert(currentIndex + 1, duplicate!(item));
+        onChanged(next);
+      case _ListItemAction.delete:
+        if (confirmDelete != null && !await confirmDelete!(item)) return;
+        if (!context.mounted) return;
+        final currentIndex = items.indexOf(item);
+        if (currentIndex == -1) return;
+        final next = List<T>.of(items)..removeAt(currentIndex);
+        onChanged(next);
+      case _ListItemAction.moveUp:
+      case _ListItemAction.moveDown:
+        final currentIndex = items.indexOf(item);
+        if (currentIndex == -1) return;
+        final targetIndex =
+            currentIndex + (action == _ListItemAction.moveUp ? -1 : 1);
+        if (targetIndex < 0 || targetIndex >= items.length) return;
+        final next = List<T>.of(items);
+        next.removeAt(currentIndex);
+        next.insert(targetIndex, item);
+        onChanged(next);
+    }
+  }
+
+  Widget _buildItemAction(
+    BuildContext context,
+    AppSizes sizes,
+    AppColorsExtension colors,
+    int index,
+    T item,
+  ) {
+    if (duplicate != null) {
+      return PopupMenuButton<_ListItemAction>(
+        tooltip: 'Item actions',
+        enabled: !isLoading,
+        iconSize: sizes.iconSm,
+        iconColor: isLoading ? colors.disabled : colors.textMuted,
+        itemBuilder: (_) => [
+          if (index > 0)
+            _buildMenuItem(
+              sizes,
+              value: _ListItemAction.moveUp,
+              icon: Icons.arrow_upward,
+              label: 'Move up',
+            ),
+          if (index + 1 < items.length)
+            _buildMenuItem(
+              sizes,
+              value: _ListItemAction.moveDown,
+              icon: Icons.arrow_downward,
+              label: 'Move down',
+            ),
+          _buildMenuItem(
+            sizes,
+            value: _ListItemAction.duplicate,
+            icon: Icons.copy,
+            label: 'Duplicate',
+          ),
+          _buildMenuItem(
+            sizes,
+            value: _ListItemAction.delete,
+            icon: Icons.delete_outline,
+            label: 'Delete',
+            color: colors.danger,
+          ),
+        ],
+        onSelected: (action) => _handleMenuAction(context, action, item),
+      );
+    }
+
+    return Semantics(
+      button: true,
+      enabled: !isLoading,
+      label: 'Remove item',
+      child: InkWell(
+        onTap: isLoading
+            ? null
+            : () async {
+                if (confirmDelete != null && !await confirmDelete!(item)) {
+                  return;
+                }
+                if (!context.mounted) return;
+                final currentIndex = items.indexOf(item);
+                if (currentIndex == -1) return;
+                final next = List<T>.of(items)..removeAt(currentIndex);
+                onChanged(next);
+              },
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minWidth: sizes.minTapTarget,
+            minHeight: sizes.minTapTarget,
+          ),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Icon(
+              Icons.close,
+              color: isLoading ? colors.disabled : colors.danger,
+              size: sizes.iconSm,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildItemContent({
+    required AppSizes sizes,
+    required Widget dragHandle,
+    required Widget child,
+    required Widget actionButton,
+    required T item,
+    required bool useStackedControls,
+  }) {
+    if (cardWrapped) {
+      return AppCard(
+        fullWidth: true,
+        padding: EdgeInsets.symmetric(vertical: sizes.quarterPadding),
+        borderColor: itemBorderColor?.call(item),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            dragHandle,
+            Expanded(child: child),
+            actionButton,
+          ],
+        ),
+      );
+    }
+
+    if (useStackedControls && duplicate == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [dragHandle, actionButton],
+          ),
+          child,
+        ],
+      );
+    }
+
+    return Row(
+      children: [
+        dragHandle,
+        Expanded(child: child),
+        actionButton,
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -86,7 +312,7 @@ class AppDynamicListInput<T> extends StatelessWidget {
                 physics: const NeverScrollableScrollPhysics(),
                 itemCount: items.length,
                 onReorderItem: (oldIndex, newIndex) {
-                  final List<T> newItems = List.from(items);
+                  final newItems = List<T>.from(items);
                   final item = newItems.removeAt(oldIndex);
                   newItems.insert(newIndex, item);
                   onChanged(newItems);
@@ -98,138 +324,40 @@ class AppDynamicListInput<T> extends StatelessWidget {
                       keyBuilder?.call(item) ??
                       (item is Object ? ObjectKey(item) : ValueKey(item));
 
-                  final dragHandle = ReorderableDragStartListener(
-                    index: index,
-                    enabled: !isLoading,
-                    child: Semantics(
-                      label: 'Reorder item',
-                      enabled: !isLoading,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minWidth: sizes.minTapTarget,
-                          minHeight: sizes.minTapTarget,
-                        ),
-                        child: Center(
-                          widthFactor: 1,
-                          heightFactor: 1,
-                          child: Icon(
-                            Icons.drag_indicator,
-                            size: sizes.iconSm,
-                            color: isLoading ? colors.disabled : null,
-                          ),
-                        ),
-                      ),
-                    ),
+                  final dragHandle = _buildDragHandle(sizes, colors, index);
+                  final actionButton = _buildItemAction(
+                    context,
+                    sizes,
+                    colors,
+                    index,
+                    item,
                   );
-
-                  final removeButton = duplicate != null
-                      ? PopupMenuButton<String>(
-                          tooltip: 'Item actions',
-                          enabled: !isLoading,
-                          itemBuilder: (_) => [
-                            if (index > 0)
-                              const PopupMenuItem(
-                                value: 'up',
-                                child: Text('Move up'),
-                              ),
-                            if (index + 1 < items.length)
-                              const PopupMenuItem(
-                                value: 'down',
-                                child: Text('Move down'),
-                              ),
-                            const PopupMenuItem(
-                              value: 'copy',
-                              child: Text('Duplicate'),
-                            ),
-                            const PopupMenuItem(
-                              value: 'delete',
-                              child: Text('Delete'),
-                            ),
-                          ],
-                          onSelected: (action) async {
-                            final next = List<T>.of(items);
-                            if (action == 'copy') {
-                              next.insert(index + 1, duplicate!(item));
-                            } else if (action == 'delete') {
-                              if (confirmDelete != null &&
-                                  !await confirmDelete!(item)) {
-                                return;
-                              }
-                              next.removeAt(index);
-                            } else {
-                              next.removeAt(index);
-                              next.insert(
-                                index + (action == 'up' ? -1 : 1),
-                                item,
-                              );
-                            }
-                            if (context.mounted) onChanged(next);
-                          },
-                        )
-                      : Semantics(
-                          button: true,
-                          enabled: !isLoading,
-                          label: 'Remove item',
-                          child: InkWell(
-                            onTap: isLoading
-                                ? null
-                                : () {
-                                    final List<T> newItems = List.from(items);
-                                    newItems.removeAt(index);
-                                    onChanged(newItems);
-                                  },
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                minWidth: sizes.minTapTarget,
-                                minHeight: sizes.minTapTarget,
-                              ),
-                              child: Center(
-                                widthFactor: 1,
-                                heightFactor: 1,
-                                child: Icon(
-                                  Icons.close,
-                                  color: isLoading
-                                      ? colors.disabled
-                                      : colors.danger,
-                                  size: sizes.iconSm,
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-
                   final child = itemBuilder(context, index, item);
+                  final bottomMargin = index < items.length - 1
+                      ? sizes.halfSpacing
+                      : (showAdd ? sizes.spacing : 0.0);
 
                   return Container(
                     key: key,
-                    margin: EdgeInsets.only(bottom: sizes.spacing),
-                    child: useStackedControls && duplicate == null
-                        ? Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [dragHandle, removeButton],
-                              ),
-                              child,
-                            ],
-                          )
-                        : Row(
-                            children: [
-                              dragHandle,
-                              Expanded(child: child),
-                              removeButton,
-                            ],
-                          ),
+                    margin: EdgeInsets.only(bottom: bottomMargin),
+                    child: _buildItemContent(
+                      sizes: sizes,
+                      dragHandle: dragHandle,
+                      child: child,
+                      actionButton: actionButton,
+                      item: item,
+                      useStackedControls: useStackedControls,
+                    ),
                   );
                 },
               );
             },
           ),
         if (showAdd)
-          SizedBox(
-            height: addButtonHeight,
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: math.max(addButtonHeight ?? 0, sizes.minTapTarget),
+            ),
             child: FilledButton.icon(
               onPressed: isLoading || !addEnabled ? null : onAdd,
               icon: Icon(Icons.add, size: sizes.fontSize, color: addBtnColor),

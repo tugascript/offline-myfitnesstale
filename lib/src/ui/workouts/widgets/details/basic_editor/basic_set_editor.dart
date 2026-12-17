@@ -32,6 +32,7 @@ class BasicSetEditor extends StatelessWidget {
   final SetEditorData setData;
   final Units units;
   final bool isLoading;
+  final bool wrapInCard;
   final ValueChanged<(int, String)>? onExerciseChanged;
   final ValueChanged<String>? onMinSetsChanged;
   final ValueChanged<String>? onMaxSetsChanged;
@@ -48,6 +49,7 @@ class BasicSetEditor extends StatelessWidget {
     required this.setData,
     this.units = Units.metric,
     this.isLoading = false,
+    this.wrapInCard = true,
     this.onToMaxRepsChanged,
     this.onExerciseChanged,
     this.onMinSetsChanged,
@@ -64,84 +66,77 @@ class BasicSetEditor extends StatelessWidget {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
 
-    return AppCard(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: SetsInput(
-                  initialMinSets: setData.minSets,
-                  initialMaxSets: setData.maxSets,
-                  minSetsOnChanged: onMinSetsChanged,
-                  maxSetsOnChanged: onMaxSetsChanged,
-                  onSetsChanged: onSetsChanged,
-                ),
-              ),
-              SizedBox(width: sizes.halfSpacing),
-              Expanded(
-                child: RepsInput(
-                  initialMinReps: setData.minReps,
-                  initialMaxReps: setData.maxReps,
-                  minRepsOnChanged: onMinRepsChanged,
-                  maxRepsOnChanged: onMaxRepsChanged,
-                  toMaxReps: setData.toMaxReps,
-                  onToMaxRepsChanged: onToMaxRepsChanged,
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: sizes.spacing),
-          ExerciseSelectionButton(
-            exerciseName: setData.exerciseName,
-            onPressed: () {
-              if (onExerciseChanged == null) {
-                return;
-              }
-
-              showAppModal<void>(
-                context: context,
-                builder: (dialogContext) {
-                  return SetExerciseSearchModal(
-                    isLoading: isLoading,
-                    onExerciseSelected: (exercise) {
-                      onExerciseChanged!((exercise.id, exercise.name));
-                      Navigator.of(dialogContext).pop();
-                    },
-                  );
-                },
-              );
-            },
-          ),
-          SizedBox(height: sizes.spacing),
-          RestInput(
-            initialRest: setData.recommendedRestSecs,
-            initialMaxRest: setData.maxRestSecs,
-            restOnChanged: onRestChanged,
-            maxRestOnChanged: onMaxRestChanged,
-          ),
-          if (setData.exerciseId != null) ...[
-            SizedBox(height: sizes.halfSpacing),
-            ExerciseTargetsInput(
-              targets: setData.targets,
-              maxAllowedSets: effectiveMaxSets(
-                setData.minSets,
-                setData.maxSets,
-              ),
-              minReps: setData.minReps > 0 ? setData.minReps : 1,
-              maxReps: setData.maxReps >= setData.minReps
-                  ? setData.maxReps
-                  : null,
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppResponsiveFields(
+          children: [
+            SetsInput(
+              initialMinSets: setData.minSets,
+              initialMaxSets: setData.maxSets,
+              minSetsOnChanged: onMinSetsChanged,
+              maxSetsOnChanged: onMaxSetsChanged,
+              onSetsChanged: onSetsChanged,
+            ),
+            RepsInput(
+              initialMinReps: setData.minReps,
+              initialMaxReps: setData.maxReps,
+              minRepsOnChanged: onMinRepsChanged,
+              maxRepsOnChanged: onMaxRepsChanged,
               toMaxReps: setData.toMaxReps,
-              units: units,
-              isLoading: isLoading,
-              onChanged: onTargetsChanged,
+              onToMaxRepsChanged: onToMaxRepsChanged,
             ),
           ],
+        ),
+        SizedBox(height: sizes.spacing),
+        ExerciseSelectionButton(
+          exerciseName: setData.exerciseName,
+          onPressed: () {
+            if (onExerciseChanged == null) {
+              return;
+            }
+
+            showAppModal<void>(
+              context: context,
+              builder: (dialogContext) {
+                return SetExerciseSearchModal(
+                  isLoading: isLoading,
+                  onExerciseSelected: (exercise) {
+                    onExerciseChanged!((exercise.id, exercise.name));
+                    Navigator.of(dialogContext).pop();
+                  },
+                );
+              },
+            );
+          },
+        ),
+        SizedBox(height: sizes.spacing),
+        RestInput(
+          initialRest: setData.recommendedRestSecs,
+          initialMaxRest: setData.maxRestSecs,
+          restOnChanged: onRestChanged,
+          maxRestOnChanged: onMaxRestChanged,
+        ),
+        if (setData.exerciseId != null) ...[
+          SizedBox(height: sizes.halfSpacing),
+          ExerciseTargetsInput(
+            targets: setData.targets,
+            maxAllowedSets: effectiveMaxSets(setData.minSets, setData.maxSets),
+            minReps: setData.minReps > 0 ? setData.minReps : 1,
+            maxReps: setData.maxReps >= setData.minReps
+                ? setData.maxReps
+                : null,
+            toMaxReps: setData.toMaxReps,
+            units: units,
+            isLoading: isLoading,
+            onChanged: onTargetsChanged,
+          ),
         ],
-      ),
+      ],
     );
+
+    if (!wrapInCard) return content;
+    return AppCard(child: content);
   }
 }

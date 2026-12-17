@@ -34,12 +34,14 @@ const int _maxIntervalExercises = 10;
 
 class CardioSetEditor extends StatefulWidget {
   final CardioSetEditorData setData;
+  final bool compact;
   final bool isLoading;
   final ValueChanged<CardioSetEditorData> onChanged;
 
   const CardioSetEditor({
     super.key,
     required this.setData,
+    this.compact = false,
     required this.isLoading,
     required this.onChanged,
   });
@@ -51,50 +53,25 @@ class CardioSetEditor extends StatefulWidget {
 class _CardioSetEditorState extends State<CardioSetEditor> {
   late CardioSetEditorData _workingSetData;
 
-  CardioSetEditorData _cloneSetData(CardioSetEditorData source) {
-    return CardioSetEditorData(
-      internalId: source.internalId,
-      id: source.id,
-      position: source.position,
-      setType: source.setType,
-      restSecs: source.restSecs,
-      rounds: source.rounds,
-      exercises: source.exercises
-          .map(
-            (exercise) => CardioSetExerciseEditorData(
-              internalId: exercise.internalId,
-              id: exercise.id,
-              position: exercise.position,
-              exerciseId: exercise.exerciseId,
-              exerciseName: exercise.exerciseName,
-              exerciseDefaultMode: exercise.exerciseDefaultMode,
-              exerciseUnitType: exercise.exerciseUnitType,
-              exerciseUnit: exercise.exerciseUnit,
-              mode: exercise.mode,
-              quantity: exercise.quantity,
-              restSecs: exercise.restSecs,
-            ),
-          )
-          .toList(),
-    );
-  }
-
   @override
   void initState() {
     super.initState();
-    _workingSetData = _cloneSetData(widget.setData);
+    _workingSetData = widget.setData.copy();
   }
 
   @override
   void didUpdateWidget(covariant CardioSetEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _workingSetData = _cloneSetData(widget.setData);
+    if (!identical(oldWidget.setData, widget.setData) &&
+        !identical(_workingSetData, widget.setData)) {
+      _workingSetData = widget.setData.copy();
+    }
   }
 
   void _emitSetChange(void Function(CardioSetEditorData setData) update) {
-    final nextSet = _cloneSetData(_workingSetData);
+    final nextSet = _workingSetData.copy();
     update(nextSet);
-    _workingSetData = _cloneSetData(nextSet);
+    _workingSetData = nextSet;
     widget.onChanged(nextSet);
   }
 
@@ -183,110 +160,195 @@ class _CardioSetEditorState extends State<CardioSetEditor> {
     );
   }
 
+  Widget _buildSettingsFields(CardioSetEditorData setData, bool isInterval) {
+    final sizes = context.appSizes;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppDropdown<CardioSetType>(
+          isLoading: widget.isLoading,
+          value: setData.setType,
+          emptyLabel: 'Set Type',
+          labelText: 'Set Type',
+          showEmptyValue: false,
+          items: CardioSetType.values,
+          labelBuilder: EnumDisplayNames.getCardioSetTypeDisplayName,
+          onChanged: (setType) async {
+            if (setType == CardioSetType.constant &&
+                (setData.exercises.length > 1 ||
+                    setData.rounds > 1 ||
+                    setData.exercises.any((e) => e.restSecs > 0))) {
+              final yes = await showAppConfirmationDialog(
+                context: context,
+                title: 'Switch to constant?',
+                content: 'Only the first activity will remain. Interval rounds and rests will be removed.',
+                confirmLabel: 'Switch',
+                isDestructive: true,
+              );
+              if (!mounted || yes != true) return;
+            }
+            if (widget.isLoading || setType == null) return;
+            _emitSetChange((next) {
+              next.setType = setType;
+              if (setType == CardioSetType.constant) {
+                next.rounds = 1;
+                if (next.exercises.length > 1) {
+                  next.exercises = [next.exercises.first];
+                }
+                for (final exercise in next.exercises) {
+                  exercise.restSecs = 0;
+                }
+                next.exercises = _normalizeExercisePositions(next.exercises);
+              }
+            });
+          },
+          onSaved: (setType) {
+            if (widget.isLoading || setType == null) return;
+            _emitSetChange((next) {
+              next.setType = setType;
+            });
+          },
+          filled: true,
+        ),
+        SizedBox(height: sizes.halfSpacing),
+        if (isInterval)
+          AppResponsiveFields(
+            children: [
+              CardioRoundsInput(
+                initialRounds: setData.rounds,
+                enabled: !widget.isLoading,
+                onChanged: (rounds) {
+                  _emitSetChange((next) {
+                    next.rounds = rounds;
+                  });
+                },
+              ),
+              CardioDurationInput(
+                seconds: setData.restSecs,
+                labelText: 'Rest',
+                sheetTitle: 'Set Rest',
+                allowHours: false,
+                minSeconds: 0,
+                enabled: !widget.isLoading,
+                icon: Icons.timer,
+                onChanged: (restSecs) {
+                  _emitSetChange((next) {
+                    next.restSecs = restSecs;
+                  });
+                },
+              ),
+            ],
+          )
+        else
+          CardioDurationInput(
+            seconds: setData.restSecs,
+            labelText: 'Rest',
+            sheetTitle: 'Set Rest',
+            allowHours: false,
+            minSeconds: 0,
+            enabled: !widget.isLoading,
+            icon: Icons.timer,
+            onChanged: (restSecs) {
+              _emitSetChange((next) {
+                next.restSecs = restSecs;
+              });
+            },
+          ),
+      ],
+    );
+  }
+
+  Widget _buildExercisesList(CardioSetEditorData setData) {
+    return AppDynamicListInput<CardioSetExerciseEditorData>(
+      filled: true,
+      items: setData.exercises,
+      isLoading: widget.isLoading,
+      addEnabled: _canAddExercise(setData),
+      addLabel: 'Add Exercise',
+      keyBuilder: (item) => ValueKey(item.id ?? item.internalId),
+      onAdd: () => _openAddExerciseModal(context),
+      onChanged: (items) {
+        _emitSetChange((next) {
+          next.exercises = _normalizeExercisePositions(
+            List<CardioSetExerciseEditorData>.from(items),
+          );
+        });
+      },
+      itemBuilder: (context, index, exerciseData) {
+        return CardioSetExerciseEditor(
+          exerciseData: exerciseData,
+          setType: setData.setType,
+          isLoading: widget.isLoading,
+          onExerciseChanged: (exercise) {
+            _updateExerciseAtIndex(index, (target) {
+              _applyExerciseDto(target, exercise);
+            });
+          },
+          onModeChanged: (mode) {
+            _updateExerciseAtIndex(index, (target) {
+              if (target.mode == mode) return;
+              target.mode = mode;
+              target.quantity = mode == CardioBaseMode.time
+                  ? _defaultTimeQuantitySecs
+                  : _defaultUnitsQuantity;
+            });
+          },
+          onQuantityChanged: (quantity) {
+            _updateExerciseAtIndex(index, (target) {
+              target.quantity = quantity;
+            });
+          },
+          onRestSecsChanged: (restSecs) {
+            _updateExerciseAtIndex(index, (target) {
+              target.restSecs = restSecs;
+            });
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final setData = widget.setData;
     final isInterval = setData.setType == CardioSetType.interval;
 
+    if (widget.compact && !isInterval) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildSettingsFields(setData, false),
+          SizedBox(height: sizes.spacing),
+          _buildExercisesList(setData),
+        ],
+      );
+    }
+
+    if (widget.compact && isInterval) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppCard(fullWidth: true, child: _buildSettingsFields(setData, true)),
+          SizedBox(height: sizes.spacing),
+          AppSection(
+            wrapInCard: false,
+            title:
+                '${setData.exercises.length} exercise${setData.exercises.length == 1 ? '' : 's'}',
+            icon: Icons.directions_run,
+            child: _buildExercisesList(setData),
+          ),
+        ],
+      );
+    }
+
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AppDropdown<CardioSetType>(
-            isLoading: widget.isLoading,
-            value: setData.setType,
-            emptyLabel: 'Set Type',
-            labelText: 'Set Type',
-            showEmptyValue: false,
-            items: CardioSetType.values,
-            labelBuilder: EnumDisplayNames.getCardioSetTypeDisplayName,
-            onChanged: (setType) async {
-              if (setType == CardioSetType.constant &&
-                  (setData.exercises.length > 1 ||
-                      setData.rounds > 1 ||
-                      setData.exercises.any((e) => e.restSecs > 0))) {
-                final yes = await showAppConfirmationDialog(
-                  context: context,
-                  title: 'Switch to constant?',
-                  content: 'Only the first activity will remain. Interval rounds and rests will be removed.',
-                  onConfirm: () {},
-                  isDestructive: true,
-                );
-                if (!mounted || yes != true) return;
-              }
-              if (widget.isLoading || setType == null) return;
-              _emitSetChange((next) {
-                next.setType = setType;
-                if (setType == CardioSetType.constant) {
-                  next.rounds = 1;
-                  if (next.exercises.length > 1) {
-                    next.exercises = [next.exercises.first];
-                  }
-                  for (final exercise in next.exercises) {
-                    exercise.restSecs = 0;
-                  }
-                  next.exercises = _normalizeExercisePositions(next.exercises);
-                }
-              });
-            },
-            onSaved: (setType) {
-              if (widget.isLoading || setType == null) return;
-              _emitSetChange((next) {
-                next.setType = setType;
-              });
-            },
-            filled: true,
-          ),
-          SizedBox(height: sizes.halfSpacing),
-          if (isInterval)
-            Row(
-              children: [
-                Expanded(
-                  child: CardioRoundsInput(
-                    initialRounds: setData.rounds,
-                    enabled: !widget.isLoading,
-                    onChanged: (rounds) {
-                      _emitSetChange((next) {
-                        next.rounds = rounds;
-                      });
-                    },
-                  ),
-                ),
-                SizedBox(width: sizes.halfSpacing),
-                Expanded(
-                  child: CardioDurationInput(
-                    seconds: setData.restSecs,
-                    labelText: 'Rest',
-                    sheetTitle: 'Set Rest',
-                    allowHours: false,
-                    minSeconds: 0,
-                    enabled: !widget.isLoading,
-                    icon: Icons.timer,
-                    onChanged: (restSecs) {
-                      _emitSetChange((next) {
-                        next.restSecs = restSecs;
-                      });
-                    },
-                  ),
-                ),
-              ],
-            )
-          else
-            CardioDurationInput(
-              seconds: setData.restSecs,
-              labelText: 'Rest',
-              sheetTitle: 'Set Rest',
-              allowHours: false,
-              minSeconds: 0,
-              enabled: !widget.isLoading,
-              icon: Icons.timer,
-              onChanged: (restSecs) {
-                _emitSetChange((next) {
-                  next.restSecs = restSecs;
-                });
-              },
-            ),
+          _buildSettingsFields(setData, isInterval),
           SizedBox(height: sizes.halfSpacing),
           AppExpandingSection(
             icon: Icons.directions_run,
@@ -297,56 +359,7 @@ class _CardioSetEditorState extends State<CardioSetEditor> {
             initiallyExpanded: setData.exercises.isEmpty,
             titleFontWeight: FontWeight.w500,
             contentPadding: EdgeInsets.all(sizes.halfSpacing),
-            children: [
-              AppDynamicListInput<CardioSetExerciseEditorData>(
-                addButtonHeight: sizes.fontSize * 3,
-                filled: true,
-                items: setData.exercises,
-                isLoading: widget.isLoading,
-                addEnabled: _canAddExercise(setData),
-                addLabel: 'Add Exercise',
-                keyBuilder: (item) => ValueKey(item.id ?? item.internalId),
-                onAdd: () => _openAddExerciseModal(context),
-                onChanged: (items) {
-                  _emitSetChange((next) {
-                    next.exercises = _normalizeExercisePositions(
-                      List<CardioSetExerciseEditorData>.from(items),
-                    );
-                  });
-                },
-                itemBuilder: (context, index, exerciseData) {
-                  return CardioSetExerciseEditor(
-                    exerciseData: exerciseData,
-                    setType: setData.setType,
-                    isLoading: widget.isLoading,
-                    onExerciseChanged: (exercise) {
-                      _updateExerciseAtIndex(index, (target) {
-                        _applyExerciseDto(target, exercise);
-                      });
-                    },
-                    onModeChanged: (mode) {
-                      _updateExerciseAtIndex(index, (target) {
-                        if (target.mode == mode) return;
-                        target.mode = mode;
-                        target.quantity = mode == CardioBaseMode.time
-                            ? _defaultTimeQuantitySecs
-                            : _defaultUnitsQuantity;
-                      });
-                    },
-                    onQuantityChanged: (quantity) {
-                      _updateExerciseAtIndex(index, (target) {
-                        target.quantity = quantity;
-                      });
-                    },
-                    onRestSecsChanged: (restSecs) {
-                      _updateExerciseAtIndex(index, (target) {
-                        target.restSecs = restSecs;
-                      });
-                    },
-                  );
-                },
-              ),
-            ],
+            children: [_buildExercisesList(setData)],
           ),
         ],
       ),

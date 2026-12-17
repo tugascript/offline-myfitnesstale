@@ -81,7 +81,7 @@ void main() {
         await tap(find.text(mode));
         await tap(find.text('CREATE WORKOUT'));
         await tap(find.text(cardio ? 'ADD ACTIVITY' : 'ADD GROUP'));
-        final type = cardio ? 'INTERVAL' : 'SUPERSET';
+        final type = cardio ? 'Interval' : 'Super';
         await tap(find.text(type));
         await tap(find.text('Add Exercise'));
         final list = find.byType(SetExerciseSearchList);
@@ -98,6 +98,7 @@ void main() {
         expect(choices, isNotEmpty);
         await tap(find.text(choices.first.name));
         if (!cardio) {
+          expect(choices.length, greaterThanOrEqualTo(2));
           await tap(find.text(choices[1].name));
           await tap(find.text('ADD SELECTED'));
         }

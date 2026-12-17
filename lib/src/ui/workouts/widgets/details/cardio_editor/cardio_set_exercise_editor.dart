@@ -126,64 +126,54 @@ class _CardioSetExerciseEditorState extends State<CardioSetExerciseEditor> {
               },
             ),
             SizedBox(height: sizes.halfSpacing),
-            Row(
+            AppResponsiveFields(
               children: [
-                Expanded(
-                  flex: 2,
-                  child: AppDropdown<CardioBaseMode>(
-                    isLoading: widget.isLoading,
-                    value: exerciseData.mode,
-                    emptyLabel: 'Mode',
-                    labelText: 'Mode',
-                    showEmptyValue: false,
-                    items: CardioBaseMode.values,
-                    labelBuilder: EnumDisplayNames.getCardioBaseModeDisplayName,
-                    onChanged: (value) {
-                      if (value == null || widget.isLoading) return;
-                      widget.onModeChanged?.call(value);
-                    },
-                    onSaved: (value) {
-                      if (value == null || widget.isLoading) return;
-                      widget.onModeChanged?.call(value);
-                    },
-                    filled: true,
-                  ),
+                AppDropdown<CardioBaseMode>(
+                  isLoading: widget.isLoading,
+                  value: exerciseData.mode,
+                  emptyLabel: 'Mode',
+                  labelText: 'Mode',
+                  showEmptyValue: false,
+                  items: CardioBaseMode.values,
+                  labelBuilder: EnumDisplayNames.getCardioBaseModeDisplayName,
+                  onChanged: (value) {
+                    if (value == null || widget.isLoading) return;
+                    widget.onModeChanged?.call(value);
+                  },
+                  onSaved: (value) {
+                    if (value == null || widget.isLoading) return;
+                    widget.onModeChanged?.call(value);
+                  },
+                  filled: true,
                 ),
-                SizedBox(width: sizes.halfSpacing),
-                Expanded(
-                  flex: 3,
-                  child: exerciseData.mode == CardioBaseMode.time
-                      ? CardioDurationInput(
-                          seconds: exerciseData.quantity,
-                          labelText: 'Duration',
-                          sheetTitle: 'Duration',
-                          allowHours: true,
-                          minSeconds: 1,
-                          enabled: !widget.isLoading,
-                          icon: Icons.schedule,
-                          onChanged: widget.onQuantityChanged,
-                        )
-                      : AppTextFormField(
-                          controller: _unitsController,
-                          isLoading: widget.isLoading,
-                          labelText: unitLabel,
-                          hintText: 'Enter $unitLabel',
-                          filled: true,
-                          maxLines: 1,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                          ],
-                          prefixIcon: Icon(
-                            Icons.straighten,
-                            size: sizes.iconSm,
-                          ),
-                          onChanged: (value) {
-                            final parsed = int.tryParse(value) ?? 0;
-                            widget.onQuantityChanged?.call(parsed);
-                          },
-                        ),
-                ),
+                exerciseData.mode == CardioBaseMode.time
+                    ? CardioDurationInput(
+                        seconds: exerciseData.quantity,
+                        labelText: 'Duration',
+                        sheetTitle: 'Duration',
+                        allowHours: true,
+                        minSeconds: 1,
+                        enabled: !widget.isLoading,
+                        icon: Icons.schedule,
+                        onChanged: widget.onQuantityChanged,
+                      )
+                    : AppTextFormField(
+                        controller: _unitsController,
+                        isLoading: widget.isLoading,
+                        labelText: unitLabel,
+                        hintText: 'Enter $unitLabel',
+                        filled: true,
+                        maxLines: 1,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        prefixIcon: Icon(Icons.straighten, size: sizes.iconSm),
+                        onChanged: (value) {
+                          final parsed = int.tryParse(value) ?? 0;
+                          widget.onQuantityChanged?.call(parsed);
+                        },
+                      ),
               ],
             ),
             if (widget.setType == CardioSetType.interval) ...[

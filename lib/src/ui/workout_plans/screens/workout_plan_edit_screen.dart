@@ -28,6 +28,7 @@ import '../view_models/states/workout_plan_state.dart';
 import '../view_models/workout_plan_cubit.dart';
 import '../widgets/details/workout_plan_header.dart';
 import '../widgets/editor/weeks/workout_plan_weeks_editor.dart';
+import '../widgets/editor/workout_plan_draft_metadata.dart';
 import '../widgets/editor/workout_plan_header_edit_card.dart';
 
 class WorkoutPlanEditScreen extends StatefulWidget {
@@ -48,11 +49,143 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
   @override
   void initState() {
     super.initState();
-    final cubit = context.read<WorkoutPlanCubit>();
+    _loadIfNeeded();
+  }
 
+  @override
+  void didUpdateWidget(covariant WorkoutPlanEditScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.workoutPlanId != widget.workoutPlanId) {
+      _details = null;
+      _isEditingHeader = false;
+      _loadIfNeeded();
+    }
+  }
+
+  void _loadIfNeeded() {
+    final cubit = context.read<WorkoutPlanCubit>();
     if (cubit.state.selectedWorkoutPlan?.id != widget.workoutPlanId) {
       cubit.getWorkoutPlan(widget.workoutPlanId);
     }
+  }
+
+  WorkoutPlanInput _buildDetailsInput(
+    WorkoutPlanDto plan, {
+    required String name,
+    required bool isFavorite,
+    required Difficulty difficulty,
+    required WorkoutPlanScheduleType scheduleType,
+    String? description,
+  }) {
+    return WorkoutPlanInput(
+      name: name,
+      isFavorite: isFavorite,
+      difficulty: difficulty,
+      scheduleType: scheduleType,
+      totalWeeks: plan.totalWeeks,
+      description: Nullable(description),
+      picture: Nullable(
+        plan.picture != null
+            ? PictureData(
+                uri: plan.picture!.uri,
+                storage: plan.picture!.storage,
+              )
+            : null,
+      ),
+      video: Nullable(
+        plan.video != null
+            ? VideoData(uri: plan.video!.uri, platform: plan.video!.platform)
+            : null,
+      ),
+    );
+  }
+
+  void _handleHeaderSubmit(
+    WorkoutPlanDto plan, {
+    required String name,
+    required bool isFavorite,
+    required Difficulty difficulty,
+    required WorkoutPlanScheduleType scheduleType,
+    String? description,
+  }) {
+    final unchanged = isPlanMetadataUnchanged(
+      plan,
+      name: name,
+      isFavorite: isFavorite,
+      difficulty: difficulty,
+      scheduleType: scheduleType,
+      description: description,
+    );
+    setState(() {
+      _details = unchanged
+          ? null
+          : _buildDetailsInput(
+              plan,
+              name: name,
+              isFavorite: isFavorite,
+              difficulty: difficulty,
+              scheduleType: scheduleType,
+              description: normalizePlanOptionalText(description),
+            );
+      _isEditingHeader = false;
+    });
+  }
+
+  Widget _buildOverviewHeader(
+    BuildContext context,
+    WorkoutPlanDto plan,
+    WorkoutPlanDto preview,
+    bool isLoading,
+  ) {
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!_isEditingHeader) ...[
+          Text(
+            preview.name,
+            style: TextStyle(
+              fontSize: sizes.titleFontSize,
+              fontWeight: FontWeight.bold,
+              color: colors.textPrimary,
+            ),
+          ),
+          SizedBox(height: sizes.halfSpacing),
+        ],
+        _WorkoutPlanEditHeader(
+          plan: preview,
+          onCancel: () {
+            setState(() {
+              _isEditingHeader = false;
+            });
+          },
+          onSubmit:
+              ({
+                String? description,
+                required Difficulty difficulty,
+                required WorkoutPlanScheduleType scheduleType,
+                required bool isFavorite,
+                required String name,
+              }) => _handleHeaderSubmit(
+                plan,
+                name: name,
+                isFavorite: isFavorite,
+                difficulty: difficulty,
+                scheduleType: scheduleType,
+                description: description,
+              ),
+          onEdit: () {
+            setState(() {
+              _isEditingHeader = true;
+            });
+          },
+          isEditing: _isEditingHeader,
+          isLoading: isLoading,
+        ),
+      ],
+    );
   }
 
   @override
@@ -61,11 +194,15 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
       builder: (context, state) {
         final plan = state.selectedWorkoutPlan;
 
-        if (plan == null) {
+        if (plan == null || plan.id != widget.workoutPlanId) {
           return AppScaffold(
             title: 'Edit Workout Plan',
+            showBackButton: true,
             isEntity: true,
-            body: AppSkeleton.detailPlaceholder(),
+            body: Padding(
+              padding: EdgeInsets.all(context.appSizes.viewPadding),
+              child: AppSkeleton.detailPlaceholder(),
+            ),
           );
         }
 
@@ -79,45 +216,24 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
                 description: changed.description,
                 scheduleType: changed.scheduleType,
               );
+
         void restoreMetadata(Map<String, dynamic> map) {
-          final nameValue = map['name'] as String;
-          final difficulty = Difficulty.values.byName(
-            map['difficulty'] as String,
-          );
-          final isFavorite = map['isFavorite'] as bool;
-          final description = map['description'] as String?;
-          final scheduleType = WorkoutPlanScheduleType.values.byName(
-            map['scheduleType'] as String,
-          );
+          final restored = planInputFromDraftMetadata(map);
           setState(
-            () => _details = WorkoutPlanInput(
-              name: nameValue,
-              isFavorite: isFavorite,
-              difficulty: difficulty,
-              scheduleType: scheduleType,
-              totalWeeks: plan.totalWeeks,
-              description: Nullable(description),
-              picture: Nullable(
-                plan.picture != null
-                    ? PictureData(
-                        uri: plan.picture!.uri,
-                        storage: plan.picture!.storage,
-                      )
-                    : null,
-              ),
-              video: Nullable(
-                plan.video != null
-                    ? VideoData(
-                        uri: plan.video!.uri,
-                        platform: plan.video!.platform,
-                      )
-                    : null,
-              ),
+            () => _details = _buildDetailsInput(
+              plan,
+              name: restored.name,
+              isFavorite: restored.isFavorite,
+              difficulty: restored.difficulty,
+              description: restored.description.value,
+              scheduleType: restored.scheduleType,
             ),
           );
         }
 
         return WorkoutPlanWeeksEditor(
+          key: ValueKey(plan.id),
+          draftScope: existingPlanScope(plan.id),
           editingHeader: _isEditingHeader,
           restoreMetadata: restoreMetadata,
           creation: changed,
@@ -125,65 +241,7 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
           currentVersion: plan.currentVersion,
           scheduleType: preview.scheduleType,
           initialWeeks: plan.weeks ?? const [],
-          header: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(preview.name, style: context.appTheme.textTheme.titleLarge),
-              _WorkoutPlanEditHeader(
-                plan: preview,
-                onCancel: () {
-                  setState(() {
-                    _isEditingHeader = false;
-                  });
-                },
-                onSubmit:
-                    ({
-                      String? description,
-                      required Difficulty difficulty,
-                      required WorkoutPlanScheduleType scheduleType,
-                      required bool isFavorite,
-                      required String name,
-                    }) async {
-                      _details = WorkoutPlanInput(
-                        name: name,
-                        isFavorite: isFavorite,
-                        difficulty: difficulty,
-                        scheduleType: scheduleType,
-                        totalWeeks: plan.totalWeeks,
-                        description: Nullable(description),
-                        picture: Nullable(
-                          plan.picture != null
-                              ? PictureData(
-                                  uri: plan.picture!.uri,
-                                  storage: plan.picture!.storage,
-                                )
-                              : null,
-                        ),
-                        video: Nullable(
-                          plan.video != null
-                              ? VideoData(
-                                  uri: plan.video!.uri,
-                                  platform: plan.video!.platform,
-                                )
-                              : null,
-                        ),
-                      );
-                      if (mounted) {
-                        setState(() {
-                          _isEditingHeader = false;
-                        });
-                      }
-                    },
-                onEdit: () {
-                  setState(() {
-                    _isEditingHeader = true;
-                  });
-                },
-                isEditing: _isEditingHeader,
-                isLoading: state.isLoading,
-              ),
-            ],
-          ),
+          header: _buildOverviewHeader(context, plan, preview, state.isLoading),
         );
       },
       listener: (context, state) {
@@ -195,6 +253,11 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
           AppSnackBar.showError(context, state.error!.description);
         }
       },
+      buildWhen: (previous, current) =>
+          previous.isLoading != current.isLoading ||
+          previous.isDetailLoading != current.isDetailLoading ||
+          previous.selectedWorkoutPlan != current.selectedWorkoutPlan ||
+          previous.error != current.error,
       listenWhen: (previous, current) =>
           previous.isLoading != current.isLoading,
     );
