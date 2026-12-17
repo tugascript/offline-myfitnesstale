@@ -458,5 +458,29 @@ void main() {
       }),
       throwsA(isA<TypeError>()),
     );
+    expect(
+      () => WorkoutPlanWeekEditorData.fromDraft({
+        'startWeek': 0,
+        'endWeek': 1,
+        'days': const [],
+      }),
+      throwsFormatException,
+    );
+    expect(
+      () => WorkoutPlanWeekEditorData.fromDraft({
+        'startWeek': -1,
+        'endWeek': 1,
+        'days': const [],
+      }),
+      throwsFormatException,
+    );
+    expect(
+      () => WorkoutPlanWeekEditorData.fromDraft({
+        'startWeek': 3,
+        'endWeek': 2,
+        'days': const [],
+      }),
+      throwsFormatException,
+    );
   });
 }

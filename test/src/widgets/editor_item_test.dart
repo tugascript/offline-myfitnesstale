@@ -69,6 +69,10 @@ void main() {
             await tester.tap(find.text('DONE'));
           } else {
             await tester.binding.handlePopRoute();
+            if (!sheet) {
+              await tester.pumpAndSettle();
+              await tester.tap(find.text('DISCARD'));
+            }
           }
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
@@ -112,6 +116,68 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.text('DONE'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'openEditorForm page pops immediately when clean and confirms discard when dirty',
+    (tester) async {
+      int saved = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: EditorItem<int>(
+              title: 'Deadlift',
+              summary: '3 x 5',
+              style: EditorFormStyle.page,
+              copy: () => saved,
+              form: (_, value, replace) => AppTextButton(
+                label: 'Bump',
+                onPressed: () => replace(value + 1),
+              ),
+              commit: (value) => saved = value,
+            ),
+          ),
+        ),
+      );
+
+      // Clean back -> pops immediately with no confirmation dialog.
+      await tester.tap(find.text('Deadlift'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes?'), findsNothing);
+      expect(find.text('Deadlift'), findsOneWidget);
+
+      // Dirty back -> prompts, Keep editing keeps page open, Discard pops without commit.
+      await tester.tap(find.text('Deadlift'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('BUMP'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes?'), findsOneWidget);
+
+      await tester.tap(find.text('KEEP EDITING'));
+      await tester.pumpAndSettle();
+      expect(find.text('BUMP'), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('DISCARD'));
+      await tester.pumpAndSettle();
+      expect(saved, 0);
+      expect(find.text('Deadlift'), findsOneWidget);
+
+      // Done -> commits without prompting.
+      await tester.tap(find.text('Deadlift'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('BUMP'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('DONE'));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes?'), findsNothing);
+      expect(saved, 1);
     },
   );
 }

@@ -427,4 +427,84 @@ void main() {
       expect(find.text('Add at least one day to this block'), findsNothing);
     },
   );
+
+  testWidgets(
+    'WorkoutPlanWeeksEditor SAVE scrolls offscreen Week 20 invalid block into view',
+    (tester) async {
+      final planCubit = WorkoutPlanCubit(
+        workoutPlanRepository: WorkoutPlanRepository.create(),
+      );
+      final workoutCubit = WorkoutCubit(
+        workoutRepository: WorkoutRepository.create(),
+      );
+      addTearDown(() async {
+        await planCubit.close();
+        await workoutCubit.close();
+      });
+
+      final weeks = [
+        for (int i = 1; i <= 20; i++)
+          WorkoutPlanWeekDto(
+            id: i,
+            planVersion: 1,
+            startWeek: i,
+            endWeek: i,
+            totalDays: i == 20 ? 0 : 1,
+            totalWorkouts: 0,
+            scheduleMode: WorkoutPlanWeekScheduleMode.moving,
+            days: i == 20
+                ? const []
+                : const [
+                    WorkoutPlanDayDto(
+                      id: 1,
+                      planVersion: 1,
+                      day: 1,
+                      totalWorkouts: 0,
+                      isRestDay: true,
+                      isOptional: false,
+                      planWorkouts: [],
+                    ),
+                  ],
+          ),
+      ];
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<WorkoutPlanCubit>.value(value: planCubit),
+            BlocProvider<WorkoutCubit>.value(value: workoutCubit),
+          ],
+          child: MaterialApp(
+            home: WorkoutPlanWeeksEditor(
+              workoutPlanId: 0,
+              currentVersion: 1,
+              scheduleType: WorkoutPlanScheduleType.moving,
+              initialWeeks: weeks,
+              header: const Text('Header'),
+            ),
+          ),
+        ),
+      );
+      await pumpUntilFound(tester, find.text('Week 1'));
+      expect(find.text('Week 20'), findsNothing);
+
+      // Make the editor dirty so SAVE triggers validation and revealFirstInvalid().
+      await tester.tap(find.text('Week 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('No phase'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hypertrophy').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('DONE'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Week 20'), findsNothing);
+
+      await tester.tap(find.text('SAVE'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Week 20'), findsOneWidget);
+      expect(find.text('Add at least one day to this block'), findsOneWidget);
+    },
+  );
 }

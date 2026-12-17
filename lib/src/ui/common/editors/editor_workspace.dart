@@ -207,9 +207,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     }
   }
 
+  late bool _forceFullSave;
+
   @override
   void initState() {
     super.initState();
+    _forceFullSave = widget.startsDirty;
     _initialItems = _currentItemsJson = jsonEncode(_resolveItems());
     _snapshotPrefix = _buildSnapshotPrefix();
     _recordSyncedInputs();
@@ -312,16 +315,27 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   Future<_RestoreOutcome> _restoreFromRecord(String raw) async {
     final previousBaseSnapshot = _baseSnapshot;
     final previousBaseHash = _baseHash;
+    final String savedBase;
+    final List<Map<String, dynamic>> rows;
+    final Map<String, dynamic>? details;
     try {
       final record = jsonDecode(raw) as Map<String, dynamic>;
-      final savedBase = record['base'] as String;
+      savedBase = record['base'] as String;
+      final data = record['items'] as Map<String, dynamic>;
+      rows = (data['rows'] as List).cast<Map<String, dynamic>>();
+      details = data['details'] as Map<String, dynamic>?;
+    } catch (error, stackTrace) {
+      _logger.warning('Failed to parse draft record', error, stackTrace);
+      await _draft.flush(null);
+      if (mounted) AppSnackBar.showError(context, 'Unable to restore draft.');
+      return _RestoreOutcome.failed;
+    }
+
+    try {
       final matches = savedBase == _baseHash || savedBase == _baseSnapshot;
       final answer = await _promptDraftRecovery(matches);
       if (!mounted) return _RestoreOutcome.failed;
       if (answer == _DraftRecoveryChoice.resume) {
-        final data = record['items'] as Map<String, dynamic>;
-        final rows = (data['rows'] as List).cast<Map<String, dynamic>>();
-        final details = data['details'] as Map<String, dynamic>?;
         _baseHash = savedBase;
         if (!matches) {
           _baseSnapshot = '';
@@ -345,7 +359,6 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       _baseSnapshot = previousBaseSnapshot;
       _baseHash = previousBaseHash;
       _suppressNextAutosave = false;
-      await _draft.flush(null);
       if (mounted) AppSnackBar.showError(context, 'Unable to restore draft.');
       return _RestoreOutcome.failed;
     }
@@ -450,11 +463,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   }
 
   Future<bool> _persist(String currentRowsJson) async {
-    if (!(_dirty || currentRowsJson == '[]' || widget.startsDirty)) {
+    if (!(_dirty || currentRowsJson == '[]')) {
       return true;
     }
     final canUseMetadataOnlySave =
-        !widget.startsDirty &&
+        !_forceFullSave &&
         currentRowsJson == _initialItems &&
         widget.metadata != null &&
         widget.saveMetadata != null;
@@ -486,6 +499,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       Navigator.of(context).pop(true);
       return;
     }
+    _forceFullSave = false;
     _initialItems = _currentItemsJson = currentRowsJson;
     _snapshotPrefix = _buildSnapshotPrefix();
     _recordSyncedInputs();
