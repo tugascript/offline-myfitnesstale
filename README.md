@@ -170,11 +170,12 @@ presentation converters/formatters in `ui/core/utils/`. Workout-plan scheduling 
 ### Local data model
 
 `DatabaseHelper` in `lib/src/data/services/sqlite` creates the SQLite schema and enables
-foreign-key enforcement. The version 1 database registers 46 tables (`migrations` created before
-transactional schema setup, plus 45 domain/backup tables in the create schema), including strength
+foreign-key enforcement. The version 1 database registers 47 tables (`migrations` created before
+transactional schema setup, plus 46 tables in the create schema), including strength
 and cardio exercise subtype tables (`strength_exercises`, `cardio_exercises`), `workout_set_exercise_targets`, cardio workout/record
 and goal tables (`workout_cardio_sets`, `workout_cardio_set_exercises`, `workout_cardio_set_records`,
-`workout_cardio_set_exercise_records`, `cardio_goals`), and three backup foundation tables:
+`workout_cardio_set_exercise_records`, `cardio_goals`), a local-only `editor_drafts` recovery table
+(storing unfinished workout/plan drafts and local plan-editor mode preferences, excluded from data exports), and three backup foundation tables:
 
 - `backup_configs`: provider, schedule, enabled flag, and encryption preference;
 - `backup_passkeys`: Argon2id PHC passkey verification hashes (`sodium` `SodiumSumo`) and optional last-used timestamps (never plaintext passwords or derived encryption keys);
@@ -198,8 +199,8 @@ Weights use integer grams and timestamps use integer UTC Unix seconds. Nutrition
 local `YYYYMMDD` integers. Workout and plan records retain their originating template versions;
 logged nutrition retains immutable snapshots.
 
-The diagram below intentionally shows domain relationships across the 45 create-schema tables
-rather than every column (`migrations` is standalone); the model files under
+The diagram below intentionally shows domain relationships across the 45 domain/backup create-schema tables
+rather than every column (`migrations` and `editor_drafts` are standalone utility tables without foreign keys); the model files under
 `lib/src/data/models/sqlite` are the authoritative schema definition. The strength-goal exercise
 link is a domain association without a declared SQLite foreign key. Backup provider enum values do
 not imply implemented provider integrations.
