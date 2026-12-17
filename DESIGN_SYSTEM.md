@@ -223,7 +223,7 @@ import 'package:myfitnesstale/src/ui/common/common.dart';
 - **Modals (`modals/`)**: `DuplicateEntityModal`, `showDuplicateEntityModal`.
 - **History & Charts (`history/`)**: `RecordHistorySection` (header + optional chart/list toggle + date-range filter + content), `ChartPointDetailsModal`.
 - **Controls (`controls/`)**: `ExerciseTypeToggle`, `CardioDurationInput`, `FavoriteIconButton`, `FavoriteCheckbox`, `CreatedByIcon`, `CreatedByCheckbox`.
-- **Editors (`editors/`)**: `EditorWorkspace`, `EditorItem`, `UnpublishedEditors`, `EditorChoiceOption`, `showEditorChoiceModal`, `openEditorForm`.
+- **Editors (`editors/`)**: `EditorWorkspace`, `EditorItem`, `EditorFormStyle`, `EditorRowNotifier`, `EditorRowsController`, `EditorRowsHost`, `UnpublishedEditors`, `EditorChoiceOption`, `showEditorChoiceModal`, `openEditorForm`.
 - **Search (`search/`)**: `CommonEntitySearchForm`, `SearchFavoriteForm`, `EntitySearchModal`, `ModalSearchForm`, `ModalSearchCard`, `ModalSearchEntityName`.
 - **Muscles (`muscles/`)**: `MusclesDiagram`, `MusclesSvgLoader`, `MusclesData`, `MusclesWrap`, `MusclesCarousel`.
 - **Media (`media/`)**: `AppPicture`, `AppPictureEditor` + `showPictureEditorDialog`, `AppVideoPlayer`, `YoutubeVideoPlayer`.
