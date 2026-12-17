@@ -88,7 +88,8 @@ void main() {
     tester,
   ) async {
     late void Function(VoidCallback) hostSetState;
-    int dataVersion = 0;
+    final dataVersion = ValueNotifier<int>(0);
+    addTearDown(dataVersion.dispose);
     int metaCounter = 0;
     int noopCounter = 0;
     int buildItemsCallCount = 0;
@@ -153,10 +154,8 @@ void main() {
 
     final swRow = Stopwatch()..start();
     for (int i = 0; i < 50; i++) {
-      hostSetState(() {
-        dataVersion++;
-        rows = _buildSampleRows(dataVersion);
-      });
+      dataVersion.value++;
+      rows = _buildSampleRows(dataVersion.value);
       await tester.pump();
     }
     swRow.stop();
@@ -220,8 +219,6 @@ void main() {
           rowsBuilt++;
           final item = row.value;
           return EditorItem<Map<String, Object?>>(
-            framed: false,
-            showChevron: true,
             index: index + 1,
             title: item['title']! as String,
             summary:
@@ -245,7 +242,7 @@ void main() {
                 title: 'Perf $groupCount',
                 header: const Text('Header'),
                 revision: '1',
-                dataVersionListenable: dataVersion,
+                dataVersion: dataVersion,
                 buildItems: () => rows.map((r) => r.value).toList(),
                 restore: (_) {},
                 add: () {

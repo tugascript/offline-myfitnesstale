@@ -350,8 +350,6 @@ class _CardioEditorState extends State<CardioEditor> {
         );
         return EditorItem<CardioSetEditorData>(
           key: _rows.isFirstInvalid(setData) ? _invalidKey : null,
-          framed: false,
-          showChevron: true,
           index: index + 1,
           error: _rows.isRowInvalid(setData)
               ? 'Check exercise and duration/distance'
@@ -390,7 +388,7 @@ class _CardioEditorState extends State<CardioEditor> {
           onAdd: _addActivity,
           onSave: _onComplete,
           busy: isBusy,
-          dataVersionListenable: _rows.dataVersion,
+          dataVersion: _rows.dataVersion,
           buildItems: () => _rows.values.map((set) => set.toDraft()).toList(),
           onRestore: (data) {
             setState(() {

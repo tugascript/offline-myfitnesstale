@@ -426,8 +426,6 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
         final title = EnumDisplayNames.getSetTypeDisplayName(setData.setType);
         return EditorItem<ComplexSetEditorData>(
           key: _rows.isFirstInvalid(setData) ? _invalidKey : null,
-          framed: false,
-          showChevron: true,
           index: index + 1,
           error: _rows.isRowInvalid(setData)
               ? 'Check exercise and targets'
@@ -516,7 +514,7 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
           onAdd: _addGroup,
           onSave: _onComplete,
           busy: isBusy,
-          dataVersionListenable: _rows.dataVersion,
+          dataVersion: _rows.dataVersion,
           buildItems: () => _rows.values.map((set) => set.toDraft()).toList(),
           onRestore: (data) {
             setState(() {

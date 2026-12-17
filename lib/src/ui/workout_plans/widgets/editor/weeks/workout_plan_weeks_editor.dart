@@ -397,8 +397,6 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
         final week = row.value;
         return EditorItem<WorkoutPlanWeekEditorData>(
           key: _rows.isFirstInvalid(week) ? _invalidKey : null,
-          framed: false,
-          showChevron: true,
           index: index + 1,
           title: _formatBlockLabel(week),
           trailingBadge: week.phase != null
@@ -453,7 +451,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
       itemCount: _rows.length,
       scrollController: _scrollController,
       header: widget.header!,
-      dataVersionListenable: _rows.dataVersion,
+      dataVersion: _rows.dataVersion,
       buildItems: () => [for (final row in _rows.rows) row.value.toDraft()],
       restore: (rows) =>
           _replace(rows.map(WorkoutPlanWeekEditorData.fromDraft).toList()),

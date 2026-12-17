@@ -317,7 +317,7 @@ void main() {
           addLabel: 'Add',
           add: () {},
           busy: false,
-          dataVersionListenable: version,
+          dataVersion: version,
           save: () async => shouldSaveSucceed,
           buildItems: () => [
             {'v': value},

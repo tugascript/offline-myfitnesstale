@@ -31,28 +31,16 @@ final class EditorDraftSession {
   EditorDraftCubit? _ownedCubit;
 
   Timer? _timer;
-  String? _scheduledValue;
-  String? Function()? _scheduledBuilder;
-  bool _hasScheduledWrite = false;
+  String? Function()? _pending;
 
   EditorDraftCubit get _cubit =>
       _sharedCubit ?? (_ownedCubit ??= EditorDraftCubit());
 
   Future<String?> read() => _cubit.readScope(scope);
 
-  void schedule(String? value) {
-    _timer?.cancel();
-    _scheduledValue = value;
-    _scheduledBuilder = null;
-    _hasScheduledWrite = true;
-    _timer = Timer(const Duration(milliseconds: 350), () => flush(value));
-  }
-
   void scheduleLazy(String? Function() buildPayload) {
     _timer?.cancel();
-    _scheduledValue = null;
-    _scheduledBuilder = buildPayload;
-    _hasScheduledWrite = true;
+    _pending = buildPayload;
     _timer = Timer(
       const Duration(milliseconds: 350),
       () => flush(buildPayload()),
@@ -60,34 +48,26 @@ final class EditorDraftSession {
   }
 
   Future<bool> flushPending() {
-    if (!_hasScheduledWrite) return Future.value(true);
-    final value = _scheduledBuilder != null
-        ? _scheduledBuilder!()
-        : _scheduledValue;
-    return flush(value);
+    final buildPayload = _pending;
+    if (buildPayload == null) return Future.value(true);
+    return flush(buildPayload());
   }
 
   Future<bool> flush(String? value) {
     _timer?.cancel();
-    _hasScheduledWrite = false;
-    _scheduledValue = null;
-    _scheduledBuilder = null;
+    _pending = null;
     return _cubit.writeScope(scope, value);
   }
 
   Future<void> dispose() async {
-    if (_hasScheduledWrite && (_timer?.isActive ?? false)) {
+    final buildPayload = _pending;
+    if (buildPayload != null && (_timer?.isActive ?? false)) {
       _timer?.cancel();
-      _hasScheduledWrite = false;
-      final pendingValue = _scheduledBuilder != null
-          ? _scheduledBuilder!()
-          : _scheduledValue;
-      _scheduledValue = null;
-      _scheduledBuilder = null;
-      await _cubit.writeScope(scope, pendingValue);
+      _pending = null;
+      await _cubit.writeScope(scope, buildPayload());
     } else {
       _timer?.cancel();
-      _scheduledBuilder = null;
+      _pending = null;
     }
     await _ownedCubit?.close();
   }
