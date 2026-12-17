@@ -74,61 +74,17 @@ class BasicEditor extends StatefulWidget {
 }
 
 class _BasicEditorState extends State<BasicEditor> {
-  late List<EditorRowNotifier<SetEditorData>> _rows;
-  final List<EditorRowNotifier<SetEditorData>> _ownedNotifiers = [];
+  late final _rows = EditorRowsController<SetEditorData>(
+    isInvalid: _isSetInvalid,
+    idOf: (set) => set.internalId,
+  );
   bool _isCompleting = false;
-  final _dataVersion = ValueNotifier<int>(0);
-  final Set<int> _invalidIds = {};
-  int? _firstInvalidId;
   final _invalidKey = GlobalKey();
   final _scrollController = ScrollController();
 
-  EditorRowNotifier<SetEditorData> _newRow(SetEditorData data) {
-    final notifier = EditorRowNotifier<SetEditorData>(data);
-    _ownedNotifiers.add(notifier);
-    return notifier;
-  }
-
-  void _recomputeInvalid() {
-    _invalidIds.clear();
-    _firstInvalidId = null;
-    for (final row in _rows) {
-      if (_isSetInvalid(row.value)) {
-        _invalidIds.add(row.value.internalId);
-        _firstInvalidId ??= row.value.internalId;
-      }
-    }
-  }
-
-  void _updateRowInvalidity(SetEditorData item) {
-    final isInvalid = _isSetInvalid(item);
-    final wasInvalid = _invalidIds.contains(item.internalId);
-    if (isInvalid == wasInvalid) return;
-    if (isInvalid) {
-      _invalidIds.add(item.internalId);
-      _firstInvalidId ??= item.internalId;
-    } else {
-      _invalidIds.remove(item.internalId);
-      if (_firstInvalidId == item.internalId) {
-        _firstInvalidId = _rows
-            .where((r) => _invalidIds.contains(r.value.internalId))
-            .map((r) => r.value.internalId)
-            .firstOrNull;
-      }
-    }
-  }
-
-  void _replaceRows(List<SetEditorData> items) {
-    _rows = items.map(_newRow).toList();
-    _recomputeInvalid();
-  }
-
   @override
   void dispose() {
-    for (final notifier in _ownedNotifiers) {
-      notifier.dispose();
-    }
-    _dataVersion.dispose();
+    _rows.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -163,14 +119,17 @@ class _BasicEditorState extends State<BasicEditor> {
 
   void _notifyDraftSetsChanged() {
     widget.onDraftSetsChanged?.call(
-      List<SetEditorData>.unmodifiable(_rows.map((r) => r.value)),
+      List<SetEditorData>.unmodifiable(_rows.values),
     );
   }
 
   @override
   void initState() {
     super.initState();
-    _replaceRows(widget.initialSets.map(_mapSetDto).toList());
+    _rows.replaceAll(
+      widget.initialSets.map(_mapSetDto).toList(),
+      bumpVersion: false,
+    );
     if (_rows.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _notifyDraftSetsChanged();
@@ -182,7 +141,7 @@ class _BasicEditorState extends State<BasicEditor> {
   }
 
   Future<void> _saveSets() async {
-    final setsToSave = _rows.map((r) => r.value).toList();
+    final setsToSave = _rows.values;
     final workoutCubit = context.read<WorkoutCubit>();
     await workoutCubit.batchUpsertBasicWorkoutSets(
       creation: widget.creation,
@@ -214,11 +173,10 @@ class _BasicEditorState extends State<BasicEditor> {
       set.targets.any((target) => target.targetReps <= 0);
 
   Future<bool> _onComplete() async {
-    final firstInvalidIndex = _rows.indexWhere((r) => _isSetInvalid(r.value));
     await scrollToInvalidItem(
       _invalidKey,
       scrollController: _scrollController,
-      invalidIndex: firstInvalidIndex == -1 ? null : firstInvalidIndex,
+      invalidIndex: _rows.firstInvalidIndex,
       itemCount: _rows.length,
     );
     if (!mounted) return false;
@@ -228,7 +186,8 @@ class _BasicEditorState extends State<BasicEditor> {
     }
     if (_isCompleting) return false;
 
-    if (_rows.any((r) => r.value.exerciseId == null)) {
+    final values = _rows.values;
+    if (values.any((set) => set.exerciseId == null)) {
       AppSnackBar.showError(
         context,
         'Select an exercise for all sets before completing.',
@@ -236,8 +195,8 @@ class _BasicEditorState extends State<BasicEditor> {
       return false;
     }
 
-    if (_rows.any(
-      (r) => r.value.targets.any((target) => target.targetReps <= 0),
+    if (values.any(
+      (set) => set.targets.any((target) => target.targetReps <= 0),
     )) {
       AppSnackBar.showError(context, 'Target reps must be greater than 0.');
       return false;
@@ -275,7 +234,7 @@ class _BasicEditorState extends State<BasicEditor> {
   }
 
   Future<void> _addSet(WorkoutState state) async {
-    final lastSet = _rows.lastOrNull?.value;
+    final lastSet = _rows.lastOrNull;
     final item = SetEditorData(
       id: null,
       position: _rows.length + 1,
@@ -304,10 +263,9 @@ class _BasicEditorState extends State<BasicEditor> {
                 .getDetails<StrengthExerciseDetails>()
                 ?.muscleGroup;
             item.status = SetEditorDataStatus.pending;
-            _rows.add(_newRow(item));
-            _recomputeInvalid();
+            _rows.add(item, bumpVersion: false);
           });
-          _dataVersion.value++;
+          _rows.bumpVersion();
           _notifyDraftSetsChanged();
           Navigator.of(dialogContext).pop();
         },
@@ -415,32 +373,29 @@ class _BasicEditorState extends State<BasicEditor> {
       cardWrapped: widget.header != null,
       itemListenable: (row) => row,
       itemBorderColor: widget.header != null
-          ? (row) => _invalidIds.contains(row.value.internalId)
+          ? (row) => _rows.isRowInvalid(row.value)
                 ? colors.danger
                 : colors.borderSubtle
           : null,
       itemAccentColor: widget.header != null
-          ? (row) => _invalidIds.contains(row.value.internalId)
-                ? colors.danger
-                : null
+          ? (row) => _rows.isRowInvalid(row.value) ? colors.danger : null
           : null,
-      items: _rows,
+      items: _rows.rows,
       isLoading: isBusy,
       addLabel: 'Add Set',
       onAdd: () => _addSet(state),
       showAdd: widget.header == null,
       duplicate: widget.header == null
           ? null
-          : (row) => _newRow(row.value.copy(clearIds: true)),
+          : (row) => _rows.createRow(row.value.copy(clearIds: true)),
       confirmDelete: (row) async {
-        final oldIndex = _rows.indexOf(row);
+        final oldIndex = _rows.rows.indexOf(row);
         showUndoRemoveExerciseSnackBar(context, () {
-          if (mounted && !_rows.contains(row)) {
+          if (mounted && !_rows.rows.contains(row)) {
             setState(() {
-              _rows.insert(oldIndex.clamp(0, _rows.length), row);
-              _recomputeInvalid();
+              _rows.insertRow(oldIndex, row, bumpVersion: false);
             });
-            _dataVersion.value++;
+            _rows.bumpVersion();
             _notifyDraftSetsChanged();
           }
         });
@@ -450,9 +405,7 @@ class _BasicEditorState extends State<BasicEditor> {
       itemBuilder: (context, index, row) {
         final item = row.value;
         void commit(SetEditorData updated) {
-          row.update(updated);
-          _updateRowInvalidity(updated);
-          _dataVersion.value++;
+          _rows.updateRow(row, updated);
           _notifyDraftSetsChanged();
         }
 
@@ -462,22 +415,18 @@ class _BasicEditorState extends State<BasicEditor> {
             item,
             (apply) => () {
               apply();
-              row.markChanged();
-              _updateRowInvalidity(item);
-              _dataVersion.value++;
+              _rows.markRowChanged(row);
               _notifyDraftSetsChanged();
             },
             state,
           );
         }
         return EditorItem<SetEditorData>(
-          key: item.internalId == _firstInvalidId ? _invalidKey : null,
+          key: _rows.isFirstInvalid(item) ? _invalidKey : null,
           framed: false,
           showChevron: true,
           index: index + 1,
-          error: _invalidIds.contains(item.internalId)
-              ? 'Check exercise and targets'
-              : null,
+          error: _rows.isRowInvalid(item) ? 'Check exercise and targets' : null,
           title: item.exerciseName ?? 'Choose exercise',
           summary: _formatSetSummary(item),
           sheet: true,
@@ -497,10 +446,9 @@ class _BasicEditorState extends State<BasicEditor> {
       onChanged: (items) {
         if (state.isLoading) return;
         setState(() {
-          _rows = List.from(items);
-          _recomputeInvalid();
+          _rows.replaceRows(items, bumpVersion: false);
         });
-        _dataVersion.value++;
+        _rows.bumpVersion();
         _notifyDraftSetsChanged();
       },
     );
@@ -541,9 +489,9 @@ class _BasicEditorState extends State<BasicEditor> {
 
           final baseSets = _baseSetsFromState(state);
           setState(() {
-            _replaceRows(baseSets);
+            _rows.replaceAll(baseSets, bumpVersion: false);
           });
-          _dataVersion.value++;
+          _rows.bumpVersion();
         }
       },
       builder: (context, state) {
@@ -582,13 +530,16 @@ class _BasicEditorState extends State<BasicEditor> {
           onAdd: () => _addSet(state),
           onSave: _onComplete,
           busy: isBusy,
-          dataVersionListenable: _dataVersion,
-          buildItems: () => _rows.map((r) => r.value.toDraft()).toList(),
+          dataVersionListenable: _rows.dataVersion,
+          buildItems: () => _rows.values.map((set) => set.toDraft()).toList(),
           onRestore: (data) {
             setState(() {
-              _replaceRows(data.map(SetEditorData.fromDraft).toList());
+              _rows.replaceAll(
+                data.map(SetEditorData.fromDraft).toList(),
+                bumpVersion: false,
+              );
             });
-            _dataVersion.value++;
+            _rows.bumpVersion();
             _notifyDraftSetsChanged();
           },
           sliver: _rows.isEmpty ? null : list,

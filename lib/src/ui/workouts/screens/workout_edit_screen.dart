@@ -105,25 +105,21 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
         )) {
       return false;
     }
-    final shared = EditorDraftCubit.maybeOf(context);
-    final draft = shared ?? EditorDraftCubit();
-    try {
-      final raw = await draft.readScope(existingWorkoutScope(workout.id));
-      if (raw == null) return false;
-      final record = jsonDecode(raw) as Map<String, dynamic>;
-      final items = record['items'];
-      if (items is! Map<String, dynamic>) return false;
-      if (items['revision'] != '${workout.version}') return false;
-      final details = items['details'];
-      return details is Map<String, dynamic> &&
-          details['editorType'] == EditorType.advanced.name;
-    } catch (_) {
-      return false;
-    } finally {
-      if (shared == null) {
-        await draft.close();
+    return EditorDraftCubit.withContext(context, (draft) async {
+      try {
+        final raw = await draft.readScope(existingWorkoutScope(workout.id));
+        if (raw == null) return false;
+        final record = jsonDecode(raw) as Map<String, dynamic>;
+        final items = record['items'];
+        if (items is! Map<String, dynamic>) return false;
+        if (items['revision'] != '${workout.version}') return false;
+        final details = items['details'];
+        return details is Map<String, dynamic> &&
+            details['editorType'] == EditorType.advanced.name;
+      } catch (_) {
+        return false;
       }
-    }
+    });
   }
 
   void _startEntryRefresh() {

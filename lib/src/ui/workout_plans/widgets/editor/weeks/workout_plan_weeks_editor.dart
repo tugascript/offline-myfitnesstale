@@ -155,20 +155,11 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
       final id = cubit.state.selectedWorkoutPlan?.id;
       if (id != null && mounted) {
         final modeScope = 'plan-mode:$id';
-        final shared = EditorDraftCubit.maybeOf(context);
-        if (shared != null) {
-          await shared.writeScope(modeScope, advanced ? 'advanced' : 'basic');
-        } else {
-          final fallback = EditorDraftCubit();
-          try {
-            await fallback.writeScope(
-              modeScope,
-              advanced ? 'advanced' : 'basic',
-            );
-          } finally {
-            await fallback.close();
-          }
-        }
+        await EditorDraftCubit.withContext(
+          context,
+          (cubit) =>
+              cubit.writeScope(modeScope, advanced ? 'advanced' : 'basic'),
+        );
       }
     } else if (widget.workoutPlanId == 0 && cubit.state.error != null) {
       _showError(
