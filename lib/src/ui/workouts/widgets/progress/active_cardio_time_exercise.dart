@@ -23,9 +23,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/converters.dart';
-import './cardio_rpe_input.dart';
-
-const double _kProgressRingBase = 100;
+import 'active_effort_sheet_row.dart';
 
 class ActiveCardioTimeExercise extends StatefulWidget {
   final int workoutCardioSetExerciseId;
@@ -35,6 +33,18 @@ class ActiveCardioTimeExercise extends StatefulWidget {
   final bool isLoading;
   final String completeLabel;
   final DateTime Function()? now;
+  final Duration initialAccumulatedElapsed;
+  final DateTime? initialRunningSince;
+  final bool initialPaused;
+  final int restoreRevision;
+  final bool showCompleteButton;
+  final void Function({
+    required int accumulatedMs,
+    required int? runningSinceMs,
+    required bool isPaused,
+    required int rpe,
+  })?
+  onStateChanged;
   final FutureOr<void> Function({required int elapsedSecs, required int rpe})
   onComplete;
 
@@ -47,15 +57,21 @@ class ActiveCardioTimeExercise extends StatefulWidget {
     required this.isLoading,
     this.completeLabel = 'Complete & Next',
     this.now,
+    this.initialAccumulatedElapsed = Duration.zero,
+    this.initialRunningSince,
+    this.initialPaused = false,
+    this.restoreRevision = 0,
+    this.showCompleteButton = true,
+    this.onStateChanged,
     required this.onComplete,
   });
 
   @override
   State<ActiveCardioTimeExercise> createState() =>
-      _ActiveCardioTimeExerciseState();
+      ActiveCardioTimeExerciseState();
 }
 
-class _ActiveCardioTimeExerciseState extends State<ActiveCardioTimeExercise>
+class ActiveCardioTimeExerciseState extends State<ActiveCardioTimeExercise>
     with WidgetsBindingObserver {
   Duration _accumulatedElapsed = Duration.zero;
   DateTime? _runningSince;
@@ -66,6 +82,14 @@ class _ActiveCardioTimeExerciseState extends State<ActiveCardioTimeExercise>
   DateTime _now() => (widget.now ?? clock.now)();
 
   bool get _isPaused => _runningSince == null;
+
+  ({int accumulatedMs, int? runningSinceMs, bool isPaused, int rpe})
+  get draftSnapshot => (
+    accumulatedMs: _accumulatedElapsed.inMilliseconds,
+    runningSinceMs: _runningSince?.millisecondsSinceEpoch,
+    isPaused: _isPaused,
+    rpe: _rpe,
+  );
 
   Duration get _currentElapsed {
     final runningSince = _runningSince;
@@ -89,7 +113,7 @@ class _ActiveCardioTimeExerciseState extends State<ActiveCardioTimeExercise>
       WorkoutSetExerciseDifficultyType.rpe.minValue,
       WorkoutSetExerciseDifficultyType.rpe.maxValue,
     );
-    _resetClock();
+    _initClockFromProps();
     _startTimer();
   }
 
@@ -98,12 +122,13 @@ class _ActiveCardioTimeExerciseState extends State<ActiveCardioTimeExercise>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.workoutCardioSetExerciseId !=
             widget.workoutCardioSetExerciseId ||
-        oldWidget.roundNumber != widget.roundNumber) {
+        oldWidget.roundNumber != widget.roundNumber ||
+        oldWidget.restoreRevision != widget.restoreRevision) {
       _rpe = widget.initialRpe.clamp(
         WorkoutSetExerciseDifficultyType.rpe.minValue,
         WorkoutSetExerciseDifficultyType.rpe.maxValue,
       );
-      _resetClock();
+      _initClockFromProps();
       _startTimer();
     }
   }
@@ -122,9 +147,22 @@ class _ActiveCardioTimeExerciseState extends State<ActiveCardioTimeExercise>
     super.dispose();
   }
 
-  void _resetClock() {
-    _accumulatedElapsed = Duration.zero;
-    _runningSince = _now();
+  void _initClockFromProps() {
+    _accumulatedElapsed = widget.initialAccumulatedElapsed;
+    if (widget.initialPaused) {
+      _runningSince = null;
+    } else {
+      _runningSince = widget.initialRunningSince ?? _now();
+    }
+  }
+
+  void _notifyState() {
+    widget.onStateChanged?.call(
+      accumulatedMs: _accumulatedElapsed.inMilliseconds,
+      runningSinceMs: _runningSince?.millisecondsSinceEpoch,
+      isPaused: _isPaused,
+      rpe: _rpe,
+    );
   }
 
   void _startTimer() {
@@ -148,9 +186,10 @@ class _ActiveCardioTimeExerciseState extends State<ActiveCardioTimeExercise>
         _runningSince = _now();
       }
     });
+    _notifyState();
   }
 
-  Future<void> _handleComplete() async {
+  Future<void> triggerComplete() async {
     if (_isSubmitting || widget.isLoading) return;
     final elapsedSecs = _elapsedSeconds;
     setState(() {
@@ -172,121 +211,109 @@ class _ActiveCardioTimeExerciseState extends State<ActiveCardioTimeExercise>
     return (_elapsedSeconds / widget.targetSecs).clamp(0.0, 1.0).toDouble();
   }
 
-  Color _resolveProgressColor(BuildContext context) {
-    final colors = context.appColors;
-    if (widget.targetSecs > 0 && _elapsedSeconds >= widget.targetSecs) {
-      return colors.success;
-    }
-    return context.appTheme.colorScheme.primary;
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
+    final colors = context.appColors;
     final sizes = context.appSizes;
-    final ringSize = sizes.fontSize * 4 + sizes.padding * 7;
-    final progressColor = _resolveProgressColor(context);
+    final targetReached =
+        widget.targetSecs > 0 && _elapsedSeconds >= widget.targetSecs;
+    final progressColor = targetReached
+        ? colors.success
+        : colors.primaryEmphasis;
+    final statusLabel = _isPaused
+        ? 'Paused'
+        : targetReached
+        ? 'Target reached'
+        : 'Active';
 
     return AppCard(
       fullWidth: true,
-      child: Column(
-        children: [
-          SizedBox.square(
-            dimension: ringSize,
-            child: Stack(
-              fit: StackFit.expand,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: sizes.fontSize * 12),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: sizes.halfSpacing,
+              runSpacing: sizes.quarterSpacing,
               children: [
-                Positioned.fill(
-                  child: FittedBox(
-                    fit: BoxFit.contain,
-                    child: SizedBox.square(
-                      dimension: _kProgressRingBase,
-                      // design-system-allow: determinate countdown timer ring
-                      child: CircularProgressIndicator(
-                        value: _progress,
-                        backgroundColor: theme.colorScheme.onSurface.withValues(
-                          alpha: 0.1,
-                        ),
-                        strokeWidth:
-                            ((sizes.halfSpacing) *
-                                    (_kProgressRingBase / ringSize))
-                                .clamp(2.0, _kProgressRingBase * 0.22),
-                        color: progressColor,
-                      ),
-                    ),
-                  ),
+                AppBadge(
+                  label: statusLabel,
+                  color: _isPaused ? colors.textMuted : progressColor,
+                  isCompact: true,
                 ),
-                Padding(
-                  padding: EdgeInsets.all(sizes.padding * 1.25),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          _isPaused ? 'Paused' : 'Timer',
-                          style: TextStyle(
-                            fontSize: sizes.subtitleFontSize,
-                            fontWeight: FontWeight.bold,
-                            color: progressColor,
-                          ),
-                        ),
-                        SizedBox(height: sizes.quarterSpacing),
-                        Text(
-                          _formatElapsed(_elapsedSeconds),
-                          style: TextStyle(
-                            fontSize: sizes.titleFontSize,
-                            fontWeight: FontWeight.w700,
-                            color: progressColor,
-                          ),
-                        ),
-                        SizedBox(height: sizes.quarterSpacing),
-                        Text(
-                          'Target ${Converters.formatDuration(widget.targetSecs)}',
-                          style: TextStyle(
-                            fontSize: sizes.smallFontSize,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
+                Text(
+                  'Target ${Converters.formatDuration(widget.targetSecs)}',
+                  style: TextStyle(
+                    fontSize: sizes.smallFontSize,
+                    color: colors.textMuted,
                   ),
                 ),
               ],
             ),
-          ),
-          SizedBox(height: sizes.spacing),
-          CardioRpeInput(
-            key: ValueKey((
-              widget.workoutCardioSetExerciseId,
-              widget.roundNumber,
-            )),
-            initialRpe: _rpe,
-            isLoading: widget.isLoading || _isSubmitting,
-            onChanged: (value) {
-              _rpe = value;
-            },
-          ),
-          SizedBox(height: sizes.inputSpacing),
-          AppOutlinedButton(
-            isLoading: widget.isLoading || _isSubmitting,
-            isDense: true,
-            fullWidth: true,
-            color: theme.colorScheme.secondary,
-            icon: _isPaused ? Icons.play_arrow : Icons.pause,
-            label: _isPaused ? 'Resume' : 'Pause',
-            onPressed: _togglePause,
-          ),
-          SizedBox(height: sizes.inputSpacing),
-          AppOutlinedButton(
-            isLoading: widget.isLoading || _isSubmitting,
-            isDense: true,
-            fullWidth: true,
-            icon: Icons.check,
-            label: widget.completeLabel,
-            onPressed: _handleComplete,
-          ),
-        ],
+            SizedBox(height: sizes.spacing),
+            Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  _formatElapsed(_elapsedSeconds),
+                  style: TextStyle(
+                    fontSize: sizes.mainTitleFontSize * 1.4,
+                    fontWeight: FontWeight.w700,
+                    color: targetReached ? colors.success : colors.textPrimary,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ),
+            SizedBox(height: sizes.spacing),
+            AppLinearProgressBar(
+              value: _progress,
+              backgroundColor: theme.colorScheme.surfaceContainerHighest,
+              color: progressColor,
+              minHeight: 8,
+            ),
+            SizedBox(height: sizes.spacing),
+            AppOutlinedButton(
+              isLoading: widget.isLoading || _isSubmitting,
+              isDense: true,
+              fullWidth: true,
+              color: theme.colorScheme.secondary,
+              icon: _isPaused ? Icons.play_arrow : Icons.pause,
+              label: _isPaused ? 'Resume' : 'Pause',
+              onPressed: _togglePause,
+            ),
+            SizedBox(height: sizes.inputSpacing),
+            ActiveEffortSheetRow.cardio(
+              key: ValueKey((
+                widget.workoutCardioSetExerciseId,
+                widget.roundNumber,
+                _rpe,
+              )),
+              context: context,
+              rpe: _rpe,
+              isLoading: widget.isLoading || _isSubmitting,
+              onChanged: (value) {
+                setState(() => _rpe = value);
+                _notifyState();
+              },
+            ),
+            if (widget.showCompleteButton) ...[
+              SizedBox(height: sizes.spacing),
+              AppElevatedButton(
+                isLoading: widget.isLoading || _isSubmitting,
+                fullWidth: true,
+                icon: Icons.check,
+                label: widget.completeLabel,
+                onPressed: triggerComplete,
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

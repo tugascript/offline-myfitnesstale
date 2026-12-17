@@ -23,17 +23,33 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
 import '../../../core/design_system/design_system.dart';
-import './cardio_rpe_input.dart';
+import 'active_effort_sheet_row.dart';
+import 'active_target_evaluation.dart';
+import 'active_target_tracker.dart';
 
 class ActiveCardioUnitsExercise extends StatefulWidget {
   final int workoutCardioSetExerciseId;
   final int roundNumber;
   final int initialQuantity;
+  final int? targetQuantity;
   final String? unit;
   final int initialRpe;
   final bool isLoading;
   final String completeLabel;
   final DateTime Function()? now;
+  final Duration initialAccumulatedElapsed;
+  final DateTime? initialRunningSince;
+  final bool initialPaused;
+  final int restoreRevision;
+  final bool showCompleteButton;
+  final void Function({
+    required int accumulatedMs,
+    required int? runningSinceMs,
+    required bool isPaused,
+    required int quantity,
+    required int rpe,
+  })?
+  onStateChanged;
   final FutureOr<void> Function({
     required int quantity,
     required int elapsedSecs,
@@ -46,31 +62,54 @@ class ActiveCardioUnitsExercise extends StatefulWidget {
     required this.workoutCardioSetExerciseId,
     required this.roundNumber,
     required this.initialQuantity,
+    this.targetQuantity,
     this.unit,
     this.initialRpe = 8,
     required this.isLoading,
     this.completeLabel = 'Complete & Next',
     this.now,
+    this.initialAccumulatedElapsed = Duration.zero,
+    this.initialRunningSince,
+    this.initialPaused = false,
+    this.restoreRevision = 0,
+    this.showCompleteButton = true,
+    this.onStateChanged,
     required this.onComplete,
   });
 
   @override
   State<ActiveCardioUnitsExercise> createState() =>
-      _ActiveCardioUnitsExerciseState();
+      ActiveCardioUnitsExerciseState();
 }
 
-class _ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
+class ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
     with WidgetsBindingObserver {
   Duration _accumulatedElapsed = Duration.zero;
   DateTime? _runningSince;
   bool _isSubmitting = false;
   late int _rpe;
+  late int _quantity;
   late final TextEditingController _quantityController;
   Timer? _timer;
 
   DateTime _now() => (widget.now ?? clock.now)();
 
   bool get _isPaused => _runningSince == null;
+
+  ({
+    int accumulatedMs,
+    int? runningSinceMs,
+    bool isPaused,
+    int quantity,
+    int rpe,
+  })
+  get draftSnapshot => (
+    accumulatedMs: _accumulatedElapsed.inMilliseconds,
+    runningSinceMs: _runningSince?.millisecondsSinceEpoch,
+    isPaused: _isPaused,
+    quantity: _quantity,
+    rpe: _rpe,
+  );
 
   Duration get _currentElapsed {
     final runningSince = _runningSince;
@@ -94,10 +133,11 @@ class _ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
       WorkoutSetExerciseDifficultyType.rpe.minValue,
       WorkoutSetExerciseDifficultyType.rpe.maxValue,
     );
+    _quantity = widget.initialQuantity;
     _quantityController = TextEditingController(
       text: widget.initialQuantity > 0 ? '${widget.initialQuantity}' : '',
     );
-    _resetClock();
+    _initClockFromProps();
     _startTimer();
   }
 
@@ -106,15 +146,17 @@ class _ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.workoutCardioSetExerciseId !=
             widget.workoutCardioSetExerciseId ||
-        oldWidget.roundNumber != widget.roundNumber) {
+        oldWidget.roundNumber != widget.roundNumber ||
+        oldWidget.restoreRevision != widget.restoreRevision) {
       _rpe = widget.initialRpe.clamp(
         WorkoutSetExerciseDifficultyType.rpe.minValue,
         WorkoutSetExerciseDifficultyType.rpe.maxValue,
       );
+      _quantity = widget.initialQuantity;
       _quantityController.text = widget.initialQuantity > 0
           ? '${widget.initialQuantity}'
           : '';
-      _resetClock();
+      _initClockFromProps();
       _startTimer();
     }
   }
@@ -134,9 +176,23 @@ class _ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
     super.dispose();
   }
 
-  void _resetClock() {
-    _accumulatedElapsed = Duration.zero;
-    _runningSince = _now();
+  void _initClockFromProps() {
+    _accumulatedElapsed = widget.initialAccumulatedElapsed;
+    if (widget.initialPaused) {
+      _runningSince = null;
+    } else {
+      _runningSince = widget.initialRunningSince ?? _now();
+    }
+  }
+
+  void _notifyState() {
+    widget.onStateChanged?.call(
+      accumulatedMs: _accumulatedElapsed.inMilliseconds,
+      runningSinceMs: _runningSince?.millisecondsSinceEpoch,
+      isPaused: _isPaused,
+      quantity: _quantity,
+      rpe: _rpe,
+    );
   }
 
   void _startTimer() {
@@ -160,9 +216,20 @@ class _ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
         _runningSince = _now();
       }
     });
+    _notifyState();
   }
 
-  Future<void> _submit() async {
+  void _matchTarget() {
+    final target = widget.targetQuantity ?? widget.initialQuantity;
+    if (target <= 0) return;
+    setState(() {
+      _quantity = target;
+      _quantityController.text = '$target';
+    });
+    _notifyState();
+  }
+
+  Future<void> triggerComplete() async {
     if (_isSubmitting || widget.isLoading) return;
     final parsed = int.tryParse(_quantityController.text.trim());
     if (parsed == null || parsed <= 0) {
@@ -190,92 +257,135 @@ class _ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.appTheme.colorScheme;
+    final colors = context.appColors;
     final sizes = context.appSizes;
     final trimmedUnit = widget.unit?.trim();
     final quantityLabel = trimmedUnit != null && trimmedUnit.isNotEmpty
         ? 'Completed ($trimmedUnit)'
         : 'Completed Units';
+    final effectiveTarget = widget.targetQuantity ?? widget.initialQuantity;
+    final targetUnitSuffix = trimmedUnit != null && trimmedUnit.isNotEmpty
+        ? ' $trimmedUnit'
+        : ' units';
+    final evaluation = effectiveTarget > 0
+        ? evaluateCardioTarget(
+            targetQuantity: effectiveTarget,
+            currentQuantity: _quantity,
+            mode: CardioBaseMode.units,
+            unit: widget.unit,
+          )
+        : null;
 
     return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            padding: EdgeInsets.all(sizes.padding),
-            decoration: BoxDecoration(
-              color: colors.surfaceContainerHighest.withValues(alpha: 0.45),
-              border: Border.all(color: colors.outlineVariant),
-            ),
-            child: Column(
-              children: [
-                Text(
-                  _isPaused ? 'Elapsed Time (Paused)' : 'Elapsed Time',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: sizes.fontSize,
-                    fontWeight: FontWeight.w600,
-                    color: colors.onSurfaceVariant,
-                  ),
+      fullWidth: true,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: sizes.fontSize * 12),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.surfaceVariant,
+                border: Border.all(color: colors.borderSubtle),
+              ),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: sizes.halfPadding,
+                  vertical: sizes.thirdPadding,
                 ),
-                SizedBox(height: sizes.quarterSpacing),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    _formatElapsed(_elapsedSeconds),
-                    style: TextStyle(
-                      fontSize: sizes.mainTitleFontSize,
-                      fontWeight: FontWeight.bold,
-                      color: colors.primary,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: sizes.halfSpacing,
+                  runSpacing: sizes.quarterSpacing,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.schedule,
+                          size: sizes.iconSm,
+                          color: colors.textMuted,
+                        ),
+                        SizedBox(width: sizes.quarterSpacing),
+                        Text(
+                          _isPaused
+                              ? 'Paused · ${_formatElapsed(_elapsedSeconds)}'
+                              : _formatElapsed(_elapsedSeconds),
+                          style: TextStyle(
+                            fontSize: sizes.subtitleFontSize,
+                            fontWeight: FontWeight.w700,
+                            color: colors.textPrimary,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
+                    AppTextButton(
+                      isLoading: widget.isLoading || _isSubmitting,
+                      isDense: true,
+                      isSecondary: true,
+                      icon: _isPaused ? Icons.play_arrow : Icons.pause,
+                      label: _isPaused ? 'Resume' : 'Pause',
+                      onPressed: _togglePause,
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
-          ),
-          SizedBox(height: sizes.inputSpacing),
-          AppTextFormField(
-            controller: _quantityController,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            labelText: quantityLabel,
-            hintText: '${widget.initialQuantity}',
-            isLoading: widget.isLoading || _isSubmitting,
-            filled: true,
-            prefixIcon: Icon(Icons.straighten, size: sizes.iconSm),
-          ),
-          SizedBox(height: sizes.inputSpacing),
-          CardioRpeInput(
-            key: ValueKey((
-              widget.workoutCardioSetExerciseId,
-              widget.roundNumber,
-            )),
-            initialRpe: _rpe,
-            isLoading: widget.isLoading || _isSubmitting,
-            onChanged: (value) {
-              _rpe = value;
-            },
-          ),
-          SizedBox(height: sizes.inputSpacing),
-          AppOutlinedButton(
-            isLoading: widget.isLoading || _isSubmitting,
-            isDense: true,
-            fullWidth: true,
-            color: colors.secondary,
-            icon: _isPaused ? Icons.play_arrow : Icons.pause,
-            label: _isPaused ? 'Resume' : 'Pause',
-            onPressed: _togglePause,
-          ),
-          SizedBox(height: sizes.inputSpacing),
-          AppOutlinedButton(
-            isLoading: widget.isLoading || _isSubmitting,
-            isDense: true,
-            fullWidth: true,
-            icon: Icons.check,
-            label: widget.completeLabel,
-            onPressed: _submit,
-          ),
-        ],
+            if (evaluation != null) ...[
+              SizedBox(height: sizes.inputSpacing),
+              ActiveTargetTracker(
+                targetLabel: 'Target: $effectiveTarget$targetUnitSuffix',
+                evaluation: evaluation,
+                onMatch: _matchTarget,
+              ),
+            ],
+            SizedBox(height: sizes.inputSpacing),
+            AppTextFormField(
+              controller: _quantityController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              labelText: quantityLabel,
+              hintText: '${widget.initialQuantity}',
+              isLoading: widget.isLoading || _isSubmitting,
+              filled: true,
+              prefixIcon: Icon(Icons.straighten, size: sizes.iconSm),
+              onChanged: (value) {
+                setState(() {
+                  _quantity = int.tryParse(value.trim()) ?? 0;
+                });
+                _notifyState();
+              },
+            ),
+            SizedBox(height: sizes.inputSpacing),
+            ActiveEffortSheetRow.cardio(
+              key: ValueKey((
+                widget.workoutCardioSetExerciseId,
+                widget.roundNumber,
+                _rpe,
+              )),
+              context: context,
+              rpe: _rpe,
+              isLoading: widget.isLoading || _isSubmitting,
+              onChanged: (value) {
+                setState(() => _rpe = value);
+                _notifyState();
+              },
+            ),
+            if (widget.showCompleteButton) ...[
+              SizedBox(height: sizes.spacing),
+              AppElevatedButton(
+                isLoading: widget.isLoading || _isSubmitting,
+                fullWidth: true,
+                icon: Icons.check,
+                label: widget.completeLabel,
+                onPressed: triggerComplete,
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

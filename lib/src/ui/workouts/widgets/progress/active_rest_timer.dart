@@ -21,12 +21,17 @@ import 'package:clock/clock.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/design_system/design_system.dart';
+import '../../../core/utils/formatters.dart';
+import 'active_rest_phase.dart';
 
 class ActiveRestTimer extends StatefulWidget {
   final int recommendedSecs;
   final int? maxSecs;
   final bool isLoading;
+  final DateTime? startedAt;
   final DateTime Function()? now;
+  final String? nextStepSummary;
+  final bool showNextButton;
   final FutureOr<void> Function(int) onNext;
 
   const ActiveRestTimer({
@@ -34,23 +39,22 @@ class ActiveRestTimer extends StatefulWidget {
     required this.recommendedSecs,
     this.maxSecs,
     this.isLoading = false,
+    this.startedAt,
     this.now,
+    this.nextStepSummary,
+    this.showNextButton = true,
     required this.onNext,
   });
 
   @override
-  State<ActiveRestTimer> createState() => _ActiveRestTimerState();
+  State<ActiveRestTimer> createState() => ActiveRestTimerState();
 }
 
-/// Logical size for the progress ring before [FittedBox] scales it; uniform
-/// scale keeps the indicator circular regardless of parent layout quirks.
-const double _kProgressRingBase = 100;
-
-class _ActiveRestTimerState extends State<ActiveRestTimer>
+class ActiveRestTimerState extends State<ActiveRestTimer>
     with WidgetsBindingObserver {
-  late final DateTime _startedAt;
+  late DateTime _startedAt;
   bool _isSubmitting = false;
-  late final Timer? _restTimer;
+  Timer? _restTimer;
 
   DateTime _now() => (widget.now ?? clock.now)();
 
@@ -63,12 +67,20 @@ class _ActiveRestTimerState extends State<ActiveRestTimer>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _startedAt = _now();
-    _restTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+    _startedAt = widget.startedAt ?? _now();
+    _restTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) {
         setState(() {});
       }
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant ActiveRestTimer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.startedAt != null && widget.startedAt != oldWidget.startedAt) {
+      _startedAt = widget.startedAt!;
+    }
   }
 
   @override
@@ -85,7 +97,7 @@ class _ActiveRestTimerState extends State<ActiveRestTimer>
     super.dispose();
   }
 
-  Future<void> _handleNext() async {
+  Future<void> triggerNext() async {
     if (_isSubmitting || widget.isLoading) return;
     final elapsedSecs = _elapsedSeconds;
     setState(() {
@@ -102,117 +114,118 @@ class _ActiveRestTimerState extends State<ActiveRestTimer>
     }
   }
 
-  double get _progress {
-    final target = widget.maxSecs ?? widget.recommendedSecs;
-    if (target <= 0) return 1.0;
-    final value = _elapsedSeconds / target;
-    return value > 1.0 ? 1.0 : value;
-  }
+  String _phaseLabel(ActiveRestPhase phase) => switch (phase) {
+    ActiveRestPhase.resting => 'Resting',
+    ActiveRestPhase.ready => 'Ready',
+    ActiveRestPhase.overtime => 'Over max',
+  };
 
-  Color _resolveProgressColor(BuildContext context) {
-    final colors = context.appColors;
-
-    if (widget.maxSecs == null) {
-      if (_progress >= 1.0) {
-        return colors.danger;
-      } else if (_progress >= 0.8) {
-        return colors.warning;
-      } else {
-        return colors.success;
-      }
-    }
-
-    if (_elapsedSeconds >= widget.maxSecs!) {
-      return colors.danger;
-    } else if (_elapsedSeconds >= widget.recommendedSecs) {
-      return colors.warning;
-    } else {
-      return colors.success;
-    }
-  }
+  Color _phaseColor(AppColorsExtension colors, ActiveRestPhase phase) =>
+      switch (phase) {
+        ActiveRestPhase.resting => colors.primaryEmphasis,
+        ActiveRestPhase.ready => colors.success,
+        ActiveRestPhase.overtime => colors.danger,
+      };
 
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
+    final colors = context.appColors;
     final sizes = context.appSizes;
-    final progressColor = _resolveProgressColor(context);
-    final restSize = sizes.fontSize * 4 + sizes.padding * 7;
+
+    final snapshot = computeRestSnapshot(
+      elapsedSecs: _elapsedSeconds,
+      recommendedSecs: widget.recommendedSecs,
+      maxSecs: widget.maxSecs,
+    );
+    final phaseColor = _phaseColor(colors, snapshot.phase);
+    final hasRange =
+        widget.maxSecs != null && widget.maxSecs! > widget.recommendedSecs;
+    final rangeCaption = hasRange
+        ? 'Rec ${Formatters.formatDuration(widget.recommendedSecs)} · Max ${Formatters.formatDuration(widget.maxSecs!)}'
+        : 'Target ${Formatters.formatDuration(widget.recommendedSecs)}';
 
     return AppCard(
       fullWidth: true,
-      child: SizedBox.square(
-        dimension: restSize,
-        child: Stack(
-          fit: StackFit.expand,
+      borderColor: snapshot.phase == ActiveRestPhase.overtime
+          ? colors.danger
+          : null,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: sizes.fontSize * 12),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Positioned.fill(
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: sizes.halfSpacing,
+              runSpacing: sizes.quarterSpacing,
+              children: [
+                AppBadge(
+                  label: _phaseLabel(snapshot.phase),
+                  color: phaseColor,
+                  isCompact: true,
+                ),
+                Text(
+                  rangeCaption,
+                  style: TextStyle(
+                    fontSize: sizes.smallFontSize,
+                    color: colors.textMuted,
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: sizes.spacing),
+            Center(
               child: FittedBox(
-                fit: BoxFit.contain,
-                child: SizedBox.square(
-                  dimension: _kProgressRingBase,
-                  // design-system-allow: determinate countdown timer ring
-                  child: CircularProgressIndicator(
-                    value: _progress,
-                    backgroundColor: theme.colorScheme.onSurface.withValues(
-                      alpha: 0.1,
-                    ),
-                    strokeWidth:
-                        ((sizes.halfSpacing) * (_kProgressRingBase / restSize))
-                            .clamp(2.0, _kProgressRingBase * 0.22),
-                    color: progressColor,
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  formatSignedRestTime(snapshot.remainingSecs),
+                  style: TextStyle(
+                    fontSize: sizes.mainTitleFontSize * 1.4,
+                    fontWeight: FontWeight.w700,
+                    color: snapshot.phase == ActiveRestPhase.resting
+                        ? colors.textPrimary
+                        : phaseColor,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ),
             ),
-            Padding(
-              padding: EdgeInsets.all(sizes.padding),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      'Rest',
-                      style: TextStyle(
-                        fontSize: sizes.subtitleFontSize,
-                        fontWeight: FontWeight.bold,
-                        color: progressColor,
-                      ),
-                    ),
-                    SizedBox(height: sizes.halfSpacing),
-                    Text(
-                      _formatRestTime(_elapsedSeconds),
-                      style: TextStyle(
-                        fontSize: sizes.fontSize,
-                        fontWeight: FontWeight.w600,
-                        color: progressColor,
-                      ),
-                    ),
-                    AppTextButton(
-                      label: 'Next',
-                      uppercase: false,
-                      color: progressColor,
-                      fontWeight: FontWeight.bold,
-                      isLoading: _isSubmitting || widget.isLoading,
-                      onPressed: _handleNext,
-                    ),
-                  ],
+            SizedBox(height: sizes.spacing),
+            AppLinearProgressBar(
+              value: snapshot.phase == ActiveRestPhase.overtime
+                  ? 1.0
+                  : snapshot.progress,
+              color: phaseColor,
+              backgroundColor: theme.colorScheme.surfaceContainerHighest,
+              minHeight: 8,
+            ),
+            if (widget.nextStepSummary != null) ...[
+              SizedBox(height: sizes.halfSpacing),
+              Text(
+                'Next up: ${widget.nextStepSummary}',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: sizes.smallFontSize,
+                  color: colors.textMuted,
                 ),
               ),
-            ),
+            ],
+            if (widget.showNextButton) ...[
+              SizedBox(height: sizes.spacing),
+              AppElevatedButton(
+                label: 'Next',
+                icon: Icons.skip_next,
+                fullWidth: true,
+                isLoading: _isSubmitting || widget.isLoading,
+                onPressed: triggerNext,
+              ),
+            ],
           ],
         ),
       ),
     );
   }
-}
-
-String _formatRestTime(int seconds) {
-  if (seconds < 60) {
-    return '00:${seconds.toString().padLeft(2, '0')}';
-  }
-  final minutes = seconds ~/ 60;
-  final remainingSeconds = seconds % 60;
-  return '${minutes.toString().padLeft(2, '0')}:${remainingSeconds.toString().padLeft(2, '0')}';
 }

@@ -313,12 +313,21 @@ records.
   accessible for both system-built and user-built strength workouts) plus
   `WorkoutTargetHistoryModal` support single-transaction batched upserts/clears, modal-close draft
   reconciliation, explicit revision deletion, and paginated target history. `ActiveWorkoutScreen`
-  displays the active target badge on `ActiveExerciseCard` and prefills `ActiveSetExerciseLog`
-  (preserving exact integer-gram targets and 2-decimal weight entry; Set 1 from target, Set 2+
-  per-set override over previous logged set, Set 2+ default carrying forward previous logged set),
-  and `WorkoutHistoryDetailScreen` / `WorkoutRecordSetGroup` waits for the record to issue a
-  single dated `targetsAsOf: startedAt` read (guarded on dispose) and displays actual-vs-target
-  hit/below indicators (respecting `ExerciseWeightProgress.negative` and option reps-only
+  uses an `EditorWorkspace`-style shell (slim top `ActiveProgressBar` strip backed by
+  `workoutRecord.startedAt`, decluttered `ActiveExerciseCard` / `ActiveCardioExerciseCard`,
+  AppBar `'Workout actions'` menu for Finish/Cancel, sticky `ActiveBottomActionBar`, and
+  `PopScope` leave confirmation) and displays live active target tracking
+  (`ActiveTargetTracker` with delta status, one-tap `Match`, and Set 2+ `"Logged so far"`
+  history) alongside numeric Weight and Reps inputs (`ActiveSetExerciseLog`) and a collapsible
+  Effort bottom-sheet row (`ActiveEffortSheetRow`). `ActiveRestTimer` counts down from
+  `maxRestSecs ?? recommendedRestSecs` into negative overtime (`-00:XX`) with a draining
+  `AppLinearProgressBar` while persisting positive elapsed `restSecs`, and
+  `ActiveCardioTimeExercise` shares the same sharp timer card. Ephemeral mid-step and
+  paused rest/cardio timer state checkpoints to `editor_drafts` under `active-workout:<id>`
+  for seamless resume across app restarts, and `WorkoutHistoryDetailScreen` /
+  `WorkoutRecordSetGroup` waits for the record to issue a single dated `targetsAsOf: startedAt`
+  read (guarded on dispose) and displays actual-vs-target hit/below indicators (respecting
+  `ExerciseWeightProgress.negative` and option reps-only
   fallback).
 - Starts live strength and cardio workout records, persisting strength records
   via `WorkoutRecordInput`, `WorkoutSetRecordInput`, and
