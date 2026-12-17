@@ -380,4 +380,52 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'WorkoutPlanWeeksEditor treats empty fixed block as valid like _validateWeeks',
+    (tester) async {
+      final planCubit = WorkoutPlanCubit(
+        workoutPlanRepository: WorkoutPlanRepository.create(),
+      );
+      final workoutCubit = WorkoutCubit(
+        workoutRepository: WorkoutRepository.create(),
+      );
+      addTearDown(() async {
+        await planCubit.close();
+        await workoutCubit.close();
+      });
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<WorkoutPlanCubit>.value(value: planCubit),
+            BlocProvider<WorkoutCubit>.value(value: workoutCubit),
+          ],
+          child: MaterialApp(
+            home: WorkoutPlanWeeksEditor(
+              workoutPlanId: 1,
+              currentVersion: 1,
+              scheduleType: WorkoutPlanScheduleType.fixed,
+              initialWeeks: const [
+                WorkoutPlanWeekDto(
+                  id: 1,
+                  planVersion: 1,
+                  startWeek: 1,
+                  endWeek: 1,
+                  totalDays: 0,
+                  totalWorkouts: 0,
+                  scheduleMode: WorkoutPlanWeekScheduleMode.manual,
+                  days: [],
+                ),
+              ],
+              header: const Text('Header'),
+            ),
+          ),
+        ),
+      );
+      await pumpUntilFound(tester, find.text('SAVE'));
+
+      expect(find.text('Add at least one day to this block'), findsNothing);
+    },
+  );
 }
