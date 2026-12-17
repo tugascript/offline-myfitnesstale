@@ -93,7 +93,6 @@ class WorkoutPlanDayEditorData {
   int day;
   bool isRestDay;
   bool isOptional;
-  final bool initiallyExpanded;
   List<WorkoutPlanWorkoutEditorData> workouts;
 
   WorkoutPlanDayEditorData({
@@ -103,7 +102,6 @@ class WorkoutPlanDayEditorData {
     required this.isRestDay,
     this.isOptional = false,
     required this.workouts,
-    this.initiallyExpanded = false,
   }) : internalId = internalId ?? UniqueKey().toString();
 
   factory WorkoutPlanDayEditorData.fromDto(WorkoutPlanDayDto dto) {
@@ -125,7 +123,6 @@ class WorkoutPlanDayEditorData {
       day: day,
       isRestDay: isRestDay,
       isOptional: isOptional,
-      initiallyExpanded: initiallyExpanded,
       workouts: workouts.map((w) => w.copy(clearIds: clearIds)).toList(),
     );
   }
@@ -142,7 +139,6 @@ class WorkoutPlanDayEditorData {
       day: day ?? this.day,
       isRestDay: isRestDay ?? this.isRestDay,
       isOptional: isOptional ?? this.isOptional,
-      initiallyExpanded: initiallyExpanded,
       workouts: workouts ?? this.workouts,
     );
   }
@@ -174,7 +170,6 @@ class WorkoutPlanDayEditorData {
 class WorkoutPlanWeekEditorData {
   final String internalId;
   final int? id;
-  final bool initiallyExpanded;
   int startWeek;
   int endWeek;
   WorkoutPhase? phase;
@@ -187,7 +182,6 @@ class WorkoutPlanWeekEditorData {
     required this.endWeek,
     this.phase,
     required this.days,
-    this.initiallyExpanded = false,
   }) : internalId = internalId ?? UniqueKey().toString();
 
   factory WorkoutPlanWeekEditorData.fromDto(WorkoutPlanWeekDto dto) {
@@ -207,7 +201,6 @@ class WorkoutPlanWeekEditorData {
       startWeek: startWeek,
       endWeek: endWeek,
       phase: phase,
-      initiallyExpanded: initiallyExpanded,
       days: days.map((d) => d.copy(clearIds: clearIds)).toList(),
     );
   }
@@ -224,7 +217,6 @@ class WorkoutPlanWeekEditorData {
       startWeek: startWeek ?? this.startWeek,
       endWeek: endWeek ?? this.endWeek,
       phase: phase != null ? phase.value : this.phase,
-      initiallyExpanded: initiallyExpanded,
       days: days ?? this.days,
     );
   }

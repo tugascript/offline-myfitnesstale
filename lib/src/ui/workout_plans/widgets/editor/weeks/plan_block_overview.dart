@@ -159,7 +159,6 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
   ) {
     return WorkoutPlanDayEditor(
       advanced: widget.advanced,
-      collapsible: false,
       isLoading: false,
       day: value,
       onChanged: replace,
@@ -195,7 +194,6 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
         internalId: current?.internalId,
         isRestDay: current?.isRestDay ?? false,
         isOptional: current?.isOptional ?? false,
-        initiallyExpanded: true,
         workouts: current == null
             ? []
             : [for (final w in current.workouts) w.copy()],
