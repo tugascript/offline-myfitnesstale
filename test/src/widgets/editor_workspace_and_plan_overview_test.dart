@@ -1188,4 +1188,60 @@ void main() {
       expect(find.text('Add Workout'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'PlanBlockOverview updates moving-cycle Add day limit immediately when Duration changes',
+    (tester) async {
+      var latestWeek = WorkoutPlanWeekEditorData(
+        startWeek: 1,
+        endWeek: 1,
+        days: [
+          for (int d = 1; d <= 7; d++)
+            WorkoutPlanDayEditorData(
+              day: d,
+              isRestDay: true,
+              workouts: const [],
+            ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PlanBlockOverview(
+              week: latestWeek,
+              advanced: false,
+              moving: true,
+              asSliver: true,
+              onChanged: (next) => latestWeek = next,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(find.text('Add day'), 200);
+      await tester.pumpAndSettle();
+
+      // At 1 week with 7 days, Add day is disabled and tapping it does not open Day 8.
+      await tester.tap(find.text('Add day'));
+      await tester.pumpAndSettle();
+      expect(find.text('Day 8'), findsNothing);
+
+      // Increase Duration to 2 weeks (limit rises from 7 to 14).
+      await tester.scrollUntilVisible(find.text('1 week'), -200);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('1 week'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('2 weeks').last);
+      await tester.pumpAndSettle();
+      expect(latestWeek.endWeek, 2);
+
+      await tester.scrollUntilVisible(find.text('Add day'), 200);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add day'));
+      await tester.pumpAndSettle();
+      expect(find.text('Day 8'), findsOneWidget);
+    },
+  );
 }
