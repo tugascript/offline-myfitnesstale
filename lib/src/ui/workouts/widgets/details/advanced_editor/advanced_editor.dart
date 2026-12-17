@@ -48,6 +48,8 @@ class AdvancedEditor extends StatefulWidget {
   final String? draftScope;
   final bool initiallyDirty;
   final bool forceFullSave;
+  final bool skipResume;
+  final VoidCallback? onDraftDiscarded;
   final int workoutId;
   final List<WorkoutSetDto> initialSets;
   final List<ComplexSetEditorData>? initialEditorSets;
@@ -63,6 +65,8 @@ class AdvancedEditor extends StatefulWidget {
     this.draftScope,
     this.initiallyDirty = false,
     this.forceFullSave = false,
+    this.skipResume = false,
+    this.onDraftDiscarded,
     this.revision = 0,
     required this.workoutId,
     required this.initialSets,
@@ -488,6 +492,8 @@ class _AdvancedEditorState extends State<AdvancedEditor> {
           autoResume: widget.autoResume,
           initiallyDirty: widget.initiallyDirty,
           forceFullSave: widget.forceFullSave,
+          skipResume: widget.skipResume,
+          onDraftDiscarded: widget.onDraftDiscarded,
           restoreMetadata: widget.restoreMetadata,
           sectionTitle: 'Set Groups',
           itemCount: _displayedSets.length,

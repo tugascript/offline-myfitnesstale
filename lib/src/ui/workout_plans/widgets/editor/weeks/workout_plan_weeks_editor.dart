@@ -160,6 +160,10 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
           await modeDraft.close();
         }
       }
+    } else if (widget.workoutPlanId == 0 && cubit.state.error != null) {
+      _showError(
+        cubit.state.error?.description ?? 'Could not save workout plan.',
+      );
     }
     if (mounted) {
       setState(() => _isSaving = false);
@@ -202,16 +206,18 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: sizes.halfSpacing,
+          runSpacing: sizes.quarterSpacing,
           children: [
-            Expanded(
-              child: Text(
-                'Week Blocks',
-                style: TextStyle(
-                  fontSize: sizes.subtitleFontSize,
-                  fontWeight: FontWeight.w600,
-                  color: colors.textMuted,
-                ),
+            Text(
+              'Week Blocks',
+              style: TextStyle(
+                fontSize: sizes.subtitleFontSize,
+                fontWeight: FontWeight.w600,
+                color: colors.textMuted,
               ),
             ),
             AppTextButton(
@@ -571,7 +577,8 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
     if (widget.scheduleType.isMoving) {
       return WorkoutPlanWeekScheduleMode.moving;
     }
-    if (week.days.length == WorkoutPlanScheduleUtils.maxFixedDaysPerWeek) {
+    if ((widget.header != null && week.days.isNotEmpty) ||
+        week.days.length == WorkoutPlanScheduleUtils.maxFixedDaysPerWeek) {
       return WorkoutPlanWeekScheduleMode.manual;
     }
     if (week.days.any((d) => d.isRestDay)) {
@@ -590,32 +597,60 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
       final sortedDays = List<WorkoutPlanDayEditorData>.of(week.days)
         ..sort((a, b) => a.day.compareTo(b.day));
 
+      final List<WorkoutPlanDayBatchCreateInput> dayInputs;
+      if (widget.header != null &&
+          !widget.scheduleType.isMoving &&
+          sortedDays.isNotEmpty) {
+        final daysByNumber = {for (final d in sortedDays) d.day: d};
+        dayInputs = [
+          for (
+            int d = 1;
+            d <= WorkoutPlanScheduleUtils.maxFixedDaysPerWeek;
+            d++
+          )
+            daysByNumber[d] != null
+                ? _toDayBatchInput(daysByNumber[d]!)
+                : WorkoutPlanDayBatchCreateInput(
+                    day: d,
+                    isRestDay: true,
+                    isOptional: false,
+                    workouts: const [],
+                  ),
+        ];
+      } else {
+        dayInputs = [for (final day in sortedDays) _toDayBatchInput(day)];
+      }
+
       return WorkoutPlanWeekBatchCreateInput(
         startWeek: week.startWeek,
         endWeek: week.endWeek,
         phase: week.phase,
         scheduleMode: _resolveScheduleMode(week),
-        days: sortedDays.map((day) {
-          return WorkoutPlanDayBatchCreateInput(
-            day: day.day,
-            isRestDay: day.isRestDay,
-            isOptional: day.isRestDay ? false : day.isOptional,
-            workouts: day.workouts
-                .map(
-                  (workout) => WorkoutPlanWorkoutBatchCreateInput(
-                    workoutId: workout.workoutId!,
-                    timeOfDay: workout.timeOfDay,
-                    isOptional: WorkoutPlanScheduleUtils.effectiveOptional(
-                      isDayOptional: day.isOptional,
-                      isWorkoutOptional: workout.isOptional,
-                    ),
-                  ),
-                )
-                .toList(),
-          );
-        }).toList(),
+        days: dayInputs,
       );
     }).toList();
+  }
+
+  WorkoutPlanDayBatchCreateInput _toDayBatchInput(
+    WorkoutPlanDayEditorData day,
+  ) {
+    return WorkoutPlanDayBatchCreateInput(
+      day: day.day,
+      isRestDay: day.isRestDay,
+      isOptional: day.isRestDay ? false : day.isOptional,
+      workouts: day.workouts
+          .map(
+            (workout) => WorkoutPlanWorkoutBatchCreateInput(
+              workoutId: workout.workoutId!,
+              timeOfDay: workout.timeOfDay,
+              isOptional: WorkoutPlanScheduleUtils.effectiveOptional(
+                isDayOptional: day.isOptional,
+                isWorkoutOptional: workout.isOptional,
+              ),
+            ),
+          )
+          .toList(),
+    );
   }
 
   void _showError(String message) {

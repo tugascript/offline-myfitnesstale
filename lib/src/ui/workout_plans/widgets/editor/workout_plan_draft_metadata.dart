@@ -39,18 +39,46 @@ Map<String, Object?>? planInputToDraftMetadata(WorkoutPlanInput? input) {
   };
 }
 
-WorkoutPlanInput planInputFromDraftMetadata(Map<String, dynamic> map) {
-  return WorkoutPlanInput(
-    name: map['name'] as String,
-    isFavorite: map['isFavorite'] as bool,
-    difficulty: Difficulty.values.byName(map['difficulty'] as String),
-    scheduleType: WorkoutPlanScheduleType.values.byName(
-      map['scheduleType'] as String,
-    ),
-    description: Nullable(
-      normalizePlanOptionalText(map['description'] as String?),
-    ),
+T? _enumByName<T extends Enum>(List<T> values, Object? raw) {
+  if (raw is! String) return null;
+  for (final value in values) {
+    if (value.name == raw) return value;
+  }
+  return null;
+}
+
+WorkoutPlanInput? tryPlanInputFromDraftMetadata(Map<String, dynamic> map) {
+  final rawName = map['name'];
+  final rawIsFavorite = map['isFavorite'];
+  final difficulty = _enumByName(Difficulty.values, map['difficulty']);
+  final scheduleType = _enumByName(
+    WorkoutPlanScheduleType.values,
+    map['scheduleType'],
   );
+  final rawDescription = map['description'];
+  if (rawName is! String ||
+      rawName.trim().isEmpty ||
+      rawIsFavorite is! bool ||
+      difficulty == null ||
+      scheduleType == null ||
+      (rawDescription != null && rawDescription is! String)) {
+    return null;
+  }
+  return WorkoutPlanInput(
+    name: rawName,
+    isFavorite: rawIsFavorite,
+    difficulty: difficulty,
+    scheduleType: scheduleType,
+    description: Nullable(normalizePlanOptionalText(rawDescription as String?)),
+  );
+}
+
+WorkoutPlanInput planInputFromDraftMetadata(Map<String, dynamic> map) {
+  final parsed = tryPlanInputFromDraftMetadata(map);
+  if (parsed == null) {
+    throw const FormatException('Invalid workout plan draft metadata');
+  }
+  return parsed;
 }
 
 bool isPlanMetadataUnchanged(

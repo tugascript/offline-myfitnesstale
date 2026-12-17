@@ -1934,32 +1934,11 @@ class WorkoutRepository implements Repository {
     required List<WorkoutSetUpsertInput> setsToCreate,
     required int workoutId,
     required int workoutVersion,
-    required int initialSetCount,
-    required bool hasUntouchedExistingSets,
     required Map<int, List<WorkoutSetExerciseTarget>>
     carriedForwardTargetsByOldSetExerciseId,
     required int now,
   }) async {
     if (setsToCreate.isEmpty) return;
-
-    if (hasUntouchedExistingSets) {
-      int runningCount = initialSetCount;
-      for (final input in setsToCreate) {
-        if (input.position < runningCount + 1) {
-          await txn.rawUpdate(
-            """
-            UPDATE ${WorkoutSet.table}
-            SET ${WorkoutSetColumns.position.value} = ${WorkoutSetColumns.position.value} + 1
-            WHERE ${WorkoutSetColumns.workoutId.equal}
-              AND ${WorkoutSetColumns.workoutVersion.equal}
-              AND ${WorkoutSetColumns.position.greaterThanOrEqual};
-            """,
-            [workoutId, workoutVersion, input.position],
-          );
-        }
-        runningCount++;
-      }
-    }
 
     final setModels = <WorkoutSet>[
       for (final input in setsToCreate)
@@ -2462,6 +2441,14 @@ class WorkoutRepository implements Repository {
         final survivingInputs = <WorkoutSetUpsertInput>[];
         final updatedSetIds = <int>{};
         for (final input in inputs) {
+          if (isNew && input.id != null) {
+            return err(
+              const ServiceError(
+                type: SingleErrorTypes.invalidInput,
+                description: 'New workouts cannot reference existing set IDs',
+              ),
+            );
+          }
           if (input.id == null || updateVersion) {
             setsToCreate.add(input);
             survivingInputs.add(input);
@@ -2496,8 +2483,6 @@ class WorkoutRepository implements Repository {
         final optionModels = <WorkoutSetExerciseOption>[];
         await _deleteStrengthSetsBatch(txn, idsToDelete);
 
-        final int survivingExistingCount =
-            existingSets.length - idsToDelete.length;
         await _createStrengthSetsBatch(
           txn: txn,
           writeBatch: writeBatch,
@@ -2505,11 +2490,6 @@ class WorkoutRepository implements Repository {
           setsToCreate: setsToCreate,
           workoutId: workoutId,
           workoutVersion: workoutVersion,
-          initialSetCount: updateVersion ? 0 : survivingExistingCount,
-          hasUntouchedExistingSets:
-              !isNew &&
-              !updateVersion &&
-              survivingExistingCount > setsToUpdate.length,
           carriedForwardTargetsByOldSetExerciseId:
               carriedForwardTargetsByOldSetExerciseId,
           now: now,
@@ -2536,6 +2516,9 @@ class WorkoutRepository implements Repository {
             difficulty: creation?.difficulty,
             isFavorite: creation?.isFavorite,
             description: creation?.description,
+            picture: creation?.picture,
+            video: creation?.video,
+            phase: creation?.phase,
             editorType: creation?.editorType,
             muscleGroups: totals.muscleGroups,
             muscles: totals.muscles,
@@ -3296,6 +3279,9 @@ class WorkoutRepository implements Repository {
             difficulty: creation?.difficulty,
             isFavorite: creation?.isFavorite,
             description: creation?.description,
+            picture: creation?.picture,
+            video: creation?.video,
+            phase: creation?.phase,
             editorType: creation?.editorType,
             muscleGroups: const {},
             muscles: const TargetMuscles(primary: {}, secondary: {}),

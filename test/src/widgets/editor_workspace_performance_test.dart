@@ -90,6 +90,7 @@ void main() {
     int dataVersion = 0;
     int metaCounter = 0;
     int noopCounter = 0;
+    int buildItemsCallCount = 0;
     List<Map<String, Object?>> rows = _buildSampleRows(0);
 
     Widget buildHost() => StatefulBuilder(
@@ -103,7 +104,10 @@ void main() {
             revision: '1',
             metadata: {'name': 'Perf $metaCounter', 'difficulty': 1},
             dataVersion: dataVersion,
-            buildItems: () => rows,
+            buildItems: () {
+              buildItemsCallCount++;
+              return rows;
+            },
             restore: (_) {},
             add: () {},
             addLabel: 'Add group',
@@ -136,6 +140,7 @@ void main() {
     // Warmup
     hostSetState(() => metaCounter++);
     await tester.pump();
+    final callsAfterWarmup = buildItemsCallCount;
 
     final swMeta = Stopwatch()..start();
     for (int i = 0; i < 50; i++) {
@@ -143,6 +148,7 @@ void main() {
       await tester.pump();
     }
     swMeta.stop();
+    expect(buildItemsCallCount, callsAfterWarmup);
 
     final swRow = Stopwatch()..start();
     for (int i = 0; i < 50; i++) {
@@ -153,6 +159,7 @@ void main() {
       await tester.pump();
     }
     swRow.stop();
+    expect(buildItemsCallCount, callsAfterWarmup + 50);
 
     final swNoop = Stopwatch()..start();
     for (int i = 0; i < 50; i++) {
@@ -160,9 +167,11 @@ void main() {
       await tester.pump();
     }
     swNoop.stop();
+    expect(buildItemsCallCount, callsAfterWarmup + 50);
 
     // Flush any pending debounce timer before teardown
     await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.takeException(), isNull);
 
     debugPrint(
       'WORKSPACE_BENCHMARK '

@@ -94,15 +94,19 @@ final class EditorDraftDao {
       return;
     }
     final draft = EditorDraft.create(scope, payload);
-    await db.rawInsert(
-      'INSERT INTO ${EditorDraft.table} '
-      '(${EditorDraftColumns.scope.value}, ${EditorDraftColumns.payload.value}, '
-      '${EditorDraftColumns.createdAt.value}, ${EditorDraftColumns.updatedAt.value}) '
-      'VALUES (?, ?, ?, ?) '
-      'ON CONFLICT(${EditorDraftColumns.scope.value}) DO UPDATE SET '
-      '${EditorDraftColumns.payload.value} = excluded.${EditorDraftColumns.payload.value}, '
-      '${EditorDraftColumns.updatedAt.value} = excluded.${EditorDraftColumns.updatedAt.value}',
-      [draft.scope, draft.payload, draft.createdAt, draft.updatedAt],
-    );
+    await db.transaction((txn) async {
+      final updated = await txn.update(
+        EditorDraft.table,
+        {
+          EditorDraftColumns.payload.value: draft.payload,
+          EditorDraftColumns.updatedAt.value: draft.updatedAt,
+        },
+        where: EditorDraftColumns.scope.equal,
+        whereArgs: [draft.scope],
+      );
+      if (updated == 0) {
+        await txn.insert(EditorDraft.table, draft.toMap());
+      }
+    });
   }
 }

@@ -50,6 +50,12 @@ final class EditorDraftCubit extends Cubit<String?> {
     _timer = Timer(const Duration(milliseconds: 350), () => flush(value));
   }
 
+  Future<bool> flushPending() {
+    if (!_hasScheduledWrite) return Future.value(true);
+    final value = _scheduledValue;
+    return flush(value);
+  }
+
   Future<bool> flush(String? value) {
     _timer?.cancel();
     _hasScheduledWrite = false;
@@ -80,7 +86,7 @@ final class EditorDraftCubit extends Cubit<String?> {
   }
 
   @override
-  Future<void> close() {
+  Future<void> close() async {
     if (_hasScheduledWrite && (_timer?.isActive ?? false)) {
       _timer?.cancel();
       _hasScheduledWrite = false;
@@ -93,6 +99,10 @@ final class EditorDraftCubit extends Cubit<String?> {
     } else {
       _timer?.cancel();
     }
-    return super.close();
+    try {
+      await _pending;
+    } finally {
+      await super.close();
+    }
   }
 }

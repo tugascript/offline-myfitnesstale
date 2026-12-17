@@ -48,6 +48,8 @@ class EditorWorkspace extends StatefulWidget {
   final bool isUnpublished;
   final bool initiallyDirty;
   final bool forceFullSave;
+  final bool skipResume;
+  final VoidCallback? onDraftDiscarded;
   final Map<String, Object?>? metadata;
   final ValueChanged<Map<String, dynamic>>? restoreMetadata;
   final Future<bool> Function()? saveMetadata;
@@ -65,6 +67,8 @@ class EditorWorkspace extends StatefulWidget {
     this.isUnpublished = false,
     this.initiallyDirty = false,
     this.forceFullSave = false,
+    this.skipResume = false,
+    this.onDraftDiscarded,
     this.items,
     this.buildItems,
     this.dataVersion,
@@ -92,9 +96,13 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   late String _current;
   late String _currentItemsJson;
   late String _snapshotPrefix;
+  int? _syncedDataVersion;
+  late String _syncedRevision;
+  Map<String, Object?>? _syncedMetadata;
   bool _ready = false;
   bool _closing = false;
   bool _saving = false;
+  bool _leaving = false;
   bool _suppressNextAutosave = false;
 
   bool get _dirty => _base != _current;
@@ -110,11 +118,59 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   String? get _payload =>
       _dirty ? '{"base":${jsonEncode(_base)},"items":$_current}' : null;
 
+  void _recordSyncedInputs() {
+    _syncedDataVersion = widget.dataVersion;
+    _syncedRevision = widget.revision;
+    _syncedMetadata = widget.metadata == null
+        ? null
+        : Map<String, Object?>.of(widget.metadata!);
+  }
+
+  void _syncSnapshot({required bool scheduleAutosave}) {
+    final dataVersionChanged =
+        widget.dataVersion == null ||
+        _syncedDataVersion == null ||
+        widget.dataVersion != _syncedDataVersion;
+    final metadataChanged =
+        widget.revision != _syncedRevision ||
+        !mapEquals(widget.metadata, _syncedMetadata);
+
+    if (!dataVersionChanged && !metadataChanged) {
+      if (scheduleAutosave && _suppressNextAutosave) {
+        _suppressNextAutosave = false;
+      }
+      return;
+    }
+
+    if (dataVersionChanged) {
+      _currentItemsJson = jsonEncode(_resolveItems());
+    }
+    if (metadataChanged) {
+      _snapshotPrefix = _buildSnapshotPrefix();
+    }
+    _recordSyncedInputs();
+
+    final next = _encodeSnapshot(_currentItemsJson);
+    if (next != _current) {
+      _current = next;
+      if (scheduleAutosave) {
+        if (_suppressNextAutosave) {
+          _suppressNextAutosave = false;
+        } else {
+          _draft.schedule(_payload);
+        }
+      }
+    } else if (scheduleAutosave && _suppressNextAutosave) {
+      _suppressNextAutosave = false;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     _initialItems = _currentItemsJson = jsonEncode(_resolveItems());
     _snapshotPrefix = _buildSnapshotPrefix();
+    _recordSyncedInputs();
     final encoded = _encodeSnapshot(_currentItemsJson);
     _current = encoded;
     _base = widget.initiallyDirty ? '' : encoded;
@@ -123,10 +179,23 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   }
 
   Future<void> _resume() async {
+    if (widget.skipResume) {
+      _syncSnapshot(scheduleAutosave: false);
+      setState(() => _ready = true);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_closing && _dirty) {
+          _draft.flush(_payload);
+        }
+      });
+      return;
+    }
+
     final raw = await _draft.read();
     if (!mounted) return;
 
+    var restoredFromDraft = false;
     if (raw != null) {
+      final previousBase = _base;
       try {
         final record = jsonDecode(raw) as Map<String, dynamic>;
         final savedBase = record['base'] as String;
@@ -173,122 +242,122 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         }
         if (!mounted) return;
         if (answer == _DraftRecoveryChoice.resume) {
+          final data = record['items'] as Map<String, dynamic>;
+          final rows = (data['rows'] as List).cast<Map<String, dynamic>>();
+          final details = data['details'] as Map<String, dynamic>?;
           _base = savedBase;
           _suppressNextAutosave = true;
-          final data = record['items'] as Map<String, dynamic>;
-          widget.restore((data['rows'] as List).cast<Map<String, dynamic>>());
-          if (data['details'] != null) {
-            widget.restoreMetadata?.call(
-              data['details'] as Map<String, dynamic>,
-            );
+          widget.restore(rows);
+          if (details != null) {
+            widget.restoreMetadata?.call(details);
           }
+          restoredFromDraft = true;
         } else if (answer == _DraftRecoveryChoice.discard) {
           await _draft.flush(null);
+          if (!mounted) return;
+          widget.onDraftDiscarded?.call();
         } else {
           if (Navigator.of(context).canPop()) Navigator.of(context).pop();
           return;
         }
       } catch (_) {
+        _base = previousBase;
+        _suppressNextAutosave = false;
         await _draft.flush(null);
         if (mounted) AppSnackBar.showError(context, 'Unable to restore draft.');
       }
     }
-    if (mounted) setState(() => _ready = true);
+
+    if (!mounted) return;
+    _syncSnapshot(scheduleAutosave: false);
+    setState(() => _ready = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_suppressNextAutosave) {
+        _suppressNextAutosave = false;
+      }
+      if (!restoredFromDraft &&
+          raw == null &&
+          widget.initiallyDirty &&
+          !_closing &&
+          _dirty) {
+        _draft.schedule(_payload);
+      }
+    });
   }
 
   @override
   void didUpdateWidget(EditorWorkspace old) {
     super.didUpdateWidget(old);
     if (!_ready || _closing || _saving) return;
-
-    final dataVersionChanged =
-        widget.dataVersion == null ||
-        old.dataVersion == null ||
-        widget.dataVersion != old.dataVersion;
-    final metadataChanged =
-        widget.revision != old.revision ||
-        !mapEquals(widget.metadata, old.metadata);
-
-    if (!dataVersionChanged && !metadataChanged) return;
-
-    if (dataVersionChanged) {
-      _currentItemsJson = jsonEncode(_resolveItems());
-    }
-    if (metadataChanged) {
-      _snapshotPrefix = _buildSnapshotPrefix();
-    }
-    final next = _encodeSnapshot(_currentItemsJson);
-    if (next != _current) {
-      _current = next;
-      if (_suppressNextAutosave) {
-        _suppressNextAutosave = false;
-      } else {
-        _draft.schedule(_payload);
-      }
-    } else if (_suppressNextAutosave) {
-      _suppressNextAutosave = false;
-    }
+    _syncSnapshot(scheduleAutosave: true);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed && _dirty && !_closing && _ready) {
-      _draft.flush(_payload);
+    if (state != AppLifecycleState.resumed && !_closing && _ready) {
+      _draft.flushPending();
     }
   }
 
   Future<void> _leave() async {
-    if (_closing || _saving || widget.busy || !_ready) return;
-    if (_dirty) {
-      final choice = await showEditorChoiceModal<_LeaveEditorChoice>(
-        context,
-        title: 'Leave editor?',
-        message: 'Keep a local draft to resume later, continue editing, or discard your changes.',
-        icon: Icons.exit_to_app,
-        dismissible: false,
-        options: const [
-          EditorChoiceOption(
-            label: 'Keep draft and leave',
-            value: _LeaveEditorChoice.keepDraft,
-            isPrimary: true,
-          ),
-          EditorChoiceOption(
-            label: 'Continue editing',
-            value: _LeaveEditorChoice.continueEditing,
-          ),
-          EditorChoiceOption(
-            label: 'Discard',
-            value: _LeaveEditorChoice.discard,
-            isDestructive: true,
-          ),
-        ],
-      );
-      if (!mounted ||
-          choice == null ||
-          choice == _LeaveEditorChoice.continueEditing) {
-        return;
+    if (_closing || _saving || _leaving || widget.busy || !_ready) return;
+    setState(() => _leaving = true);
+    try {
+      if (_dirty) {
+        final choice = await showEditorChoiceModal<_LeaveEditorChoice>(
+          context,
+          title: 'Leave editor?',
+          message: 'Keep a local draft to resume later, continue editing, or discard your changes.',
+          icon: Icons.exit_to_app,
+          dismissible: false,
+          options: const [
+            EditorChoiceOption(
+              label: 'Keep draft and leave',
+              value: _LeaveEditorChoice.keepDraft,
+              isPrimary: true,
+            ),
+            EditorChoiceOption(
+              label: 'Continue editing',
+              value: _LeaveEditorChoice.continueEditing,
+            ),
+            EditorChoiceOption(
+              label: 'Discard',
+              value: _LeaveEditorChoice.discard,
+              isDestructive: true,
+            ),
+          ],
+        );
+        if (!mounted ||
+            choice == null ||
+            choice == _LeaveEditorChoice.continueEditing) {
+          return;
+        }
+        final flushed = await _draft.flush(
+          choice == _LeaveEditorChoice.discard ? null : _payload,
+        );
+        if (!flushed) {
+          if (mounted) {
+            AppSnackBar.showError(context, 'Could not update draft.');
+          }
+          return;
+        }
       }
-      final flushed = await _draft.flush(
-        choice == _LeaveEditorChoice.discard ? null : _payload,
-      );
-      if (!flushed) {
-        if (mounted) AppSnackBar.showError(context, 'Could not update draft.');
-        return;
+      if (mounted && Navigator.of(context).canPop()) {
+        _closing = true;
+        Navigator.of(context).pop();
       }
-    }
-    if (mounted && Navigator.of(context).canPop()) {
-      _closing = true;
-      Navigator.of(context).pop();
+    } finally {
+      if (mounted && !_closing) setState(() => _leaving = false);
     }
   }
 
   Future<void> _save() async {
-    if (_saving || widget.busy) return;
+    if (_saving || _leaving || widget.busy || !_ready) return;
     setState(() => _saving = true);
     try {
-      final currentRowsJson = widget.dataVersion != null
-          ? _currentItemsJson
-          : jsonEncode(_resolveItems());
+      _syncSnapshot(scheduleAutosave: false);
+      final currentRowsJson = _currentItemsJson;
       if (_dirty || currentRowsJson == '[]' || widget.forceFullSave) {
         final canUseMetadataOnlySave =
             !widget.forceFullSave &&
@@ -299,8 +368,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
             ? widget.saveMetadata!
             : widget.save;
         if (!await saveAction()) {
-          if (mounted && _dirty) {
-            await _draft.flush(_payload);
+          if (mounted) {
+            _syncSnapshot(scheduleAutosave: false);
+            if (_dirty) {
+              await _draft.flush(_payload);
+            }
           }
           return;
         }
@@ -319,6 +391,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         if (mounted) {
           _initialItems = _currentItemsJson = currentRowsJson;
           _snapshotPrefix = _buildSnapshotPrefix();
+          _recordSyncedInputs();
           final encoded = _encodeSnapshot(currentRowsJson);
           _base = encoded;
           _current = encoded;
@@ -326,7 +399,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         _closing = false;
       }
     } finally {
-      if (mounted && !_closing) setState(() => _saving = false);
+      if (mounted && !_closing) {
+        _syncSnapshot(scheduleAutosave: false);
+        setState(() => _saving = false);
+      }
     }
   }
 
@@ -341,12 +417,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final colors = context.appColors;
-    final disabled = widget.busy || _saving || !_ready;
+    final disabled = widget.busy || _saving || _leaving || !_ready;
     final emphasizeSave =
         _dirty || widget.forceFullSave || widget.isUnpublished;
 
     return PopScope(
-      canPop: !_dirty && !_saving,
+      canPop: !_dirty && !_saving && !_leaving && !widget.busy && _ready,
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) _leave();
       },

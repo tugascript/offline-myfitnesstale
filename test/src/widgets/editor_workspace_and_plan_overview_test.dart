@@ -21,6 +21,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/editor_draft_model.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_day_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_week_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_workout_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/workout_plan_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/standard_set_input.dart';
@@ -254,7 +257,7 @@ void main() {
           () => Future<void>.delayed(const Duration(milliseconds: 25)),
         );
         await tester.pump();
-        if (find.text('Body').evaluate().isNotEmpty) break;
+        if (find.text('SAVE').evaluate().isNotEmpty) break;
       }
       await tester.pumpAndSettle();
 
@@ -264,7 +267,7 @@ void main() {
           () => Future<void>.delayed(const Duration(milliseconds: 25)),
         );
         await tester.pump();
-        if (find.text('Body').evaluate().isNotEmpty) break;
+        if (find.text('SAVE').evaluate().isEmpty) break;
       }
       await tester.pumpAndSettle();
 
@@ -589,6 +592,186 @@ void main() {
       expect(find.text('Recovery day'), findsOneWidget);
       expect(find.text('Push Day'), findsOneWidget);
       expect(find.text('Unscheduled'), findsNWidgets(5));
+    },
+  );
+
+  testWidgets(
+    'WorkoutPlanWeeksEditor saves sparse fixed weekdays as manual without collisions on reload',
+    (tester) async {
+      final planRepo = WorkoutPlanRepository.create();
+      final workoutId = (await tester.runAsync(() async {
+        final db = await testDatabase.db;
+        return createTestWorkout(db, name: 'Sparse Day Workout');
+      }))!;
+      final planCubit = WorkoutPlanCubit(workoutPlanRepository: planRepo);
+      final workoutCubit = WorkoutCubit(
+        workoutRepository: WorkoutRepository.create(),
+      );
+      addTearDown(planCubit.close);
+      addTearDown(workoutCubit.close);
+
+      // Schedule only Tuesday (day 2) and Thursday (day 4)
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<WorkoutPlanCubit>.value(value: planCubit),
+            BlocProvider<WorkoutCubit>.value(value: workoutCubit),
+          ],
+          child: MaterialApp(
+            home: WorkoutPlanWeeksEditor(
+              workoutPlanId: 0,
+              currentVersion: 0,
+              scheduleType: WorkoutPlanScheduleType.fixed,
+              initialWeeks: [
+                WorkoutPlanWeekDto(
+                  id: 1,
+                  planVersion: 1,
+                  startWeek: 1,
+                  endWeek: 1,
+                  totalDays: 2,
+                  totalWorkouts: 2,
+                  scheduleMode: WorkoutPlanWeekScheduleMode.manual,
+                  days: [
+                    WorkoutPlanDayDto(
+                      id: 1,
+                      planVersion: 1,
+                      day: 2,
+                      totalWorkouts: 1,
+                      isRestDay: false,
+                      planWorkouts: [
+                        WorkoutPlanWorkoutDto(
+                          id: 1,
+                          planVersion: 1,
+                          position: 1,
+                          workoutId: workoutId,
+                        ),
+                      ],
+                    ),
+                    WorkoutPlanDayDto(
+                      id: 2,
+                      planVersion: 1,
+                      day: 4,
+                      totalWorkouts: 1,
+                      isRestDay: false,
+                      planWorkouts: [
+                        WorkoutPlanWorkoutDto(
+                          id: 2,
+                          planVersion: 1,
+                          position: 1,
+                          workoutId: workoutId,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+              creation: const WorkoutPlanInput(
+                name: 'Sparse Fixed Plan',
+                difficulty: Difficulty.beginner,
+                scheduleType: WorkoutPlanScheduleType.fixed,
+              ),
+              header: const Text('Header'),
+            ),
+          ),
+        ),
+      );
+      for (int i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump();
+        if (find.text('SAVE').evaluate().isNotEmpty) break;
+      }
+      await tester.pumpAndSettle();
+
+      // Trigger a dirty edit (change block duration 1 week -> 2 weeks) so save runs
+      await tester.tap(find.text('1 week'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('2 weeks').last);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('SAVE'));
+      for (int i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump();
+        if (planCubit.state.selectedWorkoutPlan != null) break;
+      }
+      await tester.pumpAndSettle();
+
+      final savedId = planCubit.state.selectedWorkoutPlan!.id;
+      final savedPlan = await tester.runAsync(
+        () => planRepo.getWorkoutPlan(savedId),
+      );
+      expect(savedPlan!.isOk(), isTrue);
+      final savedWeek = savedPlan.value.weeks!.single;
+      expect(savedWeek.scheduleMode, WorkoutPlanWeekScheduleMode.manual);
+      expect(savedWeek.days.map((d) => d.day).toList(), [1, 2, 3, 4, 5, 6, 7]);
+      expect(savedWeek.days[1].isRestDay, isFalse);
+      expect(savedWeek.days[1].planWorkouts, hasLength(1));
+      expect(savedWeek.days[3].isRestDay, isFalse);
+      expect(savedWeek.days[3].planWorkouts, hasLength(1));
+      expect(savedWeek.days[0].isRestDay, isTrue);
+    },
+  );
+
+  testWidgets(
+    'WorkoutPlanWeeksEditor block tabs manage toggle fits 320px width and 2.0x text scale',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final planCubit = WorkoutPlanCubit(
+        workoutPlanRepository: WorkoutPlanRepository.create(),
+      );
+      final workoutCubit = WorkoutCubit(
+        workoutRepository: WorkoutRepository.create(),
+      );
+      addTearDown(planCubit.close);
+      addTearDown(workoutCubit.close);
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(320, 844),
+            textScaler: TextScaler.linear(2.0),
+          ),
+          child: MultiBlocProvider(
+            providers: [
+              BlocProvider<WorkoutPlanCubit>.value(value: planCubit),
+              BlocProvider<WorkoutCubit>.value(value: workoutCubit),
+            ],
+            child: MaterialApp(
+              home: WorkoutPlanWeeksEditor(
+                workoutPlanId: 0,
+                currentVersion: 0,
+                scheduleType: WorkoutPlanScheduleType.moving,
+                initialWeeks: const [],
+                header: const Text('Header'),
+              ),
+            ),
+          ),
+        ),
+      );
+      for (int i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump();
+        if (find.text('ADD BLOCK').evaluate().isNotEmpty) break;
+      }
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('ADD BLOCK'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('MANAGE BLOCKS'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('DONE MANAGING BLOCKS'), findsOneWidget);
     },
   );
 }

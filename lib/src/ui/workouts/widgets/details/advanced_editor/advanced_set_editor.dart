@@ -145,6 +145,13 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
               ?.muscleGroup;
         });
       },
+      onRepsChanged: (minReps, maxReps, toMaxReps) {
+        update((exercise) {
+          exercise.minReps = minReps;
+          exercise.maxReps = maxReps;
+          exercise.toMaxReps = toMaxReps;
+        });
+      },
       onMinRepsChanged: (value) {
         final parsed = int.tryParse(value);
         if (parsed == null) {
@@ -371,8 +378,18 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
               '$repsStr${formatDraftTargets(exerciseData.targets, widget.units)}',
           sheet: false,
           copy: () => exerciseData.copy(),
-          form: (_, current, replace) =>
-              _buildExerciseEditor(setData, index, current, onReplace: replace),
+          form: (_, current, replace) {
+            var latest = current;
+            return _buildExerciseEditor(
+              setData,
+              index,
+              latest,
+              onReplace: (next) {
+                latest = next;
+                replace(next);
+              },
+            );
+          },
           commit: commit,
         );
       },

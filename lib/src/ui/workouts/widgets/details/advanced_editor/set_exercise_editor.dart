@@ -38,6 +38,7 @@ class SetExerciseEditor extends StatelessWidget {
   final ValueChanged<String>? onMinRepsChanged;
   final ValueChanged<String>? onMaxRepsChanged;
   final ValueChanged<bool?>? onToMaxRepsChanged;
+  final void Function(int minReps, int? maxReps, bool toMaxReps)? onRepsChanged;
   final ValueChanged<WorkoutSetExerciseDifficultyType?>?
   onDifficultyTypeChanged;
   final ValueChanged<String>? onDifficultyValueChanged;
@@ -55,6 +56,7 @@ class SetExerciseEditor extends StatelessWidget {
     this.onMinRepsChanged,
     this.onMaxRepsChanged,
     this.onToMaxRepsChanged,
+    this.onRepsChanged,
     this.onDifficultyTypeChanged,
     this.onDifficultyValueChanged,
     this.onAlternativeExercisesChanged,
@@ -81,6 +83,7 @@ class SetExerciseEditor extends StatelessWidget {
               maxRepsOnChanged: onMaxRepsChanged,
               toMaxReps: exerciseData.toMaxReps,
               onToMaxRepsChanged: onToMaxRepsChanged,
+              onRepsChanged: onRepsChanged,
             ),
             SizedBox(height: sizes.halfSpacing),
             ExerciseSelectionButton(
