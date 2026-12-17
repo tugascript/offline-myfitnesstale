@@ -32,6 +32,7 @@ final class EditorDraftSession {
 
   Timer? _timer;
   String? _scheduledValue;
+  String? Function()? _scheduledBuilder;
   bool _hasScheduledWrite = false;
 
   EditorDraftCubit get _cubit =>
@@ -42,13 +43,27 @@ final class EditorDraftSession {
   void schedule(String? value) {
     _timer?.cancel();
     _scheduledValue = value;
+    _scheduledBuilder = null;
     _hasScheduledWrite = true;
     _timer = Timer(const Duration(milliseconds: 350), () => flush(value));
   }
 
+  void scheduleLazy(String? Function() buildPayload) {
+    _timer?.cancel();
+    _scheduledValue = null;
+    _scheduledBuilder = buildPayload;
+    _hasScheduledWrite = true;
+    _timer = Timer(
+      const Duration(milliseconds: 350),
+      () => flush(buildPayload()),
+    );
+  }
+
   Future<bool> flushPending() {
     if (!_hasScheduledWrite) return Future.value(true);
-    final value = _scheduledValue;
+    final value = _scheduledBuilder != null
+        ? _scheduledBuilder!()
+        : _scheduledValue;
     return flush(value);
   }
 
@@ -56,6 +71,7 @@ final class EditorDraftSession {
     _timer?.cancel();
     _hasScheduledWrite = false;
     _scheduledValue = null;
+    _scheduledBuilder = null;
     return _cubit.writeScope(scope, value);
   }
 
@@ -63,11 +79,15 @@ final class EditorDraftSession {
     if (_hasScheduledWrite && (_timer?.isActive ?? false)) {
       _timer?.cancel();
       _hasScheduledWrite = false;
-      final pendingValue = _scheduledValue;
+      final pendingValue = _scheduledBuilder != null
+          ? _scheduledBuilder!()
+          : _scheduledValue;
       _scheduledValue = null;
+      _scheduledBuilder = null;
       await _cubit.writeScope(scope, pendingValue);
     } else {
       _timer?.cancel();
+      _scheduledBuilder = null;
     }
     await _ownedCubit?.close();
   }
