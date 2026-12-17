@@ -405,10 +405,7 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
                 header: overviewHeader,
                 initialSets: workout.sets ?? [],
                 initialEditorSets: _upgradedBasicSets,
-                initiallyDirty:
-                    _upgradedFromBasic || _resumeUpgradedAdvancedDraft,
-                forceFullSave:
-                    _upgradedFromBasic || _resumeUpgradedAdvancedDraft,
+                startsDirty: _upgradedFromBasic || _resumeUpgradedAdvancedDraft,
                 skipResume: _upgradedFromBasic && !_resumeUpgradedAdvancedDraft,
                 onDraftDiscarded: () {
                   setState(() {

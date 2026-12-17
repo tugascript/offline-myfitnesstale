@@ -388,8 +388,7 @@ void main() {
           home: EditorWorkspace(
             key: const ValueKey('force-save'),
             scope: 'workout:999',
-            initiallyDirty: true,
-            forceFullSave: true,
+            startsDirty: true,
             title: 'Upgraded Editor',
             header: const Text('Header'),
             dataVersion: ValueNotifier(0),
@@ -535,7 +534,7 @@ void main() {
           ),
           home: EditorWorkspace(
             scope: 'test:polish-state',
-            initiallyDirty: true,
+            startsDirty: true,
             title: 'Edit Workout',
             sectionTitle: 'Exercises',
             itemCount: 3,
