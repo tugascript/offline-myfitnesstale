@@ -835,14 +835,25 @@ final class WorkoutTargetStore {
     }
 
     final allowedIds = allowedExerciseIds.toList();
-    final placeholders = List.filled(allowedIds.length, '?').join(', ');
+    final incompatibleWhere = WhereBuilder()
+      ..orArgs(
+        WorkoutSetExerciseTargetColumns.exerciseId.notInList(allowedIds.length),
+        allowedIds,
+      )
+      ..or(
+        WorkoutSetExerciseTargetColumns.setNumber.greaterThan,
+        maxAllowedSets,
+      );
+    final deleteWhere = WhereBuilder()
+      ..and(
+        WorkoutSetExerciseTargetColumns.workoutSetExerciseId.equal,
+        workoutSetExerciseId,
+      )
+      ..andGroup(incompatibleWhere);
     batch.delete(
       WorkoutSetExerciseTarget.table,
-      where:
-          '${WorkoutSetExerciseTargetColumns.workoutSetExerciseId.equal} '
-          'AND (${WorkoutSetExerciseTargetColumns.exerciseId.value} NOT IN ($placeholders) '
-          'OR ${WorkoutSetExerciseTargetColumns.setNumber.greaterThan})',
-      whereArgs: [workoutSetExerciseId, ...allowedIds, maxAllowedSets],
+      where: deleteWhere.where,
+      whereArgs: deleteWhere.args,
     );
   }
 
