@@ -126,6 +126,15 @@ class AppDynamicListInput<T> extends StatelessWidget {
     );
   }
 
+  Future<void> _deleteItem(BuildContext context, T item) async {
+    if (confirmDelete != null && !await confirmDelete!(item)) return;
+    if (!context.mounted) return;
+    final currentIndex = items.indexOf(item);
+    if (currentIndex == -1) return;
+    final next = List<T>.of(items)..removeAt(currentIndex);
+    onChanged(next);
+  }
+
   Future<void> _handleMenuAction(
     BuildContext context,
     _ListItemAction action,
@@ -139,12 +148,7 @@ class AppDynamicListInput<T> extends StatelessWidget {
         next.insert(currentIndex + 1, duplicate!(item));
         onChanged(next);
       case _ListItemAction.delete:
-        if (confirmDelete != null && !await confirmDelete!(item)) return;
-        if (!context.mounted) return;
-        final currentIndex = items.indexOf(item);
-        if (currentIndex == -1) return;
-        final next = List<T>.of(items)..removeAt(currentIndex);
-        onChanged(next);
+        await _deleteItem(context, item);
       case _ListItemAction.moveUp:
       case _ListItemAction.moveDown:
         final currentIndex = items.indexOf(item);
@@ -210,18 +214,7 @@ class AppDynamicListInput<T> extends StatelessWidget {
       enabled: !isLoading,
       label: 'Remove item',
       child: InkWell(
-        onTap: isLoading
-            ? null
-            : () async {
-                if (confirmDelete != null && !await confirmDelete!(item)) {
-                  return;
-                }
-                if (!context.mounted) return;
-                final currentIndex = items.indexOf(item);
-                if (currentIndex == -1) return;
-                final next = List<T>.of(items)..removeAt(currentIndex);
-                onChanged(next);
-              },
+        onTap: isLoading ? null : () => _deleteItem(context, item),
         child: ConstrainedBox(
           constraints: BoxConstraints(
             minWidth: sizes.minTapTarget,

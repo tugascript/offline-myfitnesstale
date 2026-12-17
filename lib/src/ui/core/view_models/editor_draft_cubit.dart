@@ -41,6 +41,20 @@ final class EditorDraftCubit extends Cubit<String?> {
     }
   }
 
+  static Future<T> withContext<T>(
+    BuildContext context,
+    Future<T> Function(EditorDraftCubit cubit) action,
+  ) async {
+    final shared = maybeOf(context);
+    if (shared != null) return action(shared);
+    final fallback = EditorDraftCubit();
+    try {
+      return await action(fallback);
+    } finally {
+      await fallback.close();
+    }
+  }
+
   Future<String?> readScope(String scope) async {
     final pending = _pendingByScope[scope];
     if (pending != null) {
