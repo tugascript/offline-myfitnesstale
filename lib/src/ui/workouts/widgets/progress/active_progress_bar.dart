@@ -17,6 +17,7 @@
 
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/design_system/design_system.dart';
@@ -27,6 +28,8 @@ class ActiveProgressBar extends StatefulWidget {
   final int totalSets;
   final int currentSet;
   final String unitLabel;
+  final DateTime? startedAt;
+  final DateTime Function()? now;
 
   const ActiveProgressBar({
     super.key,
@@ -34,30 +37,49 @@ class ActiveProgressBar extends StatefulWidget {
     required this.totalSets,
     required this.currentSet,
     this.unitLabel = 'Set',
+    this.startedAt,
+    this.now,
   });
 
   @override
   State<ActiveProgressBar> createState() => _ActiveProgressBarState();
 }
 
-class _ActiveProgressBarState extends State<ActiveProgressBar> {
-  int _elapsedSeconds = 0;
-  late final Timer? _workoutTimer;
+class _ActiveProgressBarState extends State<ActiveProgressBar>
+    with WidgetsBindingObserver {
+  late final DateTime _fallbackStartedAt;
+  Timer? _workoutTimer;
+
+  DateTime _now() => (widget.now ?? clock.now)();
+
+  int get _elapsedSeconds {
+    final anchor = widget.startedAt ?? _fallbackStartedAt;
+    final delta = _now().difference(anchor);
+    return delta.isNegative ? 0 : delta.inSeconds;
+  }
 
   @override
   void initState() {
     super.initState();
-    _workoutTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (context.mounted) {
-        setState(() {
-          _elapsedSeconds++;
-        });
+    WidgetsBinding.instance.addObserver(this);
+    _fallbackStartedAt = _now();
+    _workoutTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) {
+        setState(() {});
       }
     });
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _workoutTimer?.cancel();
     super.dispose();
   }
@@ -68,84 +90,52 @@ class _ActiveProgressBarState extends State<ActiveProgressBar> {
     final colors = context.appColors;
     final sizes = context.appSizes;
 
-    return AppCard(
+    return DecoratedBox(
+      decoration: BoxDecoration(color: colors.surface),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: Text(
-                  'Progress',
-                  style: TextStyle(
-                    fontSize: sizes.subtitleFontSize,
-                    fontWeight: FontWeight.bold,
-                    color: theme.colorScheme.onSurface,
-                  ),
-                ),
-              ),
-              SizedBox(width: sizes.halfSpacing),
-              Text(
-                '${(widget.progress * 100).toStringAsFixed(0)}%',
-                style: TextStyle(
-                  fontSize: sizes.subtitleFontSize,
-                  fontWeight: FontWeight.w600,
-                  color: theme.colorScheme.primary,
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: sizes.halfSpacing),
           AppLinearProgressBar(
             value: widget.progress,
             backgroundColor: theme.colorScheme.surfaceContainerHighest,
-            minHeight: sizes.fontSize / 2,
+            minHeight: 4,
           ),
-          SizedBox(height: sizes.halfSpacing),
-          SizedBox(
-            width: double.infinity,
+          Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: sizes.viewPadding,
+              vertical: sizes.thirdPadding,
+            ),
             child: Wrap(
               alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: sizes.halfSpacing,
               runSpacing: sizes.quarterSpacing,
               children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.repeat,
-                      size: sizes.iconSm,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    Flexible(
-                      child: Text(
-                        ' ${widget.unitLabel} ${widget.currentSet} of ${widget.totalSets}',
-                        style: TextStyle(
-                          fontSize: sizes.fontSize,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ],
+                Text(
+                  '${widget.unitLabel} ${widget.currentSet} of ${widget.totalSets} · ${(widget.progress * 100).toStringAsFixed(0)}%',
+                  style: TextStyle(
+                    fontSize: sizes.smallFontSize,
+                    fontWeight: FontWeight.w600,
+                    color: colors.textMuted,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      _elapsedSeconds % 2 == 0
-                          ? Icons.hourglass_top_outlined
-                          : Icons.hourglass_bottom_outlined,
-                      size: sizes.iconSm,
+                      Icons.schedule,
+                      size: sizes.iconXs,
                       color: colors.textSubtle,
                     ),
-                    Flexible(
-                      child: Text(
-                        ' ${Formatters.formatTimer(_elapsedSeconds)}',
-                        style: TextStyle(
-                          fontSize: sizes.fontSize,
-                          color: colors.textSubtle,
-                        ),
+                    SizedBox(width: sizes.quarterSpacing),
+                    Text(
+                      Formatters.formatTimer(_elapsedSeconds),
+                      style: TextStyle(
+                        fontSize: sizes.smallFontSize,
+                        color: colors.textSubtle,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
@@ -153,6 +143,7 @@ class _ActiveProgressBarState extends State<ActiveProgressBar> {
               ],
             ),
           ),
+          const AppDivider(height: 1),
         ],
       ),
     );

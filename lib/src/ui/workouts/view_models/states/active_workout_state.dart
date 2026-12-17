@@ -27,8 +27,11 @@ import '../../../../data/repositories/workouts/dtos/workout_set_dto.dart';
 import '../../../../data/repositories/workouts/dtos/workout_set_exercise_dto.dart';
 import '../../../../data/repositories/workouts/dtos/workout_set_exercise_record_dto.dart';
 import '../../../../data/repositories/workouts/dtos/workout_set_exercise_target_dto.dart';
+import '../../../../data/utils/enums.dart';
+import '../../../../data/utils/exercise_details.dart';
 import '../../../../utils/nullable.dart';
 import '../../../core/view_models/states/common_state.dart';
+import '../../widgets/progress/active_target_evaluation.dart';
 
 class ActiveWorkoutState extends Equatable {
   final WorkoutDto? workout;
@@ -74,6 +77,120 @@ class ActiveWorkoutState extends Equatable {
   });
 
   bool get isCardio => workout?.isCardio ?? false;
+
+  DateTime? get sessionStartedAt => workoutRecord?.startedAt;
+
+  ExerciseWeightProgress get currentExerciseWeightProgress =>
+      currentSelectedExercise
+          ?.getDetails<StrengthExerciseDetails>()
+          ?.weightProgress ??
+      ExerciseWeightProgress.positive;
+
+  List<({int setNumber, int weightGrams, int reps, bool? hitTarget})>
+  get loggedSetsForCurrentExercise {
+    if (isCardio) return const [];
+    final set = currentSet;
+    final exercise = currentExercise;
+    final selectedExerciseId = currentSelectedExerciseId;
+    final records = workoutRecord?.setRecords;
+    if (set == null ||
+        exercise == null ||
+        selectedExerciseId == null ||
+        records == null ||
+        currentSetNumber <= 1) {
+      return const [];
+    }
+
+    final weightProgress = currentExerciseWeightProgress;
+    final items =
+        <({int setNumber, int weightGrams, int reps, bool? hitTarget})>[];
+    for (final setRecord in records) {
+      if (setRecord.workoutSetId != set.id ||
+          setRecord.setNumber >= currentSetNumber) {
+        continue;
+      }
+      for (final record in setRecord.setExerciseRecords ?? const []) {
+        if (record.workoutSetExerciseId != exercise.id) continue;
+        final resolvedTarget = exercise.resolveTarget(
+          exerciseId: record.exerciseId,
+          setNumber: setRecord.setNumber,
+        );
+        final bool? hitTarget = resolvedTarget == null
+            ? null
+            : evaluateStrengthTarget(
+                    target: resolvedTarget,
+                    weightGrams: record.weightGrams,
+                    reps: record.reps,
+                    weightProgress: weightProgress,
+                    units: Units.metric,
+                  ).status !=
+                  ActiveTargetMatchStatus.below;
+        items.add((
+          setNumber: setRecord.setNumber,
+          weightGrams: record.weightGrams,
+          reps: record.reps,
+          hitTarget: hitTarget,
+        ));
+        break;
+      }
+    }
+    items.sort((a, b) => a.setNumber.compareTo(b.setNumber));
+    return items;
+  }
+
+  String? get nextStepSummary {
+    if (isCompleted || isPendingCompletion) return null;
+    if (isCardio) {
+      final blocks = workout?.cardioSets;
+      final block = currentCardioSet;
+      if (blocks == null || block == null) return null;
+      final exercises = block.exercises ?? const [];
+      if (currentExercisePosition + 1 < exercises.length) {
+        final nextEx = exercises[currentExercisePosition + 1].exercise?.name;
+        return nextEx != null
+            ? 'Round $currentSetNumber · $nextEx'
+            : 'Round $currentSetNumber';
+      }
+      if (currentSetNumber < block.rounds) {
+        final firstEx = exercises.firstOrNull?.exercise?.name;
+        final nextRound = currentSetNumber + 1;
+        return firstEx != null
+            ? 'Round $nextRound · $firstEx'
+            : 'Round $nextRound';
+      }
+      if (currentSetPosition + 1 < blocks.length) {
+        final nextBlock = blocks[currentSetPosition + 1];
+        final firstEx = nextBlock.exercises?.firstOrNull?.exercise?.name;
+        return firstEx != null
+            ? 'Block ${currentSetPosition + 2} · $firstEx'
+            : null;
+      }
+      return null;
+    }
+
+    final sets = workout?.sets;
+    final set = currentSet;
+    if (sets == null || set == null) return null;
+    final exercises = set.exercises ?? const [];
+    if (currentExercisePosition + 1 < exercises.length) {
+      final nextEx = exercises[currentExercisePosition + 1].exercise?.name;
+      return nextEx != null ? 'Set $currentSetNumber · $nextEx' : null;
+    }
+    final maxSetCount = set.maxSets ?? set.minSets;
+    if (currentSetNumber < maxSetCount) {
+      final firstEx =
+          exercises.firstOrNull?.exercise?.name ??
+          currentSelectedExercise?.name;
+      final nextSetNum = currentSetNumber + 1;
+      return firstEx != null ? 'Set $nextSetNum · $firstEx' : 'Set $nextSetNum';
+    }
+    if (currentSetPosition + 1 < sets.length) {
+      final nextGroup = sets[currentSetPosition + 1];
+      final firstEx = nextGroup.exercises?.firstOrNull?.exercise?.name;
+      return firstEx != null ? 'Set 1 · $firstEx' : null;
+    }
+    return null;
+  }
 
   WorkoutSetDto? get currentSet {
     if (workout == null || workout!.sets == null) return null;
