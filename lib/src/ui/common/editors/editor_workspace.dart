@@ -113,11 +113,25 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   bool _saving = false;
   bool _leaving = false;
   bool _suppressNextAutosave = false;
+  bool _dirty = false;
+  bool _itemsStale = false;
+  bool _metadataStale = false;
 
   int? get _effectiveDataVersion =>
       widget.dataVersionListenable?.value ?? widget.dataVersion;
 
-  bool get _dirty => _base != _current;
+  String get _baseHash => _base.isEmpty ? '' : _hashSnapshot(_base);
+
+  static String _hashSnapshot(String input) {
+    int h1 = 0x811c9dc5;
+    int h2 = 0x9e3779b9;
+    for (int i = 0; i < input.length; i++) {
+      final c = input.codeUnitAt(i);
+      h1 = ((h1 ^ c) * 0x01000193) & 0xffffffff;
+      h2 = ((h2 ^ (c + i)) * 0x85ebca6b) & 0xffffffff;
+    }
+    return 'h1:${h1.toRadixString(16).padLeft(8, '0')}${h2.toRadixString(16).padLeft(8, '0')}';
+  }
 
   List<Map<String, Object?>> _resolveItems() =>
       widget.buildItems?.call() ?? widget.items!;
@@ -127,8 +141,29 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
 
   String _encodeSnapshot(String itemsJson) => '$_snapshotPrefix$itemsJson}';
 
-  String? get _payload =>
-      _dirty ? '{"base":${jsonEncode(_base)},"items":$_current}' : null;
+  void _materializeSnapshot({required bool notifyUi}) {
+    if (_itemsStale) {
+      _currentItemsJson = jsonEncode(_resolveItems());
+      _itemsStale = false;
+    }
+    if (_metadataStale) {
+      _snapshotPrefix = _buildSnapshotPrefix();
+      _metadataStale = false;
+    }
+    _current = _encodeSnapshot(_currentItemsJson);
+    final isDirty = _base != _current;
+    if (_dirty != isDirty) {
+      _dirty = isDirty;
+      if (notifyUi && mounted) {
+        setState(() {});
+      }
+    }
+  }
+
+  String? _materializePayload() {
+    _materializeSnapshot(notifyUi: true);
+    return _dirty ? '{"base":${jsonEncode(_baseHash)},"items":$_current}' : null;
+  }
 
   void _recordSyncedInputs() {
     _syncedDataVersion = _effectiveDataVersion;
@@ -164,26 +199,17 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       return;
     }
 
-    if (dataVersionChanged) {
-      _currentItemsJson = jsonEncode(_resolveItems());
-    }
-    if (metadataChanged) {
-      _snapshotPrefix = _buildSnapshotPrefix();
-    }
+    if (dataVersionChanged) _itemsStale = true;
+    if (metadataChanged) _metadataStale = true;
     _recordSyncedInputs();
+    _dirty = true;
 
-    final next = _encodeSnapshot(_currentItemsJson);
-    if (next != _current) {
-      _current = next;
-      if (scheduleAutosave) {
-        if (_suppressNextAutosave) {
-          _suppressNextAutosave = false;
-        } else {
-          _draft.schedule(_payload);
-        }
+    if (scheduleAutosave) {
+      if (_suppressNextAutosave) {
+        _suppressNextAutosave = false;
+      } else {
+        _draft.scheduleLazy(_materializePayload);
       }
-    } else if (scheduleAutosave && _suppressNextAutosave) {
-      _suppressNextAutosave = false;
     }
   }
 
@@ -196,6 +222,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     final encoded = _encodeSnapshot(_currentItemsJson);
     _current = encoded;
     _base = widget.initiallyDirty ? '' : encoded;
+    _dirty = _base != _current;
     widget.dataVersionListenable?.addListener(_onDataVersionChanged);
     WidgetsBinding.instance.addObserver(this);
     _resume();
@@ -204,10 +231,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   Future<void> _resume() async {
     if (widget.skipResume) {
       _syncSnapshot(scheduleAutosave: false);
+      _materializeSnapshot(notifyUi: false);
       setState(() => _ready = true);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && !_closing && _dirty) {
-          _draft.flush(_payload);
+          _draft.flush(_materializePayload());
         }
       });
       return;
@@ -222,7 +250,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       try {
         final record = jsonDecode(raw) as Map<String, dynamic>;
         final savedBase = record['base'] as String;
-        final matches = savedBase == _base;
+        final matches = savedBase == _baseHash || savedBase == _base;
         final _DraftRecoveryChoice? answer;
         if ((matches || widget.isUnpublished) && widget.autoResume) {
           answer = _DraftRecoveryChoice.resume;
@@ -294,6 +322,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
 
     if (!mounted) return;
     _syncSnapshot(scheduleAutosave: false);
+    _materializeSnapshot(notifyUi: false);
     setState(() => _ready = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -305,7 +334,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
           widget.initiallyDirty &&
           !_closing &&
           _dirty) {
-        _draft.schedule(_payload);
+        _draft.scheduleLazy(_materializePayload);
       }
     });
   }
@@ -332,6 +361,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     if (_closing || _saving || _leaving || widget.busy || !_ready) return;
     setState(() => _leaving = true);
     try {
+      _materializeSnapshot(notifyUi: false);
       if (_dirty) {
         final choice = await showEditorChoiceModal<_LeaveEditorChoice>(
           context,
@@ -362,7 +392,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
           return;
         }
         final flushed = await _draft.flush(
-          choice == _LeaveEditorChoice.discard ? null : _payload,
+          choice == _LeaveEditorChoice.discard ? null : _materializePayload(),
         );
         if (!flushed) {
           if (mounted) {
@@ -385,6 +415,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     setState(() => _saving = true);
     try {
       _syncSnapshot(scheduleAutosave: false);
+      _materializeSnapshot(notifyUi: false);
       final currentRowsJson = _currentItemsJson;
       if (_dirty || currentRowsJson == '[]' || widget.forceFullSave) {
         final canUseMetadataOnlySave =
@@ -398,8 +429,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         if (!await saveAction()) {
           if (mounted) {
             _syncSnapshot(scheduleAutosave: false);
+            _materializeSnapshot(notifyUi: false);
             if (_dirty) {
-              await _draft.flush(_payload);
+              await _draft.flush(_materializePayload());
             }
           }
           return;
@@ -423,12 +455,16 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
           final encoded = _encodeSnapshot(currentRowsJson);
           _base = encoded;
           _current = encoded;
+          _itemsStale = false;
+          _metadataStale = false;
+          _dirty = false;
         }
         _closing = false;
       }
     } finally {
       if (mounted && !_closing) {
         _syncSnapshot(scheduleAutosave: false);
+        _materializeSnapshot(notifyUi: false);
         setState(() => _saving = false);
       }
     }
