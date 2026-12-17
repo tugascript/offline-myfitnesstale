@@ -1,4 +1,3 @@
-import 'package:myfitnesstale/src/ui/workout_plans/widgets/history/workout_plan_record_history.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -13,6 +12,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_week_model.dar
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_workout_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_workout_record_model.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/screens/workout_plan_history_screen.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/widgets/history/workout_plan_record_history.dart';
 
 import 'support/device_test_harness.dart';
 

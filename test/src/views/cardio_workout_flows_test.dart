@@ -254,9 +254,12 @@ class _FakeWorkoutCubit extends WorkoutCubit {
     }
 
     final current = state.selectedWorkout;
-    final updatedWorkout = current != null && refreshedCardioSetsOnSave != null
-        ? current.copyWith(cardioSets: Nullable(refreshedCardioSetsOnSave))
-        : current;
+    final updatedWorkout = current?.copyWith(
+      name: creation?.name ?? current.name,
+      cardioSets: refreshedCardioSetsOnSave != null
+          ? Nullable(refreshedCardioSetsOnSave)
+          : null,
+    );
     emit(
       state.copyWith(
         selectedWorkout: Nullable(updatedWorkout),
@@ -778,7 +781,7 @@ void main() {
         // Add a new cardio set
         await tester.tap(find.text('ADD ACTIVITY'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('INTERVAL'));
+        await tester.tap(find.text('Interval'));
         await tester.pumpAndSettle();
         // Add an exercise via CardioExerciseSearchModal
         final addExerciseButton = find.text('Add Exercise');
@@ -1045,7 +1048,7 @@ void main() {
 
         await tester.tap(find.text('ADD ACTIVITY'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('CONSTANT').last);
+        await tester.tap(find.text('Constant').last);
         await tester.pumpAndSettle();
 
         final addExerciseButton = find.text('Add Exercise');
@@ -1135,7 +1138,11 @@ void main() {
         await tester.ensureVisible(addSetButton);
         await tester.tap(addSetButton);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('CONSTANT').last);
+        await tester.tap(find.text('Constant').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Add Exercise'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Concept2 Rowing'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('DONE'));
         await tester.pumpAndSettle();
@@ -1168,6 +1175,16 @@ void main() {
         );
         expect(find.text('Renamed Cardio Workout'), findsWidgets);
         expect(find.byTooltip("Item actions"), findsNWidgets(3));
+
+        // Saving persists both the staged header rename and the 3rd cardio set
+        final saveButton = find.text('SAVE');
+        await tester.ensureVisible(saveButton);
+        await tester.tap(saveButton);
+        await tester.pumpAndSettle();
+        expect(
+          workoutCubit.state.selectedWorkout?.name,
+          'Renamed Cardio Workout',
+        );
       },
     );
 

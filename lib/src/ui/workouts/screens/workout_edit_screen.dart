@@ -29,8 +29,11 @@ import '../../home/view_models/states/profile_state.dart';
 import '../view_models/states/workout_state.dart';
 import '../view_models/workout_cubit.dart';
 import '../widgets/details/advanced_editor/advanced_editor.dart';
+import '../widgets/details/advanced_editor/complex_set_editor_data.dart';
 import '../widgets/details/basic_editor/basic_editor.dart';
+import '../widgets/details/basic_editor/set_editor_data.dart';
 import '../widgets/details/cardio_editor/cardio_editor.dart';
+import '../widgets/details/editors/workout_draft_metadata.dart';
 import '../widgets/details/workout_header_card.dart';
 import '../widgets/details/workout_header_edit_card.dart';
 import '../widgets/details/workout_skeleton_placeholder.dart';
@@ -81,6 +84,9 @@ class WorkoutEditScreen extends StatefulWidget {
 class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
   late final WorkoutCubit _workoutCubit;
   WorkoutInput? _details;
+  List<SetEditorData>? _latestBasicSets;
+  List<ComplexSetEditorData>? _upgradedBasicSets;
+  bool _upgradedFromBasic = false;
   bool _isEditingHeader = false;
   bool _isRefreshingEntry = false;
   bool _entryRefreshFailed = false;
@@ -138,6 +144,8 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
     if (oldWidget.workoutId != widget.workoutId) {
       _isEditingHeader = false;
       _details = null;
+      _latestBasicSets = null;
+      _upgradedBasicSets = null;
       _startEntryRefresh();
     }
   }
@@ -176,13 +184,193 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
 
     return AppScaffold(
       title: 'Edit Workout',
-      showBackButton: false,
+      showBackButton: true,
       isEntity: true,
       scrollable: true,
       body: AppSkeleton(
         enabled: true,
         child: WorkoutSkeletonPlaceholder(sectionTitle: 'Sets', header: header),
       ),
+    );
+  }
+
+  void _handleHeaderSubmit(
+    WorkoutDto workout,
+    WorkoutDto preview, {
+    required String name,
+    required bool isFavorite,
+    required Difficulty difficulty,
+    required EditorType editorType,
+    String? description,
+  }) {
+    final unchanged = isWorkoutMetadataUnchanged(
+      workout,
+      name: name,
+      isFavorite: isFavorite,
+      difficulty: difficulty,
+      editorType: editorType,
+      description: description,
+    );
+    setState(() {
+      if (preview.editorType == EditorType.basic &&
+          editorType == EditorType.advanced) {
+        _upgradedFromBasic = true;
+        if (_latestBasicSets != null) {
+          _upgradedBasicSets = basicSetsToComplexSets(_latestBasicSets!);
+        }
+      }
+      _details = unchanged
+          ? null
+          : WorkoutInput(
+              name: name,
+              isFavorite: isFavorite,
+              difficulty: difficulty,
+              editorType: editorType,
+              description: Nullable(normalizeOptionalText(description)),
+              picture: Nullable(
+                workout.picture != null
+                    ? PictureData(
+                        uri: workout.picture!.uri,
+                        storage: workout.picture!.storage,
+                      )
+                    : null,
+              ),
+              video: Nullable(
+                workout.video != null
+                    ? VideoData(
+                        uri: workout.video!.uri,
+                        platform: workout.video!.platform,
+                      )
+                    : null,
+              ),
+              phase: Nullable(workout.phase),
+            );
+      _isEditingHeader = false;
+    });
+  }
+
+  Widget _buildOverviewHeader(
+    BuildContext context,
+    WorkoutDto workout,
+    WorkoutDto preview,
+    bool isLoading,
+  ) {
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+    final header = _isEditingHeader
+        ? WorkoutHeaderEditCard(
+            workout: preview,
+            isLoading: isLoading,
+            onCancel: () {
+              setState(() {
+                _isEditingHeader = false;
+              });
+            },
+            onSubmit:
+                ({
+                  required String name,
+                  required bool isFavorite,
+                  required Difficulty difficulty,
+                  required EditorType editorType,
+                  String? description,
+                }) => _handleHeaderSubmit(
+                  workout,
+                  preview,
+                  name: name,
+                  isFavorite: isFavorite,
+                  difficulty: difficulty,
+                  editorType: editorType,
+                  description: description,
+                ),
+          )
+        : WorkoutHeaderCard(
+            actionButtonIcon: Icons.edit_outlined,
+            actionButtonPress: () {
+              setState(() {
+                _isEditingHeader = true;
+              });
+            },
+            workoutDto: preview,
+          );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!_isEditingHeader) ...[
+          Text(
+            preview.name,
+            style: TextStyle(
+              fontSize: sizes.titleFontSize,
+              fontWeight: FontWeight.bold,
+              color: colors.textPrimary,
+            ),
+          ),
+          SizedBox(height: sizes.halfSpacing),
+        ],
+        header,
+      ],
+    );
+  }
+
+  Widget _buildEditor(
+    BuildContext context, {
+    required WorkoutDto workout,
+    required WorkoutDto preview,
+    required Widget overviewHeader,
+    required bool useCardioEditor,
+    required bool useAdvancedEditor,
+    required void Function(Map<String, dynamic> map) restoreMetadata,
+  }) {
+    final scope = existingWorkoutScope(widget.workoutId);
+    if (useCardioEditor) {
+      return CardioEditor(
+        key: ValueKey((widget.workoutId, EditorType.cardio)),
+        draftScope: scope,
+        revision: workout.version,
+        editingHeader: _isEditingHeader,
+        restoreMetadata: restoreMetadata,
+        creation: _details,
+        workoutId: widget.workoutId,
+        header: overviewHeader,
+        initialSets: workout.cardioSets ?? [],
+      );
+    }
+
+    return BlocBuilder<ProfileCubit, ProfileState>(
+      buildWhen: (previous, current) =>
+          previous.system?.units != current.system?.units,
+      builder: (context, profileState) {
+        final units = profileState.system?.units ?? Units.metric;
+        return useAdvancedEditor
+            ? AdvancedEditor(
+                key: ValueKey((widget.workoutId, true)),
+                draftScope: scope,
+                revision: workout.version,
+                editingHeader: _isEditingHeader,
+                restoreMetadata: restoreMetadata,
+                creation: _details,
+                workoutId: widget.workoutId,
+                header: overviewHeader,
+                initialSets: workout.sets ?? [],
+                initialEditorSets: _upgradedBasicSets,
+                initiallyDirty: _upgradedFromBasic,
+                forceFullSave: _upgradedFromBasic,
+                units: units,
+              )
+            : BasicEditor(
+                key: ValueKey((widget.workoutId, false)),
+                draftScope: scope,
+                revision: workout.version,
+                editingHeader: _isEditingHeader,
+                restoreMetadata: restoreMetadata,
+                creation: _details,
+                workoutId: widget.workoutId,
+                header: overviewHeader,
+                initialSets: workout.sets ?? [],
+                units: units,
+                onDraftSetsChanged: (sets) => _latestBasicSets = sets,
+              );
+      },
     );
   }
 
@@ -204,6 +392,11 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
 
         AppSnackBar.showError(context, state.error!.description);
       },
+      buildWhen: (previous, current) =>
+          previous.isLoading != current.isLoading ||
+          previous.isDetailLoading != current.isDetailLoading ||
+          previous.selectedWorkout != current.selectedWorkout ||
+          previous.error != current.error,
       builder: (context, state) {
         final workout = state.selectedWorkout;
         final isSkeletonLoading =
@@ -231,13 +424,6 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
           );
         }
 
-        final bool hasComplexSets = (workout.sets ?? []).any(
-          (set) => set.setType != WorkoutSetType.standard,
-        );
-        final bool useCardioEditor = workout.editorType == EditorType.cardio;
-        final bool useAdvancedEditor =
-            workout.editorType == EditorType.advanced || hasComplexSets;
-
         final changed = _details;
         final preview = changed == null
             ? workout
@@ -248,147 +434,41 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
                 description: changed.description,
                 editorType: changed.editorType,
               );
+        final hasComplexSets = (workout.sets ?? []).any(
+          (set) => set.setType != WorkoutSetType.standard,
+        );
+        final useCardioEditor = preview.editorType == EditorType.cardio;
+        final useAdvancedEditor =
+            preview.editorType == EditorType.advanced || hasComplexSets;
+
         void restoreMetadata(Map<String, dynamic> map) {
-          final nameValue = map['name'] as String;
-          final difficulty = Difficulty.values.byName(
-            map['difficulty'] as String,
-          );
-          final isFavorite = map['isFavorite'] as bool;
-          final description = map['description'] as String?;
-          final editorType = EditorType.values.byName(
-            map['editorType'] as String,
-          );
-          setState(
-            () => _details = WorkoutInput(
-              name: nameValue,
-              isFavorite: isFavorite,
-              difficulty: difficulty,
-              editorType: editorType,
-              description: Nullable(description),
-              picture: Nullable(
-                workout.picture != null
-                    ? PictureData(
-                        uri: workout.picture!.uri,
-                        storage: workout.picture!.storage,
-                      )
-                    : null,
-              ),
-              video: Nullable(
-                workout.video != null
-                    ? VideoData(
-                        uri: workout.video!.uri,
-                        platform: workout.video!.platform,
-                      )
-                    : null,
-              ),
-              phase: Nullable(workout.phase),
-            ),
-          );
+          final restored = workoutInputFromDraftMetadata(map, base: workout);
+          setState(() {
+            _details = restored;
+            if (restored.editorType == EditorType.advanced &&
+                workout.editorType == EditorType.basic &&
+                !hasComplexSets) {
+              _upgradedFromBasic = true;
+            }
+          });
         }
 
-        final header = _isEditingHeader
-            ? WorkoutHeaderEditCard(
-                workout: preview,
-                isLoading: state.isLoading,
-                onCancel: () {
-                  setState(() {
-                    _isEditingHeader = false;
-                  });
-                },
-                onSubmit:
-                    ({
-                      required String name,
-                      required bool isFavorite,
-                      required Difficulty difficulty,
-                      required EditorType editorType,
-                      String? description,
-                    }) async {
-                      _details = WorkoutInput(
-                        name: name,
-                        isFavorite: isFavorite,
-                        difficulty: difficulty,
-                        editorType: editorType,
-                        description: Nullable(description),
-                        picture: Nullable(
-                          workout.picture != null
-                              ? PictureData(
-                                  uri: workout.picture!.uri,
-                                  storage: workout.picture!.storage,
-                                )
-                              : null,
-                        ),
-                        video: Nullable(
-                          workout.video != null
-                              ? VideoData(
-                                  uri: workout.video!.uri,
-                                  platform: workout.video!.platform,
-                                )
-                              : null,
-                        ),
-                        phase: Nullable(workout.phase),
-                      );
-
-                      if (!mounted) return;
-
-                      setState(() {
-                        _isEditingHeader = false;
-                      });
-                    },
-              )
-            : WorkoutHeaderCard(
-                actionButtonIcon: Icons.edit_outlined,
-                actionButtonPress: () {
-                  setState(() {
-                    _isEditingHeader = true;
-                  });
-                },
-                workoutDto: preview,
-              );
-        final overviewHeader = Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(preview.name, style: context.appTheme.textTheme.titleLarge),
-            header,
-          ],
+        final overviewHeader = _buildOverviewHeader(
+          context,
+          workout,
+          preview,
+          state.isLoading,
         );
-        final Widget editor = useCardioEditor
-            ? CardioEditor(
-                revision: workout.version,
-                editingHeader: _isEditingHeader,
-                restoreMetadata: restoreMetadata,
-                creation: changed,
-                workoutId: widget.workoutId,
-                header: overviewHeader,
-                initialSets: workout.cardioSets ?? [],
-              )
-            : BlocBuilder<ProfileCubit, ProfileState>(
-                builder: (context, profileState) {
-                  final units = profileState.system?.units ?? Units.metric;
-                  return useAdvancedEditor
-                      ? AdvancedEditor(
-                          revision: workout.version,
-                          editingHeader: _isEditingHeader,
-                          restoreMetadata: restoreMetadata,
-                          creation: changed,
-                          workoutId: widget.workoutId,
-                          header: overviewHeader,
-                          initialSets: workout.sets ?? [],
-                          units: units,
-                        )
-                      : BasicEditor(
-                          revision: workout.version,
-                          editingHeader: _isEditingHeader,
-                          restoreMetadata: restoreMetadata,
-                          creation: changed,
-                          workoutId: widget.workoutId,
-                          header: overviewHeader,
-                          initialSets: workout.sets ?? [],
-                          units: units,
-                        );
-                },
-              );
 
-        return editor;
+        return _buildEditor(
+          context,
+          workout: workout,
+          preview: preview,
+          overviewHeader: overviewHeader,
+          useCardioEditor: useCardioEditor,
+          useAdvancedEditor: useAdvancedEditor,
+          restoreMetadata: restoreMetadata,
+        );
       },
     );
   }

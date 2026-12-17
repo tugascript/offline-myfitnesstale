@@ -45,6 +45,7 @@ final class CardioSetExerciseEditorData {
     this.restSecs = 0,
     int? internalId,
   }) : internalId = internalId ?? UniqueKey().hashCode;
+
   Map<String, Object?> toDraft() => {
     'id': id,
     'position': position,
@@ -57,6 +58,7 @@ final class CardioSetExerciseEditorData {
     'quantity': quantity,
     'restSecs': restSecs,
   };
+
   factory CardioSetExerciseEditorData.fromDraft(Map<String, dynamic> map) =>
       CardioSetExerciseEditorData(
         id: map['id'] as int?,
@@ -75,6 +77,21 @@ final class CardioSetExerciseEditorData {
         mode: CardioBaseMode.values.byName(map['mode'] as String),
         quantity: map['quantity'] as int,
         restSecs: map['restSecs'] as int,
+      );
+
+  CardioSetExerciseEditorData copy({bool clearIds = false}) =>
+      CardioSetExerciseEditorData(
+        internalId: clearIds ? null : internalId,
+        id: clearIds ? null : id,
+        position: position,
+        exerciseId: exerciseId,
+        exerciseName: exerciseName,
+        exerciseDefaultMode: exerciseDefaultMode,
+        exerciseUnitType: exerciseUnitType,
+        exerciseUnit: exerciseUnit,
+        mode: mode,
+        quantity: quantity,
+        restSecs: restSecs,
       );
 }
 
@@ -96,6 +113,7 @@ final class CardioSetEditorData {
     this.exercises = const [],
     int? internalId,
   }) : internalId = internalId ?? UniqueKey().hashCode;
+
   Map<String, Object?> toDraft() => {
     'id': id,
     'position': position,
@@ -104,6 +122,7 @@ final class CardioSetEditorData {
     'rounds': rounds,
     'exercises': exercises.map((v) => v.toDraft()).toList(),
   };
+
   factory CardioSetEditorData.fromDraft(Map<String, dynamic> map) =>
       CardioSetEditorData(
         id: map['id'] as int?,
@@ -119,4 +138,14 @@ final class CardioSetEditorData {
             )
             .toList(),
       );
+
+  CardioSetEditorData copy({bool clearIds = false}) => CardioSetEditorData(
+    internalId: clearIds ? null : internalId,
+    id: clearIds ? null : id,
+    position: position,
+    setType: setType,
+    restSecs: restSecs,
+    rounds: rounds,
+    exercises: exercises.map((e) => e.copy(clearIds: clearIds)).toList(),
+  );
 }

@@ -19,6 +19,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../../../data/utils/enums.dart';
 import '../../../../../data/utils/json_data.dart';
+import '../basic_editor/set_editor_data.dart';
 import '../editors/exercise_target_editor_data.dart';
 
 final class AlternativeExerciseData {
@@ -37,7 +38,9 @@ final class AlternativeExerciseData {
 
   @override
   int get hashCode => id.hashCode ^ name.hashCode;
+
   Map<String, Object?> toDraft() => {'id': id, 'name': name};
+
   factory AlternativeExerciseData.fromDraft(Map<String, dynamic> map) =>
       AlternativeExerciseData(
         id: map['id'] as int,
@@ -75,6 +78,7 @@ final class ComplexSetExerciseEditorData {
     this.targetsModified = false,
     int? internalId,
   }) : internalId = internalId ?? UniqueKey().hashCode;
+
   Map<String, Object?> toDraft() => {
     'id': id,
     'position': position,
@@ -91,6 +95,7 @@ final class ComplexSetExerciseEditorData {
     'targets': targets.map((v) => v.toDraft()).toList(),
     'targetsModified': targetsModified,
   };
+
   factory ComplexSetExerciseEditorData.fromDraft(Map<String, dynamic> map) =>
       ComplexSetExerciseEditorData(
         id: map['id'] as int?,
@@ -122,6 +127,25 @@ final class ComplexSetExerciseEditorData {
             .toList(),
         targetsModified: map['targetsModified'] as bool,
       );
+
+  ComplexSetExerciseEditorData copy({bool clearIds = false}) =>
+      ComplexSetExerciseEditorData(
+        internalId: clearIds ? null : internalId,
+        id: clearIds ? null : id,
+        position: position,
+        minReps: minReps,
+        maxReps: maxReps,
+        toMaxReps: toMaxReps,
+        difficulty: difficulty,
+        exerciseId: exerciseId,
+        exerciseName: exerciseName,
+        exerciseMuscleGroup: exerciseMuscleGroup,
+        alternativeExercises: Set<AlternativeExerciseData>.from(
+          alternativeExercises,
+        ),
+        targets: targets.map((t) => t.copy()).toList(),
+        targetsModified: clearIds ? true : targetsModified,
+      );
 }
 
 final class ComplexSetEditorData {
@@ -146,6 +170,7 @@ final class ComplexSetEditorData {
     this.exercises = const [],
     int? internalId,
   }) : internalId = internalId ?? UniqueKey().hashCode;
+
   Map<String, Object?> toDraft() => {
     'id': id,
     'setType': setType.name,
@@ -156,6 +181,7 @@ final class ComplexSetEditorData {
     'maxRestSecs': maxRestSecs,
     'exercises': exercises.map((v) => v.toDraft()).toList(),
   };
+
   factory ComplexSetEditorData.fromDraft(Map<String, dynamic> map) =>
       ComplexSetEditorData(
         id: map['id'] as int?,
@@ -173,4 +199,45 @@ final class ComplexSetEditorData {
             )
             .toList(),
       );
+
+  ComplexSetEditorData copy({bool clearIds = false}) => ComplexSetEditorData(
+    internalId: clearIds ? null : internalId,
+    id: clearIds ? null : id,
+    position: position,
+    minSets: minSets,
+    maxSets: maxSets,
+    recommendedRestSecs: recommendedRestSecs,
+    maxRestSecs: maxRestSecs,
+    setType: setType,
+    exercises: exercises.map((e) => e.copy(clearIds: clearIds)).toList(),
+  );
+}
+
+List<ComplexSetEditorData> basicSetsToComplexSets(List<SetEditorData> sets) {
+  return [
+    for (int i = 0; i < sets.length; i++)
+      ComplexSetEditorData(
+        id: sets[i].id,
+        position: i + 1,
+        setType: WorkoutSetType.standard,
+        minSets: sets[i].minSets,
+        maxSets: sets[i].maxSets > 0 ? sets[i].maxSets : null,
+        recommendedRestSecs: sets[i].recommendedRestSecs,
+        maxRestSecs: sets[i].maxRestSecs > 0 ? sets[i].maxRestSecs : null,
+        exercises: [
+          ComplexSetExerciseEditorData(
+            id: sets[i].setExerciseId,
+            position: 1,
+            minReps: sets[i].minReps,
+            maxReps: sets[i].maxReps > 0 ? sets[i].maxReps : null,
+            toMaxReps: sets[i].toMaxReps,
+            exerciseId: sets[i].exerciseId,
+            exerciseName: sets[i].exerciseName,
+            exerciseMuscleGroup: sets[i].exerciseMuscleGroup,
+            targets: sets[i].targets.map((t) => t.copy()).toList(),
+            targetsModified: sets[i].targetsModified,
+          ),
+        ],
+      ),
+  ];
 }

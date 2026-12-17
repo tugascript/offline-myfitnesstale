@@ -131,8 +131,8 @@ class _WorkoutPlanWorkoutRowEditorState
                     widget.onChanged(updated);
                   },
           ),
-          SizedBox(height: sizes.halfSpacing),
-          if (widget.advanced)
+          if (widget.advanced) ...[
+            SizedBox(height: sizes.halfSpacing),
             AppSwitchTile(
               title: widget.isDayOptional
                   ? 'Optional (inherited from day)'
@@ -149,12 +149,12 @@ class _WorkoutPlanWorkoutRowEditorState
               contentPadding: EdgeInsets.symmetric(
                 vertical: sizes.quarterPadding,
               ),
-              thumbSize: sizes.fontSize * 1.4,
               onChanged: (value) {
                 final updated = widget.workout.copy()..isOptional = value;
                 widget.onChanged(updated);
               },
             ),
+          ],
         ],
       ),
     );
