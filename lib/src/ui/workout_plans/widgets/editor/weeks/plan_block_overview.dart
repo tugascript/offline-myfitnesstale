@@ -27,6 +27,7 @@ import '../../../../common/common.dart';
 import '../../../../core/design_system/design_system.dart';
 import 'workout_plan_day_editor.dart';
 import 'workout_plan_editor_data.dart';
+import 'workout_plan_editor_rules.dart';
 
 const List<String> _weekdayNames = [
   'Monday',
@@ -78,14 +79,9 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
   final _settingsVersion = ValueNotifier<int>(0);
 
   static bool _isDayInvalid(WorkoutPlanDayEditorData? day) =>
-      day != null &&
-      !day.isRestDay &&
-      (day.workouts.isEmpty || day.workouts.any((w) => w.workoutId == null));
+      day != null && day.isIncomplete;
 
-  static bool _canSubmitDay(WorkoutPlanDayEditorData day) =>
-      day.isRestDay ||
-      (day.workouts.isNotEmpty &&
-          day.workouts.every((w) => w.workoutId != null));
+  static bool _canSubmitDay(WorkoutPlanDayEditorData day) => !day.isIncomplete;
 
   @override
   void initState() {
