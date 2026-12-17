@@ -371,8 +371,6 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
           toMaxReps: exerciseData.toMaxReps,
         );
         return EditorItem<ComplexSetExerciseEditorData>(
-          framed: false,
-          showChevron: true,
           title: exerciseData.exerciseName ?? 'Select exercise',
           summary:
               '$repsStr${formatDraftTargets(exerciseData.targets, widget.units)}',

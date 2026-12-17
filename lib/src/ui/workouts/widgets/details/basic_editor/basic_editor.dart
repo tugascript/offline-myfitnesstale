@@ -423,8 +423,6 @@ class _BasicEditorState extends State<BasicEditor> {
         }
         return EditorItem<SetEditorData>(
           key: _rows.isFirstInvalid(item) ? _invalidKey : null,
-          framed: false,
-          showChevron: true,
           index: index + 1,
           error: _rows.isRowInvalid(item) ? 'Check exercise and targets' : null,
           title: item.exerciseName ?? 'Choose exercise',
@@ -530,7 +528,7 @@ class _BasicEditorState extends State<BasicEditor> {
           onAdd: () => _addSet(state),
           onSave: _onComplete,
           busy: isBusy,
-          dataVersionListenable: _rows.dataVersion,
+          dataVersion: _rows.dataVersion,
           buildItems: () => _rows.values.map((set) => set.toDraft()).toList(),
           onRestore: (data) {
             setState(() {

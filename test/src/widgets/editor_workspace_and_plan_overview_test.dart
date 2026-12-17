@@ -75,7 +75,7 @@ void main() {
             scope: scope,
             title: 'Test Editor',
             header: const Text('Header'),
-            dataVersion: 0,
+            dataVersion: ValueNotifier(0),
             buildItems: () => const [
               {'id': 1},
             ],
@@ -137,7 +137,7 @@ void main() {
             autoResume: true,
             title: 'Test Editor',
             header: const Text('Header'),
-            dataVersion: 0,
+            dataVersion: ValueNotifier(0),
             buildItems: () => const [
               {'id': 1},
             ],
@@ -357,7 +357,7 @@ void main() {
             header: const Text('Header'),
             metadata: const {'name': 'Renamed Draft Name'},
             restoreMetadata: (meta) => restoredMeta = meta,
-            dataVersion: 0,
+            dataVersion: ValueNotifier(0),
             buildItems: () => const [],
             restore: (rows) => restoredRows = rows,
             add: () {},
@@ -392,7 +392,7 @@ void main() {
             forceFullSave: true,
             title: 'Upgraded Editor',
             header: const Text('Header'),
-            dataVersion: 0,
+            dataVersion: ValueNotifier(0),
             buildItems: () => const [
               {'id': 1},
             ],
@@ -540,7 +540,7 @@ void main() {
             sectionTitle: 'Exercises',
             itemCount: 3,
             header: const Text('Header'),
-            dataVersion: 0,
+            dataVersion: ValueNotifier(0),
             buildItems: () => const [
               {'id': 1},
             ],
@@ -942,7 +942,7 @@ void main() {
           scope: scope,
           title: 'Test Editor',
           header: const Text('Header'),
-          dataVersionListenable: dataVersion,
+          dataVersion: dataVersion,
           buildItems: () => rows,
           restore: (restored) => rows = restored.cast<Map<String, Object?>>(),
           add: () {},
