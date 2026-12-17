@@ -32,6 +32,7 @@ import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_upsert_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/editor_draft_dao.dart';
+import 'package:myfitnesstale/src/data/utils/where_builder.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 
@@ -306,23 +307,20 @@ void main() {
     final planText = planRows.map((row) => row['detail'] as String).join(' | ');
     expect(planText, contains('USING INDEX'));
 
-    final predicate =
-        '(${EditorDraftColumns.scope.greaterThanOrEqual} AND ${EditorDraftColumns.scope.lessThan})';
+    final multiPrefixWhere = WhereBuilder();
+    for (final prefix in const ['workout', 'basic', 'advanced', 'cardio']) {
+      multiPrefixWhere.orGroup(
+        WhereBuilder()
+          ..and(EditorDraftColumns.scope.greaterThanOrEqual, '$prefix:new:')
+          ..and(EditorDraftColumns.scope.lessThan, '$prefix:new;'),
+      );
+    }
     final multiPrefixPlanRows = await db.rawQuery(
       'EXPLAIN QUERY PLAN SELECT ${EditorDraftColumns.scope.value}, ${EditorDraftColumns.payload.value} '
       'FROM ${EditorDraft.table} '
-      'WHERE ${List.filled(4, predicate).join(' OR ')} '
+      'WHERE ${multiPrefixWhere.where} '
       'ORDER BY ${EditorDraftColumns.updatedAt.orderDesc}',
-      const [
-        'workout:new:',
-        'workout:new;',
-        'basic:new:',
-        'basic:new;',
-        'advanced:new:',
-        'advanced:new;',
-        'cardio:new:',
-        'cardio:new;',
-      ],
+      multiPrefixWhere.args,
     );
     final multiPrefixPlanText = multiPrefixPlanRows
         .map((row) => row['detail'] as String)

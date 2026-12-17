@@ -39,6 +39,9 @@ mixin Columns {
   String inList(int length) =>
       "$value IN (${List.filled(length, "?").join(", ")})";
 
+  String notInList(int length) =>
+      "$value NOT IN (${List.filled(length, "?").join(", ")})";
+
   String get orderAsc => "$value ASC";
 
   String get orderDesc => "$value DESC";
