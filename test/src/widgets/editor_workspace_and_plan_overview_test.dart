@@ -22,6 +22,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/editor_draft_model.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_day_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_week_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_workout_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/workout_plan_input.dart';
@@ -37,6 +38,7 @@ import 'package:myfitnesstale/src/ui/workout_plans/view_models/workout_plan_cubi
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/plan_block_overview.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/workout_plan_editor_data.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/workout_plan_weeks_editor.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/workout_plan_header_edit_card.dart';
 import 'package:myfitnesstale/src/ui/workouts/view_models/workout_cubit.dart';
 
 import '../../support/test_database.dart';
@@ -689,10 +691,14 @@ void main() {
       }
       await tester.pumpAndSettle();
 
-      // Trigger a dirty edit (change block duration 1 week -> 2 weeks) so save runs
+      // Open the Week 1 block card, change duration 1 week -> 2 weeks, tap DONE, then SAVE
+      await tester.tap(find.text('Week 1'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('1 week'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('2 weeks').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('DONE'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('SAVE'));
@@ -722,7 +728,7 @@ void main() {
   );
 
   testWidgets(
-    'WorkoutPlanWeeksEditor block tabs manage toggle fits 320px width and 2.0x text scale',
+    'WorkoutPlanWeeksEditor 2-level block flow fits 320px width and 2.0x text scale',
     (tester) async {
       tester.view.physicalSize = const Size(320, 844);
       tester.view.devicePixelRatio = 1.0;
@@ -772,11 +778,151 @@ void main() {
 
       await tester.tap(find.text('ADD BLOCK'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('MANAGE BLOCKS'));
+      expect(find.byType(PlanBlockOverview), findsOneWidget);
+      await tester.tap(find.text('DONE'));
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(find.text('DONE MANAGING BLOCKS'), findsOneWidget);
+      expect(find.text('Week 1'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'PlanBlockOverview opens Basic Day bottom sheet without Add Workout list, and Advanced Day full page with Add Workout',
+    (tester) async {
+      final week = WorkoutPlanWeekEditorData(
+        startWeek: 1,
+        endWeek: 1,
+        days: [
+          WorkoutPlanDayEditorData(day: 1, isRestDay: false, workouts: []),
+        ],
+      );
+
+      // 1. Basic mode -> Bottom sheet with direct single-workout row (no Add Workout button)
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: PlanBlockOverview(
+                week: week,
+                advanced: false,
+                moving: false,
+                onChanged: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Monday'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(find.text('Add Workout'), findsNothing);
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+
+      // 2. Advanced mode -> Full page with Add Workout list
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: PlanBlockOverview(
+                week: week,
+                advanced: true,
+                moving: false,
+                onChanged: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Monday'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.text('Add Workout'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'WorkoutPlanHeaderEditCard switches Basic/Advanced mode and locks when required by schedule',
+    (tester) async {
+      bool? submittedAdvanced;
+      final plan = WorkoutPlanDto(
+        id: 1,
+        name: 'Plan A',
+        isFavorite: false,
+        difficulty: Difficulty.beginner,
+        scheduleType: WorkoutPlanScheduleType.fixed,
+        currentVersion: 1,
+        totalWeeks: 1,
+        totalDays: 1,
+        totalWorkouts: 1,
+        createdBy: CreatedBy.user,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: WorkoutPlanHeaderEditCard(
+                plan: plan,
+                isLoading: false,
+                initialAdvanced: false,
+                canChangeEditorMode: true,
+                onAdvancedSubmitted: (v) => submittedAdvanced = v,
+                onCancel: () {},
+                onSubmit: ({
+                  required name,
+                  required isFavorite,
+                  required difficulty,
+                  required scheduleType,
+                  description,
+                }) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('workout-plan-form-editor-mode')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Advanced').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('UPDATE WORKOUT PLAN'));
+      await tester.pumpAndSettle();
+      expect(submittedAdvanced, isTrue);
+
+      // Locked when schedule requires Advanced
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: WorkoutPlanHeaderEditCard(
+                plan: plan,
+                isLoading: false,
+                initialAdvanced: true,
+                canChangeEditorMode: false,
+                onCancel: () {},
+                onSubmit: ({
+                  required name,
+                  required isFavorite,
+                  required difficulty,
+                  required scheduleType,
+                  description,
+                }) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(
+        find.text(
+          'Advanced mode is required by the current schedule (multiple workouts per day or per-workout optionality).',
+        ),
+        findsOneWidget,
+      );
     },
   );
 

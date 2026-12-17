@@ -50,15 +50,18 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('workout-plan-add')));
       await harness.pumpUntilFound(tester, find.text('CREATE WORKOUT PLAN'));
       await _enterField(tester, 'Name', 'Journey Plan Updated');
+      await tester.tap(
+        find.byKey(const ValueKey('workout-plan-form-editor-mode')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Advanced').last);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('CREATE WORKOUT PLAN'));
       await harness.pumpUntilFound(tester, find.text('ADD BLOCK'));
       await tester.ensureVisible(find.text('ADD BLOCK'));
       await tester.tap(find.text('ADD BLOCK'));
       await harness.pumpUntilFound(tester, find.text('Monday'));
       expect(find.text('Unscheduled'), findsNWidgets(7));
-      await tester.tap(find.text('Advanced'));
-      await tester.pump(const Duration(milliseconds: 500));
-      await harness.pumpUntilFound(tester, find.text('Monday'));
       await tester.ensureVisible(find.text('Monday'));
       await tester.tap(find.text('Monday'));
       await harness.pumpUntilFound(tester, find.text('Add Workout'));
@@ -74,6 +77,8 @@ void main() {
       await tester.tap(find.text(workoutNames[1]).last);
       await harness.pumpUntilAbsent(tester, find.byType(Dialog));
 
+      await tester.tap(find.text('DONE'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('DONE'));
       await harness.pumpUntilAbsent(tester, find.text('DONE'));
       final savePlan = find.text('SAVE');

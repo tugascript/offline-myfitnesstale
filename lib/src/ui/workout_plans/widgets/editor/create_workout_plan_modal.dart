@@ -43,6 +43,7 @@ class CreateWorkoutPlanModal extends StatefulWidget {
 
 class _CreateWorkoutPlanModalState extends State<CreateWorkoutPlanModal> {
   int _draftsRefreshKey = 0;
+  bool _selectedAdvanced = false;
 
   @override
   Widget build(BuildContext context) {
@@ -68,6 +69,7 @@ class _CreateWorkoutPlanModalState extends State<CreateWorkoutPlanModal> {
         MaterialPageRoute(
           builder: (_) => _UnpublishedWorkoutPlanEditorPage(
             initialInput: input,
+            initialAdvanced: _selectedAdvanced,
             draftScope: draftScope,
             autoResume: autoResume,
           ),
@@ -130,6 +132,9 @@ class _CreateWorkoutPlanModalState extends State<CreateWorkoutPlanModal> {
                   initialName: '',
                   initialIsFavorite: false,
                   initialDifficulty: Difficulty.beginner,
+                  showEditorMode: true,
+                  initialAdvanced: _selectedAdvanced,
+                  onAdvancedSubmitted: (value) => _selectedAdvanced = value,
                   initialDescription: null,
                   onSubmit: open,
                 ),
@@ -144,11 +149,13 @@ class _CreateWorkoutPlanModalState extends State<CreateWorkoutPlanModal> {
 
 class _UnpublishedWorkoutPlanEditorPage extends StatefulWidget {
   final WorkoutPlanInput initialInput;
+  final bool initialAdvanced;
   final String? draftScope;
   final bool autoResume;
 
   const _UnpublishedWorkoutPlanEditorPage({
     required this.initialInput,
+    this.initialAdvanced = false,
     this.draftScope,
     required this.autoResume,
   });
@@ -163,6 +170,8 @@ class _UnpublishedWorkoutPlanEditorPageState
   late final String _draftScope =
       widget.draftScope ?? newUnpublishedPlanScope();
   late WorkoutPlanInput _input = widget.initialInput;
+  late bool _advanced = widget.initialAdvanced;
+  bool _requiresAdvanced = false;
   bool _isEditingHeader = false;
   bool _hasBlocks = false;
 
@@ -187,10 +196,14 @@ class _UnpublishedWorkoutPlanEditorPageState
   }
 
   Widget _buildHeaderCard(BuildContext context, bool isLoading) {
+    final effectiveAdvanced = _advanced || _requiresAdvanced;
     if (_isEditingHeader) {
       return WorkoutPlanHeaderEditCard(
         plan: _previewDto,
         isLoading: isLoading,
+        initialAdvanced: effectiveAdvanced,
+        canChangeEditorMode: !_requiresAdvanced,
+        onAdvancedSubmitted: (value) => setState(() => _advanced = value),
         onCancel: () => setState(() => _isEditingHeader = false),
         onSubmit:
             ({
@@ -214,6 +227,7 @@ class _UnpublishedWorkoutPlanEditorPageState
       );
     }
 
+    final colors = context.appColors;
     return DraftEntityHeaderCard(
       name: _input.name,
       isFavorite: _input.isFavorite,
@@ -225,6 +239,11 @@ class _UnpublishedWorkoutPlanEditorPageState
         DifficultyBadge(difficulty: _input.difficulty, isCompact: true),
         WorkoutPlanScheduleTypeBadge(
           scheduleType: _input.scheduleType,
+          isCompact: true,
+        ),
+        AppBadge(
+          label: effectiveAdvanced ? 'Advanced' : 'Basic',
+          color: effectiveAdvanced ? colors.primaryEmphasis : colors.textSubtle,
           isCompact: true,
         ),
       ],
@@ -245,6 +264,12 @@ class _UnpublishedWorkoutPlanEditorPageState
       scheduleType: _input.scheduleType,
       initialWeeks: const [],
       editingHeader: _isEditingHeader,
+      advanced: _advanced || _requiresAdvanced,
+      onRequiresAdvancedChanged: (req) {
+        if (_requiresAdvanced != req) {
+          setState(() => _requiresAdvanced = req);
+        }
+      },
       autoResume: widget.autoResume,
       restoreMetadata: _restoreMetadata,
       onHasWeeksChanged: (hasWeeks) => setState(() => _hasBlocks = hasWeeks),
