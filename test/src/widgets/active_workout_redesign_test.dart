@@ -895,4 +895,213 @@ void main() {
       expect(footerHeights.toSet().length, 1);
     },
   );
+
+  testWidgets(
+    'ActiveSetExerciseLog nudges weight and reps with live target feedback across metric and imperial',
+    (tester) async {
+      const ResolvedWorkoutSetExerciseTarget target = (
+        targetReps: 10,
+        targetWeight: 80000,
+        effectiveFrom: 1700000000,
+        isSetOverride: false,
+      );
+      int? loggedWeightGrams;
+      int? loggedReps;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ActiveSetExerciseLog(
+                units: Units.metric,
+                initialDifficultyType: WorkoutSetExerciseDifficultyType.rir,
+                initialDifficultyValue: 2,
+                workoutSetExerciseId: 100,
+                exerciseId: 1,
+                setNumber: 1,
+                initialWeightGrams: 80000,
+                initialReps: 10,
+                target: target,
+                isLoading: false,
+                isOptional: false,
+                onLogSet:
+                    ({
+                      required weightGrams,
+                      required reps,
+                      required difficulty,
+                    }) {
+                      loggedWeightGrams = weightGrams;
+                      loggedReps = reps;
+                    },
+                onSkip: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('On target'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('active-weight-increment')));
+      await tester.pump();
+      expect(find.text('+2.5 kg'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('active-weight-decrement')));
+      await tester.pump();
+      expect(find.text('On target'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('active-reps-increment')));
+      await tester.pump();
+      expect(find.text('+1 reps'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('active-reps-decrement')));
+      await tester.pump();
+      expect(find.text('On target'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('active-weight-increment')));
+      await tester.tap(find.byKey(const ValueKey('active-reps-increment')));
+      await tester.pump();
+      await tester.tap(find.text('LOG SET'));
+      await tester.pump();
+      expect(loggedWeightGrams, 82500);
+      expect(loggedReps, 11);
+
+      // Verify imperial ±5 lb steppers and 320px/2.0x fit
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (_, child) => MediaQuery(
+            data: const MediaQueryData(
+              size: Size(320, 568),
+              textScaler: TextScaler.linear(2.0),
+            ),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ActiveSetExerciseLog(
+                units: Units.imperial,
+                initialDifficultyType: WorkoutSetExerciseDifficultyType.rir,
+                initialDifficultyValue: 2,
+                workoutSetExerciseId: 100,
+                exerciseId: 1,
+                setNumber: 1,
+                initialWeightGrams: 45359, // ~100 lb
+                initialReps: 10,
+                target: target,
+                isLoading: false,
+                isOptional: false,
+                onLogSet: ({
+                  required weightGrams,
+                  required reps,
+                  required difficulty,
+                }) {},
+                onSkip: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text('-5'), findsOneWidget);
+      expect(find.text('+5'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'ActiveRestTimer ±15s buttons adjust countdown without altering elapsed seconds submitted',
+    (tester) async {
+      final now = DateTime.utc(2026, 12, 18, 8, 0);
+      int? reportedElapsed;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ActiveRestTimer(
+              recommendedSecs: 90,
+              maxSecs: 120,
+              now: () => now,
+              onNext: (secs) {
+                reportedElapsed = secs;
+              },
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('02:00'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('active-rest-plus-15')));
+      await tester.pump();
+      expect(find.text('02:15'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('active-rest-minus-15')));
+      await tester.pump();
+      expect(find.text('02:00'), findsOneWidget);
+
+      await tester.tap(find.text('NEXT'));
+      await tester.pump();
+      expect(reportedElapsed, 0);
+    },
+  );
+
+  testWidgets(
+    'ActiveCardioUnitsExercise nudges quantity by smart step and fits 320px/2.0x scale',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      int? submittedQuantity;
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (_, child) => MediaQuery(
+            data: const MediaQueryData(
+              size: Size(320, 568),
+              textScaler: TextScaler.linear(2.0),
+            ),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ActiveCardioUnitsExercise(
+                workoutCardioSetExerciseId: 201,
+                roundNumber: 1,
+                initialQuantity: 500,
+                targetQuantity: 500,
+                unit: 'm',
+                isLoading: false,
+                onComplete:
+                    ({required quantity, required elapsedSecs, required rpe}) {
+                      submittedQuantity = quantity;
+                    },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text('-50'), findsOneWidget);
+      expect(find.text('+50'), findsOneWidget);
+
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('active-cardio-units-increment')),
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('active-cardio-units-increment')),
+      );
+      await tester.pump();
+      expect(find.text('+50 m'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('COMPLETE & NEXT'));
+      await tester.tap(find.text('COMPLETE & NEXT'));
+      await tester.pump();
+      expect(submittedQuantity, 550);
+    },
+  );
 }

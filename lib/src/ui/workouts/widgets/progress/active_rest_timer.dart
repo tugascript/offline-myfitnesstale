@@ -18,6 +18,7 @@
 import 'dart:async';
 
 import 'package:clock/clock.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/design_system/design_system.dart';
@@ -55,12 +56,46 @@ class ActiveRestTimerState extends State<ActiveRestTimer>
   late DateTime _startedAt;
   bool _isSubmitting = false;
   Timer? _restTimer;
+  int _adjustmentSecs = 0;
+  ActiveRestPhase? _lastNotifiedPhase;
 
   DateTime _now() => (widget.now ?? clock.now)();
 
   int get _elapsedSeconds {
     final delta = _now().difference(_startedAt);
     return delta.isNegative ? 0 : delta.inSeconds;
+  }
+
+  int get _adjustedRecommendedSecs =>
+      (widget.recommendedSecs + _adjustmentSecs).clamp(1, 3600);
+
+  int? get _adjustedMaxSecs => widget.maxSecs != null
+      ? (widget.maxSecs! + _adjustmentSecs).clamp(
+          _adjustedRecommendedSecs,
+          3600,
+        )
+      : null;
+
+  void _checkPhaseHaptic() {
+    final snapshot = computeRestSnapshot(
+      elapsedSecs: _elapsedSeconds,
+      recommendedSecs: _adjustedRecommendedSecs,
+      maxSecs: _adjustedMaxSecs,
+    );
+    if (snapshot.phase != _lastNotifiedPhase &&
+        (snapshot.phase == ActiveRestPhase.ready ||
+            snapshot.phase == ActiveRestPhase.overtime)) {
+      _lastNotifiedPhase = snapshot.phase;
+      HapticFeedback.mediumImpact();
+    }
+  }
+
+  void _adjustRest(int deltaSecs) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _adjustmentSecs += deltaSecs;
+      _lastNotifiedPhase = null;
+    });
   }
 
   @override
@@ -70,6 +105,7 @@ class ActiveRestTimerState extends State<ActiveRestTimer>
     _startedAt = widget.startedAt ?? _now();
     _restTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) {
+        _checkPhaseHaptic();
         setState(() {});
       }
     });
@@ -80,12 +116,15 @@ class ActiveRestTimerState extends State<ActiveRestTimer>
     super.didUpdateWidget(oldWidget);
     if (widget.startedAt != null && widget.startedAt != oldWidget.startedAt) {
       _startedAt = widget.startedAt!;
+      _adjustmentSecs = 0;
+      _lastNotifiedPhase = null;
     }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
+      _checkPhaseHaptic();
       setState(() {});
     }
   }
@@ -99,6 +138,7 @@ class ActiveRestTimerState extends State<ActiveRestTimer>
 
   Future<void> triggerNext() async {
     if (_isSubmitting || widget.isLoading) return;
+    HapticFeedback.mediumImpact();
     final elapsedSecs = _elapsedSeconds;
     setState(() {
       _isSubmitting = true;
@@ -133,17 +173,19 @@ class ActiveRestTimerState extends State<ActiveRestTimer>
     final colors = context.appColors;
     final sizes = context.appSizes;
 
+    final adjustedRecommended = _adjustedRecommendedSecs;
+    final adjustedMax = _adjustedMaxSecs;
     final snapshot = computeRestSnapshot(
       elapsedSecs: _elapsedSeconds,
-      recommendedSecs: widget.recommendedSecs,
-      maxSecs: widget.maxSecs,
+      recommendedSecs: adjustedRecommended,
+      maxSecs: adjustedMax,
     );
     final phaseColor = _phaseColor(colors, snapshot.phase);
-    final hasRange =
-        widget.maxSecs != null && widget.maxSecs! > widget.recommendedSecs;
+    final hasRange = adjustedMax != null && adjustedMax > adjustedRecommended;
     final rangeCaption = hasRange
-        ? 'Rec ${Formatters.formatDuration(widget.recommendedSecs)} · Max ${Formatters.formatDuration(widget.maxSecs!)}'
-        : 'Target ${Formatters.formatDuration(widget.recommendedSecs)}';
+        ? 'Rec ${Formatters.formatDuration(adjustedRecommended)} · Max ${Formatters.formatDuration(adjustedMax)}'
+        : 'Target ${Formatters.formatDuration(adjustedRecommended)}';
+    final canSubtract = (adjustedMax ?? adjustedRecommended) > 15;
 
     return AppCard(
       fullWidth: true,
@@ -202,6 +244,36 @@ class ActiveRestTimerState extends State<ActiveRestTimer>
               backgroundColor: theme.colorScheme.surfaceContainerHighest,
               minHeight: 8,
             ),
+            SizedBox(height: sizes.halfSpacing),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.surfaceVariant,
+                border: Border.all(color: colors.borderSubtle),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _RestAdjustButton(
+                      key: const ValueKey('active-rest-minus-15'),
+                      label: '-15s',
+                      semanticLabel: 'Subtract 15 seconds from rest timer',
+                      enabled: !widget.isLoading && canSubtract,
+                      onPressed: () => _adjustRest(-15),
+                    ),
+                  ),
+                  Container(width: 1, height: 40, color: colors.borderSubtle),
+                  Expanded(
+                    child: _RestAdjustButton(
+                      key: const ValueKey('active-rest-plus-15'),
+                      label: '+15s',
+                      semanticLabel: 'Add 15 seconds to rest timer',
+                      enabled: !widget.isLoading,
+                      onPressed: () => _adjustRest(15),
+                    ),
+                  ),
+                ],
+              ),
+            ),
             if (widget.nextStepSummary != null) ...[
               SizedBox(height: sizes.halfSpacing),
               Text(
@@ -224,6 +296,54 @@ class ActiveRestTimerState extends State<ActiveRestTimer>
               ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RestAdjustButton extends StatelessWidget {
+  final String label;
+  final String semanticLabel;
+  final bool enabled;
+  final VoidCallback onPressed;
+
+  const _RestAdjustButton({
+    super.key,
+    required this.label,
+    required this.semanticLabel,
+    required this.enabled,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final sizes = context.appSizes;
+
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: semanticLabel,
+      child: InkWell(
+        borderRadius: BorderRadius.zero,
+        onTap: enabled ? onPressed : null,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 40),
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: sizes.fontSize,
+                  fontWeight: FontWeight.w700,
+                  color: enabled ? colors.primaryEmphasis : colors.disabled,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

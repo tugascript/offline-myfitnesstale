@@ -541,7 +541,10 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
         isLoading: activeState.isLoading,
         onPrimaryPressed: mode == CardioBaseMode.time
             ? () => _cardioTimeKey.currentState?.triggerComplete()
-            : () => _cardioUnitsKey.currentState?.triggerComplete(),
+            : () {
+                FocusManager.instance.primaryFocus?.unfocus();
+                _cardioUnitsKey.currentState?.triggerComplete();
+              },
       );
     }
 
@@ -555,7 +558,10 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
       primaryLabel: 'Log Set',
       primaryIcon: Icons.check,
       isLoading: activeState.isLoading,
-      onPrimaryPressed: () => _strengthLogKey.currentState?.submit(),
+      onPrimaryPressed: () {
+        FocusManager.instance.primaryFocus?.unfocus();
+        _strengthLogKey.currentState?.submit();
+      },
       secondaryLabel: isOptional ? 'Skip to next group' : null,
       secondaryIcon: Icons.skip_next,
       onSecondaryPressed: isOptional
@@ -690,483 +696,503 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
                 final units = profileState.system?.units ?? Units.metric;
                 return AppSkeleton(
                   enabled: activeState.isLoading && isMissingStep,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (!isMissingStep)
-                        ActiveProgressBar(
-                          progress: activeState.progress,
-                          totalSets: activeState.totalSets,
-                          currentSet: activeState.totalCurrentSet,
-                          unitLabel: isCardio ? 'Round' : 'Set',
-                          startedAt: activeState.sessionStartedAt,
-                        ),
-                      Expanded(
-                        child: SingleChildScrollView(
-                          padding: EdgeInsets.all(sizes.viewPadding),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (activeState.isCompleted)
-                                const ActiveCompletedWorkout()
-                              else if (activeState.isPendingCompletion)
-                                ActivePendingCompletionCard(
-                                  isLoading: activeState.isLoading,
-                                  showFinishButton: false,
-                                  onFinishWorkout: () {
-                                    context
-                                        .read<ActiveWorkoutCubit>()
-                                        .completeWorkout();
-                                  },
-                                )
-                              else if (isMissingStep)
-                                const NotFoundActiveWorkout()
-                              else if (isCardio) ...[
-                                ActiveCardioExerciseCard(
-                                  setType: currentCardioSet!.setType,
-                                  currentBlock:
-                                      activeState.currentSetPosition + 1,
-                                  totalBlocks: totalBlocks,
-                                  currentRound: activeState.currentSetNumber,
-                                  totalRounds: currentCardioSet.rounds,
-                                  currentExercise:
-                                      activeState.currentExercisePosition + 1,
-                                  totalExercises: totalCardioExercises,
-                                  exerciseName: cardioExerciseDto!.name,
-                                  mode: currentCardioExercise!.mode,
-                                  targetQuantity:
-                                      currentCardioExercise.quantity,
-                                  unit: cardioExerciseDto
-                                      .getDetails<CardioExerciseDetails>()
-                                      ?.unit,
-                                  exerciseRestSecs:
-                                      currentCardioExercise.restSecs,
-                                  setRestSecs: currentCardioSet.restSecs,
-                                ),
-                                SizedBox(height: sizes.spacing),
-                                if (activeState.isResting)
-                                  ActiveRestTimer(
-                                    key: _restTimerKey,
-                                    recommendedSecs:
-                                        (activeState.pendingRestSecs ??
-                                                currentCardioSet.restSecs) >
-                                            0
-                                        ? (activeState.pendingRestSecs ??
-                                              currentCardioSet.restSecs)
-                                        : 1,
-                                    startedAt: _restStartedAt,
-                                    nextStepSummary:
-                                        activeState.nextStepSummary,
-                                    showNextButton: false,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onTap: () => FocusScope.of(context).unfocus(),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (!isMissingStep)
+                          ActiveProgressBar(
+                            progress: activeState.progress,
+                            totalSets: activeState.totalSets,
+                            currentSet: activeState.totalCurrentSet,
+                            unitLabel: isCardio ? 'Round' : 'Set',
+                            startedAt: activeState.sessionStartedAt,
+                          ),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            padding: EdgeInsets.all(sizes.viewPadding),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (activeState.isCompleted)
+                                  const ActiveCompletedWorkout()
+                                else if (activeState.isPendingCompletion)
+                                  ActivePendingCompletionCard(
                                     isLoading: activeState.isLoading,
-                                    onNext: (int restTime) async {
-                                      final cubit = context
-                                          .read<ActiveWorkoutCubit>();
-                                      if (cubit.state.isLoading) return;
-                                      final alreadyAdvanced =
-                                          _restCursorAlreadyAdvanced;
-                                      if (!alreadyAdvanced) {
-                                        await cubit.logCardioExerciseSet(
-                                          position:
-                                              currentCardioExercise.position,
-                                          mode: currentCardioExercise.mode,
-                                          quantity: _loggedCardioQuantity,
-                                          durationSecs:
-                                              _loggedCardioDurationSecs,
-                                          roundNumber:
-                                              activeState.currentSetNumber,
-                                          rpe: _loggedCardioRpe,
-                                          exerciseRestSecs:
-                                              activeState.isRoundRest
-                                              ? 0
-                                              : restTime,
-                                          roundRestSecs: activeState.isRoundRest
-                                              ? restTime
-                                              : null,
-                                          markRoundCompleted: false,
-                                        );
-                                        if (!mounted ||
-                                            cubit.state.error != null) {
-                                          return;
-                                        }
-                                      }
-                                      await _clearPersistedDraft(
-                                        cubit.state.workoutRecord?.id,
-                                      );
-                                      if (!mounted) return;
-                                      if (alreadyAdvanced) {
-                                        cubit.stopRest();
-                                      } else {
-                                        cubit.nextExercise();
-                                      }
+                                    showFinishButton: false,
+                                    onFinishWorkout: () {
+                                      context
+                                          .read<ActiveWorkoutCubit>()
+                                          .completeWorkout();
                                     },
                                   )
-                                else if (currentCardioExercise.mode ==
-                                    CardioBaseMode.time)
-                                  ActiveCardioTimeExercise(
-                                    key: _cardioTimeKey,
-                                    workoutCardioSetExerciseId:
-                                        currentCardioExercise.id,
-                                    roundNumber: activeState.currentSetNumber,
-                                    targetSecs: currentCardioExercise.quantity,
-                                    initialRpe:
-                                        _draftCardioRpe ??
-                                        previousCardioRecord?.rpe ??
-                                        WorkoutSetExerciseDifficultyType
-                                            .rpe
-                                            .defaultValue,
-                                    initialAccumulatedElapsed: Duration(
-                                      milliseconds:
-                                          _draftCardioAccumulatedMs ?? 0,
-                                    ),
-                                    initialRunningSince:
-                                        _draftCardioRunningSinceMs != null
-                                        ? DateTime.fromMillisecondsSinceEpoch(
-                                            _draftCardioRunningSinceMs!,
-                                          )
-                                        : null,
-                                    initialPaused: _draftCardioPaused,
-                                    restoreRevision: _draftRestoreRevision,
-                                    showCompleteButton: false,
-                                    isLoading: activeState.isLoading,
-                                    completeLabel: isFinalCardioStep
-                                        ? 'Finish Workout'
-                                        : 'Complete & Next',
-                                    onStateChanged:
-                                        ({
-                                          required int accumulatedMs,
-                                          required int? runningSinceMs,
-                                          required bool isPaused,
-                                          required int rpe,
-                                        }) {
-                                          _draftCardioAccumulatedMs =
-                                              accumulatedMs;
-                                          _draftCardioRunningSinceMs =
-                                              runningSinceMs;
-                                          _draftCardioPaused = isPaused;
-                                          _draftCardioRpe = rpe;
-                                        },
-                                    onComplete:
-                                        ({
-                                          required int elapsedSecs,
-                                          required int rpe,
-                                        }) {
-                                          return _handleCompleteCardioExercise(
-                                            activeState: activeState,
-                                            currentCardioSet: currentCardioSet,
-                                            cardioExercise:
-                                                currentCardioExercise,
-                                            quantity: elapsedSecs,
-                                            durationSecs: elapsedSecs,
-                                            rpe: rpe,
-                                          );
-                                        },
-                                  )
-                                else
-                                  ActiveCardioUnitsExercise(
-                                    key: _cardioUnitsKey,
-                                    workoutCardioSetExerciseId:
-                                        currentCardioExercise.id,
-                                    roundNumber: activeState.currentSetNumber,
-                                    initialQuantity:
-                                        _draftCardioQuantity ??
-                                        previousCardioRecord?.quantity ??
-                                        currentCardioExercise.quantity,
+                                else if (isMissingStep)
+                                  const NotFoundActiveWorkout()
+                                else if (isCardio) ...[
+                                  ActiveCardioExerciseCard(
+                                    setType: currentCardioSet!.setType,
+                                    currentBlock:
+                                        activeState.currentSetPosition + 1,
+                                    totalBlocks: totalBlocks,
+                                    currentRound: activeState.currentSetNumber,
+                                    totalRounds: currentCardioSet.rounds,
+                                    currentExercise:
+                                        activeState.currentExercisePosition + 1,
+                                    totalExercises: totalCardioExercises,
+                                    exerciseName: cardioExerciseDto!.name,
+                                    mode: currentCardioExercise!.mode,
                                     targetQuantity:
                                         currentCardioExercise.quantity,
                                     unit: cardioExerciseDto
                                         .getDetails<CardioExerciseDetails>()
                                         ?.unit,
-                                    initialRpe:
-                                        _draftCardioRpe ??
-                                        previousCardioRecord?.rpe ??
-                                        WorkoutSetExerciseDifficultyType
-                                            .rpe
-                                            .defaultValue,
-                                    initialAccumulatedElapsed: Duration(
-                                      milliseconds:
-                                          _draftCardioAccumulatedMs ?? 0,
-                                    ),
-                                    initialRunningSince:
-                                        _draftCardioRunningSinceMs != null
-                                        ? DateTime.fromMillisecondsSinceEpoch(
-                                            _draftCardioRunningSinceMs!,
-                                          )
-                                        : null,
-                                    initialPaused: _draftCardioPaused,
-                                    restoreRevision: _draftRestoreRevision,
-                                    showCompleteButton: false,
-                                    isLoading: activeState.isLoading,
-                                    completeLabel: isFinalCardioStep
-                                        ? 'Finish Workout'
-                                        : 'Complete & Next',
-                                    onStateChanged:
-                                        ({
-                                          required int accumulatedMs,
-                                          required int? runningSinceMs,
-                                          required bool isPaused,
-                                          required int quantity,
-                                          required int rpe,
-                                        }) {
-                                          _draftCardioAccumulatedMs =
-                                              accumulatedMs;
-                                          _draftCardioRunningSinceMs =
-                                              runningSinceMs;
-                                          _draftCardioPaused = isPaused;
-                                          _draftCardioQuantity = quantity;
-                                          _draftCardioRpe = rpe;
-                                        },
-                                    onComplete:
-                                        ({
-                                          required int quantity,
-                                          required int elapsedSecs,
-                                          required int rpe,
-                                        }) {
-                                          return _handleCompleteCardioExercise(
-                                            activeState: activeState,
-                                            currentCardioSet: currentCardioSet,
-                                            cardioExercise:
-                                                currentCardioExercise,
-                                            quantity: quantity,
-                                            durationSecs: elapsedSecs,
-                                            rpe: rpe,
-                                          );
-                                        },
+                                    exerciseRestSecs:
+                                        currentCardioExercise.restSecs,
+                                    setRestSecs: currentCardioSet.restSecs,
                                   ),
-                              ] else ...[
-                                ActiveExerciseCard(
-                                  setType: currentSet!.setType,
-                                  minSets: currentSet.minSets,
-                                  maxSets: currentSet.maxSets,
-                                  currentSet: activeState.currentSetNumber,
-                                  exercises: currentSet.exercises?.length ?? 0,
-                                  currentExercise:
-                                      activeState.currentExercisePosition + 1,
-                                  minReps: workoutSetExercise!.minReps,
-                                  maxReps: workoutSetExercise.maxReps,
-                                  toMaxReps: workoutSetExercise.toMaxReps,
-                                  exerciseName: exercise!.name,
-                                  recommendedRestSecs:
-                                      currentSet.recommendedRestSecs,
-                                  maxRestSecs: currentSet.maxRestSecs,
-                                  difficulty: workoutSetExercise.difficulty,
-                                  canChangeExercise:
-                                      activeState.canChangeCurrentExercise,
-                                  isLoading: activeState.isLoading,
-                                  showTargetBadge: activeState.isResting,
-                                  targetText: activeState.currentTarget != null
-                                      ? formatResolvedTarget(
-                                          activeState.currentTarget!,
-                                          units: units,
-                                        )
-                                      : null,
-                                  onChangeExercise:
-                                      activeState.canChangeCurrentExercise
-                                      ? () => _openExerciseOptionPicker(
-                                          workoutSetExercise:
-                                              workoutSetExercise,
-                                          selectedExerciseId:
-                                              selectedExerciseId!,
-                                        )
-                                      : null,
-                                ),
-                                SizedBox(height: sizes.spacing),
-                                if (activeState.isResting)
-                                  ActiveRestTimer(
-                                    key: _restTimerKey,
-                                    recommendedSecs:
-                                        currentSet.recommendedRestSecs,
-                                    maxSecs: currentSet.maxRestSecs,
-                                    startedAt: _restStartedAt,
-                                    nextStepSummary:
-                                        activeState.nextStepSummary,
-                                    showNextButton: false,
-                                    isLoading: activeState.isLoading,
-                                    onNext: (int restTime) async {
-                                      final cubit = context
-                                          .read<ActiveWorkoutCubit>();
-                                      if (cubit.state.isLoading) return;
-                                      final alreadyAdvanced =
-                                          _restCursorAlreadyAdvanced;
-                                      final targetSetNumber = alreadyAdvanced
-                                          ? (_restoredRestSetPosition ==
-                                                    activeState
-                                                        .currentSetPosition
-                                                ? _restoredRestSetNumber
-                                                : null)
-                                          : activeState.currentSetNumber;
-
-                                      if (targetSetNumber != null) {
-                                        await cubit.logExerciseSet(
-                                          position: workoutSetExercise.position,
-                                          reps: _loggedReps,
-                                          weight: _loggedWeightGrams,
-                                          setNumber: targetSetNumber,
-                                          restSecs: restTime,
-                                          difficulty:
-                                              WorkoutSetExerciseDifficulty.create(
-                                                value: _loggedDifficultyValue,
-                                                type: _loggedDifficultyType,
-                                              ),
-                                        );
-                                      }
-
-                                      if (!mounted) return;
-                                      await _clearPersistedDraft(
-                                        cubit.state.workoutRecord?.id,
-                                      );
-                                      if (!mounted) return;
-                                      if (alreadyAdvanced) {
-                                        cubit.stopRest();
-                                      } else {
-                                        cubit.nextExercise();
-                                      }
-                                    },
-                                  )
-                                else
-                                  () {
-                                    final initialLog =
-                                        activeState.initialLogValues;
-                                    return ActiveSetExerciseLog(
-                                      key: _strengthLogKey,
-                                      units: units,
-                                      initialDifficultyType:
-                                          _draftDifficultyType ??
-                                          workoutSetExercise.difficulty?.type ??
-                                          WorkoutSetExerciseDifficultyType.rir,
-                                      initialDifficultyValue:
-                                          _draftDifficultyValue ??
-                                          workoutSetExercise
-                                              .difficulty
-                                              ?.value ??
-                                          2,
-                                      workoutSetExerciseId:
-                                          workoutSetExercise.id,
-                                      exerciseId: selectedExerciseId!,
-                                      setNumber: activeState.currentSetNumber,
-                                      initialWeightGrams:
-                                          _draftWeightGrams ??
-                                          initialLog.weightGrams,
-                                      initialReps:
-                                          _draftReps ?? initialLog.reps,
-                                      target: activeState.currentTarget,
-                                      weightProgress: activeState
-                                          .currentExerciseWeightProgress,
-                                      priorSets: activeState
-                                          .loggedSetsForCurrentExercise,
-                                      showActions: false,
-                                      restoreRevision: _draftRestoreRevision,
+                                  SizedBox(height: sizes.spacing),
+                                  if (activeState.isResting)
+                                    ActiveRestTimer(
+                                      key: _restTimerKey,
+                                      recommendedSecs:
+                                          (activeState.pendingRestSecs ??
+                                                  currentCardioSet.restSecs) >
+                                              0
+                                          ? (activeState.pendingRestSecs ??
+                                                currentCardioSet.restSecs)
+                                          : 1,
+                                      startedAt: _restStartedAt,
+                                      nextStepSummary:
+                                          activeState.nextStepSummary,
+                                      showNextButton: false,
                                       isLoading: activeState.isLoading,
-                                      onDraftChanged:
-                                          ({
-                                            required int weightGrams,
-                                            required int reps,
-                                            required WorkoutSetExerciseDifficultyType
-                                            difficultyType,
-                                            required int difficultyValue,
-                                          }) {
-                                            _draftWeightGrams = weightGrams;
-                                            _draftReps = reps;
-                                            _draftDifficultyType =
-                                                difficultyType;
-                                            _draftDifficultyValue =
-                                                difficultyValue;
-                                          },
-                                      onLogSet:
-                                          ({
-                                            required weightGrams,
-                                            required reps,
-                                            required difficulty,
-                                          }) async {
-                                            if (reps <= 0) {
-                                              AppSnackBar.showError(
-                                                context,
-                                                'Please enter valid reps',
-                                              );
-                                              return;
-                                            }
-                                            setState(() {
-                                              _loggedWeightGrams = weightGrams;
-                                              _loggedReps = reps;
-                                              _loggedDifficultyType =
-                                                  difficulty.type;
-                                              _loggedDifficultyValue =
-                                                  difficulty.value;
-                                            });
-
-                                            final isLastExercise =
-                                                activeState
-                                                    .currentExercisePosition ==
-                                                (currentSet.exercises?.length ??
-                                                        1) -
-                                                    1;
-
-                                            final cubit = context
-                                                .read<ActiveWorkoutCubit>();
-                                            await cubit.logExerciseSet(
-                                              position:
-                                                  workoutSetExercise.position,
-                                              reps: reps,
-                                              weight: weightGrams,
-                                              setNumber:
-                                                  activeState.currentSetNumber,
-                                              difficulty:
-                                                  WorkoutSetExerciseDifficulty.create(
-                                                    value: difficulty.value,
-                                                    type: difficulty.type,
-                                                  ),
-                                            );
-
-                                            if (!mounted) return;
-                                            final isLastSetOfWorkout =
-                                                activeState
-                                                        .currentSetPosition ==
-                                                    (activeState
-                                                                .workout
-                                                                ?.sets
-                                                                ?.length ??
-                                                            0) -
-                                                        1 &&
-                                                activeState.currentSetNumber ==
-                                                    (currentSet.maxSets ??
-                                                        currentSet.minSets);
-
-                                            if (isLastExercise &&
-                                                !isLastSetOfWorkout) {
-                                              _restStartedAt = clock.now();
-                                              cubit.startRest();
-                                              unawaited(
-                                                _persistDraft(cubit.state),
-                                              );
-                                            } else {
-                                              await _clearPersistedDraft(
-                                                cubit.state.workoutRecord?.id,
-                                              );
-                                              if (mounted) cubit.nextExercise();
-                                            }
-                                          },
-                                      isOptional:
-                                          currentSet.maxSets != null &&
-                                          activeState.currentSetNumber >
-                                              currentSet.minSets,
-                                      onSkip: () async {
+                                      onNext: (int restTime) async {
                                         final cubit = context
                                             .read<ActiveWorkoutCubit>();
+                                        if (cubit.state.isLoading) return;
+                                        final alreadyAdvanced =
+                                            _restCursorAlreadyAdvanced;
+                                        if (!alreadyAdvanced) {
+                                          await cubit.logCardioExerciseSet(
+                                            position:
+                                                currentCardioExercise.position,
+                                            mode: currentCardioExercise.mode,
+                                            quantity: _loggedCardioQuantity,
+                                            durationSecs:
+                                                _loggedCardioDurationSecs,
+                                            roundNumber:
+                                                activeState.currentSetNumber,
+                                            rpe: _loggedCardioRpe,
+                                            exerciseRestSecs:
+                                                activeState.isRoundRest
+                                                ? 0
+                                                : restTime,
+                                            roundRestSecs:
+                                                activeState.isRoundRest
+                                                ? restTime
+                                                : null,
+                                            markRoundCompleted: false,
+                                          );
+                                          if (!mounted ||
+                                              cubit.state.error != null) {
+                                            return;
+                                          }
+                                        }
                                         await _clearPersistedDraft(
                                           cubit.state.workoutRecord?.id,
                                         );
-                                        if (mounted) {
-                                          cubit.skipToNextSet();
+                                        if (!mounted) return;
+                                        if (alreadyAdvanced) {
+                                          cubit.stopRest();
+                                        } else {
+                                          cubit.nextExercise();
                                         }
                                       },
-                                    );
-                                  }(),
+                                    )
+                                  else if (currentCardioExercise.mode ==
+                                      CardioBaseMode.time)
+                                    ActiveCardioTimeExercise(
+                                      key: _cardioTimeKey,
+                                      workoutCardioSetExerciseId:
+                                          currentCardioExercise.id,
+                                      roundNumber: activeState.currentSetNumber,
+                                      targetSecs:
+                                          currentCardioExercise.quantity,
+                                      initialRpe:
+                                          _draftCardioRpe ??
+                                          previousCardioRecord?.rpe ??
+                                          WorkoutSetExerciseDifficultyType
+                                              .rpe
+                                              .defaultValue,
+                                      initialAccumulatedElapsed: Duration(
+                                        milliseconds:
+                                            _draftCardioAccumulatedMs ?? 0,
+                                      ),
+                                      initialRunningSince:
+                                          _draftCardioRunningSinceMs != null
+                                          ? DateTime.fromMillisecondsSinceEpoch(
+                                              _draftCardioRunningSinceMs!,
+                                            )
+                                          : null,
+                                      initialPaused: _draftCardioPaused,
+                                      restoreRevision: _draftRestoreRevision,
+                                      showCompleteButton: false,
+                                      isLoading: activeState.isLoading,
+                                      completeLabel: isFinalCardioStep
+                                          ? 'Finish Workout'
+                                          : 'Complete & Next',
+                                      onStateChanged:
+                                          ({
+                                            required int accumulatedMs,
+                                            required int? runningSinceMs,
+                                            required bool isPaused,
+                                            required int rpe,
+                                          }) {
+                                            _draftCardioAccumulatedMs =
+                                                accumulatedMs;
+                                            _draftCardioRunningSinceMs =
+                                                runningSinceMs;
+                                            _draftCardioPaused = isPaused;
+                                            _draftCardioRpe = rpe;
+                                          },
+                                      onComplete:
+                                          ({
+                                            required int elapsedSecs,
+                                            required int rpe,
+                                          }) {
+                                            return _handleCompleteCardioExercise(
+                                              activeState: activeState,
+                                              currentCardioSet:
+                                                  currentCardioSet,
+                                              cardioExercise:
+                                                  currentCardioExercise,
+                                              quantity: elapsedSecs,
+                                              durationSecs: elapsedSecs,
+                                              rpe: rpe,
+                                            );
+                                          },
+                                    )
+                                  else
+                                    ActiveCardioUnitsExercise(
+                                      key: _cardioUnitsKey,
+                                      workoutCardioSetExerciseId:
+                                          currentCardioExercise.id,
+                                      roundNumber: activeState.currentSetNumber,
+                                      initialQuantity:
+                                          _draftCardioQuantity ??
+                                          previousCardioRecord?.quantity ??
+                                          currentCardioExercise.quantity,
+                                      targetQuantity:
+                                          currentCardioExercise.quantity,
+                                      unit: cardioExerciseDto
+                                          .getDetails<CardioExerciseDetails>()
+                                          ?.unit,
+                                      initialRpe:
+                                          _draftCardioRpe ??
+                                          previousCardioRecord?.rpe ??
+                                          WorkoutSetExerciseDifficultyType
+                                              .rpe
+                                              .defaultValue,
+                                      initialAccumulatedElapsed: Duration(
+                                        milliseconds:
+                                            _draftCardioAccumulatedMs ?? 0,
+                                      ),
+                                      initialRunningSince:
+                                          _draftCardioRunningSinceMs != null
+                                          ? DateTime.fromMillisecondsSinceEpoch(
+                                              _draftCardioRunningSinceMs!,
+                                            )
+                                          : null,
+                                      initialPaused: _draftCardioPaused,
+                                      restoreRevision: _draftRestoreRevision,
+                                      showCompleteButton: false,
+                                      isLoading: activeState.isLoading,
+                                      completeLabel: isFinalCardioStep
+                                          ? 'Finish Workout'
+                                          : 'Complete & Next',
+                                      onStateChanged:
+                                          ({
+                                            required int accumulatedMs,
+                                            required int? runningSinceMs,
+                                            required bool isPaused,
+                                            required int quantity,
+                                            required int rpe,
+                                          }) {
+                                            _draftCardioAccumulatedMs =
+                                                accumulatedMs;
+                                            _draftCardioRunningSinceMs =
+                                                runningSinceMs;
+                                            _draftCardioPaused = isPaused;
+                                            _draftCardioQuantity = quantity;
+                                            _draftCardioRpe = rpe;
+                                          },
+                                      onComplete:
+                                          ({
+                                            required int quantity,
+                                            required int elapsedSecs,
+                                            required int rpe,
+                                          }) {
+                                            return _handleCompleteCardioExercise(
+                                              activeState: activeState,
+                                              currentCardioSet:
+                                                  currentCardioSet,
+                                              cardioExercise:
+                                                  currentCardioExercise,
+                                              quantity: quantity,
+                                              durationSecs: elapsedSecs,
+                                              rpe: rpe,
+                                            );
+                                          },
+                                    ),
+                                ] else ...[
+                                  ActiveExerciseCard(
+                                    setType: currentSet!.setType,
+                                    minSets: currentSet.minSets,
+                                    maxSets: currentSet.maxSets,
+                                    currentSet: activeState.currentSetNumber,
+                                    exercises:
+                                        currentSet.exercises?.length ?? 0,
+                                    currentExercise:
+                                        activeState.currentExercisePosition + 1,
+                                    minReps: workoutSetExercise!.minReps,
+                                    maxReps: workoutSetExercise.maxReps,
+                                    toMaxReps: workoutSetExercise.toMaxReps,
+                                    exerciseName: exercise!.name,
+                                    recommendedRestSecs:
+                                        currentSet.recommendedRestSecs,
+                                    maxRestSecs: currentSet.maxRestSecs,
+                                    difficulty: workoutSetExercise.difficulty,
+                                    canChangeExercise:
+                                        activeState.canChangeCurrentExercise,
+                                    isLoading: activeState.isLoading,
+                                    showTargetBadge: activeState.isResting,
+                                    targetText:
+                                        activeState.currentTarget != null
+                                        ? formatResolvedTarget(
+                                            activeState.currentTarget!,
+                                            units: units,
+                                          )
+                                        : null,
+                                    onChangeExercise:
+                                        activeState.canChangeCurrentExercise
+                                        ? () => _openExerciseOptionPicker(
+                                            workoutSetExercise:
+                                                workoutSetExercise,
+                                            selectedExerciseId:
+                                                selectedExerciseId!,
+                                          )
+                                        : null,
+                                  ),
+                                  SizedBox(height: sizes.spacing),
+                                  if (activeState.isResting)
+                                    ActiveRestTimer(
+                                      key: _restTimerKey,
+                                      recommendedSecs:
+                                          currentSet.recommendedRestSecs,
+                                      maxSecs: currentSet.maxRestSecs,
+                                      startedAt: _restStartedAt,
+                                      nextStepSummary:
+                                          activeState.nextStepSummary,
+                                      showNextButton: false,
+                                      isLoading: activeState.isLoading,
+                                      onNext: (int restTime) async {
+                                        final cubit = context
+                                            .read<ActiveWorkoutCubit>();
+                                        if (cubit.state.isLoading) return;
+                                        final alreadyAdvanced =
+                                            _restCursorAlreadyAdvanced;
+                                        final targetSetNumber = alreadyAdvanced
+                                            ? (_restoredRestSetPosition ==
+                                                      activeState
+                                                          .currentSetPosition
+                                                  ? _restoredRestSetNumber
+                                                  : null)
+                                            : activeState.currentSetNumber;
+
+                                        if (targetSetNumber != null) {
+                                          await cubit.logExerciseSet(
+                                            position:
+                                                workoutSetExercise.position,
+                                            reps: _loggedReps,
+                                            weight: _loggedWeightGrams,
+                                            setNumber: targetSetNumber,
+                                            restSecs: restTime,
+                                            difficulty:
+                                                WorkoutSetExerciseDifficulty.create(
+                                                  value: _loggedDifficultyValue,
+                                                  type: _loggedDifficultyType,
+                                                ),
+                                          );
+                                        }
+
+                                        if (!mounted) return;
+                                        await _clearPersistedDraft(
+                                          cubit.state.workoutRecord?.id,
+                                        );
+                                        if (!mounted) return;
+                                        if (alreadyAdvanced) {
+                                          cubit.stopRest();
+                                        } else {
+                                          cubit.nextExercise();
+                                        }
+                                      },
+                                    )
+                                  else
+                                    () {
+                                      final initialLog =
+                                          activeState.initialLogValues;
+                                      return ActiveSetExerciseLog(
+                                        key: _strengthLogKey,
+                                        units: units,
+                                        initialDifficultyType:
+                                            _draftDifficultyType ??
+                                            workoutSetExercise
+                                                .difficulty
+                                                ?.type ??
+                                            WorkoutSetExerciseDifficultyType
+                                                .rir,
+                                        initialDifficultyValue:
+                                            _draftDifficultyValue ??
+                                            workoutSetExercise
+                                                .difficulty
+                                                ?.value ??
+                                            2,
+                                        workoutSetExerciseId:
+                                            workoutSetExercise.id,
+                                        exerciseId: selectedExerciseId!,
+                                        setNumber: activeState.currentSetNumber,
+                                        initialWeightGrams:
+                                            _draftWeightGrams ??
+                                            initialLog.weightGrams,
+                                        initialReps:
+                                            _draftReps ?? initialLog.reps,
+                                        target: activeState.currentTarget,
+                                        weightProgress: activeState
+                                            .currentExerciseWeightProgress,
+                                        priorSets: activeState
+                                            .loggedSetsForCurrentExercise,
+                                        showActions: false,
+                                        restoreRevision: _draftRestoreRevision,
+                                        isLoading: activeState.isLoading,
+                                        onDraftChanged:
+                                            ({
+                                              required int weightGrams,
+                                              required int reps,
+                                              required WorkoutSetExerciseDifficultyType
+                                              difficultyType,
+                                              required int difficultyValue,
+                                            }) {
+                                              _draftWeightGrams = weightGrams;
+                                              _draftReps = reps;
+                                              _draftDifficultyType =
+                                                  difficultyType;
+                                              _draftDifficultyValue =
+                                                  difficultyValue;
+                                            },
+                                        onLogSet:
+                                            ({
+                                              required weightGrams,
+                                              required reps,
+                                              required difficulty,
+                                            }) async {
+                                              if (reps <= 0) {
+                                                AppSnackBar.showError(
+                                                  context,
+                                                  'Please enter valid reps',
+                                                );
+                                                return;
+                                              }
+                                              setState(() {
+                                                _loggedWeightGrams =
+                                                    weightGrams;
+                                                _loggedReps = reps;
+                                                _loggedDifficultyType =
+                                                    difficulty.type;
+                                                _loggedDifficultyValue =
+                                                    difficulty.value;
+                                              });
+
+                                              final isLastExercise =
+                                                  activeState
+                                                      .currentExercisePosition ==
+                                                  (currentSet
+                                                              .exercises
+                                                              ?.length ??
+                                                          1) -
+                                                      1;
+
+                                              final cubit = context
+                                                  .read<ActiveWorkoutCubit>();
+                                              await cubit.logExerciseSet(
+                                                position:
+                                                    workoutSetExercise.position,
+                                                reps: reps,
+                                                weight: weightGrams,
+                                                setNumber: activeState
+                                                    .currentSetNumber,
+                                                difficulty:
+                                                    WorkoutSetExerciseDifficulty.create(
+                                                      value: difficulty.value,
+                                                      type: difficulty.type,
+                                                    ),
+                                              );
+
+                                              if (!mounted) return;
+                                              final isLastSetOfWorkout =
+                                                  activeState
+                                                          .currentSetPosition ==
+                                                      (activeState
+                                                                  .workout
+                                                                  ?.sets
+                                                                  ?.length ??
+                                                              0) -
+                                                          1 &&
+                                                  activeState
+                                                          .currentSetNumber ==
+                                                      (currentSet.maxSets ??
+                                                          currentSet.minSets);
+
+                                              if (isLastExercise &&
+                                                  !isLastSetOfWorkout) {
+                                                _restStartedAt = clock.now();
+                                                cubit.startRest();
+                                                unawaited(
+                                                  _persistDraft(cubit.state),
+                                                );
+                                              } else {
+                                                await _clearPersistedDraft(
+                                                  cubit.state.workoutRecord?.id,
+                                                );
+                                                if (mounted) {
+                                                  cubit.nextExercise();
+                                                }
+                                              }
+                                            },
+                                        isOptional:
+                                            currentSet.maxSets != null &&
+                                            activeState.currentSetNumber >
+                                                currentSet.minSets,
+                                        onSkip: () async {
+                                          final cubit = context
+                                              .read<ActiveWorkoutCubit>();
+                                          await _clearPersistedDraft(
+                                            cubit.state.workoutRecord?.id,
+                                          );
+                                          if (mounted) {
+                                            cubit.skipToNextSet();
+                                          }
+                                        },
+                                      );
+                                    }(),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 );
               },
