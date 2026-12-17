@@ -115,22 +115,30 @@ void main() {
           BlocProvider<ExerciseCubit>.value(value: exerciseCubit),
         ],
         child: MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: BasicEditor(workoutId: 1, initialSets: sets),
-            ),
+          home: BasicEditor(
+            header: const Text('Header'),
+            workoutId: 1,
+            initialSets: sets,
           ),
         ),
       ),
     );
+    for (int i = 0; i < 20; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 25)),
+      );
+      await tester.pump();
+      if (find.text('Bench Press').evaluate().isNotEmpty) break;
+    }
+    await tester.pumpAndSettle();
 
     expect(
       tester.getTopLeft(find.text('Bench Press')).dy,
       lessThan(tester.getTopLeft(find.text('Overhead Press')).dy),
     );
 
-    final reorderable = tester.widget<ReorderableListView>(
-      find.byType(ReorderableListView),
+    final reorderable = tester.widget<SliverReorderableList>(
+      find.byType(SliverReorderableList),
     );
     reorderable.onReorderItem!(0, 1);
     await tester.pumpAndSettle();

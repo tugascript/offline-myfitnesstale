@@ -16,7 +16,6 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../data/repositories/workouts/dtos/workout_set_dto.dart';
@@ -42,7 +41,7 @@ class AdvancedEditor extends StatefulWidget {
   final WorkoutInput? creation;
   final ValueChanged<Map<String, dynamic>>? restoreMetadata;
   final int revision;
-  final Widget? header;
+  final Widget header;
   final bool editingHeader;
   final bool autoResume;
   final String? draftScope;
@@ -58,7 +57,7 @@ class AdvancedEditor extends StatefulWidget {
     super.key,
     this.creation,
     this.restoreMetadata,
-    this.header,
+    required this.header,
     this.editingHeader = false,
     this.autoResume = false,
     this.draftScope,
@@ -261,7 +260,6 @@ class _AdvancedEditorState extends State<AdvancedEditor>
       );
     }
     setState(() => _isCompleting = false);
-    if (success && widget.header == null && context.canPop()) context.pop();
     return success;
   }
 
@@ -275,22 +273,20 @@ class _AdvancedEditorState extends State<AdvancedEditor>
   };
 
   Future<void> _addGroup() async {
-    final type = widget.header == null
-        ? WorkoutSetType.values.first
-        : await showEditorChoiceModal<WorkoutSetType>(
-            context,
-            title: 'Add group',
-            icon: Icons.add_box_outlined,
-            options: [
-              for (final type in WorkoutSetType.values)
-                EditorChoiceOption(
-                  label: EnumDisplayNames.getSetTypeDisplayName(type),
-                  value: type,
-                  leading: SetTypeBadge(setType: type),
-                  subtitle: _setTypeSubtitle(type),
-                ),
-            ],
-          );
+    final type = await showEditorChoiceModal<WorkoutSetType>(
+      context,
+      title: 'Add group',
+      icon: Icons.add_box_outlined,
+      options: [
+        for (final type in WorkoutSetType.values)
+          EditorChoiceOption(
+            label: EnumDisplayNames.getSetTypeDisplayName(type),
+            value: type,
+            leading: SetTypeBadge(setType: type),
+            subtitle: _setTypeSubtitle(type),
+          ),
+      ],
+    );
     if (!mounted || type == null) return;
 
     final lastSet = _rows.lastOrNull;
@@ -304,10 +300,6 @@ class _AdvancedEditorState extends State<AdvancedEditor>
       maxRestSecs: lastSet?.maxRestSecs,
       exercises: [],
     );
-    if (widget.header == null) {
-      mutateRows(() => _rows.add(initial));
-      return;
-    }
 
     final result = await openEditorForm<ComplexSetEditorData>(
       context,
@@ -316,7 +308,6 @@ class _AdvancedEditorState extends State<AdvancedEditor>
       sheet: false,
       builder: (_, draft, replace) => AdvancedSetEditor(
         setData: draft,
-        compact: true,
         units: widget.units,
         isLoading: false,
         onChanged: replace,
@@ -351,31 +342,24 @@ class _AdvancedEditorState extends State<AdvancedEditor>
 
     return AppDynamicListInput<EditorRowNotifier<ComplexSetEditorData>>(
       filled: true,
-      asSliver: widget.header != null,
-      cardWrapped: widget.header != null,
+      asSliver: true,
+      cardWrapped: true,
       itemListenable: (row) => row,
-      itemBorderColor: widget.header != null
-          ? (row) => _rows.isRowInvalid(row.value)
-                ? colors.danger
-                : colors.borderSubtle
-          : null,
-      itemAccentColor: widget.header != null
-          ? (row) => _rows.isRowInvalid(row.value)
-                ? colors.danger
-                : (row.value.setType != WorkoutSetType.standard
-                      ? colors.primary
-                      : null)
-          : null,
+      itemBorderColor: (row) =>
+          _rows.isRowInvalid(row.value) ? colors.danger : colors.borderSubtle,
+      itemAccentColor: (row) => _rows.isRowInvalid(row.value)
+          ? colors.danger
+          : (row.value.setType != WorkoutSetType.standard
+                ? colors.primary
+                : null),
       stackControlsOnCompact: true,
       items: _rows.rows,
       isLoading: isBusy,
       addLabel: 'Add Set',
       keyBuilder: (row) => ValueKey(row.value.id ?? row.value.internalId),
       onAdd: _addGroup,
-      showAdd: widget.header == null,
-      duplicate: widget.header == null
-          ? null
-          : (row) => _rows.createRow(row.value.copy(clearIds: true)),
+      showAdd: false,
+      duplicate: (row) => _rows.createRow(row.value.copy(clearIds: true)),
       confirmDelete: (_) => confirmDeleteWorkoutItem(context),
       onChanged: (items) {
         final normalized = _normalizeSetPositions(
@@ -394,7 +378,6 @@ class _AdvancedEditorState extends State<AdvancedEditor>
           ValueChanged<ComplexSetEditorData> replace,
         ) {
           return AdvancedSetEditor(
-            compact: widget.header != null,
             setData: currentSet,
             units: widget.units,
             isLoading: isBusy,
@@ -406,7 +389,6 @@ class _AdvancedEditorState extends State<AdvancedEditor>
           _rows.updateRow(row, updated);
         }
 
-        if (widget.header == null) return form(context, setData, commit);
         final title = EnumDisplayNames.getSetTypeDisplayName(setData.setType);
         return EditorItem<ComplexSetEditorData>(
           key: _rows.keyIfFirstInvalid(setData),
@@ -427,59 +409,18 @@ class _AdvancedEditorState extends State<AdvancedEditor>
 
   @override
   Widget build(BuildContext context) {
-    final sizes = context.appSizes;
-
-    return BlocConsumer<WorkoutCubit, WorkoutState>(
-      listenWhen: (previous, current) =>
-          widget.header == null &&
-          (previous.selectedWorkout != current.selectedWorkout ||
-              previous.isLoading != current.isLoading),
-      buildWhen: (previous, current) =>
-          widget.header == null || previous.isLoading != current.isLoading,
-      listener: (context, state) {
-        if (widget.header != null || state.isLoading) return;
-
-        if (state.error != null) {
-          AppSnackBar.showError(
-            context,
-            state.error?.description ?? 'Something went wrong',
-          );
-          return;
-        }
-
-        final selectedWorkout = state.selectedWorkout;
-        if (selectedWorkout != null &&
-            selectedWorkout.id == widget.workoutId &&
-            !_isCompleting) {
-          mutateRows(
-            () => _rows.replaceAll(_mapSets(selectedWorkout.sets ?? [])),
-          );
-        }
-      },
-      builder: (context, state) {
-        final isBusy = state.isLoading || _isCompleting;
+    return BlocSelector<WorkoutCubit, WorkoutState, bool>(
+      selector: (state) => state.isLoading,
+      builder: (_, isLoading) {
+        final isBusy = isLoading || _isCompleting;
         final list = _buildGroupsList(isBusy);
-
-        if (widget.header == null) {
-          return Column(
-            children: [
-              list,
-              SizedBox(height: sizes.halfSpacing),
-              AppSaveButtons(
-                isLoading: isBusy,
-                onCancel: () => context.pop(),
-                onSave: _onComplete,
-              ),
-            ],
-          );
-        }
 
         return WorkoutEditorWorkspace(
           workoutId: widget.workoutId,
           draftScope: widget.draftScope,
           revision: widget.revision,
           creation: widget.creation,
-          header: widget.header!,
+          header: widget.header,
           editingHeader: widget.editingHeader,
           autoResume: widget.autoResume,
           startsDirty: widget.startsDirty,

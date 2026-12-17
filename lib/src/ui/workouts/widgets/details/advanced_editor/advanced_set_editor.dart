@@ -36,13 +36,11 @@ import './set_exercise_editor.dart';
 class AdvancedSetEditor extends StatefulWidget {
   final ComplexSetEditorData setData;
   final Units units;
-  final bool compact;
   final bool isLoading;
   final ValueChanged<ComplexSetEditorData> onChanged;
 
   const AdvancedSetEditor({
     super.key,
-    this.compact = false,
     required this.setData,
     this.units = Units.metric,
     required this.isLoading,
@@ -250,13 +248,12 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
               initialMinSets: setData.minSets,
               initialMaxSets: setData.maxSets,
               onSetsChanged: (minSets, maxSets) async {
-                if (widget.compact &&
-                    setData.exercises.any(
-                      (e) => pruneTargetsToMaxSets(
-                        e.targets,
-                        effectiveMaxSets(minSets, maxSets),
-                      ).pruned,
-                    )) {
+                if (setData.exercises.any(
+                  (e) => pruneTargetsToMaxSets(
+                    e.targets,
+                    effectiveMaxSets(minSets, maxSets),
+                  ).pruned,
+                )) {
                   final yes = await showAppConfirmationDialog(
                     context: context,
                     title: 'Reduce sets?',
@@ -312,10 +309,10 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
 
     return AppDynamicListInput<ComplexSetExerciseEditorData>(
       filled: true,
-      cardWrapped: widget.compact,
-      itemBorderColor: widget.compact ? (_) => colors.borderSubtle : null,
+      cardWrapped: true,
+      itemBorderColor: (_) => colors.borderSubtle,
       items: setData.exercises,
-      duplicate: widget.compact ? (v) => v.copy(clearIds: true) : null,
+      duplicate: (v) => v.copy(clearIds: true),
       confirmDelete: (entry) async {
         showUndoRemoveExerciseSnackBar(context, () {
           if (!mounted ||
@@ -362,7 +359,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
                 group.exercises[targetIndex] = entry;
               }
             });
-        if (!widget.compact || setData.setType == WorkoutSetType.standard) {
+        if (setData.setType == WorkoutSetType.standard) {
           return _buildExerciseEditor(setData, index, exerciseData);
         }
         final repsStr = formatRepCountRange(
@@ -399,61 +396,38 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
     final sizes = context.appSizes;
     final setData = widget.setData;
 
-    if (widget.compact) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppCard(fullWidth: true, child: _buildSettingsFields(setData)),
-          SizedBox(height: sizes.spacing),
-          AppSection(
-            wrapInCard: false,
-            title:
-                '${setData.exercises.length} exercise${setData.exercises.length == 1 ? '' : 's'}',
-            icon: Icons.fitness_center,
-            child: setData.setType == WorkoutSetType.standard
-                ? (setData.exercises.isEmpty
-                      ? AppOutlinedButton(
-                          label: 'Add Exercise',
-                          icon: Icons.add,
-                          fullWidth: true,
-                          isLoading: widget.isLoading,
-                          onPressed: _addExerciseButtonEnabled(setData)
-                              ? () => _addExerciseLogic(context, setData)
-                              : null,
-                        )
-                      : AppCard(
-                          fullWidth: true,
-                          child: _buildExerciseEditor(
-                            setData,
-                            0,
-                            setData.exercises.first,
-                          ),
-                        ))
-                : _buildExercisesList(setData),
-          ),
-        ],
-      );
-    }
-
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _buildSettingsFields(setData),
-          SizedBox(height: sizes.halfSpacing),
-          AppExpandingSection(
-            icon: Icons.fitness_center,
-            dense: true,
-            title:
-                "${setData.exercises.length} exercise${setData.exercises.length == 1 ? '' : 's'}",
-            titleFontSize: sizes.fontSize,
-            initiallyExpanded: setData.exercises.isEmpty,
-            titleFontWeight: FontWeight.w500,
-            contentPadding: EdgeInsets.all(sizes.halfSpacing),
-            children: [_buildExercisesList(setData)],
-          ),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppCard(fullWidth: true, child: _buildSettingsFields(setData)),
+        SizedBox(height: sizes.spacing),
+        AppSection(
+          wrapInCard: false,
+          title:
+              '${setData.exercises.length} exercise${setData.exercises.length == 1 ? '' : 's'}',
+          icon: Icons.fitness_center,
+          child: setData.setType == WorkoutSetType.standard
+              ? (setData.exercises.isEmpty
+                    ? AppOutlinedButton(
+                        label: 'Add Exercise',
+                        icon: Icons.add,
+                        fullWidth: true,
+                        isLoading: widget.isLoading,
+                        onPressed: _addExerciseButtonEnabled(setData)
+                            ? () => _addExerciseLogic(context, setData)
+                            : null,
+                      )
+                    : AppCard(
+                        fullWidth: true,
+                        child: _buildExerciseEditor(
+                          setData,
+                          0,
+                          setData.exercises.first,
+                        ),
+                      ))
+              : _buildExercisesList(setData),
+        ),
+      ],
     );
   }
 
