@@ -420,8 +420,9 @@ class _BasicEditorState extends State<BasicEditor> {
                 : colors.borderSubtle
           : null,
       itemAccentColor: widget.header != null
-          ? (row) =>
-                _invalidIds.contains(row.value.internalId) ? colors.danger : null
+          ? (row) => _invalidIds.contains(row.value.internalId)
+                ? colors.danger
+                : null
           : null,
       items: _rows,
       isLoading: isBusy,
@@ -436,10 +437,7 @@ class _BasicEditorState extends State<BasicEditor> {
         showUndoRemoveExerciseSnackBar(context, () {
           if (mounted && !_rows.contains(row)) {
             setState(() {
-              _rows.insert(
-                oldIndex.clamp(0, _rows.length),
-                row,
-              );
+              _rows.insert(oldIndex.clamp(0, _rows.length), row);
               _recomputeInvalid();
             });
             _dataVersion.value++;

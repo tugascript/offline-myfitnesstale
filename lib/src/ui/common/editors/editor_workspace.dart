@@ -39,8 +39,7 @@ class EditorWorkspace extends StatefulWidget {
   final Widget? child;
   final Widget? sliver;
   final ScrollController? scrollController;
-  final List<Map<String, Object?>>? items;
-  final List<Map<String, Object?>> Function()? buildItems;
+  final List<Map<String, Object?>> Function() buildItems;
   final int? dataVersion;
   final ValueListenable<int>? dataVersionListenable;
   final ValueChanged<List<Map<String, dynamic>>> restore;
@@ -73,8 +72,7 @@ class EditorWorkspace extends StatefulWidget {
     this.forceFullSave = false,
     this.skipResume = false,
     this.onDraftDiscarded,
-    this.items,
-    this.buildItems,
+    required this.buildItems,
     this.dataVersion,
     this.dataVersionListenable,
     required this.scope,
@@ -89,7 +87,7 @@ class EditorWorkspace extends StatefulWidget {
     required this.save,
     required this.busy,
     this.editingHeader = false,
-  }) : assert(items != null || buildItems != null),
+  }) : assert(dataVersion != null || dataVersionListenable != null),
        assert(child != null || sliver != null);
 
   @override
@@ -100,7 +98,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     with WidgetsBindingObserver {
   static final Logger _logger = Logger('EditorWorkspace');
   late final _draft = EditorDraftSession(scope: widget.scope, context: context);
-  late String _base;
+  late String _baseSnapshot;
+  late String _baseHash;
   late String _initialItems;
   late String _current;
   late String _currentItemsJson;
@@ -117,10 +116,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   bool _itemsStale = false;
   bool _metadataStale = false;
 
-  int? get _effectiveDataVersion =>
-      widget.dataVersionListenable?.value ?? widget.dataVersion;
-
-  String get _baseHash => _base.isEmpty ? '' : _hashSnapshot(_base);
+  int get _effectiveDataVersion =>
+      widget.dataVersionListenable?.value ?? widget.dataVersion!;
 
   static String _hashSnapshot(String input) {
     int h1 = 0x811c9dc5;
@@ -133,8 +130,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     return 'h1:${h1.toRadixString(16).padLeft(8, '0')}${h2.toRadixString(16).padLeft(8, '0')}';
   }
 
-  List<Map<String, Object?>> _resolveItems() =>
-      widget.buildItems?.call() ?? widget.items!;
+  List<Map<String, Object?>> _resolveItems() => widget.buildItems();
 
   String _buildSnapshotPrefix() =>
       '{"revision":${jsonEncode(widget.revision)},"details":${jsonEncode(widget.metadata)},"rows":';
@@ -151,7 +147,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       _metadataStale = false;
     }
     _current = _encodeSnapshot(_currentItemsJson);
-    final isDirty = _base != _current;
+    final isDirty = _baseSnapshot != _current;
     if (_dirty != isDirty) {
       _dirty = isDirty;
       if (notifyUi && mounted) {
@@ -162,7 +158,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
 
   String? _materializePayload() {
     _materializeSnapshot(notifyUi: true);
-    return _dirty ? '{"base":${jsonEncode(_baseHash)},"items":$_current}' : null;
+    return _dirty
+        ? '{"base":${jsonEncode(_baseHash)},"items":$_current}'
+        : null;
   }
 
   void _recordSyncedInputs() {
@@ -185,9 +183,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   void _syncSnapshot({required bool scheduleAutosave}) {
     final effectiveVersion = _effectiveDataVersion;
     final dataVersionChanged =
-        effectiveVersion == null ||
-        _syncedDataVersion == null ||
-        effectiveVersion != _syncedDataVersion;
+        _syncedDataVersion == null || effectiveVersion != _syncedDataVersion;
     final metadataChanged =
         widget.revision != _syncedRevision ||
         !mapEquals(widget.metadata, _syncedMetadata);
@@ -221,8 +217,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     _recordSyncedInputs();
     final encoded = _encodeSnapshot(_currentItemsJson);
     _current = encoded;
-    _base = widget.initiallyDirty ? '' : encoded;
-    _dirty = _base != _current;
+    _baseSnapshot = widget.initiallyDirty ? '' : encoded;
+    _baseHash = _baseSnapshot.isEmpty ? '' : _hashSnapshot(_baseSnapshot);
+    _dirty = _baseSnapshot != _current;
     widget.dataVersionListenable?.addListener(_onDataVersionChanged);
     WidgetsBinding.instance.addObserver(this);
     _resume();
@@ -246,11 +243,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
 
     var restoredFromDraft = false;
     if (raw != null) {
-      final previousBase = _base;
+      final previousBaseSnapshot = _baseSnapshot;
+      final previousBaseHash = _baseHash;
       try {
         final record = jsonDecode(raw) as Map<String, dynamic>;
         final savedBase = record['base'] as String;
-        final matches = savedBase == _baseHash || savedBase == _base;
+        final matches = savedBase == _baseHash || savedBase == _baseSnapshot;
         final _DraftRecoveryChoice? answer;
         if ((matches || widget.isUnpublished) && widget.autoResume) {
           answer = _DraftRecoveryChoice.resume;
@@ -296,7 +294,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
           final data = record['items'] as Map<String, dynamic>;
           final rows = (data['rows'] as List).cast<Map<String, dynamic>>();
           final details = data['details'] as Map<String, dynamic>?;
-          _base = savedBase;
+          _baseHash = savedBase;
+          if (!matches) {
+            _baseSnapshot = '';
+          }
           _suppressNextAutosave = true;
           widget.restore(rows);
           if (details != null) {
@@ -313,7 +314,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         }
       } catch (error, stackTrace) {
         _logger.warning('Failed to restore draft', error, stackTrace);
-        _base = previousBase;
+        _baseSnapshot = previousBaseSnapshot;
+        _baseHash = previousBaseHash;
         _suppressNextAutosave = false;
         await _draft.flush(null);
         if (mounted) AppSnackBar.showError(context, 'Unable to restore draft.');
@@ -453,7 +455,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
           _snapshotPrefix = _buildSnapshotPrefix();
           _recordSyncedInputs();
           final encoded = _encodeSnapshot(currentRowsJson);
-          _base = encoded;
+          _baseSnapshot = encoded;
+          _baseHash = _hashSnapshot(encoded);
           _current = encoded;
           _itemsStale = false;
           _metadataStale = false;
