@@ -76,11 +76,12 @@ final class EditorRowsController<T> {
     }
   }
 
-  void _updateRowInvalidity(T item) {
+  void _updateRowInvalidity(T item, {bool notifyFirstInvalidChange = false}) {
     final id = idOf(item);
     final rowInvalid = isInvalid(item);
     final wasInvalid = _invalidIds.contains(id);
     if (rowInvalid == wasInvalid) return;
+    final previousFirstInvalidId = _firstInvalidId;
     if (rowInvalid) {
       _invalidIds.add(id);
       _firstInvalidId = _firstInvalidId == null ? id : _computeFirstInvalidId();
@@ -88,6 +89,15 @@ final class EditorRowsController<T> {
       _invalidIds.remove(id);
       if (_firstInvalidId == id) {
         _firstInvalidId = _computeFirstInvalidId();
+      }
+    }
+    if (notifyFirstInvalidChange && _firstInvalidId != previousFirstInvalidId) {
+      for (final row in _rows) {
+        final rowId = idOf(row.value);
+        if (rowId == id) continue;
+        if (rowId == previousFirstInvalidId || rowId == _firstInvalidId) {
+          row.markChanged();
+        }
       }
     }
   }
@@ -131,13 +141,13 @@ final class EditorRowsController<T> {
 
   void updateRow(EditorRowNotifier<T> row, T next, {bool bumpVersion = true}) {
     row.update(next);
-    _updateRowInvalidity(next);
+    _updateRowInvalidity(next, notifyFirstInvalidChange: true);
     if (bumpVersion) dataVersion.value++;
   }
 
   void markRowChanged(EditorRowNotifier<T> row) {
     row.markChanged();
-    _updateRowInvalidity(row.value);
+    _updateRowInvalidity(row.value, notifyFirstInvalidChange: true);
     dataVersion.value++;
   }
 
