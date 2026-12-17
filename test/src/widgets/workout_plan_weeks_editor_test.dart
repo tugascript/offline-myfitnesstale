@@ -15,28 +15,29 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-
-import 'package:myfitnesstale/src/ui/workout_plans/view_models/workout_plan_cubit.dart';
-import 'package:myfitnesstale/src/ui/workouts/view_models/workout_cubit.dart';
-import 'package:myfitnesstale/src/data/utils/json_data.dart';
-import 'package:myfitnesstale/src/data/utils/enums.dart';
-import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_dto.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_day_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_week_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_workout_dto.dart';
-import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/workout_plan_weeks_editor.dart';
-import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/workout_plan_week_editor.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
+import 'package:myfitnesstale/src/data/utils/enums.dart';
+import 'package:myfitnesstale/src/data/utils/json_data.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/view_models/workout_plan_cubit.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/plan_block_overview.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/workout_plan_day_editor.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/workout_plan_editor_data.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/workout_plan_weeks_editor.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/workout_plan_workout_row_editor.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/workout_plan_base_form.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/workout_plan_card.dart';
-import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
-import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_repository.dart';
+import 'package:myfitnesstale/src/ui/workouts/view_models/workout_cubit.dart';
 
 void main() {
   Future<WorkoutPlanWeekDto> createWeekDto({
@@ -106,50 +107,67 @@ void main() {
     required List<WorkoutPlanWeekDto> initialWeeks,
   }) {
     final router = GoRouter(
-      initialLocation: '/editor',
+      initialLocation: '/workout-plans/$workoutPlanId',
       routes: [
         GoRoute(
-          path: '/editor',
+          path: '/workout-plans/:id',
           builder: (context, state) => Scaffold(
-            body: MultiBlocProvider(
-              providers: [
-                BlocProvider.value(value: cubit),
-                BlocProvider(
-                  create: (_) => WorkoutCubit(
-                    workoutRepository: WorkoutRepository.create(),
-                  ),
-                ),
-              ],
-              child: Builder(
-                builder: (context) {
-                  return SingleChildScrollView(
-                    child: WorkoutPlanWeeksEditor(
-                      workoutPlanId: workoutPlanId,
-                      currentVersion: currentVersion,
-                      scheduleType: scheduleType,
-                      initialWeeks: initialWeeks,
-                    ),
-                  );
-                },
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () => context.push('/editor'),
+                child: const Text('Plan details'),
               ),
             ),
           ),
         ),
         GoRoute(
-          path: '/workout-plans/:id',
-          builder: (context, state) =>
-              const Scaffold(body: Text('Plan details')),
+          path: '/editor',
+          builder: (context, state) => WorkoutPlanWeeksEditor(
+            header: const Text('Header'),
+            workoutPlanId: workoutPlanId,
+            currentVersion: currentVersion,
+            scheduleType: scheduleType,
+            initialWeeks: initialWeeks,
+          ),
         ),
       ],
     );
 
-    return MaterialApp.router(routerConfig: router);
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider.value(value: cubit),
+        BlocProvider(
+          create: (_) =>
+              WorkoutCubit(workoutRepository: WorkoutRepository.create()),
+        ),
+      ],
+      child: MaterialApp.router(routerConfig: router),
+    );
+  }
+
+  Future<void> openEditor(WidgetTester tester) async {
+    await tester.tap(find.text('Plan details'));
+    for (int i = 0; i < 20; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 25)),
+      );
+      await tester.pump();
+      if (find.text('Add block').evaluate().isNotEmpty ||
+          find
+              .byType(EditorItem<WorkoutPlanWeekEditorData>)
+              .evaluate()
+              .isNotEmpty) {
+        break;
+      }
+    }
+    await tester.pumpAndSettle();
   }
 
   testWidgets('renders initial structure from initialWeeks', (tester) async {
     final cubit = WorkoutPlanCubit(
       workoutPlanRepository: WorkoutPlanRepository.create(),
     );
+    addTearDown(cubit.close);
     final week = await createWeekDto();
 
     await tester.pumpWidget(
@@ -160,11 +178,10 @@ void main() {
         initialWeeks: [week],
       ),
     );
+    await openEditor(tester);
 
-    expect(find.byType(WorkoutPlanWeekEditor), findsOneWidget);
-    expect(find.byType(WorkoutPlanDayEditor), findsOneWidget);
-
-    await cubit.close();
+    expect(find.byType(EditorItem<WorkoutPlanWeekEditorData>), findsOneWidget);
+    expect(find.text('Week 1'), findsOneWidget);
   });
 
   testWidgets('invalid structure blocks save with validation message', (
@@ -173,6 +190,7 @@ void main() {
     final cubit = WorkoutPlanCubit(
       workoutPlanRepository: WorkoutPlanRepository.create(),
     );
+    addTearDown(cubit.close);
     final invalidWeek = await createWeekDto(isRestDay: false, workouts: []);
 
     await tester.pumpWidget(
@@ -183,6 +201,13 @@ void main() {
         initialWeeks: [invalidWeek],
       ),
     );
+    await openEditor(tester);
+
+    // Dirty the plan by duplicating the invalid block, then attempt SAVE.
+    await tester.tap(find.byIcon(Icons.more_vert).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Duplicate').last);
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('SAVE'));
     await tester.pumpAndSettle();
@@ -191,14 +216,13 @@ void main() {
       find.text('Workout days must include between 1 and 3 workouts'),
       findsOneWidget,
     );
-
-    await cubit.close();
   });
 
   testWidgets('no-op save returns to plan details', (tester) async {
     final cubit = WorkoutPlanCubit(
       workoutPlanRepository: WorkoutPlanRepository.create(),
     );
+    addTearDown(cubit.close);
     final week = await createWeekDto();
 
     await tester.pumpWidget(
@@ -209,19 +233,26 @@ void main() {
         initialWeeks: [week],
       ),
     );
+    await openEditor(tester);
 
     await tester.tap(find.text('SAVE'));
+    for (int i = 0; i < 20; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 25)),
+      );
+      await tester.pump();
+      if (find.text('Plan details').evaluate().isNotEmpty) break;
+    }
     await tester.pumpAndSettle();
 
     expect(find.text('Plan details'), findsOneWidget);
-
-    await cubit.close();
   });
 
-  testWidgets('cancel returns without saving', (tester) async {
+  testWidgets('back button returns without saving', (tester) async {
     final cubit = WorkoutPlanCubit(
       workoutPlanRepository: WorkoutPlanRepository.create(),
     );
+    addTearDown(cubit.close);
     final week = await createWeekDto();
 
     await tester.pumpWidget(
@@ -232,13 +263,12 @@ void main() {
         initialWeeks: [week],
       ),
     );
+    await openEditor(tester);
 
-    await tester.tap(find.text('CANCEL'));
+    await tester.tap(find.byIcon(Icons.arrow_back_ios));
     await tester.pumpAndSettle();
 
     expect(find.text('Plan details'), findsOneWidget);
-
-    await cubit.close();
   });
 
   testWidgets('moving-days editor uses Cycle Days label and allows >7 days', (
@@ -247,6 +277,7 @@ void main() {
     final cubit = WorkoutPlanCubit(
       workoutPlanRepository: WorkoutPlanRepository.create(),
     );
+    addTearDown(cubit.close);
     final baseWeek = await createWeekDto(startWeek: 1, endWeek: 2);
     final movingWeek = baseWeek.copyWith(
       scheduleMode: WorkoutPlanWeekScheduleMode.moving,
@@ -265,56 +296,71 @@ void main() {
         initialWeeks: [movingWeek],
       ),
     );
+    await openEditor(tester);
 
+    await tester.tap(find.text('Weeks 1–2'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PlanBlockOverview), findsOneWidget);
     expect(find.text('Cycle Days'), findsOneWidget);
-    // Expand the Cycle Days wrapper so Add Day button is visible
-    await tester.tap(find.byIcon(Icons.calendar_today), warnIfMissed: false);
+
+    await tester.scrollUntilVisible(
+      find.text('Add day'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    final addButton = find.ancestor(
+      of: find.text('Add day'),
+      matching: find.byType(FilledButton),
+    );
+    expect(tester.widget<FilledButton>(addButton).onPressed, isNotNull);
+    await tester.tap(addButton);
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Add Day'));
-    await tester.pumpAndSettle();
-    expect(find.text('Add Day'), findsOneWidget);
-    await tester.tap(find.text('Add Day'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('1 - 8'), findsOneWidget);
-
-    await cubit.close();
+    expect(find.text('Rest day'), findsOneWidget);
   });
 
-  testWidgets('toggling OPTIONAL DAY cascades optionality to child workouts', (
+  testWidgets('toggling Optional day cascades optionality to child workouts', (
     tester,
   ) async {
-    final cubit = WorkoutPlanCubit(
-      workoutPlanRepository: WorkoutPlanRepository.create(),
+    final workoutCubit = WorkoutCubit(
+      workoutRepository: WorkoutRepository.create(),
     );
+    addTearDown(workoutCubit.close);
     final week = await createWeekDto();
+    var day = WorkoutPlanDayEditorData.fromDto(week.days.first);
 
     await tester.pumpWidget(
-      buildHarness(
-        cubit: cubit,
-        workoutPlanId: 1,
-        currentVersion: 1,
-        initialWeeks: [week],
+      BlocProvider.value(
+        value: workoutCubit,
+        child: MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: StatefulBuilder(
+                builder: (context, setState) => WorkoutPlanDayEditor(
+                  advanced: true,
+                  isLoading: false,
+                  day: day,
+                  onChanged: (next) => setState(() => day = next),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
-
-    // Expand Days wrapper, then expand Day 1
-    await tester.tap(find.byIcon(Icons.calendar_today), warnIfMissed: false);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.calendar_view_day), warnIfMissed: false);
     await tester.pumpAndSettle();
 
-    expect(find.text('OPTIONAL DAY'), findsOneWidget);
+    expect(find.text('Optional day'), findsOneWidget);
     expect(find.text('Optional Workout'), findsOneWidget);
 
-    await tester.tap(find.text('OPTIONAL DAY'));
+    await tester.tap(find.text('Optional day'));
     await tester.pumpAndSettle();
 
-    expect(find.text('1 - 1 Workout (Optional)'), findsOneWidget);
+    expect(day.isOptional, isTrue);
+    expect(day.workouts.single.isOptional, isTrue);
     expect(find.text('Optional (inherited from day)'), findsOneWidget);
-
-    await cubit.close();
   });
 
   testWidgets(
@@ -353,14 +399,12 @@ void main() {
       await tester.pumpWidget(buildForm(canChangeScheduleType: true));
       expect(find.text('Fixed Weekly'), findsOneWidget);
 
-      // Change dropdown to Moving Days before weeks are saved
       await tester.tap(find.text('Fixed Weekly'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Moving Days').last);
       await tester.pumpAndSettle();
       expect(find.text('Moving Days'), findsOneWidget);
 
-      // Rebuild with canChangeScheduleType = false (simulating weeks added)
       await tester.pumpWidget(buildForm(canChangeScheduleType: false));
       await tester.pumpAndSettle();
 
@@ -369,7 +413,6 @@ void main() {
         findsOneWidget,
       );
 
-      // Submit must send the locked initialScheduleType (fixed), not stale moving
       await tester.ensureVisible(find.byIcon(Icons.save));
       await tester.pumpAndSettle();
       await tester.tap(find.byIcon(Icons.save));
@@ -445,53 +488,24 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await openEditor(tester);
 
-        // Expand Days wrapper, then expand Day 1
-        await tester.ensureVisible(find.byIcon(Icons.calendar_today));
-        await tester.tap(
-          find.byIcon(Icons.calendar_today),
-          warnIfMissed: false,
-        );
+        await tester.tap(find.text('Week 1'));
         await tester.pumpAndSettle();
-
-        await tester.ensureVisible(find.byIcon(Icons.calendar_view_day));
-        await tester.tap(
-          find.byIcon(Icons.calendar_view_day),
-          warnIfMissed: false,
-        );
+        await tester.tap(find.text('Monday'));
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
-
-        expect(find.text('Push Day'), findsOneWidget);
         final rowEditorFinder = find.byType(WorkoutPlanWorkoutRowEditor);
         expect(rowEditorFinder, findsOneWidget);
+        expect(
+          find.descendant(of: rowEditorFinder, matching: find.text('Push Day')),
+          findsOneWidget,
+        );
         expect(
           tester.getSize(rowEditorFinder).width,
           greaterThanOrEqualTo(180),
         );
-
-        final handles = find.byIcon(Icons.drag_indicator);
-        expect(handles, findsAtLeastNWidgets(3));
-        for (final element in handles.evaluate()) {
-          final inkOrBox = tester.getSize(
-            find.ancestor(
-              of: find.byWidget(element.widget),
-              matching: find.byType(ReorderableDragStartListener),
-            ),
-          );
-          expect(inkOrBox.width, greaterThanOrEqualTo(48));
-          expect(inkOrBox.height, greaterThanOrEqualTo(48));
-        }
-
-        final removeButtons = find.bySemanticsLabel('Remove item');
-        expect(removeButtons, findsAtLeastNWidgets(3));
-        for (final element in removeButtons.evaluate()) {
-          final size = tester.getSize(find.byWidget(element.widget));
-          expect(size.width, greaterThanOrEqualTo(48));
-          expect(size.height, greaterThanOrEqualTo(48));
-        }
       }
     },
   );

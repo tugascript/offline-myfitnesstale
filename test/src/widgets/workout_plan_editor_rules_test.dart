@@ -178,23 +178,19 @@ void main() {
   test(
     'toPlanWeekBatchInputs pads fixed rest days when fillFixedRestDays is true',
     () {
-      final inputs = toPlanWeekBatchInputs(
-        [
-          makeWeek(
-            startWeek: 1,
-            endWeek: 1,
-            days: [
-              WorkoutPlanDayEditorData(
-                day: 2,
-                isRestDay: false,
-                workouts: [WorkoutPlanWorkoutEditorData(workoutId: 7)],
-              ),
-            ],
-          ),
-        ],
-        scheduleType: WorkoutPlanScheduleType.fixed,
-        fillFixedRestDays: true,
-      );
+      final inputs = toPlanWeekBatchInputs([
+        makeWeek(
+          startWeek: 1,
+          endWeek: 1,
+          days: [
+            WorkoutPlanDayEditorData(
+              day: 2,
+              isRestDay: false,
+              workouts: [WorkoutPlanWorkoutEditorData(workoutId: 7)],
+            ),
+          ],
+        ),
+      ], scheduleType: WorkoutPlanScheduleType.fixed);
 
       expect(inputs.single.scheduleMode, WorkoutPlanWeekScheduleMode.manual);
       expect(inputs.single.days.length, 7);

@@ -204,18 +204,13 @@ String? validatePlanWeeks(
 
 WorkoutPlanWeekScheduleMode _resolveScheduleMode(
   WorkoutPlanWeekEditorData week,
-  WorkoutPlanScheduleType scheduleType, {
-  required bool fillFixedRestDays,
-}) {
+  WorkoutPlanScheduleType scheduleType,
+) {
   if (scheduleType.isMoving) {
     return WorkoutPlanWeekScheduleMode.moving;
   }
-  if ((fillFixedRestDays && week.days.isNotEmpty) ||
-      week.days.length == WorkoutPlanScheduleUtils.maxFixedDaysPerWeek) {
+  if (week.days.isNotEmpty) {
     return WorkoutPlanWeekScheduleMode.manual;
-  }
-  if (week.days.any((d) => d.isRestDay)) {
-    return WorkoutPlanWeekScheduleMode.hybrid;
   }
   return WorkoutPlanWeekScheduleMode.automatic;
 }
@@ -244,7 +239,6 @@ WorkoutPlanDayBatchCreateInput _toDayBatchInput(WorkoutPlanDayEditorData day) {
 List<WorkoutPlanWeekBatchCreateInput> toPlanWeekBatchInputs(
   List<WorkoutPlanWeekEditorData> weeks, {
   required WorkoutPlanScheduleType scheduleType,
-  required bool fillFixedRestDays,
 }) {
   final sortedWeeks = List<WorkoutPlanWeekEditorData>.of(weeks)
     ..sort((a, b) => a.startWeek.compareTo(b.startWeek));
@@ -254,7 +248,7 @@ List<WorkoutPlanWeekBatchCreateInput> toPlanWeekBatchInputs(
       ..sort((a, b) => a.day.compareTo(b.day));
 
     final List<WorkoutPlanDayBatchCreateInput> dayInputs;
-    if (fillFixedRestDays && !scheduleType.isMoving && sortedDays.isNotEmpty) {
+    if (!scheduleType.isMoving && sortedDays.isNotEmpty) {
       final daysByNumber = {for (final d in sortedDays) d.day: d};
       dayInputs = [
         for (int d = 1; d <= WorkoutPlanScheduleUtils.maxFixedDaysPerWeek; d++)
@@ -275,11 +269,7 @@ List<WorkoutPlanWeekBatchCreateInput> toPlanWeekBatchInputs(
       startWeek: week.startWeek,
       endWeek: week.endWeek,
       phase: week.phase,
-      scheduleMode: _resolveScheduleMode(
-        week,
-        scheduleType,
-        fillFixedRestDays: fillFixedRestDays,
-      ),
+      scheduleMode: _resolveScheduleMode(week, scheduleType),
       days: dayInputs,
     );
   }).toList();

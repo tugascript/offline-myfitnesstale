@@ -23,7 +23,6 @@ import './workout_plan_workout_row_editor.dart';
 
 class WorkoutPlanDayEditor extends StatelessWidget {
   final bool advanced;
-  final bool collapsible;
   final bool isLoading;
   final WorkoutPlanDayEditorData day;
   final ValueChanged<WorkoutPlanDayEditorData> onChanged;
@@ -31,7 +30,6 @@ class WorkoutPlanDayEditor extends StatelessWidget {
   const WorkoutPlanDayEditor({
     super.key,
     this.advanced = true,
-    this.collapsible = true,
     required this.isLoading,
     required this.day,
     required this.onChanged,
@@ -58,7 +56,7 @@ class WorkoutPlanDayEditor extends StatelessWidget {
   }
 
   Widget _buildWorkoutsSection(AppSizes sizes) {
-    if (!collapsible && !advanced) {
+    if (!advanced) {
       return AppCard(
         fullWidth: true,
         padding: EdgeInsets.zero,
@@ -76,109 +74,75 @@ class WorkoutPlanDayEditor extends StatelessWidget {
       );
     }
 
-    return Padding(
-      padding: collapsible
-          ? EdgeInsets.symmetric(
-              horizontal: sizes.halfPadding,
-              vertical: sizes.quarterPadding,
-            )
-          : EdgeInsets.zero,
-      child: AppDynamicListInput<WorkoutPlanWorkoutEditorData>(
-        filled: true,
-        stackControlsOnCompact: true,
-        items: day.workouts,
-        isLoading: isLoading,
-        addLabel: 'Add Workout',
-        keyBuilder: (item) => ValueKey(item.internalId),
-        addEnabled: day.workouts.length < (advanced ? 3 : 1),
-        onAdd: () => onChanged(
-          day.copyWith(
-            workouts: [
-              ...day.workouts,
-              WorkoutPlanWorkoutEditorData(isOptional: day.isOptional),
-            ],
-          ),
+    return AppDynamicListInput<WorkoutPlanWorkoutEditorData>(
+      filled: true,
+      stackControlsOnCompact: true,
+      items: day.workouts,
+      isLoading: isLoading,
+      addLabel: 'Add Workout',
+      keyBuilder: (item) => ValueKey(item.internalId),
+      addEnabled: day.workouts.length < (advanced ? 3 : 1),
+      onAdd: () => onChanged(
+        day.copyWith(
+          workouts: [
+            ...day.workouts,
+            WorkoutPlanWorkoutEditorData(isOptional: day.isOptional),
+          ],
         ),
-        onChanged: (items) =>
-            onChanged(day.copyWith(workouts: List.from(items))),
-        itemBuilder: (context, index, item) {
-          return WorkoutPlanWorkoutRowEditor(
-            advanced: advanced,
-            isLoading: isLoading,
-            isDayOptional: day.isOptional,
-            workout: item,
-            onChanged: (updatedWorkout) {
-              final workouts = List<WorkoutPlanWorkoutEditorData>.from(
-                day.workouts,
-              );
-              workouts[index] = updatedWorkout;
-              onChanged(day.copyWith(workouts: workouts));
-            },
-          );
-        },
       ),
+      onChanged: (items) => onChanged(day.copyWith(workouts: List.from(items))),
+      itemBuilder: (context, index, item) {
+        return WorkoutPlanWorkoutRowEditor(
+          advanced: advanced,
+          isLoading: isLoading,
+          isDayOptional: day.isOptional,
+          workout: item,
+          onChanged: (updatedWorkout) {
+            final workouts = List<WorkoutPlanWorkoutEditorData>.from(
+              day.workouts,
+            );
+            workouts[index] = updatedWorkout;
+            onChanged(day.copyWith(workouts: workouts));
+          },
+        );
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.appTheme;
     final sizes = context.appSizes;
 
-    final children = <Widget>[
-      _buildDayToggle(
-        context: context,
-        icon: Icons.snooze,
-        title: collapsible ? 'REST DAY' : 'Rest day',
-        value: day.isRestDay,
-        onChanged: (value) => _handleRestDayChanged(context, value),
-      ),
-      if (!day.isRestDay) ...[
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         _buildDayToggle(
           context: context,
-          icon: Icons.event_available_outlined,
-          title: collapsible ? 'OPTIONAL DAY' : 'Optional day',
-          value: day.isOptional,
-          onChanged: (value) => onChanged(
-            day.copyWith(
-              isOptional: value,
-              workouts: day.workouts
-                  .map((w) => w.copy()..isOptional = value)
-                  .toList(),
+          icon: Icons.snooze,
+          title: 'Rest day',
+          value: day.isRestDay,
+          onChanged: (value) => _handleRestDayChanged(context, value),
+        ),
+        if (!day.isRestDay) ...[
+          _buildDayToggle(
+            context: context,
+            icon: Icons.event_available_outlined,
+            title: 'Optional day',
+            value: day.isOptional,
+            onChanged: (value) => onChanged(
+              day.copyWith(
+                isOptional: value,
+                workouts: day.workouts
+                    .map((w) => w.copy()..isOptional = value)
+                    .toList(),
+              ),
             ),
           ),
-        ),
-        SizedBox(
-          height: collapsible ? sizes.quarterPadding : sizes.halfSpacing,
-        ),
-        _buildWorkoutsSection(sizes),
+          SizedBox(height: sizes.halfSpacing),
+          _buildWorkoutsSection(sizes),
+        ],
       ],
-    ];
-
-    if (!collapsible) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: children,
-      );
-    }
-
-    return Padding(
-      padding: EdgeInsets.all(sizes.halfPadding),
-      child: AppExpandingInputSection(
-        isLoading: isLoading,
-        initiallyExpanded: day.initiallyExpanded,
-        title: day.isRestDay
-            ? '${day.day} - REST DAY'
-            : '${day.day} - ${day.workouts.length} Workout${day.workouts.length == 1 ? '' : 's'}${day.isOptional ? ' (Optional)' : ''}',
-        labelText: 'Day',
-        prefixIcon: Icon(
-          Icons.calendar_view_day,
-          color: theme.colorScheme.onSurface,
-          size: sizes.iconSm,
-        ),
-        children: children,
-      ),
     );
   }
 
@@ -192,32 +156,22 @@ class WorkoutPlanDayEditor extends StatelessWidget {
     final theme = context.appTheme;
     final sizes = context.appSizes;
 
-    return Padding(
-      padding: collapsible
-          ? EdgeInsets.symmetric(
-              horizontal: sizes.halfPadding,
-              vertical: sizes.quarterPadding,
-            )
-          : EdgeInsets.zero,
-      child: AppSwitchTile(
-        title: title,
-        value: value,
-        enabled: !isLoading,
-        leading: Icon(
-          icon,
-          color: theme.colorScheme.onSurface,
-          size: sizes.iconSm,
-        ),
-        contentPadding: EdgeInsets.symmetric(
-          vertical: collapsible ? sizes.halfPadding : sizes.quarterPadding,
-        ),
-        titleStyle: TextStyle(
-          fontSize: sizes.fontSize,
-          fontWeight: FontWeight.w500,
-          color: theme.colorScheme.onSurface,
-        ),
-        onChanged: onChanged,
+    return AppSwitchTile(
+      title: title,
+      value: value,
+      enabled: !isLoading,
+      leading: Icon(
+        icon,
+        color: theme.colorScheme.onSurface,
+        size: sizes.iconSm,
       ),
+      contentPadding: EdgeInsets.symmetric(vertical: sizes.quarterPadding),
+      titleStyle: TextStyle(
+        fontSize: sizes.fontSize,
+        fontWeight: FontWeight.w500,
+        color: theme.colorScheme.onSurface,
+      ),
+      onChanged: onChanged,
     );
   }
 }
