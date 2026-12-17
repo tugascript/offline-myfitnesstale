@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/my_app.dart';
+import 'package:myfitnesstale/src/data/repositories/backup/backup_repository.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/routing/app_router.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
@@ -17,20 +18,26 @@ final class DeviceTestHarness with AppJourneyActions {
   @override
   JourneyWaitStrategy get waitStrategy => JourneyWaitStrategy.device;
 
-  Future<void> launchFresh(WidgetTester tester) async {
+  Future<void> launchFresh(
+    WidgetTester tester, {
+    BackupRepository? backupRepository,
+  }) async {
     await _disposeWidgetTree(tester);
     final databaseHelper = DatabaseHelper();
     await databaseHelper.useIntegrationTestDatabaseForTesting();
     await databaseHelper.deleteIntegrationTestDatabaseForTesting();
     await databaseHelper.initialize();
-    await _launch(tester);
+    await _launch(tester, backupRepository: backupRepository);
   }
 
-  Future<void> restartPreservingData(WidgetTester tester) async {
+  Future<void> restartPreservingData(
+    WidgetTester tester, {
+    BackupRepository? backupRepository,
+  }) async {
     await _disposeWidgetTree(tester);
     await DatabaseHelper().resetForTesting();
     await DatabaseHelper().initialize();
-    await _launch(tester);
+    await _launch(tester, backupRepository: backupRepository);
   }
 
   Future<void> dispose(WidgetTester tester) async {
@@ -86,9 +93,14 @@ final class DeviceTestHarness with AppJourneyActions {
     );
   }
 
-  Future<void> _launch(WidgetTester tester) async {
+  Future<void> _launch(
+    WidgetTester tester, {
+    BackupRepository? backupRepository,
+  }) async {
     _router = AppRouter.createRouter();
-    await tester.pumpWidget(MyApp(routerConfig: _router));
+    await tester.pumpWidget(
+      MyApp(routerConfig: _router, backupRepository: backupRepository),
+    );
     await tester.pump();
   }
 

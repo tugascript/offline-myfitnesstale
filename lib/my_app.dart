@@ -56,8 +56,14 @@ import 'src/ui/workouts/view_models/workout_record_cubit.dart';
 class MyApp extends StatelessWidget {
   final RouterConfig<Object>? routerConfig;
   final LocalNotificationsService? localNotificationsService;
+  final BackupRepository? backupRepository;
 
-  const MyApp({super.key, this.routerConfig, this.localNotificationsService});
+  const MyApp({
+    super.key,
+    this.routerConfig,
+    this.localNotificationsService,
+    this.backupRepository,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -65,7 +71,8 @@ class MyApp extends StatelessWidget {
 
     final notificationsService =
         localNotificationsService ?? LocalNotificationsService.create();
-    final backupRepository = BackupRepository.create();
+    final resolvedBackupRepository =
+        backupRepository ?? BackupRepository.create();
     final profileRepository = ProfileRepository.create(
       null,
       notificationsService,
@@ -99,7 +106,7 @@ class MyApp extends StatelessWidget {
         ),
         BlocProvider<BackupCubit>(
           create: (BuildContext context) =>
-              BackupCubit(backupRepository: backupRepository),
+              BackupCubit(backupRepository: resolvedBackupRepository),
         ),
         BlocProvider<ExerciseCubit>(
           create: (BuildContext context) =>
