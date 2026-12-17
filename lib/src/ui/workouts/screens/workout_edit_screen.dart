@@ -20,9 +20,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/workouts/dtos/workout_dto.dart';
 import '../../../data/repositories/workouts/inputs/workout_input.dart';
+import '../../../data/utils/display_names.dart';
 import '../../../data/utils/enums.dart';
 import '../../../data/utils/json_data.dart';
 import '../../../utils/nullable.dart';
+import '../../common/common.dart';
 import '../../core/design_system/design_system.dart';
 import '../../home/view_models/profile_cubit.dart';
 import '../../home/view_models/states/profile_state.dart';
@@ -34,7 +36,6 @@ import '../widgets/details/basic_editor/basic_editor.dart';
 import '../widgets/details/basic_editor/set_editor_data.dart';
 import '../widgets/details/cardio_editor/cardio_editor.dart';
 import '../widgets/details/editors/workout_draft_metadata.dart';
-import '../widgets/details/workout_header_card.dart';
 import '../widgets/details/workout_header_edit_card.dart';
 import '../widgets/details/workout_skeleton_placeholder.dart';
 
@@ -174,12 +175,12 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
     }
     final header = cachedWorkout == null
         ? null
-        : WorkoutHeaderCard(
-            actionButtonIcon: Icons.edit_outlined,
-            actionButtonPress: _noopPress,
-            workoutDto: cachedWorkout.isCardio
+        : _buildCompactHeaderCard(
+            context,
+            cachedWorkout.isCardio
                 ? _skeletonCardioEditWorkout
                 : _skeletonStrengthEditWorkout,
+            onEdit: _noopPress,
           );
 
     return AppScaffold(
@@ -249,66 +250,82 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
     });
   }
 
+  Widget _buildCompactHeaderCard(
+    BuildContext context,
+    WorkoutDto preview, {
+    required VoidCallback onEdit,
+  }) {
+    final colors = context.appColors;
+    final subtitleMetadata = preview.isCardio
+        ? '${preview.totalSets} ${preview.totalSets == 1 ? 'round' : 'rounds'}'
+        : '${preview.totalSets} sets · ${preview.totalReps} reps';
+
+    return DraftEntityHeaderCard(
+      name: preview.name,
+      isFavorite: preview.isFavorite,
+      description: preview.description,
+      editButtonKey: const ValueKey('workout-header-edit'),
+      editTooltip: 'Edit workout details',
+      onEdit: onEdit,
+      badges: [
+        DifficultyBadge(difficulty: preview.difficulty, isCompact: true),
+        AppBadge(
+          label: EnumDisplayNames.getEditorTypeDisplayName(preview.editorType),
+          color: colors.primary,
+          isCompact: true,
+        ),
+        AppBadge(
+          label: 'v${preview.version}',
+          color: colors.textSubtle,
+          isCompact: true,
+        ),
+      ],
+      subtitleMetadata: subtitleMetadata,
+    );
+  }
+
   Widget _buildOverviewHeader(
     BuildContext context,
     WorkoutDto workout,
     WorkoutDto preview,
     bool isLoading,
   ) {
-    final sizes = context.appSizes;
-    final colors = context.appColors;
-    final header = _isEditingHeader
-        ? WorkoutHeaderEditCard(
-            workout: preview,
-            isLoading: isLoading,
-            onCancel: () {
-              setState(() {
-                _isEditingHeader = false;
-              });
-            },
-            onSubmit:
-                ({
-                  required String name,
-                  required bool isFavorite,
-                  required Difficulty difficulty,
-                  required EditorType editorType,
-                  String? description,
-                }) => _handleHeaderSubmit(
-                  workout,
-                  preview,
-                  name: name,
-                  isFavorite: isFavorite,
-                  difficulty: difficulty,
-                  editorType: editorType,
-                  description: description,
-                ),
-          )
-        : WorkoutHeaderCard(
-            actionButtonIcon: Icons.edit_outlined,
-            actionButtonPress: () {
-              setState(() {
-                _isEditingHeader = true;
-              });
-            },
-            workoutDto: preview,
-          );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (!_isEditingHeader) ...[
-          Text(
-            preview.name,
-            style: TextStyle(
-              fontSize: sizes.titleFontSize,
-              fontWeight: FontWeight.bold,
-              color: colors.textPrimary,
+    if (_isEditingHeader) {
+      return WorkoutHeaderEditCard(
+        workout: preview,
+        isLoading: isLoading,
+        onCancel: () {
+          setState(() {
+            _isEditingHeader = false;
+          });
+        },
+        onSubmit:
+            ({
+              required String name,
+              required bool isFavorite,
+              required Difficulty difficulty,
+              required EditorType editorType,
+              String? description,
+            }) => _handleHeaderSubmit(
+              workout,
+              preview,
+              name: name,
+              isFavorite: isFavorite,
+              difficulty: difficulty,
+              editorType: editorType,
+              description: description,
             ),
-          ),
-          SizedBox(height: sizes.halfSpacing),
-        ],
-        header,
-      ],
+      );
+    }
+
+    return _buildCompactHeaderCard(
+      context,
+      preview,
+      onEdit: () {
+        setState(() {
+          _isEditingHeader = true;
+        });
+      },
     );
   }
 

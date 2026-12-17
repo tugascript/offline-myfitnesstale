@@ -331,6 +331,13 @@ class _CardioEditorState extends State<CardioEditor> {
                 ? colors.danger
                 : colors.borderSubtle
           : null,
+      itemAccentColor: widget.header != null
+          ? (item) => invalidIds.contains(item.internalId)
+                ? colors.danger
+                : (item.setType == CardioSetType.interval
+                      ? colors.primary
+                      : null)
+          : null,
       stackControlsOnCompact: true,
       items: _displayedSets,
       isLoading: isBusy,
@@ -392,6 +399,7 @@ class _CardioEditorState extends State<CardioEditor> {
           key: setData.internalId == firstInvalidId ? _invalidKey : null,
           framed: false,
           showChevron: true,
+          index: index + 1,
           error: invalidIds.contains(setData.internalId)
               ? 'Check exercise and duration/distance'
               : null,
@@ -475,6 +483,7 @@ class _CardioEditorState extends State<CardioEditor> {
           autoResume: widget.autoResume,
           restoreMetadata: widget.restoreMetadata,
           sectionTitle: 'Activities',
+          itemCount: _displayedSets.length,
           addLabel: 'Add activity',
           onAdd: _addActivity,
           onSave: _onComplete,

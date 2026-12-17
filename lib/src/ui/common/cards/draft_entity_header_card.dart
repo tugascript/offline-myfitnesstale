@@ -23,6 +23,7 @@ class DraftEntityHeaderCard extends StatelessWidget {
   final String name;
   final bool isFavorite;
   final List<Widget> badges;
+  final String? subtitleMetadata;
   final String? description;
   final Key? editButtonKey;
   final String editTooltip;
@@ -33,6 +34,7 @@ class DraftEntityHeaderCard extends StatelessWidget {
     required this.name,
     required this.isFavorite,
     required this.badges,
+    this.subtitleMetadata,
     this.description,
     this.editButtonKey,
     required this.editTooltip,
@@ -46,6 +48,7 @@ class DraftEntityHeaderCard extends StatelessWidget {
 
     return AppCard(
       fullWidth: true,
+      borderColor: colors.borderSubtle,
       padding: EdgeInsets.symmetric(
         horizontal: sizes.padding,
         vertical: sizes.halfPadding + sizes.quarterPadding,
@@ -84,6 +87,17 @@ class DraftEntityHeaderCard extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: badges,
           ),
+          if (subtitleMetadata != null && subtitleMetadata!.isNotEmpty) ...[
+            SizedBox(height: sizes.halfSpacing),
+            Text(
+              subtitleMetadata!,
+              style: TextStyle(
+                fontSize: sizes.smallFontSize,
+                color: colors.textSubtle,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
           if (description != null && description!.isNotEmpty) ...[
             SizedBox(height: sizes.halfSpacing),
             Text(
