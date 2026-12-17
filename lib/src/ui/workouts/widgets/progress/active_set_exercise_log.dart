@@ -26,6 +26,7 @@ import '../../../core/utils/converters.dart';
 import '../../../core/utils/formatters.dart';
 import '../details/editors/exercise_target_editor_data.dart';
 import 'active_effort_sheet_row.dart';
+import 'active_numeric_field.dart';
 import 'active_target_evaluation.dart';
 import 'active_target_tracker.dart';
 
@@ -99,6 +100,7 @@ class ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
 
   late final TextEditingController _weightController;
   late final TextEditingController _repsController;
+  final FocusNode _repsFocusNode = FocusNode();
   late WorkoutSetExerciseDifficultyType _difficultyType;
   late int _difficultyValue;
 
@@ -141,6 +143,7 @@ class ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
   void dispose() {
     _weightController.dispose();
     _repsController.dispose();
+    _repsFocusNode.dispose();
     super.dispose();
   }
 
@@ -170,6 +173,7 @@ class ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
   void _matchTarget() {
     final target = widget.target;
     if (target == null) return;
+    HapticFeedback.selectionClick();
     setState(() {
       if (target.targetWeight != null) {
         _weightGrams = target.targetWeight!;
@@ -181,7 +185,30 @@ class ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
     _notifyDraft();
   }
 
+  void _nudgeWeight(double deltaDisplay) {
+    final currentDisplay = widget.units == Units.imperial
+        ? Converters.gramsToLbs(_weightGrams)
+        : Converters.gramsToKg(_weightGrams);
+    final rawNext = currentDisplay + deltaDisplay;
+    final nextDisplay = rawNext <= 0 ? 0.0 : (rawNext * 100).round() / 100;
+    setState(() {
+      _weightGrams = _weightToGrams(nextDisplay);
+      _weightController.text = _formatGramsForInput(_weightGrams);
+    });
+    _notifyDraft();
+  }
+
+  void _nudgeReps(int delta) {
+    final next = (_reps + delta).clamp(0, 99);
+    setState(() {
+      _reps = next;
+      _repsController.text = next > 0 ? '$next' : '';
+    });
+    _notifyDraft();
+  }
+
   void submit() {
+    HapticFeedback.mediumImpact();
     widget.onLogSet(
       weightGrams: _weightGrams,
       reps: _reps,
@@ -231,15 +258,17 @@ class ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
             ],
             AppResponsiveFields(
               children: [
-                AppTextFormField(
-                  key: const ValueKey('active-weight-input'),
+                ActiveNumericField(
+                  fieldKey: const ValueKey('active-weight-input'),
+                  decrementKey: const ValueKey('active-weight-decrement'),
+                  incrementKey: const ValueKey('active-weight-increment'),
                   controller: _weightController,
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
                   inputFormatters: [Formatters.weightDecimalInputFormatter],
+                  textInputAction: TextInputAction.next,
                   isLoading: widget.isLoading,
-                  filled: true,
                   labelText: 'Weight',
                   hintText: '0',
                   prefixIcon: Icon(Icons.scale, size: sizes.iconSm),
@@ -257,6 +286,23 @@ class ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
                       ),
                     ),
                   ),
+                  decrementLabel: widget.units == Units.imperial
+                      ? '-5'
+                      : '-2.5',
+                  incrementLabel: widget.units == Units.imperial
+                      ? '+5'
+                      : '+2.5',
+                  decrementSemanticLabel: widget.units == Units.imperial
+                      ? 'Decrease weight by 5 lb'
+                      : 'Decrease weight by 2.5 kg',
+                  incrementSemanticLabel: widget.units == Units.imperial
+                      ? 'Increase weight by 5 lb'
+                      : 'Increase weight by 2.5 kg',
+                  canDecrement: _weightGrams > 0,
+                  onDecrement: () =>
+                      _nudgeWeight(widget.units == Units.imperial ? -5 : -2.5),
+                  onIncrement: () =>
+                      _nudgeWeight(widget.units == Units.imperial ? 5 : 2.5),
                   onChanged: (value) {
                     final parsed = double.tryParse(value) ?? 0.0;
                     setState(() {
@@ -264,26 +310,39 @@ class ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
                     });
                     _notifyDraft();
                   },
+                  onFieldSubmitted: (_) => _repsFocusNode.requestFocus(),
                 ),
-                AppTextFormField(
-                  key: const ValueKey('active-reps-input'),
+                ActiveNumericField(
+                  fieldKey: const ValueKey('active-reps-input'),
+                  decrementKey: const ValueKey('active-reps-decrement'),
+                  incrementKey: const ValueKey('active-reps-increment'),
                   controller: _repsController,
+                  focusNode: _repsFocusNode,
                   keyboardType: TextInputType.number,
                   inputFormatters: [
                     FilteringTextInputFormatter.digitsOnly,
                     LengthLimitingTextInputFormatter(2),
                   ],
+                  textInputAction: TextInputAction.done,
                   isLoading: widget.isLoading,
-                  filled: true,
                   labelText: 'Reps',
                   hintText: '0',
                   prefixIcon: Icon(Icons.repeat_one, size: sizes.iconSm),
+                  decrementLabel: '-1',
+                  incrementLabel: '+1',
+                  decrementSemanticLabel: 'Decrease reps by 1',
+                  incrementSemanticLabel: 'Increase reps by 1',
+                  canDecrement: _reps > 0,
+                  canIncrement: _reps < 99,
+                  onDecrement: () => _nudgeReps(-1),
+                  onIncrement: () => _nudgeReps(1),
                   onChanged: (value) {
                     setState(() {
                       _reps = int.tryParse(value) ?? 0;
                     });
                     _notifyDraft();
                   },
+                  onFieldSubmitted: (_) => FocusScope.of(context).unfocus(),
                 ),
               ],
             ),
