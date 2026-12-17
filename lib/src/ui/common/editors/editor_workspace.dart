@@ -36,7 +36,9 @@ class EditorWorkspace extends StatefulWidget {
   final String? sectionTitle;
   final int? itemCount;
   final Widget header;
-  final Widget child;
+  final Widget? child;
+  final Widget? sliver;
+  final ScrollController? scrollController;
   final List<Map<String, Object?>>? items;
   final List<Map<String, Object?>> Function()? buildItems;
   final int? dataVersion;
@@ -76,14 +78,17 @@ class EditorWorkspace extends StatefulWidget {
     required this.scope,
     required this.title,
     required this.header,
-    required this.child,
+    this.child,
+    this.sliver,
+    this.scrollController,
     required this.restore,
     required this.add,
     required this.addLabel,
     required this.save,
     required this.busy,
     this.editingHeader = false,
-  }) : assert(items != null || buildItems != null);
+  }) : assert(items != null || buildItems != null),
+       assert(child != null || sliver != null);
 
   @override
   State<EditorWorkspace> createState() => _EditorWorkspaceState();
@@ -416,6 +421,52 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     super.dispose();
   }
 
+  Widget _buildDirtyCue(AppSizes sizes, AppColorsExtension colors) {
+    return Row(
+      children: [
+        Icon(
+          Icons.save_as_outlined,
+          size: sizes.iconXs,
+          color: colors.primaryEmphasis,
+        ),
+        SizedBox(width: sizes.quarterSpacing),
+        Expanded(
+          child: Text(
+            'Unsaved changes · Draft saved locally',
+            style: TextStyle(
+              fontSize: sizes.smallFontSize,
+              color: colors.primaryEmphasis,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSectionHeader(AppSizes sizes, AppColorsExtension colors) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            widget.sectionTitle!,
+            style: TextStyle(
+              fontSize: sizes.subtitleFontSize,
+              fontWeight: FontWeight.w600,
+              color: colors.textMuted,
+            ),
+          ),
+        ),
+        if (widget.itemCount != null)
+          AppBadge(
+            label: '${widget.itemCount}',
+            color: colors.textSubtle,
+            isCompact: true,
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
@@ -423,6 +474,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     final disabled = widget.busy || _saving || _leaving || !_ready;
     final emphasizeSave =
         _dirty || widget.forceFullSave || widget.isUnpublished;
+    final useSliverBody = widget.sliver != null;
 
     return PopScope(
       canPop: !_dirty && !_saving && !_leaving && !widget.busy && _ready,
@@ -433,7 +485,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         title: widget.title,
         onBack: _leave,
         showBackButton: true,
-        scrollable: true,
+        scrollable: !useSliverBody,
         isEntity: true,
         actions: [
           Center(
@@ -478,66 +530,75 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
             ),
           ),
         ),
-        body: Padding(
-          padding: EdgeInsets.all(sizes.viewPadding),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AbsorbPointer(absorbing: disabled, child: widget.header),
-              SizedBox(height: sizes.spacing),
-              if (_ready) ...[
-                if (_dirty) ...[
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.save_as_outlined,
-                        size: sizes.iconXs,
-                        color: colors.primaryEmphasis,
-                      ),
-                      SizedBox(width: sizes.quarterSpacing),
-                      Expanded(
-                        child: Text(
-                          'Unsaved changes · Draft saved locally',
-                          style: TextStyle(
-                            fontSize: sizes.smallFontSize,
-                            color: colors.primaryEmphasis,
-                            fontWeight: FontWeight.w500,
+        body: useSliverBody
+            ? CustomScrollView(
+                controller: widget.scrollController,
+                slivers: [
+                  SliverPadding(
+                    padding: EdgeInsets.all(sizes.viewPadding),
+                    sliver: SliverMainAxisGroup(
+                      slivers: [
+                        SliverToBoxAdapter(
+                          child: AbsorbPointer(
+                            absorbing: disabled,
+                            child: widget.header,
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: sizes.halfSpacing),
-                ],
-                if (widget.sectionTitle != null) ...[
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          widget.sectionTitle!,
-                          style: TextStyle(
-                            fontSize: sizes.subtitleFontSize,
-                            fontWeight: FontWeight.w600,
-                            color: colors.textMuted,
+                        SliverToBoxAdapter(
+                          child: SizedBox(height: sizes.spacing),
+                        ),
+                        if (_ready) ...[
+                          if (_dirty) ...[
+                            SliverToBoxAdapter(
+                              child: _buildDirtyCue(sizes, colors),
+                            ),
+                            SliverToBoxAdapter(
+                              child: SizedBox(height: sizes.halfSpacing),
+                            ),
+                          ],
+                          if (widget.sectionTitle != null) ...[
+                            SliverToBoxAdapter(
+                              child: _buildSectionHeader(sizes, colors),
+                            ),
+                            SliverToBoxAdapter(
+                              child: SizedBox(height: sizes.halfSpacing),
+                            ),
+                          ],
+                          SliverIgnorePointer(
+                            ignoring: disabled,
+                            sliver: widget.sliver!,
                           ),
-                        ),
-                      ),
-                      if (widget.itemCount != null)
-                        AppBadge(
-                          label: '${widget.itemCount}',
-                          color: colors.textSubtle,
-                          isCompact: true,
-                        ),
-                    ],
+                        ] else
+                          SliverToBoxAdapter(
+                            child: AppSkeleton.detailPlaceholder(),
+                          ),
+                      ],
+                    ),
                   ),
-                  SizedBox(height: sizes.halfSpacing),
                 ],
-                AbsorbPointer(absorbing: disabled, child: widget.child),
-              ] else
-                AppSkeleton.detailPlaceholder(),
-            ],
-          ),
-        ),
+              )
+            : Padding(
+                padding: EdgeInsets.all(sizes.viewPadding),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AbsorbPointer(absorbing: disabled, child: widget.header),
+                    SizedBox(height: sizes.spacing),
+                    if (_ready) ...[
+                      if (_dirty) ...[
+                        _buildDirtyCue(sizes, colors),
+                        SizedBox(height: sizes.halfSpacing),
+                      ],
+                      if (widget.sectionTitle != null) ...[
+                        _buildSectionHeader(sizes, colors),
+                        SizedBox(height: sizes.halfSpacing),
+                      ],
+                      AbsorbPointer(absorbing: disabled, child: widget.child!),
+                    ] else
+                      AppSkeleton.detailPlaceholder(),
+                  ],
+                ),
+              ),
       ),
     );
   }

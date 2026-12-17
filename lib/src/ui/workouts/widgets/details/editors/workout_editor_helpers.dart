@@ -20,9 +20,32 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/design_system/design_system.dart';
 
 /// Scrolls the first invalid editor row into view before running validation.
-Future<void> scrollToInvalidItem(GlobalKey invalidKey) async {
-  final invalidContext = invalidKey.currentContext;
-  if (invalidContext != null) {
+Future<void> scrollToInvalidItem(
+  GlobalKey invalidKey, {
+  ScrollController? scrollController,
+  int? invalidIndex,
+  int? itemCount,
+}) async {
+  var invalidContext = invalidKey.currentContext;
+  if (invalidContext == null &&
+      scrollController != null &&
+      scrollController.hasClients &&
+      invalidIndex != null &&
+      itemCount != null &&
+      itemCount > 0) {
+    final maxExtent = scrollController.position.maxScrollExtent;
+    final targetOffset = (maxExtent * (invalidIndex / itemCount)).clamp(
+      0.0,
+      maxExtent,
+    );
+    await scrollController.animateTo(
+      targetOffset,
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
+    );
+    invalidContext = invalidKey.currentContext;
+  }
+  if (invalidContext != null && invalidContext.mounted) {
     await Scrollable.ensureVisible(invalidContext, alignment: 0.5);
   }
 }

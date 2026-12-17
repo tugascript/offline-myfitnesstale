@@ -70,6 +70,13 @@ class _CardioEditorState extends State<CardioEditor> {
   bool _isCompleting = false;
   int _dataVersion = 0;
   final _invalidKey = GlobalKey();
+  final _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -131,7 +138,13 @@ class _CardioEditorState extends State<CardioEditor> {
       );
 
   Future<bool> _onComplete() async {
-    await scrollToInvalidItem(_invalidKey);
+    final firstInvalidIndex = _displayedSets.indexWhere(_isActivityInvalid);
+    await scrollToInvalidItem(
+      _invalidKey,
+      scrollController: _scrollController,
+      invalidIndex: firstInvalidIndex == -1 ? null : firstInvalidIndex,
+      itemCount: _displayedSets.length,
+    );
     if (!mounted) return false;
     if (widget.workoutId == 0 && _displayedSets.isEmpty) {
       AppSnackBar.showError(context, 'Add an exercise before saving.');
@@ -288,6 +301,7 @@ class _CardioEditorState extends State<CardioEditor> {
 
     return AppDynamicListInput<CardioSetEditorData>(
       filled: true,
+      asSliver: true,
       cardWrapped: true,
       itemBorderColor: (item) => invalid.ids.contains(item.internalId)
           ? colors.danger
@@ -375,6 +389,7 @@ class _CardioEditorState extends State<CardioEditor> {
           editingHeader: widget.editingHeader,
           autoResume: widget.autoResume,
           restoreMetadata: widget.restoreMetadata,
+          scrollController: _scrollController,
           sectionTitle: 'Activities',
           itemCount: _displayedSets.length,
           addLabel: 'Add activity',
@@ -387,6 +402,7 @@ class _CardioEditorState extends State<CardioEditor> {
             _displayedSets = data.map(CardioSetEditorData.fromDraft).toList();
             _dataVersion++;
           }),
+          sliver: _displayedSets.isEmpty ? null : _buildActivitiesList(isBusy),
           child: _displayedSets.isEmpty
               ? const AppEmptyState(
                   icon: Icons.directions_run,
@@ -394,7 +410,7 @@ class _CardioEditorState extends State<CardioEditor> {
                   subtitle:
                       'Tap "Add activity" below to add your first activity.',
                 )
-              : _buildActivitiesList(isBusy),
+              : null,
         );
       },
     );
