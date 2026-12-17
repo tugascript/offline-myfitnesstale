@@ -125,22 +125,23 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
     super.dispose();
   }
 
-  void _replace(List<WorkoutPlanWeekEditorData> blocks) {
-    final hadWeeks = _rows.isNotEmpty;
-    int start = 1;
-    final normalized = <WorkoutPlanWeekEditorData>[];
-    for (final block in blocks) {
-      final span = block.endWeek - block.startWeek;
-      final end = start + span;
-      normalized.add(
-        block.startWeek == start && block.endWeek == end
-            ? block
-            : block.copyWith(startWeek: start, endWeek: end),
-      );
+  void _renumberFrom(int index) {
+    var start = index == 0 ? 1 : _rows.rows[index - 1].value.endWeek + 1;
+    for (final row in _rows.rows.skip(index)) {
+      final current = row.value;
+      final end = start + (current.endWeek - current.startWeek);
+      if (current.startWeek != start || current.endWeek != end) {
+        row.update(current.copyWith(startWeek: start, endWeek: end));
+      }
       start = end + 1;
     }
+  }
+
+  void _replace(List<WorkoutPlanWeekEditorData> blocks) {
+    final hadWeeks = _rows.isNotEmpty;
     setState(() {
-      _rows.replaceAll(normalized, bumpVersion: false);
+      _rows.replaceAll(blocks, bumpVersion: false);
+      _renumberFrom(0);
       _rebuildAdvancedBlockIds();
     });
     _rows.bumpVersion();
@@ -235,14 +236,10 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
     if (!mounted || result == null) return;
 
     final hadWeeks = _rows.isNotEmpty;
-    final span = result.endWeek - result.startWeek;
-    final normalized =
-        result.startWeek == start && result.endWeek == start + span
-        ? result
-        : result.copyWith(startWeek: start, endWeek: start + span);
     setState(() {
-      _rows.add(normalized, bumpVersion: false);
-      _updateAdvancedBlockId(normalized);
+      _rows.add(result, bumpVersion: false);
+      _renumberFrom(_rows.length - 1);
+      _updateAdvancedBlockId(_rows.rows.last.value);
     });
     _rows.bumpVersion();
     _notifyMetaChanges(hadWeeks: hadWeeks);
@@ -258,21 +255,10 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
     if (oldSpan == newSpan) {
       _rows.updateRow(row, updated);
     } else {
-      final allRows = _rows.rows;
-      final rowIndex = allRows.indexOf(row);
+      final rowIndex = _rows.rows.indexOf(row);
       if (rowIndex != -1) {
         _rows.updateRow(row, updated, bumpVersion: false);
-        int start = updated.endWeek + 1;
-        for (int i = rowIndex + 1; i < allRows.length; i++) {
-          final nextRow = allRows[i];
-          final current = nextRow.value;
-          final span = current.endWeek - current.startWeek;
-          final end = start + span;
-          if (current.startWeek != start || current.endWeek != end) {
-            nextRow.update(current.copyWith(startWeek: start, endWeek: end));
-          }
-          start = end + 1;
-        }
+        _renumberFrom(rowIndex + 1);
         _rows.bumpVersion();
       }
     }
@@ -311,18 +297,9 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
           false,
       onChanged: (items) {
         final hadWeeks = _rows.isNotEmpty;
-        int start = 1;
-        for (final row in items) {
-          final current = row.value;
-          final span = current.endWeek - current.startWeek;
-          final end = start + span;
-          if (current.startWeek != start || current.endWeek != end) {
-            row.update(current.copyWith(startWeek: start, endWeek: end));
-          }
-          start = end + 1;
-        }
         setState(() {
           _rows.replaceRows(items, bumpVersion: false);
+          _renumberFrom(0);
           _rebuildAdvancedBlockIds();
         });
         _rows.bumpVersion();
