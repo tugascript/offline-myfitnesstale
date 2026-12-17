@@ -20,11 +20,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../data/repositories/workout_plans/dtos/workout_plan_week_dto.dart';
-import '../../../../../data/repositories/workout_plans/inputs/workout_plan_day_batch_create_input.dart';
 import '../../../../../data/repositories/workout_plans/inputs/workout_plan_input.dart';
-import '../../../../../data/repositories/workout_plans/inputs/workout_plan_week_batch_create_input.dart';
-import '../../../../../data/repositories/workout_plans/inputs/workout_plan_workout_batch_create_input.dart';
-import '../../../../../data/repositories/workout_plans/utils/workout_plan_schedule_utils.dart';
 import '../../../../../data/utils/enums.dart';
 import '../../../../common/common.dart';
 import '../../../../core/design_system/design_system.dart';
@@ -36,17 +32,8 @@ import '../../workout_phase_badge.dart';
 import '../workout_plan_draft_metadata.dart';
 import './plan_block_overview.dart';
 import './workout_plan_editor_data.dart';
+import './workout_plan_editor_rules.dart';
 import './workout_plan_week_editor.dart';
-
-const List<String> _shortWeekdayNames = [
-  'Mon',
-  'Tue',
-  'Wed',
-  'Thu',
-  'Fri',
-  'Sat',
-  'Sun',
-];
 
 class WorkoutPlanWeeksEditor extends StatefulWidget {
   final WorkoutPlanInput? creation;
@@ -86,7 +73,7 @@ class WorkoutPlanWeeksEditor extends StatefulWidget {
 
 class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
   late final _rows = EditorRowsController<WorkoutPlanWeekEditorData>(
-    isInvalid: _isBlockInvalid,
+    isInvalid: (week) => week.isIncompleteFor(widget.scheduleType.isMoving),
     idOf: (week) => week.internalId,
   );
   final Set<String> _advancedBlockIds = {};
@@ -102,26 +89,6 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
           ? newUnpublishedPlanScope()
           : existingPlanScope(widget.workoutPlanId));
 
-  bool _isBlockInvalid(WorkoutPlanWeekEditorData week) =>
-      (widget.scheduleType.isMoving && week.days.isEmpty) ||
-      week.days.any(
-        (d) =>
-            !d.isRestDay &&
-            (d.workouts.isEmpty || d.workouts.any((w) => w.workoutId == null)),
-      );
-
-  static String _blockErrorMessage(WorkoutPlanWeekEditorData week) =>
-      week.days.isEmpty
-      ? 'Add at least one day to this block'
-      : 'Check days without a workout';
-
-  static bool _blockRequiresAdvanced(WorkoutPlanWeekEditorData week) =>
-      week.days.any(
-        (d) =>
-            d.workouts.length > 1 ||
-            (!d.isOptional && d.workouts.any((v) => v.isOptional)),
-      );
-
   bool _computeRequiresAdvanced() =>
       widget.scheduleType.isMoving || _advancedBlockIds.isNotEmpty;
 
@@ -129,14 +96,14 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
     _advancedBlockIds.clear();
     for (final row in _rows.rows) {
       final week = row.value;
-      if (_blockRequiresAdvanced(week)) {
+      if (week.requiresAdvanced) {
         _advancedBlockIds.add(week.internalId);
       }
     }
   }
 
   void _updateAdvancedBlockId(WorkoutPlanWeekEditorData week) {
-    if (_blockRequiresAdvanced(week)) {
+    if (week.requiresAdvanced) {
       _advancedBlockIds.add(week.internalId);
     } else {
       _advancedBlockIds.remove(week.internalId);
@@ -180,46 +147,10 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
     _notifyMetaChanges(hadWeeks: hadWeeks);
   }
 
-  String _formatBlockLabel(WorkoutPlanWeekEditorData week) =>
-      week.startWeek == week.endWeek
-      ? 'Week ${week.startWeek}'
-      : 'Weeks ${week.startWeek}–${week.endWeek}';
-
-  String _formatBlockSummary(WorkoutPlanWeekEditorData week) {
-    if (week.days.isEmpty) return 'No days scheduled yet';
-    final trainingDays = week.days.where((d) => !d.isRestDay).toList()
-      ..sort((a, b) => a.day.compareTo(b.day));
-    final restCount = week.days.length - trainingDays.length;
-    final counts = [
-      if (trainingDays.isNotEmpty)
-        '${trainingDays.length} training ${trainingDays.length == 1 ? 'day' : 'days'}',
-      if (restCount > 0)
-        '$restCount ${restCount == 1 ? 'rest day' : 'rest days'}',
-    ].join(' · ');
-    if (trainingDays.isEmpty) return counts;
-
-    final preview = trainingDays
-        .take(3)
-        .map((d) {
-          final dayLabel = widget.scheduleType.isMoving
-              ? 'Day ${d.day}'
-              : _shortWeekdayNames[(d.day - 1).clamp(0, 6)];
-          final workoutName =
-              d.workouts.firstOrNull?.workoutName ?? 'Unselected';
-          final extra = d.workouts.length > 1
-              ? ' (+${d.workouts.length - 1})'
-              : '';
-          return '$dayLabel: $workoutName$extra';
-        })
-        .join(' · ');
-    final more = trainingDays.length > 3
-        ? ' · +${trainingDays.length - 3} more'
-        : '';
-    return '$counts\n$preview$more';
-  }
-
   String get _resolvedBaselineFingerprint =>
-      _baselineFingerprint ??= _buildDtoFingerprint(widget.initialWeeks);
+      _baselineFingerprint ??= fingerprintOfPlanWeeks(
+        widget.initialWeeks.map(WorkoutPlanWeekEditorData.fromDto),
+      );
 
   Future<bool> _savePlan(bool advanced) async {
     await scrollToInvalidItem(
@@ -231,14 +162,14 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
     if (!mounted) return false;
 
     final currentWeeks = _rows.values;
-    final issue = _validateWeeks(currentWeeks);
+    final issue = validatePlanWeeks(currentWeeks, widget.scheduleType);
     if (issue != null) {
       _showError(issue);
       return false;
     }
 
     final cubit = context.read<WorkoutPlanCubit>();
-    if (_buildEditorFingerprint(currentWeeks) == _resolvedBaselineFingerprint) {
+    if (fingerprintOfPlanWeeks(currentWeeks) == _resolvedBaselineFingerprint) {
       if (widget.creation == null) return true;
       if (widget.workoutPlanId != 0) {
         await cubit.updateWorkoutPlan(widget.workoutPlanId, widget.creation!);
@@ -250,7 +181,11 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
     await cubit.createWorkoutPlanVersionWithWeeks(
       creation: widget.creation,
       workoutPlanId: widget.workoutPlanId,
-      weeks: _toBatchInputs(currentWeeks),
+      weeks: toPlanWeekBatchInputs(
+        currentWeeks,
+        scheduleType: widget.scheduleType,
+        fillFixedRestDays: widget.header != null,
+      ),
     );
     if (widget.workoutPlanId == 0) {
       final error = cubit.state.error;
@@ -284,7 +219,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
     );
     final result = await openEditorForm<WorkoutPlanWeekEditorData>(
       context,
-      title: _formatBlockLabel(initial),
+      title: initial.label,
       initialValue: initial,
       sheet: false,
       scrollable: false,
@@ -398,12 +333,12 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
         return EditorItem<WorkoutPlanWeekEditorData>(
           key: _rows.isFirstInvalid(week) ? _invalidKey : null,
           index: index + 1,
-          title: _formatBlockLabel(week),
+          title: week.label,
           trailingBadge: week.phase != null
               ? WorkoutPhaseBadge(phase: week.phase)
               : null,
-          error: _rows.isRowInvalid(week) ? _blockErrorMessage(week) : null,
-          summary: _formatBlockSummary(week),
+          error: _rows.isRowInvalid(week) ? week.errorMessage : null,
+          summary: week.summary(isMoving: widget.scheduleType.isMoving),
           sheet: false,
           scrollable: false,
           rebuildOnChange: false,
@@ -519,271 +454,6 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
     _rows.bumpVersion();
   }
 
-  String _buildDtoFingerprint(List<WorkoutPlanWeekDto> weeks) {
-    var sorted = true;
-    for (int i = 1; i < weeks.length; i++) {
-      if (weeks[i - 1].startWeek > weeks[i].startWeek) {
-        sorted = false;
-        break;
-      }
-    }
-    final orderedWeeks = sorted
-        ? weeks
-        : (List<WorkoutPlanWeekDto>.of(weeks)
-            ..sort((a, b) => a.startWeek.compareTo(b.startWeek)));
-    final buffer = StringBuffer();
-    for (int wi = 0; wi < orderedWeeks.length; wi++) {
-      if (wi > 0) buffer.write('||');
-      final week = orderedWeeks[wi];
-      buffer
-        ..write(week.startWeek)
-        ..write('-')
-        ..write(week.endWeek)
-        ..write('|')
-        ..write(week.phase?.value ?? '')
-        ..write('|');
-      final rawDays = week.days;
-      var daysSorted = true;
-      for (int i = 1; i < rawDays.length; i++) {
-        if (rawDays[i - 1].day > rawDays[i].day) {
-          daysSorted = false;
-          break;
-        }
-      }
-      final orderedDays = daysSorted
-          ? rawDays
-          : (List.of(rawDays)..sort((a, b) => a.day.compareTo(b.day)));
-      for (int di = 0; di < orderedDays.length; di++) {
-        if (di > 0) buffer.write(';');
-        final day = orderedDays[di];
-        buffer
-          ..write(day.day)
-          ..write('|')
-          ..write(day.isRestDay ? 1 : 0)
-          ..write('|')
-          ..write(day.isOptional ? 1 : 0)
-          ..write('|');
-        final workouts = day.planWorkouts ?? const [];
-        for (int ki = 0; ki < workouts.length; ki++) {
-          if (ki > 0) buffer.write(',');
-          final workout = workouts[ki];
-          buffer
-            ..write(workout.workoutId)
-            ..write(':')
-            ..write(workout.timeOfDay?.value ?? '')
-            ..write(':')
-            ..write(workout.isOptional ? 1 : 0);
-        }
-      }
-    }
-    return buffer.toString();
-  }
-
-  String _buildEditorFingerprint(List<WorkoutPlanWeekEditorData> weeks) {
-    var sorted = true;
-    for (int i = 1; i < weeks.length; i++) {
-      if (weeks[i - 1].startWeek > weeks[i].startWeek) {
-        sorted = false;
-        break;
-      }
-    }
-    final sortedWeeks = sorted
-        ? weeks
-        : (List<WorkoutPlanWeekEditorData>.of(weeks)
-            ..sort((a, b) => a.startWeek.compareTo(b.startWeek)));
-    final buffer = StringBuffer();
-    for (int wi = 0; wi < sortedWeeks.length; wi++) {
-      if (wi > 0) buffer.write('||');
-      final week = sortedWeeks[wi];
-      buffer
-        ..write(week.startWeek)
-        ..write('-')
-        ..write(week.endWeek)
-        ..write('|')
-        ..write(week.phase?.value ?? '')
-        ..write('|');
-      final rawDays = week.days;
-      var daysSorted = true;
-      for (int i = 1; i < rawDays.length; i++) {
-        if (rawDays[i - 1].day > rawDays[i].day) {
-          daysSorted = false;
-          break;
-        }
-      }
-      final sortedDays = daysSorted
-          ? rawDays
-          : (List<WorkoutPlanDayEditorData>.of(rawDays)
-              ..sort((a, b) => a.day.compareTo(b.day)));
-      for (int di = 0; di < sortedDays.length; di++) {
-        if (di > 0) buffer.write(';');
-        final day = sortedDays[di];
-        buffer
-          ..write(day.day)
-          ..write('|')
-          ..write(day.isRestDay ? 1 : 0)
-          ..write('|')
-          ..write(day.isOptional ? 1 : 0)
-          ..write('|');
-        for (int ki = 0; ki < day.workouts.length; ki++) {
-          if (ki > 0) buffer.write(',');
-          final workout = day.workouts[ki];
-          buffer
-            ..write(workout.workoutId ?? 0)
-            ..write(':')
-            ..write(workout.timeOfDay?.value ?? '')
-            ..write(':')
-            ..write(workout.isOptional ? 1 : 0);
-        }
-      }
-    }
-    return buffer.toString();
-  }
-
-  String? _validateWeeks(List<WorkoutPlanWeekEditorData> weeks) {
-    if (weeks.isEmpty) {
-      return 'At least one week block is required';
-    }
-
-    final sortedWeeks = List<WorkoutPlanWeekEditorData>.of(weeks)
-      ..sort((a, b) => a.startWeek.compareTo(b.startWeek));
-
-    for (int i = 0; i < sortedWeeks.length; i++) {
-      final week = sortedWeeks[i];
-
-      if (week.startWeek < 1 ||
-          week.endWeek < week.startWeek ||
-          week.endWeek > week.startWeek + 11) {
-        return 'Invalid week range. Each block must span 1 to 12 weeks';
-      }
-
-      if (i > 0 && week.startWeek != sortedWeeks[i - 1].endWeek + 1) {
-        return 'Week blocks must be contiguous and cannot overlap or leave gaps';
-      }
-
-      final isMoving = widget.scheduleType.isMoving;
-      final maxDays = WorkoutPlanScheduleUtils.maxDaysForPlanBlock(
-        scheduleType: widget.scheduleType,
-        startWeek: week.startWeek,
-        endWeek: week.endWeek,
-      );
-
-      if (isMoving && week.days.isEmpty) {
-        return 'A moving-days cycle must have at least 1 day';
-      }
-
-      if (week.days.length > maxDays) {
-        return 'A ${isMoving ? 'moving-days cycle' : 'week'} can have at most $maxDays days';
-      }
-
-      final seenDays = <int>{};
-      for (final day in week.days) {
-        if (day.day < 1 || day.day > maxDays) {
-          return 'Day must be between 1 and $maxDays';
-        }
-        if (!seenDays.add(day.day)) {
-          return 'Day numbers must be unique within a week';
-        }
-        if (day.isRestDay && day.isOptional) {
-          return 'Rest days cannot be optional';
-        }
-        if (day.isRestDay && day.workouts.isNotEmpty) {
-          return 'Rest days cannot have workouts';
-        }
-        if (!day.isRestDay &&
-            (day.workouts.isEmpty || day.workouts.length > 3)) {
-          return 'Workout days must include between 1 and 3 workouts';
-        }
-        if (!day.isRestDay && day.workouts.any((w) => w.workoutId == null)) {
-          return 'All workouts must be selected before saving';
-        }
-      }
-    }
-
-    return null;
-  }
-
-  WorkoutPlanWeekScheduleMode _resolveScheduleMode(
-    WorkoutPlanWeekEditorData week,
-  ) {
-    if (widget.scheduleType.isMoving) {
-      return WorkoutPlanWeekScheduleMode.moving;
-    }
-    if ((widget.header != null && week.days.isNotEmpty) ||
-        week.days.length == WorkoutPlanScheduleUtils.maxFixedDaysPerWeek) {
-      return WorkoutPlanWeekScheduleMode.manual;
-    }
-    if (week.days.any((d) => d.isRestDay)) {
-      return WorkoutPlanWeekScheduleMode.hybrid;
-    }
-    return WorkoutPlanWeekScheduleMode.automatic;
-  }
-
-  List<WorkoutPlanWeekBatchCreateInput> _toBatchInputs(
-    List<WorkoutPlanWeekEditorData> weeks,
-  ) {
-    final sortedWeeks = List<WorkoutPlanWeekEditorData>.of(weeks)
-      ..sort((a, b) => a.startWeek.compareTo(b.startWeek));
-
-    return sortedWeeks.map((week) {
-      final sortedDays = List<WorkoutPlanDayEditorData>.of(week.days)
-        ..sort((a, b) => a.day.compareTo(b.day));
-
-      final List<WorkoutPlanDayBatchCreateInput> dayInputs;
-      if (widget.header != null &&
-          !widget.scheduleType.isMoving &&
-          sortedDays.isNotEmpty) {
-        final daysByNumber = {for (final d in sortedDays) d.day: d};
-        dayInputs = [
-          for (
-            int d = 1;
-            d <= WorkoutPlanScheduleUtils.maxFixedDaysPerWeek;
-            d++
-          )
-            daysByNumber[d] != null
-                ? _toDayBatchInput(daysByNumber[d]!)
-                : WorkoutPlanDayBatchCreateInput(
-                    day: d,
-                    isRestDay: true,
-                    isOptional: false,
-                    workouts: const [],
-                  ),
-        ];
-      } else {
-        dayInputs = [for (final day in sortedDays) _toDayBatchInput(day)];
-      }
-
-      return WorkoutPlanWeekBatchCreateInput(
-        startWeek: week.startWeek,
-        endWeek: week.endWeek,
-        phase: week.phase,
-        scheduleMode: _resolveScheduleMode(week),
-        days: dayInputs,
-      );
-    }).toList();
-  }
-
-  WorkoutPlanDayBatchCreateInput _toDayBatchInput(
-    WorkoutPlanDayEditorData day,
-  ) {
-    return WorkoutPlanDayBatchCreateInput(
-      day: day.day,
-      isRestDay: day.isRestDay,
-      isOptional: day.isRestDay ? false : day.isOptional,
-      workouts: day.workouts
-          .map(
-            (workout) => WorkoutPlanWorkoutBatchCreateInput(
-              workoutId: workout.workoutId!,
-              timeOfDay: workout.timeOfDay,
-              isOptional: WorkoutPlanScheduleUtils.effectiveOptional(
-                isDayOptional: day.isOptional,
-                isWorkoutOptional: workout.isOptional,
-              ),
-            ),
-          )
-          .toList(),
-    );
-  }
-
   void _showError(String message) {
     if (!mounted) return;
     AppSnackBar.showError(context, message);
@@ -889,12 +559,15 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
           onSave: () async {
             if (isBusy) return;
             final currentWeeks = _rows.values;
-            final validationError = _validateWeeks(currentWeeks);
+            final validationError = validatePlanWeeks(
+              currentWeeks,
+              widget.scheduleType,
+            );
             if (validationError != null) {
               _showError(validationError);
               return;
             }
-            if (_buildEditorFingerprint(currentWeeks) ==
+            if (fingerprintOfPlanWeeks(currentWeeks) ==
                 _resolvedBaselineFingerprint) {
               _exitLegacyEditor(context);
               return;
@@ -904,7 +577,11 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor> {
                 .read<WorkoutPlanCubit>()
                 .createWorkoutPlanVersionWithWeeks(
                   workoutPlanId: widget.workoutPlanId,
-                  weeks: _toBatchInputs(currentWeeks),
+                  weeks: toPlanWeekBatchInputs(
+                    currentWeeks,
+                    scheduleType: widget.scheduleType,
+                    fillFixedRestDays: widget.header != null,
+                  ),
                 );
             if (!context.mounted) return;
             if (context.read<WorkoutPlanCubit>().state.error != null) {
