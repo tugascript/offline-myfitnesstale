@@ -17,24 +17,35 @@
 
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:logging/logging.dart';
 
 import '../../../data/repositories/core/editor_draft_repository.dart';
 
 final class EditorDraftCubit extends Cubit<String?> {
-  EditorDraftCubit(this.scope, [EditorDraftRepository? repository])
+  static final Logger _logger = Logger('EditorDraftCubit');
+
+  EditorDraftCubit([EditorDraftRepository? repository])
     : _repository = repository ?? EditorDraftRepository(),
       super(null);
 
-  final String scope;
   final EditorDraftRepository _repository;
+  final Map<String, Future<bool>> _pendingByScope = {};
 
-  Timer? _timer;
-  Future<bool> _pending = Future.value(true);
-  String? _scheduledValue;
-  bool _hasScheduledWrite = false;
+  static EditorDraftCubit? maybeOf(BuildContext context) {
+    try {
+      return context.read<EditorDraftCubit>();
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
 
-  Future<String?> read() async {
+  Future<String?> readScope(String scope) async {
+    final pending = _pendingByScope[scope];
+    if (pending != null) {
+      await pending;
+    }
     final result = await _repository.read(scope);
     if (result.isErr()) {
       if (!isClosed) emit(result.error.description);
@@ -43,64 +54,46 @@ final class EditorDraftCubit extends Cubit<String?> {
     return result.value;
   }
 
-  void schedule(String? value) {
-    _timer?.cancel();
-    _scheduledValue = value;
-    _hasScheduledWrite = true;
-    _timer = Timer(const Duration(milliseconds: 350), () => flush(value));
-  }
-
-  Future<bool> flushPending() {
-    if (!_hasScheduledWrite) return Future.value(true);
-    final value = _scheduledValue;
-    return flush(value);
-  }
-
-  Future<bool> flush(String? value) {
-    _timer?.cancel();
-    _hasScheduledWrite = false;
-    _scheduledValue = null;
-    return _pending = _pending.then((_) async {
-      final result = await _repository.write(scope, value);
-      if (!isClosed) emit(result.isErr() ? result.error.description : null);
-      return result.isOk();
+  Future<bool> writeScope(String scope, String? value) {
+    final previous = _pendingByScope[scope] ?? Future.value(true);
+    final next = previous.then((_) async {
+      try {
+        final result = await _repository.write(scope, value);
+        if (!isClosed) emit(result.isErr() ? result.error.description : null);
+        return result.isOk();
+      } catch (error, stackTrace) {
+        _logger.severe(
+          'Unexpected draft write failure for $scope',
+          error,
+          stackTrace,
+        );
+        if (!isClosed) emit('Could not access local draft.');
+        return false;
+      }
     });
+    _pendingByScope[scope] = next;
+    return next;
   }
 
-  Future<bool> deleteScope(String targetScope) async {
-    final result = await _repository.write(targetScope, null);
-    return result.isOk();
-  }
+  Future<bool> deleteScope(String targetScope) => writeScope(targetScope, null);
 
   Future<List<UnpublishedDraftEntry>> unpublishedEntries(
     List<String> kinds,
   ) async {
+    if (_pendingByScope.isNotEmpty) {
+      await Future.wait(_pendingByScope.values);
+    }
     final result = await _repository.listUnpublishedDrafts(kinds);
     if (result.isErr()) return const [];
     return result.value;
   }
 
-  Future<List<Map<String, dynamic>>> unpublished(List<String> kinds) async {
-    final entries = await unpublishedEntries(kinds);
-    return [for (final entry in entries) entry.details];
-  }
-
   @override
   Future<void> close() async {
-    if (_hasScheduledWrite && (_timer?.isActive ?? false)) {
-      _timer?.cancel();
-      _hasScheduledWrite = false;
-      final pendingValue = _scheduledValue;
-      _scheduledValue = null;
-      _pending = _pending.then((_) async {
-        final result = await _repository.write(scope, pendingValue);
-        return result.isOk();
-      });
-    } else {
-      _timer?.cancel();
-    }
     try {
-      await _pending;
+      if (_pendingByScope.isNotEmpty) {
+        await Future.wait(_pendingByScope.values);
+      }
     } finally {
       await super.close();
     }

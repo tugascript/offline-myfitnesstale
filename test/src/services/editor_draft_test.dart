@@ -104,11 +104,11 @@ void main() {
         '{"base":"x","items":{"details":{"name":"Existing"}}}',
       );
 
-      final cubit = EditorDraftCubit('unused', repository);
+      final cubit = EditorDraftCubit(repository);
       addTearDown(cubit.close);
-      final drafts = await cubit.unpublished(['basic']);
+      final drafts = await cubit.unpublishedEntries(['basic']);
       expect(drafts, hasLength(1));
-      expect(drafts.single['name'], 'Good');
+      expect(drafts.single.details['name'], 'Good');
 
       expect(await repository.write('basic:new:Good', null), isA<Object>());
       expect((await repository.read('basic:new:Good')).value, isNull);
@@ -146,7 +146,7 @@ void main() {
       'Older Basic',
     ]);
 
-    final cubit = EditorDraftCubit('unused', repository);
+    final cubit = EditorDraftCubit(repository);
     addTearDown(cubit.close);
     await cubit.deleteScope('workout:new:2');
 
@@ -188,4 +188,44 @@ void main() {
       '{"base":"1","items":{"rows":[1]}}',
     );
   });
+
+  test('EditorDraftCubit recovers from repository write error and serializes queued writes before readScope', () async {
+    final db = await testDatabase.db;
+    await db.execute('''
+        CREATE TRIGGER block_flaky_draft_insert
+        BEFORE INSERT ON ${EditorDraft.table}
+        WHEN NEW.${EditorDraftColumns.scope.value} = 'workout:flaky'
+        BEGIN
+          SELECT RAISE(ABORT, 'Simulated SQLite failure');
+        END;
+      ''');
+
+    final cubit = EditorDraftCubit(repository);
+    addTearDown(cubit.close);
+
+    final firstWrite = cubit.writeScope('workout:flaky', '{"step":1}');
+    expect(await firstWrite, isFalse);
+    expect(cubit.state, 'Could not access local draft.');
+
+    await db.execute('DROP TRIGGER IF EXISTS block_flaky_draft_insert');
+    final secondWrite = cubit.writeScope('workout:flaky', '{"step":2}');
+    final readAfter = await cubit.readScope('workout:flaky');
+    expect(await secondWrite, isTrue);
+    expect(readAfter, '{"step":2}');
+    expect(cubit.state, isNull);
+  });
+
+  test(
+    'EditorDraftCubit.close awaits in-flight queued writes before returning',
+    () async {
+      final cubit = EditorDraftCubit(repository);
+      final writeFuture = cubit.writeScope('workout:close:1', '{"v":42}');
+      await cubit.close();
+      expect(await writeFuture, isTrue);
+
+      final reader = EditorDraftCubit(repository);
+      addTearDown(reader.close);
+      expect(await reader.readScope('workout:close:1'), '{"v":42}');
+    },
+  );
 }

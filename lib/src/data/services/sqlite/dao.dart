@@ -259,6 +259,10 @@ final class Dao<T extends Model> {
 
     for (int i = 0; i < models.length; i++) {
       final map = i == 0 ? firstMap : models[i].toMap();
+      assert(
+        map.length == columns.length && columns.every(map.containsKey),
+        'insertManyReturningIds requires uniform keys across all $_tableName models',
+      );
       batch.rawInsert(sql, [for (final col in columns) map[col]]);
     }
 
