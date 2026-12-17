@@ -16,6 +16,7 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 // Run the editor journeys in one simulator build.
+import 'active_workout_journey_test.dart' as active_workout;
 import 'editor_draft_journey_test.dart' as drafts;
 import 'editor_modes_journey_test.dart' as modes;
 import 'beta_workout_journey_test.dart' as workout;
@@ -26,4 +27,5 @@ void main() {
   modes.main();
   workout.main();
   plan.main();
+  active_workout.main();
 }

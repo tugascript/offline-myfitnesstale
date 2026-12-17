@@ -72,8 +72,14 @@ void main() {
       ),
     );
 
-    await tester.tap(find.text('COMPLETE'));
-    await tester.pumpAndSettle();
+    Future<void> openFinishDialog() async {
+      await tester.tap(find.byTooltip('Workout actions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Finish Workout'));
+      await tester.pumpAndSettle();
+    }
+
+    await openFinishDialog();
     expect(cubit.completions, 0);
     expect(find.text('COMPLETE WORKOUT'), findsOneWidget);
 
@@ -81,14 +87,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(cubit.completions, 0);
 
-    await tester.tap(find.text('COMPLETE'));
-    await tester.pumpAndSettle();
+    await openFinishDialog();
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
     expect(cubit.completions, 0);
 
-    await tester.tap(find.text('COMPLETE'));
-    await tester.pumpAndSettle();
+    await openFinishDialog();
     await tester.tap(find.text('YES'));
     await tester.pumpAndSettle();
     expect(cubit.completions, 1);
