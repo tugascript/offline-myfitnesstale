@@ -23,6 +23,7 @@ import '../../../routing/routes.dart';
 import '../../core/design_system/design_system.dart';
 import '../view_models/states/workout_plan_record_state.dart';
 import '../view_models/workout_plan_record_cubit.dart';
+import '../widgets/active/active_plan_app_bar_menu.dart';
 import '../widgets/active/active_workout_plan_content.dart';
 import '../widgets/active/current_workout_plan_placeholder.dart';
 
@@ -121,51 +122,70 @@ class _CurrentWorkoutPlanScreenState extends State<CurrentWorkoutPlanScreen> {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
 
-    return AppScaffold(
-      title: 'Current Plan',
-      showBackButton: false,
-      body: Padding(
-        padding: EdgeInsets.all(sizes.viewPadding),
-        child: BlocConsumer<WorkoutPlanRecordCubit, WorkoutPlanRecordState>(
-          listenWhen: (previous, current) =>
-              widget.isVisible &&
-              (ModalRoute.of(context)?.isCurrent ?? true) &&
-              current.error != null &&
-              current.error != previous.error &&
-              current.hasLoadedActivePlan &&
-              current.currentPlanRecord.canDisplayCurrentExecution,
-          listener: (context, state) {
-            AppSnackBar.showError(context, state.error!.description);
-          },
-          builder: (context, state) {
-            if (!_hasLoaded || _refreshing || state.isLoading) {
-              return ActiveWorkoutPlanContent(
-                state: state.currentPlanRecord,
-                isLoading: true,
-              );
-            }
-            if (state.error != null && !state.hasLoadedActivePlan) {
-              return CurrentWorkoutPlanPlaceholder(
-                errorDescription: state.error!.description,
-                onRetry: () => _refresh(force: true),
-              );
-            }
-            final current = state.currentPlanRecord;
-            final activeRecord = current.currentPlanRecord;
-            if (activeRecord == null || !current.canDisplayCurrentExecution) {
-              return CurrentWorkoutPlanPlaceholder(
-                onRetry: () => _refresh(force: true),
-                onBrowsePlans: _openAllPlans,
-              );
-            }
-            return ActiveWorkoutPlanContent(
-              state: current,
-              isLoading: false,
-              onDelete: () => _confirmDeleteRecord(activeRecord.id),
-            );
-          },
-        ),
-      ),
+    return BlocConsumer<WorkoutPlanRecordCubit, WorkoutPlanRecordState>(
+      listenWhen: (previous, current) =>
+          widget.isVisible &&
+          (ModalRoute.of(context)?.isCurrent ?? true) &&
+          current.error != null &&
+          current.error != previous.error &&
+          current.hasLoadedActivePlan &&
+          current.currentPlanRecord.canDisplayCurrentExecution,
+      listener: (context, state) {
+        AppSnackBar.showError(context, state.error!.description);
+      },
+      builder: (context, state) {
+        final showPlaceholder =
+            state.error != null && !state.hasLoadedActivePlan;
+        final current = state.currentPlanRecord;
+        final activeRecord = current.currentPlanRecord;
+        final isLoaded =
+            _hasLoaded &&
+            !_refreshing &&
+            !state.isLoading &&
+            !showPlaceholder &&
+            activeRecord != null &&
+            current.canDisplayCurrentExecution;
+
+        Widget body;
+        if (!_hasLoaded || _refreshing || state.isLoading) {
+          body = ActiveWorkoutPlanContent(state: current, isLoading: true);
+        } else if (showPlaceholder) {
+          body = CurrentWorkoutPlanPlaceholder(
+            errorDescription: state.error!.description,
+            onRetry: () => _refresh(force: true),
+          );
+        } else if (activeRecord == null ||
+            !current.canDisplayCurrentExecution) {
+          body = CurrentWorkoutPlanPlaceholder(
+            onRetry: () => _refresh(force: true),
+            onBrowsePlans: _openAllPlans,
+          );
+        } else {
+          body = ActiveWorkoutPlanContent(state: current, isLoading: false);
+        }
+
+        return AppScaffold(
+          title: isLoaded
+              ? (current.workoutPlan?.name ?? 'Current Plan')
+              : 'Current Plan',
+          showBackButton: false,
+          actions: [
+            if (isLoaded)
+              ActivePlanAppBarMenu(
+                state: current,
+                isLoading: false,
+                deleteItemKey: const ValueKey(
+                  'current-workout-plan-record-delete',
+                ),
+                onDelete: () => _confirmDeleteRecord(activeRecord.id),
+              ),
+          ],
+          body: Padding(
+            padding: EdgeInsets.all(sizes.viewPadding),
+            child: body,
+          ),
+        );
+      },
     );
   }
 }

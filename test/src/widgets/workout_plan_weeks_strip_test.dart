@@ -220,6 +220,8 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
+      final scrollController = ScrollController();
+      addTearDown(scrollController.dispose);
       await tester.pumpWidget(
         MaterialApp(
           builder: (context, child) => MediaQuery(
@@ -229,6 +231,7 @@ void main() {
           ),
           home: Scaffold(
             body: SingleChildScrollView(
+              controller: scrollController,
               child: ActiveWorkoutPlanScheduleCard(
                 weeks: [weekBlock1, weekBlock2],
                 currentWeekNum: 2,
@@ -243,23 +246,41 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      for (final label in ['SKIP WEEK', 'SKIP DAY', 'SKIP']) {
-        await tester.ensureVisible(find.text(label));
-        await tester.tap(find.text(label));
-        await tester.pumpAndSettle();
-        expect(find.byType(AppConfirmationDialog), findsOneWidget);
-        expect(tester.takeException(), isNull);
-        await tester.tap(find.text('CANCEL'));
-        await tester.pumpAndSettle();
-      }
+      final dayActions = find.byKey(const ValueKey('active-plan-day-actions'));
+      await tester.tap(dayActions);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Skip Day'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppConfirmationDialog), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('CANCEL'));
+      await tester.pumpAndSettle();
+
+      scrollController.jumpTo(scrollController.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find
+            .byKey(const ValueKey('active-plan-workout-actions-1'))
+            .hitTestable(),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Skip Workout'));
+      await tester.tap(find.text('Skip Workout'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppConfirmationDialog), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(find.text('CANCEL'));
+      await tester.tap(find.text('CANCEL'));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('W3'));
       await tester.tap(find.text('W3'));
       await tester.pumpAndSettle();
-      expect(find.text('SKIP WEEK'), findsNothing);
+      expect(find.byTooltip('Day actions').hitTestable(), findsNothing);
+      expect(find.byTooltip('Workout actions').hitTestable(), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('only current week can be skipped and asks for confirmation', (
+    testWidgets('only current day can be skipped and asks for confirmation', (
       tester,
     ) async {
       await tester.pumpWidget(
@@ -280,14 +301,16 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('SKIP WEEK'), findsOneWidget);
-      await tester.ensureVisible(find.text('SKIP WEEK'));
-      await tester.tap(find.text('SKIP WEEK'));
+      expect(find.byTooltip('Day actions').hitTestable(), findsOneWidget);
+      await tester.ensureVisible(find.byTooltip('Day actions'));
+      await tester.tap(find.byTooltip('Day actions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Skip Day'));
       await tester.pumpAndSettle();
       expect(find.byType(AppConfirmationDialog), findsOneWidget);
       expect(
         find.text(
-          'Skip all unfinished workouts for Week 2? Completed workouts will be kept.',
+          'Skip all unfinished workouts for Day 2? Completed workouts will be kept. You can undo right after.',
         ),
         findsOneWidget,
       );
@@ -299,9 +322,8 @@ void main() {
         await tester.ensureVisible(find.text(week));
         await tester.tap(find.text(week));
         await tester.pumpAndSettle();
-        expect(find.text('SKIP WEEK'), findsNothing);
-        expect(find.text('SKIP').hitTestable(), findsNothing);
-        expect(find.text('SKIP DAY').hitTestable(), findsNothing);
+        expect(find.byTooltip('Workout actions').hitTestable(), findsNothing);
+        expect(find.byTooltip('Day actions').hitTestable(), findsNothing);
       }
     });
 
@@ -333,22 +355,26 @@ void main() {
         );
         await tester.drag(carousel, const Offset(-750, 0));
         await tester.pumpAndSettle();
-        expect(find.text('SKIP WEEK'), findsNothing);
+        expect(find.byTooltip('Day actions').hitTestable(), findsNothing);
         expect(tester.takeException(), isNull);
 
-        await tester.tap(find.byType(DropdownButtonFormField<int?>));
+        await tester.tap(
+          find.byKey(const ValueKey('active-plan-block-selector')),
+        );
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Weeks 5 - 8').last);
+        await tester.tap(find.text('Weeks 5–8').last);
         await tester.pumpAndSettle();
-        expect(find.text('SKIP WEEK'), findsNothing);
-        expect(find.text('SKIP'), findsNothing);
+        expect(find.byTooltip('Day actions').hitTestable(), findsNothing);
+        expect(find.byTooltip('Workout actions').hitTestable(), findsNothing);
         expect(tester.takeException(), isNull);
 
-        await tester.tap(find.byType(DropdownButtonFormField<int?>));
+        await tester.tap(
+          find.byKey(const ValueKey('active-plan-block-selector')),
+        );
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Weeks 1 - 4').last);
+        await tester.tap(find.text('Weeks 1–4').last);
         await tester.pumpAndSettle();
-        expect(find.text('SKIP WEEK').hitTestable(), findsOneWidget);
+        expect(find.byTooltip('Day actions').hitTestable(), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
@@ -369,8 +395,8 @@ void main() {
         ),
       );
 
-      // Group 1 selected (Weeks 1 - 4)
-      expect(find.text('Weeks 1 - 4'), findsWidgets);
+      // Group 1 selected (Weeks 1–4)
+      expect(find.text('Weeks 1–4'), findsWidgets);
       // Week strip W1..W4 rendered
       expect(find.text('W1'), findsWidgets);
       expect(find.text('W2'), findsWidgets);
@@ -428,12 +454,12 @@ void main() {
       await tester.pumpAndSettle();
 
       // Carousel has scrolled to next week
-      expect(find.text('Weeks 1 - 4'), findsWidgets);
+      expect(find.text('Weeks 1–4'), findsWidgets);
       expect(find.text('W2'), findsWidgets);
     });
 
     testWidgets(
-      'shows skip week button when record exists and week is incomplete',
+      'shows day actions menu when record exists and day is incomplete',
       (tester) async {
         final record = WorkoutPlanRecordDto(
           id: 100,
@@ -459,7 +485,7 @@ void main() {
           ),
         );
 
-        expect(find.text('SKIP WEEK'), findsOneWidget);
+        expect(find.byTooltip('Day actions').hitTestable(), findsOneWidget);
       },
     );
 
@@ -564,8 +590,7 @@ void main() {
         expect(find.text('TODAY').hitTestable(), findsOneWidget);
         expect(find.text('START').hitTestable(), findsOneWidget);
         expect(find.text('LOG').hitTestable(), findsOneWidget);
-        expect(find.text('SKIP WEEK').hitTestable(), findsOneWidget);
-        expect(find.text('SKIP DAY').hitTestable(), findsOneWidget);
+        expect(find.byTooltip('Day actions').hitTestable(), findsOneWidget);
 
         // Switching back to skipped Week 1 renders Skipped chip without overflow and still allows Start/Log
         await tester.tap(find.text('W1').first);

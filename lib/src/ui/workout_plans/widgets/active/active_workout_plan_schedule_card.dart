@@ -23,12 +23,13 @@ import '../../../../data/repositories/workout_plans/dtos/workout_plan_record_dto
 import '../../../../data/repositories/workout_plans/dtos/workout_plan_week_dto.dart';
 import '../../../../data/repositories/workout_plans/dtos/workout_plan_workout_dto.dart';
 import '../../../../data/repositories/workout_plans/dtos/workout_plan_workout_record_dto.dart';
+import '../../../../data/repositories/workout_plans/inputs/undo_skip_plan_slot_input.dart';
 import '../../../../data/repositories/workout_plans/utils/workout_plan_schedule_utils.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../view_models/workout_plan_record_cubit.dart';
-import '../workout_plan_week_group_selector.dart';
 import '../workout_plan_week_strip.dart';
 import '../workout_plan_weeks_strip.dart';
+import './active_plan_schedule_header.dart';
 import './active_workout_plan_day_tile.dart';
 
 class ActiveWorkoutPlanScheduleCard extends StatefulWidget {
@@ -216,17 +217,37 @@ class _ActiveWorkoutPlanScheduleCardState
     );
   }
 
-  bool _canSkipWeek(
-    int weekNum,
-    ({int currentWeekNum, int relativeDayIndex}) effective,
-    List<WorkoutPlanDayDto> projectedDays,
-  ) {
-    if (effective.currentWeekNum != weekNum || _selectedWeek != weekNum) {
-      return false;
+  void _jumpToToday(({int currentWeekNum, int relativeDayIndex}) effective) {
+    final targetGroupIndex = _initialGroupIndex();
+    final groupChanged = targetGroupIndex != _selectedGroupIndex;
+    final group = widget.weeks[targetGroupIndex];
+    final weekCount = group.endWeek >= group.startWeek
+        ? (group.endWeek - group.startWeek + 1)
+        : 0;
+    final targetWeek = effective.currentWeekNum.clamp(
+      group.startWeek,
+      group.endWeek,
+    );
+    setState(() {
+      _selectedGroupIndex = targetGroupIndex;
+      _selectedWeek = targetWeek;
+      _selectedDayByWeek[targetWeek] = effective.relativeDayIndex;
+      if (groupChanged) {
+        _initializedScroll = false;
+        _lastWidth = 0;
+      }
+    });
+    if (!groupChanged &&
+        _carouselController.hasClients &&
+        _lastWidth > 0 &&
+        weekCount > 0) {
+      final targetPage = (targetWeek - group.startWeek).clamp(0, weekCount - 1);
+      _carouselController.animateTo(
+        targetPage * _lastWidth,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
     }
-    if (_isWeekCompleted(weekNum)) return false;
-    if (widget.workoutPlanRecord == null) return false;
-    return projectedDays.any(WorkoutPlanScheduleUtils.isDayRequired);
   }
 
   @override
@@ -246,6 +267,16 @@ class _ActiveWorkoutPlanScheduleCardState
     final effective = _effectiveProgress;
     final effectiveWeekNum = effective.currentWeekNum;
     final isCurrentWeek = effectiveWeekNum == _selectedWeek;
+    final currentSelectedDay =
+        _selectedDayByWeek[_selectedWeek] ??
+        _initialSelectedDay(
+          safeGroupIndex,
+          _selectedWeek,
+          effective: effective,
+        );
+    final isViewingToday =
+        _selectedWeek == effectiveWeekNum &&
+        currentSelectedDay == effective.relativeDayIndex;
     final projectedDaysByWeek = <int, List<WorkoutPlanDayDto>>{
       for (int w = currentGroup.startWeek; w <= currentGroup.endWeek; w++)
         w: WorkoutPlanScheduleUtils.resolveDaysForWeek(
@@ -263,9 +294,11 @@ class _ActiveWorkoutPlanScheduleCardState
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          WorkoutPlanWeekGroupSelector(
+          ActivePlanScheduleHeader(
             weekGroups: widget.weeks,
             selectedGroupIndex: safeGroupIndex,
+            showJumpToToday: !isViewingToday,
+            onJumpToToday: () => _jumpToToday(effective),
             onSelectGroup: (newIndex) {
               setState(() {
                 _selectedGroupIndex = newIndex;
@@ -283,48 +316,50 @@ class _ActiveWorkoutPlanScheduleCardState
               _lastWidth = 0;
             },
           ),
-          SizedBox(height: sizes.spacing),
-          WorkoutPlanWeeksStrip(
-            startWeek: currentGroup.startWeek,
-            endWeek: currentGroup.endWeek,
-            selectedWeek: _selectedWeek,
-            onSelectWeek: (weekNum) {
-              final targetPage = (weekNum - currentGroup.startWeek).clamp(
-                0,
-                weekCount - 1,
-              );
-              if (_carouselController.hasClients && _lastWidth > 0) {
-                _carouselController.animateTo(
-                  targetPage * _lastWidth,
-                  duration: const Duration(milliseconds: 250),
-                  curve: Curves.easeOut,
+          if (weekCount > 1) ...[
+            SizedBox(height: sizes.spacing),
+            WorkoutPlanWeeksStrip(
+              startWeek: currentGroup.startWeek,
+              endWeek: currentGroup.endWeek,
+              selectedWeek: _selectedWeek,
+              onSelectWeek: (weekNum) {
+                final targetPage = (weekNum - currentGroup.startWeek).clamp(
+                  0,
+                  weekCount - 1,
                 );
-              }
-              setState(() {
-                _selectedWeek = weekNum;
-                if (!_selectedDayByWeek.containsKey(weekNum)) {
-                  _selectedDayByWeek[weekNum] = _initialSelectedDay(
-                    _selectedGroupIndex,
-                    weekNum,
-                    effective: effective,
-                    projectedDays: projectedDaysByWeek[weekNum],
+                if (_carouselController.hasClients && _lastWidth > 0) {
+                  _carouselController.animateTo(
+                    targetPage * _lastWidth,
+                    duration: const Duration(milliseconds: 250),
+                    curve: Curves.easeOut,
                   );
                 }
-              });
-            },
-            currentWeekNum: effectiveWeekNum,
-            isWeekCompleted: _isWeekCompleted,
-            getWeekWorkoutCount: (weekNum) {
-              final days = projectedDaysByWeek[weekNum];
-              if (days != null) {
-                return WorkoutPlanScheduleUtils.countScheduledWorkouts(days);
-              }
-              return WorkoutPlanScheduleUtils.getScheduledWorkoutsCountForWeek(
-                week: currentGroup,
-                weekNum: weekNum,
-              );
-            },
-          ),
+                setState(() {
+                  _selectedWeek = weekNum;
+                  if (!_selectedDayByWeek.containsKey(weekNum)) {
+                    _selectedDayByWeek[weekNum] = _initialSelectedDay(
+                      _selectedGroupIndex,
+                      weekNum,
+                      effective: effective,
+                      projectedDays: projectedDaysByWeek[weekNum],
+                    );
+                  }
+                });
+              },
+              currentWeekNum: effectiveWeekNum,
+              isWeekCompleted: _isWeekCompleted,
+              getWeekWorkoutCount: (weekNum) {
+                final days = projectedDaysByWeek[weekNum];
+                if (days != null) {
+                  return WorkoutPlanScheduleUtils.countScheduledWorkouts(days);
+                }
+                return WorkoutPlanScheduleUtils.getScheduledWorkoutsCountForWeek(
+                  week: currentGroup,
+                  weekNum: weekNum,
+                );
+              },
+            ),
+          ],
           SizedBox(height: sizes.spacing),
           LayoutBuilder(
             builder: (context, constraints) {
@@ -426,7 +461,6 @@ class _ActiveWorkoutPlanScheduleCardState
     List<WorkoutPlanDayDto> projectedDays,
   ) {
     final sizes = context.appSizes;
-    final theme = context.appTheme;
     final byDay = {for (final d in projectedDays) d.day: d};
     final selectedDay =
         _selectedDayByWeek[weekNum] ??
@@ -454,24 +488,6 @@ class _ActiveWorkoutPlanScheduleCardState
           isDayCompleted: (d) => _isDayCompleted(byDay[d], weekNum),
           isDayMissed: (d) => _isDayMissed(byDay[d], weekNum, effective),
         ),
-        if (_canSkipWeek(weekNum, effective, projectedDays)) ...[
-          SizedBox(height: sizes.spacing),
-          AppOutlinedButton(
-            isLoading: false,
-            isDense: true,
-            onPressed: () => showAppConfirmationDialog(
-              context: context,
-              title: 'Skip Week',
-              content:
-                  'Skip all unfinished workouts for Week $weekNum? Completed workouts will be kept.',
-              confirmLabel: 'Skip Week',
-              onConfirm: () => _skipWeek(context, weekNum, projectedDays),
-            ),
-            label: 'Skip Week',
-            icon: Icons.skip_next,
-            color: theme.colorScheme.secondary,
-          ),
-        ],
         SizedBox(height: sizes.spacing),
         _buildSelectedDayPanel(context, byDay, weekNum, selectedDay, effective),
       ],
@@ -561,16 +577,33 @@ class _ActiveWorkoutPlanScheduleCardState
   }) async {
     final planRecordId = widget.workoutPlanRecord?.id;
     if (planRecordId == null) return;
+    final cubit = context.read<WorkoutPlanRecordCubit>();
+    final beforeRecord = cubit.state.currentPlanRecord.currentPlanRecord;
     final existing = existingRecords
         .where((record) => record.position == planWorkout.position)
         .firstOrNull;
-    await context.read<WorkoutPlanRecordCubit>().skipPlanWorkout(
+    final ok = await cubit.skipPlanWorkout(
       workoutPlanRecordId: planRecordId,
       week: weekNum,
       day: day,
       workoutPosition: planWorkout.position,
       workoutId: planWorkout.workoutId,
       existingWorkoutRecordId: existing?.workoutRecordId,
+    );
+    if (!ok || !context.mounted) return;
+    final undoSlots = UndoSkipPlanSlotInput.diffSkippedSlots(
+      before: beforeRecord,
+      after: cubit.state.currentPlanRecord.currentPlanRecord,
+      week: weekNum,
+      day: day,
+      workoutPosition: planWorkout.position,
+    );
+    _showUndoSkipSnackBar(
+      context,
+      message: 'Skipped ${planWorkout.workout?.name ?? 'workout'}',
+      planRecordId: planRecordId,
+      week: weekNum,
+      undoSlots: undoSlots,
     );
   }
 
@@ -587,41 +620,54 @@ class _ActiveWorkoutPlanScheduleCardState
     if (planRecordId == null || requiredWorkouts.isEmpty) {
       return;
     }
-    await context.read<WorkoutPlanRecordCubit>().skipPlanDay(
+    final cubit = context.read<WorkoutPlanRecordCubit>();
+    final beforeRecord = cubit.state.currentPlanRecord.currentPlanRecord;
+    final ok = await cubit.skipPlanDay(
       workoutPlanRecordId: planRecordId,
       week: weekNum,
       day: day.day,
       planWorkouts: requiredWorkouts,
       existingRecords: existingRecords,
     );
+    if (!ok || !context.mounted) return;
+    final undoSlots = UndoSkipPlanSlotInput.diffSkippedSlots(
+      before: beforeRecord,
+      after: cubit.state.currentPlanRecord.currentPlanRecord,
+      week: weekNum,
+      day: day.day,
+    );
+    _showUndoSkipSnackBar(
+      context,
+      message: 'Skipped Day ${day.day}',
+      planRecordId: planRecordId,
+      week: weekNum,
+      undoSlots: undoSlots,
+    );
   }
 
-  Future<void> _skipWeek(
-    BuildContext context,
-    int weekNum,
-    List<WorkoutPlanDayDto> projectedDays,
-  ) async {
-    final planRecordId = widget.workoutPlanRecord?.id;
-    if (planRecordId == null) return;
-
-    final workoutsByDay = <int, List<WorkoutPlanWorkoutDto>>{};
-    final recordsByDay = <int, List<WorkoutPlanWorkoutRecordDto>>{};
-    for (final day in projectedDays) {
-      final requiredWorkouts = WorkoutPlanScheduleUtils.requiredWorkoutsForDay(
-        day,
-      );
-      if (requiredWorkouts.isEmpty) continue;
-      workoutsByDay[day.day] = requiredWorkouts;
-      recordsByDay[day.day] = _recordsForDay(weekNum, day.day);
-    }
-
-    if (workoutsByDay.isEmpty) return;
-
-    await context.read<WorkoutPlanRecordCubit>().skipPlanWeek(
-      workoutPlanRecordId: planRecordId,
-      week: weekNum,
-      workoutsByDay: workoutsByDay,
-      existingRecordsByDay: recordsByDay,
+  void _showUndoSkipSnackBar(
+    BuildContext context, {
+    required String message,
+    required int planRecordId,
+    required int week,
+    required List<UndoSkipPlanSlotInput> undoSlots,
+  }) {
+    if (undoSlots.isEmpty) return;
+    final cubit = context.read<WorkoutPlanRecordCubit>();
+    AppSnackBar.showInfo(
+      context,
+      message,
+      duration: const Duration(seconds: 6),
+      action: SnackBarAction(
+        label: 'Undo',
+        onPressed: () {
+          cubit.undoSkipPlanSlots(
+            workoutPlanRecordId: planRecordId,
+            week: week,
+            slots: undoSlots,
+          );
+        },
+      ),
     );
   }
 }

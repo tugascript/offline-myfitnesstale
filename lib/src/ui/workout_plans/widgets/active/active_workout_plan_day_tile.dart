@@ -80,7 +80,7 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
           ? colors.textSubtle
           : colors.warning;
     } else if (isCurrent) {
-      containerColor = theme.primaryColor.withValues(alpha: 0.1);
+      containerColor = theme.primaryColor.withValues(alpha: 0.08);
       iconColor = theme.primaryColor;
     } else {
       containerColor = theme.colorScheme.surface;
@@ -88,7 +88,7 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
     }
 
     return Container(
-      margin: EdgeInsets.symmetric(vertical: sizes.halfSpacing),
+      margin: EdgeInsets.only(top: sizes.quarterSpacing),
       decoration: BoxDecoration(
         color: containerColor,
         border: isCurrent
@@ -96,18 +96,18 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
             : Border.all(color: colors.borderSubtle),
       ),
       child: Padding(
-        padding: EdgeInsets.all(sizes.padding),
+        padding: EdgeInsets.all(sizes.halfPadding),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Expanded(
                   child: Wrap(
-                    spacing: sizes.spacing,
-                    runSpacing: sizes.halfSpacing,
+                    spacing: sizes.halfSpacing,
+                    runSpacing: sizes.quarterSpacing,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Row(
@@ -118,15 +118,16 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
                                 ? Icons.check_circle
                                 : Icons.calendar_today,
                             color: iconColor,
-                            size: sizes.subtitleFontSize,
+                            size: sizes.iconSm,
                           ),
-                          SizedBox(width: sizes.halfPadding),
+                          SizedBox(width: sizes.quarterSpacing),
                           Text(
                             'Day ${day.day}',
                             style: TextStyle(
+                              fontSize: sizes.fontSize,
                               fontWeight: isCurrent
-                                  ? FontWeight.bold
-                                  : FontWeight.normal,
+                                  ? FontWeight.w700
+                                  : FontWeight.w600,
                               color: isPast
                                   ? colors.textMuted
                                   : isCurrent
@@ -137,43 +138,23 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
                         ],
                       ),
                       if (isCurrent)
-                        Container(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: sizes.halfPadding,
-                            vertical: sizes.quarterPadding,
-                          ),
-                          decoration: BoxDecoration(color: theme.primaryColor),
-                          child: Text(
-                            'TODAY',
-                            style: TextStyle(
-                              fontSize: sizes.smallFontSize,
-                              fontWeight: FontWeight.bold,
-                              color: colors.onPrimary,
-                            ),
-                          ),
+                        AppBadge(
+                          label: 'TODAY',
+                          color: theme.primaryColor,
+                          isCompact: true,
                         ),
-                      if (isDayOptional) const OptionalBadge(),
+                      if (isDayOptional) const OptionalBadge(isCompact: true),
                       if (isPast && isDayRequired && !isDayCompleted)
-                        Container(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: sizes.halfPadding,
-                            vertical: sizes.quarterPadding,
-                          ),
-                          color: colors.warning.withValues(alpha: 0.15),
-                          child: Text(
-                            'MISSED',
-                            style: TextStyle(
-                              fontSize: sizes.smallFontSize,
-                              fontWeight: FontWeight.bold,
-                              color: colors.warning,
-                            ),
-                          ),
+                        AppBadge(
+                          label: 'MISSED',
+                          color: colors.warning,
+                          isCompact: true,
                         ),
                     ],
                   ),
                 ),
                 if (dayStatusPresentation != null) ...[
-                  SizedBox(width: sizes.halfSpacing),
+                  SizedBox(width: sizes.quarterSpacing),
                   Text(
                     dayStatusPresentation.label,
                     style: TextStyle(
@@ -183,14 +164,39 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
                     ),
                   ),
                 ],
+                if (canSkipDay)
+                  PopupMenuButton<String>(
+                    key: const ValueKey('active-plan-day-actions'),
+                    icon: Icon(Icons.more_vert, size: sizes.iconSm),
+                    tooltip: 'Day actions',
+                    onSelected: (value) {
+                      if (value != 'skip_day') return;
+                      showAppConfirmationDialog(
+                        context: context,
+                        title: 'Skip Day ${day.day}',
+                        icon: Icons.skip_next,
+                        content:
+                            'Skip all unfinished workouts for Day ${day.day}? Completed workouts will be kept. You can undo right after.',
+                        confirmLabel: 'Skip Day',
+                        isDestructive: true,
+                        onConfirm: onSkipDay!,
+                      );
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: 'skip_day',
+                        child: Text(
+                          'Skip Day',
+                          style: TextStyle(color: colors.danger),
+                        ),
+                      ),
+                    ],
+                  ),
               ],
             ),
             if (day.isRestDay)
               Padding(
-                padding: EdgeInsets.only(
-                  top: sizes.halfSpacing,
-                  left: sizes.doublePadding,
-                ),
+                padding: EdgeInsets.only(top: sizes.halfSpacing),
                 child: Row(
                   children: [
                     Icon(
@@ -215,27 +221,18 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
                 padding: EdgeInsets.only(top: sizes.halfSpacing),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    ...day.planWorkouts!.map(
-                      (pw) => _buildWorkoutRow(context, pw, isPast, isCurrent),
-                    ),
-                    if (canSkipDay) ...[
-                      SizedBox(height: sizes.halfSpacing),
-                      AppOutlinedButton(
-                        isLoading: false,
-                        isDense: true,
-                        fullWidth: true,
-                        onPressed: () => showAppConfirmationDialog(
-                          context: context,
-                          title: 'Skip Day',
-                          content:
-                              'Skip all unfinished workouts for Day ${day.day}? Completed workouts will be kept.',
-                          confirmLabel: 'Skip Day',
-                          onConfirm: onSkipDay!,
-                        ),
-                        label: 'Skip Day',
-                        icon: Icons.skip_next,
-                        color: theme.colorScheme.secondary,
+                    for (int i = 0; i < day.planWorkouts!.length; i++) ...[
+                      if (i > 0) ...[
+                        SizedBox(height: sizes.halfSpacing),
+                        const AppDivider(),
+                      ],
+                      _buildWorkoutRow(
+                        context,
+                        day.planWorkouts![i],
+                        isPast,
+                        isCurrent,
                       ),
                     ],
                   ],
@@ -243,10 +240,7 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
               )
             else
               Padding(
-                padding: EdgeInsets.only(
-                  top: sizes.halfSpacing,
-                  left: sizes.doublePadding,
-                ),
+                padding: EdgeInsets.only(top: sizes.halfSpacing),
                 child: Text(
                   'No workouts',
                   style: TextStyle(
@@ -329,74 +323,54 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
             isSkipped ||
             isAbandoned ||
             (allowBonusRecording && isOptionalWorkout));
+    final canSkipWorkout =
+        canRecord &&
+        isCurrent &&
+        !isFinished &&
+        !isOptionalWorkout &&
+        onSkipWorkout != null;
 
     return Padding(
-      padding: EdgeInsets.only(
-        top: sizes.halfSpacing,
-        left: sizes.doublePadding,
-      ),
+      padding: EdgeInsets.only(top: sizes.quarterSpacing),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+          Wrap(
+            spacing: sizes.halfSpacing,
+            runSpacing: sizes.quarterSpacing,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Wrap(
-                spacing: sizes.halfSpacing,
-                runSpacing: sizes.quarterSpacing,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    workout.name,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: sizes.fontSize,
-                      decoration: isFinished
-                          ? TextDecoration.lineThrough
-                          : null,
-                      color: isFinished
-                          ? colors.textMuted
-                          : isCurrent
-                          ? theme.primaryColor
-                          : theme.colorScheme.onSurface,
-                    ),
-                  ),
-                  if (isOptionalWorkout) const OptionalBadge(isCompact: true),
-                ],
-              ),
               Text(
-                workout.isCardio
-                    ? '${workout.totalSets} ${workout.totalSets == 1 ? 'round' : 'rounds'}'
-                    : '${workout.totalSets} sets • ${workout.totalReps} reps',
+                workout.name,
                 style: TextStyle(
-                  fontSize: sizes.smallFontSize,
-                  color: colors.textSubtle,
+                  fontWeight: FontWeight.w600,
+                  fontSize: sizes.fontSize,
+                  decoration: isFinished ? TextDecoration.lineThrough : null,
+                  color: isFinished
+                      ? colors.textMuted
+                      : isCurrent
+                      ? theme.primaryColor
+                      : theme.colorScheme.onSurface,
                 ),
               ),
+              if (isOptionalWorkout) const OptionalBadge(isCompact: true),
             ],
+          ),
+          SizedBox(height: sizes.quarterSpacing / 2),
+          Text(
+            workout.isCardio
+                ? '${workout.totalSets} ${workout.totalSets == 1 ? 'round' : 'rounds'}'
+                : '${workout.totalSets} sets · ${workout.totalReps} reps',
+            style: TextStyle(
+              fontSize: sizes.smallFontSize,
+              color: colors.textSubtle,
+            ),
           ),
           if (canRecord) ...[
             SizedBox(height: sizes.halfSpacing),
             Row(
               children: [
-                Expanded(
-                  child: AppOutlinedButton(
-                    isLoading: false,
-                    isDense: true,
-                    onPressed: () => context.push(
-                      '/workouts/${workout.id}/history/${workout.version}/records/create'
-                      '?workoutPlanRecordId=$workoutPlanRecordId'
-                      '&week=$week'
-                      '&day=${day.day}'
-                      '&workoutPosition=${planWorkout.position}',
-                    ),
-                    label: 'Log',
-                    icon: Icons.edit_note,
-                  ),
-                ),
-                SizedBox(width: sizes.halfSpacing),
                 Expanded(
                   child: AppElevatedButton(
                     isLoading: false,
@@ -412,29 +386,56 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
                     icon: isInProgress ? Icons.play_circle : Icons.play_arrow,
                   ),
                 ),
+                SizedBox(width: sizes.halfSpacing),
+                Expanded(
+                  child: AppOutlinedButton(
+                    isLoading: false,
+                    isDense: true,
+                    onPressed: () => context.push(
+                      '/workouts/${workout.id}/history/${workout.version}/records/create'
+                      '?workoutPlanRecordId=$workoutPlanRecordId'
+                      '&week=$week'
+                      '&day=${day.day}'
+                      '&workoutPosition=${planWorkout.position}',
+                    ),
+                    label: 'Log',
+                    icon: Icons.edit_note,
+                  ),
+                ),
+                if (canSkipWorkout) ...[
+                  SizedBox(width: sizes.quarterSpacing),
+                  PopupMenuButton<String>(
+                    key: ValueKey(
+                      'active-plan-workout-actions-${planWorkout.position}',
+                    ),
+                    icon: Icon(Icons.more_vert, size: sizes.iconSm),
+                    tooltip: 'Workout actions',
+                    onSelected: (value) {
+                      if (value != 'skip_workout') return;
+                      showAppConfirmationDialog(
+                        context: context,
+                        title: 'Skip Workout',
+                        icon: Icons.skip_next,
+                        content:
+                            'Skip ${workout.name} in this workout plan? You can undo right after.',
+                        confirmLabel: 'Skip Workout',
+                        isDestructive: true,
+                        onConfirm: () => onSkipWorkout!(planWorkout),
+                      );
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: 'skip_workout',
+                        child: Text(
+                          'Skip Workout',
+                          style: TextStyle(color: colors.danger),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
-            if (isCurrent &&
-                !isFinished &&
-                !isOptionalWorkout &&
-                onSkipWorkout != null) ...[
-              SizedBox(height: sizes.halfSpacing),
-              AppOutlinedButton(
-                isLoading: false,
-                isDense: true,
-                fullWidth: true,
-                onPressed: () => showAppConfirmationDialog(
-                  context: context,
-                  title: 'Skip Workout',
-                  content: 'Skip ${workout.name} in this workout plan?',
-                  confirmLabel: 'Skip Workout',
-                  onConfirm: () => onSkipWorkout!(planWorkout),
-                ),
-                label: 'Skip',
-                icon: Icons.skip_next,
-                color: theme.colorScheme.secondary,
-              ),
-            ],
           ],
         ],
       ),
