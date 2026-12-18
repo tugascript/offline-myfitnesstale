@@ -184,15 +184,15 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 - `AppDropdown<T>` — dense-height-compensated sharp dropdown with optional `emptyLabel`.
 - `AppSwitch`, `AppSwitchTile`, `AppIconsSwitch` — square accessible toggle controls with `Semantics` and ≥48dp touch targets.
 - `AppCheckboxTile` — sharp `CheckboxListTile`.
-- `AppDynamicListInput<T>` — reorderable add/remove list input.
+- `AppDynamicListInput<T>` — reorderable add/remove list input. Supply `duplicate` for an item menu with copy, delete and accessible movement. Use `confirmDelete` for destructive actions and `showAdd: false` when the scaffold provides a persistent add action.
 - `AppSearchButton` — search icon button with inline loading state.
 - `AppSelectionButton` — outlined entity-picker trigger field.
 - `AppNumberWheel`, `AppWheelPickerSheet` / `showAppWheelPicker`, `AppWheelPickerField` — 1..N column Cupertino wheel picker bottom sheets & form fields (320px/200% scale safe).
 - `AppDatePickerField`, `AppTimePickerField`, `AppDateRangeFilterBar` — localized date/time/range pickers.
 
 ### Display & Data (`widgets/display/`)
-- `AppBadge` — square tinted-bordered status badge with optional leading `icon` and `isCompact`.
-- `AppChip` — square tag chip or selectable filter chip (`selected` + `onSelected`).
+- `AppBadge` — square tinted-bordered status badge with optional leading `icon` and `isCompact` (also used by `MuscleGroupBadge` and `MuscleBadge`).
+- `AppChip` — square tag chip (`surfaceVariant` fill, `borderSubtle` outline, `shrinkWrap` tap target when non-interactive) or selectable filter chip (`selected` + `onSelected`).
 - `AppMetricTile` — inline (`Label: Value`) or stacked (`Value` over `Label`) metric display with optional icon.
 - `AppDetailNumber` — primary-colored square index badge.
 - `AppLinearProgressBar` — sharp `BorderRadius.zero` progress indicator.
@@ -219,10 +219,11 @@ import 'package:myfitnesstale/src/ui/common/common.dart';
 ```
 
 - **Badges (`badges/`)**: `DifficultyBadge`, `SetTypeBadge`, `CardioSetTypeBadge`, `GoalPhaseBadge`, `ProgressStatusBadge`, `OptionalBadge`, `MuscleBadge`, `MuscleGroupBadge`.
-- **Summary & Editor Cards (`cards/`)**: `LatestRecordCard`, `ActiveGoalCard`, `EntityHeaderEditCard`, `WorkoutSetSummary`.
+- **Summary & Editor Cards (`cards/`)**: `LatestRecordCard`, `ActiveGoalCard`, `DraftEntityHeaderCard`, `EntityHeaderEditCard`, `WorkoutSetSummary`.
 - **Modals (`modals/`)**: `DuplicateEntityModal`, `showDuplicateEntityModal`.
 - **History & Charts (`history/`)**: `RecordHistorySection` (header + optional chart/list toggle + date-range filter + content), `ChartPointDetailsModal`.
 - **Controls (`controls/`)**: `ExerciseTypeToggle`, `CardioDurationInput`, `FavoriteIconButton`, `FavoriteCheckbox`, `CreatedByIcon`, `CreatedByCheckbox`.
+- **Editors (`editors/`)**: `EditorWorkspace`, `EditorItem`, `EditorFormStyle`, `EditorRowNotifier`, `EditorRowsController`, `EditorRowsHost`, `UnpublishedEditors`, `EditorChoiceOption`, `showEditorChoiceModal`, `openEditorForm`.
 - **Search (`search/`)**: `CommonEntitySearchForm`, `SearchFavoriteForm`, `EntitySearchModal`, `ModalSearchForm`, `ModalSearchCard`, `ModalSearchEntityName`.
 - **Muscles (`muscles/`)**: `MusclesDiagram`, `MusclesSvgLoader`, `MusclesData`, `MusclesWrap`, `MusclesCarousel`.
 - **Media (`media/`)**: `AppPicture`, `AppPictureEditor` + `showPictureEditorDialog`, `AppVideoPlayer`, `YoutubeVideoPlayer`.

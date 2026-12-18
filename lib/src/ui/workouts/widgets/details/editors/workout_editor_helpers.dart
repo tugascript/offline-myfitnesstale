@@ -17,24 +17,25 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/design_system/design_system.dart';
+import '../../../../core/design_system/design_system.dart';
 
-class ActiveWorkoutDescription extends StatelessWidget {
-  final String description;
+/// Shows a confirmation dialog before deleting a workout set or activity group.
+Future<bool> confirmDeleteWorkoutItem(BuildContext context) async {
+  return await showAppConfirmationDialog(
+        context: context,
+        title: 'Delete item?',
+        content: 'Remove this item from the workout?',
+        confirmLabel: 'Delete',
+        isDestructive: true,
+      ) ??
+      false;
+}
 
-  const ActiveWorkoutDescription({super.key, required this.description});
-
-  @override
-  Widget build(BuildContext context) {
-    final sizes = context.appSizes;
-    final colors = context.appColors;
-
-    return AppCard(
-      fullWidth: true,
-      child: Text(
-        description,
-        style: TextStyle(fontSize: sizes.fontSize, color: colors.textMuted),
-      ),
-    );
-  }
+/// Shows a snackbar allowing the user to undo removing an exercise.
+void showUndoRemoveExerciseSnackBar(BuildContext context, VoidCallback onUndo) {
+  AppSnackBar.showInfo(
+    context,
+    'Exercise removed',
+    action: SnackBarAction(label: 'Undo', onPressed: onUndo),
+  );
 }

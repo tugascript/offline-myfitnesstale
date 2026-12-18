@@ -363,28 +363,31 @@ void main() {
       await pumpView(tester, cubit);
       await tester.pumpAndSettle();
 
-      final deleteButton = find.byKey(
-        const ValueKey('current-workout-plan-record-delete'),
-      );
-      expect(deleteButton, findsOneWidget);
+      Future<void> tapDeleteFromMenu() async {
+        await tester.tap(find.byTooltip('Plan actions'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('current-workout-plan-record-delete')),
+        );
+        await tester.pumpAndSettle();
+      }
 
-      await tester.tap(deleteButton);
-      await tester.pumpAndSettle();
+      expect(find.byTooltip('Plan actions'), findsOneWidget);
+      await tapDeleteFromMenu();
       expect(find.text('DELETE WORKOUT PLAN RECORD'), findsOneWidget);
 
       await tester.tap(find.text('CANCEL'));
       await tester.pumpAndSettle();
       expect(cubit.deletedRecordIds, isEmpty);
-      expect(find.text('My current plan'), findsOneWidget);
+      expect(find.text('My current plan'), findsAtLeastNWidgets(1));
 
-      await tester.tap(deleteButton);
-      await tester.pumpAndSettle();
+      await tapDeleteFromMenu();
       await tester.tap(find.text('DELETE'));
       await tester.pumpAndSettle();
 
       expect(cubit.deletedRecordIds, [recordId]);
       expect(find.text('No Active Workout Plan'), findsOneWidget);
-      expect(deleteButton, findsNothing);
+      expect(find.byTooltip('Plan actions'), findsNothing);
     },
   );
 
@@ -399,10 +402,11 @@ void main() {
       await pumpView(tester, cubit);
       await tester.pumpAndSettle();
 
-      final deleteButton = find.byKey(
-        const ValueKey('current-workout-plan-record-delete'),
+      await tester.tap(find.byTooltip('Plan actions'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('current-workout-plan-record-delete')),
       );
-      await tester.tap(deleteButton);
       await tester.pumpAndSettle();
       await tester.tap(find.text('DELETE'));
       await tester.pumpAndSettle();
@@ -411,7 +415,7 @@ void main() {
       expect(find.byType(SnackBar), findsOneWidget);
       expect(find.text('Failed to delete workout plan record'), findsOneWidget);
       expect(find.byType(ActiveWorkoutPlanContent), findsOneWidget);
-      expect(find.text('My current plan'), findsOneWidget);
+      expect(find.text('My current plan'), findsAtLeastNWidgets(1));
       expect(find.byType(CurrentWorkoutPlanPlaceholder), findsNothing);
     },
   );

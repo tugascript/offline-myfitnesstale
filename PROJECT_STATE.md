@@ -29,7 +29,7 @@ remain.
 Repository facts at this review:
 
 - 578 Dart source files under `lib/`;
-- 46 SQLite tables (`migrations` created before transactional schema setup, plus 45 domain/backup tables in the create schema, including `workout_set_exercise_targets`);
+- 47 SQLite tables (`migrations` created before transactional schema setup, plus 46 domain/backup/draft tables in the create schema, including `workout_set_exercise_targets` and `editor_drafts`);
 - database schema version 1;
 - 89 seeded exercises and 25 seeded equipment entries;
 - 16 optional starter workouts and one 16-week starter plan;
@@ -235,6 +235,35 @@ reminder preferences to `LocalNotificationsService`.
 Aggregate progress intentionally reads at most the most recent 1,000 exercise
 records.
 
+### Workout and programme editors
+
+- Creation opens an unpublished template. Save inserts the template and its content in
+  the same SQLite transaction. Existing templates stage metadata and content together.
+  Metadata-only saves reuse existing update APIs without creating a content version.
+- Local recovery uses the version-1 SQLite table, `editor_drafts`, created by
+  `DatabaseHelper` outside the published template tables. Recovery covers changes applied
+  to the overview with Done. Open sheets and unfinished text input inside them are not
+  checkpoints. New drafts are keyed by scope (`workout:new:<ts>`, `plan:new:<ts>`).
+  Existing drafts compare their original content and version before resuming. Drafts are
+  local and excluded from JSON export.
+- The overview supports reordering, accessible move actions and duplication. Basic
+  strength and constant cardio use sheets (`EditorFormStyle.sheet`). Advanced strength
+  and intervals use full-page screens (`EditorFormStyle.page`). Strength targets use
+  numeric input with optional per-set exceptions. Legacy inline editor modes have been
+  removed.
+- Basic plans use fixed weekdays and one workout per day (edited in a bottom sheet).
+  Advanced mode also supports multiple daily workouts (edited in a full-page screen) and
+  moving cycles. The plan overview displays lazy Week Block cards that open a full-page
+  Block Schedule screen (`EditorFormStyle.ownedPage`, modularized across
+  `PlanBlockOverview`, `PlanBlockFixedSchedule`, `PlanBlockMovingCycle`, and
+  `PlanBlockDayItem`); block duration drives contiguous ranges, pure week validation and
+  canonical fingerprinting live in `workout_plan_editor_rules.dart`, and Basic/Advanced
+  mode is selected in the plan header (`plan-mode:<id>`) and locked to Advanced when
+  required by schedule data. Full-page editor forms (`EditorFormStyle.page` and
+  `ownedPage`) confirm before discarding unsaved edits via `PopScope`.
+- Run `flutter test integration_test/editor_journeys.dart -d <device-id>` to exercise
+  recovery, ordered strength selection, cardio intervals, workout and plan history.
+
 ### Workouts and history
 
 - Creates, edits, favorites, and deletes reusable, versioned strength and cardio
@@ -284,12 +313,21 @@ records.
   accessible for both system-built and user-built strength workouts) plus
   `WorkoutTargetHistoryModal` support single-transaction batched upserts/clears, modal-close draft
   reconciliation, explicit revision deletion, and paginated target history. `ActiveWorkoutScreen`
-  displays the active target badge on `ActiveExerciseCard` and prefills `ActiveSetExerciseLog`
-  (preserving exact integer-gram targets and 2-decimal weight entry; Set 1 from target, Set 2+
-  per-set override over previous logged set, Set 2+ default carrying forward previous logged set),
-  and `WorkoutHistoryDetailScreen` / `WorkoutRecordSetGroup` waits for the record to issue a
-  single dated `targetsAsOf: startedAt` read (guarded on dispose) and displays actual-vs-target
-  hit/below indicators (respecting `ExerciseWeightProgress.negative` and option reps-only
+  uses an `EditorWorkspace`-style shell (slim top `ActiveProgressBar` strip backed by
+  `workoutRecord.startedAt`, decluttered `ActiveExerciseCard` / `ActiveCardioExerciseCard`,
+  AppBar `'Workout actions'` menu for Finish/Cancel, sticky `ActiveBottomActionBar`, and
+  `PopScope` leave confirmation) and displays live active target tracking
+  (`ActiveTargetTracker` with delta status, one-tap `Match`, and Set 2+ `"Logged so far"`
+  history) alongside numeric Weight and Reps inputs (`ActiveSetExerciseLog`) and a collapsible
+  Effort bottom-sheet row (`ActiveEffortSheetRow`). `ActiveRestTimer` counts down from
+  `maxRestSecs ?? recommendedRestSecs` into negative overtime (`-00:XX`) with a draining
+  `AppLinearProgressBar` while persisting positive elapsed `restSecs`, and
+  `ActiveCardioTimeExercise` shares the same sharp timer card. Ephemeral mid-step and
+  paused rest/cardio timer state checkpoints to `editor_drafts` under `active-workout:<id>`
+  for seamless resume across app restarts, and `WorkoutHistoryDetailScreen` /
+  `WorkoutRecordSetGroup` waits for the record to issue a single dated `targetsAsOf: startedAt`
+  read (guarded on dispose) and displays actual-vs-target hit/below indicators (respecting
+  `ExerciseWeightProgress.negative` and option reps-only
   fallback).
 - Starts live strength and cardio workout records, persisting strength records
   via `WorkoutRecordInput`, `WorkoutSetRecordInput`, and
@@ -388,7 +426,8 @@ There is no import/export, local backup, or broader weight analytics.
   `WorkoutPlanRecordInput`, `WorkoutPlanDayRecordInput`, and
   `WorkoutPlanWorkoutRecordInput` PUT semantics.
 - Provides paginated, newest-first plan history filtered by plan and status.
-- Deletes workout plan records with a confirmation modal from `CurrentWorkoutPlanScreen`, `ActiveWorkoutPlanScreen`, and `WorkoutPlanHistoryScreen` (latest record card and history list), cascading child week/day/plan-workout records while preserving the workout plan template and standalone workout records.
+- Deletes workout plan records with a confirmation modal from `CurrentWorkoutPlanScreen`, `ActiveWorkoutPlanScreen` (via AppBar `Plan actions` overflow menu), and `WorkoutPlanHistoryScreen` (latest record card and history list), cascading child week/day/plan-workout records while preserving the workout plan template and standalone workout records.
+- Both `ActiveWorkoutPlanScreen` and `CurrentWorkoutPlanScreen` share a compact above-the-fold layout (`ActivePlanProgressSummary` with `%` badge, `AppLinearProgressBar`, workouts/weeks metrics, and collapsible `Notes`; `ActivePlanScheduleHeader` with 1-line block selector sheet + `Today` jump pill and hidden 1-week strip; 1-row `Start`/`Resume` + `Log` + `Workout actions` overflow per workout). `Skip Week`, `Skip Day` (`Day actions` overflow), and `Skip Workout` (`Workout actions` overflow) require destructive confirmation dialogs and offer an `Undo` snackbar backed by transactional `WorkoutPlanRecordRepository.undoSkipPlanSlots`.
 - Duplicates both system and user-created workout plans via `WorkoutPlanRepository.duplicateWorkoutPlan` and `DuplicateEntityModal` on `WorkoutPlanDetailScreen`. Each duplicate clones the source plan's current version of weeks, days, and workout slots (referencing the same existing `workout_id`s) as `CreatedBy.user` at `version: 1` with `isFavorite: false` and no plan execution records, using the same `(Duplicated)` prefix/auto-numbering and custom-name collision rules as workout duplication.
 
 Date and progress calculations are still duplicated across UI and repository
@@ -1111,7 +1150,7 @@ PR #36 review follow-up:
 UI code is organized into three enforced layers documented in [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md):
 
 - **`lib/src/ui/core/design_system/`**: Domain-agnostic design tokens (`AppColorsExtension`, `AppSizes`, `AppBarTokens`, `AppSizesScope`, and `context.appColors` / `context.appSizes` / `context.appBarTokens` / `context.appTheme` extensions) plus normalized `App*` primitives (`AppCard`, `AppCallout`, `AppElevatedButton`, `AppOutlinedButton`, `AppTextButton`, `AppIconButton`, `AppEditIconButton`, `AppDeleteIconButton`, `AppFab`, `AppSegmentedButton`, `AppTextFormField`, `AppDropdown`, `AppSwitch`, `AppSwitchTile`, `AppCheckboxTile`, `AppIconsSwitch`, `AppWheelPickerSheet`/`Field`, `AppDatePickerField`, `AppTimePickerField`, `AppDateRangeFilterBar`, `AppModal`, `AppConfirmationDialog`, `AppBottomSheet`, `AppSnackBar`, `AppBadge`, `AppChip`, `AppMetricTile`, `AppLinearProgressBar`, `AppCarousel`, `AppPaginatedList`/`Grid`, `AppLineChart`, `AppEmptyState`, `AppErrorState`, `AppEntityErrorScreen`, `AppNotFoundScreen`, `AppSkeleton`, `AppScaffold`, `AppSection`, `AppExpandingSection`, `AppResponsiveFields`) exported via `design_system.dart`.
-- **`lib/src/ui/common/`**: Shared fitness-domain widgets and multi-feature shells (`DifficultyBadge`, `SetTypeBadge`, `CardioSetTypeBadge`, `GoalPhaseBadge`, `ProgressStatusBadge`, `OptionalBadge`, `MuscleBadge`, `MuscleGroupBadge`, `MusclesDiagram`, `MusclesSvgLoader`, `MusclesData`, `MusclesWrap`, `MusclesCarousel`, `ExerciseTypeToggle`, `CardioDurationInput`, `FavoriteIconButton`, `FavoriteCheckbox`, `CreatedByIcon`, `CreatedByCheckbox`, `EntityHeaderEditCard`, `LatestRecordCard`, `ActiveGoalCard`, `WorkoutSetSummary`, `RecordHistorySection`, `ChartPointDetailsModal`, `CommonEntitySearchForm`, `SearchFavoriteForm`, `EntitySearchModal`, `AppPicture`, `AppPictureEditor`, `AppVideoPlayer`, `YoutubeVideoPlayer`) exported via `common.dart`.
+- **`lib/src/ui/common/`**: Shared fitness-domain widgets and multi-feature shells (`DifficultyBadge`, `SetTypeBadge`, `CardioSetTypeBadge`, `GoalPhaseBadge`, `ProgressStatusBadge`, `OptionalBadge`, `MuscleBadge`, `MuscleGroupBadge`, `MusclesDiagram`, `MusclesSvgLoader`, `MusclesData`, `MusclesWrap`, `MusclesCarousel`, `ExerciseTypeToggle`, `CardioDurationInput`, `FavoriteIconButton`, `FavoriteCheckbox`, `CreatedByIcon`, `CreatedByCheckbox`, `EntityHeaderEditCard`, `LatestRecordCard`, `ActiveGoalCard`, `WorkoutSetSummary`, `RecordHistorySection`, `ChartPointDetailsModal`, `CommonEntitySearchForm`, `SearchFavoriteForm`, `EntitySearchModal`, `EditorWorkspace`, `EditorItem`, `EditorFormStyle`, `EditorRowNotifier`, `EditorRowsController`, `EditorRowsHost`, `UnpublishedEditors`, `EditorChoiceOption`, `showEditorChoiceModal`, `openEditorForm`, `AppPicture`, `AppPictureEditor`, `AppVideoPlayer`, `YoutubeVideoPlayer`) exported via `common.dart`.
 - **`lib/src/ui/<feature>/`**: All eight feature folders (`foods`, `recipes`, `weight`, `macros`, `home`, `workout_plans`, `exercises`, `workouts`) compose screens and widgets on top of `core/design_system/` and `common/` without `sizes` prop-drilling.
 - **Automated enforcement**: `test/src/architecture/design_system_guard_test.dart` runs in `flutter test` and verifies layer import isolation, zero rounded-corner/circular geometry usage, zero `MediaQuery.of` usage, zero `ThemeData`/`AppSizes`/`AppColorsExtension` widget constructor fields, zero hardcoded `Colors.*` outside `core/`, and zero unapproved raw Material primitives outside `core/design_system/` (requiring explicit `// design-system-allow: <reason>` comments for genuinely custom exceptions).
 

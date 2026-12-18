@@ -46,6 +46,19 @@ final class ExerciseTargetEditorData {
       targetWeight: targetWeight,
     );
   }
+
+  Map<String, Object?> toDraft() => {
+    'setNumber': setNumber,
+    'targetReps': targetReps,
+    'targetWeight': targetWeight,
+  };
+
+  factory ExerciseTargetEditorData.fromDraft(Map<String, dynamic> map) =>
+      ExerciseTargetEditorData(
+        setNumber: map['setNumber'] as int?,
+        targetReps: map['targetReps'] as int,
+        targetWeight: map['targetWeight'] as int,
+      );
 }
 
 int effectiveMaxSets(int minSets, int? maxSets) {
@@ -129,6 +142,15 @@ List<WorkoutSetExerciseTargetInput>? buildTargetsInput({
   ];
 }
 
+String formatWeightTarget(int grams, int reps, Units units) {
+  final unitLabel = units == Units.imperial ? 'lb' : 'kg';
+  final displayWeight = units == Units.imperial
+      ? Converters.gramsToLbs(grams)
+      : Converters.gramsToKg(grams);
+  final weightStr = Formatters.formatWeight(displayWeight);
+  return '$weightStr $unitLabel × $reps';
+}
+
 String? formatExerciseTargetsSummary(
   List<WorkoutSetExerciseTargetDto>? targets, {
   required int primaryExerciseId,
@@ -155,14 +177,8 @@ String? formatExerciseTargetsSummary(
     return null;
   }
 
-  String formatSingle(WorkoutSetExerciseTargetDto target) {
-    final unitLabel = units == Units.imperial ? 'lb' : 'kg';
-    final displayWeight = units == Units.imperial
-        ? Converters.gramsToLbs(target.targetWeight!)
-        : Converters.gramsToKg(target.targetWeight!);
-    final weightStr = Formatters.formatWeight(displayWeight);
-    return '$weightStr $unitLabel × ${target.targetReps!}';
-  }
+  String formatSingle(WorkoutSetExerciseTargetDto target) =>
+      formatWeightTarget(target.targetWeight!, target.targetReps!, units);
 
   if (defaultTarget != null) {
     final base = formatSingle(defaultTarget);
@@ -199,12 +215,7 @@ String formatResolvedTarget(
   if (targetWeight == null) {
     return '${target.targetReps} reps';
   }
-  final unitLabel = units == Units.imperial ? 'lb' : 'kg';
-  final displayWeight = units == Units.imperial
-      ? Converters.gramsToLbs(targetWeight)
-      : Converters.gramsToKg(targetWeight);
-  final weightStr = Formatters.formatWeight(displayWeight);
-  return '$weightStr $unitLabel × ${target.targetReps}';
+  return formatWeightTarget(targetWeight, target.targetReps, units);
 }
 
 bool isTargetMet({
@@ -219,4 +230,16 @@ bool isTargetMet({
   return weightProgress == ExerciseWeightProgress.negative
       ? actualWeightGrams <= targetWeight
       : actualWeightGrams >= targetWeight;
+}
+
+String formatDraftTargets(List<ExerciseTargetEditorData> values, Units units) {
+  if (values.isEmpty) return '';
+  final target = values.where((v) => v.setNumber == null).firstOrNull;
+  if (target == null) return '\n${values.length} set targets';
+  final formatted = formatWeightTarget(
+    target.targetWeight,
+    target.targetReps,
+    units,
+  );
+  return '\nTarget: $formatted${values.length > 1 ? " · ${values.length - 1} custom" : ""}';
 }

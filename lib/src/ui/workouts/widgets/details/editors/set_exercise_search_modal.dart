@@ -27,12 +27,16 @@ import '../../../../exercises/view_models/states/exercise_state.dart';
 import './set_exercise_search_list.dart';
 
 class SetExerciseSearchModal extends StatefulWidget {
+  final int capacity;
+  final ValueChanged<List<ExerciseDto>>? onSelected;
   final bool isLoading;
   final MuscleGroup? initialMuscleGroup;
   final ValueChanged<ExerciseDto> onExerciseSelected;
 
   const SetExerciseSearchModal({
     super.key,
+    this.capacity = 1,
+    this.onSelected,
     required this.isLoading,
     required this.onExerciseSelected,
     this.initialMuscleGroup,
@@ -43,6 +47,20 @@ class SetExerciseSearchModal extends StatefulWidget {
 }
 
 class _SetExerciseSearchModalState extends State<SetExerciseSearchModal> {
+  final _selection = <ExerciseDto>[];
+  List<ExerciseDto>? _lastExerciseSelection;
+  List<ExerciseDto> _cachedStrengthExercises = const [];
+
+  List<ExerciseDto> _resolveStrengthExercises(List<ExerciseDto> source) {
+    if (!identical(_lastExerciseSelection, source)) {
+      _lastExerciseSelection = source;
+      _cachedStrengthExercises = source
+          .where((exercise) => exercise.type == ExerciseType.strength)
+          .toList(growable: false);
+    }
+    return _cachedStrengthExercises;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -60,6 +78,9 @@ class _SetExerciseSearchModalState extends State<SetExerciseSearchModal> {
     return BlocConsumer<ExerciseCubit, ExerciseState>(
       listenWhen: (previous, current) =>
           previous.isLoading && !current.isLoading,
+      buildWhen: (previous, current) =>
+          previous.isLoading != current.isLoading ||
+          previous.exerciseSelection != current.exerciseSelection,
       listener: (context, state) {
         if (state.isLoading) {
           return;
@@ -73,32 +94,87 @@ class _SetExerciseSearchModalState extends State<SetExerciseSearchModal> {
         }
       },
       builder: (context, state) {
+        final sizes = context.appSizes;
         final isBusy = state.isLoading || widget.isLoading;
-        final strengthExercises = state.exerciseSelection
-            .where((exercise) => exercise.type == ExerciseType.strength)
-            .toList();
+        final strengthExercises = _resolveStrengthExercises(
+          state.exerciseSelection,
+        );
 
         return EntitySearchModal(
-          title: 'Select Exercise',
+          title: widget.onSelected == null
+              ? 'Select Exercise'
+              : 'Select exercises (${_selection.length}/${widget.capacity})',
           icon: Icons.fitness_center,
-          searchForm: ModalSearchForm(
-            isLoading: state.isLoading,
-            initialName: '',
-            initialMuscleGroup: widget.initialMuscleGroup,
-            initialIsFavorite: false,
-            onSubmit:
-                ({
-                  required String name,
-                  required MuscleGroup? muscleGroup,
-                  required bool isFavorite,
-                }) {
-                  context.read<ExerciseCubit>().getSelectionExercises(
-                    type: ExerciseType.strength,
-                    name: name,
-                    muscleGroup: muscleGroup,
-                    isFavorite: isFavorite,
-                  );
-                },
+          searchForm: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_selection.isNotEmpty) ...[
+                AppCallout(
+                  tone: AppCalloutTone.accent,
+                  padding: EdgeInsets.all(sizes.halfPadding),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            for (final (index, exercise) in _selection.indexed)
+                              Padding(
+                                padding: EdgeInsets.only(
+                                  right: sizes.quarterSpacing,
+                                ),
+                                child: AppChip(
+                                  label: '${index + 1}. ${exercise.name}',
+                                  isCompact: true,
+                                  onDeleted: isBusy
+                                      ? null
+                                      : () => setState(
+                                          () => _selection.removeAt(index),
+                                        ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      SizedBox(height: sizes.halfSpacing),
+                      AppElevatedButton(
+                        label: 'Add selected',
+                        icon: Icons.check,
+                        isDense: true,
+                        fullWidth: true,
+                        onPressed: isBusy
+                            ? null
+                            : () =>
+                                  widget.onSelected?.call(List.of(_selection)),
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(height: sizes.halfSpacing),
+              ],
+              ModalSearchForm(
+                isLoading: isBusy,
+                initialName: '',
+                initialMuscleGroup: widget.initialMuscleGroup,
+                initialIsFavorite: false,
+                onSubmit:
+                    ({
+                      required String name,
+                      required MuscleGroup? muscleGroup,
+                      required bool isFavorite,
+                    }) {
+                      context.read<ExerciseCubit>().getSelectionExercises(
+                        type: ExerciseType.strength,
+                        name: name,
+                        muscleGroup: muscleGroup,
+                        isFavorite: isFavorite,
+                      );
+                    },
+              ),
+            ],
           ),
           results: AbsorbPointer(
             absorbing: isBusy,
@@ -109,6 +185,17 @@ class _SetExerciseSearchModalState extends State<SetExerciseSearchModal> {
                 exercises: strengthExercises,
                 onExerciseSelected: (exercise) {
                   if (isBusy || exercise.type != ExerciseType.strength) {
+                    return;
+                  }
+                  if (widget.onSelected != null) {
+                    if (_selection.length < widget.capacity) {
+                      setState(() => _selection.add(exercise));
+                    } else {
+                      AppSnackBar.showInfo(
+                        context,
+                        'Maximum ${widget.capacity} exercises selected.',
+                      );
+                    }
                     return;
                   }
                   widget.onExerciseSelected(exercise);

@@ -20,6 +20,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'src/data/repositories/backup/backup_repository.dart';
+import 'src/data/repositories/core/editor_draft_repository.dart';
 import 'src/data/repositories/exercises/exercise_record_repository.dart';
 import 'src/data/repositories/exercises/exercise_repository.dart';
 import 'src/data/repositories/foods/food_repository.dart';
@@ -36,6 +37,7 @@ import 'src/data/services/notifications/local_notifications_service.dart';
 import 'src/routing/app_router.dart';
 import 'src/ui/core/design_system/tokens/app_sizes.dart';
 import 'src/ui/core/themes/theme_generator.dart';
+import 'src/ui/core/view_models/editor_draft_cubit.dart';
 import 'src/ui/exercises/view_models/exercise_cubit.dart';
 import 'src/ui/exercises/view_models/exercise_record_cubit.dart';
 import 'src/ui/foods/view_models/food_cubit.dart';
@@ -78,6 +80,7 @@ class MyApp extends StatelessWidget {
     final foodRepository = FoodRepository.create();
     final recipeRepository = RecipeRepository.create();
     final macroTrackingRepository = MacroTrackingRepository.create();
+    final editorDraftRepository = EditorDraftRepository();
     final onboardingRepository = OnboardingRepository.create(
       profileService: profileRepository,
       exerciseService: exerciseRepository,
@@ -150,6 +153,10 @@ class MyApp extends StatelessWidget {
           create: (BuildContext context) => MacroTrackingCubit(
             macroTrackingRepository: macroTrackingRepository,
           ),
+        ),
+        BlocProvider<EditorDraftCubit>(
+          create: (BuildContext context) =>
+              EditorDraftCubit(editorDraftRepository),
         ),
       ],
       child: BlocBuilder<ProfileCubit, ProfileState>(

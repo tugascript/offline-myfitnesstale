@@ -22,111 +22,127 @@ import './workout_plan_editor_data.dart';
 import './workout_plan_workout_row_editor.dart';
 
 class WorkoutPlanDayEditor extends StatelessWidget {
+  final bool advanced;
   final bool isLoading;
   final WorkoutPlanDayEditorData day;
   final ValueChanged<WorkoutPlanDayEditorData> onChanged;
 
   const WorkoutPlanDayEditor({
     super.key,
+    this.advanced = true,
     required this.isLoading,
     required this.day,
     required this.onChanged,
   });
 
+  Future<void> _handleRestDayChanged(BuildContext context, bool value) async {
+    if (value && day.workouts.any((w) => w.workoutId != null)) {
+      final yes = await showAppConfirmationDialog(
+        context: context,
+        title: 'Make this a rest day?',
+        content: 'This removes all workouts on this day.',
+        confirmLabel: 'Make Rest Day',
+        isDestructive: true,
+      );
+      if (yes != true || !context.mounted) return;
+    }
+    onChanged(
+      day.copyWith(
+        isRestDay: value,
+        isOptional: value ? false : day.isOptional,
+        workouts: value ? const [] : day.workouts,
+      ),
+    );
+  }
+
+  Widget _buildWorkoutsSection(AppSizes sizes) {
+    if (!advanced) {
+      return AppCard(
+        fullWidth: true,
+        padding: EdgeInsets.zero,
+        child: WorkoutPlanWorkoutRowEditor(
+          advanced: false,
+          autoOpenPicker: false,
+          isLoading: isLoading,
+          isDayOptional: day.isOptional,
+          workout:
+              day.workouts.firstOrNull ??
+              WorkoutPlanWorkoutEditorData(isOptional: day.isOptional),
+          onChanged: (updatedWorkout) =>
+              onChanged(day.copyWith(workouts: [updatedWorkout])),
+        ),
+      );
+    }
+
+    return AppDynamicListInput<WorkoutPlanWorkoutEditorData>(
+      filled: true,
+      stackControlsOnCompact: true,
+      items: day.workouts,
+      isLoading: isLoading,
+      addLabel: 'Add Workout',
+      keyBuilder: (item) => ValueKey(item.internalId),
+      addEnabled: day.workouts.length < (advanced ? 3 : 1),
+      onAdd: () => onChanged(
+        day.copyWith(
+          workouts: [
+            ...day.workouts,
+            WorkoutPlanWorkoutEditorData(isOptional: day.isOptional),
+          ],
+        ),
+      ),
+      onChanged: (items) => onChanged(day.copyWith(workouts: List.from(items))),
+      itemBuilder: (context, index, item) {
+        return WorkoutPlanWorkoutRowEditor(
+          advanced: advanced,
+          isLoading: isLoading,
+          isDayOptional: day.isOptional,
+          workout: item,
+          onChanged: (updatedWorkout) {
+            final workouts = List<WorkoutPlanWorkoutEditorData>.from(
+              day.workouts,
+            );
+            workouts[index] = updatedWorkout;
+            onChanged(day.copyWith(workouts: workouts));
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = context.appTheme;
     final sizes = context.appSizes;
 
-    return Padding(
-      padding: EdgeInsets.all(sizes.halfPadding),
-      child: AppExpandingInputSection(
-        isLoading: isLoading,
-        initiallyExpanded: day.initiallyExpanded,
-        title: day.isRestDay
-            ? '${day.day} - REST DAY'
-            : '${day.day} - ${day.workouts.length} Workout${day.workouts.length == 1 ? '' : 's'}${day.isOptional ? ' (Optional)' : ''}',
-        labelText: 'Day',
-        prefixIcon: Icon(
-          Icons.calendar_view_day,
-          color: theme.colorScheme.onSurface,
-          size: sizes.iconSm,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildDayToggle(
+          context: context,
+          icon: Icons.snooze,
+          title: 'Rest day',
+          value: day.isRestDay,
+          onChanged: (value) => _handleRestDayChanged(context, value),
         ),
-        children: [
+        if (!day.isRestDay) ...[
           _buildDayToggle(
             context: context,
-            icon: Icons.snooze,
-            title: 'REST DAY',
-            value: day.isRestDay,
-            onChanged: (value) {
-              final updated = day.copy()
-                ..isRestDay = value
-                ..isOptional = value ? false : day.isOptional
-                ..workouts = value ? [] : day.workouts;
-              onChanged(updated);
-            },
+            icon: Icons.event_available_outlined,
+            title: 'Optional day',
+            value: day.isOptional,
+            onChanged: (value) => onChanged(
+              day.copyWith(
+                isOptional: value,
+                workouts: day.workouts
+                    .map((w) => w.copy()..isOptional = value)
+                    .toList(),
+              ),
+            ),
           ),
-          if (!day.isRestDay) ...[
-            _buildDayToggle(
-              context: context,
-              icon: Icons.event_available_outlined,
-              title: 'OPTIONAL DAY',
-              value: day.isOptional,
-              onChanged: (value) {
-                final updated = day.copy()
-                  ..isOptional = value
-                  ..workouts = day.workouts
-                      .map((w) => w.copy()..isOptional = value)
-                      .toList();
-                onChanged(updated);
-              },
-            ),
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: sizes.halfPadding,
-                vertical: sizes.quarterPadding,
-              ),
-              child: AppDynamicListInput<WorkoutPlanWorkoutEditorData>(
-                filled: true,
-                stackControlsOnCompact: true,
-                items: day.workouts,
-                addButtonHeight: sizes.fontSize * 3,
-                isLoading: isLoading,
-                addLabel: 'Add Workout',
-                keyBuilder: (item) => ValueKey(item.internalId),
-                addEnabled: day.workouts.length < 3,
-                onAdd: () {
-                  final updated = day.copy()
-                    ..workouts = [
-                      ...day.workouts,
-                      WorkoutPlanWorkoutEditorData(isOptional: day.isOptional),
-                    ];
-                  onChanged(updated);
-                },
-                onChanged: (items) {
-                  final updated = day.copy()..workouts = List.from(items);
-                  onChanged(updated);
-                },
-                itemBuilder: (context, index, item) {
-                  return WorkoutPlanWorkoutRowEditor(
-                    isLoading: isLoading,
-                    isDayOptional: day.isOptional,
-                    workout: item,
-                    onChanged: (updatedWorkout) {
-                      final workouts = List<WorkoutPlanWorkoutEditorData>.from(
-                        day.workouts,
-                      );
-                      workouts[index] = updatedWorkout;
-                      final updated = day.copy()..workouts = workouts;
-                      onChanged(updated);
-                    },
-                  );
-                },
-              ),
-            ),
-          ],
+          SizedBox(height: sizes.halfSpacing),
+          _buildWorkoutsSection(sizes),
         ],
-      ),
+      ],
     );
   }
 
@@ -140,29 +156,22 @@ class WorkoutPlanDayEditor extends StatelessWidget {
     final theme = context.appTheme;
     final sizes = context.appSizes;
 
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: sizes.halfPadding,
-        vertical: sizes.quarterPadding,
+    return AppSwitchTile(
+      title: title,
+      value: value,
+      enabled: !isLoading,
+      leading: Icon(
+        icon,
+        color: theme.colorScheme.onSurface,
+        size: sizes.iconSm,
       ),
-      child: AppSwitchTile(
-        title: title,
-        value: value,
-        enabled: !isLoading,
-        leading: Icon(
-          icon,
-          color: theme.colorScheme.onSurface,
-          size: sizes.iconSm,
-        ),
-        contentPadding: EdgeInsets.symmetric(vertical: sizes.halfPadding),
-        titleStyle: TextStyle(
-          fontSize: sizes.fontSize,
-          fontWeight: FontWeight.w500,
-          color: theme.colorScheme.onSurface,
-        ),
-        thumbSize: sizes.fontSize * 1.75,
-        onChanged: onChanged,
+      contentPadding: EdgeInsets.symmetric(vertical: sizes.quarterPadding),
+      titleStyle: TextStyle(
+        fontSize: sizes.fontSize,
+        fontWeight: FontWeight.w500,
+        color: theme.colorScheme.onSurface,
       ),
+      onChanged: onChanged,
     );
   }
 }

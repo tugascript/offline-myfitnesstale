@@ -17,6 +17,8 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import 'package:flutter/services.dart';
+
 import '../../../../../data/utils/enums.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/utils/converters.dart';
@@ -47,25 +49,21 @@ class ExerciseTargetsInput extends StatelessWidget {
     this.onChanged,
   });
 
-  String _formatWeightValue(int grams) {
-    final double displayWeight = units == Units.imperial
-        ? Converters.gramsToLbs(grams)
-        : Converters.gramsToKg(grams);
-    return Formatters.formatWeight(displayWeight);
-  }
-
   String _buildTitle() {
     if (targets.isEmpty) {
       return 'Targets';
     }
     if (targets.length == 1) {
       final target = targets.first;
-      final unitLabel = units == Units.imperial ? 'lb' : 'kg';
-      final weightStr = _formatWeightValue(target.targetWeight);
+      final formatted = formatWeightTarget(
+        target.targetWeight,
+        target.targetReps,
+        units,
+      );
       if (target.setNumber == null) {
-        return 'Target: $weightStr $unitLabel × ${target.targetReps}';
+        return 'Target: $formatted';
       }
-      return 'Set ${target.setNumber}: $weightStr $unitLabel × ${target.targetReps}';
+      return 'Set ${target.setNumber}: $formatted';
     }
     return '${targets.length} targets';
   }
@@ -73,7 +71,7 @@ class ExerciseTargetsInput extends StatelessWidget {
   List<ExerciseTargetEditorData> _sortedTargets(
     List<ExerciseTargetEditorData> items,
   ) {
-    final sorted = items.map((t) => t.copy()).toList();
+    final sorted = List<ExerciseTargetEditorData>.of(items);
     sorted.sort((a, b) {
       if (a.setNumber == null && b.setNumber == null) return 0;
       if (a.setNumber == null) return -1;
@@ -87,7 +85,125 @@ class ExerciseTargetsInput extends StatelessWidget {
     onChanged?.call(_sortedTargets(next));
   }
 
+  void _replaceTarget(ExerciseTargetEditorData updated) {
+    _emitTargets([
+      for (final item in targets)
+        if (item.internalId == updated.internalId) updated else item,
+    ]);
+  }
+
+  void _removeTarget(int internalId) {
+    _emitTargets([
+      for (final item in targets)
+        if (item.internalId != internalId) item,
+    ]);
+  }
+
   int _defaultTargetReps() => minReps.clamp(1, 99);
+
+  Widget _buildPerSetTargetButtons(
+    BuildContext context, {
+    required Set<int> usedSetNumbers,
+    required ExerciseTargetEditorData? defaultTarget,
+  }) {
+    final remainingSetNumbers = [
+      for (int i = 1; i <= maxAllowedSets; i++)
+        if (!usedSetNumbers.contains(i)) i,
+    ];
+    if (remainingSetNumbers.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+    final canEdit = !isLoading && onChanged != null;
+
+    void addOverride(int setNum) {
+      _emitTargets([
+        ...targets,
+        ExerciseTargetEditorData(
+          setNumber: setNum,
+          targetReps: defaultTarget?.targetReps ?? _defaultTargetReps(),
+          targetWeight: defaultTarget?.targetWeight ?? 0,
+        ),
+      ]);
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(height: sizes.halfSpacing),
+        Text(
+          'Per-set targets',
+          style: TextStyle(
+            fontSize: sizes.smallFontSize,
+            fontWeight: FontWeight.w500,
+            color: colors.textSubtle,
+          ),
+        ),
+        SizedBox(height: sizes.quarterSpacing),
+        if (remainingSetNumbers.length <= 8)
+          Wrap(
+            spacing: sizes.halfSpacing,
+            runSpacing: sizes.halfSpacing,
+            children: [
+              for (final setNum in remainingSetNumbers)
+                AppOutlinedButton(
+                  label: 'Add Set $setNum',
+                  icon: Icons.add,
+                  isDense: true,
+                  uppercase: false,
+                  filled: true,
+                  isLoading: isLoading,
+                  onPressed: canEdit ? () => addOverride(setNum) : null,
+                ),
+            ],
+          )
+        else
+          AppOutlinedButton(
+            label: 'Add Set ${remainingSetNumbers.first} Target',
+            icon: Icons.add,
+            isDense: true,
+            fullWidth: true,
+            filled: true,
+            isLoading: isLoading,
+            onPressed: canEdit
+                ? () => addOverride(remainingSetNumbers.first)
+                : null,
+          ),
+      ],
+    );
+  }
+
+  Widget _buildCopyFirstToAllButton(
+    BuildContext context,
+    ExerciseTargetEditorData first,
+  ) {
+    return AppTextButton(
+      label: 'Copy first set to all',
+      icon: Icons.copy_all,
+      isDense: true,
+      uppercase: false,
+      onPressed: (isLoading || onChanged == null)
+          ? null
+          : () async {
+              final confirmed = await showAppConfirmationDialog(
+                context: context,
+                title: 'Replace individual targets?',
+                content: 'Use the first set target for all sets.',
+                confirmLabel: 'Replace',
+              );
+              if (confirmed == true && context.mounted) {
+                _emitTargets([
+                  ExerciseTargetEditorData(
+                    targetReps: first.targetReps,
+                    targetWeight: first.targetWeight,
+                  ),
+                ]);
+              }
+            },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -95,12 +211,16 @@ class ExerciseTargetsInput extends StatelessWidget {
     final colors = context.appColors;
 
     ExerciseTargetEditorData? defaultTarget;
+    ExerciseTargetEditorData? setOneTarget;
     final overrideTargets = <ExerciseTargetEditorData>[];
     for (final target in targets) {
       if (target.setNumber == null && defaultTarget == null) {
         defaultTarget = target;
       } else if (target.setNumber != null) {
         overrideTargets.add(target);
+        if (target.setNumber == 1) {
+          setOneTarget ??= target;
+        }
       }
     }
     overrideTargets.sort((a, b) => a.setNumber!.compareTo(b.setNumber!));
@@ -108,11 +228,7 @@ class ExerciseTargetsInput extends StatelessWidget {
     final usedSetNumbers = {
       for (final target in overrideTargets) target.setNumber!,
     };
-    final int? nextAvailableSetNumber = [
-      for (int i = 1; i <= maxAllowedSets; i++)
-        if (!usedSetNumbers.contains(i)) i,
-    ].firstOrNull;
-
+    final first = setOneTarget ?? defaultTarget;
     return AppExpandingSection(
       icon: Icons.track_changes,
       title: _buildTitle(),
@@ -163,23 +279,8 @@ class ExerciseTargetsInput extends StatelessWidget {
               toMaxReps: toMaxReps,
               units: units,
               isLoading: isLoading,
-              onChanged: (updated) {
-                final next = [
-                  for (final item in targets)
-                    if (item.internalId == updated.internalId)
-                      updated
-                    else
-                      item,
-                ];
-                _emitTargets(next);
-              },
-              onRemove: () {
-                final next = [
-                  for (final item in targets)
-                    if (item.internalId != defaultTarget!.internalId) item,
-                ];
-                _emitTargets(next);
-              },
+              onChanged: _replaceTarget,
+              onRemove: () => _removeTarget(defaultTarget!.internalId),
             ),
           ] else
             AppOutlinedButton(
@@ -232,14 +333,7 @@ class ExerciseTargetsInput extends StatelessWidget {
                       }
                       final updated = overrideTarget.copy()
                         ..setNumber = selectedSet;
-                      final next = [
-                        for (final item in targets)
-                          if (item.internalId == overrideTarget.internalId)
-                            updated
-                          else
-                            item,
-                      ];
-                      _emitTargets(next);
+                      _replaceTarget(updated);
                     },
             ),
             SizedBox(height: sizes.quarterSpacing),
@@ -251,50 +345,20 @@ class ExerciseTargetsInput extends StatelessWidget {
               toMaxReps: toMaxReps,
               units: units,
               isLoading: isLoading,
-              onChanged: (updated) {
-                final next = [
-                  for (final item in targets)
-                    if (item.internalId == updated.internalId)
-                      updated
-                    else
-                      item,
-                ];
-                _emitTargets(next);
-              },
-              onRemove: () {
-                final next = [
-                  for (final item in targets)
-                    if (item.internalId != overrideTarget.internalId) item,
-                ];
-                _emitTargets(next);
-              },
+              onChanged: _replaceTarget,
+              onRemove: () => _removeTarget(overrideTarget.internalId),
             ),
           ],
-          if (maxAllowedSets > 1 && nextAvailableSetNumber != null) ...[
+        ],
+        if (maxAllowedSets > 1) ...[
+          _buildPerSetTargetButtons(
+            context,
+            usedSetNumbers: usedSetNumbers,
+            defaultTarget: defaultTarget,
+          ),
+          if (first != null && overrideTargets.isNotEmpty) ...[
             SizedBox(height: sizes.halfSpacing),
-            AppOutlinedButton(
-              label: 'Add Set Override',
-              icon: Icons.add,
-              isDense: true,
-              fullWidth: true,
-              filled: true,
-              isLoading: isLoading,
-              onPressed: onChanged == null
-                  ? null
-                  : () {
-                      final seed = overrideTargets.lastOrNull ?? defaultTarget;
-                      _emitTargets([
-                        ...targets,
-                        ExerciseTargetEditorData(
-                          setNumber: nextAvailableSetNumber,
-                          targetReps: seed != null && seed.targetReps > 0
-                              ? seed.targetReps
-                              : _defaultTargetReps(),
-                          targetWeight: seed?.targetWeight ?? 0,
-                        ),
-                      ]);
-                    },
-            ),
+            _buildCopyFirstToAllButton(context, first),
           ],
         ],
       ],
@@ -440,28 +504,23 @@ class _TargetRowEditorState extends State<_TargetRowEditor> {
             widget.onChanged(updated);
           },
         ),
-        AppWheelPickerField(
+        AppTextFormField(
           key: ValueKey(('target-reps', widget.target.internalId)),
+          initialValue: widget.target.targetReps.toString(),
           labelText: 'Reps',
-          displayValue: '${widget.target.targetReps}',
-          sheetTitle: 'Target Reps',
-          prefixIcon: Icons.repeat_one,
+          keyboardType: TextInputType.number,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(2),
+          ],
           filled: true,
           isLoading: widget.isLoading,
-          helperText: _repsHelperText(),
-          fieldValidator: (_) =>
-              widget.target.targetReps <= 0 ? 'Must be > 0' : null,
-          columnsBuilder: () => [
-            AppWheelColumn(
-              minValue: 1,
-              maxValue: 99,
-              initialValue: widget.target.targetReps.clamp(1, 99),
-            ),
-          ],
-          onSelected: (values) {
-            final updated = widget.target.copy()..targetReps = values.first;
-            widget.onChanged(updated);
-          },
+          helperText: widget.target.targetReps <= 0
+              ? 'Must be > 0'
+              : _repsHelperText(),
+          onChanged: (value) => widget.onChanged(
+            widget.target.copy()..targetReps = int.tryParse(value) ?? 0,
+          ),
         ),
       ],
     );

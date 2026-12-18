@@ -676,11 +676,13 @@ final class WorkoutTargetStore {
     Batch batch,
     Iterable<WorkoutSetExerciseTarget> targets,
   ) {
-    for (final target in targets) {
-      // Use batch.insert directly (default ConflictAlgorithm.abort) instead of
-      // Dao.insert/insertMany, which hardcode ConflictAlgorithm.ignore.
-      batch.insert(WorkoutSetExerciseTarget.table, target.toMap());
-    }
+    final rows = [for (final target in targets) target.toMap()];
+    Dao.enqueueMultiRowInsert(
+      batch,
+      tableName: WorkoutSetExerciseTarget.table,
+      rows: rows,
+      ignoreConflicts: false,
+    );
   }
 
   List<WorkoutSetExerciseTarget> _buildInlineTargetModels({
@@ -738,7 +740,9 @@ final class WorkoutTargetStore {
         now: now,
       );
       final Batch batch = txn.batch();
-      _enqueueTargets(batch, built);
+      for (final target in built) {
+        batch.insert(WorkoutSetExerciseTarget.table, target.toMap());
+      }
       final List<Object?> insertedIds = await batch.commit(noResult: false);
       return ok([
         for (int i = 0; i < built.length; i++)
@@ -815,42 +819,42 @@ final class WorkoutTargetStore {
     _enqueueTargets(batch, carried);
   }
 
-  Future<Result<void, ServiceError<SingleErrorTypes>>> pruneOrphanedTargets({
+  void enqueuePruneOrphanedTargets({
+    required Batch batch,
     required int workoutSetExerciseId,
     required Set<int> allowedExerciseIds,
     required int maxAllowedSets,
-    required Transaction txn,
-  }) async {
-    try {
-      if (allowedExerciseIds.isEmpty) {
-        await _setExerciseTargetDao.deleteMany(
-          where: WorkoutSetExerciseTargetColumns.workoutSetExerciseId.equal,
-          whereArgs: [workoutSetExerciseId],
-          trx: txn,
-        );
-        return ok(null);
-      }
-
-      final allowedIds = allowedExerciseIds.toList();
-      final placeholders = List.filled(allowedIds.length, '?').join(', ');
-      await _setExerciseTargetDao.deleteMany(
-        where:
-            '${WorkoutSetExerciseTargetColumns.workoutSetExerciseId.equal} '
-            'AND (${WorkoutSetExerciseTargetColumns.exerciseId.value} NOT IN ($placeholders) '
-            'OR ${WorkoutSetExerciseTargetColumns.setNumber.greaterThan})',
-        whereArgs: [workoutSetExerciseId, ...allowedIds, maxAllowedSets],
-        trx: txn,
+  }) {
+    if (allowedExerciseIds.isEmpty) {
+      batch.delete(
+        WorkoutSetExerciseTarget.table,
+        where: WorkoutSetExerciseTargetColumns.workoutSetExerciseId.equal,
+        whereArgs: [workoutSetExerciseId],
       );
-      return ok(null);
-    } catch (e, st) {
-      _logger.severe('Failed to prune orphaned workout targets', e, st);
-      return err(
-        const ServiceError(
-          type: SingleErrorTypes.operationFailure,
-          description: 'Failed to prune orphaned workout targets',
-        ),
-      );
+      return;
     }
+
+    final allowedIds = allowedExerciseIds.toList();
+    final incompatibleWhere = WhereBuilder()
+      ..orArgs(
+        WorkoutSetExerciseTargetColumns.exerciseId.notInList(allowedIds.length),
+        allowedIds,
+      )
+      ..or(
+        WorkoutSetExerciseTargetColumns.setNumber.greaterThan,
+        maxAllowedSets,
+      );
+    final deleteWhere = WhereBuilder()
+      ..and(
+        WorkoutSetExerciseTargetColumns.workoutSetExerciseId.equal,
+        workoutSetExerciseId,
+      )
+      ..andGroup(incompatibleWhere);
+    batch.delete(
+      WorkoutSetExerciseTarget.table,
+      where: deleteWhere.where,
+      whereArgs: deleteWhere.args,
+    );
   }
 
   /// Appends or updates target timeline entries on the current `workout.version`.

@@ -58,8 +58,8 @@ class MusclesWrap extends StatelessWidget {
         ),
         SizedBox(height: sizes.halfSpacing),
         Wrap(
-          spacing: sizes.quarterSpacing,
-          runSpacing: sizes.quarterSpacing,
+          spacing: sizes.halfSpacing,
+          runSpacing: sizes.halfSpacing,
           children: muscles.map((m) => MuscleBadge(muscle: m)).toList(),
         ),
       ],

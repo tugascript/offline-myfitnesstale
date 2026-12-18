@@ -91,6 +91,26 @@ void main() {
     await testDatabase.destroy();
   });
 
+  test(
+    'invalid blocks roll back a new plan without leaving an empty entry',
+    () async {
+      final db = await testDatabase.db;
+      final name = uniqueName('unpublished');
+      final result = await workoutPlanService.createWorkoutPlanVersionWithWeeks(
+        workoutPlanId: 0,
+        creation: WorkoutPlanInput(name: name, difficulty: Difficulty.beginner),
+        weeks: const [
+          WorkoutPlanWeekBatchCreateInput(startWeek: 3, endWeek: 2, days: []),
+        ],
+      );
+      expect(result.isErr(), isTrue);
+      expect(result.error.type, SingleErrorTypes.invalidInput);
+      expect(
+        await db.query(WorkoutPlan.table, where: 'name = ?', whereArgs: [name]),
+        isEmpty,
+      );
+    },
+  );
   test('creates initial plan structure and updates plan aggregates', () async {
     final db = await testDatabase.db;
     final workoutPlanId = await createWorkoutPlan(db);
@@ -1181,5 +1201,36 @@ void main() {
     );
     expect(shrinkWeek.isErr(), isTrue);
     expect(shrinkWeek.error.type, SingleErrorTypes.invalidInput);
+  });
+
+  test('atomic creation rejects duplicate plan name as invalidInput', () async {
+    final db = await testDatabase.db;
+    final existingId = await createWorkoutPlan(db);
+    final existing = await getPlan(db, existingId);
+    final workoutId = await createWorkout(db);
+
+    final dupRes = await workoutPlanService.createWorkoutPlanVersionWithWeeks(
+      creation: WorkoutPlanInput(
+        name: existing.name,
+        difficulty: Difficulty.beginner,
+      ),
+      workoutPlanId: 0,
+      weeks: [
+        WorkoutPlanWeekBatchCreateInput(
+          startWeek: 1,
+          endWeek: 1,
+          days: [
+            WorkoutPlanDayBatchCreateInput(
+              day: 1,
+              workouts: [
+                WorkoutPlanWorkoutBatchCreateInput(workoutId: workoutId),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+    expect(dupRes.isErr(), isTrue);
+    expect(dupRes.error.type, SingleErrorTypes.invalidInput);
   });
 }

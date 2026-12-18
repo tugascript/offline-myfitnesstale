@@ -12,6 +12,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_week_model.dar
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_workout_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_workout_record_model.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/screens/workout_plan_history_screen.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/widgets/history/workout_plan_record_history.dart';
 
 import 'support/device_test_harness.dart';
 
@@ -34,6 +35,7 @@ void main() {
       var db = await DatabaseHelper().db;
       final workoutNames = await _firstWorkoutNames(db, 2);
 
+      await tester.pump(const Duration(milliseconds: 500));
       await harness.selectBottomNavigation(tester, 'Plan');
       await harness.pumpUntilFound(tester, find.text('No Active Workout Plan'));
       await tester.tap(find.byKey(const ValueKey('current-plan-browse-plans')));
@@ -41,24 +43,28 @@ void main() {
         tester,
         find.textContaining('Workout Plans'),
       );
+      await harness.pumpUntilFound(
+        tester,
+        find.byKey(const ValueKey('workout-plan-add')),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
       await tester.tap(find.byKey(const ValueKey('workout-plan-add')));
       await harness.pumpUntilFound(tester, find.text('CREATE WORKOUT PLAN'));
-      await _enterField(tester, 'Name', 'Journey Plan');
-      await tester.tap(find.text('CREATE WORKOUT PLAN'));
-      await harness.pumpUntilFound(tester, find.text('START PLAN'));
-
-      await tester.ensureVisible(find.text('EDIT'));
-      await tester.tap(find.text('EDIT'));
-      await harness.pumpUntilFound(tester, find.text('Add Week Block'));
-      await tester.tap(find.byKey(const ValueKey('workout-plan-header-edit')));
-      await harness.pumpUntilFound(tester, find.text('UPDATE WORKOUT PLAN'));
       await _enterField(tester, 'Name', 'Journey Plan Updated');
-      await tester.ensureVisible(find.text('UPDATE WORKOUT PLAN'));
-      await tester.tap(find.text('UPDATE WORKOUT PLAN'));
-      await harness.pumpUntilAbsent(tester, find.text('UPDATE WORKOUT PLAN'));
-
-      await tester.ensureVisible(find.text('Add Week Block'));
-      await tester.tap(find.text('Add Week Block'));
+      await tester.tap(
+        find.byKey(const ValueKey('workout-plan-form-editor-mode')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Advanced').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('CREATE WORKOUT PLAN'));
+      await harness.pumpUntilFound(tester, find.text('ADD BLOCK'));
+      await tester.ensureVisible(find.text('ADD BLOCK'));
+      await tester.tap(find.text('ADD BLOCK'));
+      await harness.pumpUntilFound(tester, find.text('Monday'));
+      expect(find.text('Unscheduled'), findsNWidgets(7));
+      await tester.ensureVisible(find.text('Monday'));
+      await tester.tap(find.text('Monday'));
       await harness.pumpUntilFound(tester, find.text('Add Workout'));
       await tester.ensureVisible(find.text('Add Workout'));
       await tester.tap(find.text('Add Workout'));
@@ -72,6 +78,10 @@ void main() {
       await tester.tap(find.text(workoutNames[1]).last);
       await harness.pumpUntilAbsent(tester, find.byType(Dialog));
 
+      await tester.tap(find.text('DONE'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('DONE'));
+      await harness.pumpUntilAbsent(tester, find.text('DONE'));
       final savePlan = find.text('SAVE');
       await tester.ensureVisible(savePlan);
       await tester.tap(savePlan);
@@ -94,6 +104,15 @@ void main() {
           db,
           WorkoutPlanDay.table,
           'workout_plan_id = ? AND plan_version = ?',
+          [planId, planVersion],
+        ),
+        7,
+      );
+      expect(
+        await _countWhere(
+          db,
+          WorkoutPlanDay.table,
+          'workout_plan_id = ? AND plan_version = ? AND is_rest_day = 0',
           [planId, planVersion],
         ),
         1,
@@ -124,6 +143,12 @@ void main() {
 
       await harness.restartPreservingData(tester);
       db = await DatabaseHelper().db;
+      await harness.pumpUntilFound(
+        tester,
+        find.byKey(const ValueKey('main-bottom-navigation')),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(milliseconds: 500));
       await harness.selectBottomNavigation(tester, 'Plan');
       await harness.pumpUntilFound(tester, find.text(workoutNames[0]));
       await harness.pumpUntilFound(tester, find.text('START'));
@@ -137,14 +162,22 @@ void main() {
         1,
       );
 
+      await Scrollable.ensureVisible(
+        tester.element(find.text('START').first),
+        alignment: 0.5,
+      );
+      await harness.pumpUntilFound(
+        tester,
+        find.text('START').first.hitTestable(),
+      );
       await tester.tap(find.text('START').first);
-      await harness.pumpUntilFound(tester, find.text('COMPLETE'));
-      await tester.ensureVisible(find.text('COMPLETE'));
-      await harness.pumpUntilFound(tester, find.text('COMPLETE').hitTestable());
-      await tester.tap(find.text('COMPLETE'));
+      await harness.pumpUntilFound(tester, find.text('LOG SET'));
+      await tester.tap(find.byTooltip('Workout actions'));
+      await harness.pumpUntilFound(tester, find.text('Finish Workout'));
+      await tester.tap(find.text('Finish Workout'));
       await harness.pumpUntilFound(tester, find.text('COMPLETE WORKOUT'));
       await tester.tap(find.text('YES'));
-      await harness.pumpUntilFound(tester, find.text('Completed'));
+      await harness.pumpUntilFound(tester, find.text('1/2 workouts'));
       await harness.pumpUntilFound(tester, find.text('LOG'));
       expect(
         await _countWhere(
@@ -201,10 +234,15 @@ void main() {
       await harness.goAndWait(
         tester,
         location: WorkoutPlanHistoryScreen.location(planId),
-        destination: find.textContaining('Plan History'),
+        destination: find.byType(WorkoutPlanHistoryScreen),
       );
       await harness.pumpUntilFound(tester, find.text('Completed'));
-      expect(find.text('Version $planVersion'), findsOneWidget);
+      final versionLabel = find.descendant(
+        of: find.byType(WorkoutPlanRecordHistory),
+        matching: find.text('Version $planVersion'),
+      );
+      await harness.pumpUntilFound(tester, versionLabel);
+      expect(versionLabel, findsOneWidget);
 
       await harness.restartPreservingData(tester);
       db = await DatabaseHelper().db;
@@ -220,7 +258,7 @@ void main() {
       await harness.goAndWait(
         tester,
         location: WorkoutPlanHistoryScreen.location(planId),
-        destination: find.textContaining('Plan History'),
+        destination: find.byType(WorkoutPlanHistoryScreen),
       );
       await harness.pumpUntilFound(tester, find.text('Completed'));
       expect(find.textContaining('Not Found'), findsNothing);

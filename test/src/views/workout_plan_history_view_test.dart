@@ -525,6 +525,8 @@ void main() {
 
       // Fail a delete from ActiveWorkoutPlanScreen: only the active screen should show a SnackBar.
       cubit.failNextDelete = true;
+      await tester.tap(find.byTooltip('Plan actions'));
+      await tester.pumpAndSettle();
       await tester.tap(
         find.byKey(const ValueKey('active-workout-plan-record-delete')),
       );

@@ -45,13 +45,13 @@ class AppChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.appTheme;
+    final colors = context.appColors;
     final sizes = context.appSizes;
     final fontSize = isCompact ? sizes.smallFontSize : sizes.fontSize;
     final textStyle = TextStyle(fontSize: fontSize, color: color);
 
     final avatar = icon != null
-        ? Icon(icon, size: sizes.iconSm, color: color ?? theme.primaryColor)
+        ? Icon(icon, size: sizes.iconSm, color: color ?? colors.primary)
         : null;
 
     if (onSelected != null || selected != null) {
@@ -61,8 +61,8 @@ class AppChip extends StatelessWidget {
         selected: selected ?? false,
         onSelected: onSelected,
         backgroundColor: backgroundColor,
-        selectedColor: (color ?? theme.primaryColor).withValues(alpha: 0.2),
-        side: BorderSide(color: color ?? theme.colorScheme.outlineVariant),
+        selectedColor: (color ?? colors.primary).withValues(alpha: 0.2),
+        side: BorderSide(color: color ?? colors.borderSubtle),
         shape: const BeveledRectangleBorder(),
         visualDensity: isCompact
             ? VisualDensity.compact
@@ -74,9 +74,12 @@ class AppChip extends StatelessWidget {
       label: Text(label, style: textStyle),
       avatar: avatar,
       onDeleted: onDeleted,
-      backgroundColor: backgroundColor,
-      side: color != null ? BorderSide(color: color!) : null,
+      backgroundColor: backgroundColor ?? colors.surfaceVariant,
+      side: BorderSide(color: color ?? colors.borderSubtle),
       shape: const BeveledRectangleBorder(),
+      materialTapTargetSize: onDeleted == null
+          ? MaterialTapTargetSize.shrinkWrap
+          : MaterialTapTargetSize.padded,
       visualDensity: isCompact ? VisualDensity.compact : VisualDensity.standard,
     );
   }

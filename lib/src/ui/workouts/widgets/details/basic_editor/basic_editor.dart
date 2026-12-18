@@ -16,59 +16,98 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../data/repositories/workouts/dtos/workout_set_dto.dart';
 import '../../../../../data/repositories/workouts/inputs/standard_set_input.dart';
+import '../../../../../data/repositories/workouts/inputs/workout_input.dart';
 import '../../../../../data/utils/enums.dart';
+import '../../../../../data/utils/exercise_details.dart';
+import '../../../../common/common.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../exercises/view_models/exercise_cubit.dart';
 import '../../../view_models/states/workout_state.dart';
 import '../../../view_models/workout_cubit.dart';
 import '../editors/exercise_target_editor_data.dart';
 import '../editors/set_exercise_search_modal.dart';
+import '../editors/workout_editor_helpers.dart';
+import '../editors/workout_editor_workspace.dart';
+import '../editors/workout_summary_formatters.dart';
 import './basic_set_editor.dart';
 import './set_editor_data.dart';
 
 class BasicEditor extends StatefulWidget {
+  final WorkoutInput? creation;
+  final ValueChanged<Map<String, dynamic>>? restoreMetadata;
+  final int revision;
+  final Widget header;
+  final bool editingHeader;
+  final bool autoResume;
+  final String? draftScope;
+  final bool startsDirty;
   final int workoutId;
   final List<WorkoutSetDto> initialSets;
   final Units units;
+  final ValueChanged<List<SetEditorData>>? onDraftSetsChanged;
 
   const BasicEditor({
     super.key,
+    this.creation,
+    this.restoreMetadata,
+    required this.header,
+    this.editingHeader = false,
+    this.autoResume = false,
+    this.draftScope,
+    this.startsDirty = false,
+    this.revision = 0,
     required this.workoutId,
     required this.initialSets,
     this.units = Units.metric,
+    this.onDraftSetsChanged,
   });
 
   @override
   State<BasicEditor> createState() => _BasicEditorState();
 }
 
-class _BasicEditorState extends State<BasicEditor> {
-  late List<SetEditorData> _displayedSets;
+class _BasicEditorState extends State<BasicEditor>
+    with EditorRowsHost<BasicEditor, SetEditorData> {
+  late final _rows = EditorRowsController<SetEditorData>(
+    isInvalid: _isSetInvalid,
+    idOf: (set) => set.internalId,
+  );
   bool _isCompleting = false;
 
-  SetEditorData _mapSetDto(WorkoutSetDto s) {
-    final exercise = s.exercises?.firstOrNull;
+  @override
+  EditorRowsController<SetEditorData> get rows => _rows;
+
+  @override
+  void dispose() {
+    _rows.dispose();
+    super.dispose();
+  }
+
+  SetEditorData _mapSetDto(WorkoutSetDto dto) {
+    final exercise = dto.exercises?.firstOrNull;
     final mainTargets = extractMainExerciseTargets(
       exercise?.targets,
       exercise?.exerciseId,
     );
     return SetEditorData(
-      id: s.id,
-      position: s.position,
-      minSets: s.minSets,
-      maxSets: s.maxSets ?? 0,
+      id: dto.id,
+      position: dto.position,
+      minSets: dto.minSets,
+      maxSets: dto.maxSets ?? 0,
       minReps: exercise?.minReps ?? 0,
       maxReps: exercise?.maxReps ?? 0,
-      recommendedRestSecs: s.recommendedRestSecs,
-      maxRestSecs: s.maxRestSecs ?? 0,
+      recommendedRestSecs: dto.recommendedRestSecs,
+      maxRestSecs: dto.maxRestSecs ?? 0,
       toMaxReps: exercise?.toMaxReps ?? false,
       exerciseId: exercise?.exerciseId,
       exerciseName: exercise?.exercise?.name,
+      exerciseMuscleGroup: exercise?.exercise
+          ?.getDetails<StrengthExerciseDetails>()
+          ?.muscleGroup,
       status: SetEditorDataStatus.created,
       setExerciseId: exercise?.id,
       targets: mainTargets,
@@ -76,342 +115,336 @@ class _BasicEditorState extends State<BasicEditor> {
     );
   }
 
+  void _notifyDraftSetsChanged() {
+    widget.onDraftSetsChanged?.call(
+      List<SetEditorData>.unmodifiable(_rows.values),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
-    _displayedSets = widget.initialSets.map(_mapSetDto).toList();
+    _rows.replaceAll(widget.initialSets.map(_mapSetDto).toList());
+    if (_rows.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _notifyDraftSetsChanged();
+      });
+    }
     context.read<ExerciseCubit>().getSelectionExercises(
       type: ExerciseType.strength,
     );
   }
 
   Future<void> _saveSets() async {
-    final setsToSave = _displayedSets;
+    final setsToSave = _rows.values;
     final workoutCubit = context.read<WorkoutCubit>();
     await workoutCubit.batchUpsertBasicWorkoutSets(
+      creation: widget.creation,
       workoutId: widget.workoutId,
-      sets: setsToSave.map((s) {
+      sets: setsToSave.map((set) {
         return StandardSetInput(
-          id: s.id,
-          minSets: s.minSets,
-          maxSets: s.maxSets,
-          minReps: s.minReps,
-          maxReps: s.maxReps,
-          toMaxReps: s.toMaxReps,
-          recommendedRestSecs: s.recommendedRestSecs,
-          maxRestSecs: s.maxRestSecs,
-          exerciseId: s.exerciseId!,
-          setExerciseId: s.setExerciseId,
+          id: set.id,
+          minSets: set.minSets,
+          maxSets: set.maxSets,
+          minReps: set.minReps,
+          maxReps: set.maxReps,
+          toMaxReps: set.toMaxReps,
+          recommendedRestSecs: set.recommendedRestSecs,
+          maxRestSecs: set.maxRestSecs,
+          exerciseId: set.exerciseId!,
+          setExerciseId: set.setExerciseId,
           targets: buildTargetsInput(
-            targetsModified: s.targetsModified,
-            mainTargets: s.targets,
-            maxAllowedSets: effectiveMaxSets(s.minSets, s.maxSets),
+            targetsModified: set.targetsModified,
+            mainTargets: set.targets,
+            maxAllowedSets: effectiveMaxSets(set.minSets, set.maxSets),
           ),
         );
       }).toList(),
     );
   }
 
-  Future<void> _onComplete() async {
-    if (_isCompleting) {
-      return;
-    }
+  bool _isSetInvalid(SetEditorData set) =>
+      set.exerciseId == null ||
+      set.targets.any((target) => target.targetReps <= 0);
 
-    if (_displayedSets.any((s) => s.exerciseId == null)) {
+  Future<bool> _onComplete() async {
+    await _rows.revealFirstInvalid();
+    if (!mounted) return false;
+    if (widget.workoutId == 0 && _rows.isEmpty) {
+      AppSnackBar.showError(context, 'Add an exercise before saving.');
+      return false;
+    }
+    if (_isCompleting) return false;
+
+    final values = _rows.values;
+    if (values.any((set) => set.exerciseId == null)) {
       AppSnackBar.showError(
         context,
         'Select an exercise for all sets before completing.',
       );
-      return;
+      return false;
     }
 
-    if (_displayedSets.any((s) => s.targets.any((t) => t.targetReps <= 0))) {
+    if (values.any(
+      (set) => set.targets.any((target) => target.targetReps <= 0),
+    )) {
       AppSnackBar.showError(context, 'Target reps must be greater than 0.');
-      return;
+      return false;
     }
 
-    setState(() {
-      _isCompleting = true;
-    });
+    setState(() => _isCompleting = true);
 
     final workoutCubit = context.read<WorkoutCubit>();
     await _saveSets();
 
-    if (mounted) {
-      if (workoutCubit.state.error == null && context.canPop()) {
-        context.pop();
-      }
-
-      setState(() {
-        _isCompleting = false;
-      });
+    if (!mounted) return false;
+    final success = workoutCubit.state.error == null;
+    if (!success && widget.workoutId == 0) {
+      AppSnackBar.showError(
+        context,
+        workoutCubit.state.error?.description ?? 'Could not save workout.',
+      );
     }
+    setState(() => _isCompleting = false);
+    return success;
   }
 
-  List<SetEditorData> _baseSetsFromState(WorkoutState state) {
-    final rawSets = state.selectedWorkout?.id == widget.workoutId
-        ? state.selectedWorkout?.sets ?? []
-        : (state.workouts
-                  .firstWhere(
-                    (w) => w.id == widget.workoutId,
-                    orElse: () => state.selectedWorkout!,
-                  )
-                  .sets ??
-              []);
-    return rawSets.map(_mapSetDto).toList();
+  Future<void> _addSet(bool isLoading) async {
+    final lastSet = _rows.lastOrNull;
+    final item = SetEditorData(
+      id: null,
+      position: _rows.length + 1,
+      minSets: lastSet?.minSets ?? 3,
+      maxSets: lastSet?.maxSets ?? 0,
+      minReps: lastSet?.minReps ?? 8,
+      maxReps: lastSet == null ? 12 : lastSet.maxReps,
+      recommendedRestSecs: lastSet?.recommendedRestSecs ?? 90,
+      maxRestSecs: lastSet?.maxRestSecs ?? 0,
+      toMaxReps: lastSet?.toMaxReps ?? false,
+      exerciseName: null,
+      exerciseId: null,
+      status: SetEditorDataStatus.initial,
+      setExerciseId: null,
+    );
+    await showAppModal<void>(
+      context: context,
+      builder: (dialogContext) => SetExerciseSearchModal(
+        isLoading: isLoading,
+        onExerciseSelected: (exercise) {
+          if (!mounted) return;
+          mutateRows(() {
+            item.exerciseId = exercise.id;
+            item.exerciseName = exercise.name;
+            item.exerciseMuscleGroup = exercise
+                .getDetails<StrengthExerciseDetails>()
+                ?.muscleGroup;
+            item.status = SetEditorDataStatus.pending;
+            _rows.add(item);
+          });
+          _notifyDraftSetsChanged();
+          Navigator.of(dialogContext).pop();
+        },
+      ),
+    );
+  }
+
+  Widget _buildSetForm(
+    BuildContext formContext,
+    SetEditorData item,
+    VoidCallback Function(VoidCallback) wrapMutate,
+    bool isLoading,
+  ) {
+    void mutate(VoidCallback apply) {
+      wrapMutate(() {
+        if (item.status != SetEditorDataStatus.pending) {
+          item.status = SetEditorDataStatus.pending;
+        }
+        apply();
+      })();
+    }
+
+    void mutateInt(String raw, ValueChanged<int> apply) {
+      final parsed = int.tryParse(raw);
+      if (parsed == null) return;
+      mutate(() => apply(parsed));
+    }
+
+    return BasicSetEditor(
+      setData: item,
+      units: widget.units,
+      isLoading: _isCompleting || isLoading,
+      onExerciseChanged: (value) {
+        mutate(() {
+          if (item.exerciseId != null &&
+              item.exerciseId != value.$1 &&
+              item.targets.isNotEmpty) {
+            item.targets = [];
+            item.targetsModified = true;
+          }
+          item.exerciseId = value.$1;
+          item.exerciseName = value.$2;
+        });
+      },
+      onSetsChanged: (minSets, maxSets) async {
+        final maxAllowed = effectiveMaxSets(minSets, maxSets);
+        if (pruneTargetsToMaxSets(item.targets, maxAllowed).pruned) {
+          final confirmed = await showAppConfirmationDialog(
+            context: formContext,
+            title: 'Reduce sets?',
+            content:
+                'Individual targets beyond the new set count will be removed.',
+            confirmLabel: 'Reduce',
+            isDestructive: true,
+          );
+          if (confirmed != true || !formContext.mounted) return;
+        }
+        mutate(() {
+          item.minSets = minSets;
+          item.maxSets = maxSets;
+          final pruned = pruneTargetsToMaxSets(item.targets, maxAllowed);
+          if (pruned.pruned) {
+            item.targets = pruned.targets;
+          }
+        });
+      },
+      onTargetsChanged: (updatedTargets) {
+        mutate(() {
+          item.targets = updatedTargets;
+          item.targetsModified = true;
+        });
+      },
+      onMinRepsChanged: (raw) => mutateInt(raw, (n) => item.minReps = n),
+      onMaxRepsChanged: (raw) => mutateInt(raw, (n) => item.maxReps = n),
+      onRestChanged: (raw) =>
+          mutateInt(raw, (n) => item.recommendedRestSecs = n),
+      onMaxRestChanged: (raw) => mutateInt(raw, (n) => item.maxRestSecs = n),
+      onToMaxRepsChanged: (value) =>
+          mutate(() => item.toMaxReps = value ?? false),
+    );
+  }
+
+  String _formatSetSummary(SetEditorData item) {
+    final setsText = formatSetCountRange(item.minSets, item.maxSets);
+    final repsText = formatRepCountRange(
+      item.minReps,
+      item.maxReps,
+      toMaxReps: item.toMaxReps,
+    );
+    final restText = formatRestDurationRange(
+      item.recommendedRestSecs,
+      item.maxRestSecs,
+    );
+    return '$setsText × $repsText · $restText${formatDraftTargets(item.targets, widget.units)}';
+  }
+
+  Widget _buildSetsList(bool isLoading, bool isBusy) {
+    final colors = context.appColors;
+
+    return AppDynamicListInput<EditorRowNotifier<SetEditorData>>(
+      filled: true,
+      asSliver: true,
+      cardWrapped: true,
+      itemListenable: (row) => row,
+      itemBorderColor: (row) =>
+          _rows.isRowInvalid(row.value) ? colors.danger : colors.borderSubtle,
+      itemAccentColor: (row) =>
+          _rows.isRowInvalid(row.value) ? colors.danger : null,
+      items: _rows.rows,
+      isLoading: isBusy,
+      addLabel: 'Add Set',
+      onAdd: () => _addSet(isLoading),
+      showAdd: false,
+      duplicate: (row) => _rows.createRow(row.value.copy(clearIds: true)),
+      confirmDelete: (row) async {
+        final oldIndex = _rows.rows.indexOf(row);
+        showUndoRemoveExerciseSnackBar(context, () {
+          if (mounted && !_rows.rows.contains(row)) {
+            mutateRows(() => _rows.insertRow(oldIndex, row));
+            _notifyDraftSetsChanged();
+          }
+        });
+        return true;
+      },
+      keyBuilder: (row) => ValueKey(row.value.id ?? row.value.internalId),
+      itemBuilder: (context, index, row) {
+        final item = row.value;
+        void commit(SetEditorData updated) {
+          _rows.updateRow(row, updated);
+          _notifyDraftSetsChanged();
+        }
+
+        return EditorItem<SetEditorData>(
+          key: _rows.keyIfFirstInvalid(item),
+          index: index + 1,
+          error: _rows.isRowInvalid(item) ? 'Check exercise and targets' : null,
+          title: item.exerciseName ?? 'Choose exercise',
+          summary: _formatSetSummary(item),
+          style: EditorFormStyle.sheet,
+          copy: () => item.copy(),
+          form: (sheetContext, current, replace) => _buildSetForm(
+            sheetContext,
+            current,
+            (apply) => () {
+              apply();
+              replace(current);
+            },
+            isLoading,
+          ),
+          commit: commit,
+        );
+      },
+      onChanged: (items) {
+        if (isLoading) return;
+        mutateRows(() => _rows.replaceRows(items));
+        _notifyDraftSetsChanged();
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final sizes = context.appSizes;
+    return BlocSelector<WorkoutCubit, WorkoutState, bool>(
+      selector: (state) => state.isLoading,
+      builder: (_, isLoading) {
+        final isBusy = _isCompleting || isLoading;
+        final list = _buildSetsList(isLoading, isBusy);
 
-    return BlocConsumer<WorkoutCubit, WorkoutState>(
-      listenWhen: (previous, current) =>
-          previous.selectedWorkout != current.selectedWorkout ||
-          previous.isLoading != current.isLoading,
-      listener: (context, state) {
-        if (state.isLoading) {
-          return;
-        }
-
-        if (state.error != null) {
-          AppSnackBar.showError(
-            context,
-            state.error?.description ?? 'Something went wrong',
-          );
-          return;
-        }
-
-        final selectedWorkout = state.selectedWorkout;
-        if (selectedWorkout != null && selectedWorkout.id == widget.workoutId) {
-          if (_isCompleting) {
-            return;
-          }
-
-          final sets = selectedWorkout.sets;
-          if (sets == null) {
-            return;
-          }
-
-          if (sets.any((s) => s.setType != WorkoutSetType.standard)) {
-            context.pop();
-            return;
-          }
-
-          final baseSets = _baseSetsFromState(state);
-          setState(() {
-            _displayedSets = baseSets;
-          });
-        }
-      },
-      builder: (context, state) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AppDynamicListInput<SetEditorData>(
-              filled: true,
-              items: _displayedSets,
-              isLoading: false,
-              addLabel: "Add Set",
-              onAdd: () {
-                final lastSet = _displayedSets.lastOrNull;
-                setState(() {
-                  _displayedSets.add(
-                    SetEditorData(
-                      id: null,
-                      position: _displayedSets.length + 1,
-                      minSets: lastSet?.minSets ?? 1,
-                      maxSets: lastSet?.maxSets ?? 0,
-                      minReps: lastSet?.minReps ?? 1,
-                      maxReps: lastSet?.maxReps ?? 0,
-                      recommendedRestSecs: lastSet?.recommendedRestSecs ?? 0,
-                      maxRestSecs: lastSet?.maxRestSecs ?? 0,
-                      toMaxReps: lastSet?.toMaxReps ?? false,
-                      exerciseName: null,
-                      exerciseId: null,
-                      status: SetEditorDataStatus.initial,
-                      setExerciseId: null,
-                    ),
-                  );
-                });
-                showAppModal<void>(
-                  context: context,
-                  builder: (dialogContext) {
-                    return SetExerciseSearchModal(
-                      isLoading: state.isLoading,
-                      onExerciseSelected: (exercise) async {
-                        if (!dialogContext.mounted) return;
-                        setState(() {
-                          _displayedSets.last.exerciseId = exercise.id;
-                          _displayedSets.last.exerciseName = exercise.name;
-                          _displayedSets.last.status =
-                              SetEditorDataStatus.pending;
-                        });
-                        Navigator.of(dialogContext).pop();
-                      },
-                    );
-                  },
-                );
-              },
-              keyBuilder: (item) => ValueKey(item.id ?? item.internalId),
-              itemBuilder: (context, index, item) {
-                return BasicSetEditor(
-                  setData: item,
-                  units: widget.units,
-                  isLoading: _isCompleting || state.isLoading,
-                  onExerciseChanged: (value) {
-                    setState(() {
-                      if (item.status != SetEditorDataStatus.pending) {
-                        item.status = SetEditorDataStatus.pending;
-                      }
-
-                      if (item.exerciseId != null &&
-                          item.exerciseId != value.$1 &&
-                          item.targets.isNotEmpty) {
-                        item.targets = [];
-                        item.targetsModified = true;
-                      }
-
-                      item.exerciseId = value.$1;
-                      item.exerciseName = value.$2;
-                    });
-                  },
-                  onSetsChanged: (minSets, maxSets) {
-                    setState(() {
-                      if (item.status != SetEditorDataStatus.pending) {
-                        item.status = SetEditorDataStatus.pending;
-                      }
-                      item.minSets = minSets;
-                      item.maxSets = maxSets;
-                      final pruned = pruneTargetsToMaxSets(
-                        item.targets,
-                        effectiveMaxSets(minSets, maxSets),
-                      );
-                      if (pruned.pruned) {
-                        item.targets = pruned.targets;
-                      }
-                    });
-                  },
-                  onTargetsChanged: (updatedTargets) {
-                    setState(() {
-                      if (item.status != SetEditorDataStatus.pending) {
-                        item.status = SetEditorDataStatus.pending;
-                      }
-                      item.targets = updatedTargets;
-                      item.targetsModified = true;
-                    });
-                  },
-                  onMinSetsChanged: (value) {
-                    final intSets = int.tryParse(value);
-                    if (intSets == null) {
-                      return;
-                    }
-
-                    setState(() {
-                      if (item.status != SetEditorDataStatus.pending) {
-                        item.status = SetEditorDataStatus.pending;
-                      }
-                      item.minSets = intSets;
-                    });
-                  },
-                  onMaxSetsChanged: (value) {
-                    final intSets = int.tryParse(value);
-                    if (intSets == null) {
-                      return;
-                    }
-
-                    setState(() {
-                      if (item.status != SetEditorDataStatus.pending) {
-                        item.status = SetEditorDataStatus.pending;
-                      }
-                      item.maxSets = intSets;
-                    });
-                  },
-                  onMinRepsChanged: (value) {
-                    final intReps = int.tryParse(value);
-                    if (intReps == null) {
-                      return;
-                    }
-
-                    setState(() {
-                      if (item.status != SetEditorDataStatus.pending) {
-                        item.status = SetEditorDataStatus.pending;
-                      }
-                      item.minReps = intReps;
-                    });
-                  },
-                  onMaxRepsChanged: (value) {
-                    final intReps = int.tryParse(value);
-                    if (intReps == null) {
-                      return;
-                    }
-
-                    setState(() {
-                      if (item.status != SetEditorDataStatus.pending) {
-                        item.status = SetEditorDataStatus.pending;
-                      }
-                      item.maxReps = intReps;
-                    });
-                  },
-                  onRestChanged: (value) {
-                    final intRest = int.tryParse(value);
-                    if (intRest == null) {
-                      return;
-                    }
-
-                    setState(() {
-                      if (item.status != SetEditorDataStatus.pending) {
-                        item.status = SetEditorDataStatus.pending;
-                      }
-                      item.recommendedRestSecs = intRest;
-                    });
-                  },
-                  onMaxRestChanged: (value) {
-                    final intRest = int.tryParse(value);
-                    if (intRest == null) {
-                      return;
-                    }
-
-                    setState(() {
-                      if (item.status != SetEditorDataStatus.pending) {
-                        item.status = SetEditorDataStatus.pending;
-                      }
-                      item.maxRestSecs = intRest;
-                    });
-                  },
-                  onToMaxRepsChanged: (value) {
-                    setState(() {
-                      if (item.status != SetEditorDataStatus.pending) {
-                        item.status = SetEditorDataStatus.pending;
-                      }
-                      item.toMaxReps = value ?? false;
-                    });
-                  },
-                );
-              },
-              onChanged: (items) {
-                if (state.isLoading) {
-                  return;
-                }
-
-                setState(() {
-                  _displayedSets = List.from(items);
-                });
-              },
-            ),
-            SizedBox(height: sizes.halfSpacing),
-            AppSaveButtons(
-              isLoading: _isCompleting || state.isLoading,
-              onCancel: _isCompleting
-                  ? null
-                  : () {
-                      if (context.canPop()) {
-                        context.pop();
-                      }
-                    },
-              onSave: _isCompleting ? null : _onComplete,
-            ),
-          ],
+        return WorkoutEditorWorkspace(
+          workoutId: widget.workoutId,
+          draftScope: widget.draftScope,
+          revision: widget.revision,
+          creation: widget.creation,
+          header: widget.header,
+          editingHeader: widget.editingHeader,
+          autoResume: widget.autoResume,
+          startsDirty: widget.startsDirty,
+          restoreMetadata: widget.restoreMetadata,
+          scrollController: _rows.scrollController,
+          sectionTitle: 'Exercises',
+          itemCount: _rows.length,
+          addLabel: 'Add exercise',
+          onAdd: () => _addSet(isLoading),
+          onSave: _onComplete,
+          busy: isBusy,
+          dataVersion: _rows.dataVersion,
+          buildItems: () => _rows.values.map((set) => set.toDraft()).toList(),
+          onRestore: (data) {
+            mutateRows(
+              () =>
+                  _rows.replaceAll(data.map(SetEditorData.fromDraft).toList()),
+            );
+            _notifyDraftSetsChanged();
+          },
+          sliver: _rows.isEmpty
+              ? const SliverToBoxAdapter(
+                  child: AppEmptyState(
+                    icon: Icons.fitness_center,
+                    title: 'No exercises yet',
+                    subtitle:
+                        'Tap "Add exercise" below to add your first exercise.',
+                  ),
+                )
+              : list,
         );
       },
     );

@@ -15,12 +15,25 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
+import '../../tokens/app_colors.dart';
+import '../../tokens/app_sizes.dart';
 import '../../tokens/build_context_tokens.dart';
+import '../surfaces/app_card.dart';
+
+enum _ListItemAction { moveUp, moveDown, duplicate, delete }
 
 class AppDynamicListInput<T> extends StatelessWidget {
+  final bool showAdd;
+  final T Function(T)? duplicate;
+  final Future<bool> Function(T)? confirmDelete;
   final bool filled;
+  final bool cardWrapped;
+  final Color? Function(T item)? itemBorderColor;
+  final Color? Function(T item)? itemAccentColor;
   final List<T> items;
   final Widget Function(BuildContext context, int index, T item) itemBuilder;
   final ValueChanged<List<T>> onChanged;
@@ -32,10 +45,18 @@ class AppDynamicListInput<T> extends StatelessWidget {
   final double? addButtonHeight;
   final void Function(int oldIndex, int newIndex)? onReorder;
   final bool stackControlsOnCompact;
+  final bool asSliver;
+  final Listenable? Function(T item)? itemListenable;
 
   const AppDynamicListInput({
     super.key,
     this.filled = false,
+    this.cardWrapped = false,
+    this.itemBorderColor,
+    this.itemAccentColor,
+    this.showAdd = true,
+    this.duplicate,
+    this.confirmDelete,
     required this.items,
     required this.itemBuilder,
     required this.onChanged,
@@ -47,7 +68,318 @@ class AppDynamicListInput<T> extends StatelessWidget {
     this.onReorder,
     this.addEnabled = true,
     this.stackControlsOnCompact = false,
+    this.asSliver = false,
+    this.itemListenable,
   });
+
+  Widget _buildDragHandle(
+    AppSizes sizes,
+    AppColorsExtension colors,
+    int index,
+  ) {
+    return ReorderableDragStartListener(
+      index: index,
+      enabled: !isLoading,
+      child: Semantics(
+        label: 'Reorder item',
+        enabled: !isLoading,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minWidth: sizes.minTapTarget,
+            minHeight: sizes.minTapTarget,
+          ),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Icon(
+              Icons.drag_indicator,
+              size: sizes.iconSm,
+              color: isLoading ? colors.disabled : colors.textMuted,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  PopupMenuItem<_ListItemAction> _buildMenuItem(
+    AppSizes sizes, {
+    required _ListItemAction value,
+    required IconData icon,
+    required String label,
+    Color? color,
+  }) {
+    return PopupMenuItem<_ListItemAction>(
+      value: value,
+      child: Row(
+        children: [
+          Icon(icon, size: sizes.iconSm, color: color),
+          SizedBox(width: sizes.halfSpacing),
+          Expanded(
+            child: Text(
+              label,
+              style: color != null ? TextStyle(color: color) : null,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _deleteItem(BuildContext context, T item) async {
+    if (confirmDelete != null && !await confirmDelete!(item)) return;
+    if (!context.mounted) return;
+    final currentIndex = items.indexOf(item);
+    if (currentIndex == -1) return;
+    final next = List<T>.of(items)..removeAt(currentIndex);
+    onChanged(next);
+  }
+
+  Future<void> _handleMenuAction(
+    BuildContext context,
+    _ListItemAction action,
+    T item,
+  ) async {
+    switch (action) {
+      case _ListItemAction.duplicate:
+        final currentIndex = items.indexOf(item);
+        if (currentIndex == -1 || duplicate == null) return;
+        final next = List<T>.of(items);
+        next.insert(currentIndex + 1, duplicate!(item));
+        onChanged(next);
+      case _ListItemAction.delete:
+        await _deleteItem(context, item);
+      case _ListItemAction.moveUp:
+      case _ListItemAction.moveDown:
+        final currentIndex = items.indexOf(item);
+        if (currentIndex == -1) return;
+        final targetIndex =
+            currentIndex + (action == _ListItemAction.moveUp ? -1 : 1);
+        if (targetIndex < 0 || targetIndex >= items.length) return;
+        final next = List<T>.of(items);
+        next.removeAt(currentIndex);
+        next.insert(targetIndex, item);
+        onChanged(next);
+    }
+  }
+
+  Widget _buildItemAction(
+    BuildContext context,
+    AppSizes sizes,
+    AppColorsExtension colors,
+    int index,
+    T item,
+  ) {
+    if (duplicate != null) {
+      return PopupMenuButton<_ListItemAction>(
+        tooltip: 'Item actions',
+        enabled: !isLoading,
+        iconSize: sizes.iconSm,
+        iconColor: isLoading ? colors.disabled : colors.textMuted,
+        itemBuilder: (_) => [
+          if (index > 0)
+            _buildMenuItem(
+              sizes,
+              value: _ListItemAction.moveUp,
+              icon: Icons.arrow_upward,
+              label: 'Move up',
+            ),
+          if (index + 1 < items.length)
+            _buildMenuItem(
+              sizes,
+              value: _ListItemAction.moveDown,
+              icon: Icons.arrow_downward,
+              label: 'Move down',
+            ),
+          _buildMenuItem(
+            sizes,
+            value: _ListItemAction.duplicate,
+            icon: Icons.copy,
+            label: 'Duplicate',
+          ),
+          _buildMenuItem(
+            sizes,
+            value: _ListItemAction.delete,
+            icon: Icons.delete_outline,
+            label: 'Delete',
+            color: colors.danger,
+          ),
+        ],
+        onSelected: (action) => _handleMenuAction(context, action, item),
+      );
+    }
+
+    return Semantics(
+      button: true,
+      enabled: !isLoading,
+      label: 'Remove item',
+      child: InkWell(
+        onTap: isLoading ? null : () => _deleteItem(context, item),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minWidth: sizes.minTapTarget,
+            minHeight: sizes.minTapTarget,
+          ),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Icon(
+              Icons.close,
+              color: isLoading ? colors.disabled : colors.danger,
+              size: sizes.iconSm,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildItemContent({
+    required AppSizes sizes,
+    required Widget dragHandle,
+    required Widget child,
+    required Widget actionButton,
+    required T item,
+    required bool useStackedControls,
+  }) {
+    if (cardWrapped) {
+      final accentColor = itemAccentColor?.call(item);
+      final row = Padding(
+        padding: EdgeInsets.symmetric(vertical: sizes.quarterPadding),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            dragHandle,
+            Expanded(child: child),
+            actionButton,
+          ],
+        ),
+      );
+      return AppCard(
+        fullWidth: true,
+        padding: EdgeInsets.zero,
+        borderColor: itemBorderColor?.call(item),
+        child: accentColor == null
+            ? row
+            : DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(
+                    left: BorderSide(color: accentColor, width: 3),
+                  ),
+                ),
+                child: row,
+              ),
+      );
+    }
+
+    if (useStackedControls && duplicate == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [dragHandle, actionButton],
+          ),
+          child,
+        ],
+      );
+    }
+
+    return Row(
+      children: [
+        dragHandle,
+        Expanded(child: child),
+        actionButton,
+      ],
+    );
+  }
+
+  Key _keyForItem(T item) =>
+      keyBuilder?.call(item) ??
+      (item is Object ? ObjectKey(item) : ValueKey(item));
+
+  void _handleReorder(int oldIndex, int newIndex) {
+    final newItems = List<T>.from(items);
+    final item = newItems.removeAt(oldIndex);
+    newItems.insert(newIndex, item);
+    onChanged(newItems);
+    onReorder?.call(oldIndex, newIndex);
+  }
+
+  bool _shouldStackControls(
+    BuildContext context,
+    AppSizes sizes,
+    double maxWidth,
+  ) {
+    final textScaler = MediaQuery.textScalerOf(context);
+    final minContentWidth = textScaler.scale(
+      stackControlsOnCompact
+          ? sizes.formFieldMinWidth * 2
+          : sizes.formFieldMinWidth,
+    );
+    return maxWidth < minContentWidth + sizes.minTapTarget * 2;
+  }
+
+  Widget _buildListItem(
+    BuildContext context,
+    AppSizes sizes,
+    AppColorsExtension colors,
+    int index,
+    bool useStackedControls,
+  ) {
+    final item = items[index];
+    final dragHandle = _buildDragHandle(sizes, colors, index);
+    final actionButton = _buildItemAction(context, sizes, colors, index, item);
+    final bottomMargin = index < items.length - 1
+        ? sizes.halfSpacing
+        : (showAdd ? sizes.spacing : 0.0);
+    final listenable = itemListenable?.call(item);
+
+    Widget buildRow(BuildContext rowContext) {
+      return _buildItemContent(
+        sizes: sizes,
+        dragHandle: dragHandle,
+        child: itemBuilder(rowContext, index, item),
+        actionButton: actionButton,
+        item: item,
+        useStackedControls: useStackedControls,
+      );
+    }
+
+    return Container(
+      key: _keyForItem(item),
+      margin: EdgeInsets.only(bottom: bottomMargin),
+      child: listenable == null
+          ? buildRow(context)
+          : ListenableBuilder(
+              listenable: listenable,
+              builder: (rowContext, _) => buildRow(rowContext),
+            ),
+    );
+  }
+
+  Widget _buildAddButton(ThemeData theme, AppSizes sizes, Color addBtnColor) {
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minHeight: math.max(addButtonHeight ?? 0, sizes.minTapTarget),
+      ),
+      child: FilledButton.icon(
+        onPressed: isLoading || !addEnabled ? null : onAdd,
+        icon: Icon(Icons.add, size: sizes.fontSize, color: addBtnColor),
+        label: Text(
+          addLabel,
+          style: TextStyle(fontSize: sizes.fontSize, color: addBtnColor),
+        ),
+        style: FilledButton.styleFrom(
+          backgroundColor: !filled
+              ? theme.colorScheme.surface
+              : theme.scaffoldBackgroundColor,
+          side: BorderSide(color: addBtnColor, width: 0.5),
+          shape: const BeveledRectangleBorder(),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -58,141 +390,68 @@ class AppDynamicListInput<T> extends StatelessWidget {
         ? theme.colorScheme.secondary
         : colors.disabled;
 
+    if (asSliver) {
+      final useStackedControls = _shouldStackControls(
+        context,
+        sizes,
+        MediaQuery.sizeOf(context).width - sizes.viewPadding * 2,
+      );
+      final keyToIndex = <Key, int>{
+        for (int i = 0; i < items.length; i++) _keyForItem(items[i]): i,
+      };
+
+      return SliverMainAxisGroup(
+        slivers: [
+          if (items.isNotEmpty)
+            SliverReorderableList(
+              itemCount: items.length,
+              onReorderItem: _handleReorder,
+              findChildIndexCallback: (key) => keyToIndex[key],
+              itemBuilder: (context, index) => _buildListItem(
+                context,
+                sizes,
+                colors,
+                index,
+                useStackedControls,
+              ),
+            ),
+          if (showAdd)
+            SliverToBoxAdapter(
+              child: _buildAddButton(theme, sizes, addBtnColor),
+            ),
+        ],
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (items.isNotEmpty)
           LayoutBuilder(
             builder: (context, constraints) {
-              final textScaler = MediaQuery.textScalerOf(context);
-              final minContentWidth = textScaler.scale(
-                stackControlsOnCompact
-                    ? sizes.formFieldMinWidth * 2
-                    : sizes.formFieldMinWidth,
+              final useStackedControls = _shouldStackControls(
+                context,
+                sizes,
+                constraints.maxWidth,
               );
-              final useStackedControls =
-                  constraints.maxWidth <
-                  minContentWidth + sizes.minTapTarget * 2;
 
               return ReorderableListView.builder(
                 shrinkWrap: true,
                 buildDefaultDragHandles: false,
                 physics: const NeverScrollableScrollPhysics(),
                 itemCount: items.length,
-                onReorderItem: (oldIndex, newIndex) {
-                  final List<T> newItems = List.from(items);
-                  final item = newItems.removeAt(oldIndex);
-                  newItems.insert(newIndex, item);
-                  onChanged(newItems);
-                  onReorder?.call(oldIndex, newIndex);
-                },
-                itemBuilder: (context, index) {
-                  final item = items[index];
-                  final key =
-                      keyBuilder?.call(item) ??
-                      (item is Object ? ObjectKey(item) : ValueKey(item));
-
-                  final dragHandle = ReorderableDragStartListener(
-                    index: index,
-                    enabled: !isLoading,
-                    child: Semantics(
-                      label: 'Reorder item',
-                      enabled: !isLoading,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minWidth: sizes.minTapTarget,
-                          minHeight: sizes.minTapTarget,
-                        ),
-                        child: Center(
-                          widthFactor: 1,
-                          heightFactor: 1,
-                          child: Icon(
-                            Icons.drag_indicator,
-                            size: sizes.iconSm,
-                            color: isLoading ? colors.disabled : null,
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-
-                  final removeButton = Semantics(
-                    button: true,
-                    enabled: !isLoading,
-                    label: 'Remove item',
-                    child: InkWell(
-                      onTap: isLoading
-                          ? null
-                          : () {
-                              final List<T> newItems = List.from(items);
-                              newItems.removeAt(index);
-                              onChanged(newItems);
-                            },
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minWidth: sizes.minTapTarget,
-                          minHeight: sizes.minTapTarget,
-                        ),
-                        child: Center(
-                          widthFactor: 1,
-                          heightFactor: 1,
-                          child: Icon(
-                            Icons.close,
-                            color: isLoading ? colors.disabled : colors.danger,
-                            size: sizes.iconSm,
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-
-                  final child = itemBuilder(context, index, item);
-
-                  return Container(
-                    key: key,
-                    margin: EdgeInsets.only(bottom: sizes.spacing),
-                    child: useStackedControls
-                        ? Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [dragHandle, removeButton],
-                              ),
-                              child,
-                            ],
-                          )
-                        : Row(
-                            children: [
-                              dragHandle,
-                              Expanded(child: child),
-                              removeButton,
-                            ],
-                          ),
-                  );
-                },
+                onReorderItem: _handleReorder,
+                itemBuilder: (context, index) => _buildListItem(
+                  context,
+                  sizes,
+                  colors,
+                  index,
+                  useStackedControls,
+                ),
               );
             },
           ),
-        SizedBox(
-          height: addButtonHeight,
-          child: FilledButton.icon(
-            onPressed: isLoading || !addEnabled ? null : onAdd,
-            icon: Icon(Icons.add, size: sizes.fontSize, color: addBtnColor),
-            label: Text(
-              addLabel,
-              style: TextStyle(fontSize: sizes.fontSize, color: addBtnColor),
-            ),
-            style: FilledButton.styleFrom(
-              backgroundColor: !filled
-                  ? theme.colorScheme.surface
-                  : theme.scaffoldBackgroundColor,
-              side: BorderSide(color: addBtnColor, width: 0.5),
-              shape: const BeveledRectangleBorder(),
-            ),
-          ),
-        ),
+        if (showAdd) _buildAddButton(theme, sizes, addBtnColor),
       ],
     );
   }

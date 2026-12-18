@@ -29,6 +29,7 @@ class RepsInput extends StatelessWidget {
   final ValueChanged<String>? maxRepsOnChanged;
   final bool toMaxReps;
   final ValueChanged<bool?>? onToMaxRepsChanged;
+  final void Function(int minReps, int? maxReps, bool toMaxReps)? onRepsChanged;
 
   const RepsInput({
     super.key,
@@ -38,6 +39,7 @@ class RepsInput extends StatelessWidget {
     this.maxRepsOnChanged,
     required this.toMaxReps,
     this.onToMaxRepsChanged,
+    this.onRepsChanged,
   });
 
   @override
@@ -54,7 +56,7 @@ class RepsInput extends StatelessWidget {
       key: ValueKey('Reps:$displayValue'),
       initialValue: displayValue,
       readOnly: true,
-      onTap: minRepsOnChanged == null
+      onTap: minRepsOnChanged == null && onRepsChanged == null
           ? null
           : () {
               showAppBottomSheet<void>(
@@ -63,9 +65,10 @@ class RepsInput extends StatelessWidget {
                   initialMin: min,
                   initialMax: toMaxReps ? null : displayMax,
                   toMaxReps: toMaxReps,
-                  onMinChanged: minRepsOnChanged!,
+                  onMinChanged: minRepsOnChanged,
                   onMaxChanged: maxRepsOnChanged,
                   onToMaxRepsChanged: onToMaxRepsChanged,
+                  onRepsChanged: onRepsChanged,
                 ),
               );
             },
@@ -82,17 +85,19 @@ class _RepsWheelSheetContent extends StatefulWidget {
   final int initialMin;
   final int? initialMax;
   final bool toMaxReps;
-  final ValueChanged<String> onMinChanged;
+  final ValueChanged<String>? onMinChanged;
   final ValueChanged<String>? onMaxChanged;
   final ValueChanged<bool?>? onToMaxRepsChanged;
+  final void Function(int minReps, int? maxReps, bool toMaxReps)? onRepsChanged;
 
   const _RepsWheelSheetContent({
     required this.initialMin,
     this.initialMax,
     required this.toMaxReps,
-    required this.onMinChanged,
+    this.onMinChanged,
     this.onMaxChanged,
     this.onToMaxRepsChanged,
+    this.onRepsChanged,
   });
 
   @override
@@ -165,13 +170,20 @@ class _RepsWheelSheetContentState extends State<_RepsWheelSheetContent> {
   void _onConfirm() {
     final minIndex = _minController.selectedItem;
     final minVal = _repsMin + minIndex;
-    widget.onMinChanged(minVal.toString());
-    widget.onToMaxRepsChanged?.call(_toMaxReps);
+    int? clampedMax;
     if (!_toMaxReps && _maxController != null) {
       final maxIndex = _maxController!.selectedItem;
       final maxVal = _repsMin + maxIndex;
-      final clampedMax = maxVal >= minVal ? maxVal : minVal;
-      widget.onMaxChanged?.call(clampedMax.toString());
+      clampedMax = maxVal >= minVal ? maxVal : minVal;
+    }
+    if (widget.onRepsChanged != null) {
+      widget.onRepsChanged!(minVal, clampedMax, _toMaxReps);
+    } else {
+      widget.onMinChanged?.call(minVal.toString());
+      widget.onToMaxRepsChanged?.call(_toMaxReps);
+      if (clampedMax != null) {
+        widget.onMaxChanged?.call(clampedMax.toString());
+      }
     }
     Navigator.of(context).pop();
   }

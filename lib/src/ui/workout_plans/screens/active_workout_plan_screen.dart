@@ -23,6 +23,7 @@ import '../../../routing/routes.dart';
 import '../../core/design_system/design_system.dart';
 import '../view_models/states/workout_plan_record_state.dart';
 import '../view_models/workout_plan_record_cubit.dart';
+import '../widgets/active/active_plan_app_bar_menu.dart';
 import '../widgets/active/active_workout_plan_content.dart';
 
 class ActiveWorkoutPlanScreen extends StatefulWidget {
@@ -117,24 +118,29 @@ class _ActiveWorkoutPlanScreenState extends State<ActiveWorkoutPlanScreen> {
           );
         }
 
+        final canDelete =
+            !isBusy &&
+            current.workoutPlan?.id == widget.workoutPlanId &&
+            activeRecord != null;
+
         return AppScaffold(
-          title: 'Active Workout Plan',
+          title: current.workoutPlan?.name ?? 'Active Workout Plan',
           isEntity: false,
-          body: Padding(
-            padding: EdgeInsets.all(sizes.viewPadding),
-            child: ActiveWorkoutPlanContent(
+          actions: [
+            ActivePlanAppBarMenu(
               state: current,
               isLoading: isBusy,
-              deleteButtonKey: const ValueKey(
+              deleteItemKey: const ValueKey(
                 'active-workout-plan-record-delete',
               ),
-              onDelete:
-                  !isBusy &&
-                      current.workoutPlan?.id == widget.workoutPlanId &&
-                      activeRecord != null
+              onDelete: canDelete
                   ? () => _confirmDeleteRecord(activeRecord.id)
                   : null,
             ),
+          ],
+          body: Padding(
+            padding: EdgeInsets.all(sizes.viewPadding),
+            child: ActiveWorkoutPlanContent(state: current, isLoading: isBusy),
           ),
         );
       },

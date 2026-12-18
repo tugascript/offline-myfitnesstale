@@ -32,6 +32,10 @@ class WorkoutPlanBaseForm extends StatefulWidget {
   final Difficulty initialDifficulty;
   final WorkoutPlanScheduleType initialScheduleType;
   final bool canChangeScheduleType;
+  final bool initialAdvanced;
+  final bool canChangeEditorMode;
+  final bool showEditorMode;
+  final ValueChanged<bool>? onAdvancedSubmitted;
   final String? initialDescription;
 
   final void Function({
@@ -52,6 +56,10 @@ class WorkoutPlanBaseForm extends StatefulWidget {
     required this.initialDifficulty,
     this.initialScheduleType = WorkoutPlanScheduleType.fixed,
     this.canChangeScheduleType = true,
+    this.initialAdvanced = false,
+    this.canChangeEditorMode = true,
+    this.showEditorMode = false,
+    this.onAdvancedSubmitted,
     this.initialDescription,
     required this.onSubmit,
   });
@@ -65,6 +73,7 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
   final _nameController = TextEditingController();
   final _descriptionController = TextEditingController();
   late final _FormData _data;
+  late bool _advanced;
 
   @override
   void initState() {
@@ -76,6 +85,7 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
       scheduleType: widget.initialScheduleType,
       description: widget.initialDescription,
     );
+    _advanced = widget.initialAdvanced || !widget.canChangeEditorMode;
     _nameController.text = widget.initialName;
     _descriptionController.text = widget.initialDescription ?? '';
   }
@@ -86,6 +96,10 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
     if (widget.initialScheduleType != oldWidget.initialScheduleType ||
         (!widget.canChangeScheduleType && oldWidget.canChangeScheduleType)) {
       _data.scheduleType = widget.initialScheduleType;
+    }
+    if (widget.initialAdvanced != oldWidget.initialAdvanced ||
+        (!widget.canChangeEditorMode && oldWidget.canChangeEditorMode)) {
+      _advanced = widget.initialAdvanced || !widget.canChangeEditorMode;
     }
   }
 
@@ -106,9 +120,27 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
     return 'Workouts stay on the same days each week (up to ${WorkoutPlanScheduleUtils.maxFixedDaysPerWeek} days per week).';
   }
 
+  String get _editorModeHelperText {
+    if (_data.scheduleType.isMoving) {
+      return 'Advanced mode is required for moving-day cycles.';
+    }
+    if (!widget.canChangeEditorMode) {
+      return 'Advanced mode is required by the current schedule (multiple workouts per day or per-workout optionality).';
+    }
+    if (_advanced) {
+      return 'Up to 3 workouts per day with per-workout optionality in a full-page editor.';
+    }
+    return '1 workout per day in a compact bottom sheet.';
+  }
+
   void _submit() {
     if (_formKey.currentState!.validate()) {
       _formKey.currentState!.save();
+      final effectiveAdvanced =
+          _advanced ||
+          !widget.canChangeEditorMode ||
+          _data.scheduleType.isMoving;
+      widget.onAdvancedSubmitted?.call(effectiveAdvanced);
       widget.onSubmit(
         name: _data.name,
         isFavorite: _data.isFavorite,
@@ -123,6 +155,9 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final colors = context.appColors;
+    final modeLocked =
+        !widget.canChangeEditorMode || _data.scheduleType.isMoving;
+    final effectiveAdvanced = _advanced || modeLocked;
 
     return Form(
       key: _formKey,
@@ -145,11 +180,6 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
                       return 'Please enter the name of the workout plan';
                     }
                     return null;
-                  },
-                  onChanged: (value) {
-                    setState(() {
-                      _data.name = value;
-                    });
                   },
                   onSaved: (value) {
                     if (value != null) {
@@ -177,11 +207,6 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
             labelText: 'Description',
             hintText: 'Enter workout plan description',
             maxLines: 4,
-            onChanged: (value) {
-              setState(() {
-                _data.description = value;
-              });
-            },
             onSaved: (value) {
               if (value != null) {
                 _data.description = value;
@@ -251,6 +276,39 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
               ),
             ),
           ),
+          if (widget.showEditorMode) ...[
+            SizedBox(height: sizes.spacing),
+            AppDropdown<bool>(
+              key: const ValueKey('workout-plan-form-editor-mode'),
+              isLoading: widget.isLoading,
+              enabled: !modeLocked,
+              value: effectiveAdvanced,
+              filled: true,
+              labelText: 'Editor Mode',
+              emptyLabel: 'Editor Mode',
+              showEmptyValue: false,
+              items: const [false, true],
+              labelBuilder: (isAdvanced) => isAdvanced ? 'Advanced' : 'Basic',
+              onChanged: (value) {
+                if (value != null && !modeLocked) {
+                  setState(() => _advanced = value);
+                }
+              },
+            ),
+            SizedBox(height: sizes.halfSpacing),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                _editorModeHelperText,
+                style: TextStyle(
+                  fontSize: sizes.smallFontSize,
+                  color: modeLocked
+                      ? colors.primaryEmphasis
+                      : colors.textSubtle,
+                ),
+              ),
+            ),
+          ],
           SizedBox(height: sizes.spacing),
           AppElevatedButton(
             isLoading: widget.isLoading,

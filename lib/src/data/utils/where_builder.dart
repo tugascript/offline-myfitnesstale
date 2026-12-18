@@ -68,4 +68,32 @@ final class WhereBuilder {
       _args.add(arg);
     }
   }
+
+  void andArgs(String condition, Iterable<Object?> args) {
+    _where.add(_WhereStatement(condition, _WhereUnion.and));
+    _args.addAll(args);
+  }
+
+  void orArgs(String condition, Iterable<Object?> args) {
+    _where.add(_WhereStatement(condition, _WhereUnion.or));
+    _args.addAll(args);
+  }
+
+  void andGroup(WhereBuilder group) {
+    final clause = group.where;
+    if (clause == null) return;
+    _where.add(_WhereStatement(clause, _WhereUnion.and));
+    if (group.args != null) {
+      _args.addAll(group.args!);
+    }
+  }
+
+  void orGroup(WhereBuilder group) {
+    final clause = group.where;
+    if (clause == null) return;
+    _where.add(_WhereStatement(clause, _WhereUnion.or));
+    if (group.args != null) {
+      _args.addAll(group.args!);
+    }
+  }
 }

@@ -1,0 +1,120 @@
+// Copyright (C) 2026 Afonso Barracha
+//
+// This file is part of My Fitness Tale.
+//
+// My Fitness Tale is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// My Fitness Tale is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
+
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:logging/logging.dart';
+
+import '../../../data/repositories/core/editor_draft_repository.dart';
+
+final class EditorDraftCubit extends Cubit<String?> {
+  static final Logger _logger = Logger('EditorDraftCubit');
+
+  EditorDraftCubit([EditorDraftRepository? repository])
+    : _repository = repository ?? EditorDraftRepository(),
+      super(null);
+
+  final EditorDraftRepository _repository;
+  final Map<String, Future<bool>> _pendingByScope = {};
+
+  static EditorDraftCubit? maybeOf(BuildContext context) {
+    try {
+      return context.read<EditorDraftCubit>();
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
+  static Future<T> withContext<T>(
+    BuildContext context,
+    Future<T> Function(EditorDraftCubit cubit) action,
+  ) async {
+    final shared = maybeOf(context);
+    if (shared != null) return action(shared);
+    final fallback = EditorDraftCubit();
+    try {
+      return await action(fallback);
+    } finally {
+      await fallback.close();
+    }
+  }
+
+  Future<String?> readScope(String scope) async {
+    final pending = _pendingByScope[scope];
+    if (pending != null) {
+      await pending;
+    }
+    final result = await _repository.read(scope);
+    if (result.isErr()) {
+      if (!isClosed) emit(result.error.description);
+      return null;
+    }
+    return result.value;
+  }
+
+  Future<bool> writeScope(String scope, String? value) {
+    final previous = _pendingByScope[scope] ?? Future<bool>.value(true);
+    late final Future<bool> next;
+    next = previous.then((_) async {
+      try {
+        final result = await _repository.write(scope, value);
+        if (!isClosed) emit(result.isErr() ? result.error.description : null);
+        return result.isOk();
+      } catch (error, stackTrace) {
+        _logger.severe(
+          'Unexpected draft write failure for $scope',
+          error,
+          stackTrace,
+        );
+        if (!isClosed) emit('Could not access local draft.');
+        return false;
+      } finally {
+        if (identical(_pendingByScope[scope], next)) {
+          _pendingByScope.remove(scope);
+        }
+      }
+    });
+    _pendingByScope[scope] = next;
+    return next;
+  }
+
+  Future<bool> deleteScope(String targetScope) => writeScope(targetScope, null);
+
+  Future<List<UnpublishedDraftEntry>> unpublishedEntries(
+    List<String> kinds,
+  ) async {
+    if (_pendingByScope.isNotEmpty) {
+      await Future.wait(_pendingByScope.values);
+    }
+    final result = await _repository.listUnpublishedDrafts(kinds);
+    if (result.isErr()) return const [];
+    return result.value;
+  }
+
+  @override
+  Future<void> close() async {
+    try {
+      if (_pendingByScope.isNotEmpty) {
+        await Future.wait(_pendingByScope.values);
+      }
+    } finally {
+      await super.close();
+    }
+  }
+}

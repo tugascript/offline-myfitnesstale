@@ -23,12 +23,15 @@ import '../../../data/repositories/workout_plans/inputs/workout_plan_input.dart'
 import '../../../data/utils/enums.dart';
 import '../../../data/utils/json_data.dart';
 import '../../../utils/nullable.dart';
+import '../../common/common.dart';
 import '../../core/design_system/design_system.dart';
+import '../../core/view_models/editor_draft_cubit.dart';
 import '../view_models/states/workout_plan_state.dart';
 import '../view_models/workout_plan_cubit.dart';
-import '../widgets/details/workout_plan_header.dart';
 import '../widgets/editor/weeks/workout_plan_weeks_editor.dart';
+import '../widgets/editor/workout_plan_draft_metadata.dart';
 import '../widgets/editor/workout_plan_header_edit_card.dart';
+import '../widgets/workout_plan_schedule_type_badge.dart';
 
 class WorkoutPlanEditScreen extends StatefulWidget {
   static const String name = 'workout_plan_edit';
@@ -42,189 +45,304 @@ class WorkoutPlanEditScreen extends StatefulWidget {
 }
 
 class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
+  WorkoutPlanInput? _details;
   bool _isEditingHeader = false;
+  bool _hasDraftBlocks = false;
+  bool _advanced = false;
+  bool _requiresAdvanced = false;
+
+  bool get _effectiveAdvanced => _advanced || _requiresAdvanced;
 
   @override
   void initState() {
     super.initState();
-    final cubit = context.read<WorkoutPlanCubit>();
+    _loadIfNeeded();
+    _loadEditorMode();
+  }
 
+  Future<void> _loadEditorMode() async {
+    final planId = widget.workoutPlanId;
+    final value = await EditorDraftCubit.withContext(
+      context,
+      (cubit) => cubit.readScope(planModeScope(planId)),
+    );
+    if (mounted && widget.workoutPlanId == planId && value == 'advanced') {
+      setState(() => _advanced = true);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant WorkoutPlanEditScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.workoutPlanId != widget.workoutPlanId) {
+      _details = null;
+      _isEditingHeader = false;
+      _hasDraftBlocks = false;
+      _advanced = false;
+      _requiresAdvanced = false;
+      _loadIfNeeded();
+      _loadEditorMode();
+    }
+  }
+
+  void _loadIfNeeded() {
+    final cubit = context.read<WorkoutPlanCubit>();
     if (cubit.state.selectedWorkoutPlan?.id != widget.workoutPlanId) {
       cubit.getWorkoutPlan(widget.workoutPlanId);
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final sizes = context.appSizes;
-    final colors = context.appColors;
-
-    return BlocConsumer<WorkoutPlanCubit, WorkoutPlanState>(
-      builder: (context, state) {
-        final plan = state.selectedWorkoutPlan;
-
-        if (plan == null) {
-          return AppScaffold(
-            title: 'Edit Workout Plan',
-            isEntity: true,
-            body: AppSkeleton.detailPlaceholder(),
-          );
-        }
-
-        return AppScaffold(
-          title: plan.name,
-          isEntity: true,
-          showBackButton: false,
-          scrollable: true,
-          body: Padding(
-            padding: EdgeInsets.all(sizes.viewPadding),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _WorkoutPlanEditHeader(
-                  plan: plan,
-                  onCancel: () {
-                    setState(() {
-                      _isEditingHeader = false;
-                    });
-                  },
-                  onSubmit:
-                      ({
-                        String? description,
-                        required Difficulty difficulty,
-                        required WorkoutPlanScheduleType scheduleType,
-                        required bool isFavorite,
-                        required String name,
-                      }) async {
-                        await context
-                            .read<WorkoutPlanCubit>()
-                            .updateWorkoutPlan(
-                              plan.id,
-                              WorkoutPlanInput(
-                                name: name,
-                                isFavorite: isFavorite,
-                                difficulty: difficulty,
-                                scheduleType: scheduleType,
-                                totalWeeks: plan.totalWeeks,
-                                description: Nullable(description),
-                                picture: Nullable(
-                                  plan.picture != null
-                                      ? PictureData(
-                                          uri: plan.picture!.uri,
-                                          storage: plan.picture!.storage,
-                                        )
-                                      : null,
-                                ),
-                                video: Nullable(
-                                  plan.video != null
-                                      ? VideoData(
-                                          uri: plan.video!.uri,
-                                          platform: plan.video!.platform,
-                                        )
-                                      : null,
-                                ),
-                              ),
-                            );
-                        if (mounted) {
-                          setState(() {
-                            _isEditingHeader = false;
-                          });
-                        }
-                      },
-                  onEdit: () {
-                    setState(() {
-                      _isEditingHeader = true;
-                    });
-                  },
-                  isEditing: _isEditingHeader,
-                  isLoading: state.isLoading,
-                ),
-                SizedBox(height: sizes.betweenSpacing),
-                Padding(
-                  padding: EdgeInsets.all(sizes.halfSpacing),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(height: sizes.halfSpacing),
-                      Text(
-                        'Weekly Breakdown',
-                        style: TextStyle(
-                          fontSize: sizes.titleFontSize,
-                          fontWeight: FontWeight.bold,
-                          color: colors.textMuted,
-                        ),
-                      ),
-                      SizedBox(height: sizes.spacing),
-                      WorkoutPlanWeeksEditor(
-                        workoutPlanId: plan.id,
-                        currentVersion: plan.currentVersion,
-                        scheduleType: plan.scheduleType,
-                        initialWeeks: plan.weeks ?? const [],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-      listener: (context, state) {
-        if (state.isLoading) {
-          return;
-        }
-
-        if (state.error != null) {
-          AppSnackBar.showError(context, state.error!.description);
-        }
-      },
-      listenWhen: (previous, current) =>
-          previous.isLoading != current.isLoading,
-    );
-  }
-}
-
-class _WorkoutPlanEditHeader extends StatelessWidget {
-  final WorkoutPlanDto plan;
-  final VoidCallback onCancel;
-  final void Function({
+  WorkoutPlanInput _buildDetailsInput(
+    WorkoutPlanDto plan, {
     required String name,
     required bool isFavorite,
     required Difficulty difficulty,
     required WorkoutPlanScheduleType scheduleType,
     String? description,
-  })
-  onSubmit;
+  }) {
+    return WorkoutPlanInput(
+      name: name,
+      isFavorite: isFavorite,
+      difficulty: difficulty,
+      scheduleType: scheduleType,
+      totalWeeks: plan.totalWeeks,
+      description: Nullable(description),
+      picture: Nullable(
+        plan.picture != null
+            ? PictureData(
+                uri: plan.picture!.uri,
+                storage: plan.picture!.storage,
+              )
+            : null,
+      ),
+      video: Nullable(
+        plan.video != null
+            ? VideoData(uri: plan.video!.uri, platform: plan.video!.platform)
+            : null,
+      ),
+    );
+  }
 
-  final VoidCallback onEdit;
-  final bool isEditing;
-  final bool isLoading;
+  void _handleHeaderSubmit(
+    WorkoutPlanDto plan, {
+    required String name,
+    required bool isFavorite,
+    required Difficulty difficulty,
+    required WorkoutPlanScheduleType scheduleType,
+    String? description,
+  }) {
+    final unchanged = isPlanMetadataUnchanged(
+      plan,
+      name: name,
+      isFavorite: isFavorite,
+      difficulty: difficulty,
+      scheduleType: scheduleType,
+      description: description,
+    );
+    setState(() {
+      _details = unchanged
+          ? null
+          : _buildDetailsInput(
+              plan,
+              name: name,
+              isFavorite: isFavorite,
+              difficulty: difficulty,
+              scheduleType: scheduleType,
+              description: normalizePlanOptionalText(description),
+            );
+      _isEditingHeader = false;
+    });
+  }
 
-  const _WorkoutPlanEditHeader({
-    required this.plan,
-    required this.onCancel,
-    required this.onSubmit,
-    required this.onEdit,
-    required this.isEditing,
-    required this.isLoading,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    if (!isEditing) {
-      return WorkoutPlanHeader(
-        isEditAction: true,
-        actionButtonPress: onEdit,
-        plan: plan,
+  Widget _buildOverviewHeader(
+    BuildContext context,
+    WorkoutPlanDto plan,
+    WorkoutPlanDto preview,
+    bool isLoading,
+  ) {
+    final effectiveAdvanced = _effectiveAdvanced;
+    if (_isEditingHeader) {
+      final headerPlan = _hasDraftBlocks && preview.totalWeeks == 0
+          ? preview.copyWith(totalWeeks: 1)
+          : preview;
+      return WorkoutPlanHeaderEditCard(
+        plan: headerPlan,
+        initialAdvanced: effectiveAdvanced,
+        canChangeEditorMode: !_requiresAdvanced,
+        onAdvancedSubmitted: (value) {
+          setState(() => _advanced = value);
+          EditorDraftCubit.withContext(
+            context,
+            (cubit) => cubit.writeScope(
+              planModeScope(widget.workoutPlanId),
+              value ? 'advanced' : 'basic',
+            ),
+          );
+        },
+        onCancel: () {
+          setState(() {
+            _isEditingHeader = false;
+          });
+        },
+        onSubmit:
+            ({
+              String? description,
+              required Difficulty difficulty,
+              required WorkoutPlanScheduleType scheduleType,
+              required bool isFavorite,
+              required String name,
+            }) => _handleHeaderSubmit(
+              plan,
+              name: name,
+              isFavorite: isFavorite,
+              difficulty: difficulty,
+              scheduleType: scheduleType,
+              description: description,
+            ),
+        isLoading: isLoading,
       );
     }
 
-    return WorkoutPlanHeaderEditCard(
-      plan: plan,
-      onCancel: onCancel,
-      onSubmit: onSubmit,
-      isLoading: isLoading,
+    final colors = context.appColors;
+    return DraftEntityHeaderCard(
+      name: preview.name,
+      isFavorite: preview.isFavorite,
+      description: preview.description,
+      editButtonKey: const ValueKey('workout-plan-header-edit'),
+      editTooltip: 'Edit plan details',
+      onEdit: () {
+        setState(() {
+          _isEditingHeader = true;
+        });
+      },
+      badges: [
+        DifficultyBadge(difficulty: preview.difficulty, isCompact: true),
+        WorkoutPlanScheduleTypeBadge(
+          scheduleType: preview.scheduleType,
+          isCompact: true,
+        ),
+        AppBadge(
+          label: effectiveAdvanced ? 'Advanced' : 'Basic',
+          color: effectiveAdvanced ? colors.primaryEmphasis : colors.textSubtle,
+          isCompact: true,
+        ),
+        AppBadge(
+          label: 'v${preview.currentVersion}',
+          color: colors.textSubtle,
+          isCompact: true,
+        ),
+      ],
+      subtitleMetadata:
+          '${preview.totalWeeks}w · ${preview.totalDays}d · ${preview.totalWorkouts} workouts',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _PlanErrorListener(
+      child: BlocBuilder<WorkoutPlanCubit, WorkoutPlanState>(
+        buildWhen: (previous, current) =>
+            previous.isLoading != current.isLoading ||
+            previous.isDetailLoading != current.isDetailLoading ||
+            previous.selectedWorkoutPlan != current.selectedWorkoutPlan,
+        builder: (context, state) {
+          final plan = state.selectedWorkoutPlan;
+
+          if (plan == null || plan.id != widget.workoutPlanId) {
+            return AppScaffold(
+              title: 'Edit Workout Plan',
+              showBackButton: true,
+              isEntity: true,
+              body: Padding(
+                padding: EdgeInsets.all(context.appSizes.viewPadding),
+                child: AppSkeleton.detailPlaceholder(),
+              ),
+            );
+          }
+
+          final changed = _details;
+          final preview = changed == null
+              ? plan
+              : plan.copyWith(
+                  name: changed.name,
+                  difficulty: changed.difficulty,
+                  isFavorite: changed.isFavorite,
+                  description: changed.description,
+                  scheduleType: changed.scheduleType,
+                );
+
+          void restoreMetadata(Map<String, dynamic> map) {
+            final restored = planInputFromDraftMetadata(map);
+            setState(
+              () => _details = _buildDetailsInput(
+                plan,
+                name: restored.name,
+                isFavorite: restored.isFavorite,
+                difficulty: restored.difficulty,
+                description: restored.description.value,
+                scheduleType: restored.scheduleType,
+              ),
+            );
+          }
+
+          return WorkoutPlanWeeksEditor(
+            key: ValueKey(plan.id),
+            draftScope: existingPlanScope(plan.id),
+            editingHeader: _isEditingHeader,
+            advanced: _effectiveAdvanced,
+            onRequiresAdvancedChanged: (req) {
+              if (_requiresAdvanced != req) {
+                setState(() => _requiresAdvanced = req);
+              }
+            },
+            restoreMetadata: restoreMetadata,
+            creation: changed,
+            workoutPlanId: plan.id,
+            currentVersion: plan.currentVersion,
+            scheduleType: preview.scheduleType,
+            initialWeeks: plan.weeks ?? const [],
+            onHasWeeksChanged: (hasWeeks) {
+              if (_hasDraftBlocks == hasWeeks) return;
+              if (_isEditingHeader) {
+                setState(() => _hasDraftBlocks = hasWeeks);
+              } else {
+                _hasDraftBlocks = hasWeeks;
+              }
+            },
+            header: _buildOverviewHeader(
+              context,
+              plan,
+              preview,
+              state.isLoading,
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _PlanErrorListener extends StatelessWidget {
+  final Widget child;
+
+  const _PlanErrorListener({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final isCurrent = ModalRoute.isCurrentOf(context) ?? true;
+    return BlocListener<WorkoutPlanCubit, WorkoutPlanState>(
+      listenWhen: (previous, current) =>
+          isCurrent &&
+          ((previous.isLoading &&
+                  !current.isLoading &&
+                  current.error != null) ||
+              (previous.error != current.error && current.error != null)),
+      listener: (context, state) {
+        if (!state.isLoading && state.error != null) {
+          AppSnackBar.showError(context, state.error!.description);
+        }
+      },
+      child: child,
     );
   }
 }

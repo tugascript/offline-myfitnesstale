@@ -1,0 +1,91 @@
+// Copyright (C) 2026 Afonso Barracha
+//
+// This file is part of My Fitness Tale.
+//
+// My Fitness Tale is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// My Fitness Tale is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
+
+import '../../models/sqlite/editor_draft_model.dart';
+import '../../utils/dates.dart';
+import '../../utils/where_builder.dart';
+import 'dao.dart';
+import 'database_helper.dart';
+
+final class EditorDraftDao {
+  final Dao<EditorDraft> _dao;
+
+  EditorDraftDao([DatabaseHelper? databaseHelper])
+    : _dao = Dao<EditorDraft>(
+        databaseHelper: databaseHelper ?? DatabaseHelper(),
+        tableName: EditorDraft.table,
+        fromMap: EditorDraft.fromMap,
+      );
+
+  Future<String?> read(String scope) async {
+    final where = WhereBuilder()..and(EditorDraftColumns.scope.equal, scope);
+    final rows = await _dao.selectMany(
+      where: where.where,
+      whereArgs: where.args,
+      limit: 1,
+    );
+    return rows.firstOrNull?.payload;
+  }
+
+  Future<List<({String scope, String payload})>> readUnpublished(
+    List<String> prefixes,
+  ) async {
+    final uniquePrefixes = prefixes.toSet();
+    if (uniquePrefixes.isEmpty) return const [];
+    final where = WhereBuilder();
+    for (final prefix in uniquePrefixes) {
+      where.orGroup(
+        WhereBuilder()
+          ..and(EditorDraftColumns.scope.greaterThanOrEqual, '$prefix:new:')
+          ..and(EditorDraftColumns.scope.lessThan, '$prefix:new;'),
+      );
+    }
+    final rows = await _dao.selectMany(
+      where: where.where,
+      whereArgs: where.args,
+      orderBy: [EditorDraftColumns.updatedAt.orderDesc],
+    );
+    return [for (final row in rows) (scope: row.scope, payload: row.payload)];
+  }
+
+  Future<void> write(String scope, String? payload) async {
+    final where = WhereBuilder()..and(EditorDraftColumns.scope.equal, scope);
+    if (payload == null) {
+      await _dao.deleteMany(where: where.where!, whereArgs: where.args!);
+      return;
+    }
+    await _dao.startTransaction((txn) async {
+      final existing = await _dao.selectMany(
+        where: where.where,
+        whereArgs: where.args,
+        limit: 1,
+        trx: txn,
+      );
+      if (existing.isEmpty) {
+        await _dao.insert(EditorDraft.create(scope, payload), txn);
+      } else {
+        await _dao.update(
+          existing.single.copyWith(
+            payload: payload,
+            updatedAt: DateUtilities.getNowUtcUnix(),
+          ),
+          txn,
+        );
+      }
+    });
+  }
+}

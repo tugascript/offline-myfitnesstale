@@ -31,6 +31,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/workout_set_model.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_registration_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_exercise_registration_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_exercise_target_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_exercise_target_upsert_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_exercise_upsert_input.dart';
@@ -96,6 +97,34 @@ void main() {
     await testDatabase.destroy();
   });
 
+  test('failed set insert rolls back an unpublished workout and its header', () async {
+    final db = await testDatabase.db;
+    final id = await createStrengthExercise(db);
+    final name = uniqueName('unpublished');
+    await db.execute(
+      "CREATE TEMP TRIGGER fail_editor_insert BEFORE INSERT ON ${WorkoutSet.table} BEGIN SELECT RAISE(ABORT, 'editor rollback'); END",
+    );
+    try {
+      final result = await workoutRepository.batchUpsertWorkoutSets(
+        workoutId: 0,
+        creation: WorkoutInput(name: name, difficulty: Difficulty.beginner),
+        inputs: [
+          buildStandardSetUpsert(
+            minSets: 3,
+            recommendedRestSecs: 90,
+            exercises: [buildSetExerciseUpsert(exerciseId: id, maxReps: 12)],
+          ),
+        ],
+      );
+      expect(result.isErr(), isTrue);
+      expect(
+        await db.query(Workout.table, where: 'name = ?', whereArgs: [name]),
+        isEmpty,
+      );
+    } finally {
+      await db.execute('DROP TRIGGER fail_editor_insert');
+    }
+  });
   test('batchUpsertWorkoutSets creates inline targets for default, per-set, alternative option, and 0g bodyweight', () async {
     final db = await testDatabase.db;
     final workoutId = await createWorkout(db, editorType: EditorType.advanced);
@@ -2545,4 +2574,29 @@ void main() {
     );
     expect(maxBoundaryRes.isOk(), isTrue);
   });
+
+  test(
+    'atomic creation rejects duplicate workout name as invalidInput',
+    () async {
+      final db = await testDatabase.db;
+      final exId = await createStrengthExercise(db);
+      await createTestWorkout(db, name: 'Existing Atomic Workout');
+
+      final dupRes = await workoutRepository.batchUpsertWorkoutSets(
+        creation: const WorkoutInput(
+          name: 'Existing Atomic Workout',
+          difficulty: Difficulty.beginner,
+          editorType: EditorType.basic,
+        ),
+        workoutId: 0,
+        inputs: [
+          buildStandardSetUpsert(
+            exercises: [buildSetExerciseUpsert(exerciseId: exId)],
+          ),
+        ],
+      );
+      expect(dupRes.isErr(), isTrue);
+      expect(dupRes.error.type, SingleErrorTypes.invalidInput);
+    },
+  );
 }

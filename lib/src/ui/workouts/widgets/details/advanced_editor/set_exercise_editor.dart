@@ -38,12 +38,14 @@ class SetExerciseEditor extends StatelessWidget {
   final ValueChanged<String>? onMinRepsChanged;
   final ValueChanged<String>? onMaxRepsChanged;
   final ValueChanged<bool?>? onToMaxRepsChanged;
+  final void Function(int minReps, int? maxReps, bool toMaxReps)? onRepsChanged;
   final ValueChanged<WorkoutSetExerciseDifficultyType?>?
   onDifficultyTypeChanged;
   final ValueChanged<String>? onDifficultyValueChanged;
   final ValueChanged<Set<AlternativeExerciseData>>?
   onAlternativeExercisesChanged;
   final ValueChanged<List<ExerciseTargetEditorData>>? onTargetsChanged;
+  final bool lockExercise;
 
   const SetExerciseEditor({
     super.key,
@@ -51,10 +53,12 @@ class SetExerciseEditor extends StatelessWidget {
     this.maxAllowedSets = 1,
     this.units = Units.metric,
     required this.isLoading,
+    this.lockExercise = false,
     this.onExerciseChanged,
     this.onMinRepsChanged,
     this.onMaxRepsChanged,
     this.onToMaxRepsChanged,
+    this.onRepsChanged,
     this.onDifficultyTypeChanged,
     this.onDifficultyValueChanged,
     this.onAlternativeExercisesChanged,
@@ -81,29 +85,32 @@ class SetExerciseEditor extends StatelessWidget {
               maxRepsOnChanged: onMaxRepsChanged,
               toMaxReps: exerciseData.toMaxReps,
               onToMaxRepsChanged: onToMaxRepsChanged,
+              onRepsChanged: onRepsChanged,
             ),
-            SizedBox(height: sizes.halfSpacing),
-            ExerciseSelectionButton(
-              exerciseName: exerciseData.exerciseName,
-              onPressed: () {
-                if (onExerciseChanged == null) {
-                  return;
-                }
+            if (!lockExercise) ...[
+              SizedBox(height: sizes.halfSpacing),
+              ExerciseSelectionButton(
+                exerciseName: exerciseData.exerciseName,
+                onPressed: () {
+                  if (onExerciseChanged == null) {
+                    return;
+                  }
 
-                showAppModal<void>(
-                  context: context,
-                  builder: (dialogContext) {
-                    return SetExerciseSearchModal(
-                      isLoading: isLoading,
-                      onExerciseSelected: (exercise) {
-                        onExerciseChanged!(exercise);
-                        Navigator.of(dialogContext).pop();
-                      },
-                    );
-                  },
-                );
-              },
-            ),
+                  showAppModal<void>(
+                    context: context,
+                    builder: (dialogContext) {
+                      return SetExerciseSearchModal(
+                        isLoading: isLoading,
+                        onExerciseSelected: (exercise) {
+                          onExerciseChanged!(exercise);
+                          Navigator.of(dialogContext).pop();
+                        },
+                      );
+                    },
+                  );
+                },
+              ),
+            ],
             SizedBox(height: sizes.halfSpacing),
             _DifficultyInput(
               difficulty: difficulty,
@@ -112,12 +119,14 @@ class SetExerciseEditor extends StatelessWidget {
               onDifficultyTypeChanged: onDifficultyTypeChanged,
             ),
             if (exerciseData.exerciseId != null) ...[
-              SizedBox(height: sizes.halfSpacing),
-              AlternativeExercisesInput(
-                exerciseData: exerciseData,
-                isLoading: isLoading,
-                onAlternativesChanged: onAlternativeExercisesChanged,
-              ),
+              if (!lockExercise) ...[
+                SizedBox(height: sizes.halfSpacing),
+                AlternativeExercisesInput(
+                  exerciseData: exerciseData,
+                  isLoading: isLoading,
+                  onAlternativesChanged: onAlternativeExercisesChanged,
+                ),
+              ],
               SizedBox(height: sizes.halfSpacing),
               ExerciseTargetsInput(
                 targets: exerciseData.targets,

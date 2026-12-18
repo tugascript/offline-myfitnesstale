@@ -1,0 +1,200 @@
+// Copyright (C) 2026 Afonso Barracha
+//
+// This file is part of My Fitness Tale.
+//
+// My Fitness Tale is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// My Fitness Tale is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
+
+import 'package:flutter/scheduler.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'editor_row_notifier.dart';
+
+/// Mixin providing [mutateRows] so structural row edits rebuild before bumping
+/// [EditorRowsController.dataVersion].
+mixin EditorRowsHost<W extends StatefulWidget, T> on State<W> {
+  EditorRowsController<T> get rows;
+
+  /// Rebuilds with the new row structure first, then notifies data listeners.
+  void mutateRows(VoidCallback change) {
+    setState(change);
+    rows.bumpVersion();
+  }
+}
+
+/// Manages per-row [EditorRowNotifier] instances, version tracking, scroll
+/// revelation, and incremental invalidity state for workout editors.
+final class EditorRowsController<T> {
+  EditorRowsController({required this.isInvalid, required this.idOf});
+
+  final bool Function(T item) isInvalid;
+  final Object Function(T item) idOf;
+
+  final ScrollController scrollController = ScrollController();
+  final GlobalKey _invalidKey = GlobalKey();
+  late List<EditorRowNotifier<T>> _rows = [];
+  final Set<EditorRowNotifier<T>> _ownedNotifiers = {};
+  final ValueNotifier<int> dataVersion = ValueNotifier<int>(0);
+  final Set<Object> _invalidIds = {};
+  Object? _firstInvalidId;
+
+  List<EditorRowNotifier<T>> get rows => _rows;
+  List<T> get values => [for (final row in _rows) row.value];
+  bool get isEmpty => _rows.isEmpty;
+  bool get isNotEmpty => _rows.isNotEmpty;
+  int get length => _rows.length;
+  T? get lastOrNull => _rows.lastOrNull?.value;
+
+  Key? keyIfFirstInvalid(T item) => isFirstInvalid(item) ? _invalidKey : null;
+
+  /// Scrolls the first invalid row into view before running validation.
+  Future<void> revealFirstInvalid() async {
+    var invalidContext = _invalidKey.currentContext;
+    final invalidIndex = firstInvalidIndex;
+    if (invalidContext == null &&
+        scrollController.hasClients &&
+        invalidIndex != null &&
+        _rows.isNotEmpty) {
+      for (int attempt = 0; attempt < 3 && invalidContext == null; attempt++) {
+        final maxExtent = scrollController.position.maxScrollExtent;
+        final fraction = _rows.length <= 1
+            ? 0.0
+            : invalidIndex / (_rows.length - 1);
+        final targetOffset = (maxExtent * fraction).clamp(0.0, maxExtent);
+        await scrollController.animateTo(
+          targetOffset,
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
+        );
+        invalidContext = _invalidKey.currentContext;
+      }
+    }
+    if (invalidContext != null && invalidContext.mounted) {
+      await Scrollable.ensureVisible(
+        invalidContext,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+        alignment: 0.25,
+      );
+    }
+  }
+
+  int? get firstInvalidIndex {
+    if (_invalidIds.isEmpty) return null;
+    final idx = _rows.indexWhere(
+      (row) => _invalidIds.contains(idOf(row.value)),
+    );
+    return idx == -1 ? null : idx;
+  }
+
+  bool isRowInvalid(T item) => _invalidIds.contains(idOf(item));
+  bool isFirstInvalid(T item) => idOf(item) == _firstInvalidId;
+
+  EditorRowNotifier<T> createRow(T data) {
+    final notifier = EditorRowNotifier<T>(data);
+    _ownedNotifiers.add(notifier);
+    return notifier;
+  }
+
+  Object? _computeFirstInvalidId() => _rows
+      .map((row) => idOf(row.value))
+      .where(_invalidIds.contains)
+      .firstOrNull;
+
+  void _recomputeInvalid() {
+    _invalidIds.clear();
+    _firstInvalidId = null;
+    for (final row in _rows) {
+      final item = row.value;
+      if (isInvalid(item)) {
+        final id = idOf(item);
+        _invalidIds.add(id);
+        _firstInvalidId ??= id;
+      }
+    }
+  }
+
+  void _updateRowInvalidity(T item, {bool notifyFirstInvalidChange = false}) {
+    final id = idOf(item);
+    final rowInvalid = isInvalid(item);
+    final wasInvalid = _invalidIds.contains(id);
+    if (rowInvalid == wasInvalid) return;
+    final previousFirstInvalidId = _firstInvalidId;
+    if (rowInvalid) {
+      _invalidIds.add(id);
+      _firstInvalidId = _firstInvalidId == null ? id : _computeFirstInvalidId();
+    } else {
+      _invalidIds.remove(id);
+      if (_firstInvalidId == id) {
+        _firstInvalidId = _computeFirstInvalidId();
+      }
+    }
+    if (notifyFirstInvalidChange && _firstInvalidId != previousFirstInvalidId) {
+      for (final row in _rows) {
+        final rowId = idOf(row.value);
+        if (rowId == id) continue;
+        if (rowId == previousFirstInvalidId || rowId == _firstInvalidId) {
+          row.markChanged();
+        }
+      }
+    }
+  }
+
+  void replaceAll(List<T> items) {
+    final previous = List<EditorRowNotifier<T>>.of(_ownedNotifiers);
+    _ownedNotifiers.clear();
+    _rows = items.map(createRow).toList();
+    _recomputeInvalid();
+    if (previous.isNotEmpty) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        for (final notifier in previous) {
+          notifier.dispose();
+        }
+      });
+    }
+  }
+
+  void replaceRows(List<EditorRowNotifier<T>> next) {
+    _rows = List<EditorRowNotifier<T>>.of(next);
+    _recomputeInvalid();
+  }
+
+  void add(T data) {
+    _rows.add(createRow(data));
+    _updateRowInvalidity(data);
+  }
+
+  void insertRow(int index, EditorRowNotifier<T> row) {
+    _ownedNotifiers.add(row);
+    _rows.insert(index.clamp(0, _rows.length), row);
+    _recomputeInvalid();
+  }
+
+  void updateRow(EditorRowNotifier<T> row, T next, {bool bumpVersion = true}) {
+    row.update(next);
+    _updateRowInvalidity(next, notifyFirstInvalidChange: true);
+    if (bumpVersion) dataVersion.value++;
+  }
+
+  void bumpVersion() {
+    dataVersion.value++;
+  }
+
+  void dispose() {
+    scrollController.dispose();
+    for (final notifier in _ownedNotifiers) {
+      notifier.dispose();
+    }
+    dataVersion.dispose();
+  }
+}

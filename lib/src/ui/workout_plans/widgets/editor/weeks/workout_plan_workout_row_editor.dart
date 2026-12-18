@@ -27,15 +27,19 @@ import '../workout_selection_button.dart';
 import './workout_plan_editor_data.dart';
 
 class WorkoutPlanWorkoutRowEditor extends StatefulWidget {
+  final bool advanced;
   final bool isLoading;
   final bool isDayOptional;
+  final bool autoOpenPicker;
   final WorkoutPlanWorkoutEditorData workout;
   final ValueChanged<WorkoutPlanWorkoutEditorData> onChanged;
 
   const WorkoutPlanWorkoutRowEditor({
     super.key,
+    this.advanced = true,
     required this.isLoading,
     this.isDayOptional = false,
+    this.autoOpenPicker = true,
     required this.workout,
     required this.onChanged,
   });
@@ -50,7 +54,9 @@ class _WorkoutPlanWorkoutRowEditorState
   @override
   void initState() {
     super.initState();
-    if (widget.workout.workoutName == null && !widget.isLoading) {
+    if (widget.autoOpenPicker &&
+        widget.workout.workoutName == null &&
+        !widget.isLoading) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         await Future.delayed(const Duration(milliseconds: 50));
         if (mounted) {
@@ -90,6 +96,7 @@ class _WorkoutPlanWorkoutRowEditorState
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
+    final colors = context.appColors;
     final sizes = context.appSizes;
     final effectiveOptional = WorkoutPlanScheduleUtils.effectiveOptional(
       isDayOptional: widget.isDayOptional,
@@ -129,29 +136,30 @@ class _WorkoutPlanWorkoutRowEditorState
                     widget.onChanged(updated);
                   },
           ),
-          SizedBox(height: sizes.halfSpacing),
-          AppSwitchTile(
-            title: widget.isDayOptional
-                ? 'Optional (inherited from day)'
-                : 'Optional Workout',
-            titleStyle: TextStyle(
-              fontSize: sizes.smallFontSize,
-              fontWeight: FontWeight.w500,
-              color: canToggleOptional
-                  ? theme.colorScheme.onSurface
-                  : theme.colorScheme.onSurfaceVariant,
+          if (widget.advanced) ...[
+            SizedBox(height: sizes.halfSpacing),
+            AppSwitchTile(
+              title: widget.isDayOptional
+                  ? 'Optional (inherited from day)'
+                  : 'Optional Workout',
+              titleStyle: TextStyle(
+                fontSize: sizes.smallFontSize,
+                fontWeight: FontWeight.w500,
+                color: canToggleOptional
+                    ? theme.colorScheme.onSurface
+                    : colors.textMuted,
+              ),
+              value: effectiveOptional,
+              enabled: canToggleOptional,
+              contentPadding: EdgeInsets.symmetric(
+                vertical: sizes.quarterPadding,
+              ),
+              onChanged: (value) {
+                final updated = widget.workout.copy()..isOptional = value;
+                widget.onChanged(updated);
+              },
             ),
-            value: effectiveOptional,
-            enabled: canToggleOptional,
-            contentPadding: EdgeInsets.symmetric(
-              vertical: sizes.quarterPadding,
-            ),
-            thumbSize: sizes.fontSize * 1.4,
-            onChanged: (value) {
-              final updated = widget.workout.copy()..isOptional = value;
-              widget.onChanged(updated);
-            },
-          ),
+          ],
         ],
       ),
     );

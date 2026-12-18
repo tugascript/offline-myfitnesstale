@@ -21,6 +21,7 @@ import '../../../../../data/repositories/workout_plans/dtos/workout_plan_day_dto
 import '../../../../../data/repositories/workout_plans/dtos/workout_plan_week_dto.dart';
 import '../../../../../data/repositories/workout_plans/dtos/workout_plan_workout_dto.dart';
 import '../../../../../data/utils/enums.dart';
+import '../../../../../utils/nullable.dart';
 
 class WorkoutPlanWorkoutEditorData {
   final String internalId;
@@ -52,10 +53,10 @@ class WorkoutPlanWorkoutEditorData {
     );
   }
 
-  WorkoutPlanWorkoutEditorData copy() {
+  WorkoutPlanWorkoutEditorData copy({bool clearIds = false}) {
     return WorkoutPlanWorkoutEditorData(
-      internalId: internalId,
-      id: id,
+      internalId: clearIds ? null : internalId,
+      id: clearIds ? null : id,
       workoutId: workoutId,
       workoutName: workoutName,
       isCardio: isCardio,
@@ -63,6 +64,27 @@ class WorkoutPlanWorkoutEditorData {
       timeOfDay: timeOfDay,
     );
   }
+
+  Map<String, Object?> toDraft() => {
+    'id': id,
+    'workoutId': workoutId,
+    'workoutName': workoutName,
+    'isCardio': isCardio,
+    'isOptional': isOptional,
+    'timeOfDay': timeOfDay?.name,
+  };
+
+  factory WorkoutPlanWorkoutEditorData.fromDraft(Map<String, dynamic> map) =>
+      WorkoutPlanWorkoutEditorData(
+        id: map['id'] as int?,
+        workoutId: map['workoutId'] as int?,
+        workoutName: map['workoutName'] as String?,
+        isCardio: map['isCardio'] as bool,
+        isOptional: map['isOptional'] as bool,
+        timeOfDay: map['timeOfDay'] == null
+            ? null
+            : WorkoutTimeOfDay.values.byName(map['timeOfDay'] as String),
+      );
 }
 
 class WorkoutPlanDayEditorData {
@@ -71,7 +93,6 @@ class WorkoutPlanDayEditorData {
   int day;
   bool isRestDay;
   bool isOptional;
-  final bool initiallyExpanded;
   List<WorkoutPlanWorkoutEditorData> workouts;
 
   WorkoutPlanDayEditorData({
@@ -81,7 +102,6 @@ class WorkoutPlanDayEditorData {
     required this.isRestDay,
     this.isOptional = false,
     required this.workouts,
-    this.initiallyExpanded = false,
   }) : internalId = internalId ?? UniqueKey().toString();
 
   factory WorkoutPlanDayEditorData.fromDto(WorkoutPlanDayDto dto) {
@@ -96,23 +116,60 @@ class WorkoutPlanDayEditorData {
     );
   }
 
-  WorkoutPlanDayEditorData copy() {
+  WorkoutPlanDayEditorData copy({bool clearIds = false}) {
     return WorkoutPlanDayEditorData(
-      internalId: internalId,
-      id: id,
+      internalId: clearIds ? null : internalId,
+      id: clearIds ? null : id,
       day: day,
       isRestDay: isRestDay,
       isOptional: isOptional,
-      initiallyExpanded: initiallyExpanded,
-      workouts: workouts.map((w) => w.copy()).toList(),
+      workouts: workouts.map((w) => w.copy(clearIds: clearIds)).toList(),
     );
   }
+
+  WorkoutPlanDayEditorData copyWith({
+    int? day,
+    bool? isRestDay,
+    bool? isOptional,
+    List<WorkoutPlanWorkoutEditorData>? workouts,
+  }) {
+    return WorkoutPlanDayEditorData(
+      internalId: internalId,
+      id: id,
+      day: day ?? this.day,
+      isRestDay: isRestDay ?? this.isRestDay,
+      isOptional: isOptional ?? this.isOptional,
+      workouts: workouts ?? this.workouts,
+    );
+  }
+
+  Map<String, Object?> toDraft() => {
+    'id': id,
+    'day': day,
+    'isRestDay': isRestDay,
+    'isOptional': isOptional,
+    'workouts': workouts.map((v) => v.toDraft()).toList(),
+  };
+
+  factory WorkoutPlanDayEditorData.fromDraft(Map<String, dynamic> map) =>
+      WorkoutPlanDayEditorData(
+        id: map['id'] as int?,
+        day: map['day'] as int,
+        isRestDay: map['isRestDay'] as bool,
+        isOptional: map['isOptional'] as bool,
+        workouts: (map['workouts'] as List)
+            .map(
+              (v) => WorkoutPlanWorkoutEditorData.fromDraft(
+                v as Map<String, dynamic>,
+              ),
+            )
+            .toList(),
+      );
 }
 
 class WorkoutPlanWeekEditorData {
   final String internalId;
   final int? id;
-  final bool initiallyExpanded;
   int startWeek;
   int endWeek;
   WorkoutPhase? phase;
@@ -125,7 +182,6 @@ class WorkoutPlanWeekEditorData {
     required this.endWeek,
     this.phase,
     required this.days,
-    this.initiallyExpanded = false,
   }) : internalId = internalId ?? UniqueKey().toString();
 
   factory WorkoutPlanWeekEditorData.fromDto(WorkoutPlanWeekDto dto) {
@@ -138,15 +194,60 @@ class WorkoutPlanWeekEditorData {
     );
   }
 
-  WorkoutPlanWeekEditorData copy() {
+  WorkoutPlanWeekEditorData copy({bool clearIds = false}) {
     return WorkoutPlanWeekEditorData(
-      internalId: internalId,
-      id: id,
+      internalId: clearIds ? null : internalId,
+      id: clearIds ? null : id,
       startWeek: startWeek,
       endWeek: endWeek,
       phase: phase,
-      initiallyExpanded: initiallyExpanded,
-      days: days.map((d) => d.copy()).toList(),
+      days: days.map((d) => d.copy(clearIds: clearIds)).toList(),
+    );
+  }
+
+  WorkoutPlanWeekEditorData copyWith({
+    int? startWeek,
+    int? endWeek,
+    Nullable<WorkoutPhase?>? phase,
+    List<WorkoutPlanDayEditorData>? days,
+  }) {
+    return WorkoutPlanWeekEditorData(
+      internalId: internalId,
+      id: id,
+      startWeek: startWeek ?? this.startWeek,
+      endWeek: endWeek ?? this.endWeek,
+      phase: phase != null ? phase.value : this.phase,
+      days: days ?? this.days,
+    );
+  }
+
+  Map<String, Object?> toDraft() => {
+    'id': id,
+    'startWeek': startWeek,
+    'endWeek': endWeek,
+    'phase': phase?.name,
+    'days': days.map((v) => v.toDraft()).toList(),
+  };
+
+  factory WorkoutPlanWeekEditorData.fromDraft(Map<String, dynamic> map) {
+    final startWeek = map['startWeek'] as int;
+    final endWeek = map['endWeek'] as int;
+    if (startWeek < 1 || endWeek < startWeek) {
+      throw const FormatException('Invalid week range in plan draft');
+    }
+    return WorkoutPlanWeekEditorData(
+      id: map['id'] as int?,
+      startWeek: startWeek,
+      endWeek: endWeek,
+      phase: map['phase'] == null
+          ? null
+          : WorkoutPhase.values.byName(map['phase'] as String),
+      days: (map['days'] as List)
+          .map(
+            (v) =>
+                WorkoutPlanDayEditorData.fromDraft(v as Map<String, dynamic>),
+          )
+          .toList(),
     );
   }
 }
