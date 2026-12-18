@@ -24,6 +24,7 @@ import 'package:logging/logging.dart';
 import '../../../data/repositories/workout_plans/dtos/workout_plan_dto.dart';
 import '../../../data/repositories/workout_plans/dtos/workout_plan_record_dto.dart';
 import '../../../data/repositories/workout_plans/inputs/workout_plan_day_record_input.dart';
+import '../../../data/repositories/workout_plans/inputs/undo_skip_plan_slot_input.dart';
 import '../../../data/repositories/workout_plans/inputs/workout_plan_record_input.dart';
 import '../../../data/repositories/workout_plans/inputs/workout_plan_workout_record_input.dart';
 import '../../../data/repositories/workout_plans/dtos/workout_plan_week_dto.dart';
@@ -621,6 +622,24 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
       week: week,
       workoutsByDay: workoutsByDay,
       existingRecordsByDay: existingRecordsByDay,
+    );
+    return _applySkipResult(result);
+  }
+
+  Future<bool> undoSkipPlanSlots({
+    required int workoutPlanRecordId,
+    required int week,
+    required List<UndoSkipPlanSlotInput> slots,
+  }) async {
+    if (slots.isEmpty) return true;
+    _logger.info(
+      'Undoing ${slots.length} skipped plan slots for record $workoutPlanRecordId week=$week',
+    );
+    emit(state.copyWith(isLoading: true));
+    final result = await _workoutPlanRecordService.undoSkipPlanSlots(
+      workoutPlanRecordId: workoutPlanRecordId,
+      week: week,
+      slots: slots,
     );
     return _applySkipResult(result);
   }

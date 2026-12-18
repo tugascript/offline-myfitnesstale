@@ -94,8 +94,8 @@ void main() {
     expect(find.text('MISSED'), findsOneWidget);
     expect(find.text('LOG'), findsOneWidget);
     expect(find.text('START'), findsOneWidget);
-    expect(find.text('SKIP'), findsNothing);
-    expect(find.text('SKIP DAY'), findsNothing);
+    expect(find.byTooltip('Workout actions'), findsNothing);
+    expect(find.byTooltip('Day actions'), findsNothing);
     expect(find.text('Completed'), findsNothing);
   });
 
@@ -111,8 +111,18 @@ void main() {
         ),
       );
 
-      await tester.tap(find.text(action));
-      await tester.pumpAndSettle();
+      Future<void> openSkipAction() async {
+        await tester.tap(
+          find.byTooltip(action == 'SKIP' ? 'Workout actions' : 'Day actions'),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.text(action == 'SKIP' ? 'Skip Workout' : 'Skip Day'),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await openSkipAction();
       expect(find.byType(AppConfirmationDialog), findsOneWidget);
       expect(skippedWorkouts, 0);
       expect(skippedDays, 0);
@@ -123,8 +133,7 @@ void main() {
       expect(skippedWorkouts, 0);
       expect(skippedDays, 0);
 
-      await tester.tap(find.text(action));
-      await tester.pumpAndSettle();
+      await openSkipAction();
       await tester.tap(
         find
             .descendant(
@@ -154,8 +163,8 @@ void main() {
     );
     expect(find.text('LOG'), findsNothing);
     expect(find.text('START'), findsNothing);
-    expect(find.text('SKIP'), findsNothing);
-    expect(find.text('SKIP DAY'), findsNothing);
+    expect(find.byTooltip('Workout actions'), findsNothing);
+    expect(find.byTooltip('Day actions'), findsNothing);
   });
 
   testWidgets('completed plan workout shows completion instead of actions', (
@@ -396,8 +405,8 @@ void main() {
       );
 
       expect(find.text('Optional'), findsOneWidget);
-      expect(find.text('SKIP'), findsOneWidget);
-      expect(find.text('SKIP DAY'), findsOneWidget);
+      expect(find.byTooltip('Workout actions'), findsOneWidget);
+      expect(find.byTooltip('Day actions'), findsOneWidget);
 
       // After completing required workout pos 1: day shows Completed, optional still has START/LOG
       final now = DateTime.now();
