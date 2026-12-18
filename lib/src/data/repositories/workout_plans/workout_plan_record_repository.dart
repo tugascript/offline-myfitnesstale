@@ -46,6 +46,7 @@ import './dtos/workout_plan_record_dto.dart';
 import './dtos/workout_plan_week_record_dto.dart';
 import './dtos/workout_plan_workout_dto.dart';
 import './dtos/workout_plan_workout_record_dto.dart';
+import './inputs/undo_skip_plan_slot_input.dart';
 import './inputs/workout_plan_day_record_input.dart';
 import './inputs/workout_plan_record_input.dart';
 import './inputs/workout_plan_workout_record_input.dart';
@@ -1279,6 +1280,142 @@ final class WorkoutPlanRecordRepository implements Repository {
       existingRecordsByDay: existingRecordsByDay,
       failureDescription: 'Failed to skip plan week',
     );
+  }
+
+  Future<Result<WorkoutPlanRecordDto, ServiceError<SingleErrorTypes>>>
+  undoSkipPlanSlots({
+    required int workoutPlanRecordId,
+    required int week,
+    required List<UndoSkipPlanSlotInput> slots,
+  }) async {
+    _logger.info(
+      'Undoing ${slots.length} skipped plan slots for record $workoutPlanRecordId week=$week',
+    );
+    try {
+      final result = await _workoutPlanRecordDao
+          .startTransaction<
+            Result<WorkoutPlanRecord, ServiceError<SingleErrorTypes>>
+          >((txn) async {
+            final planRecord = await _workoutPlanRecordDao.selectOne(
+              workoutPlanRecordId,
+              txn,
+            );
+            if (planRecord == null) {
+              return err(_noActivePlanRecordError);
+            }
+            if (slots.isEmpty) {
+              return ok(planRecord);
+            }
+
+            final now = DateUtilities.getNowUtcUnix();
+            final weekWhere = WhereBuilder()
+              ..and(
+                WorkoutPlanWeekRecordColumns.workoutPlanRecordId.equal,
+                workoutPlanRecordId,
+              )
+              ..and(WorkoutPlanWeekRecordColumns.week.equal, week);
+            final weekRecords = await _workoutPlanWeekRecordDao.selectMany(
+              where: weekWhere.where,
+              whereArgs: weekWhere.args,
+              limit: 1,
+              trx: txn,
+            );
+            final weekRecord = weekRecords.firstOrNull;
+
+            final daysToSync = <int, WorkoutPlanDayRecord>{};
+            if (weekRecord != null) {
+              final dayNumbers = slots.map((s) => s.day).toSet();
+              for (final dayNum in dayNumbers) {
+                final dayWhere = WhereBuilder()
+                  ..and(
+                    WorkoutPlanDayRecordColumns.workoutPlanWeekRecordId.equal,
+                    weekRecord.id,
+                  )
+                  ..and(WorkoutPlanDayRecordColumns.day.equal, dayNum);
+                final dayRecords = await _workoutPlanDayRecordDao.selectMany(
+                  where: dayWhere.where,
+                  whereArgs: dayWhere.args,
+                  limit: 1,
+                  trx: txn,
+                );
+                final dayRecord = dayRecords.firstOrNull;
+                if (dayRecord != null && dayRecord.id != null) {
+                  daysToSync[dayRecord.id!] = dayRecord;
+                }
+              }
+            }
+
+            for (final slot in slots) {
+              final planWorkoutRecord = await _workoutPlanWorkoutRecordDao
+                  .selectOne(slot.planWorkoutRecordId, txn);
+              if (planWorkoutRecord == null ||
+                  planWorkoutRecord.status != ProgressStatus.skipped) {
+                continue;
+              }
+
+              if (slot.wasNewlyCreated) {
+                await _workoutPlanWorkoutRecordDao.deleteOne(
+                  slot.planWorkoutRecordId,
+                  txn,
+                );
+                final workoutRecord = await _workoutRecordDao.selectOne(
+                  slot.workoutRecordId,
+                  txn,
+                );
+                if (workoutRecord != null &&
+                    workoutRecord.status == ProgressStatus.skipped) {
+                  await _workoutRecordDao.deleteOne(slot.workoutRecordId, txn);
+                }
+              } else {
+                final restoredStatus =
+                    slot.previousStatus ?? ProgressStatus.inProgress;
+                await _workoutPlanWorkoutRecordDao.update(
+                  planWorkoutRecord.copyWith(
+                    status: restoredStatus,
+                    updatedAt: now,
+                  ),
+                  txn,
+                );
+                final workoutRecord = await _workoutRecordDao.selectOne(
+                  slot.workoutRecordId,
+                  txn,
+                );
+                if (workoutRecord != null &&
+                    workoutRecord.status == ProgressStatus.skipped) {
+                  await _workoutRecordDao.update(
+                    workoutRecord.copyWith(
+                      status: restoredStatus,
+                      droppedAt: const Nullable(null),
+                      updatedAt: now,
+                    ),
+                    txn,
+                  );
+                }
+              }
+            }
+
+            if (weekRecord != null && daysToSync.isNotEmpty) {
+              return _syncCompletionHierarchyInTransaction(
+                currentRecord: planRecord,
+                weekRecord: weekRecord,
+                dayRecords: daysToSync.values.toList(),
+                now: now,
+                txn: txn,
+              );
+            }
+            return ok(planRecord);
+          });
+      if (result.isErr()) return err(result.error);
+      return await _toRecordDtoWithTree(result.value);
+    } catch (e) {
+      _logger.severe('Failed to undo skip plan slots', e);
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to undo skip',
+        ),
+      );
+    }
   }
 
   Result<WorkoutPlanRecord, ServiceError<SingleErrorTypes>>
