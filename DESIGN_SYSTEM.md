@@ -122,7 +122,7 @@ BreakPoint ratios: `xs` (<600dp: `0.8`), `sm` (≥600dp: `0.9`), `md` (≥900dp:
 | Inline / dialog text action (`TextButton`) | `AppTextButton(label:, onPressed:, icon?, isDense?, isDestructive?)` | `design_system.dart` |
 | Icon action (`IconButton`) | `AppIconButton` / `AppEditIconButton` / `AppDeleteIconButton` | `design_system.dart` |
 | Floating Action Button (`FloatingActionButton`) | `AppFab(tooltip:, onPressed:, icon?, label?)` | `design_system.dart` |
-| Save/Cancel or Edit/Delete or Detail action stack | `AppSaveButtons` / `AppMutationButtons` / `AppActionButtons` | `design_system.dart` |
+| Save/Cancel or Edit/Delete or Detail action stack | `AppButtonRow` / `AppSaveButtons` / `AppMutationButtons` / `AppActionButtons` | `design_system.dart` |
 | Segmented toggle (`SegmentedButton`) | `AppSegmentedButton<T>` (or `ExerciseTypeToggle` for Strength/Cardio) | `design_system.dart` / `common.dart` |
 | Card surface (`Card`) | `AppCard` / `AppCard.listItem` | `design_system.dart` |
 | Tinted-bordered notice/error/highlight box | `AppCallout(tone:, message:, icon?, action?)` | `design_system.dart` |
