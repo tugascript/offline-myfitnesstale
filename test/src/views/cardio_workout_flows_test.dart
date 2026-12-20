@@ -1358,7 +1358,7 @@ void main() {
         );
         expect(find.byType(WorkoutCardioSetCard), findsNWidgets(2));
         expect(find.byType(WorkoutSetCard), findsNothing);
-        expect(find.text('START WORKOUT'), findsOneWidget);
+        expect(find.text('START'), findsOneWidget);
         expect(find.text('HISTORY'), findsOneWidget);
       },
     );
@@ -1398,13 +1398,13 @@ void main() {
         expect(find.byType(WorkoutSkeletonPlaceholder), findsOneWidget);
         expect(find.byType(WorkoutSetCard), findsNothing);
         expect(find.byType(WorkoutCardioSetCard), findsNothing);
-        expect(find.text('START WORKOUT'), findsNothing);
+        expect(find.text('START'), findsNothing);
         expect(find.text('HISTORY'), findsNothing);
       },
     );
 
     testWidgets(
-      'displays cardio sets, Cardio badge, Rounds, START WORKOUT, HISTORY, and EDIT/DELETE',
+      'displays cardio sets, Cardio badge, Rounds, START, HISTORY, and EDIT/DELETE',
       (tester) async {
         final cardioWorkout = _buildSampleCardioWorkout();
         final cubit = _FakeWorkoutCubit(initialSelectedWorkout: cardioWorkout);
@@ -1466,13 +1466,13 @@ void main() {
         expect(find.text('500 m'), findsOneWidget);
         expect(find.text(' 4×'), findsOneWidget);
 
-        expect(find.text('START WORKOUT'), findsOneWidget);
+        expect(find.text('START'), findsOneWidget);
         expect(find.text('HISTORY'), findsOneWidget);
         expect(find.text('EDIT'), findsOneWidget);
         expect(find.text('DELETE'), findsOneWidget);
 
-        await tester.ensureVisible(find.text('START WORKOUT'));
-        await tester.tap(find.text('START WORKOUT'));
+        await tester.ensureVisible(find.text('START'));
+        await tester.tap(find.text('START'));
         await tester.pumpAndSettle();
         expect(find.text('Active 55'), findsOneWidget);
 

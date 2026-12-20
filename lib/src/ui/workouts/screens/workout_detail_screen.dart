@@ -439,26 +439,12 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                       }),
                   ],
                   SizedBox(height: sizes.spacing),
-                  if (!workout.isCardio && sets.isNotEmpty) ...[
-                    AppOutlinedButton(
-                      label: 'Targets',
-                      icon: Icons.track_changes,
-                      fullWidth: true,
-                      isLoading: workoutState.isDetailLoading,
-                      onPressed: isSkeletonLoading
-                          ? null
-                          : () => context.push(
-                              WorkoutTargetsScreen.location(workout.id),
-                            ),
-                    ),
-                    SizedBox(height: sizes.spacing),
-                  ],
                   AppActionButtons(
                     isLoading: workoutState.isDetailLoading,
                     showMutationButtons: workout.createdBy == CreatedBy.user,
                     onStart: () =>
                         context.push("/workouts/${workout.id}/active"),
-                    startLabel: 'Start Workout',
+                    startLabel: 'Start',
                     onEdit: () => context.push('/workouts/${workout.id}/edit'),
                     onHistory: () async {
                       await context.push(
@@ -474,6 +460,16 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                       );
                     },
                     historyLabel: 'History',
+                    onSecondaryAction: !workout.isCardio && sets.isNotEmpty
+                        ? () {
+                            if (isSkeletonLoading) return;
+                            context.push(
+                              WorkoutTargetsScreen.location(workout.id),
+                            );
+                          }
+                        : null,
+                    secondaryActionLabel: 'Targets',
+                    secondaryActionIcon: Icons.track_changes,
                     onDuplicate: showDuplicateDialog,
                     onDelete: showDeleteDialog,
                   ),

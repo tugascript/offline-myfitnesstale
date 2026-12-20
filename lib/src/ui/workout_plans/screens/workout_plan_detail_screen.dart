@@ -296,7 +296,7 @@ class _WorkoutPlanDetailScreenState extends State<WorkoutPlanDetailScreen> {
                         showMutationButtons: plan.createdBy == CreatedBy.user,
                         onStart: () =>
                             context.push('/workout-plans/${plan.id}/active'),
-                        startLabel: isActive ? 'Continue Plan' : 'Start Plan',
+                        startLabel: isActive ? 'Continue' : 'Start',
                         onEdit: () =>
                             context.push('/workout-plans/${plan.id}/edit'),
                         onDelete: () {
@@ -329,7 +329,7 @@ class _WorkoutPlanDetailScreenState extends State<WorkoutPlanDetailScreen> {
                         onHistory: () => context.push(
                           WorkoutPlanHistoryScreen.location(plan.id),
                         ),
-                        historyLabel: 'Plan History',
+                        historyLabel: 'History',
                         onDuplicate: showDuplicateDialog,
                       );
                     },

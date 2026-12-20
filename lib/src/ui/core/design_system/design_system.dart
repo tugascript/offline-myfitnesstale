@@ -20,6 +20,7 @@ export 'tokens/app_sizes.dart';
 export 'tokens/build_context_tokens.dart';
 
 export 'widgets/buttons/app_action_buttons.dart';
+export 'widgets/buttons/app_button_row.dart';
 export 'widgets/buttons/app_delete_icon_button.dart';
 export 'widgets/buttons/app_edit_icon_button.dart';
 export 'widgets/buttons/app_elevated_button.dart';

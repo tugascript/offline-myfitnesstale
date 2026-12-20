@@ -45,7 +45,7 @@ void main() {
       await harness.pumpUntilFound(tester, find.text('CREATE WORKOUT PLAN'));
       await _enterField(tester, 'Name', 'Journey Plan');
       await tester.tap(find.text('CREATE WORKOUT PLAN'));
-      await harness.pumpUntilFound(tester, find.text('START PLAN'));
+      await harness.pumpUntilFound(tester, find.text('START'));
 
       await tester.ensureVisible(find.text('EDIT'));
       await tester.tap(find.text('EDIT'));
@@ -75,7 +75,7 @@ void main() {
       final savePlan = find.text('SAVE');
       await tester.ensureVisible(savePlan);
       await tester.tap(savePlan);
-      await harness.pumpUntilFound(tester, find.text('START PLAN'));
+      await harness.pumpUntilFound(tester, find.text('START'));
 
       final plan = await _planByName(db, 'Journey Plan Updated');
       final planId = plan['id'] as int;
@@ -108,8 +108,8 @@ void main() {
         2,
       );
 
-      await tester.ensureVisible(find.text('START PLAN'));
-      await tester.tap(find.text('START PLAN'));
+      await tester.ensureVisible(find.text('START'));
+      await tester.tap(find.text('START'));
       await harness.pumpUntilFound(tester, find.text(workoutNames[0]));
       await harness.pumpUntilFound(tester, find.text('START'));
       expect(

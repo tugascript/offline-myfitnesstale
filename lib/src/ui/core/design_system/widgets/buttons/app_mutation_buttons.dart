@@ -18,6 +18,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../tokens/build_context_tokens.dart';
+import 'app_button_row.dart';
 import 'app_outlined_button.dart';
 
 class AppMutationButtons extends StatelessWidget {
@@ -42,25 +43,20 @@ class AppMutationButtons extends StatelessWidget {
       padding: EdgeInsets.symmetric(
         horizontal: horizontalPadding ?? sizes.thirdPadding,
       ),
-      child: Row(
+      child: AppButtonRow(
         children: [
-          Expanded(
-            child: AppOutlinedButton(
-              isLoading: isLoading,
-              onPressed: onEdit,
-              label: 'EDIT',
-              icon: Icons.edit,
-            ),
+          AppOutlinedButton(
+            isLoading: isLoading,
+            onPressed: onEdit,
+            label: 'EDIT',
+            icon: Icons.edit,
           ),
-          SizedBox(width: sizes.spacing),
-          Expanded(
-            child: AppOutlinedButton(
-              isLoading: isLoading,
-              onPressed: onDelete,
-              label: 'DELETE',
-              icon: Icons.delete,
-              isDestructive: true,
-            ),
+          AppOutlinedButton(
+            isLoading: isLoading,
+            onPressed: onDelete,
+            label: 'DELETE',
+            icon: Icons.delete,
+            isDestructive: true,
           ),
         ],
       ),

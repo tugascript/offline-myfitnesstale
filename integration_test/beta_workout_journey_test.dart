@@ -42,7 +42,7 @@ void main() {
       await harness.pumpUntilFound(tester, find.text('CREATE WORKOUT'));
       await _enterField(tester, 'Name', 'Journey Workout');
       await tester.tap(find.text('CREATE WORKOUT'));
-      await harness.pumpUntilFound(tester, find.text('START WORKOUT'));
+      await harness.pumpUntilFound(tester, find.text('START'));
 
       await tester.ensureVisible(find.text('EDIT'));
       await tester.tap(find.text('EDIT'));
@@ -55,7 +55,7 @@ void main() {
       final saveSets = find.text('SAVE');
       await tester.ensureVisible(saveSets);
       await tester.tap(saveSets);
-      await harness.pumpUntilFound(tester, find.text('START WORKOUT'));
+      await harness.pumpUntilFound(tester, find.text('START'));
 
       await tester.ensureVisible(find.text('EDIT'));
       await tester.tap(find.text('EDIT'));
@@ -71,7 +71,7 @@ void main() {
       await harness.pumpUntilAbsent(tester, find.text('UPDATE WORKOUT'));
       await tester.ensureVisible(find.text('SAVE'));
       await tester.tap(find.text('SAVE'));
-      await harness.pumpUntilFound(tester, find.text('START WORKOUT'));
+      await harness.pumpUntilFound(tester, find.text('START'));
 
       final workout = await _workoutByName(db, 'Journey Workout Updated');
       final workoutId = workout['id'] as int;
@@ -95,8 +95,8 @@ void main() {
         1,
       );
 
-      await tester.ensureVisible(find.text('START WORKOUT'));
-      await tester.tap(find.text('START WORKOUT'));
+      await tester.ensureVisible(find.text('START'));
+      await tester.tap(find.text('START'));
       await harness.pumpUntilFound(tester, find.text('LOG SET'));
       final activeRecordId = await _singleRecordId(db, workoutId);
 
@@ -113,7 +113,7 @@ void main() {
       await tester.tap(find.text('CANCEL'));
       await harness.pumpUntilFound(tester, find.text('CANCEL WORKOUT'));
       await tester.tap(find.text('YES, CANCEL'));
-      await harness.pumpUntilFound(tester, find.text('START WORKOUT'));
+      await harness.pumpUntilFound(tester, find.text('START'));
       expect(
         await _countWhere(db, WorkoutRecord.table, 'workout_id = ?', [
           workoutId,
@@ -121,13 +121,13 @@ void main() {
         0,
       );
 
-      await tester.tap(find.text('START WORKOUT'));
+      await tester.tap(find.text('START'));
       await harness.pumpUntilFound(tester, find.text('LOG SET'));
       await tester.ensureVisible(find.text('COMPLETE'));
       await tester.tap(find.text('COMPLETE'));
       await harness.pumpUntilFound(tester, find.text('COMPLETE WORKOUT'));
       await tester.tap(find.text('YES'));
-      await harness.pumpUntilFound(tester, find.text('START WORKOUT'));
+      await harness.pumpUntilFound(tester, find.text('START'));
       expect(
         await _countWhere(
           db,

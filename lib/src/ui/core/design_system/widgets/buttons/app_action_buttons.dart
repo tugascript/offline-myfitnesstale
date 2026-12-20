@@ -18,6 +18,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../tokens/build_context_tokens.dart';
+import 'app_button_row.dart';
 import 'app_elevated_button.dart';
 import 'app_mutation_buttons.dart';
 import 'app_outlined_button.dart';
@@ -33,6 +34,9 @@ class AppActionButtons extends StatelessWidget {
   final VoidCallback? onHistory;
   final String historyLabel;
   final IconData historyIcon;
+  final VoidCallback? onSecondaryAction;
+  final String? secondaryActionLabel;
+  final IconData? secondaryActionIcon;
   final VoidCallback? onDuplicate;
   final String duplicateLabel;
   final IconData duplicateIcon;
@@ -49,6 +53,9 @@ class AppActionButtons extends StatelessWidget {
     this.onHistory,
     this.historyLabel = 'HISTORY',
     this.historyIcon = Icons.history,
+    this.onSecondaryAction,
+    this.secondaryActionLabel,
+    this.secondaryActionIcon,
     this.onDuplicate,
     this.duplicateLabel = 'DUPLICATE',
     this.duplicateIcon = Icons.copy,
@@ -57,39 +64,52 @@ class AppActionButtons extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
+    final outlinedActions = <Widget>[
+      if (onSecondaryAction != null && secondaryActionLabel != null)
+        AppOutlinedButton(
+          isLoading: isLoading,
+          onPressed: onSecondaryAction,
+          label: secondaryActionLabel!,
+          icon: secondaryActionIcon,
+        ),
+      if (onDuplicate != null)
+        AppOutlinedButton(
+          isLoading: isLoading,
+          onPressed: onDuplicate,
+          label: duplicateLabel,
+          icon: duplicateIcon,
+        ),
+    ];
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppElevatedButton(
-          isLoading: isLoading,
-          onPressed: onStart,
-          label: startLabel,
-          icon: startIcon,
-          fullWidth: true,
+        AppButtonRow(
+          children: [
+            AppElevatedButton(
+              isLoading: isLoading,
+              onPressed: onStart,
+              label: startLabel,
+              icon: startIcon,
+            ),
+            AppElevatedButton(
+              isLoading: isLoading,
+              isSecondary: true,
+              onPressed: onHistory,
+              label: historyLabel,
+              icon: historyIcon,
+            ),
+          ],
         ),
-        SizedBox(height: sizes.spacing),
-        AppElevatedButton(
-          isLoading: isLoading,
-          isSecondary: true,
-          onPressed: onHistory,
-          label: historyLabel,
-          icon: historyIcon,
-          fullWidth: true,
-        ),
-        if (onDuplicate != null) ...[
+        if (outlinedActions.isNotEmpty) ...[
           SizedBox(height: sizes.spacing),
-          AppOutlinedButton(
-            isLoading: isLoading,
-            onPressed: onDuplicate,
-            label: duplicateLabel,
-            icon: duplicateIcon,
-            fullWidth: true,
-          ),
+          AppButtonRow(children: outlinedActions),
         ],
         if (showMutationButtons) ...[
           SizedBox(height: sizes.spacing),
           AppMutationButtons(
             isLoading: isLoading,
+            horizontalPadding: 0,
             onEdit: onEdit,
             onDelete: onDelete,
           ),
