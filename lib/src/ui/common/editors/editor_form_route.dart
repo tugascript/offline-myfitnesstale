@@ -40,6 +40,7 @@ Future<T?> openEditorForm<T>(
   final rebuildOnChange = style != EditorFormStyle.ownedPage;
   var value = initialValue;
   var dirty = false;
+  var confirmingDiscard = false;
 
   Widget buildContent(BuildContext routeContext) => StatefulBuilder(
     builder: (formContext, refresh) {
@@ -92,26 +93,32 @@ Future<T?> openEditorForm<T>(
       }
 
       Future<void> confirmDiscard() async {
+        if (confirmingDiscard) return;
         if (!dirty) {
           Navigator.of(formContext).pop();
           return;
         }
-        final discard = await showEditorChoiceModal<bool>(
-          formContext,
-          title: 'Discard changes?',
-          message: 'Your edits to this item will be lost.',
-          icon: Icons.warning_amber_outlined,
-          options: const [
-            EditorChoiceOption(
-              label: 'Discard',
-              value: true,
-              isDestructive: true,
-            ),
-            EditorChoiceOption(label: 'Keep editing', value: false),
-          ],
-        );
-        if (discard == true && formContext.mounted) {
-          Navigator.of(formContext).pop();
+        confirmingDiscard = true;
+        try {
+          final discard = await showEditorChoiceModal<bool>(
+            formContext,
+            title: 'Discard changes?',
+            message: 'Your edits to this item will be lost.',
+            icon: Icons.warning_amber_outlined,
+            options: const [
+              EditorChoiceOption(
+                label: 'Discard',
+                value: true,
+                isDestructive: true,
+              ),
+              EditorChoiceOption(label: 'Keep editing', value: false),
+            ],
+          );
+          if (discard == true && formContext.mounted) {
+            Navigator.of(formContext).pop();
+          }
+        } finally {
+          confirmingDiscard = false;
         }
       }
 
@@ -140,17 +147,9 @@ Future<T?> openEditorForm<T>(
           ],
           body: scrollable
               ? SingleChildScrollView(
-                  child: Builder(
-                    builder: (insetsContext) => Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        sizes.viewPadding,
-                        sizes.viewPadding,
-                        sizes.viewPadding,
-                        sizes.viewPadding +
-                            MediaQuery.viewInsetsOf(insetsContext).bottom,
-                      ),
-                      child: formChild,
-                    ),
+                  child: Padding(
+                    padding: EdgeInsets.all(sizes.viewPadding),
+                    child: formChild,
                   ),
                 )
               : formChild,

@@ -96,21 +96,23 @@ class _RecordingWorkoutCubit extends WorkoutCubit {
   }
 
   @override
-  Future<void> batchUpsertBasicWorkoutSets({
+  Future<bool> batchUpsertBasicWorkoutSets({
     WorkoutInput? creation,
     required int workoutId,
     required List<StandardSetInput> sets,
   }) async {
     lastBasicSets = sets;
+    return true;
   }
 
   @override
-  Future<void> batchUpsertComplexWorkoutSets({
+  Future<bool> batchUpsertComplexWorkoutSets({
     WorkoutInput? creation,
     required int workoutId,
     required List<ComplexSetInput> sets,
   }) async {
     lastComplexSets = sets;
+    return true;
   }
 }
 
@@ -748,7 +750,7 @@ void main() {
         final basicSetEditor = tester.widget<BasicSetEditor>(
           find.byType(BasicSetEditor),
         );
-        basicSetEditor.onExerciseChanged!((inclinePress.id, inclinePress.name));
+        basicSetEditor.onExerciseChanged!(inclinePress);
         await tester.pumpAndSettle();
 
         expect(find.text('Targets'), findsOneWidget);

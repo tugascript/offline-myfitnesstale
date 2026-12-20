@@ -660,7 +660,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     );
   }
 
-  Future<void> batchUpsertBasicWorkoutSets({
+  Future<bool> batchUpsertBasicWorkoutSets({
     WorkoutInput? creation,
     required int workoutId,
     required List<StandardSetInput> sets,
@@ -679,7 +679,9 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
           minSets: s.minSets,
           maxSets: s.maxSets >= s.minSets ? s.maxSets : null,
           recommendedRestSecs: s.recommendedRestSecs,
-          maxRestSecs: s.maxRestSecs,
+          maxRestSecs: s.maxRestSecs > s.recommendedRestSecs
+              ? s.maxRestSecs
+              : null,
           position: i + 1,
           exercises: [
             WorkoutSetExerciseUpsertInput(
@@ -687,7 +689,9 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
               position: 1,
               exerciseId: s.exerciseId,
               minReps: s.minReps,
-              maxReps: s.maxReps >= s.minReps ? s.maxReps : null,
+              maxReps: s.toMaxReps
+                  ? null
+                  : (s.maxReps >= s.minReps ? s.maxReps : null),
               toMaxReps: s.toMaxReps,
               targets: s.targets,
             ),
@@ -701,7 +705,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
       workoutId: workoutId,
       inputs: setsToUpsert,
     );
-    if (isClosed) return;
+    if (isClosed) return false;
 
     if (result.isErr()) {
       final error = result.error;
@@ -714,18 +718,17 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
           isLoading: false,
         ),
       );
-      return;
+      return false;
     }
 
     await _getWorkout(result.value, refresh: true, clearTargetHistory: true);
-    if (!isClosed &&
-        state.error == null &&
-        (workoutId == 0 || creation != null)) {
-      await _refreshWorkouts(state);
+    if (!isClosed) {
+      await _refreshWorkouts(state, silent: true);
     }
+    return true;
   }
 
-  Future<void> batchUpsertComplexWorkoutSets({
+  Future<bool> batchUpsertComplexWorkoutSets({
     WorkoutInput? creation,
     required int workoutId,
     required List<ComplexSetInput> sets,
@@ -736,7 +739,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
 
     if (sets.isEmpty) {
       emit(state.copyWith(isLoading: false));
-      return;
+      return false;
     }
 
     final List<WorkoutSetUpsertInput> setsToUpsert = [];
@@ -748,10 +751,12 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
           exerciseId: exercise.exerciseId,
           position: exercise.position,
           minReps: exercise.minReps,
-          maxReps:
-              exercise.maxReps != null && exercise.maxReps! >= exercise.minReps
-              ? exercise.maxReps
-              : null,
+          maxReps: exercise.toMaxReps
+              ? null
+              : (exercise.maxReps != null &&
+                        exercise.maxReps! >= exercise.minReps
+                    ? exercise.maxReps
+                    : null),
           toMaxReps: exercise.toMaxReps,
           difficulty: exercise.difficulty,
           alternativeExerciseIds: exercise.alternativeExerciseIds.isEmpty
@@ -771,7 +776,10 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
               ? s.maxSets
               : null,
           recommendedRestSecs: s.recommendedRestSecs,
-          maxRestSecs: s.maxRestSecs,
+          maxRestSecs:
+              s.maxRestSecs != null && s.maxRestSecs! > s.recommendedRestSecs
+              ? s.maxRestSecs
+              : null,
           position: s.position,
           exercises: exercises,
         ),
@@ -783,7 +791,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
       workoutId: workoutId,
       inputs: setsToUpsert,
     );
-    if (isClosed) return;
+    if (isClosed) return false;
 
     if (result.isErr()) {
       final error = result.error;
@@ -796,18 +804,17 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
           isLoading: false,
         ),
       );
-      return;
+      return false;
     }
 
     await _getWorkout(result.value, refresh: true, clearTargetHistory: true);
-    if (!isClosed &&
-        state.error == null &&
-        (workoutId == 0 || creation != null)) {
-      await _refreshWorkouts(state);
+    if (!isClosed) {
+      await _refreshWorkouts(state, silent: true);
     }
+    return true;
   }
 
-  Future<void> batchUpsertCardioWorkoutSets({
+  Future<bool> batchUpsertCardioWorkoutSets({
     WorkoutInput? creation,
     required int workoutId,
     required List<WorkoutCardioSetUpsertInput> sets,
@@ -821,7 +828,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
       workoutId: workoutId,
       inputs: sets,
     );
-    if (isClosed) return;
+    if (isClosed) return false;
 
     if (result.isErr()) {
       final error = result.error;
@@ -834,7 +841,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
           isLoading: false,
         ),
       );
-      return;
+      return false;
     }
 
     final updatedWorkout = result.value;
@@ -861,10 +868,11 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
       error: const Nullable(null),
     );
     if (workoutId == 0 || creation != null) {
-      await _refreshWorkouts(nextState);
+      await _refreshWorkouts(nextState, silent: true);
     } else {
       emit(nextState);
     }
+    return true;
   }
 
   Future<void> getSelectionWorkouts({

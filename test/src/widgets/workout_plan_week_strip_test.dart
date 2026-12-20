@@ -18,6 +18,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_day_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_record_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_week_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_workout_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_dto.dart';
@@ -182,7 +183,17 @@ void main() {
               weeks: [week],
               currentWeekNum: 1,
               relativeDayIndex: 2,
-              workoutPlanRecord: null,
+              workoutPlanRecord: WorkoutPlanRecordDto(
+                id: 1,
+                workoutPlanId: 1,
+                workoutPlanVersion: 1,
+                status: ProgressStatus.inProgress,
+                currentWeek: 1,
+                currentDay: 1,
+                currentWorkoutPosition: 1,
+                startedAt: DateTime.utc(2026, 1, 1),
+                weeks: const [],
+              ),
             ),
           ),
         ),
@@ -205,7 +216,17 @@ void main() {
               weeks: [week],
               currentWeekNum: 1,
               relativeDayIndex: 1,
-              workoutPlanRecord: null,
+              workoutPlanRecord: WorkoutPlanRecordDto(
+                id: 1,
+                workoutPlanId: 1,
+                workoutPlanVersion: 1,
+                status: ProgressStatus.inProgress,
+                currentWeek: 1,
+                currentDay: 1,
+                currentWorkoutPosition: 1,
+                startedAt: DateTime.utc(2026, 1, 1),
+                weeks: const [],
+              ),
             ),
           ),
         ),
@@ -257,7 +278,17 @@ void main() {
                 weeks: [movingWeek],
                 currentWeekNum: 2,
                 relativeDayIndex: 2,
-                workoutPlanRecord: null,
+                workoutPlanRecord: WorkoutPlanRecordDto(
+                  id: 1,
+                  workoutPlanId: 1,
+                  workoutPlanVersion: 1,
+                  status: ProgressStatus.inProgress,
+                  currentWeek: 1,
+                  currentDay: 1,
+                  currentWorkoutPosition: 1,
+                  startedAt: DateTime.utc(2026, 1, 1),
+                  weeks: const [],
+                ),
               ),
             ),
           ),

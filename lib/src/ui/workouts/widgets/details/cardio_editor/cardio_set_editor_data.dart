@@ -15,11 +15,10 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
-import 'package:flutter/foundation.dart';
-
 import '../../../../../data/utils/enums.dart';
 
 final class CardioSetExerciseEditorData {
+  static int _nextInternalId = 0;
   final int internalId;
   int? id;
   int position;
@@ -44,7 +43,7 @@ final class CardioSetExerciseEditorData {
     required this.quantity,
     this.restSecs = 0,
     int? internalId,
-  }) : internalId = internalId ?? UniqueKey().hashCode;
+  }) : internalId = internalId ?? --_nextInternalId;
 
   Map<String, Object?> toDraft() => {
     'id': id,
@@ -96,6 +95,7 @@ final class CardioSetExerciseEditorData {
 }
 
 final class CardioSetEditorData {
+  static int _nextInternalId = 0;
   final int internalId;
   int? id;
   int position;
@@ -112,7 +112,7 @@ final class CardioSetEditorData {
     this.rounds = 1,
     this.exercises = const [],
     int? internalId,
-  }) : internalId = internalId ?? UniqueKey().hashCode;
+  }) : internalId = internalId ?? --_nextInternalId;
 
   Map<String, Object?> toDraft() => {
     'id': id,

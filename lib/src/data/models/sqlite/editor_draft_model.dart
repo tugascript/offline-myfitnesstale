@@ -17,6 +17,7 @@
 
 import 'package:equatable/equatable.dart';
 
+import '../../../utils/nullable.dart';
 import '../../utils/dates.dart';
 import 'model.dart';
 
@@ -89,17 +90,18 @@ final class EditorDraft extends Equatable implements Model {
       EditorDraft.fromMap(json);
 
   @override
-  EditorDraft copyWith({String? payload, int? updatedAt}) => EditorDraft(
-    id: id,
-    scope: scope,
-    payload: payload ?? this.payload,
-    createdAt: createdAt,
-    updatedAt: updatedAt ?? this.updatedAt,
-  );
+  EditorDraft copyWith({Nullable<int>? id, String? payload, int? updatedAt}) =>
+      EditorDraft(
+        id: id != null ? id.value : this.id,
+        scope: scope,
+        payload: payload ?? this.payload,
+        createdAt: createdAt,
+        updatedAt: updatedAt ?? this.updatedAt,
+      );
 
   @override
   Map<String, dynamic> toMap() => {
-    if (id != null) EditorDraftColumns.id.value: id,
+    EditorDraftColumns.id.value: id,
     EditorDraftColumns.scope.value: scope,
     EditorDraftColumns.payload.value: payload,
     EditorDraftColumns.createdAt.value: createdAt,

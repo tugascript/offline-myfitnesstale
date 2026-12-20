@@ -348,7 +348,6 @@ class ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
             ),
             SizedBox(height: sizes.inputSpacing),
             ActiveEffortSheetRow.strength(
-              context: context,
               type: _difficultyType,
               value: _difficultyValue,
               isLoading: widget.isLoading,

@@ -56,8 +56,11 @@ final class EditorDraftCubit extends Cubit<String?> {
   }
 
   Future<String?> readScope(String scope) async {
-    final pending = _pendingByScope[scope];
-    if (pending != null) {
+    for (
+      var pending = _pendingByScope[scope];
+      pending != null;
+      pending = _pendingByScope[scope]
+    ) {
       await pending;
     }
     final result = await _repository.read(scope);
@@ -99,8 +102,8 @@ final class EditorDraftCubit extends Cubit<String?> {
   Future<List<UnpublishedDraftEntry>> unpublishedEntries(
     List<String> kinds,
   ) async {
-    if (_pendingByScope.isNotEmpty) {
-      await Future.wait(_pendingByScope.values);
+    while (_pendingByScope.isNotEmpty) {
+      await Future.wait(_pendingByScope.values.toList());
     }
     final result = await _repository.listUnpublishedDrafts(kinds);
     if (result.isErr()) return const [];
@@ -110,8 +113,8 @@ final class EditorDraftCubit extends Cubit<String?> {
   @override
   Future<void> close() async {
     try {
-      if (_pendingByScope.isNotEmpty) {
-        await Future.wait(_pendingByScope.values);
+      while (_pendingByScope.isNotEmpty) {
+        await Future.wait(_pendingByScope.values.toList());
       }
     } finally {
       await super.close();

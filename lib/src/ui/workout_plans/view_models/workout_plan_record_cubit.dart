@@ -575,6 +575,7 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
     required int workoutId,
     int? existingWorkoutRecordId,
   }) async {
+    if (state.isLoading || isClosed) return false;
     _logger.info(
       'Skipping plan workout week=$week day=$day position=$workoutPosition',
     );
@@ -587,7 +588,7 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
       workoutId: workoutId,
       existingWorkoutRecordId: existingWorkoutRecordId,
     );
-    return _applySkipResult(result);
+    return _applySkipResult(result, expectedRecordId: workoutPlanRecordId);
   }
 
   Future<bool> skipPlanDay({
@@ -597,6 +598,7 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
     required List<WorkoutPlanWorkoutDto> planWorkouts,
     List<WorkoutPlanWorkoutRecordDto> existingRecords = const [],
   }) async {
+    if (state.isLoading || isClosed) return false;
     _logger.info('Skipping plan day week=$week day=$day');
     emit(state.copyWith(isLoading: true));
     final result = await _workoutPlanRecordService.skipPlanDay(
@@ -606,7 +608,7 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
       planWorkouts: planWorkouts,
       existingRecords: existingRecords,
     );
-    return _applySkipResult(result);
+    return _applySkipResult(result, expectedRecordId: workoutPlanRecordId);
   }
 
   Future<bool> skipPlanWeek({
@@ -615,6 +617,7 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
     required Map<int, List<WorkoutPlanWorkoutDto>> workoutsByDay,
     Map<int, List<WorkoutPlanWorkoutRecordDto>> existingRecordsByDay = const {},
   }) async {
+    if (state.isLoading || isClosed) return false;
     _logger.info('Skipping plan week=$week');
     emit(state.copyWith(isLoading: true));
     final result = await _workoutPlanRecordService.skipPlanWeek(
@@ -623,7 +626,7 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
       workoutsByDay: workoutsByDay,
       existingRecordsByDay: existingRecordsByDay,
     );
-    return _applySkipResult(result);
+    return _applySkipResult(result, expectedRecordId: workoutPlanRecordId);
   }
 
   Future<bool> undoSkipPlanSlots({
@@ -632,6 +635,14 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
     required List<UndoSkipPlanSlotInput> slots,
   }) async {
     if (slots.isEmpty) return true;
+    if (state.isLoading || isClosed) return false;
+    final activeRecordId = state.currentPlanRecord.currentPlanRecord?.id;
+    if (activeRecordId != null && activeRecordId != workoutPlanRecordId) {
+      _logger.warning(
+        'Ignoring undo skip for plan record $workoutPlanRecordId because active record is $activeRecordId',
+      );
+      return false;
+    }
     _logger.info(
       'Undoing ${slots.length} skipped plan slots for record $workoutPlanRecordId week=$week',
     );
@@ -641,12 +652,14 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
       week: week,
       slots: slots,
     );
-    return _applySkipResult(result);
+    return _applySkipResult(result, expectedRecordId: workoutPlanRecordId);
   }
 
   Future<bool> _applySkipResult(
-    Result<WorkoutPlanRecordDto?, ServiceError<SingleErrorTypes>> result,
-  ) async {
+    Result<WorkoutPlanRecordDto?, ServiceError<SingleErrorTypes>> result, {
+    required int expectedRecordId,
+  }) async {
+    if (isClosed) return false;
     if (result.isErr()) {
       emit(
         state.copyWith(
@@ -668,6 +681,13 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
       return true;
     }
 
+    _recordMutationVersion++;
+    final currentRecordId = state.currentPlanRecord.currentPlanRecord?.id;
+    if (currentRecordId != null && currentRecordId != expectedRecordId) {
+      emit(state.copyWith(isLoading: false, error: const Nullable(null)));
+      return true;
+    }
+
     final plan = state.currentPlanRecord.workoutPlan;
     (int, int)? counts;
     List<WorkoutDto>? todaysWorkouts;
@@ -676,8 +696,12 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
       final todaysWorkoutsFuture = _resolveTodaysWorkouts(updatedRecord, plan);
       counts = await countsFuture;
       todaysWorkouts = await todaysWorkoutsFuture;
+      if (isClosed) return false;
     }
 
+    final position = WorkoutPlanScheduleUtils.calendarPosition(
+      updatedRecord.startedAt,
+    );
     emit(
       state.copyWith(
         isLoading: false,
@@ -687,6 +711,8 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
           completedWorkouts: counts?.$1,
           totalWorkouts: counts?.$2,
           todaysWorkouts: todaysWorkouts,
+          currentWeek: position.week,
+          currentDay: position.day,
         ),
       ),
     );

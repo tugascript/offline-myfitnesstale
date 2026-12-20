@@ -171,6 +171,8 @@ final class Dao<T extends Model> {
     );
   }
 
+  static const int maxSqlVariables = 900;
+
   static List<({String sql, List<Object?> args})> _buildMultiRowInsertChunks({
     required String tableName,
     required List<Map<String, Object?>> rows,
@@ -179,9 +181,18 @@ final class Dao<T extends Model> {
     if (rows.isEmpty) return const [];
     final columns = rows.first.keys.toList(growable: false);
     if (columns.isEmpty) return const [];
+    assert(
+      rows.every(
+        (row) => row.length == columns.length && columns.every(row.containsKey),
+      ),
+      'All rows in a multi-row insert into $tableName must have identical keys',
+    );
     final colList = columns.join(', ');
     final rowPlaceholder = '(${List.filled(columns.length, '?').join(', ')})';
-    final maxRowsPerInsert = math.min(500, math.max(1, 999 ~/ columns.length));
+    final maxRowsPerInsert = math.min(
+      500,
+      math.max(1, maxSqlVariables ~/ columns.length),
+    );
     final verb = ignoreConflicts ? 'INSERT OR IGNORE' : 'INSERT';
 
     final chunks = <({String sql, List<Object?> args})>[];

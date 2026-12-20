@@ -25,7 +25,7 @@ import 'cardio_rpe_input.dart';
 class ActiveEffortSheetRow extends StatelessWidget {
   final String displayValue;
   final bool isLoading;
-  final VoidCallback onTap;
+  final void Function(BuildContext context) onTap;
 
   const ActiveEffortSheetRow._({
     super.key,
@@ -41,7 +41,6 @@ class ActiveEffortSheetRow extends StatelessWidget {
     required bool isLoading,
     required void Function(WorkoutSetExerciseDifficultyType type, int value)
     onChanged,
-    required BuildContext context,
   }) {
     final formatted = type == WorkoutSetExerciseDifficultyType.rmp
         ? '$value% ${type.value}'
@@ -50,8 +49,8 @@ class ActiveEffortSheetRow extends StatelessWidget {
       key: key,
       displayValue: formatted,
       isLoading: isLoading,
-      onTap: () => _openStrengthSheet(
-        context,
+      onTap: (ctx) => _openStrengthSheet(
+        ctx,
         initialType: type,
         initialValue: value,
         onChanged: onChanged,
@@ -64,14 +63,13 @@ class ActiveEffortSheetRow extends StatelessWidget {
     required int rpe,
     required bool isLoading,
     required ValueChanged<int> onChanged,
-    required BuildContext context,
   }) {
     return ActiveEffortSheetRow._(
       key: key,
       displayValue: 'RPE $rpe',
       isLoading: isLoading,
-      onTap: () =>
-          _openCardioSheet(context, initialRpe: rpe, onChanged: onChanged),
+      onTap: (ctx) =>
+          _openCardioSheet(ctx, initialRpe: rpe, onChanged: onChanged),
     );
   }
 
@@ -91,25 +89,27 @@ class ActiveEffortSheetRow extends StatelessWidget {
         final sizes = sheetContext.appSizes;
         return AppBottomSheet(
           title: 'Effort',
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              WorkoutSetExerciseDifficultyInput(
-                initialDifficultyType: initialType,
-                initialDifficultyValue: initialValue,
-                onChanged: (type, value) {
-                  currentType = type;
-                  currentValue = value;
-                },
-              ),
-              SizedBox(height: sizes.spacing),
-              AppElevatedButton(
-                label: 'Done',
-                fullWidth: true,
-                onPressed: () => Navigator.of(sheetContext).pop(true),
-              ),
-            ],
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                WorkoutSetExerciseDifficultyInput(
+                  initialDifficultyType: initialType,
+                  initialDifficultyValue: initialValue,
+                  onChanged: (type, value) {
+                    currentType = type;
+                    currentValue = value;
+                  },
+                ),
+                SizedBox(height: sizes.spacing),
+                AppElevatedButton(
+                  label: 'Done',
+                  fullWidth: true,
+                  onPressed: () => Navigator.of(sheetContext).pop(true),
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -132,23 +132,25 @@ class ActiveEffortSheetRow extends StatelessWidget {
         final sizes = sheetContext.appSizes;
         return AppBottomSheet(
           title: 'Effort (RPE)',
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              CardioRpeInput(
-                initialRpe: initialRpe,
-                onChanged: (value) {
-                  currentRpe = value;
-                },
-              ),
-              SizedBox(height: sizes.spacing),
-              AppElevatedButton(
-                label: 'Done',
-                fullWidth: true,
-                onPressed: () => Navigator.of(sheetContext).pop(true),
-              ),
-            ],
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                CardioRpeInput(
+                  initialRpe: initialRpe,
+                  onChanged: (value) {
+                    currentRpe = value;
+                  },
+                ),
+                SizedBox(height: sizes.spacing),
+                AppElevatedButton(
+                  label: 'Done',
+                  fullWidth: true,
+                  onPressed: () => Navigator.of(sheetContext).pop(true),
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -174,7 +176,7 @@ class ActiveEffortSheetRow extends StatelessWidget {
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
-            onTap: isLoading ? null : onTap,
+            onTap: isLoading ? null : () => onTap(context),
             child: Padding(
               padding: EdgeInsets.symmetric(
                 horizontal: sizes.halfPadding,

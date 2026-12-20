@@ -783,10 +783,9 @@ final class WorkoutPlanRepository implements Repository {
         e,
       );
       return err(
-        ServiceError(
+        const ServiceError(
           type: SingleErrorTypes.operationFailure,
-          description:
-              'Failed to create workout plan version with weeks: ${e.toString()}',
+          description: 'Failed to create workout plan version with weeks',
         ),
       );
     }

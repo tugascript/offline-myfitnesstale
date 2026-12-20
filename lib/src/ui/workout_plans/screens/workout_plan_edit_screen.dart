@@ -242,13 +242,24 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
     return _PlanErrorListener(
       child: BlocBuilder<WorkoutPlanCubit, WorkoutPlanState>(
         buildWhen: (previous, current) =>
-            previous.isLoading != current.isLoading ||
             previous.isDetailLoading != current.isDetailLoading ||
+            previous.error != current.error ||
             previous.selectedWorkoutPlan != current.selectedWorkoutPlan,
         builder: (context, state) {
           final plan = state.selectedWorkoutPlan;
 
           if (plan == null || plan.id != widget.workoutPlanId) {
+            if (!state.isDetailLoading && state.error != null) {
+              return AppEntityErrorScreen(
+                entityName: 'Workout Plan',
+                title: 'Edit Workout Plan',
+                errorDescription: state.error!.description,
+                actionLabel: 'Retry',
+                onAction: () => context.read<WorkoutPlanCubit>().getWorkoutPlan(
+                  widget.workoutPlanId,
+                ),
+              );
+            }
             return AppScaffold(
               title: 'Edit Workout Plan',
               showBackButton: true,

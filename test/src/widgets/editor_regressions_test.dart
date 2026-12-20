@@ -710,6 +710,8 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Drop').last);
         await tester.pumpAndSettle();
+        await tester.tap(find.text('SWITCH'));
+        await tester.pumpAndSettle();
 
         expect(current.setType, WorkoutSetType.drop);
         expect(current.exercises[1].exerciseId, 1);

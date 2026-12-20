@@ -15,14 +15,13 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
-import 'package:flutter/foundation.dart';
-
 import '../../../../../data/utils/enums.dart';
 import '../editors/exercise_target_editor_data.dart';
 
 enum SetEditorDataStatus { initial, pending, created }
 
 final class SetEditorData {
+  static int _nextInternalId = 0;
   int? id;
   final int internalId;
   int position;
@@ -59,7 +58,7 @@ final class SetEditorData {
     this.targets = const [],
     this.targetsModified = false,
     int? internalId,
-  }) : internalId = internalId ?? UniqueKey().hashCode;
+  }) : internalId = internalId ?? --_nextInternalId;
 
   Map<String, Object?> toDraft() => {
     'id': id,

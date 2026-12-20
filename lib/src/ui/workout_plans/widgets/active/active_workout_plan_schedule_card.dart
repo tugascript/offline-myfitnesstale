@@ -37,6 +37,7 @@ class ActiveWorkoutPlanScheduleCard extends StatefulWidget {
   final int currentWeekNum;
   final int relativeDayIndex;
   final WorkoutPlanRecordDto? workoutPlanRecord;
+  final bool isLoading;
 
   const ActiveWorkoutPlanScheduleCard({
     super.key,
@@ -44,6 +45,7 @@ class ActiveWorkoutPlanScheduleCard extends StatefulWidget {
     required this.currentWeekNum,
     required this.relativeDayIndex,
     required this.workoutPlanRecord,
+    this.isLoading = false,
   });
 
   @override
@@ -534,6 +536,7 @@ class _ActiveWorkoutPlanScheduleCardState
       status: status,
       week: weekNum,
       workoutPlanRecordId: planRecordId,
+      isLoading: widget.isLoading,
       allowBonusRecording: WorkoutPlanScheduleUtils.allowsBonusOptionalWorkouts(
         widget.workoutPlanRecord?.status,
       ),

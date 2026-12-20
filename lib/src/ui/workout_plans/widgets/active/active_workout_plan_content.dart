@@ -51,9 +51,11 @@ class ActiveWorkoutPlanContent extends StatelessWidget {
     int calendarDayNum = 1;
 
     if (record != null) {
-      final daysSinceStart = DateTime.now().difference(record.startedAt).inDays;
-      calendarWeekNum = (daysSinceStart / 7).floor() + 1;
-      calendarDayNum = (daysSinceStart % 7) + 1;
+      final position = WorkoutPlanScheduleUtils.calendarPosition(
+        record.startedAt,
+      );
+      calendarWeekNum = position.week;
+      calendarDayNum = position.day;
     }
 
     final effectiveProgress = WorkoutPlanScheduleUtils.resolveEffectiveProgress(
@@ -93,6 +95,7 @@ class ActiveWorkoutPlanContent extends StatelessWidget {
                 currentWeekNum: effectiveProgress.currentWeekNum,
                 relativeDayIndex: effectiveProgress.relativeDayIndex,
                 workoutPlanRecord: record,
+                isLoading: isLoading,
               ),
             ),
           ],

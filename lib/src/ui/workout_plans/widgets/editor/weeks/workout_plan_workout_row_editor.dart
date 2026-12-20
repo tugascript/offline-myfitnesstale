@@ -30,7 +30,6 @@ class WorkoutPlanWorkoutRowEditor extends StatefulWidget {
   final bool advanced;
   final bool isLoading;
   final bool isDayOptional;
-  final bool autoOpenPicker;
   final WorkoutPlanWorkoutEditorData workout;
   final ValueChanged<WorkoutPlanWorkoutEditorData> onChanged;
 
@@ -39,7 +38,6 @@ class WorkoutPlanWorkoutRowEditor extends StatefulWidget {
     this.advanced = true,
     required this.isLoading,
     this.isDayOptional = false,
-    this.autoOpenPicker = true,
     required this.workout,
     required this.onChanged,
   });
@@ -51,21 +49,6 @@ class WorkoutPlanWorkoutRowEditor extends StatefulWidget {
 
 class _WorkoutPlanWorkoutRowEditorState
     extends State<WorkoutPlanWorkoutRowEditor> {
-  @override
-  void initState() {
-    super.initState();
-    if (widget.autoOpenPicker &&
-        widget.workout.workoutName == null &&
-        !widget.isLoading) {
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
-        await Future.delayed(const Duration(milliseconds: 50));
-        if (mounted) {
-          await _openWorkoutPicker(context);
-        }
-      });
-    }
-  }
-
   Future<void> _openWorkoutPicker(BuildContext context) async {
     final selected = await showAppModal<WorkoutDto>(
       context: context,

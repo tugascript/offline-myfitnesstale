@@ -22,7 +22,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/design_system/design_system.dart';
 
-class ActiveNumericField extends StatelessWidget {
+class ActiveNumericField extends StatefulWidget {
   final Key? fieldKey;
   final Key? decrementKey;
   final Key? incrementKey;
@@ -74,12 +74,54 @@ class ActiveNumericField extends StatelessWidget {
     this.isLoading = false,
   });
 
-  void _selectAll() {
-    if (controller.text.isEmpty) return;
-    controller.selection = TextSelection(
-      baseOffset: 0,
-      extentOffset: controller.text.length,
-    );
+  @override
+  State<ActiveNumericField> createState() => _ActiveNumericFieldState();
+}
+
+class _ActiveNumericFieldState extends State<ActiveNumericField> {
+  FocusNode? _ownedFocusNode;
+  bool _hadFocus = false;
+
+  FocusNode get _effectiveFocusNode =>
+      widget.focusNode ?? (_ownedFocusNode ??= FocusNode());
+
+  @override
+  void initState() {
+    super.initState();
+    _hadFocus = _effectiveFocusNode.hasFocus;
+    _effectiveFocusNode.addListener(_onFocusChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant ActiveNumericField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode != widget.focusNode) {
+      (oldWidget.focusNode ?? _ownedFocusNode)?.removeListener(_onFocusChanged);
+      if (widget.focusNode != null) {
+        _ownedFocusNode?.dispose();
+        _ownedFocusNode = null;
+      }
+      _hadFocus = _effectiveFocusNode.hasFocus;
+      _effectiveFocusNode.addListener(_onFocusChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    (widget.focusNode ?? _ownedFocusNode)?.removeListener(_onFocusChanged);
+    _ownedFocusNode?.dispose();
+    super.dispose();
+  }
+
+  void _onFocusChanged() {
+    final hasFocus = _effectiveFocusNode.hasFocus;
+    if (hasFocus && !_hadFocus && widget.controller.text.isNotEmpty) {
+      widget.controller.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: widget.controller.text.length,
+      );
+    }
+    _hadFocus = hasFocus;
   }
 
   @override
@@ -90,21 +132,20 @@ class ActiveNumericField extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AppTextFormField(
-          key: fieldKey,
-          controller: controller,
-          focusNode: focusNode,
-          keyboardType: keyboardType,
-          inputFormatters: inputFormatters,
-          textInputAction: textInputAction,
-          isLoading: isLoading,
+          key: widget.fieldKey,
+          controller: widget.controller,
+          focusNode: _effectiveFocusNode,
+          keyboardType: widget.keyboardType,
+          inputFormatters: widget.inputFormatters,
+          textInputAction: widget.textInputAction,
+          isLoading: widget.isLoading,
           filled: true,
-          labelText: labelText,
-          hintText: hintText,
-          prefixIcon: prefixIcon,
-          suffixIcon: suffixIcon,
-          onTap: _selectAll,
-          onChanged: onChanged,
-          onFieldSubmitted: onFieldSubmitted,
+          labelText: widget.labelText,
+          hintText: widget.hintText,
+          prefixIcon: widget.prefixIcon,
+          suffixIcon: widget.suffixIcon,
+          onChanged: widget.onChanged,
+          onFieldSubmitted: widget.onFieldSubmitted,
         ),
         DecoratedBox(
           decoration: BoxDecoration(
@@ -119,21 +160,21 @@ class ActiveNumericField extends StatelessWidget {
             children: [
               Expanded(
                 child: _RepeatableNudgeButton(
-                  key: decrementKey,
-                  label: decrementLabel,
-                  semanticLabel: decrementSemanticLabel,
-                  enabled: !isLoading && canDecrement,
-                  onStep: onDecrement,
+                  key: widget.decrementKey,
+                  label: widget.decrementLabel,
+                  semanticLabel: widget.decrementSemanticLabel,
+                  enabled: !widget.isLoading && widget.canDecrement,
+                  onStep: widget.onDecrement,
                 ),
               ),
               Container(width: 1, height: 44, color: colors.borderSubtle),
               Expanded(
                 child: _RepeatableNudgeButton(
-                  key: incrementKey,
-                  label: incrementLabel,
-                  semanticLabel: incrementSemanticLabel,
-                  enabled: !isLoading && canIncrement,
-                  onStep: onIncrement,
+                  key: widget.incrementKey,
+                  label: widget.incrementLabel,
+                  semanticLabel: widget.incrementSemanticLabel,
+                  enabled: !widget.isLoading && widget.canIncrement,
+                  onStep: widget.onIncrement,
                 ),
               ),
             ],

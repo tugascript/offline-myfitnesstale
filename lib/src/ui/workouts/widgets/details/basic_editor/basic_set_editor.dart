@@ -17,6 +17,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../../data/utils/enums.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../editors/exercise_selection_button.dart';
@@ -32,10 +33,11 @@ class BasicSetEditor extends StatelessWidget {
   final SetEditorData setData;
   final Units units;
   final bool isLoading;
-  final ValueChanged<(int, String)>? onExerciseChanged;
+  final ValueChanged<ExerciseDto>? onExerciseChanged;
   final ValueChanged<String>? onMinSetsChanged;
   final ValueChanged<String>? onMaxSetsChanged;
   final void Function(int minSets, int maxSets)? onSetsChanged;
+  final void Function(int minReps, int? maxReps, bool toMaxReps)? onRepsChanged;
   final ValueChanged<String>? onMinRepsChanged;
   final ValueChanged<String>? onMaxRepsChanged;
   final ValueChanged<bool?>? onToMaxRepsChanged;
@@ -53,6 +55,7 @@ class BasicSetEditor extends StatelessWidget {
     this.onMinSetsChanged,
     this.onMaxSetsChanged,
     this.onSetsChanged,
+    this.onRepsChanged,
     this.onMinRepsChanged,
     this.onMaxRepsChanged,
     this.onRestChanged,
@@ -80,6 +83,7 @@ class BasicSetEditor extends StatelessWidget {
             RepsInput(
               initialMinReps: setData.minReps,
               initialMaxReps: setData.maxReps,
+              onRepsChanged: onRepsChanged,
               minRepsOnChanged: onMinRepsChanged,
               maxRepsOnChanged: onMaxRepsChanged,
               toMaxReps: setData.toMaxReps,
@@ -101,7 +105,7 @@ class BasicSetEditor extends StatelessWidget {
                 return SetExerciseSearchModal(
                   isLoading: isLoading,
                   onExerciseSelected: (exercise) {
-                    onExerciseChanged!((exercise.id, exercise.name));
+                    onExerciseChanged!(exercise);
                     Navigator.of(dialogContext).pop();
                   },
                 );

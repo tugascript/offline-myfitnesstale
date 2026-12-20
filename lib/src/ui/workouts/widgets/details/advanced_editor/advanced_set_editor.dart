@@ -254,18 +254,28 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
               .where((t) => _remaining(setData, type: t) >= 0)
               .toList(),
           labelBuilder: EnumDisplayNames.getSetTypeDisplayName,
-          onChanged: (setType) {
-            if (widget.isLoading || setType == null) {
+          onChanged: (setType) async {
+            if (widget.isLoading ||
+                setType == null ||
+                setType == setData.setType) {
               return;
             }
-            _emitSetChange((setData) {
-              setData.setType = setType;
-              _syncSharedExercise(setData);
-            });
-          },
-          onSaved: (setType) {
-            if (widget.isLoading || setType == null) {
-              return;
+            if (setType.sharesSingleExercise && setData.exercises.length > 1) {
+              final primaryId = setData.exercises.first.exerciseId;
+              final hasDistinct = setData.exercises
+                  .skip(1)
+                  .any((e) => e.exerciseId != primaryId);
+              if (hasDistinct) {
+                final confirmed = await showAppConfirmationDialog(
+                  context: context,
+                  title:
+                      'Switch to ${EnumDisplayNames.getSetTypeDisplayName(setType)}?',
+                  content: 'All steps will use the first exercise and other exercises\' targets will be cleared.',
+                  confirmLabel: 'Switch',
+                  isDestructive: true,
+                );
+                if (confirmed != true || !mounted) return;
+              }
             }
             _emitSetChange((setData) {
               setData.setType = setType;
@@ -361,6 +371,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
               entry,
             );
             _normalizeExercisePositions(next.exercises);
+            _syncSharedExercise(next);
           });
         });
         return true;
@@ -558,19 +569,19 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
         return;
       case WorkoutSetType.drop:
         _emitSetChange((setData) {
-          final minReps = lastExercise.minReps - 2;
-          final maxReps = lastExercise.maxReps != null
-              ? lastExercise.maxReps! - 2
-              : null;
+          final toMax = setData.exercises.length >= 2 || lastExercise.toMaxReps;
+          final minReps = (lastExercise.minReps - 2).clamp(1, 99);
+          final maxReps = toMax || lastExercise.maxReps == null
+              ? null
+              : (lastExercise.maxReps! - 2).clamp(minReps, 99);
 
           setData.exercises.add(
             ComplexSetExerciseEditorData(
               id: null,
               position: setData.exercises.length + 1,
-              minReps: minReps > 0 ? minReps : 1,
-              maxReps: maxReps != null && maxReps > 0 ? maxReps : null,
-              toMaxReps:
-                  setData.exercises.length >= 2 || lastExercise.toMaxReps,
+              minReps: minReps,
+              maxReps: maxReps,
+              toMaxReps: toMax,
               exerciseId: firstExercise.exerciseId,
               exerciseName: firstExercise.exerciseName,
               exerciseMuscleGroup: firstExercise.exerciseMuscleGroup,
@@ -587,17 +598,18 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
         return;
       case WorkoutSetType.pyramid:
         _emitSetChange((setData) {
-          final minReps = lastExercise.minReps + 2;
-          final maxReps = lastExercise.maxReps != null
-              ? lastExercise.maxReps! + 2
-              : null;
+          final toMax = lastExercise.toMaxReps;
+          final minReps = (lastExercise.minReps + 2).clamp(1, 99);
+          final maxReps = toMax || lastExercise.maxReps == null
+              ? null
+              : (lastExercise.maxReps! + 2).clamp(minReps, 99);
           setData.exercises.add(
             ComplexSetExerciseEditorData(
               id: null,
               position: setData.exercises.length + 1,
               minReps: minReps,
               maxReps: maxReps,
-              toMaxReps: lastExercise.toMaxReps,
+              toMaxReps: toMax,
               exerciseId: firstExercise.exerciseId,
               exerciseName: firstExercise.exerciseName,
               exerciseMuscleGroup: firstExercise.exerciseMuscleGroup,

@@ -62,6 +62,10 @@ class AlternativeExercisesInput extends StatelessWidget {
                   isLoading: isLoading,
                   initialMuscleGroup: exerciseData.exerciseMuscleGroup,
                   onExerciseSelected: (exercise) {
+                    if (exercise.id == exerciseData.exerciseId) {
+                      Navigator.of(dialogContext).pop();
+                      return;
+                    }
                     if (onAlternativesChanged != null) {
                       final newAlternatives =
                           Set<AlternativeExerciseData>.from(
@@ -83,9 +87,9 @@ class AlternativeExercisesInput extends StatelessWidget {
           onChanged: (items) {
             onAlternativesChanged?.call(items.toSet());
           },
-          itemBuilder: (context, index, exerciseId) {
+          itemBuilder: (context, index, alternative) {
             return AppSelectionButton(
-              label: exerciseData.alternativeExercises.elementAt(index).name,
+              label: alternative.name,
               icon: Icons.fitness_center,
               isSelected: true,
               color: context.appTheme.colorScheme.primary,
@@ -97,6 +101,10 @@ class AlternativeExercisesInput extends StatelessWidget {
                       isLoading: isLoading,
                       initialMuscleGroup: exerciseData.exerciseMuscleGroup,
                       onExerciseSelected: (exercise) {
+                        if (exercise.id == exerciseData.exerciseId) {
+                          Navigator.of(dialogContext).pop();
+                          return;
+                        }
                         if (onAlternativesChanged != null) {
                           final newAlternatives =
                               List<AlternativeExerciseData>.from(

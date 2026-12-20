@@ -1303,6 +1303,14 @@ final class WorkoutPlanRecordRepository implements Repository {
             if (planRecord == null) {
               return err(_noActivePlanRecordError);
             }
+            if (planRecord.status == ProgressStatus.abandoned) {
+              return err(
+                const ServiceError(
+                  type: SingleErrorTypes.invalidInput,
+                  description: 'Cannot undo skip on an abandoned workout plan.',
+                ),
+              );
+            }
             if (slots.isEmpty) {
               return ok(planRecord);
             }
@@ -1346,10 +1354,19 @@ final class WorkoutPlanRecordRepository implements Repository {
             }
 
             for (final slot in slots) {
+              if (slot.week != week) {
+                continue;
+              }
               final planWorkoutRecord = await _workoutPlanWorkoutRecordDao
                   .selectOne(slot.planWorkoutRecordId, txn);
               if (planWorkoutRecord == null ||
-                  planWorkoutRecord.status != ProgressStatus.skipped) {
+                  planWorkoutRecord.status != ProgressStatus.skipped ||
+                  planWorkoutRecord.workoutPlanRecordId !=
+                      workoutPlanRecordId ||
+                  planWorkoutRecord.workoutRecordId != slot.workoutRecordId ||
+                  (weekRecord != null &&
+                      planWorkoutRecord.workoutPlanWeekRecordId !=
+                          weekRecord.id)) {
                 continue;
               }
 
@@ -1385,7 +1402,9 @@ final class WorkoutPlanRecordRepository implements Repository {
                   await _workoutRecordDao.update(
                     workoutRecord.copyWith(
                       status: restoredStatus,
-                      droppedAt: const Nullable(null),
+                      droppedAt: restoredStatus == ProgressStatus.abandoned
+                          ? null
+                          : const Nullable(null),
                       updatedAt: now,
                     ),
                     txn,

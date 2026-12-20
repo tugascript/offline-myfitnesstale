@@ -47,6 +47,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
   final WorkoutRecordRepository _workoutRecordService;
   final WorkoutPlanRecordRepository _workoutPlanRecordService;
   final Logger _logger = Logger("ActiveWorkoutCubit");
+  int _startWorkoutRequestId = 0;
 
   ActiveWorkoutCubit({
     required WorkoutRepository workoutRepository,
@@ -65,9 +66,15 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
     int? workoutPosition,
   }) async {
     _logger.info("Starting workout...");
+    final requestId = ++_startWorkoutRequestId;
     emit(
       state.copyWith(
+        workout: const Nullable(null),
+        workoutRecord: const Nullable(null),
         isLoading: true,
+        isResting: false,
+        pendingRestSecs: const Nullable(null),
+        isRoundRest: true,
         isPendingCompletion: false,
         isCompleted: false,
         workoutPlanRecordId: workoutPlanRecordId,
@@ -75,6 +82,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
         day: day,
         workoutPosition: workoutPosition,
         selectedExerciseIds: const {},
+        error: const Nullable(null),
       ),
     );
 
@@ -84,6 +92,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
         .getOrCreateWorkoutRecord(
           WorkoutRecordInput(workoutId: workoutId, startedAt: startedAt),
         );
+    if (isClosed || requestId != _startWorkoutRequestId) return;
     if (workoutRecordResult.isErr()) {
       final error = workoutRecordResult.error;
       switch (error.type) {
@@ -137,6 +146,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
               startedAt: startedAt,
             ),
           );
+      if (isClosed || requestId != _startWorkoutRequestId) return;
       if (planWorkoutResult.isErr()) {
         emit(
           state.copyWith(
@@ -160,6 +170,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
         workoutRecordResult.value.startedAt,
       ),
     );
+    if (isClosed || requestId != _startWorkoutRequestId) return;
     if (workoutResult.isErr()) {
       final error = workoutResult.error;
       switch (error.type) {
@@ -198,6 +209,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
     final hydratedRecordResult = await _workoutRecordService.getWorkoutRecord(
       workoutRecordResult.value.id,
     );
+    if (isClosed || requestId != _startWorkoutRequestId) return;
     if (hydratedRecordResult.isErr()) {
       final error = hydratedRecordResult.error;
       _logger.warning(
@@ -605,6 +617,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
             difficulty: difficulty,
           ),
         );
+    if (isClosed) return;
 
     if (exerciseRecordResult.isErr()) {
       final error = exerciseRecordResult.error;
@@ -624,6 +637,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
     final updatedRecordResult = await _workoutRecordService.getWorkoutRecord(
       state.workoutRecord!.id,
     );
+    if (isClosed) return;
     if (updatedRecordResult.isErr()) {
       final error = updatedRecordResult.error;
       _logger.warning("Failed to refresh workout record");
@@ -696,6 +710,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
         completedAt: markRoundCompleted ? DateTime.now() : null,
       ),
     );
+    if (isClosed) return;
 
     if (logResult.isErr()) {
       final error = logResult.error;
@@ -714,6 +729,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
     final updatedRecordResult = await _workoutRecordService.getWorkoutRecord(
       workoutRecord.id,
     );
+    if (isClosed) return;
     if (updatedRecordResult.isErr()) {
       final error = updatedRecordResult.error;
       _logger.warning("Failed to refresh workout record");
@@ -731,6 +747,135 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
     emit(
       state.copyWith(
         workoutRecord: Nullable(updatedRecordResult.value),
+        isLoading: false,
+        error: const Nullable(null),
+      ),
+    );
+  }
+
+  Future<void> updateSetRestSecs({
+    required int setPosition,
+    required int setNumber,
+    required int restSecs,
+  }) async {
+    final workoutRecord = state.workoutRecord;
+    final sets = state.workout?.sets;
+    if (state.isLoading ||
+        workoutRecord == null ||
+        sets == null ||
+        setPosition < 0 ||
+        setPosition >= sets.length) {
+      return;
+    }
+    emit(state.copyWith(isLoading: true, error: const Nullable(null)));
+    final result = await _workoutRecordService.updateWorkoutSetRestSecs(
+      workoutRecordId: workoutRecord.id,
+      workoutSetId: sets[setPosition].id,
+      setNumber: setNumber,
+      restSecs: restSecs,
+    );
+    if (isClosed) return;
+    if (result.isErr()) {
+      final error = result.error;
+      emit(
+        state.copyWith(
+          isLoading: false,
+          error: Nullable(
+            ErrorState(type: error.type.name, description: error.description),
+          ),
+        ),
+      );
+      return;
+    }
+    final refreshed = await _workoutRecordService.getWorkoutRecord(
+      workoutRecord.id,
+    );
+    if (isClosed) return;
+    if (refreshed.isErr()) {
+      final error = refreshed.error;
+      emit(
+        state.copyWith(
+          isLoading: false,
+          error: Nullable(
+            ErrorState(type: error.type.name, description: error.description),
+          ),
+        ),
+      );
+      return;
+    }
+    emit(
+      state.copyWith(
+        workoutRecord: Nullable(refreshed.value),
+        isLoading: false,
+        error: const Nullable(null),
+      ),
+    );
+  }
+
+  Future<void> updateCardioSetRestSecs({
+    required int setPosition,
+    required int roundNumber,
+    required int exercisePosition,
+    required bool isRoundRest,
+    required int restSecs,
+  }) async {
+    final workoutRecord = state.workoutRecord;
+    final cardioSets = state.workout?.cardioSets;
+    if (state.isLoading ||
+        workoutRecord == null ||
+        cardioSets == null ||
+        setPosition < 0 ||
+        setPosition >= cardioSets.length) {
+      return;
+    }
+    emit(state.copyWith(isLoading: true, error: const Nullable(null)));
+    final exercises = cardioSets[setPosition].exercises;
+    final resolvedExercisePosition =
+        (exercises != null &&
+            exercisePosition >= 0 &&
+            exercisePosition < exercises.length)
+        ? exercises[exercisePosition].position
+        : exercisePosition + 1;
+    final result = await _workoutRecordService.updateCardioSetRestSecs(
+      workoutRecordId: workoutRecord.id,
+      workoutCardioSetId: cardioSets[setPosition].id,
+      roundNumber: roundNumber,
+      exercisePosition: resolvedExercisePosition,
+      isRoundRest: isRoundRest,
+      restSecs: restSecs,
+    );
+    if (isClosed) return;
+    if (result.isErr()) {
+      final error = result.error;
+      emit(
+        state.copyWith(
+          isLoading: false,
+          error: Nullable(
+            ErrorState(type: error.type.name, description: error.description),
+          ),
+        ),
+      );
+      return;
+    }
+    final refreshed = await _workoutRecordService.getWorkoutRecord(
+      workoutRecord.id,
+    );
+    if (isClosed) return;
+    if (refreshed.isErr()) {
+      final error = refreshed.error;
+      emit(
+        state.copyWith(
+          isLoading: false,
+          error: Nullable(
+            ErrorState(type: error.type.name, description: error.description),
+          ),
+        ),
+      );
+      return;
+    }
+    emit(
+      state.copyWith(
+        workoutRecord: Nullable(refreshed.value),
         isLoading: false,
         error: const Nullable(null),
       ),
@@ -1059,6 +1204,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
       }
       await _workoutRecordService.deleteWorkoutRecord(state.workoutRecord!.id);
     }
+    if (isClosed) return;
     emit(ActiveWorkoutState.initial());
   }
 
@@ -1074,6 +1220,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
         completedAt: Nullable(DateTime.now()),
       ),
     );
+    if (isClosed) return;
 
     if (result.isOk()) {
       final planRecordId = state.workoutPlanRecordId;
@@ -1097,6 +1244,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
                 status: ProgressStatus.completed,
               ),
             );
+        if (isClosed) return;
         if (planResult.isErr()) {
           emit(
             state.copyWith(
