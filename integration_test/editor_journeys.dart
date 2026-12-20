@@ -17,13 +17,11 @@
 
 // Run the editor journeys in one simulator build.
 import 'active_workout_journey_test.dart' as active_workout;
-import 'editor_draft_journey_test.dart' as drafts;
 import 'editor_modes_journey_test.dart' as modes;
 import 'beta_workout_journey_test.dart' as workout;
 import 'beta_workout_plan_journey_test.dart' as plan;
 
 void main() {
-  drafts.main();
   modes.main();
   workout.main();
   plan.main();

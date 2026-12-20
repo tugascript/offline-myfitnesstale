@@ -35,6 +35,7 @@ import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/workout_
 import 'package:myfitnesstale/src/ui/workouts/view_models/workout_cubit.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
 
+import '../../support/editor_test_helpers.dart';
 import '../../support/test_database.dart';
 
 WorkoutPlanDto _buildSamplePlan(int id, int blockCount) {
@@ -142,14 +143,11 @@ void main() {
             ),
           ),
         );
-        for (int i = 0; i < 20; i++) {
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 20)),
-          );
-          await tester.pump();
-          if (find.text('Week 1').evaluate().isNotEmpty) break;
-        }
-        await tester.pumpAndSettle();
+        await pumpUntilFound(
+          tester,
+          find.text('Week 1'),
+          step: const Duration(milliseconds: 20),
+        );
 
         final visibleBlocks = find
             .byType(EditorItem<WorkoutPlanWeekEditorData>)
@@ -260,7 +258,6 @@ void main() {
     },
   );
 
-  final rebuildsByCount = <int, int>{};
   for (final blockCount in [12, 52]) {
     testWidgets(
       'WorkoutPlanEditScreen single-block edit at $blockCount blocks rebuilds only 1 row',
@@ -302,14 +299,11 @@ void main() {
             ),
           ),
         );
-        for (int i = 0; i < 20; i++) {
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 20)),
-          );
-          await tester.pump();
-          if (find.text('Week 1').evaluate().isNotEmpty) break;
-        }
-        await tester.pumpAndSettle();
+        await pumpUntilFound(
+          tester,
+          find.text('Week 1'),
+          step: const Duration(milliseconds: 20),
+        );
 
         await tester.tap(find.text('Week 1'));
         await tester.pumpAndSettle();
@@ -335,10 +329,6 @@ void main() {
 
         expect(tester.takeException(), isNull);
         expect(rowRebuilds, 1);
-        rebuildsByCount[blockCount] = rowRebuilds;
-        if (blockCount == 52) {
-          expect(rebuildsByCount[52], rebuildsByCount[12]);
-        }
       },
     );
   }
