@@ -28,6 +28,7 @@ import '../../models/sqlite/workout_cardio_set_exercise_record_model.dart';
 import '../../models/sqlite/workout_cardio_set_record_model.dart';
 import '../../models/sqlite/workout_model.dart';
 import '../../models/sqlite/workout_record_model.dart';
+import '../../models/sqlite/workout_set_model.dart';
 import '../../models/sqlite/workout_set_exercise_model.dart';
 import '../../models/sqlite/workout_set_exercise_option_model.dart';
 import '../../models/sqlite/workout_set_exercise_record_model.dart';
@@ -68,6 +69,7 @@ final class WorkoutRecordRepository implements Repository {
   final Dao<WorkoutCardioSetRecord> _cardioSetRecordDao;
   final Dao<WorkoutCardioSetExerciseRecord> _cardioSetExerciseRecordDao;
   final Dao<Workout> _workoutDao;
+  final Dao<WorkoutSet> _setDao;
   final Dao<WorkoutSetExercise> _setExerciseDao;
   final Dao<WorkoutSetExerciseOption> _setExerciseOptionDao;
   final Dao<Exercise> _exerciseDao;
@@ -83,12 +85,20 @@ final class WorkoutRecordRepository implements Repository {
     required this._cardioSetRecordDao,
     required this._cardioSetExerciseRecordDao,
     required this._workoutDao,
+    Dao<WorkoutSet>? setDao,
     Dao<WorkoutSetExercise>? setExerciseDao,
     Dao<WorkoutSetExerciseOption>? setExerciseOptionDao,
     required this._exerciseDao,
     required this._strengthExerciseDao,
     required this._cardioExerciseDao,
-  }) : _setExerciseDao =
+  }) : _setDao =
+           setDao ??
+           Dao<WorkoutSet>(
+             databaseHelper: DatabaseHelper(),
+             tableName: WorkoutSet.table,
+             fromMap: WorkoutSet.fromMap,
+           ),
+       _setExerciseDao =
            setExerciseDao ??
            Dao<WorkoutSetExercise>(
              databaseHelper: DatabaseHelper(),
@@ -135,6 +145,11 @@ final class WorkoutRecordRepository implements Repository {
         databaseHelper: helper,
         tableName: Workout.table,
         fromMap: Workout.fromMap,
+      ),
+      setDao: Dao<WorkoutSet>(
+        databaseHelper: helper,
+        tableName: WorkoutSet.table,
+        fromMap: WorkoutSet.fromMap,
       ),
       setExerciseDao: Dao<WorkoutSetExercise>(
         databaseHelper: helper,
@@ -964,9 +979,21 @@ final class WorkoutRecordRepository implements Repository {
 
       final List<WorkoutSetExerciseOption> options =
           preloads[2] as List<WorkoutSetExerciseOption>;
-      final bool isAllowedExercise =
+      bool isAllowedExercise =
           input.exerciseId == setExercise.exerciseId ||
           options.any((option) => option.exerciseId == input.exerciseId);
+      if (!isAllowedExercise) {
+        final parentSet = await _setDao.selectOne(setExercise.workoutSetId);
+        if (parentSet != null && parentSet.setType.sharesSingleExercise) {
+          final siblingOptions = await _setExerciseOptionDao.selectMany(
+            where: WorkoutSetExerciseOptionColumns.workoutSetId.equal,
+            whereArgs: [setExercise.workoutSetId],
+          );
+          isAllowedExercise = siblingOptions.any(
+            (option) => option.exerciseId == input.exerciseId,
+          );
+        }
+      }
       if (!isAllowedExercise) {
         return err(
           ServiceError(
@@ -1957,6 +1984,8 @@ final class WorkoutRecordRepository implements Repository {
             .add(option.exerciseId);
       }
 
+      Map<int, WorkoutSet?>? setCache;
+      Map<int, Set<int>>? setOptionCache;
       for (final entry in selectedExerciseBySlot.entries) {
         final slotId = entry.key;
         final chosenExerciseId = entry.value;
@@ -1975,9 +2004,32 @@ final class WorkoutRecordRepository implements Repository {
           );
         }
         final allowedOptions = optionExerciseIdsBySlot[slotId];
-        final isAllowed =
+        bool isAllowed =
             chosenExerciseId == slot.exerciseId ||
             (allowedOptions?.contains(chosenExerciseId) ?? false);
+        if (!isAllowed) {
+          setCache ??= <int, WorkoutSet?>{};
+          final parentSet = setCache.containsKey(slot.workoutSetId)
+              ? setCache[slot.workoutSetId]
+              : (setCache[slot.workoutSetId] = await _setDao.selectOne(
+                  slot.workoutSetId,
+                ));
+          if (parentSet != null && parentSet.setType.sharesSingleExercise) {
+            setOptionCache ??= <int, Set<int>>{};
+            var siblingOptionIds = setOptionCache[slot.workoutSetId];
+            if (siblingOptionIds == null) {
+              final siblingOptions = await _setExerciseOptionDao.selectMany(
+                where: WorkoutSetExerciseOptionColumns.workoutSetId.equal,
+                whereArgs: [slot.workoutSetId],
+              );
+              siblingOptionIds = siblingOptions
+                  .map((option) => option.exerciseId)
+                  .toSet();
+              setOptionCache[slot.workoutSetId] = siblingOptionIds;
+            }
+            isAllowed = siblingOptionIds.contains(chosenExerciseId);
+          }
+        }
         if (!isAllowed) {
           return err(
             ServiceError(

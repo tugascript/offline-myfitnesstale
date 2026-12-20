@@ -173,20 +173,28 @@ class ActiveWorkoutState extends Equatable {
     if (sets == null || set == null) return null;
     final exercises = set.exercises ?? const [];
     if (currentExercisePosition + 1 < exercises.length) {
-      final nextEx = exercises[currentExercisePosition + 1].exercise?.name;
+      final nextEx = _selectedExerciseFor(
+        set,
+        exercises[currentExercisePosition + 1],
+      )?.name;
       return nextEx != null ? 'Set $currentSetNumber · $nextEx' : null;
     }
     final maxSetCount = set.maxSets ?? set.minSets;
     if (currentSetNumber < maxSetCount) {
       final firstEx =
-          exercises.firstOrNull?.exercise?.name ??
+          (exercises.firstOrNull != null
+              ? _selectedExerciseFor(set, exercises.first)?.name
+              : null) ??
           currentSelectedExercise?.name;
       final nextSetNum = currentSetNumber + 1;
       return firstEx != null ? 'Set $nextSetNum · $firstEx' : 'Set $nextSetNum';
     }
     if (currentSetPosition + 1 < sets.length) {
       final nextGroup = sets[currentSetPosition + 1];
-      final firstEx = nextGroup.exercises?.firstOrNull?.exercise?.name;
+      final firstSlot = nextGroup.exercises?.firstOrNull;
+      final firstEx = firstSlot != null
+          ? _selectedExerciseFor(nextGroup, firstSlot)?.name
+          : null;
       return firstEx != null ? 'Set 1 · $firstEx' : null;
     }
     return null;
@@ -210,31 +218,85 @@ class ActiveWorkoutState extends Equatable {
     return set.exercises![currentExercisePosition];
   }
 
-  int? get currentSelectedExerciseId {
-    final exercise = currentExercise;
-    if (exercise == null) return null;
-    final selectedId = selectedExerciseIds[exercise.id];
+  bool _isAllowedOptionForSet(
+    WorkoutSetDto set,
+    WorkoutSetExerciseDto exercise,
+    int exerciseId,
+  ) {
+    if (exerciseId == exercise.exerciseId) return true;
+    if (exercise.options?.any((opt) => opt.exerciseId == exerciseId) ?? false) {
+      return true;
+    }
+    if (!set.setType.sharesSingleExercise) return false;
+    for (final slot in set.exercises ?? const <WorkoutSetExerciseDto>[]) {
+      if (slot.id == exercise.id) continue;
+      if (slot.options?.any((opt) => opt.exerciseId == exerciseId) ?? false) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  int _selectedExerciseIdFor(
+    WorkoutSetDto set,
+    WorkoutSetExerciseDto exercise,
+  ) {
+    int? selectedId = selectedExerciseIds[exercise.id];
+    if (selectedId == null && set.setType.sharesSingleExercise) {
+      for (final slot in set.exercises ?? const <WorkoutSetExerciseDto>[]) {
+        final siblingSelected = selectedExerciseIds[slot.id];
+        if (siblingSelected != null) {
+          selectedId = siblingSelected;
+          break;
+        }
+      }
+    }
     if (selectedId == null || selectedId == exercise.exerciseId) {
       return exercise.exerciseId;
     }
-    final hasMatchingOption =
-        exercise.options?.any((opt) => opt.exerciseId == selectedId) ?? false;
-    return hasMatchingOption ? selectedId : exercise.exerciseId;
+    return _isAllowedOptionForSet(set, exercise, selectedId)
+        ? selectedId
+        : exercise.exerciseId;
   }
 
-  ExerciseDto? get currentSelectedExercise {
-    final exercise = currentExercise;
-    if (exercise == null) return null;
-    final selectedId = currentSelectedExerciseId;
-    if (selectedId == null || selectedId == exercise.exerciseId) {
+  ExerciseDto? _selectedExerciseFor(
+    WorkoutSetDto set,
+    WorkoutSetExerciseDto exercise,
+  ) {
+    final selectedId = _selectedExerciseIdFor(set, exercise);
+    if (selectedId == exercise.exerciseId) {
       return exercise.exercise;
     }
     for (final option in exercise.options ?? const []) {
-      if (option.exerciseId == selectedId) {
-        return option.exercise ?? exercise.exercise;
+      if (option.exerciseId == selectedId && option.exercise != null) {
+        return option.exercise;
+      }
+    }
+    if (set.setType.sharesSingleExercise) {
+      for (final slot in set.exercises ?? const <WorkoutSetExerciseDto>[]) {
+        if (slot.id == exercise.id) continue;
+        for (final option in slot.options ?? const []) {
+          if (option.exerciseId == selectedId && option.exercise != null) {
+            return option.exercise;
+          }
+        }
       }
     }
     return exercise.exercise;
+  }
+
+  int? get currentSelectedExerciseId {
+    final set = currentSet;
+    final exercise = currentExercise;
+    if (set == null || exercise == null) return null;
+    return _selectedExerciseIdFor(set, exercise);
+  }
+
+  ExerciseDto? get currentSelectedExercise {
+    final set = currentSet;
+    final exercise = currentExercise;
+    if (set == null || exercise == null) return null;
+    return _selectedExerciseFor(set, exercise);
   }
 
   bool get canChangeCurrentExercise {
@@ -242,8 +304,12 @@ class ActiveWorkoutState extends Equatable {
       return false;
     }
     if (currentSetNumber != 1) return false;
+    final set = currentSet;
     final exercise = currentExercise;
-    if (exercise == null) return false;
+    if (set == null || exercise == null) return false;
+    if (set.setType.sharesSingleExercise && currentExercisePosition > 0) {
+      return false;
+    }
     final options = exercise.options;
     if (options == null || options.isEmpty) return false;
     return options.any((opt) => opt.exerciseId != exercise.exerciseId);

@@ -257,26 +257,33 @@ class _CreateWorkoutRecordEditorState extends State<CreateWorkoutRecordEditor> {
     )) {
       return;
     }
-    if ((_selectedExerciseIds[exercise.id] ?? exercise.exerciseId) ==
-        newExerciseId) {
+    final targets = set.setType.sharesSingleExercise
+        ? (set.exercises ?? [exercise])
+        : [exercise];
+    if (targets.every(
+      (slot) =>
+          (_selectedExerciseIds[slot.id] ?? slot.exerciseId) == newExerciseId,
+    )) {
       return;
     }
 
     setState(() {
-      _selectedExerciseIds[exercise.id] = newExerciseId;
       final iterationsMap = _setExercises[set.id];
-      if (iterationsMap != null) {
-        for (final exercisesMap in iterationsMap.values) {
-          final existing = exercisesMap[exercise.id];
-          if (existing != null) {
-            exercisesMap[exercise.id] = WorkoutSetExerciseRecordBatchInput(
-              workoutSetExerciseId: existing.workoutSetExerciseId,
-              exerciseId: newExerciseId,
-              position: existing.position,
-              weight: existing.weight,
-              reps: existing.reps,
-              difficulty: existing.difficulty,
-            );
+      for (final slot in targets) {
+        _selectedExerciseIds[slot.id] = newExerciseId;
+        if (iterationsMap != null) {
+          for (final exercisesMap in iterationsMap.values) {
+            final existing = exercisesMap[slot.id];
+            if (existing != null) {
+              exercisesMap[slot.id] = WorkoutSetExerciseRecordBatchInput(
+                workoutSetExerciseId: existing.workoutSetExerciseId,
+                exerciseId: newExerciseId,
+                position: existing.position,
+                weight: existing.weight,
+                reps: existing.reps,
+                difficulty: existing.difficulty,
+              );
+            }
           }
         }
       }
@@ -450,13 +457,26 @@ class _CreateWorkoutRecordEditorState extends State<CreateWorkoutRecordEditor> {
                                   final loggedEx =
                                       _setExercises[set
                                           .id]?[iterationNumber]?[exercise.id];
+                                  final selectedId =
+                                      _selectedExerciseIds[exercise.id];
+                                  final choiceSource =
+                                      (set.setType.sharesSingleExercise &&
+                                          selectedId != null &&
+                                          !WorkoutSetExerciseOptionChoice.isAllowedExerciseId(
+                                            exercise,
+                                            selectedId,
+                                          ))
+                                      ? exercises.first
+                                      : exercise;
                                   final selectedChoice =
                                       WorkoutSetExerciseOptionChoice.resolveSelected(
-                                        exercise,
-                                        _selectedExerciseIds[exercise.id],
+                                        choiceSource,
+                                        selectedId,
                                       );
                                   final canChangeExercise =
                                       iterationNumber == 1 &&
+                                      (!set.setType.sharesSingleExercise ||
+                                          index == 0) &&
                                       WorkoutSetExerciseOptionChoice.hasAlternatives(
                                         exercise,
                                       );

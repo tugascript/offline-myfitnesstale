@@ -108,7 +108,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
   }
 
   bool _isSharedExerciseSetType(WorkoutSetType type) =>
-      type == WorkoutSetType.drop || type == WorkoutSetType.pyramid;
+      type.sharesSingleExercise;
 
   bool _isSingleExercisePickerSetType(WorkoutSetType type) =>
       type == WorkoutSetType.standard || _isSharedExerciseSetType(type);
