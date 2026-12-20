@@ -286,7 +286,11 @@ class ActiveRestTimerState extends State<ActiveRestTimer>
                       onPressed: () => _adjustRest(-15),
                     ),
                   ),
-                  Container(width: 1, height: 40, color: colors.borderSubtle),
+                  Container(
+                    width: 1,
+                    height: sizes.minTapTarget,
+                    color: colors.borderSubtle,
+                  ),
                   Expanded(
                     child: _RestAdjustButton(
                       key: const ValueKey('active-rest-plus-15'),
@@ -354,7 +358,7 @@ class _RestAdjustButton extends StatelessWidget {
         borderRadius: BorderRadius.zero,
         onTap: enabled ? onPressed : null,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 40),
+          constraints: BoxConstraints(minHeight: sizes.minTapTarget),
           child: Center(
             child: FittedBox(
               fit: BoxFit.scaleDown,

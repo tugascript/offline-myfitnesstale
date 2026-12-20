@@ -1014,4 +1014,157 @@ void main() {
       expect(timer.maxSecs, 180);
     },
   );
+
+  testWidgets(
+    'ActiveWorkoutScreen keeps screen open on failed draft checkpoint and retries same payload',
+    (tester) async {
+      final db = await testDatabase.db;
+      const recordId = 242;
+      final scope = activeWorkoutDraftScope(recordId);
+      await tester.runAsync(() async {
+        await db.execute('''
+          CREATE TRIGGER block_active_draft_insert
+          BEFORE INSERT ON ${EditorDraft.table}
+          WHEN NEW.${EditorDraftColumns.scope.value} = '$scope'
+          BEGIN
+            SELECT RAISE(ABORT, 'Simulated SQLite draft failure');
+          END;
+        ''');
+      });
+      addTearDown(
+        () => db.execute('DROP TRIGGER IF EXISTS block_active_draft_insert'),
+      );
+
+      final startedAt = DateTime.now().subtract(const Duration(minutes: 2));
+      const strengthWorkout = WorkoutDto(
+        id: 4,
+        name: 'Checkpoint Failure Workout',
+        muscleGroups: {MuscleGroup.push},
+        muscles: emptyMuscles,
+        difficulty: Difficulty.beginner,
+        version: 1,
+        isFavorite: false,
+        totalSets: 2,
+        totalReps: 20,
+        editorType: EditorType.basic,
+        createdBy: CreatedBy.user,
+        sets: [
+          WorkoutSetDto(
+            id: 41,
+            position: 1,
+            setType: WorkoutSetType.standard,
+            minSets: 2,
+            recommendedRestSecs: 90,
+            maxRestSecs: 120,
+            totalExercises: 1,
+            totalReps: 20,
+            exercises: [
+              WorkoutSetExerciseDto(
+                id: 401,
+                position: 1,
+                minReps: 8,
+                maxReps: 10,
+                exerciseId: 1,
+                toMaxReps: false,
+                exercise: benchPress,
+              ),
+            ],
+          ),
+        ],
+      );
+      final strengthRecord = WorkoutRecordDto(
+        id: recordId,
+        workoutId: 4,
+        version: 1,
+        currentSetPosition: 0,
+        currentSetNumber: 1,
+        currentExercisePosition: 0,
+        startedAt: startedAt,
+        totalSets: 2,
+        totalReps: 20,
+        totalRestSecs: 0,
+        totalVolume: 0,
+        muscles: emptyMuscles,
+      );
+
+      final draftCubit = EditorDraftCubit();
+      final profileCubit = ProfileCubit(
+        profileRepository: ProfileRepository.create(),
+      );
+      final planRecordCubit = WorkoutPlanRecordCubit(
+        workoutPlanRecordRepository: WorkoutPlanRecordRepository.create(),
+        workoutPlanRepository: WorkoutPlanRepository.create(),
+      );
+      final strengthCubit = _StubActiveWorkoutCubit(
+        ActiveWorkoutState(
+          workout: strengthWorkout,
+          workoutRecord: strengthRecord,
+          currentSetPosition: 0,
+          currentSetNumber: 1,
+          currentExercisePosition: 0,
+          isResting: false,
+          currentSetStartedAt: startedAt,
+          isLoading: false,
+          isCompleted: false,
+        ),
+      );
+      addTearDown(() async {
+        await draftCubit.close();
+        await profileCubit.close();
+        await planRecordCubit.close();
+        await strengthCubit.close();
+      });
+
+      final router = GoRouter(
+        initialLocation: '/home',
+        routes: [
+          GoRoute(
+            path: '/home',
+            builder: (_, _) => const Scaffold(body: Text('HOME_SENTINEL')),
+          ),
+          GoRoute(
+            path: '/active',
+            builder: (_, _) => const ActiveWorkoutScreen(workoutId: 4),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<ActiveWorkoutCubit>.value(value: strengthCubit),
+            BlocProvider<ProfileCubit>.value(value: profileCubit),
+            BlocProvider<WorkoutPlanRecordCubit>.value(value: planRecordCubit),
+            BlocProvider<EditorDraftCubit>.value(value: draftCubit),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      router.push('/active');
+      await tester.pumpAndSettle();
+
+      // 1. Failing write keeps screen open and surfaces an error snackbar.
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('LEAVE & RESUME LATER'));
+      await _pumpUntilFound(tester, find.text('Could not save workout draft.'));
+      expect(find.byType(ActiveWorkoutScreen), findsOneWidget);
+      expect(find.text('HOME_SENTINEL'), findsNothing);
+      expect(await tester.runAsync(() => EditorDraftDao().read(scope)), isNull);
+
+      // 2. Drop trigger and retry without changing inputs: must actually write and pop.
+      await tester.runAsync(
+        () => db.execute('DROP TRIGGER IF EXISTS block_active_draft_insert'),
+      );
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('LEAVE & RESUME LATER'));
+      await _pumpUntilFound(tester, find.text('HOME_SENTINEL'));
+      expect(
+        await tester.runAsync(() => EditorDraftDao().read(scope)),
+        isNotNull,
+      );
+    },
+  );
 }

@@ -392,6 +392,7 @@ final class DatabaseHelper {
     }
 
     await _ensureBaselineMigrationRecord(db, currentVersion);
+    await _ensureEditorDraftsTable(db);
 
     if (currentVersion < _targetVersion) {
       await _onUpgrade(db, currentVersion, _targetVersion);
@@ -402,6 +403,10 @@ final class DatabaseHelper {
 
   Future<void> _ensureMigrationsTable(Database db) async {
     await _executeStatements(db, Migration.tableCreate);
+  }
+
+  Future<void> _ensureEditorDraftsTable(Database db) async {
+    await _executeStatements(db, EditorDraft.tableCreate);
   }
 
   Future<void> _ensureBaselineMigrationRecord(

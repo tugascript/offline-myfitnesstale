@@ -22,6 +22,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/backup_config_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/backup_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/backup_passkeys_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/cardio_goal_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/editor_draft_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/migration_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/model.dart';
@@ -31,6 +32,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_target
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_model.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/dao.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
+import 'package:myfitnesstale/src/data/services/sqlite/editor_draft_dao.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
@@ -108,6 +110,37 @@ void main() {
       databaseHelper.deleteIntegrationTestDatabaseForTesting,
       throwsA(isA<StateError>()),
     );
+  });
+
+  test('opening an existing v1 database without editor_drafts creates it idempotently', () async {
+    final productionPath = join(temporaryDirectory.path, 'app.db');
+    final legacyDb = await openDatabase(
+      productionPath,
+      version: 1,
+      onCreate: (db, version) async {
+        await db.execute('CREATE TABLE sentinel (value TEXT NOT NULL)');
+        await db.insert('sentinel', {'value': 'preserve-me'});
+      },
+    );
+    await legacyDb.close();
+
+    await databaseHelper.useProductionDatabaseForTesting();
+    final db = await databaseHelper.db;
+
+    final tables = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+      [EditorDraft.table],
+    );
+    expect(tables, hasLength(1));
+
+    final sentinelRows = await db.query('sentinel');
+    expect(sentinelRows, [
+      {'value': 'preserve-me'},
+    ]);
+
+    final draftDao = EditorDraftDao(databaseHelper);
+    await draftDao.write('workout:legacy', '{"ok":true}');
+    expect(await draftDao.read('workout:legacy'), '{"ok":true}');
   });
 
   test(
