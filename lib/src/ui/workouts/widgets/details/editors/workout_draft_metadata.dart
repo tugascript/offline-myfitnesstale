@@ -20,14 +20,12 @@ import '../../../../../data/repositories/workouts/inputs/workout_input.dart';
 import '../../../../../data/utils/enums.dart';
 import '../../../../../data/utils/json_data.dart';
 import '../../../../../utils/nullable.dart';
+import '../../../../common/common.dart';
 
 String newUnpublishedWorkoutScope() =>
     'workout:new:${DateTime.now().microsecondsSinceEpoch}';
 
 String existingWorkoutScope(int workoutId) => 'workout:$workoutId';
-
-String? normalizeOptionalText(String? value) =>
-    value == null || value.isEmpty ? null : value;
 
 Map<String, Object?>? workoutInputToDraftMetadata(WorkoutInput? input) {
   if (input == null) return null;
@@ -40,22 +38,14 @@ Map<String, Object?>? workoutInputToDraftMetadata(WorkoutInput? input) {
   };
 }
 
-T? _enumByName<T extends Enum>(List<T> values, Object? raw) {
-  if (raw is! String) return null;
-  for (final value in values) {
-    if (value.name == raw) return value;
-  }
-  return null;
-}
-
 WorkoutInput? tryWorkoutInputFromDraftMetadata(
   Map<String, dynamic> map, {
   WorkoutDto? base,
 }) {
   final rawName = map['name'];
   final rawIsFavorite = map['isFavorite'];
-  final difficulty = _enumByName(Difficulty.values, map['difficulty']);
-  final editorType = _enumByName(EditorType.values, map['editorType']);
+  final difficulty = enumByName(Difficulty.values, map['difficulty']);
+  final editorType = enumByName(EditorType.values, map['editorType']);
   final rawDescription = map['description'];
   if (rawName is! String ||
       rawName.trim().isEmpty ||

@@ -17,12 +17,12 @@
 
 import 'dart:async';
 
-import 'package:clock/clock.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
 import '../../../core/design_system/design_system.dart';
+import 'active_cardio_clock_controller.dart';
 import 'active_effort_sheet_row.dart';
 import 'active_numeric_field.dart';
 import 'active_target_evaluation.dart';
@@ -88,18 +88,15 @@ class ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
   static final List<TextInputFormatter> _digitsOnlyFormatters = [
     FilteringTextInputFormatter.digitsOnly,
   ];
-  Duration _accumulatedElapsed = Duration.zero;
-  DateTime? _runningSince;
+  late final ActiveCardioClockController _clock;
   bool _isSubmitting = false;
   late int _rpe;
   late int _quantity;
   late final TextEditingController _quantityController;
-  late final ValueNotifier<int> _elapsedNotifier;
-  Timer? _timer;
 
-  DateTime _now() => (widget.now ?? clock.now)();
+  bool get _isPaused => _clock.isPaused;
 
-  bool get _isPaused => _runningSince == null;
+  ValueNotifier<int> get _elapsedNotifier => _clock.elapsedSeconds;
 
   ({
     int accumulatedMs,
@@ -109,26 +106,14 @@ class ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
     int rpe,
   })
   get draftSnapshot => (
-    accumulatedMs: _accumulatedElapsed.inMilliseconds,
-    runningSinceMs: _runningSince?.millisecondsSinceEpoch,
-    isPaused: _isPaused,
+    accumulatedMs: _clock.accumulatedMs,
+    runningSinceMs: _clock.runningSinceMs,
+    isPaused: _clock.isPaused,
     quantity: _quantity,
     rpe: _rpe,
   );
 
-  Duration get _currentElapsed {
-    final runningSince = _runningSince;
-    if (runningSince == null) {
-      return _accumulatedElapsed;
-    }
-    final delta = _now().difference(runningSince);
-    if (delta.isNegative) {
-      return _accumulatedElapsed;
-    }
-    return _accumulatedElapsed + delta;
-  }
-
-  int get _elapsedSeconds => _currentElapsed.inSeconds;
+  int get _elapsedSeconds => _clock.currentElapsedSeconds;
 
   @override
   void initState() {
@@ -142,9 +127,8 @@ class ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
     _quantityController = TextEditingController(
       text: widget.initialQuantity > 0 ? '${widget.initialQuantity}' : '',
     );
+    _clock = ActiveCardioClockController(now: widget.now);
     _initClockFromProps();
-    _elapsedNotifier = ValueNotifier<int>(_elapsedSeconds);
-    _startTimer();
   }
 
   @override
@@ -163,68 +147,46 @@ class ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
           ? '${widget.initialQuantity}'
           : '';
       _initClockFromProps();
-      _elapsedNotifier.value = _elapsedSeconds;
-      _startTimer();
     }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && mounted && !_isPaused) {
-      _elapsedNotifier.value = _elapsedSeconds;
+    if (state == AppLifecycleState.resumed && mounted) {
+      _clock.handleAppResumed();
     }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _timer?.cancel();
-    _elapsedNotifier.dispose();
+    _clock.dispose();
     _quantityController.dispose();
     super.dispose();
   }
 
   void _initClockFromProps() {
-    _accumulatedElapsed = widget.initialAccumulatedElapsed;
-    if (widget.initialPaused) {
-      _runningSince = null;
-    } else {
-      _runningSince = widget.initialRunningSince ?? _now();
-    }
+    _clock.reset(
+      now: widget.now,
+      initialAccumulatedElapsed: widget.initialAccumulatedElapsed,
+      initialRunningSince: widget.initialRunningSince,
+      initialPaused: widget.initialPaused,
+    );
   }
 
   void _notifyState() {
     widget.onStateChanged?.call(
-      accumulatedMs: _accumulatedElapsed.inMilliseconds,
-      runningSinceMs: _runningSince?.millisecondsSinceEpoch,
-      isPaused: _isPaused,
+      accumulatedMs: _clock.accumulatedMs,
+      runningSinceMs: _clock.runningSinceMs,
+      isPaused: _clock.isPaused,
       quantity: _quantity,
       rpe: _rpe,
     );
   }
 
-  void _startTimer() {
-    _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted || _isPaused) return;
-      _elapsedNotifier.value = _elapsedSeconds;
-    });
-  }
-
   void _togglePause() {
     HapticFeedback.selectionClick();
-    setState(() {
-      final runningSince = _runningSince;
-      if (runningSince != null) {
-        final delta = _now().difference(runningSince);
-        if (!delta.isNegative) {
-          _accumulatedElapsed += delta;
-        }
-        _runningSince = null;
-      } else {
-        _runningSince = _now();
-      }
-    });
+    setState(_clock.togglePause);
     _notifyState();
   }
 
@@ -340,8 +302,10 @@ class ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
                           valueListenable: _elapsedNotifier,
                           builder: (_, elapsed, _) => Text(
                             _isPaused
-                                ? 'Paused · ${_formatElapsed(elapsed)}'
-                                : _formatElapsed(elapsed),
+                                ? 'Paused · ${ActiveCardioClockController.formatElapsed(elapsed)}'
+                                : ActiveCardioClockController.formatElapsed(
+                                    elapsed,
+                                  ),
                             style: TextStyle(
                               fontSize: sizes.subtitleFontSize,
                               fontWeight: FontWeight.w700,
@@ -436,19 +400,4 @@ class ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
       ),
     );
   }
-}
-
-String _formatElapsed(int seconds) {
-  if (seconds >= 3600) {
-    final hours = seconds ~/ 3600;
-    final minutes = (seconds % 3600) ~/ 60;
-    final remainingSeconds = seconds % 60;
-    return '${hours.toString().padLeft(2, '0')}:'
-        '${minutes.toString().padLeft(2, '0')}:'
-        '${remainingSeconds.toString().padLeft(2, '0')}';
-  }
-  final minutes = seconds ~/ 60;
-  final remainingSeconds = seconds % 60;
-  return '${minutes.toString().padLeft(2, '0')}:'
-      '${remainingSeconds.toString().padLeft(2, '0')}';
 }

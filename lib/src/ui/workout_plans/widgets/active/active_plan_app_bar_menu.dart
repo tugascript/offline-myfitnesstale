@@ -26,6 +26,7 @@ import '../../../../data/repositories/workout_plans/utils/workout_plan_schedule_
 import '../../../core/design_system/design_system.dart';
 import '../../view_models/states/workout_plan_record_state.dart';
 import '../../view_models/workout_plan_record_cubit.dart';
+import './active_plan_actions.dart';
 
 enum _ActivePlanMenuAction { skipWeek, delete }
 
@@ -147,20 +148,13 @@ class ActivePlanAppBarMenu extends StatelessWidget {
     );
     if (undoSlots.isEmpty) return;
 
-    AppSnackBar.showInfo(
+    showUndoSkipSnackBar(
       context,
-      'Skipped Week $weekNum',
-      duration: const Duration(seconds: 6),
-      action: SnackBarAction(
-        label: 'Undo',
-        onPressed: () {
-          cubit.undoSkipPlanSlots(
-            workoutPlanRecordId: record.id,
-            week: weekNum,
-            slots: undoSlots,
-          );
-        },
-      ),
+      cubit: cubit,
+      message: 'Skipped Week $weekNum',
+      planRecordId: record.id,
+      week: weekNum,
+      slots: undoSlots,
     );
   }
 

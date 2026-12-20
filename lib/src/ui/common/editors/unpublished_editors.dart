@@ -24,11 +24,7 @@ import '../../../data/utils/enums.dart';
 import '../../core/design_system/design_system.dart';
 import '../../core/view_models/editor_draft_cubit.dart';
 import '../badges/difficulty_badge.dart';
-
-T? _findEnumByName<T extends Enum>(List<T> values, Object? name) {
-  if (name is! String) return null;
-  return values.asNameMap()[name];
-}
+import 'editor_draft_metadata_helpers.dart';
 
 class UnpublishedEditors extends StatefulWidget {
   final List<String> kinds;
@@ -46,6 +42,7 @@ class UnpublishedEditors extends StatefulWidget {
 
 class _UnpublishedEditorsState extends State<UnpublishedEditors> {
   EditorDraftCubit? _ownedDraftCubit;
+  final Set<String> _deletingScopes = {};
   late Future<List<UnpublishedDraftEntry>> _entriesFuture;
 
   EditorDraftCubit get _draftCubit {
@@ -74,9 +71,20 @@ class _UnpublishedEditorsState extends State<UnpublishedEditors> {
     super.dispose();
   }
 
-  Future<void> _discard(String scope) async {
+  Future<void> _discard(String scope, String draftName) async {
+    if (_deletingScopes.contains(scope)) return;
+    final confirmed = await showAppConfirmationDialog(
+      context: context,
+      title: 'Discard draft?',
+      content: 'Discard unpublished draft "$draftName"? This cannot be undone.',
+      confirmLabel: 'Discard',
+      isDestructive: true,
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _deletingScopes.add(scope));
     final deleted = await _draftCubit.deleteScope(scope);
     if (!mounted) return;
+    setState(() => _deletingScopes.remove(scope));
     if (!deleted) {
       AppSnackBar.showError(context, 'Could not discard draft.');
       return;
@@ -91,15 +99,9 @@ class _UnpublishedEditorsState extends State<UnpublishedEditors> {
     Map<String, dynamic> details,
   ) {
     final colors = context.appColors;
-    final difficulty = _findEnumByName(
-      Difficulty.values,
-      details['difficulty'],
-    );
-    final editorType = _findEnumByName(
-      EditorType.values,
-      details['editorType'],
-    );
-    final scheduleType = _findEnumByName(
+    final difficulty = enumByName(Difficulty.values, details['difficulty']);
+    final editorType = enumByName(EditorType.values, details['editorType']);
+    final scheduleType = enumByName(
       WorkoutPlanScheduleType.values,
       details['scheduleType'],
     );
@@ -162,7 +164,8 @@ class _UnpublishedEditorsState extends State<UnpublishedEditors> {
               ),
               AppDeleteIconButton(
                 tooltip: 'Discard draft',
-                onDelete: () => _discard(entry.scope),
+                isLoading: _deletingScopes.contains(entry.scope),
+                onDelete: () => _discard(entry.scope, draftName),
               ),
             ],
           ),

@@ -23,6 +23,7 @@ import '../../../routing/routes.dart';
 import '../../core/design_system/design_system.dart';
 import '../view_models/states/workout_plan_record_state.dart';
 import '../view_models/workout_plan_record_cubit.dart';
+import '../widgets/active/active_plan_actions.dart';
 import '../widgets/active/active_plan_app_bar_menu.dart';
 import '../widgets/active/active_workout_plan_content.dart';
 import '../widgets/active/current_workout_plan_placeholder.dart';
@@ -105,16 +106,9 @@ class _CurrentWorkoutPlanScreenState extends State<CurrentWorkoutPlanScreen> {
 
   void _confirmDeleteRecord(int recordId) {
     final cubit = context.read<WorkoutPlanRecordCubit>();
-    showAppConfirmationDialog(
-      context: context,
-      title: 'Delete Workout Plan Record',
-      icon: Icons.delete,
-      content: 'Are you sure you want to delete this workout plan record? This action cannot be undone.',
-      confirmLabel: 'Delete',
-      isDestructive: true,
-      onConfirm: () {
-        cubit.deleteWorkoutPlanRecord(recordId);
-      },
+    confirmDeletePlanRecord(
+      context,
+      onConfirm: () => cubit.deleteWorkoutPlanRecord(recordId),
     );
   }
 

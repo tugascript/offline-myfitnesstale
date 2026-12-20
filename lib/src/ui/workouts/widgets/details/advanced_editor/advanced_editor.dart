@@ -36,6 +36,7 @@ import '../editors/workout_editor_workspace.dart';
 import '../editors/workout_summary_formatters.dart';
 import './advanced_set_editor.dart';
 import './complex_set_editor_data.dart';
+import './complex_set_editor_rules.dart';
 
 class AdvancedEditor extends StatefulWidget {
   final WorkoutInput? creation;
@@ -214,24 +215,7 @@ class _AdvancedEditorState extends State<AdvancedEditor>
 
     final normalizedSets = _normalizeSetPositions(values);
     for (final set in normalizedSets) {
-      if (set.setType.sharesSingleExercise && set.exercises.length > 1) {
-        final first = set.exercises.first;
-        for (int i = 1; i < set.exercises.length; i++) {
-          final step = set.exercises[i];
-          if (step.exerciseId != null &&
-              step.exerciseId != first.exerciseId &&
-              step.targets.isNotEmpty) {
-            step.targets = [];
-            step.targetsModified = true;
-          }
-          step.exerciseId = first.exerciseId;
-          step.exerciseName = first.exerciseName;
-          step.exerciseMuscleGroup = first.exerciseMuscleGroup;
-          step.alternativeExercises = Set<AlternativeExerciseData>.from(
-            first.alternativeExercises,
-          );
-        }
-      }
+      syncSharedExercise(set);
     }
 
     final workoutCubit = context.read<WorkoutCubit>();
@@ -372,7 +356,6 @@ class _AdvancedEditorState extends State<AdvancedEditor>
           : (row.value.setType != WorkoutSetType.standard
                 ? colors.primary
                 : null),
-      stackControlsOnCompact: true,
       items: _rows.rows,
       isLoading: isBusy,
       addLabel: 'Add Set',

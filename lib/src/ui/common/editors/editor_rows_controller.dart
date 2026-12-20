@@ -18,7 +18,23 @@
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'editor_row_notifier.dart';
+/// Per-row notifier allowing single-row edits without rebuilding the whole list.
+final class EditorRowNotifier<T> extends ChangeNotifier {
+  EditorRowNotifier(this._value);
+
+  T _value;
+
+  T get value => _value;
+
+  void update(T next) {
+    _value = next;
+    notifyListeners();
+  }
+
+  void markChanged() {
+    notifyListeners();
+  }
+}
 
 /// Mixin providing [mutateRows] so structural row edits rebuild before bumping
 /// [EditorRowsController.dataVersion].

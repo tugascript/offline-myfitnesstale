@@ -496,7 +496,13 @@ void main() {
 
       expect(find.text('RESUME DISCARDABLE WORKOUT'), findsOneWidget);
       await tester.tap(find.byTooltip('Discard draft'));
-      for (int i = 0; i < 20; i++) {
+      await tester.pumpAndSettle();
+      expect(find.text('DISCARD DRAFT?'), findsOneWidget);
+      await tester.ensureVisible(find.text('DISCARD'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('DISCARD'));
+      await tester.pump();
+      for (int i = 0; i < 40; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 25)),
         );
