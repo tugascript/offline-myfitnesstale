@@ -33,6 +33,8 @@ final class EditorDraftSession {
   Timer? _timer;
   String? Function()? _pending;
 
+  bool get hasPending => _pending != null;
+
   EditorDraftCubit get _cubit =>
       _sharedCubit ?? (_ownedCubit ??= EditorDraftCubit());
 

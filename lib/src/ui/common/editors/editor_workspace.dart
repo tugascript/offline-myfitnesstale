@@ -434,15 +434,18 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
 
   Future<void> _leave() async {
     if (!_interactive || widget.busy) return;
+    final hadPending = _draft.hasPending;
     _draft.cancelPending();
     setState(() => _phase = _Phase.leaving);
     try {
       _materializeSnapshot(notifyUi: false);
       if (_dirty) {
         final choice = await _promptLeaveChoice();
-        if (!mounted ||
-            choice == null ||
-            choice == _LeaveEditorChoice.continueEditing) {
+        if (!mounted) return;
+        if (choice == null || choice == _LeaveEditorChoice.continueEditing) {
+          if (hadPending) {
+            _draft.scheduleLazy(_materializePayload);
+          }
           return;
         }
         final flushed = await _draft.flush(
@@ -454,6 +457,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
           }
           return;
         }
+      } else if (hadPending) {
+        await _draft.flush(null);
       }
       if (mounted) {
         _exitEditor();

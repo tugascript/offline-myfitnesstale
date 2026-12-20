@@ -89,6 +89,27 @@ void main() {
         EditorDraftColumns.updatedAt.value:
             second[EditorDraftColumns.updatedAt.value],
       });
+
+      // Seed an older row and verify write() preserves id and created_at while advancing updated_at.
+      final olderId = await db.insert(EditorDraft.table, {
+        EditorDraftColumns.scope.value: 'basic:new:Older',
+        EditorDraftColumns.payload.value: '{"v":1}',
+        EditorDraftColumns.createdAt.value: 100,
+        EditorDraftColumns.updatedAt.value: 100,
+      });
+      await dao.write('basic:new:Older', '{"v":2}');
+      final updatedOlder = (await db.query(
+        EditorDraft.table,
+        where: EditorDraftColumns.scope.equal,
+        whereArgs: ['basic:new:Older'],
+      )).single;
+      expect(updatedOlder[EditorDraftColumns.id.value], olderId);
+      expect(updatedOlder[EditorDraftColumns.createdAt.value], 100);
+      expect(updatedOlder[EditorDraftColumns.payload.value], '{"v":2}');
+      expect(
+        updatedOlder[EditorDraftColumns.updatedAt.value] as int,
+        greaterThan(100),
+      );
     },
   );
 
