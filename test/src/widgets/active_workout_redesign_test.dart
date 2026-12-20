@@ -868,4 +868,150 @@ void main() {
       expect(submittedQuantity, 550);
     },
   );
+
+  testWidgets(
+    'ActiveWorkoutScreen restores rest targets from originating strength group when cursor already advanced',
+    (tester) async {
+      final startedAt = DateTime.now().subtract(const Duration(minutes: 4));
+      const strengthWorkout = WorkoutDto(
+        id: 3,
+        name: 'Upper Body',
+        muscleGroups: {MuscleGroup.push},
+        muscles: emptyMuscles,
+        difficulty: Difficulty.intermediate,
+        version: 1,
+        isFavorite: false,
+        totalSets: 2,
+        totalReps: 20,
+        editorType: EditorType.basic,
+        createdBy: CreatedBy.user,
+        sets: [
+          WorkoutSetDto(
+            id: 31,
+            position: 1,
+            setType: WorkoutSetType.standard,
+            minSets: 1,
+            recommendedRestSecs: 120,
+            maxRestSecs: 180,
+            totalExercises: 1,
+            totalReps: 10,
+            exercises: [
+              WorkoutSetExerciseDto(
+                id: 301,
+                position: 1,
+                minReps: 8,
+                maxReps: 10,
+                exerciseId: 1,
+                toMaxReps: false,
+                exercise: benchPress,
+              ),
+            ],
+          ),
+          WorkoutSetDto(
+            id: 32,
+            position: 2,
+            setType: WorkoutSetType.standard,
+            minSets: 1,
+            recommendedRestSecs: 30,
+            maxRestSecs: 45,
+            totalExercises: 1,
+            totalReps: 10,
+            exercises: [
+              WorkoutSetExerciseDto(
+                id: 302,
+                position: 1,
+                minReps: 8,
+                maxReps: 10,
+                exerciseId: 1,
+                toMaxReps: false,
+                exercise: benchPress,
+              ),
+            ],
+          ),
+        ],
+      );
+      final strengthRecord = WorkoutRecordDto(
+        id: 142,
+        workoutId: 3,
+        version: 1,
+        currentSetPosition: 1,
+        currentSetNumber: 1,
+        currentExercisePosition: 0,
+        startedAt: startedAt,
+        totalSets: 2,
+        totalReps: 20,
+        totalRestSecs: 0,
+        totalVolume: 0,
+        muscles: emptyMuscles,
+      );
+
+      final restStartedAtMs = DateTime.now()
+          .subtract(const Duration(seconds: 20))
+          .millisecondsSinceEpoch;
+      await tester.runAsync(
+        () => EditorDraftDao().write(
+          activeWorkoutDraftScope(142),
+          ActiveWorkoutDraft(
+            setPosition: 0,
+            setNumber: 1,
+            exercisePosition: 0,
+            isResting: true,
+            restStartedAtMs: restStartedAtMs,
+            pendingRestSecs: 120,
+            isRoundRest: true,
+            restOriginSetPosition: 0,
+            restOriginSetNumber: 1,
+            restOriginExercisePosition: 0,
+          ).encode(),
+        ),
+      );
+
+      final draftCubit = EditorDraftCubit();
+      final profileCubit = ProfileCubit(
+        profileRepository: ProfileRepository.create(),
+      );
+      final planRecordCubit = WorkoutPlanRecordCubit(
+        workoutPlanRecordRepository: WorkoutPlanRecordRepository.create(),
+        workoutPlanRepository: WorkoutPlanRepository.create(),
+      );
+      final strengthCubit = _StubActiveWorkoutCubit(
+        ActiveWorkoutState(
+          workout: strengthWorkout,
+          workoutRecord: strengthRecord,
+          currentSetPosition: 1,
+          currentSetNumber: 1,
+          currentExercisePosition: 0,
+          isResting: false,
+          currentSetStartedAt: startedAt,
+          isLoading: false,
+          isCompleted: false,
+        ),
+      );
+      addTearDown(() async {
+        await draftCubit.close();
+        await profileCubit.close();
+        await planRecordCubit.close();
+        await strengthCubit.close();
+      });
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<ActiveWorkoutCubit>.value(value: strengthCubit),
+            BlocProvider<ProfileCubit>.value(value: profileCubit),
+            BlocProvider<WorkoutPlanRecordCubit>.value(value: planRecordCubit),
+            BlocProvider<EditorDraftCubit>.value(value: draftCubit),
+          ],
+          child: const MaterialApp(home: ActiveWorkoutScreen(workoutId: 3)),
+        ),
+      );
+      await _pumpUntilFound(tester, find.byType(ActiveRestTimer));
+
+      final timer = tester.widget<ActiveRestTimer>(
+        find.byType(ActiveRestTimer),
+      );
+      expect(timer.recommendedSecs, 120);
+      expect(timer.maxSecs, 180);
+    },
+  );
 }
