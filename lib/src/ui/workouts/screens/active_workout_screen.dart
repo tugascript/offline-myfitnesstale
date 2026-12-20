@@ -24,6 +24,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/workouts/dtos/workout_cardio_set_dto.dart';
 import '../../../data/repositories/workouts/dtos/workout_cardio_set_exercise_dto.dart';
+import '../../../data/repositories/workouts/dtos/workout_set_dto.dart';
 import '../../../data/repositories/workouts/dtos/workout_set_exercise_dto.dart';
 import '../../../data/utils/enums.dart';
 import '../../../data/utils/exercise_details.dart';
@@ -359,6 +360,19 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
       context,
       (cubit) => cubit.writeScope(activeWorkoutDraftScope(recordId), encoded),
     );
+  }
+
+  WorkoutSetDto? _restOriginStrengthSet(ActiveWorkoutState activeState) {
+    if (!_restCursorAlreadyAdvanced) return activeState.currentSet;
+    final sets = activeState.workout?.sets;
+    final originPos = _restOriginSetPosition;
+    if (sets != null &&
+        originPos != null &&
+        originPos >= 0 &&
+        originPos < sets.length) {
+      return sets[originPos];
+    }
+    return activeState.currentSet;
   }
 
   String? _restNextStepSummary(ActiveWorkoutState activeState) {
@@ -717,6 +731,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
             activeState.currentSelectedExerciseId ??
             workoutSetExercise?.exerciseId;
         final currentSet = activeState.currentSet;
+        final restSourceSet = _restOriginStrengthSet(activeState) ?? currentSet;
         final previousCardioRecord =
             activeState.latestMatchingCardioExerciseRecord;
 
@@ -1109,8 +1124,8 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
                                     ActiveRestTimer(
                                       key: _restTimerKey,
                                       recommendedSecs:
-                                          currentSet.recommendedRestSecs,
-                                      maxSecs: currentSet.maxRestSecs,
+                                          restSourceSet!.recommendedRestSecs,
+                                      maxSecs: restSourceSet.maxRestSecs,
                                       startedAt: _restStartedAt,
                                       initialAdjustmentSecs:
                                           _restAdjustmentSecs,
