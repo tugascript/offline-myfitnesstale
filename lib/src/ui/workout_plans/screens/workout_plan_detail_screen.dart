@@ -287,6 +287,14 @@ class _WorkoutPlanDetailScreenState extends State<WorkoutPlanDetailScreen> {
                     WorkoutPlanScheduleCard(weeks: plan.weeks!),
                   SizedBox(height: sizes.spacing),
                   BlocBuilder<WorkoutPlanRecordCubit, WorkoutPlanRecordState>(
+                    buildWhen: (previous, current) =>
+                        previous.isLoading != current.isLoading ||
+                        previous.currentPlanRecord.isActiveInProgressPlan(
+                              plan.id,
+                            ) !=
+                            current.currentPlanRecord.isActiveInProgressPlan(
+                              plan.id,
+                            ),
                     builder: (context, recordState) {
                       final isActive = recordState.currentPlanRecord
                           .isActiveInProgressPlan(plan.id);
@@ -329,7 +337,6 @@ class _WorkoutPlanDetailScreenState extends State<WorkoutPlanDetailScreen> {
                         onHistory: () => context.push(
                           WorkoutPlanHistoryScreen.location(plan.id),
                         ),
-                        historyLabel: 'History',
                         onDuplicate: showDuplicateDialog,
                       );
                     },

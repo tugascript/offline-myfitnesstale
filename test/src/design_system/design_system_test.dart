@@ -1269,32 +1269,33 @@ void main() {
           required bool showMutationButtons,
           VoidCallback? onDuplicate,
           VoidCallback? onSecondaryAction,
+          String? secondaryActionLabel = 'Targets',
           bool isLoading = false,
           Size size = const Size(400, 800),
           double textScale = 1.0,
-        }) {
-          return tester.pumpWidget(
+        }) async {
+          await tester.binding.setSurfaceSize(size);
+          await tester.pumpWidget(
             MaterialApp(
               theme: ThemeGenerator.lightTheme,
-              home: MediaQuery(
-                data: MediaQueryData(
-                  size: size,
-                  textScaler: TextScaler.linear(textScale),
-                ),
-                child: Scaffold(
-                  body: SingleChildScrollView(
-                    child: AppActionButtons(
-                      isLoading: isLoading,
-                      showMutationButtons: showMutationButtons,
-                      onStart: () {},
-                      onHistory: () {},
-                      onSecondaryAction: onSecondaryAction,
-                      secondaryActionLabel: 'Targets',
-                      secondaryActionIcon: Icons.track_changes,
-                      onDuplicate: onDuplicate,
-                      onEdit: showMutationButtons ? () {} : null,
-                      onDelete: showMutationButtons ? () {} : null,
-                    ),
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(textScale)),
+                child: child!,
+              ),
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: AppActionButtons(
+                    isLoading: isLoading,
+                    showMutationButtons: showMutationButtons,
+                    onStart: () {},
+                    onHistory: () {},
+                    onSecondaryAction: onSecondaryAction,
+                    secondaryActionLabel: secondaryActionLabel,
+                    secondaryActionIcon: Icons.track_changes,
+                    onDuplicate: onDuplicate,
+                    onEdit: showMutationButtons ? () {} : null,
+                    onDelete: showMutationButtons ? () {} : null,
                   ),
                 ),
               ),
@@ -1302,8 +1303,23 @@ void main() {
           );
         }
 
-        await tester.binding.setSurfaceSize(const Size(400, 800));
+        Rect rectOf(Type type, String label) =>
+            tester.getRect(find.widgetWithText(type, label));
+
+        void expectStacked(String top, String bottom) => expect(
+          tester.getBottomLeft(find.text(top)).dy,
+          lessThan(tester.getTopLeft(find.text(bottom)).dy),
+        );
+
         addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        expect(
+          () => AppActionButtons(
+            showMutationButtons: false,
+            onSecondaryAction: () {},
+          ),
+          throwsAssertionError,
+        );
 
         // Lone DUPLICATE spans full width when secondary action is omitted.
         await pumpButtons(
@@ -1315,15 +1331,9 @@ void main() {
         expect(find.text('EDIT'), findsNothing);
         expect(find.text('DELETE'), findsNothing);
 
-        final startRect = tester.getRect(
-          find.widgetWithText(AppElevatedButton, 'START'),
-        );
-        final historyRect = tester.getRect(
-          find.widgetWithText(AppElevatedButton, 'HISTORY'),
-        );
-        final duplicateAloneRect = tester.getRect(
-          find.widgetWithText(AppOutlinedButton, 'DUPLICATE'),
-        );
+        final startRect = rectOf(AppElevatedButton, 'START');
+        final historyRect = rectOf(AppElevatedButton, 'HISTORY');
+        final duplicateAloneRect = rectOf(AppOutlinedButton, 'DUPLICATE');
         expect(startRect.top, historyRect.top);
         expect(duplicateAloneRect.left, startRect.left);
         expect(duplicateAloneRect.right, historyRect.right);
@@ -1331,6 +1341,16 @@ void main() {
         await tester.tap(find.text('DUPLICATE'));
         await tester.pump();
         expect(duplicateCount, 1);
+
+        // Lone secondary action spans full width when DUPLICATE is omitted.
+        await pumpButtons(
+          showMutationButtons: false,
+          onSecondaryAction: () => secondaryCount++,
+        );
+        final targetsAloneRect = rectOf(AppOutlinedButton, 'TARGETS');
+        expect(find.text('DUPLICATE'), findsNothing);
+        expect(targetsAloneRect.left, startRect.left);
+        expect(targetsAloneRect.right, historyRect.right);
 
         // isLoading disables secondary and DUPLICATE taps.
         await pumpButtons(
@@ -1355,24 +1375,12 @@ void main() {
         await tester.pump();
         expect(secondaryCount, 1);
 
-        final row1Left = tester.getRect(
-          find.widgetWithText(AppElevatedButton, 'START'),
-        );
-        final row1Right = tester.getRect(
-          find.widgetWithText(AppElevatedButton, 'HISTORY'),
-        );
-        final row2Left = tester.getRect(
-          find.widgetWithText(AppOutlinedButton, 'TARGETS'),
-        );
-        final row2Right = tester.getRect(
-          find.widgetWithText(AppOutlinedButton, 'DUPLICATE'),
-        );
-        final row3Left = tester.getRect(
-          find.widgetWithText(AppOutlinedButton, 'EDIT'),
-        );
-        final row3Right = tester.getRect(
-          find.widgetWithText(AppOutlinedButton, 'DELETE'),
-        );
+        final row1Left = rectOf(AppElevatedButton, 'START');
+        final row1Right = rectOf(AppElevatedButton, 'HISTORY');
+        final row2Left = rectOf(AppOutlinedButton, 'TARGETS');
+        final row2Right = rectOf(AppOutlinedButton, 'DUPLICATE');
+        final row3Left = rectOf(AppOutlinedButton, 'EDIT');
+        final row3Right = rectOf(AppOutlinedButton, 'DELETE');
         expect(row1Left.top, row1Right.top);
         expect(row2Left.top, row2Right.top);
         expect(row3Left.top, row3Right.top);
@@ -1388,7 +1396,6 @@ void main() {
         expect(find.text('TARGETS'), findsNothing);
 
         // Narrow width + 200% text scaling stacks all 3 rows vertically without overflow.
-        await tester.binding.setSurfaceSize(const Size(320, 640));
         await pumpButtons(
           showMutationButtons: true,
           onSecondaryAction: () {},
@@ -1398,18 +1405,140 @@ void main() {
         );
         await tester.pump();
         expect(tester.takeException(), isNull);
-        expect(
-          tester.getBottomLeft(find.text('START')).dy,
-          lessThan(tester.getTopLeft(find.text('HISTORY')).dy),
+        expectStacked('START', 'HISTORY');
+        expectStacked('TARGETS', 'DUPLICATE');
+        expectStacked('EDIT', 'DELETE');
+      },
+    );
+
+    testWidgets(
+      'AppButtonRow handles empty, single, unbounded, width-only, and text-scale-only stacking',
+      (tester) async {
+        Future<void> pumpRow(
+          Widget child, {
+          Size size = const Size(400, 800),
+          double textScale = 1.0,
+        }) async {
+          await tester.binding.setSurfaceSize(size);
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeGenerator.lightTheme,
+              builder: (context, content) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(textScale)),
+                child: content!,
+              ),
+              home: Scaffold(body: child),
+            ),
+          );
+        }
+
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        // Empty renders nothing.
+        await pumpRow(const AppButtonRow(children: []));
+        expect(find.byType(SizedBox), findsOneWidget);
+
+        // Single child stretches full width in bounded parent.
+        await pumpRow(
+          AppButtonRow(
+            children: [AppOutlinedButton(label: 'ONE', onPressed: () {})],
+          ),
+        );
+        expect(tester.getRect(find.byType(AppOutlinedButton)).width, 400);
+
+        // Single child inside unbounded horizontal parent does not throw.
+        await pumpRow(
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                AppButtonRow(
+                  children: [AppOutlinedButton(label: 'ONE', onPressed: () {})],
+                ),
+              ],
+            ),
+          ),
+        );
+        expect(tester.takeException(), isNull);
+
+        // Multiple children inside unbounded horizontal parent (normal and >=1.5x scale).
+        for (final scale in [1.0, 1.6]) {
+          await pumpRow(
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  AppButtonRow(
+                    children: [
+                      AppOutlinedButton(label: 'EDIT', onPressed: () {}),
+                      AppOutlinedButton(label: 'DELETE', onPressed: () {}),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            textScale: scale,
+          );
+          expect(tester.takeException(), isNull);
+        }
+
+        // 336px @ 1.0x stays side-by-side (360px phone with padding).
+        await pumpRow(
+          SizedBox(
+            width: 336,
+            child: AppButtonRow(
+              children: [
+                AppOutlinedButton(label: 'EDIT', onPressed: () {}),
+                AppOutlinedButton(label: 'DELETE', onPressed: () {}),
+              ],
+            ),
+          ),
         );
         expect(
-          tester.getBottomLeft(find.text('TARGETS')).dy,
-          lessThan(tester.getTopLeft(find.text('DUPLICATE')).dy),
+          tester.getRect(find.text('EDIT')).top,
+          tester.getRect(find.text('DELETE')).top,
+        );
+
+        // Width-only stacking (320px @ 1.0x).
+        await pumpRow(
+          SizedBox(
+            width: 320,
+            child: AppButtonRow(
+              children: [
+                AppOutlinedButton(label: 'EDIT', onPressed: () {}),
+                AppOutlinedButton(label: 'DELETE', onPressed: () {}),
+              ],
+            ),
+          ),
         );
         expect(
           tester.getBottomLeft(find.text('EDIT')).dy,
           lessThan(tester.getTopLeft(find.text('DELETE')).dy),
         );
+
+        // Coupled text-scale stacking (360px @ 1.3x and 400px @ 1.5x).
+        for (final (:width, :scale) in [
+          (width: 360.0, scale: 1.3),
+          (width: 400.0, scale: 1.5),
+        ]) {
+          await pumpRow(
+            SizedBox(
+              width: width,
+              child: AppButtonRow(
+                children: [
+                  AppOutlinedButton(label: 'TARGETS', onPressed: () {}),
+                  AppOutlinedButton(label: 'DUPLICATE', onPressed: () {}),
+                ],
+              ),
+            ),
+            textScale: scale,
+          );
+          expect(
+            tester.getBottomLeft(find.text('TARGETS')).dy,
+            lessThan(tester.getTopLeft(find.text('DUPLICATE')).dy),
+          );
+        }
       },
     );
   });

@@ -37,29 +37,32 @@ class AppMutationButtons extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sizes = context.appSizes;
+    final padding = horizontalPadding ?? context.appSizes.thirdPadding;
+    final row = AppButtonRow(
+      children: [
+        AppOutlinedButton(
+          isLoading: isLoading,
+          onPressed: onEdit,
+          label: 'EDIT',
+          icon: Icons.edit,
+        ),
+        AppOutlinedButton(
+          isLoading: isLoading,
+          onPressed: onDelete,
+          label: 'DELETE',
+          icon: Icons.delete,
+          isDestructive: true,
+        ),
+      ],
+    );
+
+    if (padding == 0) {
+      return row;
+    }
 
     return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: horizontalPadding ?? sizes.thirdPadding,
-      ),
-      child: AppButtonRow(
-        children: [
-          AppOutlinedButton(
-            isLoading: isLoading,
-            onPressed: onEdit,
-            label: 'EDIT',
-            icon: Icons.edit,
-          ),
-          AppOutlinedButton(
-            isLoading: isLoading,
-            onPressed: onDelete,
-            label: 'DELETE',
-            icon: Icons.delete,
-            isDestructive: true,
-          ),
-        ],
-      ),
+      padding: EdgeInsets.symmetric(horizontal: padding),
+      child: row,
     );
   }
 }

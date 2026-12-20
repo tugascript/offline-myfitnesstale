@@ -11,6 +11,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_record_model.d
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_week_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_workout_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_workout_record_model.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/screens/active_workout_plan_screen.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/screens/workout_plan_history_screen.dart';
 
 import 'support/device_test_harness.dart';
@@ -110,8 +111,15 @@ void main() {
 
       await tester.ensureVisible(find.text('START'));
       await tester.tap(find.text('START'));
-      await harness.pumpUntilFound(tester, find.text(workoutNames[0]));
-      await harness.pumpUntilFound(tester, find.text('START'));
+      final activeScreen = find.byType(ActiveWorkoutPlanScreen);
+      await harness.pumpUntilFound(
+        tester,
+        find.descendant(of: activeScreen, matching: find.text(workoutNames[0])),
+      );
+      await harness.pumpUntilFound(
+        tester,
+        find.descendant(of: activeScreen, matching: find.text('START')),
+      );
       expect(
         await _countWhere(
           db,
