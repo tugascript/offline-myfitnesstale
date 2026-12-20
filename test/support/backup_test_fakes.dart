@@ -107,6 +107,7 @@ class FakeBackupSchedulerClient implements BackupSchedulerClient {
     required int earliestBeginSeconds,
     required bool requiresNetwork,
     required bool requiresUnmetered,
+    int? lastCompletedAt,
   }) async {
     syncCalls++;
     lastEarliestBeginSeconds = earliestBeginSeconds;
@@ -114,6 +115,9 @@ class FakeBackupSchedulerClient implements BackupSchedulerClient {
       throw PlatformException(code: 'SCHEDULER_ERR');
     }
   }
+
+  @override
+  Future<void> recordLastCompletedAt(int unixSeconds) async {}
 
   @override
   Future<bool> tryAcquireExecutionLock() async => lockAcquired;
@@ -160,13 +164,15 @@ class FakeBackupDestination implements BackupDestination {
   }
 
   @override
-  Future<void> deleteBackup({
-    required String remoteFileId,
+  Future<void> deleteBackups({
+    required List<String> remoteFileIds,
     String? destinationUri,
   }) async {
-    deletedIds.add(remoteFileId);
-    storedBytes.remove(remoteFileId);
-    files.removeWhere((f) => f.id == remoteFileId);
+    for (final id in remoteFileIds) {
+      deletedIds.add(id);
+      storedBytes.remove(id);
+      files.removeWhere((f) => f.id == id);
+    }
   }
 
   @override
@@ -192,7 +198,6 @@ class FakeBackupDestination implements BackupDestination {
   Future<List<RemoteBackupFileDto>> listBackups({
     String? destinationUri,
     bool interactiveAuth = false,
-    bool includeCloudDiscovery = true,
   }) async {
     if (listError != null) throw listError!;
     return List<RemoteBackupFileDto>.from(files);

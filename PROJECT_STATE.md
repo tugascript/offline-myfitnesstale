@@ -51,17 +51,18 @@ All SQLite models and `JsonData` helpers implement `toJson()` and `fromJson()`.
 `BackupRepository` supports exporting all 42 user/app data tables (omitting
 `migrations`, `backup_configs`, `backup_passkeys`, and `backups`) atomically
 inside a SQLite transaction to:
-- `.emftbackup` (v1 binary `MFTB` header, flags `0x03`, GZIP level 6, random
+- `.emftbackup` (v1 binary `MFTB` header, flags `0x03`, GZIP level 3, random
   16-byte salt, random 24-byte nonce, Argon2id 64 MiB / ops 3 / 32-byte key,
   XChaCha20-Poly1305 IETF AEAD with full 46-byte header as AAD, `SecureKey.dispose()`,
-  executed in a worker isolate);
-- `.umftbackup` (v1 binary `MFTB` header, flags `0x02`, GZIP level 6, executed
+  executed in a single worker isolate);
+- `.umftbackup` (v1 binary `MFTB` header, flags `0x02`, GZIP level 3, executed
   in a worker isolate); and
 - plain `.json` (`exportDataToJson()`).
 Separately, `BackupRepository.exportDatabaseSnapshot()` exports a standalone
 SQLite `.db` snapshot (via `VACUUM INTO` with a WAL checkpoint fallback) that
-scrubs `backup_passkeys` (with `PRAGMA foreign_keys = ON` so
-`backups.backup_passkey_id` is set to `NULL`, followed by `VACUUM`) while
+scrubs `backup_passkeys` (with `PRAGMA foreign_keys = ON` and
+`PRAGMA secure_delete = ON` so `backups.backup_passkey_id` is set to `NULL`
+and freed pages are zeroed without a second full-DB `VACUUM`) while
 retaining all 42 user/app tables plus `migrations`, `backup_configs`, and
 `backups` metadata.
 Exports stage files under `<appDocs>/exports/` via `LocalFileStorageService`,

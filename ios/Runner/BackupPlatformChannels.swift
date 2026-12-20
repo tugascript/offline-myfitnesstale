@@ -65,6 +65,7 @@ final class BackupPlatformChannels {
   private static let scheduleEnabledKey = "mft_backup_schedule_enabled"
   private static let scheduleIntervalKey = "mft_backup_schedule_interval_s"
   private static let scheduleNetworkKey = "mft_backup_schedule_requires_network"
+  private static let scheduleLastCompletedKey = "mft_backup_last_completed_at"
 
   private static let ubiquityLock = NSLock()
   private static var cachedUbiquityToken: (NSCopying & NSObjectProtocol)?
@@ -119,13 +120,33 @@ final class BackupPlatformChannels {
     }
   }
 
+  static func isScheduledBackupDueFromDefaults() -> Bool {
+    let defaults = UserDefaults.standard
+    guard defaults.bool(forKey: scheduleEnabledKey) else { return false }
+    let interval = defaults.double(forKey: scheduleIntervalKey)
+    let effectiveInterval = interval > 0 ? interval : 86400
+    let lastCompleted = defaults.double(forKey: scheduleLastCompletedKey)
+    guard lastCompleted > 0 else { return true }
+    let elapsed = Date().timeIntervalSince1970 - lastCompleted
+    return elapsed < 0 || elapsed >= effectiveInterval
+  }
+
   static func rescheduleBackgroundTaskFromDefaultsIfEnabled() {
     let defaults = UserDefaults.standard
     guard defaults.bool(forKey: scheduleEnabledKey) else { return }
     let interval = defaults.double(forKey: scheduleIntervalKey)
+    let effectiveInterval = interval > 0 ? interval : 86400
     let requiresNetwork = defaults.object(forKey: scheduleNetworkKey) as? Bool ?? true
+    let lastCompleted = defaults.double(forKey: scheduleLastCompletedKey)
+    let earliest: TimeInterval
+    if lastCompleted > 0 {
+      let remaining = (lastCompleted + effectiveInterval) - Date().timeIntervalSince1970
+      earliest = min(max(60, remaining), effectiveInterval)
+    } else {
+      earliest = effectiveInterval
+    }
     registerBackgroundTaskRequest(
-      earliestBeginSeconds: interval > 0 ? interval : 86400,
+      earliestBeginSeconds: earliest,
       requiresNetwork: requiresNetwork
     )
   }
@@ -205,12 +226,19 @@ final class BackupPlatformChannels {
     var coordErr: NSError?
     var writeErr: Error?
     NSFileCoordinator().coordinate(writingItemAt: destinationURL, options: .forReplacing, error: &coordErr) { coordinatedURL in
+      let tempURL = coordinatedURL.deletingLastPathComponent()
+        .appendingPathComponent(".\(coordinatedURL.lastPathComponent).tmp-\(UUID().uuidString)")
       do {
+        try FileManager.default.copyItem(at: sourceURL, to: tempURL)
         if FileManager.default.fileExists(atPath: coordinatedURL.path) {
-          try FileManager.default.removeItem(at: coordinatedURL)
+          _ = try FileManager.default.replaceItemAt(coordinatedURL, withItemAt: tempURL)
+        } else {
+          try FileManager.default.moveItem(at: tempURL, to: coordinatedURL)
         }
-        try FileManager.default.copyItem(at: sourceURL, to: coordinatedURL)
-      } catch { writeErr = error }
+      } catch {
+        try? FileManager.default.removeItem(at: tempURL)
+        writeErr = error
+      }
     }
     if let err = writeErr ?? coordErr { throw err }
     let attrs = try? FileManager.default.attributesOfItem(atPath: sourceURL.path)
@@ -261,6 +289,21 @@ final class BackupPlatformChannels {
     return rawName
   }
 
+  private static func makeEntryDict(
+    fileName: String,
+    sizeBytes: Int64,
+    modifiedDate: Date,
+    isDownloaded: Bool
+  ) -> [String: Any] {
+    [
+      "id": fileName,
+      "fileName": fileName,
+      "sizeBytes": sizeBytes,
+      "modifiedAtMs": Int64(modifiedDate.timeIntervalSince1970 * 1000.0),
+      "isDownloaded": isDownloaded,
+    ]
+  }
+
   private static func scanBackupEntries(in dir: URL, checkUbiquitous: Bool) -> [String: [String: Any]] {
     var keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
     if checkUbiquitous { keys.append(.ubiquitousItemDownloadingStatusKey) }
@@ -270,23 +313,23 @@ final class BackupPlatformChannels {
       options: []
     ) else { return [:] }
 
+    let keySet = Set(keys)
     var entries: [String: [String: Any]] = [:]
     for url in urls {
       let rawName = url.lastPathComponent
       let normalized = checkUbiquitous ? normalizeICloudPlaceholderName(rawName) : rawName
       guard isSafeManagedBackupFileName(normalized) else { continue }
-      let values = try? url.resourceValues(forKeys: Set(keys))
+      let values = try? url.resourceValues(forKeys: keySet)
       let isDownloaded = !checkUbiquitous || (!rawName.hasSuffix(".icloud") &&
         (values?.ubiquitousItemDownloadingStatus == nil ||
          values?.ubiquitousItemDownloadingStatus == .current))
       let modDate = values?.contentModificationDate ?? Date(timeIntervalSince1970: 0)
-      entries[normalized] = [
-        "id": normalized,
-        "fileName": normalized,
-        "sizeBytes": Int64(values?.fileSize ?? 0),
-        "modifiedAtMs": Int64(modDate.timeIntervalSince1970 * 1000.0),
-        "isDownloaded": isDownloaded,
-      ]
+      entries[normalized] = makeEntryDict(
+        fileName: normalized,
+        sizeBytes: Int64(values?.fileSize ?? 0),
+        modifiedDate: modDate,
+        isDownloaded: isDownloaded
+      )
     }
     return entries
   }
@@ -351,9 +394,6 @@ final class BackupPlatformChannels {
           Self.completeOnMain(result, FlutterError(code: "ICLOUD_DOWNLOAD_FAILED", message: error.localizedDescription, details: nil))
         }
       }
-    case "deleteFile":
-      let ids = (args?["remoteId"] as? String).map { [$0] } ?? []
-      deleteICloudFiles(remoteIds: ids, result: result)
     case "deleteFiles":
       deleteICloudFiles(remoteIds: args?["remoteIds"] as? [String] ?? [], result: result)
     default:
@@ -412,35 +452,26 @@ final class BackupPlatformChannels {
           query.disableUpdates()
           query.stop()
 
-          // Snapshot raw metadata tuples quickly on main, then filter/sort off-main.
-          var rawItems: [(URL, String, Int64, Date, String?)] = []
           for item in query.results {
             guard let m = item as? NSMetadataItem,
                   let url = m.value(forAttribute: NSMetadataItemURLKey) as? URL,
+                  url.deletingLastPathComponent().standardizedFileURL == expectedBackupsDir,
                   let rawName = m.value(forAttribute: NSMetadataItemFSNameKey) as? String
             else { continue }
+            let normalized = Self.normalizeICloudPlaceholderName(rawName)
+            guard Self.isSafeManagedBackupFileName(normalized) else { continue }
             let size = (m.value(forAttribute: NSMetadataItemFSSizeKey) as? NSNumber)?.int64Value ?? 0
             let modDate = (m.value(forAttribute: NSMetadataItemFSContentChangeDateKey) as? Date) ?? Date(timeIntervalSince1970: 0)
             let status = m.value(forAttribute: NSMetadataUbiquitousItemDownloadingStatusKey) as? String
-            rawItems.append((url, rawName, size, modDate, status))
+            let isDownloaded = status == nil || status == NSMetadataUbiquitousItemDownloadingStatusCurrent
+            entriesByName[normalized] = Self.makeEntryDict(
+              fileName: normalized,
+              sizeBytes: size,
+              modifiedDate: modDate,
+              isDownloaded: isDownloaded
+            )
           }
-
-          DispatchQueue.global(qos: .userInitiated).async {
-            for (url, rawName, size, modDate, status) in rawItems {
-              guard url.deletingLastPathComponent().standardizedFileURL == expectedBackupsDir else { continue }
-              let normalized = Self.normalizeICloudPlaceholderName(rawName)
-              guard Self.isSafeManagedBackupFileName(normalized) else { continue }
-              let isDownloaded = status == nil || status == NSMetadataUbiquitousItemDownloadingStatusCurrent
-              entriesByName[normalized] = [
-                "id": normalized,
-                "fileName": normalized,
-                "sizeBytes": size,
-                "modifiedAtMs": Int64(modDate.timeIntervalSince1970 * 1000.0),
-                "isDownloaded": isDownloaded,
-              ]
-            }
-            Self.completeOnMain(result, Self.sortBackupEntries(entriesByName.values))
-          }
+          Self.completeOnMain(result, Self.sortBackupEntries(entriesByName.values))
         }
 
         observer = NotificationCenter.default.addObserver(
@@ -473,49 +504,53 @@ final class BackupPlatformChannels {
     backoffSeconds: TimeInterval,
     result: @escaping FlutterResult
   ) {
-    var mutableSourceURL = sourceURL
-    mutableSourceURL.removeAllCachedResourceValues()
-    let values = try? mutableSourceURL.resourceValues(
-      forKeys: [.ubiquitousItemDownloadingStatusKey, .ubiquitousItemDownloadingErrorKey]
-    )
-    if let downloadError = values?.ubiquitousItemDownloadingError {
-      Self.completeOnMain(result, FlutterError(code: "ICLOUD_DOWNLOAD_FAILED", message: downloadError.localizedDescription, details: nil))
-      return
-    }
-    let isReady =
-      values?.ubiquitousItemDownloadingStatus == .current ||
-      (values?.ubiquitousItemDownloadingStatus == nil && FileManager.default.fileExists(atPath: mutableSourceURL.path))
+    let placeholderURL = sourceURL.deletingLastPathComponent()
+      .appendingPathComponent(".\(sourceURL.lastPathComponent).icloud", isDirectory: false)
+    var currentDelay = backoffSeconds
 
-    if isReady {
-      do {
-        try Self.coordinateReading(at: mutableSourceURL) { coordinatedURL in
-          try Self.copyFileWithLimit(from: coordinatedURL, to: destinationURL, maxBytes: Self.maxDownloadBytes)
-        }
-        Self.completeOnMain(result, true)
-      } catch let channelErr as ChannelError {
-        try? FileManager.default.removeItem(at: destinationURL)
-        Self.completeOnMain(result, channelErr.toFlutterError(fallbackCode: "ICLOUD_DOWNLOAD_FAILED"))
-      } catch {
-        try? FileManager.default.removeItem(at: destinationURL)
-        Self.completeOnMain(result, FlutterError(code: "ICLOUD_DOWNLOAD_FAILED", message: error.localizedDescription, details: nil))
-      }
-      return
-    }
-
-    if Date() >= deadline {
-      Self.completeOnMain(result, FlutterError(code: "ICLOUD_DOWNLOAD_FAILED", message: "Timed out waiting for iCloud download.", details: nil))
-      return
-    }
-
-    let nextDelay = min(backoffSeconds, max(0.05, deadline.timeIntervalSinceNow))
-    DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + nextDelay) { [weak self] in
-      self?.awaitDownloadAndCopy(
-        sourceURL: mutableSourceURL,
-        destinationURL: destinationURL,
-        deadline: deadline,
-        backoffSeconds: min(backoffSeconds * 2.0, 0.4),
-        result: result
+    while true {
+      var mutableSourceURL = sourceURL
+      mutableSourceURL.removeAllCachedResourceValues()
+      let values = try? mutableSourceURL.resourceValues(
+        forKeys: [.ubiquitousItemDownloadingStatusKey, .ubiquitousItemDownloadingErrorKey]
       )
+      if let downloadError = values?.ubiquitousItemDownloadingError {
+        Self.completeOnMain(result, FlutterError(code: "ICLOUD_DOWNLOAD_FAILED", message: downloadError.localizedDescription, details: nil))
+        return
+      }
+      let status = values?.ubiquitousItemDownloadingStatus
+      let sourceExists = FileManager.default.fileExists(atPath: mutableSourceURL.path)
+      let placeholderExists = FileManager.default.fileExists(atPath: placeholderURL.path)
+
+      if status == .current || (status == nil && sourceExists) {
+        do {
+          try Self.coordinateReading(at: mutableSourceURL) { coordinatedURL in
+            try Self.copyFileWithLimit(from: coordinatedURL, to: destinationURL, maxBytes: Self.maxDownloadBytes)
+          }
+          Self.completeOnMain(result, true)
+        } catch let channelErr as ChannelError {
+          try? FileManager.default.removeItem(at: destinationURL)
+          Self.completeOnMain(result, channelErr.toFlutterError(fallbackCode: "ICLOUD_DOWNLOAD_FAILED"))
+        } catch {
+          try? FileManager.default.removeItem(at: destinationURL)
+          Self.completeOnMain(result, FlutterError(code: "ICLOUD_DOWNLOAD_FAILED", message: error.localizedDescription, details: nil))
+        }
+        return
+      }
+
+      if status == nil && !sourceExists && !placeholderExists {
+        Self.completeOnMain(result, FlutterError(code: "FILE_NOT_FOUND", message: "Selected iCloud backup no longer exists.", details: nil))
+        return
+      }
+
+      if Date() >= deadline {
+        Self.completeOnMain(result, FlutterError(code: "ICLOUD_DOWNLOAD_FAILED", message: "Timed out waiting for iCloud download.", details: nil))
+        return
+      }
+
+      let sleepInterval = min(currentDelay, max(0.05, deadline.timeIntervalSinceNow))
+      Thread.sleep(forTimeInterval: sleepInterval)
+      currentDelay = min(currentDelay * 2.0, 0.4)
     }
   }
 
@@ -602,9 +637,6 @@ final class BackupPlatformChannels {
           Self.sortBackupEntries(Self.scanBackupEntries(in: folderURL, checkUbiquitous: false).values)
         }
       }
-    case "deleteFile":
-      let names = (args?["fileName"] as? String).map { [$0] } ?? []
-      deleteLocalFolderFiles(bookmark: args?["bookmark"] as? String, fileNames: names, result: result)
     case "deleteFiles":
       deleteLocalFolderFiles(
         bookmark: args?["bookmark"] as? String,
@@ -670,22 +702,39 @@ final class BackupPlatformChannels {
     case "syncSchedule":
       let args = call.arguments as? [String: Any]
       let enabled = args?["enabled"] as? Bool ?? false
-      defaults.set(enabled, forKey: Self.scheduleEnabledKey)
-      if !enabled {
-        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.scheduledBackupTaskId)
-        result(nil)
-        return
-      }
-      let earliestSeconds = Double(args?["earliestBeginSeconds"] as? Int ?? 86400)
+      let intervalSeconds = Double(
+        args?["intervalSeconds"] as? Int ?? ((args?["intervalHours"] as? Int ?? 24) * 3600)
+      )
+      let earliestSeconds = Double(args?["earliestBeginSeconds"] as? Int ?? Int(intervalSeconds))
       let requiresNetwork = args?["requiresNetwork"] as? Bool ?? true
-      defaults.set(earliestSeconds, forKey: Self.scheduleIntervalKey)
-      defaults.set(requiresNetwork, forKey: Self.scheduleNetworkKey)
-      Self.registerBackgroundTaskRequest(earliestBeginSeconds: earliestSeconds, requiresNetwork: requiresNetwork)
+      let lastCompletedAt = (args?["lastCompletedAt"] as? NSNumber)?.doubleValue
+      DispatchQueue.global(qos: .utility).async {
+        defaults.set(enabled, forKey: Self.scheduleEnabledKey)
+        if !enabled {
+          BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.scheduledBackupTaskId)
+          Self.completeOnMain(result, nil)
+          return
+        }
+        defaults.set(max(60, intervalSeconds), forKey: Self.scheduleIntervalKey)
+        defaults.set(requiresNetwork, forKey: Self.scheduleNetworkKey)
+        if let lastCompletedAt, lastCompletedAt > 0 {
+          defaults.set(lastCompletedAt, forKey: Self.scheduleLastCompletedKey)
+        }
+        Self.registerBackgroundTaskRequest(earliestBeginSeconds: earliestSeconds, requiresNetwork: requiresNetwork)
+        Self.completeOnMain(result, nil)
+      }
+    case "recordLastCompletedAt":
+      let args = call.arguments as? [String: Any]
+      if let completedAt = (args?["lastCompletedAt"] as? NSNumber)?.doubleValue, completedAt > 0 {
+        defaults.set(completedAt, forKey: Self.scheduleLastCompletedKey)
+      }
       result(nil)
     case "cancelSchedule":
-      defaults.set(false, forKey: Self.scheduleEnabledKey)
-      BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.scheduledBackupTaskId)
-      result(nil)
+      DispatchQueue.global(qos: .utility).async {
+        defaults.set(false, forKey: Self.scheduleEnabledKey)
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.scheduledBackupTaskId)
+        Self.completeOnMain(result, nil)
+      }
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -756,17 +805,22 @@ private final class FolderPickerDelegate: NSObject,
 
   func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
     guard let url = urls.first else { finish(nil); return }
-    let accessed = url.startAccessingSecurityScopedResource()
-    defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-    do {
-      let bookmarkData = try url.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil)
-      finish([
-        "uri": "ios_bookmark",
-        "bookmark": bookmarkData.base64EncodedString(),
-        "displayName": url.lastPathComponent.isEmpty ? "Selected folder" : url.lastPathComponent,
-      ])
-    } catch {
-      finish(FlutterError(code: "PICK_FOLDER_FAILED", message: error.localizedDescription, details: nil))
+    let displayName = url.lastPathComponent.isEmpty ? "Selected folder" : url.lastPathComponent
+    DispatchQueue.global(qos: .userInitiated).async {
+      let accessed = url.startAccessingSecurityScopedResource()
+      defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+      do {
+        let bookmarkData = try url.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil)
+        let payload: [String: Any] = [
+          "uri": "ios_bookmark",
+          "bookmark": bookmarkData.base64EncodedString(),
+          "displayName": displayName,
+        ]
+        DispatchQueue.main.async { self.finish(payload) }
+      } catch {
+        let err = FlutterError(code: "PICK_FOLDER_FAILED", message: error.localizedDescription, details: nil)
+        DispatchQueue.main.async { self.finish(err) }
+      }
     }
   }
 

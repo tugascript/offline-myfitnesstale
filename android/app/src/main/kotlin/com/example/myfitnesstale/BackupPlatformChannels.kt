@@ -8,8 +8,6 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.Build
 import android.os.FileUtils
-import android.os.Handler
-import android.os.Looper
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import androidx.work.BackoffPolicy
@@ -27,9 +25,14 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.util.PathUtils
 import java.io.File
-import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 object BackupExecutionLock {
   private val locked = AtomicBoolean(false)
@@ -47,8 +50,7 @@ class BackupPlatformChannels(
 ) {
   private class ChannelError(val code: String, override val message: String) : Exception(message)
 
-  private val mainHandler = Handler(Looper.getMainLooper())
-  private val ioExecutor = Executors.newFixedThreadPool(4)
+  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
   private var pendingDriveAuthResult: MethodChannel.Result? = null
   private var pendingFolderPickResult: MethodChannel.Result? = null
@@ -78,7 +80,6 @@ class BackupPlatformChannels(
         "isFolderAccessible" -> isLocalFolderAccessible(call, result)
         "writeFile" -> writeLocalFolderFile(call, result)
         "listFiles" -> listLocalFolderFiles(call, result)
-        "deleteFile" -> deleteLocalFolderFile(call, result)
         "deleteFiles" -> deleteLocalFolderFiles(call, result)
         else -> result.notImplemented()
       }
@@ -93,7 +94,7 @@ class BackupPlatformChannels(
   ) = MethodChannel(messenger, name).setMethodCallHandler(handler)
 
   fun dispose() {
-    ioExecutor.shutdown()
+    scope.cancel()
   }
 
   private fun activeActivity(): Activity? =
@@ -105,14 +106,14 @@ class BackupPlatformChannels(
     fallbackMessage: String,
     block: () -> Any?,
   ) {
-    ioExecutor.execute {
+    scope.launch {
       try {
         val value = block()
-        mainHandler.post { result.success(value) }
+        withContext(Dispatchers.Main) { result.success(value) }
       } catch (e: ChannelError) {
-        mainHandler.post { result.error(e.code, e.message, null) }
+        withContext(Dispatchers.Main) { result.error(e.code, e.message, null) }
       } catch (e: Exception) {
-        mainHandler.post {
+        withContext(Dispatchers.Main) {
           result.error(fallbackCode, e.localizedMessage ?: fallbackMessage, null)
         }
       }
@@ -155,7 +156,7 @@ class BackupPlatformChannels(
     try {
       val authResult = Identity.getAuthorizationClient(appContext)
         .getAuthorizationResultFromIntent(data)
-      completeToken(result, authResult.accessToken, cancelled = true)
+      completeToken(result, authResult.accessToken, cancelled = false)
     } catch (e: Exception) {
       result.error(
         "GOOGLE_DRIVE_AUTH_FAILED",
@@ -173,18 +174,12 @@ class BackupPlatformChannels(
       result.success(null)
       return
     }
-    try {
+    runIo(result, "PICK_FOLDER_FAILED", "Failed to persist selected folder permissions.") {
       val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
       appContext.contentResolver.takePersistableUriPermission(treeUri, flags)
       val label = DocumentFile.fromTreeUri(appContext, treeUri)?.name
         ?.takeIf { it.isNotBlank() } ?: "Selected folder"
-      result.success(mapOf("uri" to treeUri.toString(), "displayName" to label))
-    } catch (e: Exception) {
-      result.error(
-        "PICK_FOLDER_FAILED",
-        e.localizedMessage ?: "Failed to persist selected folder permissions.",
-        null,
-      )
+      mapOf("uri" to treeUri.toString(), "displayName" to label)
     }
   }
 
@@ -371,35 +366,7 @@ class BackupPlatformChannels(
       val treeUri = resolveAccessibleTreeUri(treeUriStr, requireWrite = true)
         ?: throw ChannelError("FOLDER_ACCESS_LOST", "Backup folder is no longer accessible.")
       val parentDocId = DocumentsContract.getTreeDocumentId(treeUri)
-      val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
       val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId)
-
-      // Single-query lookup for existing file with same display name (avoids O(N) DocumentFile IPCs).
-      appContext.contentResolver.query(
-        childrenUri,
-        arrayOf(
-          DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-          DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-        ),
-        null,
-        null,
-        null,
-      )?.use { cursor ->
-        while (cursor.moveToNext()) {
-          if (cursor.str(DocumentsContract.Document.COLUMN_DISPLAY_NAME) == fileName) {
-            val docId = cursor.str(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-            if (!docId.isNullOrEmpty()) {
-              runCatching {
-                DocumentsContract.deleteDocument(
-                  appContext.contentResolver,
-                  DocumentsContract.buildDocumentUriUsingTree(treeUri, docId),
-                )
-              }
-            }
-            break
-          }
-        }
-      }
 
       var targetUri = DocumentsContract.createDocument(
         appContext.contentResolver,
@@ -412,9 +379,15 @@ class BackupPlatformChannels(
       try {
         val createdName = queryDisplayName(targetUri)
         if (createdName != null && createdName != fileName && createdName == "$fileName.bin") {
-          targetUri = DocumentsContract.renameDocument(appContext.contentResolver, targetUri, fileName)
-            ?: targetUri
-          resolvedName = queryDisplayName(targetUri) ?: fileName
+          val renamed = runCatching {
+            DocumentsContract.renameDocument(appContext.contentResolver, targetUri, fileName)
+          }.getOrNull()
+          if (renamed != null) {
+            targetUri = renamed
+            resolvedName = queryDisplayName(targetUri) ?: fileName
+          } else {
+            resolvedName = createdName
+          }
         } else if (createdName != null) {
           resolvedName = createdName
         }
@@ -500,16 +473,6 @@ class BackupPlatformChannels(
     }
   }
 
-  private fun deleteLocalFolderFile(call: MethodCall, result: MethodChannel.Result) {
-    val treeUriStr = call.argument<String>("treeUri")?.trim()
-    val fileUriStr = call.argument<String>("fileUri")?.trim()
-    if (treeUriStr.isNullOrEmpty() || fileUriStr.isNullOrEmpty()) {
-      result.success(null)
-      return
-    }
-    deleteTreeFileUris(treeUriStr, listOf(fileUriStr), result)
-  }
-
   private fun deleteLocalFolderFiles(call: MethodCall, result: MethodChannel.Result) {
     val treeUriStr = call.argument<String>("treeUri")?.trim()
     val fileUris = call.argument<List<String>>("fileUris")
@@ -527,11 +490,16 @@ class BackupPlatformChannels(
   ) {
     runIo(result, "FOLDER_ACCESS_LOST", "Failed to delete backup files.") {
       val treeUri = resolveAccessibleTreeUri(treeUriStr, requireWrite = true) ?: return@runIo null
+      val expectedAuthority = treeUri.authority
       val expectedTreeId = DocumentsContract.getTreeDocumentId(treeUri)
       for (uriStr in fileUriStrs) {
         runCatching {
           val fileUri = Uri.parse(uriStr)
-          if (DocumentsContract.getTreeDocumentId(fileUri) != expectedTreeId) return@runCatching
+          if (fileUri.authority != expectedAuthority ||
+            DocumentsContract.getTreeDocumentId(fileUri) != expectedTreeId
+          ) {
+            return@runCatching
+          }
           val name = queryDisplayName(fileUri)
           if (name != null && isManagedBackupFileName(name)) {
             DocumentsContract.deleteDocument(appContext.contentResolver, fileUri)
@@ -543,45 +511,68 @@ class BackupPlatformChannels(
   }
 
   private fun handleSchedulerCall(call: MethodCall, result: MethodChannel.Result) {
-    val workManager = WorkManager.getInstance(appContext)
+    val prefs = appContext.getSharedPreferences(SCHEDULE_PREFS_NAME, Context.MODE_PRIVATE)
     when (call.method) {
       "syncSchedule" -> {
         val enabled = call.argument<Boolean>("enabled") ?: false
-        if (!enabled) {
-          workManager.cancelUniqueWork(UNIQUE_WORK_NAME)
-          result.success(null)
-          return
-        }
         val intervalHours = (call.argument<Int>("intervalHours") ?: 24).coerceAtLeast(1)
+        val intervalSeconds = (call.argument<Int>("intervalSeconds") ?: (intervalHours * 3600))
+          .coerceAtLeast(60)
+          .toLong()
         val requiresNetwork = call.argument<Boolean>("requiresNetwork") ?: true
         val requiresUnmetered = call.argument<Boolean>("requiresUnmetered") ?: true
-        val networkType = when {
-          !requiresNetwork -> NetworkType.NOT_REQUIRED
-          requiresUnmetered -> NetworkType.UNMETERED
-          else -> NetworkType.CONNECTED
+        val lastCompletedAt = call.argument<Number>("lastCompletedAt")?.toLong()
+        runIo(result, "SCHEDULE_FAILED", "Failed to sync backup schedule.") {
+          prefs.edit().apply {
+            putBoolean(PREF_ENABLED, enabled)
+            putLong(PREF_INTERVAL_SECONDS, intervalSeconds)
+            if (lastCompletedAt != null && lastCompletedAt > 0L) {
+              putLong(PREF_LAST_COMPLETED_AT, lastCompletedAt)
+            }
+          }.apply()
+          val workManager = WorkManager.getInstance(appContext)
+          if (!enabled) {
+            workManager.cancelUniqueWork(UNIQUE_WORK_NAME)
+            return@runIo null
+          }
+          val networkType = when {
+            !requiresNetwork -> NetworkType.NOT_REQUIRED
+            requiresUnmetered -> NetworkType.UNMETERED
+            else -> NetworkType.CONNECTED
+          }
+          val constraints = Constraints.Builder()
+            .setRequiredNetworkType(networkType)
+            .setRequiresBatteryNotLow(true)
+            .setRequiresStorageNotLow(true)
+            .build()
+          val request = PeriodicWorkRequestBuilder<ScheduledBackupWorker>(
+            intervalHours.toLong(),
+            TimeUnit.HOURS,
+          )
+            .setConstraints(constraints)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
+            .build()
+          workManager.enqueueUniquePeriodicWork(
+            UNIQUE_WORK_NAME,
+            ExistingPeriodicWorkPolicy.UPDATE,
+            request,
+          )
+          null
         }
-        val constraints = Constraints.Builder()
-          .setRequiredNetworkType(networkType)
-          .setRequiresBatteryNotLow(true)
-          .setRequiresStorageNotLow(true)
-          .build()
-        val request = PeriodicWorkRequestBuilder<ScheduledBackupWorker>(
-          intervalHours.toLong(),
-          TimeUnit.HOURS,
-        )
-          .setConstraints(constraints)
-          .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
-          .build()
-        workManager.enqueueUniquePeriodicWork(
-          UNIQUE_WORK_NAME,
-          ExistingPeriodicWorkPolicy.UPDATE,
-          request,
-        )
+      }
+      "recordLastCompletedAt" -> {
+        val completedAt = call.argument<Number>("lastCompletedAt")?.toLong() ?: 0L
+        if (completedAt > 0L) {
+          prefs.edit().putLong(PREF_LAST_COMPLETED_AT, completedAt).apply()
+        }
         result.success(null)
       }
       "cancelSchedule" -> {
-        workManager.cancelUniqueWork(UNIQUE_WORK_NAME)
-        result.success(null)
+        runIo(result, "SCHEDULE_FAILED", "Failed to cancel backup schedule.") {
+          prefs.edit().putBoolean(PREF_ENABLED, false).apply()
+          WorkManager.getInstance(appContext).cancelUniqueWork(UNIQUE_WORK_NAME)
+          null
+        }
       }
       else -> result.notImplemented()
     }
@@ -603,6 +594,10 @@ class BackupPlatformChannels(
     const val LOCAL_FOLDER_CHANNEL = "myfitnesstale/local_folder_backup"
     const val BACKUP_SCHEDULER_CHANNEL = "myfitnesstale/backup_scheduler"
     const val UNIQUE_WORK_NAME = "mft_scheduled_backup"
+    const val SCHEDULE_PREFS_NAME = "mft_backup_schedule_prefs"
+    const val PREF_ENABLED = "enabled"
+    const val PREF_INTERVAL_SECONDS = "interval_seconds"
+    const val PREF_LAST_COMPLETED_AT = "last_completed_at"
 
     private const val DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file"
     private const val GOOGLE_DRIVE_AUTH_REQUEST_CODE = 4203

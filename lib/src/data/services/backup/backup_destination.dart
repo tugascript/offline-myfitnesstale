@@ -17,45 +17,19 @@
 
 import 'dart:io';
 
-import 'package:equatable/equatable.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
+import '../../repositories/backup/dtos/remote_backup_file_dto.dart';
 import '../../utils/enums.dart';
+
+export '../../repositories/backup/dtos/remote_backup_file_dto.dart';
 
 const int maxBackupCompressedFileBytes = 50 * 1024 * 1024; // 50 MiB
 
 final RegExp _managedBackupTimestampPattern = RegExp(
   r'^my_fitness_tale_backup_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})',
 );
-
-final class RemoteBackupFileDto extends Equatable {
-  final String id;
-  final String fileName;
-  final int sizeBytes;
-  final DateTime modifiedAt;
-  final bool isEncrypted;
-  final bool isDownloaded;
-
-  const RemoteBackupFileDto({
-    required this.id,
-    required this.fileName,
-    required this.sizeBytes,
-    required this.modifiedAt,
-    required this.isEncrypted,
-    this.isDownloaded = true,
-  });
-
-  @override
-  List<Object?> get props => [
-    id,
-    fileName,
-    sizeBytes,
-    modifiedAt,
-    isEncrypted,
-    isDownloaded,
-  ];
-}
 
 bool isManagedBackupFileName(String fileName) {
   if (fileName.isEmpty ||
@@ -197,7 +171,6 @@ abstract interface class BackupDestination {
   Future<List<RemoteBackupFileDto>> listBackups({
     String? destinationUri,
     bool interactiveAuth = false,
-    bool includeCloudDiscovery = true,
   });
 
   Future<void> downloadBackup({
@@ -207,47 +180,10 @@ abstract interface class BackupDestination {
     bool interactiveAuth = false,
   });
 
-  Future<void> deleteBackup({
-    required String remoteFileId,
-    String? destinationUri,
-  });
-
-  void dispose();
-}
-
-abstract interface class BatchDeletableBackupDestination
-    implements BackupDestination {
   Future<void> deleteBackups({
     required List<String> remoteFileIds,
     String? destinationUri,
   });
-}
 
-Future<void> deleteBackupsFromDestination(
-  BackupDestination destination, {
-  required List<String> remoteFileIds,
-  String? destinationUri,
-  int maxConcurrency = 6,
-}) async {
-  if (remoteFileIds.isEmpty) return;
-  if (destination is BatchDeletableBackupDestination) {
-    await destination.deleteBackups(
-      remoteFileIds: remoteFileIds,
-      destinationUri: destinationUri,
-    );
-    return;
-  }
-  for (var i = 0; i < remoteFileIds.length; i += maxConcurrency) {
-    final batch = remoteFileIds.sublist(
-      i,
-      (i + maxConcurrency).clamp(0, remoteFileIds.length),
-    );
-    await Future.wait([
-      for (final id in batch)
-        destination.deleteBackup(
-          remoteFileId: id,
-          destinationUri: destinationUri,
-        ),
-    ]);
-  }
+  void dispose();
 }

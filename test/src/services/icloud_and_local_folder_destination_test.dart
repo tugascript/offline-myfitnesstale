@@ -59,8 +59,8 @@ class _FakeICloudBackupClient implements ICloudBackupClient {
   }
 
   @override
-  Future<void> deleteFile({required String remoteId}) async {
-    deletedIds.add(remoteId);
+  Future<void> deleteFiles({required List<String> remoteIds}) async {
+    deletedIds.addAll(remoteIds);
   }
 }
 
@@ -101,11 +101,11 @@ class _FakeLocalFolderClient implements LocalFolderBackupClient {
   }
 
   @override
-  Future<void> deleteFile({
+  Future<void> deleteFiles({
     required String folderRef,
-    required String fileRef,
+    required List<String> fileRefs,
   }) async {
-    deletedRefs.add(fileRef);
+    deletedRefs.addAll(fileRefs);
   }
 }
 

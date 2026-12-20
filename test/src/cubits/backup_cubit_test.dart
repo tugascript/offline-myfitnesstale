@@ -1079,6 +1079,38 @@ void main() {
       await cubit.submitImportPassword('cubit-pass-123');
       expect(cubit.state.lastImport, isNotNull);
       expect(cubit.state.pendingEncryptedImport, isNull);
+      expect(cubit.state.config, isNull);
+      expect(cubit.state.lastScheduledBackup, isNull);
+    });
+
+    test('checkDueBackupIfNeeded short-circuits in memory when disabled or not due', () async {
+      final scheduler = FakeBackupSchedulerClient();
+      final dest = FakeBackupDestination(BackupProvider.googleDrive);
+      final repo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: LocalFileStorageService.create(
+          directoryProvider: () async => tempDir,
+        ),
+        secureStorageService: SecureStorageService(
+          storage: InMemoryFlutterSecureStorage(),
+        ),
+        schedulerService: BackupSchedulerService(client: scheduler),
+        connectivityService: NetworkConnectivityService(
+          client: FakeNetworkConnectivityClient(),
+        ),
+        destinations: {BackupProvider.googleDrive: dest},
+        isIos: false,
+      );
+      final cubit = BackupCubit(backupRepository: repo);
+      addTearDown(cubit.close);
+
+      await cubit.loadBackupConfig();
+      expect(cubit.state.config?.backupsOn, isFalse);
+
+      // Should skip without triggering any uploads or scheduler calls.
+      await cubit.checkDueBackupIfNeeded(force: true);
+      expect(dest.files, isEmpty);
+      expect(scheduler.syncCalls, 0);
     });
 
     test(

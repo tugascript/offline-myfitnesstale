@@ -51,21 +51,6 @@ enum BackupImportErrorTypes implements ErrorTypes {
   const BackupImportErrorTypes(this.name);
 }
 
-enum BackupDestinationErrorTypes implements ErrorTypes {
-  authRequired("Authentication Required"),
-  destinationUnavailable("Destination Unavailable"),
-  wifiRequired("Wi-Fi Required"),
-  networkError("Network Error"),
-  storageFull("Storage Full"),
-  invalidInput("Invalid Input"),
-  operationFailure("Operation Failure");
-
-  @override
-  final String name;
-
-  const BackupDestinationErrorTypes(this.name);
-}
-
 final class ServiceError<T extends ErrorTypes> {
   final T type;
   final String description;

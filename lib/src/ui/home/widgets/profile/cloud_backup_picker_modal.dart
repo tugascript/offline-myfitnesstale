@@ -103,14 +103,25 @@ class CloudBackupPickerModal extends StatelessWidget {
                 ),
               ),
               SizedBox(height: sizes.spacing),
-              for (final file in state.cloudBackups) ...[
-                _CloudBackupListItem(
-                  file: file,
-                  dateFormat: _dateFormat,
-                  onTap: () => Navigator.of(context).pop(file),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height * 0.5,
                 ),
-                SizedBox(height: sizes.halfSpacing),
-              ],
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: state.cloudBackups.length,
+                  separatorBuilder: (_, _) =>
+                      SizedBox(height: sizes.halfSpacing),
+                  itemBuilder: (context, index) {
+                    final file = state.cloudBackups[index];
+                    return _CloudBackupListItem(
+                      file: file,
+                      dateFormat: _dateFormat,
+                      onTap: () => Navigator.of(context).pop(file),
+                    );
+                  },
+                ),
+              ),
             ],
           );
         },

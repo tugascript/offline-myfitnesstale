@@ -36,7 +36,10 @@ abstract interface class LocalFolderBackupClient {
 
   Future<List<Map<String, dynamic>>> listFiles({required String folderRef});
 
-  Future<void> deleteFile({required String folderRef, required String fileRef});
+  Future<void> deleteFiles({
+    required String folderRef,
+    required List<String> fileRefs,
+  });
 }
 
 final class MethodChannelLocalFolderBackupClient
@@ -78,16 +81,6 @@ final class MethodChannelLocalFolderBackupClient
       invokeChannelMapList(_channel, 'listFiles', {_folderRefKey: folderRef});
 
   @override
-  Future<void> deleteFile({
-    required String folderRef,
-    required String fileRef,
-  }) => _channel.invokeMethod<void>(
-    'deleteFile',
-    isIos
-        ? {'bookmark': folderRef, 'fileName': fileRef}
-        : {'treeUri': folderRef, 'fileUri': fileRef},
-  );
-
   Future<void> deleteFiles({
     required String folderRef,
     required List<String> fileRefs,
@@ -99,8 +92,7 @@ final class MethodChannelLocalFolderBackupClient
   );
 }
 
-final class LocalFolderBackupDestination
-    implements BatchDeletableBackupDestination {
+final class LocalFolderBackupDestination implements BackupDestination {
   final LocalFolderBackupClient _client;
   final SecureStorageService secureStorageService;
   final bool _isIos;
@@ -239,7 +231,6 @@ final class LocalFolderBackupDestination
   Future<List<RemoteBackupFileDto>> listBackups({
     String? destinationUri,
     bool interactiveAuth = false,
-    bool includeCloudDiscovery = true,
   }) async {
     final folderRef = await _requireFolderRef(destinationUri);
     return guardPlatformCall(
@@ -265,20 +256,6 @@ final class LocalFolderBackupDestination
   }
 
   @override
-  Future<void> deleteBackup({
-    required String remoteFileId,
-    String? destinationUri,
-  }) async {
-    final folderRef = await _resolveFolderRef(destinationUri);
-    if (folderRef == null || folderRef.isEmpty) return;
-    try {
-      await _client.deleteFile(folderRef: folderRef, fileRef: remoteFileId);
-    } on PlatformException {
-      // Retention cleanup failure should not fail an already-succeeded backup.
-    }
-  }
-
-  @override
   Future<void> deleteBackups({
     required List<String> remoteFileIds,
     String? destinationUri,
@@ -287,14 +264,7 @@ final class LocalFolderBackupDestination
     final folderRef = await _resolveFolderRef(destinationUri);
     if (folderRef == null || folderRef.isEmpty) return;
     try {
-      if (_client case final MethodChannelLocalFolderBackupClient mc) {
-        await mc.deleteFiles(folderRef: folderRef, fileRefs: remoteFileIds);
-        return;
-      }
-      await Future.wait([
-        for (final id in remoteFileIds)
-          _client.deleteFile(folderRef: folderRef, fileRef: id),
-      ]);
+      await _client.deleteFiles(folderRef: folderRef, fileRefs: remoteFileIds);
     } on PlatformException {
       // Retention cleanup failure should not fail an already-succeeded backup.
     }

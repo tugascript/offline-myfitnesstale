@@ -113,7 +113,7 @@ final class Backup extends Equatable implements Model {
     );
 
     CREATE INDEX IF NOT EXISTS idx_backups_provider_status_finished_at ON $_table (${BackupColumns.provider.value}, ${BackupColumns.status.value}, ${BackupColumns.finishedAt.value} DESC, ${BackupColumns.id.value} DESC);
-    CREATE INDEX IF NOT EXISTS idx_backups_status_finished_at ON $_table (${BackupColumns.status.value}, ${BackupColumns.finishedAt.value} DESC);
+    CREATE INDEX IF NOT EXISTS idx_backups_in_progress_started_at ON $_table (${BackupColumns.startedAt.value} DESC) WHERE ${BackupColumns.status.value} = 'in_progress';
     CREATE INDEX IF NOT EXISTS idx_backups_started_at ON $_table (${BackupColumns.startedAt.value});
     CREATE INDEX IF NOT EXISTS idx_backups_backup_config_id ON $_table (${BackupColumns.backupConfigId.value});
     CREATE INDEX IF NOT EXISTS idx_backups_backup_passkey_id ON $_table (${BackupColumns.backupPasskeyId.value});
