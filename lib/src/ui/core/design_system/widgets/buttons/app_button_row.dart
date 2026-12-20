@@ -22,54 +22,64 @@ import '../../tokens/build_context_tokens.dart';
 /// Displays buttons side-by-side at equal width, stretching a single child
 /// full width and stacking vertically on narrow screens or high text scales.
 class AppButtonRow extends StatelessWidget {
-  final List<Widget> children;
-  final double? spacing;
-  final double stackBelowWidth;
-  final double stackAtTextScale;
+  static const double _minButtonWidth = 155;
+  static const double _stackAtTextScale = 1.5;
 
-  const AppButtonRow({
-    super.key,
-    required this.children,
-    this.spacing,
-    this.stackBelowWidth = 340,
-    this.stackAtTextScale = 1.5,
-  });
+  final List<Widget> children;
+
+  const AppButtonRow({super.key, required this.children});
 
   @override
   Widget build(BuildContext context) {
     if (children.isEmpty) {
       return const SizedBox.shrink();
     }
-    if (children.length == 1) {
-      return SizedBox(width: double.infinity, child: children.single);
-    }
 
-    final gap = spacing ?? context.appSizes.spacing;
+    final sizes = context.appSizes;
+    final gap = sizes.spacing;
+    final effectiveTextScale =
+        MediaQuery.textScalerOf(context).scale(sizes.subtitleFontSize) /
+        sizes.subtitleFontSize;
+
     return LayoutBuilder(
       builder: (context, constraints) {
-        final textScale = MediaQuery.textScalerOf(context).scale(1);
+        if (children.length == 1) {
+          if (constraints.hasBoundedWidth) {
+            return SizedBox(width: double.infinity, child: children.single);
+          }
+          return children.single;
+        }
+
+        final requiredWidth =
+            children.length * _minButtonWidth * effectiveTextScale +
+            gap * (children.length - 1);
         final shouldStack =
-            constraints.maxWidth < stackBelowWidth ||
-            textScale >= stackAtTextScale;
+            effectiveTextScale >= _stackAtTextScale ||
+            (constraints.hasBoundedWidth &&
+                constraints.maxWidth < requiredWidth);
+
         if (shouldStack) {
           return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (int i = 0; i < children.length; i++) ...[
-                if (i > 0) SizedBox(height: gap),
-                children[i],
-              ],
-            ],
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: constraints.hasBoundedWidth
+                ? CrossAxisAlignment.stretch
+                : CrossAxisAlignment.start,
+            spacing: gap,
+            children: children,
+          );
+        }
+
+        if (!constraints.hasBoundedWidth) {
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: gap,
+            children: children,
           );
         }
 
         return Row(
-          children: [
-            for (int i = 0; i < children.length; i++) ...[
-              if (i > 0) SizedBox(width: gap),
-              Expanded(child: children[i]),
-            ],
-          ],
+          spacing: gap,
+          children: [for (final child in children) Expanded(child: child)],
         );
       },
     );

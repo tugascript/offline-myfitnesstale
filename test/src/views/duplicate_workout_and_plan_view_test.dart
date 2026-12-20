@@ -504,6 +504,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.textContaining('SYSTEM PLAN'), findsOneWidget);
+        expect(find.text('START'), findsOneWidget);
+        expect(find.text('HISTORY'), findsOneWidget);
         expect(find.text('DUPLICATE'), findsOneWidget);
         expect(find.text('EDIT'), findsNothing);
         expect(find.text('DELETE'), findsNothing);

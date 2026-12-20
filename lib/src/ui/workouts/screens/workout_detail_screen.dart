@@ -444,7 +444,6 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                     showMutationButtons: workout.createdBy == CreatedBy.user,
                     onStart: () =>
                         context.push("/workouts/${workout.id}/active"),
-                    startLabel: 'Start',
                     onEdit: () => context.push('/workouts/${workout.id}/edit'),
                     onHistory: () async {
                       await context.push(
@@ -459,7 +458,6 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
                         refresh: true,
                       );
                     },
-                    historyLabel: 'History',
                     onSecondaryAction: !workout.isCardio && sets.isNotEmpty
                         ? () {
                             if (isSkeletonLoading) return;

@@ -59,17 +59,21 @@ class AppActionButtons extends StatelessWidget {
     this.onDuplicate,
     this.duplicateLabel = 'DUPLICATE',
     this.duplicateIcon = Icons.copy,
-  });
+  }) : assert(
+         onSecondaryAction == null || secondaryActionLabel != null,
+         'secondaryActionLabel is required when onSecondaryAction is provided.',
+       );
 
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
+    final secondaryLabel = secondaryActionLabel;
     final outlinedActions = <Widget>[
-      if (onSecondaryAction != null && secondaryActionLabel != null)
+      if (onSecondaryAction != null && secondaryLabel != null)
         AppOutlinedButton(
           isLoading: isLoading,
           onPressed: onSecondaryAction,
-          label: secondaryActionLabel!,
+          label: secondaryLabel,
           icon: secondaryActionIcon,
         ),
       if (onDuplicate != null)
@@ -82,7 +86,9 @@ class AppActionButtons extends StatelessWidget {
     ];
 
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: sizes.spacing,
       children: [
         AppButtonRow(
           children: [
@@ -101,19 +107,14 @@ class AppActionButtons extends StatelessWidget {
             ),
           ],
         ),
-        if (outlinedActions.isNotEmpty) ...[
-          SizedBox(height: sizes.spacing),
-          AppButtonRow(children: outlinedActions),
-        ],
-        if (showMutationButtons) ...[
-          SizedBox(height: sizes.spacing),
+        if (outlinedActions.isNotEmpty) AppButtonRow(children: outlinedActions),
+        if (showMutationButtons)
           AppMutationButtons(
             isLoading: isLoading,
             horizontalPadding: 0,
             onEdit: onEdit,
             onDelete: onDelete,
           ),
-        ],
       ],
     );
   }

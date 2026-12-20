@@ -168,7 +168,8 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 - `AppEditIconButton` & `AppDeleteIconButton` — semantic icon button presets.
 - `AppFab` — sharp `BeveledRectangleBorder` FAB (standard or extended via `label`).
 - `AppSegmentedButton<T>` — square `SegmentedButton` wrapper.
-- `AppSaveButtons`, `AppMutationButtons`, `AppActionButtons` — composed button bars for editors and detail screens (`AppActionButtons` supports an optional `onDuplicate` action independent of `showMutationButtons`).
+- `AppButtonRow` — lays out 2+ buttons side-by-side at equal width, stretches a single child full width, and stacks vertically on narrow widths or high text scale (`>= 1.5x`). Safely handles unbounded width constraints.
+- `AppSaveButtons`, `AppMutationButtons`, `AppActionButtons` — composed button bars for editors and detail screens (`AppMutationButtons` reuses `AppButtonRow`; `AppActionButtons` renders responsive rows for `Start`/`History`, optional secondary outlined action + `Duplicate`, and flush `AppMutationButtons`).
 
 ### Surfaces & Layout (`widgets/surfaces/`, `widgets/layout/`)
 - `AppCard` & `AppCard.listItem` — standard square card (`padding`, `margin`, `onTap`, `borderColor`, `fullWidth`).
