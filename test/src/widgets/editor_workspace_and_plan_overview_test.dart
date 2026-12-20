@@ -1298,4 +1298,139 @@ void main() {
       expect(afterPause, contains('"reps":14'));
     },
   );
+
+  testWidgets(
+    'EditorWorkspace blocks editing on draft read failure until retry succeeds',
+    (tester) async {
+      final db = await testDatabase.db;
+      const scope = 'workout:read-failure-retry';
+      addTearDown(() async {
+        await db.execute(EditorDraft.tableCreate);
+      });
+      await tester.runAsync(
+        () => db.execute('DROP TABLE IF EXISTS ${EditorDraft.table}'),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EditorWorkspace(
+            scope: scope,
+            title: 'Test Editor',
+            header: const Text('Header'),
+            dataVersion: ValueNotifier(0),
+            buildItems: () => const [
+              {'id': 1},
+            ],
+            restore: (_) {},
+            add: () {},
+            addLabel: 'Add item',
+            save: () async => true,
+            busy: false,
+            sliver: const SliverToBoxAdapter(child: Text('Body')),
+          ),
+        ),
+      );
+      await pumpUntilFound(tester, find.text('Could not load local draft'));
+      expect(find.text('Body'), findsNothing);
+      expect(find.text('RETRY'), findsOneWidget);
+
+      await tester.runAsync(() async {
+        await db.execute(EditorDraft.tableCreate);
+        await EditorDraftDao().write(
+          scope,
+          jsonEncode({
+            'base': jsonEncode({
+              'revision': '1',
+              'details': null,
+              'rows': [
+                {'id': 1},
+              ],
+            }),
+            'items': {
+              'revision': '1',
+              'details': null,
+              'rows': [
+                {'id': 99},
+              ],
+            },
+          }),
+        );
+      });
+
+      await tester.tap(find.text('RETRY'));
+      await pumpUntilFound(
+        tester,
+        find.text('Saved version changed'),
+        settle: false,
+      );
+      expect(find.text('Could not load local draft'), findsNothing);
+      expect(find.text('Saved version changed'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'EditorWorkspace detects saved header changes via baselineMetadata when revision matches',
+    (tester) async {
+      final dao = EditorDraftDao();
+      const scope = 'workout:baseline-metadata';
+      final dataVersion = ValueNotifier<int>(0);
+      addTearDown(dataVersion.dispose);
+      final baseSnapshot = jsonEncode({
+        'revision': '1',
+        'baseDetails': {'name': 'Saved A', 'difficulty': 'beginner'},
+        'details': {'name': 'Draft B', 'difficulty': 'beginner'},
+        'rows': [
+          {'id': 1},
+        ],
+      });
+      await tester.runAsync(
+        () => dao.write(
+          scope,
+          jsonEncode({
+            'base': baseSnapshot,
+            'items': {
+              'revision': '1',
+              'baseDetails': {'name': 'Saved A', 'difficulty': 'beginner'},
+              'details': {'name': 'Draft B', 'difficulty': 'beginner'},
+              'rows': [
+                {'id': 2},
+              ],
+            },
+          }),
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EditorWorkspace(
+            scope: scope,
+            revision: '1',
+            baselineMetadata: const {
+              'name': 'Saved C',
+              'difficulty': 'beginner',
+            },
+            title: 'Test Editor',
+            header: const Text('Header'),
+            dataVersion: dataVersion,
+            buildItems: () => const [
+              {'id': 1},
+            ],
+            restore: (_) {},
+            add: () {},
+            addLabel: 'Add item',
+            save: () async => true,
+            busy: false,
+            sliver: const SliverToBoxAdapter(child: Text('Body')),
+          ),
+        ),
+      );
+      await pumpUntilFound(
+        tester,
+        find.text('Saved version changed'),
+        settle: false,
+      );
+      expect(find.text('Saved version changed'), findsOneWidget);
+      expect(find.text('Resume unfinished changes?'), findsNothing);
+    },
+  );
 }

@@ -40,6 +40,8 @@ final class EditorDraftSession {
 
   Future<String?> read() => _cubit.readScope(scope);
 
+  Future<DraftReadResult> tryRead() => _cubit.tryReadScope(scope);
+
   void scheduleLazy(String? Function() buildPayload) {
     _timer?.cancel();
     _pending = buildPayload;

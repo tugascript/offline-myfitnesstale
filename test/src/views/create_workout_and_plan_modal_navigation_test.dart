@@ -20,6 +20,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:myfitnesstale/src/data/models/sqlite/editor_draft_model.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/profile_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_repository.dart';
@@ -31,6 +32,9 @@ import 'package:myfitnesstale/src/ui/workout_plans/screens/workout_plans_list_sc
 import 'package:myfitnesstale/src/ui/workout_plans/view_models/workout_plan_cubit.dart';
 import 'package:myfitnesstale/src/ui/workouts/screens/workouts_list_screen.dart';
 import 'package:myfitnesstale/src/ui/workouts/view_models/workout_cubit.dart';
+
+import '../../support/editor_test_helpers.dart';
+import '../../support/test_database.dart';
 
 class _FakeWorkoutCubit extends WorkoutCubit {
   _FakeWorkoutCubit() : super(workoutRepository: WorkoutRepository.create());
@@ -152,6 +156,21 @@ Future<List<String>> _pumpWorkoutPlansList(
 }
 
 void main() {
+  final testDatabase = TestDatabase();
+
+  setUpAll(() async {
+    await testDatabase.initialize();
+  });
+
+  tearDown(() async {
+    final db = await testDatabase.db;
+    await db.delete(EditorDraft.table);
+  });
+
+  tearDownAll(() async {
+    await testDatabase.destroy();
+  });
+
   testWidgets('New workout opens an unpublished editor', (tester) async {
     final cubit = _FakeWorkoutCubit();
     addTearDown(cubit.close);
@@ -167,8 +186,7 @@ void main() {
       'Push Day',
     );
     await tester.tap(find.text('CREATE WORKOUT'));
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.pumpAndSettle();
+    await pumpUntilFound(tester, find.text('Exercises'), maxAttempts: 40);
 
     expect(pushedLocations, isEmpty);
     expect(find.text('ADD EXERCISE'), findsOneWidget);
@@ -189,8 +207,7 @@ void main() {
       'Hypertrophy Block',
     );
     await tester.tap(find.text('CREATE WORKOUT PLAN'));
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.pumpAndSettle();
+    await pumpUntilFound(tester, find.text('Week Blocks'), maxAttempts: 40);
 
     expect(pushedLocations, isEmpty);
     expect(find.text('ADD BLOCK'), findsOneWidget);
@@ -213,8 +230,7 @@ void main() {
       'Push Day',
     );
     await tester.tap(find.text('CREATE WORKOUT'));
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.pumpAndSettle();
+    await pumpUntilFound(tester, find.text('Exercises'), maxAttempts: 40);
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -239,8 +255,7 @@ void main() {
       'Hypertrophy Block',
     );
     await tester.tap(find.text('CREATE WORKOUT PLAN'));
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.pumpAndSettle();
+    await pumpUntilFound(tester, find.text('Week Blocks'), maxAttempts: 40);
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
@@ -265,8 +280,7 @@ void main() {
         'Cool Workout',
       );
       await tester.tap(find.text('CREATE WORKOUT'));
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.pumpAndSettle();
+      await pumpUntilFound(tester, find.text('Exercises'), maxAttempts: 40);
 
       expect(find.text('Cool Workout'), findsOneWidget);
       expect(find.text('Basic'), findsOneWidget);
@@ -288,11 +302,15 @@ void main() {
 
       await tester.ensureVisible(find.text('UPDATE WORKOUT'));
       await tester.tap(find.text('UPDATE WORKOUT'));
-      await tester.pumpAndSettle();
+      await pumpUntilFound(tester, find.text('Set Groups'), maxAttempts: 40);
 
       expect(find.text('Cooler Workout'), findsOneWidget);
       expect(find.text('Advanced'), findsOneWidget);
       expect(find.text('ADD GROUP'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
     },
   );
 
@@ -311,8 +329,7 @@ void main() {
       'Spring Block',
     );
     await tester.tap(find.text('CREATE WORKOUT PLAN'));
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.pumpAndSettle();
+    await pumpUntilFound(tester, find.text('Week Blocks'), maxAttempts: 40);
 
     expect(find.text('Spring Block'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('workout-plan-header-edit')));

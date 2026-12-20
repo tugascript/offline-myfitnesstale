@@ -27,6 +27,9 @@ import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/profile_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_record_dto.dart';
+import 'package:myfitnesstale/src/data/utils/json_data.dart';
+import 'package:myfitnesstale/src/utils/nullable.dart';
 
 class _ActiveWorkoutCubit extends ActiveWorkoutCubit {
   _ActiveWorkoutCubit()
@@ -51,11 +54,32 @@ class _ActiveWorkoutCubit extends ActiveWorkoutCubit {
   Future<void> completeWorkout() async {
     completions++;
   }
+
+  void seedRecord({required bool isLoading, WorkoutRecordDto? record}) {
+    emit(state.copyWith(isLoading: isLoading, workoutRecord: Nullable(record)));
+  }
 }
 
 void main() {
   testWidgets('manual completion requires confirmation', (tester) async {
     final cubit = _ActiveWorkoutCubit();
+    cubit.seedRecord(
+      isLoading: false,
+      record: WorkoutRecordDto(
+        id: 1,
+        workoutId: 1,
+        version: 1,
+        currentSetPosition: 0,
+        currentSetNumber: 1,
+        currentExercisePosition: 0,
+        startedAt: DateTime(2026, 1, 1),
+        totalSets: 1,
+        totalReps: 10,
+        totalRestSecs: 0,
+        totalVolume: 0,
+        muscles: const TargetMuscles(primary: {}, secondary: {}),
+      ),
+    );
     final profileCubit = ProfileCubit(
       profileRepository: ProfileRepository.create(),
     );
@@ -145,4 +169,39 @@ void main() {
     expect(find.byType(CompleteWorkoutDialog), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'workout actions menu is disabled while loading or without record',
+    (tester) async {
+      final cubit = _ActiveWorkoutCubit();
+      cubit.seedRecord(isLoading: true, record: null);
+      final profileCubit = ProfileCubit(
+        profileRepository: ProfileRepository.create(),
+      );
+      addTearDown(cubit.close);
+      addTearDown(profileCubit.close);
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<ActiveWorkoutCubit>.value(value: cubit),
+            BlocProvider<ProfileCubit>.value(value: profileCubit),
+          ],
+          child: const MaterialApp(home: ActiveWorkoutScreen(workoutId: 1)),
+        ),
+      );
+
+      await tester.tap(find.byTooltip('Workout actions'));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Finish Workout'), findsNothing);
+      expect(find.text('Cancel Workout'), findsNothing);
+
+      cubit.seedRecord(isLoading: false, record: null);
+      await tester.pump();
+      await tester.tap(find.byTooltip('Workout actions'));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Finish Workout'), findsNothing);
+      expect(find.text('Cancel Workout'), findsNothing);
+    },
+  );
 }

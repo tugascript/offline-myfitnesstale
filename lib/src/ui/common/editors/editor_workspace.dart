@@ -30,7 +30,7 @@ enum _DraftRecoveryChoice { resume, discard, leave }
 
 enum _LeaveEditorChoice { keepDraft, continueEditing, discard }
 
-enum _Phase { loading, idle, leaving, saving, closing }
+enum _Phase { loading, loadFailed, idle, leaving, saving, closing }
 
 enum _RestoreOutcome { restored, discarded, left, failed }
 
@@ -56,6 +56,7 @@ class EditorWorkspace extends StatefulWidget {
   final bool skipResume;
   final VoidCallback? onDraftDiscarded;
   final Map<String, Object?>? metadata;
+  final Map<String, Object?>? baselineMetadata;
   final ValueChanged<Map<String, dynamic>>? restoreMetadata;
   final Future<bool> Function()? saveMetadata;
   final String revision;
@@ -63,6 +64,7 @@ class EditorWorkspace extends StatefulWidget {
   const EditorWorkspace({
     super.key,
     this.metadata,
+    this.baselineMetadata,
     this.restoreMetadata,
     this.saveMetadata,
     this.revision = '',
@@ -105,6 +107,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   int? _syncedDataVersion;
   late String _syncedRevision;
   Map<String, Object?>? _syncedMetadata;
+  Map<String, Object?>? _syncedBaselineMetadata;
   _Phase _phase = _Phase.loading;
   bool _suppressNextAutosave = false;
   bool _dirty = false;
@@ -112,7 +115,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   bool _metadataStale = false;
 
   bool get _interactive => _phase == _Phase.idle;
-  bool get _ready => _phase != _Phase.loading;
+  bool get _ready => _phase != _Phase.loading && _phase != _Phase.loadFailed;
 
   int get _effectiveDataVersion => widget.dataVersion.value;
 
@@ -129,8 +132,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
 
   List<Map<String, Object?>> _resolveItems() => widget.buildItems();
 
-  String _buildSnapshotPrefix() =>
-      '{"revision":${jsonEncode(widget.revision)},"details":${jsonEncode(widget.metadata)},"rows":';
+  String _buildSnapshotPrefix() {
+    final baseDetailsPart = widget.baselineMetadata == null
+        ? ''
+        : ',"baseDetails":${jsonEncode(widget.baselineMetadata)}';
+    return '{"revision":${jsonEncode(widget.revision)}$baseDetailsPart,"details":${jsonEncode(widget.metadata)},"rows":';
+  }
 
   String _encodeSnapshot(String itemsJson) => '$_snapshotPrefix$itemsJson}';
 
@@ -169,6 +176,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     _syncedMetadata = widget.metadata == null
         ? null
         : Map<String, Object?>.of(widget.metadata!);
+    _syncedBaselineMetadata = widget.baselineMetadata == null
+        ? null
+        : Map<String, Object?>.of(widget.baselineMetadata!);
   }
 
   void _exitEditor() {
@@ -206,7 +216,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         _syncedDataVersion == null || effectiveVersion != _syncedDataVersion;
     final metadataChanged =
         widget.revision != _syncedRevision ||
-        !mapEquals(widget.metadata, _syncedMetadata);
+        !mapEquals(widget.metadata, _syncedMetadata) ||
+        !mapEquals(widget.baselineMetadata, _syncedBaselineMetadata);
 
     if (!dataVersionChanged && !metadataChanged) {
       if (scheduleAutosave && _suppressNextAutosave) {
@@ -301,8 +312,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       return;
     }
 
-    final raw = await _draft.read();
+    final readResult = await _draft.tryRead();
     if (!mounted) return;
+    if (!readResult.ok) {
+      setState(() => _phase = _Phase.loadFailed);
+      AppSnackBar.showError(context, 'Could not load local draft.');
+      return;
+    }
+    final raw = readResult.payload;
 
     var restoredFromDraft = false;
     if (raw != null) {
@@ -432,7 +449,17 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     );
   }
 
+  void _retryResume() {
+    if (_phase != _Phase.loadFailed) return;
+    setState(() => _phase = _Phase.loading);
+    _resume();
+  }
+
   Future<void> _leave() async {
+    if (_phase == _Phase.loadFailed) {
+      _exitEditor();
+      return;
+    }
     if (!_interactive || widget.busy) return;
     final hadPending = _draft.hasPending;
     _draft.cancelPending();
@@ -681,7 +708,41 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
                   ignoring: disabled,
                   sliver: widget.sliver,
                 ),
-              ] else
+              ] else if (_phase == _Phase.loadFailed)
+                SliverToBoxAdapter(
+                  child: AppCard(
+                    fullWidth: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Could not load local draft',
+                          style: TextStyle(
+                            fontSize: sizes.subtitleFontSize,
+                            fontWeight: FontWeight.w600,
+                            color: colors.textPrimary,
+                          ),
+                        ),
+                        SizedBox(height: sizes.quarterSpacing),
+                        Text(
+                          'Editing is paused to avoid overwriting unfinished local changes.',
+                          style: TextStyle(
+                            fontSize: sizes.smallFontSize,
+                            color: colors.textMuted,
+                          ),
+                        ),
+                        SizedBox(height: sizes.spacing),
+                        AppElevatedButton(
+                          label: 'Retry',
+                          icon: Icons.refresh,
+                          fullWidth: true,
+                          onPressed: _retryResume,
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else
                 SliverToBoxAdapter(child: AppSkeleton.detailPlaceholder()),
             ],
           ),
@@ -698,7 +759,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     final emphasizeSave = _dirty || widget.startsDirty || widget.isUnpublished;
 
     return PopScope(
-      canPop: !_dirty && !widget.busy && _interactive,
+      canPop:
+          (!_dirty && !widget.busy && _interactive) ||
+          _phase == _Phase.loadFailed,
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) _leave();
       },

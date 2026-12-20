@@ -23,6 +23,8 @@ import 'package:logging/logging.dart';
 
 import '../../../data/repositories/core/editor_draft_repository.dart';
 
+typedef DraftReadResult = ({String? payload, bool ok});
+
 final class EditorDraftCubit extends Cubit<String?> {
   static final Logger _logger = Logger('EditorDraftCubit');
 
@@ -55,7 +57,7 @@ final class EditorDraftCubit extends Cubit<String?> {
     }
   }
 
-  Future<String?> readScope(String scope) async {
+  Future<DraftReadResult> tryReadScope(String scope) async {
     for (
       var pending = _pendingByScope[scope];
       pending != null;
@@ -66,10 +68,14 @@ final class EditorDraftCubit extends Cubit<String?> {
     final result = await _repository.read(scope);
     if (result.isErr()) {
       if (!isClosed) emit(result.error.description);
-      return null;
+      return (payload: null, ok: false);
     }
-    return result.value;
+    if (!isClosed && state != null) emit(null);
+    return (payload: result.value, ok: true);
   }
+
+  Future<String?> readScope(String scope) async =>
+      (await tryReadScope(scope)).payload;
 
   Future<bool> writeScope(String scope, String? value) {
     final previous = _pendingByScope[scope] ?? Future<bool>.value(true);

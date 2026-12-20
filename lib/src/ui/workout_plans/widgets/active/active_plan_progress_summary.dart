@@ -113,25 +113,28 @@ class _ActivePlanProgressSummaryState extends State<ActivePlanProgressSummary> {
             InkWell(
               borderRadius: BorderRadius.zero,
               onTap: () => setState(() => _notesExpanded = !_notesExpanded),
-              child: Padding(
-                padding: EdgeInsets.symmetric(vertical: sizes.quarterSpacing),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Notes',
-                      style: TextStyle(
-                        fontSize: sizes.smallFontSize,
-                        fontWeight: FontWeight.w600,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: sizes.minTapTarget),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: sizes.quarterSpacing),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Notes',
+                        style: TextStyle(
+                          fontSize: sizes.smallFontSize,
+                          fontWeight: FontWeight.w600,
+                          color: colors.textMuted,
+                        ),
+                      ),
+                      Icon(
+                        _notesExpanded ? Icons.expand_less : Icons.expand_more,
+                        size: sizes.iconSm,
                         color: colors.textMuted,
                       ),
-                    ),
-                    Icon(
-                      _notesExpanded ? Icons.expand_less : Icons.expand_more,
-                      size: sizes.iconSm,
-                      color: colors.textMuted,
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

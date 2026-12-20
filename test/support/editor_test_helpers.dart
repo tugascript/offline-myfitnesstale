@@ -24,11 +24,14 @@ Future<void> pumpUntilFound(
   Finder finder, {
   int maxAttempts = 20,
   Duration step = const Duration(milliseconds: 25),
+  bool settle = true,
 }) async {
   for (int i = 0; i < maxAttempts; i++) {
     await tester.runAsync(() => Future<void>.delayed(step));
     await tester.pump();
     if (finder.evaluate().isNotEmpty) break;
   }
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+  }
 }

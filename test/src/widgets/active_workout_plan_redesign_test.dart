@@ -652,4 +652,32 @@ void main() {
       },
     );
   });
+
+  testWidgets(
+    'ActivePlanProgressSummary Notes toggle meets minimum 48dp height',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: ActivePlanProgressSummary(
+              planName: 'Test Plan',
+              description: 'Keep elbows tucked.',
+              completedWorkouts: 1,
+              totalWorkouts: 4,
+              progressPercentage: 25,
+              completedWeeks: 0,
+              totalWeeks: 2,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final notesToggle = find.ancestor(
+        of: find.text('Notes'),
+        matching: find.byType(InkWell),
+      );
+      expect(tester.getSize(notesToggle).height, greaterThanOrEqualTo(48.0));
+    },
+  );
 }

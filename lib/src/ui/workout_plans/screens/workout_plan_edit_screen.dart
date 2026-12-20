@@ -308,6 +308,7 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
             },
             restoreMetadata: restoreMetadata,
             creation: changed,
+            savedMetadata: planDtoToDraftMetadata(plan),
             workoutPlanId: plan.id,
             currentVersion: plan.currentVersion,
             scheduleType: preview.scheduleType,

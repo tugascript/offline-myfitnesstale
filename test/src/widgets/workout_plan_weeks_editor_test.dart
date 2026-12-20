@@ -19,6 +19,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/editor_draft_model.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_day_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_week_dto.dart';
@@ -39,7 +40,24 @@ import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/workout_plan_b
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/workout_plan_card.dart';
 import 'package:myfitnesstale/src/ui/workouts/view_models/workout_cubit.dart';
 
+import '../../support/test_database.dart';
+
 void main() {
+  final testDatabase = TestDatabase();
+
+  setUpAll(() async {
+    await testDatabase.initialize();
+  });
+
+  tearDown(() async {
+    final db = await testDatabase.db;
+    await db.delete(EditorDraft.table);
+  });
+
+  tearDownAll(() async {
+    await testDatabase.destroy();
+  });
+
   Future<WorkoutPlanWeekDto> createWeekDto({
     int weekId = 1,
     int dayId = 1,

@@ -36,6 +36,7 @@ import './workout_plan_editor_rules.dart';
 
 class WorkoutPlanWeeksEditor extends StatefulWidget {
   final WorkoutPlanInput? creation;
+  final Map<String, Object?>? savedMetadata;
   final ValueChanged<Map<String, dynamic>>? restoreMetadata;
   final Widget header;
   final bool editingHeader;
@@ -53,6 +54,7 @@ class WorkoutPlanWeeksEditor extends StatefulWidget {
     super.key,
     this.draftScope,
     this.creation,
+    this.savedMetadata,
     this.restoreMetadata,
     required this.header,
     this.editingHeader = false,
@@ -312,6 +314,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
         details,
         advanced: widget.workoutPlanId == 0 ? effectiveAdvanced : null,
       ),
+      baselineMetadata: widget.savedMetadata,
       restoreMetadata: widget.restoreMetadata,
       saveMetadata: widget.workoutPlanId == 0 || details == null
           ? null
