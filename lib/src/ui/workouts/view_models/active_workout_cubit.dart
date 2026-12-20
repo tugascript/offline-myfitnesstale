@@ -25,6 +25,7 @@ import '../../../data/repositories/workout_plans/workout_plan_record_repository.
 import '../../../data/repositories/workouts/dtos/workout_cardio_set_record_dto.dart';
 import '../../../data/repositories/workouts/dtos/workout_dto.dart';
 import '../../../data/repositories/workouts/dtos/workout_record_dto.dart';
+import '../../../data/repositories/workouts/dtos/workout_set_dto.dart';
 import '../../../data/repositories/workouts/dtos/workout_set_exercise_dto.dart';
 import '../../../data/repositories/workouts/dtos/workout_set_record_dto.dart';
 import '../../../data/repositories/workouts/inputs/workout_cardio_exercise_log_input.dart';
@@ -257,9 +258,11 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
     }
 
     final Map<int, WorkoutSetExerciseDto> setExercisesById = {};
+    final Map<int, WorkoutSetDto> setByExerciseId = {};
     for (final set in sets) {
       for (final exercise in set.exercises ?? const <WorkoutSetExerciseDto>[]) {
         setExercisesById[exercise.id] = exercise;
+        setByExerciseId[exercise.id] = set;
       }
     }
 
@@ -274,7 +277,35 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
           continue;
         }
         final setExercise = setExercisesById[exRecord.workoutSetExerciseId];
-        if (setExercise == null) continue;
+        final parentSet = setByExerciseId[exRecord.workoutSetExerciseId];
+        if (setExercise == null || parentSet == null) continue;
+        if (parentSet.setType.sharesSingleExercise) {
+          final slots = parentSet.exercises ?? const <WorkoutSetExerciseDto>[];
+          for (final slot in slots) {
+            resolvedSetExerciseIds.add(slot.id);
+          }
+          if (exRecord.exerciseId == setExercise.exerciseId) continue;
+          final isAllowedOption =
+              (setExercise.options?.any(
+                    (opt) => opt.exerciseId == exRecord.exerciseId,
+                  ) ??
+                  false) ||
+              slots.any(
+                (slot) =>
+                    slot.options?.any(
+                      (opt) => opt.exerciseId == exRecord.exerciseId,
+                    ) ??
+                    false,
+              );
+          if (isAllowedOption) {
+            for (final slot in slots) {
+              if (slot.exerciseId != exRecord.exerciseId) {
+                selected[slot.id] = exRecord.exerciseId;
+              }
+            }
+          }
+          continue;
+        }
         if (exRecord.exerciseId == setExercise.exerciseId) continue;
         final isAllowedOption =
             setExercise.options?.any(
@@ -484,8 +515,9 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
 
   void selectExerciseOption(int exerciseId) {
     if (state.isLoading || !state.canChangeCurrentExercise) return;
+    final currentSet = state.currentSet;
     final currentExercise = state.currentExercise;
-    if (currentExercise == null) return;
+    if (currentSet == null || currentExercise == null) return;
 
     final isAllowed =
         exerciseId == currentExercise.exerciseId ||
@@ -495,10 +527,15 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
     if (state.currentSelectedExerciseId == exerciseId) return;
 
     final updated = Map<int, int>.from(state.selectedExerciseIds);
-    if (exerciseId == currentExercise.exerciseId) {
-      updated.remove(currentExercise.id);
-    } else {
-      updated[currentExercise.id] = exerciseId;
+    final targets = currentSet.setType.sharesSingleExercise
+        ? (currentSet.exercises ?? [currentExercise])
+        : [currentExercise];
+    for (final slot in targets) {
+      if (exerciseId == slot.exerciseId) {
+        updated.remove(slot.id);
+      } else {
+        updated[slot.id] = exerciseId;
+      }
     }
 
     emit(state.copyWith(selectedExerciseIds: Map.unmodifiable(updated)));

@@ -213,6 +213,26 @@ class _AdvancedEditorState extends State<AdvancedEditor>
     setState(() => _isCompleting = true);
 
     final normalizedSets = _normalizeSetPositions(values);
+    for (final set in normalizedSets) {
+      if (set.setType.sharesSingleExercise && set.exercises.length > 1) {
+        final first = set.exercises.first;
+        for (int i = 1; i < set.exercises.length; i++) {
+          final step = set.exercises[i];
+          if (step.exerciseId != null &&
+              step.exerciseId != first.exerciseId &&
+              step.targets.isNotEmpty) {
+            step.targets = [];
+            step.targetsModified = true;
+          }
+          step.exerciseId = first.exerciseId;
+          step.exerciseName = first.exerciseName;
+          step.exerciseMuscleGroup = first.exerciseMuscleGroup;
+          step.alternativeExercises = Set<AlternativeExerciseData>.from(
+            first.alternativeExercises,
+          );
+        }
+      }
+    }
 
     final workoutCubit = context.read<WorkoutCubit>();
     await workoutCubit.batchUpsertComplexWorkoutSets(

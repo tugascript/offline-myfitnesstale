@@ -385,6 +385,10 @@ enum WorkoutSetType {
 
   const WorkoutSetType(this.value);
 
+  /// Whether all exercise steps in this set share one primary exercise and
+  /// alternative list (drop sets and pyramid sets).
+  bool get sharesSingleExercise => this == drop || this == pyramid;
+
   static WorkoutSetType fromValue(String v) => WorkoutSetType.values.firstWhere(
     (t) => t.value == v,
     orElse: () => WorkoutSetType.standard,

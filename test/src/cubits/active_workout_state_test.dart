@@ -561,6 +561,90 @@ void main() {
       expect(noOptionState.canChangeCurrentExercise, isFalse);
     });
 
+    test('drop and pyramid sets lock change after step 1 and preserve selected alternative across steps and nextStepSummary', () {
+      for (final setType in [WorkoutSetType.drop, WorkoutSetType.pyramid]) {
+        const step1 = WorkoutSetExerciseDto(
+          id: 21,
+          position: 1,
+          minReps: 8,
+          exerciseId: 100,
+          toMaxReps: false,
+          exercise: primaryExercise,
+          options: [
+            WorkoutSetExerciseOptionDto(
+              id: 1,
+              workoutSetExerciseId: 21,
+              exerciseId: 101,
+              position: 1,
+              exercise: frontSquat,
+            ),
+          ],
+        );
+        // Legacy step 2 with no duplicated options rows.
+        const step2Legacy = WorkoutSetExerciseDto(
+          id: 22,
+          position: 2,
+          minReps: 6,
+          exerciseId: 100,
+          toMaxReps: false,
+          exercise: primaryExercise,
+        );
+        final sharedSet = WorkoutSetDto(
+          id: 20,
+          position: 1,
+          setType: setType,
+          minSets: 2,
+          recommendedRestSecs: 60,
+          totalExercises: 2,
+          totalReps: 28,
+          exercises: const [step1, step2Legacy],
+        );
+        final sharedWorkout = WorkoutDto(
+          id: 2,
+          name: 'Shared ${setType.name}',
+          muscleGroups: const {MuscleGroup.legs},
+          muscles: const TargetMuscles(
+            primary: {Muscle.quadriceps},
+            secondary: {},
+          ),
+          difficulty: Difficulty.intermediate,
+          version: 1,
+          isFavorite: false,
+          totalSets: 2,
+          totalReps: 28,
+          editorType: EditorType.advanced,
+          createdBy: CreatedBy.user,
+          sets: [sharedSet],
+        );
+
+        final step1State = ActiveWorkoutState.initial().copyWith(
+          workout: Nullable(sharedWorkout),
+          currentSetPosition: 0,
+          currentSetNumber: 1,
+          currentExercisePosition: 0,
+          selectedExerciseIds: {step1.id: frontSquat.id},
+        );
+        expect(step1State.canChangeCurrentExercise, isTrue);
+        expect(step1State.currentSelectedExerciseId, frontSquat.id);
+        expect(step1State.currentSelectedExercise?.name, 'Front Squat');
+        expect(step1State.nextStepSummary, 'Set 1 · Front Squat');
+
+        final step2State = step1State.copyWith(currentExercisePosition: 1);
+        expect(step2State.canChangeCurrentExercise, isFalse);
+        expect(step2State.currentSelectedExerciseId, frontSquat.id);
+        expect(step2State.currentSelectedExercise?.name, 'Front Squat');
+        expect(step2State.nextStepSummary, 'Set 2 · Front Squat');
+
+        final set2Step1State = step1State.copyWith(
+          currentSetNumber: 2,
+          currentExercisePosition: 0,
+        );
+        expect(set2Step1State.canChangeCurrentExercise, isFalse);
+        expect(set2Step1State.currentSelectedExerciseId, frontSquat.id);
+        expect(set2Step1State.currentSelectedExercise?.name, 'Front Squat');
+      }
+    });
+
     test('currentSelectedExercise resolves option, falls back on invalid ID, and latestMatchingExerciseRecord carries swapped option values', () {
       final swappedSet2 = ActiveWorkoutState.initial().copyWith(
         workout: const Nullable(optionWorkout),
@@ -1394,5 +1478,278 @@ void main() {
         expect(cubit.state.currentTarget?.targetWeight, 60000);
       },
     );
+
+    test('drop set propagates alternative across steps, locks step 2, survives mid-drop resume, and persists altId on all logs', () async {
+      final db = await testDatabase.db;
+      final primaryId = await insertExerciseWithDetails(
+        db,
+        exercise: Exercise.create(
+          name: 'Barbell Bench Press',
+          type: ExerciseType.strength,
+          difficulty: Difficulty.intermediate,
+        ),
+        details: const StrengthExerciseDetails(
+          muscleGroup: MuscleGroup.push,
+          muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+          weightProgress: ExerciseWeightProgress.positive,
+        ),
+      );
+      final altId = await insertExerciseWithDetails(
+        db,
+        exercise: Exercise.create(
+          name: 'Dumbbell Incline Press',
+          type: ExerciseType.strength,
+          difficulty: Difficulty.intermediate,
+        ),
+        details: const StrengthExerciseDetails(
+          muscleGroup: MuscleGroup.push,
+          muscles: TargetMuscles(
+            primary: {Muscle.upperChest},
+            secondary: {Muscle.chest},
+          ),
+          weightProgress: ExerciseWeightProgress.positive,
+        ),
+      );
+
+      final createdWorkout = await workoutRepository.createWorkout(
+        const WorkoutInput(
+          name: 'Drop Push',
+          difficulty: Difficulty.intermediate,
+          isFavorite: false,
+          editorType: EditorType.advanced,
+        ),
+      );
+      final workoutId = createdWorkout.value.id;
+
+      final setsResult = await workoutRepository.batchUpsertWorkoutSets(
+        workoutId: workoutId,
+        inputs: [
+          WorkoutSetUpsertInput(
+            position: 1,
+            setType: WorkoutSetType.drop,
+            minSets: 2,
+            recommendedRestSecs: 60,
+            exercises: [
+              WorkoutSetExerciseUpsertInput(
+                position: 1,
+                exerciseId: primaryId,
+                minReps: 10,
+                alternativeExerciseIds: [altId],
+              ),
+              WorkoutSetExerciseUpsertInput(
+                position: 2,
+                exerciseId: primaryId,
+                minReps: 8,
+                alternativeExerciseIds: [altId],
+              ),
+            ],
+          ),
+        ],
+      );
+      expect(setsResult.isOk(), isTrue);
+
+      final cubit = ActiveWorkoutCubit(
+        workoutRepository: workoutRepository,
+        workoutRecordRepository: workoutRecordRepository,
+        workoutPlanRecordRepository: workoutPlanRecordRepository,
+      );
+      addTearDown(cubit.close);
+
+      await cubit.startWorkout(workoutId);
+      final stepIds = cubit.state.currentSet!.exercises!
+          .map((e) => e.id)
+          .toList();
+      expect(stepIds, hasLength(2));
+
+      // Select alternative -> populates both steps; back to primary -> clears both.
+      cubit.selectExerciseOption(altId);
+      expect(cubit.state.selectedExerciseIds, {
+        stepIds[0]: altId,
+        stepIds[1]: altId,
+      });
+      cubit.selectExerciseOption(primaryId);
+      expect(cubit.state.selectedExerciseIds, isEmpty);
+
+      // Re-select alternative, log Set 1 Step 1, advance to Step 2.
+      cubit.selectExerciseOption(altId);
+      await cubit.logExerciseSet(
+        position: 1,
+        reps: 10,
+        weight: 60000,
+        setNumber: 1,
+        difficulty: difficulty,
+      );
+      expect(cubit.state.error, isNull);
+      cubit.nextExercise();
+      expect(cubit.state.currentSetNumber, 1);
+      expect(cubit.state.currentExercisePosition, 1);
+      expect(cubit.state.currentSelectedExerciseId, altId);
+      expect(cubit.state.canChangeCurrentExercise, isFalse);
+
+      // Resume mid-drop-set with a brand new cubit.
+      final resumedCubit = ActiveWorkoutCubit(
+        workoutRepository: workoutRepository,
+        workoutRecordRepository: workoutRecordRepository,
+        workoutPlanRecordRepository: workoutPlanRecordRepository,
+      );
+      addTearDown(resumedCubit.close);
+
+      await resumedCubit.startWorkout(workoutId);
+      expect(resumedCubit.state.currentSetNumber, 1);
+      expect(resumedCubit.state.currentExercisePosition, 1);
+      expect(resumedCubit.state.currentSelectedExerciseId, altId);
+      expect(resumedCubit.state.canChangeCurrentExercise, isFalse);
+
+      // Log Set 1 Step 2, then Set 2 Step 1 and Step 2.
+      await resumedCubit.logExerciseSet(
+        position: 2,
+        reps: 8,
+        weight: 45000,
+        setNumber: 1,
+        difficulty: difficulty,
+      );
+      expect(resumedCubit.state.error, isNull);
+
+      resumedCubit.nextExercise();
+      expect(resumedCubit.state.currentSetNumber, 2);
+      expect(resumedCubit.state.currentExercisePosition, 0);
+      expect(resumedCubit.state.currentSelectedExerciseId, altId);
+      await resumedCubit.logExerciseSet(
+        position: 1,
+        reps: 9,
+        weight: 60000,
+        setNumber: 2,
+        difficulty: difficulty,
+      );
+      expect(resumedCubit.state.error, isNull);
+
+      resumedCubit.nextExercise();
+      expect(resumedCubit.state.currentSetNumber, 2);
+      expect(resumedCubit.state.currentExercisePosition, 1);
+      expect(resumedCubit.state.currentSelectedExerciseId, altId);
+      await resumedCubit.logExerciseSet(
+        position: 2,
+        reps: 7,
+        weight: 45000,
+        setNumber: 2,
+        difficulty: difficulty,
+      );
+      expect(resumedCubit.state.error, isNull);
+
+      final allSetRecords = resumedCubit.state.workoutRecord!.setRecords!;
+      expect(allSetRecords, hasLength(2));
+      for (final sr in allSetRecords) {
+        expect(sr.setExerciseRecords, hasLength(2));
+        expect(
+          sr.setExerciseRecords!.every((er) => er.exerciseId == altId),
+          isTrue,
+        );
+      }
+    });
+
+    test('legacy drop set where only step 1 has options still keeps and persists altId on step 2', () async {
+      final db = await testDatabase.db;
+      final primaryId = await insertExerciseWithDetails(
+        db,
+        exercise: Exercise.create(
+          name: 'Cable Lateral Raise',
+          type: ExerciseType.strength,
+          difficulty: Difficulty.beginner,
+        ),
+        details: const StrengthExerciseDetails(
+          muscleGroup: MuscleGroup.push,
+          muscles: TargetMuscles(primary: {Muscle.sideDelts}, secondary: {}),
+          weightProgress: ExerciseWeightProgress.positive,
+        ),
+      );
+      final altId = await insertExerciseWithDetails(
+        db,
+        exercise: Exercise.create(
+          name: 'Dumbbell Lateral Raise',
+          type: ExerciseType.strength,
+          difficulty: Difficulty.beginner,
+        ),
+        details: const StrengthExerciseDetails(
+          muscleGroup: MuscleGroup.push,
+          muscles: TargetMuscles(primary: {Muscle.sideDelts}, secondary: {}),
+          weightProgress: ExerciseWeightProgress.positive,
+        ),
+      );
+
+      final createdWorkout = await workoutRepository.createWorkout(
+        const WorkoutInput(
+          name: 'Legacy Drop Delts',
+          difficulty: Difficulty.beginner,
+          isFavorite: false,
+          editorType: EditorType.advanced,
+        ),
+      );
+      final workoutId = createdWorkout.value.id;
+
+      final setsResult = await workoutRepository.batchUpsertWorkoutSets(
+        workoutId: workoutId,
+        inputs: [
+          WorkoutSetUpsertInput(
+            position: 1,
+            setType: WorkoutSetType.drop,
+            minSets: 1,
+            recommendedRestSecs: 60,
+            exercises: [
+              WorkoutSetExerciseUpsertInput(
+                position: 1,
+                exerciseId: primaryId,
+                minReps: 12,
+                alternativeExerciseIds: [altId],
+              ),
+              WorkoutSetExerciseUpsertInput(
+                position: 2,
+                exerciseId: primaryId,
+                minReps: 10,
+              ),
+            ],
+          ),
+        ],
+      );
+      expect(setsResult.isOk(), isTrue);
+
+      final cubit = ActiveWorkoutCubit(
+        workoutRepository: workoutRepository,
+        workoutRecordRepository: workoutRecordRepository,
+        workoutPlanRecordRepository: workoutPlanRecordRepository,
+      );
+      addTearDown(cubit.close);
+
+      await cubit.startWorkout(workoutId);
+      cubit.selectExerciseOption(altId);
+      await cubit.logExerciseSet(
+        position: 1,
+        reps: 12,
+        weight: 10000,
+        setNumber: 1,
+        difficulty: difficulty,
+      );
+      expect(cubit.state.error, isNull);
+
+      cubit.nextExercise();
+      expect(cubit.state.currentExercisePosition, 1);
+      expect(cubit.state.currentSelectedExerciseId, altId);
+      expect(
+        cubit.state.currentSelectedExercise?.name,
+        'Dumbbell Lateral Raise',
+      );
+
+      await cubit.logExerciseSet(
+        position: 2,
+        reps: 10,
+        weight: 7500,
+        setNumber: 1,
+        difficulty: difficulty,
+      );
+      expect(cubit.state.error, isNull);
+      final records =
+          cubit.state.workoutRecord!.setRecords!.single.setExerciseRecords!;
+      expect(records, hasLength(2));
+      expect(records.every((r) => r.exerciseId == altId), isTrue);
+    });
   });
 }

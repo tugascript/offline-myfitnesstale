@@ -294,4 +294,87 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'drop set shows single Change exercise button on Set 1 Step 1 and propagates alternative to all steps and sets',
+    (tester) async {
+      final cubit = _SpyWorkoutRecordCubit();
+      addTearDown(cubit.close);
+
+      final dropSet = WorkoutSetDto(
+        id: 2,
+        position: 1,
+        setType: WorkoutSetType.drop,
+        minSets: 2,
+        recommendedRestSecs: 90,
+        totalExercises: 2,
+        totalReps: 36,
+        exercises: [
+          WorkoutSetExerciseDto(
+            id: 201,
+            position: 1,
+            minReps: 10,
+            exerciseId: bench.id,
+            toMaxReps: false,
+            exercise: bench,
+            options: [
+              WorkoutSetExerciseOptionDto(
+                id: 1,
+                workoutSetExerciseId: 201,
+                exerciseId: inclineDb.id,
+                position: 1,
+                exercise: inclineDb,
+              ),
+            ],
+          ),
+          WorkoutSetExerciseDto(
+            id: 202,
+            position: 2,
+            minReps: 8,
+            exerciseId: bench.id,
+            toMaxReps: false,
+            exercise: bench,
+            options: [
+              WorkoutSetExerciseOptionDto(
+                id: 2,
+                workoutSetExerciseId: 202,
+                exerciseId: inclineDb.id,
+                position: 1,
+                exercise: inclineDb,
+              ),
+            ],
+          ),
+        ],
+      );
+
+      await pumpEditor(tester, cubit: cubit, sets: [dropSet]);
+
+      expect(find.text('CHANGE EXERCISE'), findsOneWidget);
+      expect(find.text(' Barbell Bench Press'), findsNWidgets(4));
+
+      await tester.tap(find.text('CHANGE EXERCISE'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Incline Dumbbell Press'));
+      await tester.pumpAndSettle();
+
+      expect(find.text(' Incline Dumbbell Press'), findsNWidgets(4));
+      expect(find.text(' Barbell Bench Press'), findsNothing);
+
+      final saveButton = find.text('SAVE WORKOUT RECORD');
+      await tester.ensureVisible(saveButton);
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
+
+      expect(cubit.submittedBatches, hasLength(1));
+      final submitted = cubit.submittedBatches.first;
+      expect(submitted.sets, hasLength(2));
+      for (final setRecord in submitted.sets) {
+        expect(setRecord.exercises, hasLength(2));
+        expect(
+          setRecord.exercises.every((e) => e.exerciseId == inclineDb.id),
+          isTrue,
+        );
+      }
+    },
+  );
 }

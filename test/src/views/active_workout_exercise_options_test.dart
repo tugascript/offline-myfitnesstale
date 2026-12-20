@@ -452,6 +452,100 @@ void main() {
   });
 
   testWidgets(
+    'drop set keeps selected alternative across all steps and sets and hides Change exercise after step 1',
+    (tester) async {
+      final dropSet = WorkoutSetDto(
+        id: 4,
+        position: 1,
+        setType: WorkoutSetType.drop,
+        minSets: 2,
+        recommendedRestSecs: 60,
+        totalExercises: 2,
+        totalReps: 32,
+        exercises: [
+          WorkoutSetExerciseDto(
+            id: 401,
+            position: 1,
+            minReps: 10,
+            exerciseId: bench.id,
+            toMaxReps: false,
+            exercise: bench,
+            options: [
+              WorkoutSetExerciseOptionDto(
+                id: 41,
+                workoutSetExerciseId: 401,
+                exerciseId: inclineDb.id,
+                position: 1,
+                exercise: inclineDb,
+              ),
+            ],
+          ),
+          WorkoutSetExerciseDto(
+            id: 402,
+            position: 2,
+            minReps: 8,
+            exerciseId: bench.id,
+            toMaxReps: false,
+            exercise: bench,
+            options: [
+              WorkoutSetExerciseOptionDto(
+                id: 42,
+                workoutSetExerciseId: 402,
+                exerciseId: inclineDb.id,
+                position: 1,
+                exercise: inclineDb,
+              ),
+            ],
+          ),
+        ],
+      );
+
+      final cubit = _TestActiveWorkoutCubit(
+        _buildState(
+          sets: [dropSet],
+          currentSetNumber: 1,
+          currentExercisePosition: 0,
+        ),
+      );
+      addTearDown(cubit.close);
+
+      await pumpScreen(tester, cubit: cubit);
+      expect(find.text('Barbell Bench Press'), findsOneWidget);
+      expect(find.text('CHANGE EXERCISE'), findsOneWidget);
+
+      await tester.tap(find.text('CHANGE EXERCISE'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Incline Dumbbell Press'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Incline Dumbbell Press'), findsOneWidget);
+      expect(cubit.state.selectedExerciseIds, {
+        401: inclineDb.id,
+        402: inclineDb.id,
+      });
+
+      // Set 1 Step 2: stays on alternative and locks Change exercise.
+      cubit.nextExercise();
+      await tester.pumpAndSettle();
+      expect(find.text('Incline Dumbbell Press'), findsOneWidget);
+      expect(find.text('Barbell Bench Press'), findsNothing);
+      expect(find.text('CHANGE EXERCISE'), findsNothing);
+
+      // Set 2 Step 1: stays on alternative and stays locked.
+      cubit.nextExercise();
+      await tester.pumpAndSettle();
+      expect(find.text('Incline Dumbbell Press'), findsOneWidget);
+      expect(find.text('CHANGE EXERCISE'), findsNothing);
+
+      // Set 2 Step 2: stays on alternative and stays locked.
+      cubit.nextExercise();
+      await tester.pumpAndSettle();
+      expect(find.text('Incline Dumbbell Press'), findsOneWidget);
+      expect(find.text('CHANGE EXERCISE'), findsNothing);
+    },
+  );
+
+  testWidgets(
     'renders ActiveExerciseCard and option modal without overflow at 320px width and 200% text scale',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(320, 568));
