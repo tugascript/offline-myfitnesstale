@@ -177,42 +177,49 @@ class ActiveEffortSheetRow extends StatelessWidget {
           type: MaterialType.transparency,
           child: InkWell(
             onTap: isLoading ? null : () => onTap(context),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: sizes.halfPadding,
-                vertical: sizes.thirdPadding,
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.bolt, size: sizes.iconSm, color: colors.textMuted),
-                  SizedBox(width: sizes.halfSpacing),
-                  Expanded(
-                    child: Text(
-                      'Effort',
-                      style: TextStyle(
-                        fontSize: sizes.fontSize,
-                        color: colors.textMuted,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: sizes.minTapTarget),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: sizes.halfPadding,
+                  vertical: sizes.thirdPadding,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.bolt,
+                      size: sizes.iconSm,
+                      color: colors.textMuted,
+                    ),
+                    SizedBox(width: sizes.halfSpacing),
+                    Expanded(
+                      child: Text(
+                        'Effort',
+                        style: TextStyle(
+                          fontSize: sizes.fontSize,
+                          color: colors.textMuted,
+                        ),
                       ),
                     ),
-                  ),
-                  Flexible(
-                    child: Text(
-                      displayValue,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: sizes.fontSize,
-                        fontWeight: FontWeight.w600,
-                        color: colors.textPrimary,
+                    Flexible(
+                      child: Text(
+                        displayValue,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: sizes.fontSize,
+                          fontWeight: FontWeight.w600,
+                          color: colors.textPrimary,
+                        ),
                       ),
                     ),
-                  ),
-                  SizedBox(width: sizes.quarterSpacing),
-                  Icon(
-                    Icons.tune,
-                    size: sizes.iconSm,
-                    color: colors.textSubtle,
-                  ),
-                ],
+                    SizedBox(width: sizes.quarterSpacing),
+                    Icon(
+                      Icons.tune,
+                      size: sizes.iconSm,
+                      color: colors.textSubtle,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

@@ -127,6 +127,7 @@ class _ActiveNumericFieldState extends State<ActiveNumericField> {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final sizes = context.appSizes;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -167,7 +168,11 @@ class _ActiveNumericFieldState extends State<ActiveNumericField> {
                   onStep: widget.onDecrement,
                 ),
               ),
-              Container(width: 1, height: 44, color: colors.borderSubtle),
+              Container(
+                width: 1,
+                height: sizes.minTapTarget,
+                color: colors.borderSubtle,
+              ),
               Expanded(
                 child: _RepeatableNudgeButton(
                   key: widget.incrementKey,
@@ -268,7 +273,7 @@ class _RepeatableNudgeButtonState extends State<_RepeatableNudgeButton> {
           borderRadius: BorderRadius.zero,
           onTap: widget.enabled ? _triggerStep : null,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 44),
+            constraints: BoxConstraints(minHeight: sizes.minTapTarget),
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: sizes.quarterPadding),
               child: Center(

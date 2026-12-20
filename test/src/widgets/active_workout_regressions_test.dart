@@ -21,6 +21,7 @@ import 'package:myfitnesstale/src/ui/common/common.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_cardio_clock_controller.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_effort_sheet_row.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_numeric_field.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_rest_timer.dart';
 
 void main() {
@@ -148,6 +149,77 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('DISCARD CHANGES?'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'active workout controls meet minimum 48dp tap target at normal text scale',
+    (tester) async {
+      final controller = TextEditingController(text: '10');
+      addTearDown(controller.dispose);
+      final now = DateTime.utc(2026, 1, 1, 12, 0, 0);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Column(
+                children: [
+                  ActiveEffortSheetRow.cardio(
+                    rpe: 7,
+                    isLoading: false,
+                    onChanged: (_) {},
+                  ),
+                  ActiveNumericField(
+                    decrementKey: const ValueKey('test-num-dec'),
+                    incrementKey: const ValueKey('test-num-inc'),
+                    controller: controller,
+                    labelText: 'Reps',
+                    decrementLabel: '-1',
+                    incrementLabel: '+1',
+                    decrementSemanticLabel: 'Decrease reps',
+                    incrementSemanticLabel: 'Increase reps',
+                    onDecrement: () {},
+                    onIncrement: () {},
+                  ),
+                  ActiveRestTimer(
+                    recommendedSecs: 90,
+                    startedAt: now,
+                    now: () => now,
+                    onNext: (_) {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(
+        tester.getSize(find.byType(ActiveEffortSheetRow)).height,
+        greaterThanOrEqualTo(48.0),
+      );
+      expect(
+        tester.getSize(find.byKey(const ValueKey('test-num-dec'))).height,
+        greaterThanOrEqualTo(48.0),
+      );
+      expect(
+        tester.getSize(find.byKey(const ValueKey('test-num-inc'))).height,
+        greaterThanOrEqualTo(48.0),
+      );
+      expect(
+        tester
+            .getSize(find.byKey(const ValueKey('active-rest-minus-15')))
+            .height,
+        greaterThanOrEqualTo(48.0),
+      );
+      expect(
+        tester
+            .getSize(find.byKey(const ValueKey('active-rest-plus-15')))
+            .height,
+        greaterThanOrEqualTo(48.0),
+      );
     },
   );
 }

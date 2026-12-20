@@ -101,6 +101,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
   int? _restOriginSetNumber;
   int? _restOriginExercisePosition;
   int _restAdjustmentSecs = 0;
+  int _draftWriteEpoch = 0;
   String? _lastPersistedDraftJson;
   bool _isLeaving = false;
 
@@ -261,6 +262,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
     _restOriginSetNumber = null;
     _restOriginExercisePosition = null;
     _restAdjustmentSecs = 0;
+    _draftWriteEpoch++;
     _lastPersistedDraftJson = null;
     _draftWeightGrams = null;
     _draftReps = null;
@@ -349,17 +351,21 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
     );
   }
 
-  Future<void> _persistDraft(ActiveWorkoutState activeState) async {
+  Future<bool> _persistDraft(ActiveWorkoutState activeState) async {
     final recordId = activeState.workoutRecord?.id;
-    if (recordId == null || !_hasActiveSession(activeState)) return;
+    if (recordId == null || !_hasActiveSession(activeState)) return true;
     final draft = _buildCurrentDraft(activeState);
     final encoded = draft.encode();
-    if (encoded == _lastPersistedDraftJson) return;
-    _lastPersistedDraftJson = encoded;
-    await EditorDraftCubit.withContext(
+    if (encoded == _lastPersistedDraftJson) return true;
+    final writeEpoch = ++_draftWriteEpoch;
+    final saved = await EditorDraftCubit.withContext(
       context,
       (cubit) => cubit.writeScope(activeWorkoutDraftScope(recordId), encoded),
     );
+    if (saved && writeEpoch == _draftWriteEpoch) {
+      _lastPersistedDraftJson = encoded;
+    }
+    return saved;
   }
 
   WorkoutSetDto? _restOriginStrengthSet(ActiveWorkoutState activeState) {
@@ -423,8 +429,15 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
         ],
       );
       if (shouldLeave == true && mounted) {
-        await _persistDraft(context.read<ActiveWorkoutCubit>().state);
-        if (mounted) _leaveActiveWorkout();
+        final saved = await _persistDraft(
+          context.read<ActiveWorkoutCubit>().state,
+        );
+        if (!mounted) return;
+        if (!saved) {
+          AppSnackBar.showError(context, 'Could not save workout draft.');
+          return;
+        }
+        _leaveActiveWorkout();
       }
     } finally {
       _isLeaving = false;
