@@ -1207,4 +1207,95 @@ void main() {
       expect(find.text('Day 8'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'EditorWorkspace resumes pending autosave after Continue editing for timer and app pause',
+    (tester) async {
+      final dao = EditorDraftDao();
+      const scope = 'workout:resume-pending-autosave';
+      final dataVersion = ValueNotifier<int>(0);
+      addTearDown(dataVersion.dispose);
+      addTearDown(
+        () => tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        ),
+      );
+      List<Map<String, Object?>> rows = [
+        {'id': 1, 'reps': 8},
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EditorWorkspace(
+            scope: scope,
+            title: 'Test Editor',
+            header: const Text('Header'),
+            dataVersion: dataVersion,
+            buildItems: () => rows,
+            restore: (restored) => rows = restored.cast<Map<String, Object?>>(),
+            add: () {},
+            addLabel: 'Add item',
+            save: () async => true,
+            busy: false,
+            sliver: const SliverToBoxAdapter(child: Text('Body')),
+          ),
+        ),
+      );
+      await pumpUntilFound(tester, find.text('Body'));
+
+      // 1. Mutate, tap Back before 350ms debounce fires, choose Continue editing,
+      //    then wait past the debounce window and verify the draft was written.
+      rows = [
+        {'id': 1, 'reps': 10},
+      ];
+      dataVersion.value++;
+      await tester.pump();
+
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.text('Leave editor?'), findsOneWidget);
+      await tester.tap(find.text('CONTINUE EDITING'));
+      await tester.pumpAndSettle();
+
+      await tester.pump(const Duration(milliseconds: 400));
+      for (int i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+        final draft = await tester.runAsync(() => dao.read(scope));
+        if (draft != null && draft.contains('"reps":10')) break;
+      }
+      final afterTimer = await tester.runAsync(() => dao.read(scope));
+      expect(afterTimer, isNotNull);
+      expect(afterTimer, contains('"reps":10'));
+
+      // 2. Mutate again, tap Back before 350ms, choose Continue editing,
+      //    then immediately pause the app and verify flushPending persists it.
+      rows = [
+        {'id': 1, 'reps': 14},
+      ];
+      dataVersion.value++;
+      await tester.pump();
+
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.text('Leave editor?'), findsOneWidget);
+      await tester.tap(find.text('CONTINUE EDITING'));
+      await tester.pumpAndSettle();
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      for (int i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+        final draft = await tester.runAsync(() => dao.read(scope));
+        if (draft != null && draft.contains('"reps":14')) break;
+      }
+      final afterPause = await tester.runAsync(() => dao.read(scope));
+      expect(afterPause, isNotNull);
+      expect(afterPause, contains('"reps":14'));
+    },
+  );
 }
