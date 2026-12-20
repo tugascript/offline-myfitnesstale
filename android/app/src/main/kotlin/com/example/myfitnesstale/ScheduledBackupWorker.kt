@@ -21,6 +21,21 @@ class ScheduledBackupWorker(
 ) : CoroutineWorker(appContext, workerParams) {
 
   override suspend fun doWork(): Result {
+    // Fast native short-circuit before spinning up a headless FlutterEngine.
+    val prefs = applicationContext.getSharedPreferences(
+      BackupPlatformChannels.SCHEDULE_PREFS_NAME,
+      Context.MODE_PRIVATE,
+    )
+    if (!prefs.getBoolean(BackupPlatformChannels.PREF_ENABLED, false)) {
+      return Result.success()
+    }
+    val intervalSeconds = prefs.getLong(BackupPlatformChannels.PREF_INTERVAL_SECONDS, 86_400L)
+    val lastCompletedAt = prefs.getLong(BackupPlatformChannels.PREF_LAST_COMPLETED_AT, 0L)
+    val nowUnix = System.currentTimeMillis() / 1000L
+    if (lastCompletedAt > 0L && nowUnix >= lastCompletedAt && (nowUnix - lastCompletedAt) < intervalSeconds) {
+      return Result.success()
+    }
+
     if (!BackupExecutionLock.tryAcquire()) {
       return Result.success()
     }

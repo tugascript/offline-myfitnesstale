@@ -38,6 +38,13 @@ import UserNotifications
   }
 
   private func handleScheduledBackupTask(_ task: BGProcessingTask) {
+    // Fast native short-circuit before spinning up a headless FlutterEngine.
+    if !BackupPlatformChannels.isScheduledBackupDueFromDefaults() {
+      BackupPlatformChannels.rescheduleBackgroundTaskFromDefaultsIfEnabled()
+      task.setTaskCompleted(success: true)
+      return
+    }
+
     guard BackupExecutionLock.shared.tryAcquire() else {
       BackupPlatformChannels.rescheduleBackgroundTaskFromDefaultsIfEnabled()
       task.setTaskCompleted(success: true)
@@ -48,7 +55,7 @@ import UserNotifications
     var bgEngine: FlutterEngine?
     var bgChannels: BackupPlatformChannels?
 
-    let cleanup: (Bool) -> Void = { success in
+    let cleanup: (Bool, Bool) -> Void = { success, rescheduleFromDefaults in
       dispatchPrecondition(condition: .onQueue(.main))
       guard !finished else { return }
       finished = true
@@ -58,14 +65,16 @@ import UserNotifications
 
       DispatchQueue.main.async {
         engineToDestroy?.destroyContext()
+        BackupExecutionLock.shared.release()
+        if rescheduleFromDefaults {
+          BackupPlatformChannels.rescheduleBackgroundTaskFromDefaultsIfEnabled()
+        }
+        task.setTaskCompleted(success: success)
       }
-      BackupExecutionLock.shared.release()
-      BackupPlatformChannels.rescheduleBackgroundTaskFromDefaultsIfEnabled()
-      task.setTaskCompleted(success: success)
     }
 
     task.expirationHandler = {
-      DispatchQueue.main.async { cleanup(false) }
+      DispatchQueue.main.async { cleanup(false, true) }
     }
 
     DispatchQueue.main.async {
@@ -73,15 +82,6 @@ import UserNotifications
       let engine = FlutterEngine(name: "scheduled_backup_engine", project: nil, allowHeadlessExecution: true)
       bgEngine = engine
 
-      guard engine.run(
-        withEntrypoint: "runScheduledBackupEntrypoint",
-        libraryURI: "package:myfitnesstale/src/data/services/backup/backup_background_entrypoint.dart"
-      ) else {
-        cleanup(false)
-        return
-      }
-
-      GeneratedPluginRegistrant.register(with: engine)
       let messenger = engine.binaryMessenger
       Self.registerBackupExclusionChannel(messenger: messenger)
       let channels = BackupPlatformChannels(presenterProvider: nil)
@@ -97,11 +97,21 @@ import UserNotifications
           let args = call.arguments as? [String: Any]
           let outcome = args?["outcome"] as? String ?? "failure"
           result(nil)
-          cleanup(outcome == "success")
+          // Dart's finally block already rescheduled on normal completion.
+          cleanup(outcome == "success", false)
         } else {
           result(FlutterMethodNotImplemented)
         }
       }
+
+      guard engine.run(
+        withEntrypoint: "runScheduledBackupEntrypoint",
+        libraryURI: "package:myfitnesstale/src/data/services/backup/backup_background_entrypoint.dart"
+      ) else {
+        cleanup(false, true)
+        return
+      }
+      GeneratedPluginRegistrant.register(with: engine)
     }
   }
 
@@ -131,20 +141,24 @@ import UserNotifications
         return
       }
 
-      var targetURL = URL(fileURLWithPath: path)
-      var resourceValues = URLResourceValues()
-      resourceValues.isExcludedFromBackup = true
-      do {
-        try targetURL.setResourceValues(resourceValues)
-        result(nil)
-      } catch {
-        result(
-          FlutterError(
-            code: "BACKUP_EXCLUSION_FAILED",
-            message: error.localizedDescription,
-            details: nil
-          )
-        )
+      DispatchQueue.global(qos: .utility).async {
+        var targetURL = URL(fileURLWithPath: path)
+        var resourceValues = URLResourceValues()
+        resourceValues.isExcludedFromBackup = true
+        do {
+          try targetURL.setResourceValues(resourceValues)
+          DispatchQueue.main.async { result(nil) }
+        } catch {
+          DispatchQueue.main.async {
+            result(
+              FlutterError(
+                code: "BACKUP_EXCLUSION_FAILED",
+                message: error.localizedDescription,
+                details: nil
+              )
+            )
+          }
+        }
       }
     }
   }

@@ -39,7 +39,7 @@ abstract interface class ICloudBackupClient {
     required String destinationPath,
   });
 
-  Future<void> deleteFile({required String remoteId});
+  Future<void> deleteFiles({required List<String> remoteIds});
 }
 
 final class MethodChannelICloudBackupClient implements ICloudBackupClient {
@@ -79,14 +79,11 @@ final class MethodChannelICloudBackupClient implements ICloudBackupClient {
   });
 
   @override
-  Future<void> deleteFile({required String remoteId}) =>
-      _channel.invokeMethod<void>('deleteFile', {'remoteId': remoteId});
-
   Future<void> deleteFiles({required List<String> remoteIds}) =>
       _channel.invokeMethod<void>('deleteFiles', {'remoteIds': remoteIds});
 }
 
-final class ICloudBackupDestination implements BatchDeletableBackupDestination {
+final class ICloudBackupDestination implements BackupDestination {
   static const String iCloudFolderLabel = 'iCloud Drive • My Fitness Tale';
 
   final ICloudBackupClient _client;
@@ -163,10 +160,9 @@ final class ICloudBackupDestination implements BatchDeletableBackupDestination {
   Future<List<RemoteBackupFileDto>> listBackups({
     String? destinationUri,
     bool interactiveAuth = false,
-    bool includeCloudDiscovery = true,
   }) => guardPlatformCall(
     () async => parseManagedBackupFileEntries(
-      await _client.listFiles(includeCloudDiscovery: includeCloudDiscovery),
+      await _client.listFiles(includeCloudDiscovery: interactiveAuth),
     ),
     mapCode: _mapErrorCode,
     fallbackMessage: 'Failed to list iCloud backups.',
@@ -188,32 +184,15 @@ final class ICloudBackupDestination implements BatchDeletableBackupDestination {
   );
 
   @override
-  Future<void> deleteBackup({
-    required String remoteFileId,
-    String? destinationUri,
-  }) => guardPlatformCall(
-    () => _client.deleteFile(remoteId: remoteFileId),
-    mapCode: _mapErrorCode,
-    fallbackMessage: 'Failed to delete old iCloud backup.',
-  );
-
-  @override
   Future<void> deleteBackups({
     required List<String> remoteFileIds,
     String? destinationUri,
   }) async {
     if (remoteFileIds.isEmpty) return;
-    if (_client case final MethodChannelICloudBackupClient mc) {
-      await guardPlatformCall(
-        () => mc.deleteFiles(remoteIds: remoteFileIds),
-        mapCode: _mapErrorCode,
-        fallbackMessage: 'Failed to delete old iCloud backups.',
-      );
-      return;
-    }
-    await Future.wait([
-      for (final id in remoteFileIds)
-        deleteBackup(remoteFileId: id, destinationUri: destinationUri),
-    ]);
+    await guardPlatformCall(
+      () => _client.deleteFiles(remoteIds: remoteFileIds),
+      mapCode: _mapErrorCode,
+      fallbackMessage: 'Failed to delete old iCloud backups.',
+    );
   }
 }

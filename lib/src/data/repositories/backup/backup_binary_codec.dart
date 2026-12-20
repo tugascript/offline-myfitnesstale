@@ -79,7 +79,7 @@ final class _BoundedBytesSink implements Sink<List<int>> {
 ///   - Body: `ciphertext (variable) + Poly1305 tag (16 bytes)`
 /// - Unencrypted (`.umftbackup`, flags = `0x02`):
 ///   - Header (6 bytes): `[MFTB (4) | version (1) | flags (1)]`
-///   - Body: GZIP-compressed UTF-8 JSON (level 6)
+///   - Body: GZIP-compressed UTF-8 JSON (level 3)
 sealed class BackupBinaryCodec {
   static const String encryptedExtension = 'emftbackup';
   static const String unencryptedExtension = 'umftbackup';
@@ -279,6 +279,17 @@ sealed class BackupBinaryCodec {
     );
   }
 
+  static Uint8List _buildEncryptedHeader(
+    BackupCryptoParams params,
+    Uint8List salt,
+    Uint8List nonce,
+  ) => Uint8List(encryptedHeaderLength)
+    ..setRange(0, 4, magicBytes)
+    ..[4] = params.formatVersion
+    ..[5] = flagsEncryptedCompressed
+    ..setRange(saltOffset, nonceOffset, salt)
+    ..setRange(nonceOffset, encryptedHeaderLength, nonce);
+
   static BackupDecodedImport _decompressAndDecodeJson({
     required Uint8List compressed,
     required int expectedMigrationVersion,
@@ -293,15 +304,10 @@ sealed class BackupBinaryCodec {
       compressed,
       maxOutputBytes: maxDecompressedBytes,
     );
-    final String jsonContent;
-    try {
-      jsonContent = utf8.decode(decompressed);
-    } on FormatException {
-      throw BackupImportValidationException(invalidUtf8Message);
-    }
-    return BackupJsonCodec.decodeImportJson(
-      jsonContent,
+    return BackupJsonCodec.decodeImportUtf8Bytes(
+      decompressed,
       expectedMigrationVersion,
+      invalidEncodingMessage: invalidUtf8Message,
     );
   }
 
@@ -404,7 +410,7 @@ sealed class BackupBinaryCodec {
   }
 
   /// Streams [snapshot] to GZIP L3, derives an Argon2id key, and encrypts
-  /// directly to [outputFilePath] inside worker isolates.
+  /// directly to [outputFilePath] inside a single worker isolate.
   static Future<
     ({int migrationVersion, int totalRows, Map<String, int> tableCounts})
   >
@@ -415,33 +421,26 @@ sealed class BackupBinaryCodec {
     BackupCryptoParams? cryptoParamsOverride,
     int maxFileBytes = maxCompressedFileBytes,
     int maxUncompressedBytes = maxDecompressedPayloadBytes,
-  }) async {
+  }) {
     final params = cryptoParamsOverride ?? BackupCryptoParams.v1;
     final maxPayloadBytes =
         maxFileBytes - encryptedHeaderLength - params.authTagBytes;
 
-    final compressedMeta = await Isolate.run(
-      () => _encodeRawCompressedSnapshot(
+    return Isolate.run(() async {
+      final compressedMeta = _encodeRawCompressedSnapshot(
         snapshot,
         maxUncompressedBytes: maxUncompressedBytes,
-      ),
-    );
-    if (compressedMeta.compressed.length > maxPayloadBytes) {
-      throw const BackupImportValidationException(
-        'Compressed backup exceeds maximum supported file size',
       );
-    }
+      if (compressedMeta.compressed.length > maxPayloadBytes) {
+        throw const BackupImportValidationException(
+          'Compressed backup exceeds maximum supported file size',
+        );
+      }
 
-    await Isolate.run(() async {
       final sodium = await SodiumSumoInit.init();
       final salt = sodium.randombytes.buf(params.saltBytes);
       final nonce = sodium.randombytes.buf(params.nonceBytes);
-      final header = Uint8List(encryptedHeaderLength)
-        ..setRange(0, 4, magicBytes)
-        ..[4] = params.formatVersion
-        ..[5] = flagsEncryptedCompressed
-        ..setRange(saltOffset, nonceOffset, salt)
-        ..setRange(nonceOffset, encryptedHeaderLength, nonce);
+      final header = _buildEncryptedHeader(params, salt, nonce);
 
       final cipherTextWithTag = BackupCrypto.encryptAeadSync(
         sodium: sodium,
@@ -465,16 +464,16 @@ sealed class BackupBinaryCodec {
           file.deleteSync();
         }
       }
-    });
 
-    return (
-      migrationVersion: compressedMeta.migrationVersion,
-      totalRows: compressedMeta.totalRows,
-      tableCounts: compressedMeta.tableCounts,
-    );
+      return (
+        migrationVersion: compressedMeta.migrationVersion,
+        totalRows: compressedMeta.totalRows,
+        tableCounts: compressedMeta.tableCounts,
+      );
+    });
   }
 
-  /// Serializes [snapshot], GZIP-compresses (level 6), derives a fresh key
+  /// Serializes [snapshot], GZIP-compresses (level 3), derives a fresh key
   /// from [password] + random 16-byte salt (Argon2id), and encrypts with
   /// XChaCha20-Poly1305 AEAD (random 24-byte nonce, 46-byte header as AAD)
   /// inside a worker isolate.
@@ -508,12 +507,7 @@ sealed class BackupBinaryCodec {
       final salt = sodium.randombytes.buf(params.saltBytes);
       final nonce = sodium.randombytes.buf(params.nonceBytes);
 
-      final header = Uint8List(encryptedHeaderLength)
-        ..setRange(0, 4, magicBytes)
-        ..[4] = params.formatVersion
-        ..[5] = flagsEncryptedCompressed
-        ..setRange(saltOffset, nonceOffset, salt)
-        ..setRange(nonceOffset, encryptedHeaderLength, nonce);
+      final header = _buildEncryptedHeader(params, salt, nonce);
 
       final cipherTextWithTag = BackupCrypto.encryptAeadSync(
         sodium: sodium,
@@ -542,7 +536,7 @@ sealed class BackupBinaryCodec {
     });
   }
 
-  /// Serializes [snapshot], GZIP-compresses (level 6), and prepends the 6-byte
+  /// Serializes [snapshot], GZIP-compresses (level 3), and prepends the 6-byte
   /// `MFTB` v1 unencrypted header (`flags = 0x02`) inside a worker isolate.
   static Future<BackupBinaryEncodedExport> encodeUnencryptedExportInIsolate(
     BackupExportSnapshot snapshot, {

@@ -19,13 +19,24 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:logging/logging.dart';
 
-import '../../../utils/errors.dart';
 import '../../repositories/backup/backup_repository.dart';
+import '../../utils/enums.dart';
 import '../sqlite/database_helper.dart';
 
 const MethodChannel _workerCallbackChannel = MethodChannel(
   'myfitnesstale/backup_worker_callback',
 );
+
+String _workerOutcomeFor(ScheduledBackupRunOutcome outcome) =>
+    switch (outcome) {
+      ScheduledBackupRunOutcome.completed ||
+      ScheduledBackupRunOutcome.notDue ||
+      ScheduledBackupRunOutcome.disabled ||
+      ScheduledBackupRunOutcome.alreadyRunning ||
+      ScheduledBackupRunOutcome.cooldownActive => 'success',
+      ScheduledBackupRunOutcome.deferredWifi ||
+      ScheduledBackupRunOutcome.deferredOffline => 'retry',
+    };
 
 @pragma('vm:entry-point')
 Future<void> runScheduledBackupEntrypoint() async {
@@ -42,16 +53,18 @@ Future<void> runScheduledBackupEntrypoint() async {
       nativeLockAlreadyHeld: true,
     );
     if (result.isOk()) {
-      outcome = result.value.workerOutcome;
+      outcome = _workerOutcomeFor(result.value.outcome);
     } else {
       outcome = switch (result.error.type) {
-        BackupDestinationErrorTypes.wifiRequired ||
-        BackupDestinationErrorTypes.networkError ||
-        BackupDestinationErrorTypes.operationFailure => 'retry',
-        BackupDestinationErrorTypes.authRequired ||
-        BackupDestinationErrorTypes.destinationUnavailable ||
-        BackupDestinationErrorTypes.storageFull ||
-        BackupDestinationErrorTypes.invalidInput => 'failure',
+        BackupErrorCode.wifiRequired ||
+        BackupErrorCode.networkError ||
+        BackupErrorCode.unknown => 'retry',
+        BackupErrorCode.authRequired ||
+        BackupErrorCode.folderAccessLost ||
+        BackupErrorCode.icloudUnavailable ||
+        BackupErrorCode.storageFull ||
+        BackupErrorCode.passkeyMissing ||
+        BackupErrorCode.invalidInput => 'failure',
       };
     }
   } catch (e, st) {

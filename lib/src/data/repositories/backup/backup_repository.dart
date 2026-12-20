@@ -17,7 +17,6 @@
 
 import 'dart:io';
 
-import 'package:intl/intl.dart';
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
@@ -35,9 +34,6 @@ import '../../services/backup/backup_destination.dart';
 export '../../services/backup/backup_destination.dart'
     show BackupDestinationSetupResult;
 import '../../services/backup/backup_scheduler_service.dart';
-import '../../services/backup/google_drive_backup_destination.dart';
-import '../../services/backup/icloud_backup_destination.dart';
-import '../../services/backup/local_folder_backup_destination.dart';
 import '../../services/network/network_connectivity_service.dart';
 import '../../services/secure_storage/secure_storage_service.dart';
 import '../../services/sqlite/dao.dart';
@@ -58,8 +54,7 @@ import 'dtos/json_export_dto.dart';
 import 'dtos/json_import_dto.dart';
 import 'dtos/staged_import_dto.dart';
 import 'inputs/backup_config_input.dart';
-
-part 'backup_repository_scheduled.dart';
+import 'scheduled_backup_coordinator.dart';
 
 typedef _SavedEncodedExport = ({
   File file,
@@ -85,27 +80,17 @@ final class ScheduledBackupRunResult {
   final BackupRecordDto? record;
 
   const ScheduledBackupRunResult({required this.outcome, this.record});
-
-  String get workerOutcome => switch (outcome) {
-    ScheduledBackupRunOutcome.completed ||
-    ScheduledBackupRunOutcome.notDue ||
-    ScheduledBackupRunOutcome.disabled ||
-    ScheduledBackupRunOutcome.alreadyRunning ||
-    ScheduledBackupRunOutcome.cooldownActive => 'success',
-    ScheduledBackupRunOutcome.deferredWifi ||
-    ScheduledBackupRunOutcome.deferredOffline => 'retry',
-  };
 }
 
 final class BackupRepository implements Repository {
   static const String _sqliteMimeType = 'application/vnd.sqlite3';
   static const String _binaryBackupMimeType = 'application/octet-stream';
-  static const int maxRetainedBackups = 7;
-  static const Duration foregroundErrorRetryCooldown = Duration(minutes: 15);
-  static const Duration staleInProgressThreshold = Duration(minutes: 10);
-  static final DateFormat _backupTimestampFormat = DateFormat(
-    'yyyyMMdd_HHmmss',
-  );
+  static const int maxRetainedBackups =
+      ScheduledBackupCoordinator.maxRetainedBackups;
+  static const Duration foregroundErrorRetryCooldown =
+      ScheduledBackupCoordinator.foregroundErrorRetryCooldown;
+  static const Duration staleInProgressThreshold =
+      ScheduledBackupCoordinator.staleInProgressThreshold;
 
   final DatabaseHelper _databaseHelper;
   final LocalFileStorageService _fileStorageService;
@@ -113,15 +98,8 @@ final class BackupRepository implements Repository {
   final Dao<BackupPasskeys> _backupPasskeysDao;
   final Dao<Migration> _migrationDao;
   final BackupSnapshotStore _snapshotStore;
-  final Dao<BackupConfig> _backupConfigDao;
-  final Dao<Backup> _backupDao;
-  final Dao<Profile> _profileDao;
-  final SecureStorageService _secureStorageService;
   final BackupSchedulerService _schedulerService;
-  final NetworkConnectivityService _connectivityService;
-  final Map<BackupProvider, BackupDestination> _destinations;
-  final DateTime Function() _nowProvider;
-  final bool _isIos;
+  late final ScheduledBackupCoordinator _scheduledCoordinator;
 
   final Logger _logger = Logger('Backup Repository');
 
@@ -141,37 +119,47 @@ final class BackupRepository implements Repository {
     Map<BackupProvider, BackupDestination>? destinations,
     DateTime Function()? nowProvider,
     bool? isIos,
-  }) : _backupConfigDao =
-           backupConfigDao ??
-           Dao<BackupConfig>(
-             databaseHelper: _databaseHelper,
-             tableName: BackupConfig.table,
-             fromMap: BackupConfig.fromMap,
-           ),
-       _backupDao =
-           backupDao ??
-           Dao<Backup>(
-             databaseHelper: _databaseHelper,
-             tableName: Backup.table,
-             fromMap: Backup.fromMap,
-           ),
-       _profileDao =
-           profileDao ??
-           Dao<Profile>(
-             databaseHelper: _databaseHelper,
-             tableName: Profile.table,
-             fromMap: Profile.fromMap,
-           ),
-       _secureStorageService =
-           secureStorageService ?? SecureStorageService.create(),
-       _schedulerService = schedulerService ?? BackupSchedulerService.create(),
-       _connectivityService =
-           connectivityService ?? NetworkConnectivityService.create(),
-       _isIos = isIos ?? Platform.isIOS,
-       _nowProvider = nowProvider ?? (() => DateTime.now().toUtc()),
-       _destinations = Map<BackupProvider, BackupDestination>.of(
-         destinations ?? const {},
-       );
+  }) : _schedulerService = schedulerService ?? BackupSchedulerService.create() {
+    _scheduledCoordinator = ScheduledBackupCoordinator(
+      fileStorageService: _fileStorageService,
+      backupCrypto: _backupCrypto,
+      backupPasskeysDao: _backupPasskeysDao,
+      backupConfigDao:
+          backupConfigDao ??
+          Dao<BackupConfig>(
+            databaseHelper: _databaseHelper,
+            tableName: BackupConfig.table,
+            fromMap: BackupConfig.fromMap,
+          ),
+      backupDao:
+          backupDao ??
+          Dao<Backup>(
+            databaseHelper: _databaseHelper,
+            tableName: Backup.table,
+            fromMap: Backup.fromMap,
+          ),
+      profileDao:
+          profileDao ??
+          Dao<Profile>(
+            databaseHelper: _databaseHelper,
+            tableName: Profile.table,
+            fromMap: Profile.fromMap,
+          ),
+      secureStorageService:
+          secureStorageService ?? SecureStorageService.create(),
+      schedulerService: _schedulerService,
+      connectivityService:
+          connectivityService ?? NetworkConnectivityService.create(),
+      destinations: Map<BackupProvider, BackupDestination>.of(
+        destinations ?? const {},
+      ),
+      nowProvider: nowProvider ?? (() => DateTime.now().toUtc()),
+      isIos: isIos ?? Platform.isIOS,
+      captureRawExportSnapshot: _captureRawExportSnapshot,
+      selectLatestAppliedMigration: _selectLatestAppliedMigration,
+      validateNewPasskey: _validateNewPasskey,
+    );
+  }
 
   factory BackupRepository.create({
     DatabaseHelper? databaseHelper,
@@ -210,11 +198,63 @@ final class BackupRepository implements Repository {
     );
   }
 
-  void dispose() {
-    for (final destination in _destinations.values) {
-      destination.dispose();
-    }
+  void dispose() => _scheduledCoordinator.dispose();
+
+  Future<Result<BackupConfigDto, ServiceError<OperationErrorTypes>>>
+  getBackupConfig() => _scheduledCoordinator.getBackupConfig();
+
+  Future<Result<BackupDestinationSetupResult, ServiceError<BackupErrorCode>>>
+  connectBackupProvider(BackupProvider provider) =>
+      _scheduledCoordinator.connectBackupProvider(provider);
+
+  Future<Result<BackupConfigDto, ServiceError<BackupErrorCode>>>
+  saveBackupConfig(BackupConfigInput input) =>
+      _scheduledCoordinator.saveBackupConfig(input);
+
+  Future<Result<BackupConfigDto, ServiceError<OperationErrorTypes>>>
+  updateScheduledBackupPasskey(String newPasskey) =>
+      _scheduledCoordinator.updateScheduledBackupPasskey(newPasskey);
+
+  Future<Result<void, ServiceError<OperationErrorTypes>>>
+  reconcileBackupSchedule({BackupConfig? knownConfig}) =>
+      _scheduledCoordinator.reconcileBackupSchedule(knownConfig: knownConfig);
+
+  Future<Result<BackupRecordDto?, ServiceError<BackupErrorCode>>>
+  runBackupNow() async {
+    final result = await runBackupNowWithOutcome();
+    if (result.isErr()) return err(result.error);
+    return ok(result.value.record);
   }
+
+  Future<Result<ScheduledBackupRunResult, ServiceError<BackupErrorCode>>>
+  runBackupNowWithOutcome() => _scheduledCoordinator.executeScheduledBackup(
+    isBackground: false,
+    forceImmediate: true,
+    nativeLockAlreadyHeld: false,
+  );
+
+  Future<Result<ScheduledBackupRunResult, ServiceError<BackupErrorCode>>>
+  runScheduledBackupIfDue({
+    bool isBackground = false,
+    bool nativeLockAlreadyHeld = false,
+  }) => _scheduledCoordinator.executeScheduledBackup(
+    isBackground: isBackground,
+    forceImmediate: false,
+    nativeLockAlreadyHeld: nativeLockAlreadyHeld,
+  );
+
+  Future<Result<List<RemoteBackupFileDto>, ServiceError<BackupErrorCode>>>
+  listCloudBackups(BackupProvider provider) =>
+      _scheduledCoordinator.listCloudBackups(provider);
+
+  Future<Result<StagedImportDto, ServiceError<BackupErrorCode>>>
+  downloadAndStageCloudBackup({
+    required BackupProvider provider,
+    required RemoteBackupFileDto file,
+  }) => _scheduledCoordinator.downloadAndStageCloudBackup(
+    provider: provider,
+    file: file,
+  );
 
   Future<Result<T, ServiceError<OperationErrorTypes>>> _guardOp<T>(
     String failureDescription,
@@ -230,37 +270,6 @@ final class BackupRepository implements Repository {
           description: failureDescription,
         ),
       );
-    }
-  }
-
-  Future<Result<T, ServiceError<BackupDestinationErrorTypes>>>
-  _guardDestination<T>(
-    String failureDescription,
-    Future<Result<T, ServiceError<BackupDestinationErrorTypes>>> Function() fn,
-  ) async {
-    try {
-      return await fn();
-    } on BackupDestinationException catch (e) {
-      return err(_mapDestinationException(e));
-    } catch (e, st) {
-      _logger.severe(failureDescription, e, st);
-      return err(
-        ServiceError(
-          type: BackupDestinationErrorTypes.operationFailure,
-          description: failureDescription,
-        ),
-      );
-    }
-  }
-
-  Future<void> _bestEffort(
-    String warningMessage,
-    Future<void> Function() action,
-  ) async {
-    try {
-      await action();
-    } catch (e, st) {
-      _logger.warning(warningMessage, e, st);
     }
   }
 
@@ -441,6 +450,30 @@ final class BackupRepository implements Repository {
     }
   }
 
+  Future<_SavedEncodedExport> _stageExport({
+    required String extension,
+    String prefix = 'my_fitness_tale_backup',
+    required Future<
+      ({int migrationVersion, int totalRows, Map<String, int> tableCounts})
+    >
+    Function(String path)
+    encodeToPath,
+  }) async {
+    late ({int migrationVersion, int totalRows, Map<String, int> tableCounts})
+    meta;
+    final file = await _fileStorageService.stageExportFileWith(
+      (path) async => meta = await encodeToPath(path),
+      extension: extension,
+      prefix: prefix,
+    );
+    return (
+      file: file,
+      migrationVersion: meta.migrationVersion,
+      totalRows: meta.totalRows,
+      tableCounts: meta.tableCounts,
+    );
+  }
+
   Future<Result<JsonExportDto?, ServiceError<OperationErrorTypes>>>
   exportDataToJson() => _runSnapshotExport(
     startLogMessage: 'Exporting local database data to JSON...',
@@ -449,26 +482,12 @@ final class BackupRepository implements Repository {
     cancelLogMessage: 'Data JSON export cancelled before external save',
     validationFailedPrefix: 'JSON export validation failed',
     failureDescription: 'Failed to export data to JSON',
-    encodeAndSave: (snapshot) async {
-      late ({int migrationVersion, int totalRows, Map<String, int> tableCounts})
-      meta;
-      final file = await _fileStorageService.stageExportFileWith(
-        (path) async {
-          meta = await BackupJsonCodec.encodeRawExportToFileInIsolate(
-            snapshot,
-            path,
-          );
-        },
-        extension: 'json',
-        prefix: 'my_fitness_tale_export',
-      );
-      return (
-        file: file,
-        migrationVersion: meta.migrationVersion,
-        totalRows: meta.totalRows,
-        tableCounts: meta.tableCounts,
-      );
-    },
+    encodeAndSave: (snapshot) => _stageExport(
+      extension: 'json',
+      prefix: 'my_fitness_tale_export',
+      encodeToPath: (path) =>
+          BackupJsonCodec.encodeRawExportToFileInIsolate(snapshot, path),
+    ),
   );
 
   Future<Result<JsonExportDto?, ServiceError<OperationErrorTypes>>>
@@ -485,30 +504,16 @@ final class BackupRepository implements Repository {
           'Encrypted backup export cancelled before external save',
       validationFailedPrefix: 'Encrypted backup export validation failed',
       failureDescription: 'Failed to export encrypted backup',
-      encodeAndSave: (snapshot) async {
-        late ({
-          int migrationVersion,
-          int totalRows,
-          Map<String, int> tableCounts,
-        })
-        meta;
-        final file = await _fileStorageService.stageExportFileWith((
-          path,
-        ) async {
-          meta = await BackupBinaryCodec.encodeRawEncryptedToFileInIsolate(
-            snapshot,
-            password,
-            path,
-            cryptoParamsOverride: _backupCrypto.paramsOverride,
-          );
-        }, extension: BackupBinaryCodec.encryptedExtension);
-        return (
-          file: file,
-          migrationVersion: meta.migrationVersion,
-          totalRows: meta.totalRows,
-          tableCounts: meta.tableCounts,
-        );
-      },
+      encodeAndSave: (snapshot) => _stageExport(
+        extension: BackupBinaryCodec.encryptedExtension,
+        encodeToPath: (path) =>
+            BackupBinaryCodec.encodeRawEncryptedToFileInIsolate(
+              snapshot,
+              password,
+              path,
+              cryptoParamsOverride: _backupCrypto.paramsOverride,
+            ),
+      ),
     );
   }
 
@@ -521,22 +526,11 @@ final class BackupRepository implements Repository {
     cancelLogMessage: 'Compressed backup export cancelled before external save',
     validationFailedPrefix: 'Compressed backup export validation failed',
     failureDescription: 'Failed to export compressed backup',
-    encodeAndSave: (snapshot) async {
-      late ({int migrationVersion, int totalRows, Map<String, int> tableCounts})
-      meta;
-      final file = await _fileStorageService.stageExportFileWith((path) async {
-        meta = await BackupBinaryCodec.encodeRawUnencryptedToFileInIsolate(
-          snapshot,
-          path,
-        );
-      }, extension: BackupBinaryCodec.unencryptedExtension);
-      return (
-        file: file,
-        migrationVersion: meta.migrationVersion,
-        totalRows: meta.totalRows,
-        tableCounts: meta.tableCounts,
-      );
-    },
+    encodeAndSave: (snapshot) => _stageExport(
+      extension: BackupBinaryCodec.unencryptedExtension,
+      encodeToPath: (path) =>
+          BackupBinaryCodec.encodeRawUnencryptedToFileInIsolate(snapshot, path),
+    ),
   );
 
   Future<Result<DbSnapshotExportDto?, ServiceError<OperationErrorTypes>>>
@@ -562,10 +556,8 @@ final class BackupRepository implements Repository {
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       );
       try {
-        final deletedCount = await snapshotDb.delete(BackupPasskeys.table);
-        if (deletedCount > 0) {
-          await snapshotDb.execute('VACUUM');
-        }
+        await snapshotDb.execute('PRAGMA secure_delete = ON');
+        await snapshotDb.delete(BackupPasskeys.table);
       } finally {
         await snapshotDb.close();
       }
@@ -601,26 +593,38 @@ final class BackupRepository implements Repository {
     BackupDecodedImport decoded, {
     String failureDescription = 'Failed to import backup data',
   }) async {
+    final acquiredLock = await _schedulerService.tryAcquireExecutionLock();
+    if (!acquiredLock) {
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'A backup is currently in progress. Please try again in a moment.',
+        ),
+      );
+    }
     try {
       await _migrationDao.startTransaction<void>((txn) async {
         await txn.rawQuery('PRAGMA defer_foreign_keys = ON');
-        final batch = txn.batch();
-        batch.delete(Backup.table);
-        batch.delete(BackupConfig.table);
-        batch.delete(BackupPasskeys.table);
+        final deleteBatch = txn.batch();
+        deleteBatch.delete(Backup.table);
+        deleteBatch.delete(BackupConfig.table);
+        deleteBatch.delete(BackupPasskeys.table);
         for (final tableName in BackupJsonCodec.importTableNames.reversed) {
-          batch.delete(tableName);
+          deleteBatch.delete(tableName);
         }
+        await deleteBatch.commit(noResult: true);
 
         for (final tableRows in decoded.tables) {
+          if (tableRows.rows.isEmpty) continue;
+          final tableBatch = txn.batch();
           Dao.enqueueMultiRowInsert(
-            batch,
+            tableBatch,
             tableName: tableRows.tableName,
             rows: tableRows.rows,
             ignoreConflicts: false,
           );
+          await tableBatch.commit(noResult: true);
         }
-        await batch.commit(noResult: true);
 
         final fkViolations = await txn.rawQuery('PRAGMA foreign_key_check');
         if (fkViolations.isNotEmpty) {
@@ -637,7 +641,7 @@ final class BackupRepository implements Repository {
           );
         }
       });
-      await _cleanupScheduledBackupStateAfterRestore();
+      await _scheduledCoordinator.cleanupScheduledBackupStateAfterRestore();
       return ok(null);
     } on BackupImportValidationException catch (e) {
       _logger.warning('Invalid backup import payload: ${e.message}');
@@ -655,6 +659,8 @@ final class BackupRepository implements Repository {
           description: failureDescription,
         ),
       );
+    } finally {
+      await _schedulerService.releaseExecutionLock();
     }
   }
 

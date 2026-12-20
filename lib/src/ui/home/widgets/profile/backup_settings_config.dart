@@ -56,6 +56,13 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
     builder: (_) => const BackupPasskeyModal(),
   );
 
+  Future<void> _promptAndEnableEncryption(BackupCubit cubit) async {
+    final passkey = await _promptPasskey();
+    if (passkey != null && passkey.isNotEmpty && mounted) {
+      await cubit.toggleBackupEncryption(encrypted: true, passkey: passkey);
+    }
+  }
+
   Future<void> _onEncryptedChanged(bool value) async {
     final cubit = context.read<BackupCubit>();
     final config = cubit.state.config;
@@ -69,10 +76,7 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
       await cubit.toggleBackupEncryption(encrypted: false);
       return;
     }
-    final passkey = await _promptPasskey();
-    if (passkey != null && passkey.isNotEmpty && mounted) {
-      await cubit.toggleBackupEncryption(encrypted: true, passkey: passkey);
-    }
+    await _promptAndEnableEncryption(cubit);
   }
 
   Future<void> _onChangePasskeyPressed() async {
@@ -84,15 +88,6 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
       if (updated && mounted) {
         AppSnackBar.showSuccess(context, 'Backup passkey updated');
       }
-    }
-  }
-
-  Future<void> _onMissingPasskeyAction() async {
-    final cubit = context.read<BackupCubit>();
-    if (widget.isLoading || cubit.state.isBusy) return;
-    final passkey = await _promptPasskey();
-    if (passkey != null && passkey.isNotEmpty && mounted) {
-      await cubit.toggleBackupEncryption(encrypted: true, passkey: passkey);
     }
   }
 
@@ -390,7 +385,7 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
       case BackupErrorCode.folderAccessLost:
         cubit.pickLocalBackupFolder();
       case BackupErrorCode.passkeyMissing:
-        _onMissingPasskeyAction();
+        _promptAndEnableEncryption(cubit);
       default:
         cubit.runBackupNow();
     }
@@ -404,11 +399,7 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
         config.destinationLabel!.isNotEmpty) {
       return config.destinationLabel!;
     }
-    return switch (provider) {
-      BackupProvider.googleDrive => 'My Fitness Tale Backups',
-      BackupProvider.iCloud => 'iCloud Drive • My Fitness Tale',
-      _ => '',
-    };
+    return provider.defaultDestinationLabel;
   }
 
   String _formatLastBackupSummary(BackupConfigDto config) {

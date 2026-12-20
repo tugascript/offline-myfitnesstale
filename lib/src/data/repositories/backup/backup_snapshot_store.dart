@@ -33,7 +33,6 @@ import '../../models/sqlite/workout_set_exercise_option_model.dart';
 import '../../models/sqlite/workout_set_exercise_record_model.dart';
 import '../../models/sqlite/workout_set_exercise_target_model.dart';
 import '../../models/sqlite/workout_set_model.dart';
-import '../../models/sqlite/workout_set_record_model.dart';
 import '../../services/sqlite/database_helper.dart';
 import '../../utils/enums.dart';
 import 'backup_json_codec.dart';
@@ -66,84 +65,19 @@ final class BackupSnapshotStore {
     );
   }
 
-  static final List<(String table, String orderBy)> _tableSpecs = [
-    (Profile.table, ProfileColumns.id.orderAsc),
-    (System.table, SystemColumns.id.orderAsc),
-    (RemindersConfig.table, RemindersConfigColumns.id.orderAsc),
-    (WeightRecord.table, WeightRecordColumns.id.orderAsc),
-    (WeightGoal.table, WeightGoalColumns.id.orderAsc),
-    (Equipment.table, EquipmentColumns.id.orderAsc),
-    (Exercise.table, ExerciseColumns.id.orderAsc),
-    (StrengthExercise.table, StrengthExerciseColumns.id.orderAsc),
-    (CardioExercise.table, CardioExerciseColumns.id.orderAsc),
-    (
-      ExerciseEquipment.table,
-      '${ExerciseEquipmentColumns.exerciseId.orderAsc}, ${ExerciseEquipmentColumns.equipmentId.orderAsc}',
-    ),
-    (ExerciseRecord.table, ExerciseRecordColumns.id.orderAsc),
-    (StrengthGoal.table, StrengthGoalColumns.id.orderAsc),
-    (CardioGoal.table, CardioGoalColumns.id.orderAsc),
-    (Workout.table, WorkoutColumns.id.orderAsc),
-    (WorkoutSet.table, WorkoutSetColumns.id.orderAsc),
-    (WorkoutSetExercise.table, WorkoutSetExerciseColumns.id.orderAsc),
-    (
-      WorkoutSetExerciseOption.table,
-      WorkoutSetExerciseOptionColumns.id.orderAsc,
-    ),
-    (
-      WorkoutSetExerciseTarget.table,
-      WorkoutSetExerciseTargetColumns.id.orderAsc,
-    ),
-    (WorkoutCardioSet.table, WorkoutCardioSetColumns.id.orderAsc),
-    (
-      WorkoutCardioSetExercise.table,
-      WorkoutCardioSetExerciseColumns.id.orderAsc,
-    ),
-    (WorkoutRecord.table, WorkoutRecordColumns.id.orderAsc),
-    (WorkoutSetRecord.table, WorkoutSetRecordColumns.id.orderAsc),
-    (
-      WorkoutSetExerciseRecord.table,
-      WorkoutSetExerciseRecordColumns.id.orderAsc,
-    ),
-    (WorkoutCardioSetRecord.table, WorkoutCardioSetRecordColumns.id.orderAsc),
-    (
-      WorkoutCardioSetExerciseRecord.table,
-      WorkoutCardioSetExerciseRecordColumns.id.orderAsc,
-    ),
-    (WorkoutPlan.table, WorkoutPlanColumns.id.orderAsc),
-    (WorkoutPlanWeek.table, WorkoutPlanWeekColumns.id.orderAsc),
-    (WorkoutPlanDay.table, WorkoutPlanDayColumns.id.orderAsc),
-    (WorkoutPlanWorkout.table, WorkoutPlanWorkoutColumns.id.orderAsc),
-    (WorkoutPlanRecord.table, WorkoutPlanRecordColumns.id.orderAsc),
-    (WorkoutPlanWeekRecord.table, WorkoutPlanWeekRecordColumns.id.orderAsc),
-    (WorkoutPlanDayRecord.table, WorkoutPlanDayRecordColumns.id.orderAsc),
-    (
-      WorkoutPlanWorkoutRecord.table,
-      WorkoutPlanWorkoutRecordColumns.id.orderAsc,
-    ),
-    (Food.table, FoodColumns.id.orderAsc),
-    (FoodPortion.table, FoodPortionColumns.id.orderAsc),
-    (Recipe.table, RecipeColumns.id.orderAsc),
-    (RecipeItem.table, RecipeItemColumns.id.orderAsc),
-    (WeekMacroGoal.table, WeekMacroGoalColumns.id.orderAsc),
-    (DayMacroGoal.table, DayMacroGoalColumns.id.orderAsc),
-    (DailyNutritionLog.table, DailyNutritionLogColumns.id.orderAsc),
-    (MealLog.table, MealLogColumns.id.orderAsc),
-    (MealLogItem.table, MealLogItemColumns.id.orderAsc),
-  ];
-
   Future<Result<BackupRawSnapshot, ServiceError<OperationErrorTypes>>>
   captureRawSnapshot(Transaction txn, Migration latestMigration) async {
     try {
+      final specs = BackupJsonCodec.exportTableSpecs;
       final batch = txn.batch();
-      for (final (table, orderBy) in _tableSpecs) {
+      for (final (table, orderBy) in specs) {
         batch.query(table, orderBy: orderBy);
       }
       final results = await batch.commit();
       final tables = <BackupRawTableRows>[
-        for (var i = 0; i < _tableSpecs.length; i++)
+        for (var i = 0; i < specs.length; i++)
           BackupRawTableRows(
-            _tableSpecs[i].$1,
+            specs[i].$1,
             (results[i] as List<Object?>).cast<Map<String, Object?>>(),
           ),
       ];

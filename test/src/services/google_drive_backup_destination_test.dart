@@ -46,7 +46,7 @@ class _FakeGoogleDriveAuthClient implements GoogleDriveAuthClient {
   }
 
   @override
-  Future<void> clearToken() async {
+  Future<void> clearToken({String? token}) async {
     clearTokenCalls++;
   }
 }
@@ -408,5 +408,154 @@ void main() {
     await dest.disconnect();
     expect(revoked, isTrue);
     expect(auth.clearTokenCalls, 1);
+  });
+
+  test('rejects invalid remoteFileId containing path traversal', () async {
+    final auth = _FakeGoogleDriveAuthClient([
+      const GoogleDriveAuthResult(accessToken: 'token-1'),
+    ]);
+    final client = MockClient((_) async => http.Response('unexpected', 500));
+    final dest = GoogleDriveBackupDestination(
+      authClient: auth,
+      httpClient: client,
+    );
+
+    await expectLater(
+      () => dest.deleteBackups(remoteFileIds: const ['..']),
+      throwsA(
+        isA<BackupDestinationException>().having(
+          (e) => e.code,
+          'code',
+          BackupErrorCode.unknown,
+        ),
+      ),
+    );
+    await expectLater(
+      () => dest.downloadBackup(
+        file: RemoteBackupFileDto(
+          id: '../secret',
+          fileName: 'my_fitness_tale_backup_20261216_010000.umftbackup',
+          sizeBytes: 10,
+          modifiedAt: DateTime.utc(2026, 12, 16),
+          isEncrypted: false,
+        ),
+        destinationFile: File(p.join(tempDir.path, 'out.umftbackup')),
+      ),
+      throwsA(
+        isA<BackupDestinationException>().having(
+          (e) => e.code,
+          'code',
+          BackupErrorCode.unknown,
+        ),
+      ),
+    );
+  });
+
+  test(
+    'distinguishes 403 rateLimitExceeded from storageQuotaExceeded',
+    () async {
+      final auth = _FakeGoogleDriveAuthClient([
+        const GoogleDriveAuthResult(accessToken: 'token-1'),
+      ]);
+      var call = 0;
+      final client = MockClient((request) async {
+        call++;
+        if (call == 1) {
+          return http.Response(
+            '{"error":{"message":"Quota exceeded for quota metric"}}',
+            403,
+          );
+        }
+        if (call == 2) {
+          return http.Response(
+            '{"error":{"errors":[{"reason":"rateLimitExceeded"}]}}',
+            403,
+          );
+        }
+        return http.Response(
+          '{"error":{"errors":[{"reason":"storageQuotaExceeded"}]}}',
+          403,
+        );
+      });
+      final dest = GoogleDriveBackupDestination(
+        authClient: auth,
+        httpClient: client,
+      );
+
+      await expectLater(
+        () => dest.deleteBackups(remoteFileIds: const ['file1']),
+        throwsA(
+          isA<BackupDestinationException>().having(
+            (e) => e.code,
+            'code',
+            BackupErrorCode.unknown,
+          ),
+        ),
+      );
+      await expectLater(
+        () => dest.deleteBackups(remoteFileIds: const ['file2']),
+        throwsA(
+          isA<BackupDestinationException>().having(
+            (e) => e.code,
+            'code',
+            BackupErrorCode.networkError,
+          ),
+        ),
+      );
+      await expectLater(
+        () => dest.deleteBackups(remoteFileIds: const ['file3']),
+        throwsA(
+          isA<BackupDestinationException>().having(
+            (e) => e.code,
+            'code',
+            BackupErrorCode.storageFull,
+          ),
+        ),
+      );
+    },
+  );
+
+  test('uploadBackup uploads directly to valid destinationUri without GET folder verification', () async {
+    final auth = _FakeGoogleDriveAuthClient([
+      const GoogleDriveAuthResult(accessToken: 'token-1'),
+    ]);
+    var getCalls = 0;
+    var postUploadCalls = 0;
+    final client = MockClient((request) async {
+      if (request.method == 'GET') {
+        getCalls++;
+        return http.Response('unexpected GET', 500);
+      }
+      if (request.method == 'POST' &&
+          request.url.path == '/upload/drive/v3/files') {
+        postUploadCalls++;
+        return http.Response(
+          jsonEncode({
+            'id': 'uploaded-1',
+            'name': 'my_fitness_tale_backup_20261216_010000.umftbackup',
+            'size': '3',
+          }),
+          200,
+        );
+      }
+      return http.Response('unexpected', 500);
+    });
+    final dest = GoogleDriveBackupDestination(
+      authClient: auth,
+      httpClient: client,
+    );
+    final staged = File(p.join(tempDir.path, 'direct.umftbackup'));
+    await staged.writeAsBytes([1, 2, 3]);
+
+    final uploaded = await dest.uploadBackup(
+      stagedFile: staged,
+      fileName: 'my_fitness_tale_backup_20261216_010000.umftbackup',
+      encrypted: false,
+      schemaVersion: 1,
+      destinationUri: 'folder-direct-123',
+    );
+    expect(uploaded.remoteFileId, 'uploaded-1');
+    expect(getCalls, 0);
+    expect(postUploadCalls, 1);
   });
 }

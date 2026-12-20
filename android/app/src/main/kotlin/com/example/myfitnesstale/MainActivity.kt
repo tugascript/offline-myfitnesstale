@@ -282,7 +282,11 @@ class MainActivity : FlutterActivity() {
           ?: throw IllegalStateException("Could not open selected destination.")
         outputStream.use { output ->
           sourceFile.inputStream().use { input ->
-            input.copyTo(output)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+              android.os.FileUtils.copy(input, output)
+            } else {
+              input.copyTo(output, 256 * 1024)
+            }
           }
           output.flush()
         }
@@ -367,7 +371,7 @@ class MainActivity : FlutterActivity() {
           ?: throw IllegalStateException("Could not open selected import file.")
         inputStream.use { input ->
           destinationFile.outputStream().use { output ->
-            val buffer = ByteArray(16 * 1024)
+            val buffer = ByteArray(256 * 1024)
             var totalRead = 0L
             while (true) {
               val read = input.read(buffer)

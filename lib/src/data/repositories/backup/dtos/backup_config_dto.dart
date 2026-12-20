@@ -21,6 +21,7 @@ import '../../../../utils/nullable.dart';
 import '../../../models/sqlite/backup_config_model.dart';
 import '../../../utils/dates.dart';
 import '../../../utils/enums.dart';
+import '../inputs/backup_config_input.dart';
 import 'backup_record_dto.dart';
 
 final class BackupConfigDto extends Equatable {
@@ -127,6 +128,31 @@ final class BackupConfigDto extends Equatable {
       hasStoredPasskey: hasStoredPasskey ?? this.hasStoredPasskey,
     );
   }
+
+  BackupConfigInput toInput({
+    BackupProvider? provider,
+    BackupSchedule? schedule,
+    bool? backupsOn,
+    bool? encrypted,
+    bool? wifiOnly,
+    String? destinationUri,
+    String? destinationLabel,
+    bool clearDestination = false,
+    String? passkey,
+  }) => BackupConfigInput(
+    provider: provider ?? this.provider,
+    schedule: schedule ?? this.schedule,
+    backupsOn: backupsOn ?? this.backupsOn,
+    encrypted: encrypted ?? this.encrypted,
+    wifiOnly: wifiOnly ?? this.wifiOnly,
+    destinationUri: clearDestination
+        ? null
+        : (destinationUri ?? this.destinationUri),
+    destinationLabel: clearDestination
+        ? null
+        : (destinationLabel ?? this.destinationLabel),
+    passkey: passkey,
+  );
 
   @override
   List<Object?> get props => [

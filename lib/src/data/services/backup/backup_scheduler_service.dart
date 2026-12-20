@@ -29,9 +29,12 @@ abstract interface class BackupSchedulerClient {
     required int earliestBeginSeconds,
     required bool requiresNetwork,
     required bool requiresUnmetered,
+    int? lastCompletedAt,
   });
 
   Future<void> cancelSchedule();
+
+  Future<void> recordLastCompletedAt(int unixSeconds) async {}
 
   Future<bool> tryAcquireExecutionLock();
 
@@ -56,17 +59,27 @@ final class _MethodChannelBackupSchedulerClient
     required int earliestBeginSeconds,
     required bool requiresNetwork,
     required bool requiresUnmetered,
+    int? lastCompletedAt,
   }) => _schedulerChannel.invokeMethod<void>('syncSchedule', <String, dynamic>{
     'enabled': enabled,
     'intervalHours': intervalHours,
+    'intervalSeconds': intervalHours * 3600,
     'earliestBeginSeconds': earliestBeginSeconds,
     'requiresNetwork': requiresNetwork,
     'requiresUnmetered': requiresUnmetered,
+    'lastCompletedAt': ?lastCompletedAt,
   });
 
   @override
   Future<void> cancelSchedule() =>
       _schedulerChannel.invokeMethod<void>('cancelSchedule');
+
+  @override
+  Future<void> recordLastCompletedAt(int unixSeconds) =>
+      _schedulerChannel.invokeMethod<void>(
+        'recordLastCompletedAt',
+        <String, dynamic>{'lastCompletedAt': unixSeconds},
+      );
 
   @override
   Future<bool> tryAcquireExecutionLock() async =>
@@ -87,10 +100,14 @@ final class _NoOpBackupSchedulerClient implements BackupSchedulerClient {
     required int earliestBeginSeconds,
     required bool requiresNetwork,
     required bool requiresUnmetered,
+    int? lastCompletedAt,
   }) async {}
 
   @override
   Future<void> cancelSchedule() async {}
+
+  @override
+  Future<void> recordLastCompletedAt(int unixSeconds) async {}
 
   @override
   Future<bool> tryAcquireExecutionLock() async => true;
@@ -117,20 +134,36 @@ final class BackupSchedulerService {
   Future<void> syncSchedule(
     BackupConfig config, {
     int? earliestBeginSecondsOverride,
+    int? lastCompletedAt,
   }) async {
     if (!config.backupsOn) {
       await cancelSchedule();
       return;
     }
     final requiresNetwork = config.provider.isCloudProvider;
-    await _client.syncSchedule(
-      enabled: true,
-      intervalHours: config.schedule.interval.inHours,
-      earliestBeginSeconds:
-          earliestBeginSecondsOverride ?? config.schedule.intervalSeconds,
-      requiresNetwork: requiresNetwork,
-      requiresUnmetered: requiresNetwork && config.wifiOnly,
-    );
+    try {
+      await _client.syncSchedule(
+        enabled: true,
+        intervalHours: config.schedule.interval.inHours,
+        earliestBeginSeconds:
+            earliestBeginSecondsOverride ?? config.schedule.intervalSeconds,
+        requiresNetwork: requiresNetwork,
+        requiresUnmetered: requiresNetwork && config.wifiOnly,
+        lastCompletedAt: lastCompletedAt,
+      );
+    } on MissingPluginException {
+      // Ignore in test environments.
+    }
+  }
+
+  Future<void> recordLastCompletedAt(int unixSeconds) async {
+    try {
+      await _client.recordLastCompletedAt(unixSeconds);
+    } on MissingPluginException {
+      // Ignore in test environments.
+    } catch (e, st) {
+      _logger.warning('Failed to record last completed backup time', e, st);
+    }
   }
 
   Future<void> cancelSchedule() async {

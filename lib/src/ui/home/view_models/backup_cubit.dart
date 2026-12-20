@@ -83,9 +83,7 @@ class BackupCubit extends Cubit<BackupState> {
           activeExportKind: const Nullable(null),
           lastCompletedExportKind: Nullable(kind),
           exportCancelled: false,
-          error: Nullable(
-            ErrorState(type: error.type.name, description: error.description),
-          ),
+          error: Nullable(_toErrorState(error)),
         ),
       );
       return;
@@ -187,9 +185,7 @@ class BackupCubit extends Cubit<BackupState> {
         state.copyWith(
           isImporting: false,
           importCancelled: false,
-          error: Nullable(
-            ErrorState(type: error.type.name, description: error.description),
-          ),
+          error: Nullable(_toErrorState(error)),
         ),
       );
       return;
@@ -216,6 +212,8 @@ class BackupCubit extends Cubit<BackupState> {
       state.copyWith(
         isImporting: false,
         lastImport: Nullable(imported),
+        config: const Nullable(null),
+        lastScheduledBackup: const Nullable(null),
         importCancelled: false,
         error: const Nullable(null),
       ),
@@ -373,9 +371,7 @@ class BackupCubit extends Cubit<BackupState> {
           pendingEncryptedImport: canRetryPassword
               ? Nullable(staged)
               : const Nullable(null),
-          error: Nullable(
-            ErrorState(type: error.type.name, description: error.description),
-          ),
+          error: Nullable(_toErrorState(error)),
         ),
       );
       return;
@@ -389,6 +385,8 @@ class BackupCubit extends Cubit<BackupState> {
       state.copyWith(
         isImporting: false,
         lastImport: Nullable(imported),
+        config: const Nullable(null),
+        lastScheduledBackup: const Nullable(null),
         pendingEncryptedImport: const Nullable(null),
         importCancelled: false,
         error: const Nullable(null),
@@ -418,9 +416,7 @@ class BackupCubit extends Cubit<BackupState> {
           isImporting: false,
           pendingEncryptedImport: const Nullable(null),
           importCancelled: false,
-          error: Nullable(
-            ErrorState(type: error.type.name, description: error.description),
-          ),
+          error: Nullable(_toErrorState(error)),
         ),
       );
       return;
@@ -478,11 +474,6 @@ class BackupCubit extends Cubit<BackupState> {
       await loadBackupConfig();
     }
     if (isClosed || state.isBusy || state.config?.backupsOn != true) return;
-    await reconcileAndCheckDueBackup();
-  }
-
-  Future<void> reconcileAndCheckDueBackup() async {
-    if (state.isBusy || _isForegroundDueCheckInFlight) return;
     await _backupRepository.reconcileBackupSchedule();
     if (isClosed || state.isBusy) return;
     await checkDueBackupIfNeeded(force: true);
@@ -490,7 +481,26 @@ class BackupCubit extends Cubit<BackupState> {
 
   Future<void> checkDueBackupIfNeeded({bool force = false}) async {
     if (isClosed || state.isBusy || _isForegroundDueCheckInFlight) return;
+    final currentConfig = state.config;
     final now = DateTime.now();
+    if (currentConfig != null) {
+      if (!currentConfig.backupsOn) return;
+      final lastFinished = currentConfig.lastCompletedBackup?.finishedAt;
+      if (lastFinished != null) {
+        final elapsed = now.toUtc().difference(lastFinished);
+        if (!elapsed.isNegative && elapsed < currentConfig.schedule.interval) {
+          return;
+        }
+      }
+      final lastErrorAt = currentConfig.lastErrorAt;
+      if (lastErrorAt != null) {
+        final elapsed = now.toUtc().difference(lastErrorAt);
+        if (!elapsed.isNegative &&
+            elapsed < BackupRepository.foregroundErrorRetryCooldown) {
+          return;
+        }
+      }
+    }
     if (!force &&
         _lastDueCheckAt != null &&
         now.difference(_lastDueCheckAt!) < _dueCheckThrottle) {
@@ -518,32 +528,6 @@ class BackupCubit extends Cubit<BackupState> {
     await loadBackupConfig();
     return state.config;
   }
-
-  BackupConfigInput _configInputFrom(
-    BackupConfigDto current, {
-    BackupProvider? provider,
-    BackupSchedule? schedule,
-    bool? backupsOn,
-    bool? encrypted,
-    bool? wifiOnly,
-    String? destinationUri,
-    String? destinationLabel,
-    bool clearDestination = false,
-    String? passkey,
-  }) => BackupConfigInput(
-    provider: provider ?? current.provider,
-    schedule: schedule ?? current.schedule,
-    backupsOn: backupsOn ?? current.backupsOn,
-    encrypted: encrypted ?? current.encrypted,
-    wifiOnly: wifiOnly ?? current.wifiOnly,
-    destinationUri: clearDestination
-        ? null
-        : (destinationUri ?? current.destinationUri),
-    destinationLabel: clearDestination
-        ? null
-        : (destinationLabel ?? current.destinationLabel),
-    passkey: passkey,
-  );
 
   bool _applyConfigResult(
     Result<BackupConfigDto, ServiceError<ErrorTypes>> result,
@@ -611,31 +595,29 @@ class BackupCubit extends Cubit<BackupState> {
     await mutate(current);
   }
 
-  Future<void> toggleBackupsOn(bool enabled) =>
-      _runConfigMutation((current) async {
-        if (!enabled) {
-          await _saveConfig(
-            _configInputFrom(current, backupsOn: false, encrypted: false),
-          );
-          return;
-        }
-        await _connectAndSave(
-          current,
-          provider: current.provider,
-          buildInput: (setup) => _configInputFrom(
-            current,
-            backupsOn: true,
-            encrypted: current.encrypted && current.hasStoredPasskey,
-            destinationUri: setup.destinationUri,
-            destinationLabel: setup.destinationLabel,
-          ),
-        );
-      });
+  Future<void> toggleBackupsOn(bool enabled) => _runConfigMutation((
+    current,
+  ) async {
+    if (!enabled) {
+      await _saveConfig(current.toInput(backupsOn: false, encrypted: false));
+      return;
+    }
+    await _connectAndSave(
+      current,
+      provider: current.provider,
+      buildInput: (setup) => current.toInput(
+        backupsOn: true,
+        encrypted: current.encrypted && current.hasStoredPasskey,
+        destinationUri: setup.destinationUri,
+        destinationLabel: setup.destinationLabel,
+      ),
+    );
+  });
 
   Future<void> updateBackupSchedule(BackupSchedule schedule) =>
       _runConfigMutation((current) async {
         if (current.schedule == schedule) return;
-        await _saveConfig(_configInputFrom(current, schedule: schedule));
+        await _saveConfig(current.toInput(schedule: schedule));
       });
 
   Future<void> updateBackupProvider(BackupProvider provider) =>
@@ -643,8 +625,7 @@ class BackupCubit extends Cubit<BackupState> {
         if (current.provider == provider) return;
         if (!current.backupsOn) {
           await _saveConfig(
-            _configInputFrom(
-              current,
+            current.toInput(
               provider: provider,
               backupsOn: false,
               clearDestination: true,
@@ -655,8 +636,7 @@ class BackupCubit extends Cubit<BackupState> {
         await _connectAndSave(
           current,
           provider: provider,
-          buildInput: (setup) => _configInputFrom(
-            current,
+          buildInput: (setup) => current.toInput(
             provider: provider,
             backupsOn: true,
             destinationUri: setup.destinationUri,
@@ -672,8 +652,7 @@ class BackupCubit extends Cubit<BackupState> {
     String? passkey,
   }) => _runConfigMutation(
     (current) => _saveConfig(
-      _configInputFrom(
-        current,
+      current.toInput(
         encrypted: encrypted,
         passkey: encrypted ? passkey : null,
       ),
@@ -693,15 +672,14 @@ class BackupCubit extends Cubit<BackupState> {
   Future<void> toggleWifiOnly(bool wifiOnly) =>
       _runConfigMutation((current) async {
         if (current.wifiOnly == wifiOnly) return;
-        await _saveConfig(_configInputFrom(current, wifiOnly: wifiOnly));
+        await _saveConfig(current.toInput(wifiOnly: wifiOnly));
       });
 
   Future<void> pickLocalBackupFolder() => _runConfigMutation(
     (current) => _connectAndSave(
       current,
       provider: BackupProvider.localFile,
-      buildInput: (setup) => _configInputFrom(
-        current,
+      buildInput: (setup) => current.toInput(
         provider: BackupProvider.localFile,
         destinationUri: setup.destinationUri,
         destinationLabel: setup.destinationLabel,
@@ -715,8 +693,7 @@ class BackupCubit extends Cubit<BackupState> {
     (current) => _connectAndSave(
       current,
       provider: current.provider,
-      buildInput: (setup) => _configInputFrom(
-        current,
+      buildInput: (setup) => current.toInput(
         destinationUri: setup.destinationUri,
         destinationLabel: setup.destinationLabel,
       ),
@@ -735,17 +712,15 @@ class BackupCubit extends Cubit<BackupState> {
     final result = await _backupRepository.runBackupNowWithOutcome();
     if (isClosed) return;
 
-    final configResult = await _backupRepository.getBackupConfig();
-    if (isClosed) return;
-    final refreshedConfig = configResult.isOk()
-        ? configResult.value
-        : state.config;
-
     if (result.isErr()) {
+      final configResult = await _backupRepository.getBackupConfig();
+      if (isClosed) return;
       emit(
         state.copyWith(
           isRunningScheduledBackup: false,
-          config: Nullable(refreshedConfig),
+          config: Nullable(
+            configResult.isOk() ? configResult.value : state.config,
+          ),
           error: Nullable(_toErrorState(result.error)),
         ),
       );
@@ -756,11 +731,10 @@ class BackupCubit extends Cubit<BackupState> {
       emit(
         state.copyWith(
           isRunningScheduledBackup: false,
-          config: Nullable(refreshedConfig),
           lastScheduledBackup: const Nullable(null),
-          error: const Nullable(
+          error: Nullable(
             ErrorState(
-              type: 'operationFailure',
+              type: OperationErrorTypes.operationFailure.name,
               description: 'A backup is already in progress',
             ),
           ),
@@ -769,11 +743,23 @@ class BackupCubit extends Cubit<BackupState> {
       return;
     }
 
+    final completedRecord = result.value.record;
+    final updatedConfig =
+        state.config?.copyWith(
+          lastCompletedBackup: completedRecord != null
+              ? Nullable(completedRecord)
+              : null,
+          lastError: const Nullable(null),
+          lastErrorCode: const Nullable(null),
+          lastErrorAt: const Nullable(null),
+        ) ??
+        state.config;
+
     emit(
       state.copyWith(
         isRunningScheduledBackup: false,
-        config: Nullable(refreshedConfig),
-        lastScheduledBackup: Nullable(result.value.record),
+        config: Nullable(updatedConfig),
+        lastScheduledBackup: Nullable(completedRecord),
         error: const Nullable(null),
       ),
     );
@@ -815,7 +801,7 @@ class BackupCubit extends Cubit<BackupState> {
   Future<void> restoreFromCloudBackup({
     required BackupProvider provider,
     required RemoteBackupFileDto file,
-  }) => _runStagedImport<BackupDestinationErrorTypes>(
+  }) => _runStagedImport<BackupErrorCode>(
     startLogMessage: 'Downloading cloud backup ${file.fileName}',
     failureLogMessage: 'Failed to restore cloud backup',
     successLogSuffix: ' from cloud backup',

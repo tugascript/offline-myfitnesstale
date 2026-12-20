@@ -67,8 +67,7 @@ final class _StoredCloudFile {
   const _StoredCloudFile({required this.meta, required this.bytes});
 }
 
-final class _InMemoryCloudBackupDestination
-    implements BatchDeletableBackupDestination {
+final class _InMemoryCloudBackupDestination implements BackupDestination {
   @override
   final BackupProvider provider;
 
@@ -140,7 +139,6 @@ final class _InMemoryCloudBackupDestination
   Future<List<RemoteBackupFileDto>> listBackups({
     String? destinationUri,
     bool interactiveAuth = false,
-    bool includeCloudDiscovery = true,
   }) async {
     final list = [for (final entry in files.values) entry.meta];
     list.sort((a, b) => b.modifiedAt.compareTo(a.modifiedAt));
@@ -162,15 +160,6 @@ final class _InMemoryCloudBackupDestination
       );
     }
     await destinationFile.writeAsBytes(stored.bytes, flush: true);
-  }
-
-  @override
-  Future<void> deleteBackup({
-    required String remoteFileId,
-    String? destinationUri,
-  }) async {
-    deletedIds.add(remoteFileId);
-    files.remove(remoteFileId);
   }
 
   @override
@@ -295,19 +284,18 @@ void main() {
           );
           await expectLater(
             () => localChannel.invokeMethod<dynamic>(
-              'uploadFile',
+              'writeFile',
               <String, dynamic>{
                 'treeUri': 'content://invalid',
-                'localPath': outsideFile.path,
+                'sourcePath': outsideFile.path,
                 'fileName': 'my_fitness_tale_backup_20260101_000000.emftbackup',
-                'mimeType': 'application/octet-stream',
               },
             ),
             throwsA(
               isA<PlatformException>().having(
                 (e) => e.code,
                 'code',
-                'INVALID_PATH',
+                'INVALID_ARGS',
               ),
             ),
           );

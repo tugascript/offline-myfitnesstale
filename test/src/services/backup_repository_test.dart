@@ -17,6 +17,7 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/services.dart';
@@ -75,7 +76,9 @@ import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_target
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_record_model.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/backup_binary_codec.dart';
+import 'package:myfitnesstale/src/data/repositories/backup/backup_json_codec.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/backup_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/backup/dtos/staged_import_dto.dart';
 import 'package:myfitnesstale/src/data/services/backup/backup_crypto.dart';
 import 'package:myfitnesstale/src/data/services/backup/backup_destination.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
@@ -97,8 +100,8 @@ void main() {
     Profile.table,
     System.table,
     RemindersConfig.table,
-    WeightRecord.table,
     WeightGoal.table,
+    WeightRecord.table,
     Equipment.table,
     Exercise.table,
     StrengthExercise.table,
@@ -3467,6 +3470,369 @@ void main() {
       final lockedRes = await repo.runBackupNowWithOutcome();
       expect(lockedRes.isOk(), isTrue);
       expect(lockedRes.value.outcome, ScheduledBackupRunOutcome.alreadyRunning);
+    });
+
+    test(
+      'importBackupFromStagedFile fails fast when BackupExecutionLock is held',
+      () async {
+        final db = await database.db;
+        const now = 1764840000;
+        await db.insert(
+          Profile.table,
+          const Profile(
+            id: 1,
+            name: 'Lock User',
+            height: 175,
+            gender: Gender.other,
+            birthdate: 19950515,
+            createdAt: now,
+            updatedAt: now,
+          ).toMap(),
+        );
+        await db.insert(
+          System.table,
+          const System(
+            id: 1,
+            theme: ThemeType.light,
+            units: Units.metric,
+            initialSetup: SetUpStatus.completed,
+            notificationsOn: false,
+            profileId: 1,
+            createdAt: now,
+            updatedAt: now,
+          ).toMap(),
+        );
+
+        final schedulerClient = FakeBackupSchedulerClient();
+        final repo = BackupRepository.create(
+          databaseHelper: DatabaseHelper(),
+          fileStorageService: storage,
+          secureStorageService: SecureStorageService(
+            storage: InMemoryFlutterSecureStorage(),
+          ),
+          schedulerService: BackupSchedulerService(client: schedulerClient),
+          connectivityService: NetworkConnectivityService(
+            client: FakeNetworkConnectivityClient(),
+          ),
+          destinations: {
+            BackupProvider.googleDrive: FakeBackupDestination(
+              BackupProvider.googleDrive,
+            ),
+          },
+          nowProvider: () => DateTime.utc(2026, 12, 18, 12, 0, 0),
+          isIos: false,
+        );
+
+        final exportRes = await repo.exportCompressedBackup();
+        expect(exportRes.isOk(), isTrue);
+        final staged = StagedImportDto(
+          filePath: exportRes.value!.filePath!,
+          originalFileName: exportRes.value!.fileName,
+          format: BackupFileFormat.unencryptedBackup,
+        );
+
+        schedulerClient.lockAcquired = false;
+        final importRes = await repo.importBackupFromStagedFile(staged: staged);
+        expect(importRes.isErr(), isTrue);
+        expect(
+          importRes.error.description,
+          'A backup is currently in progress. Please try again in a moment.',
+        );
+      },
+    );
+
+    test(
+      'pruning prefers filename UTC timestamp over evicted iCloud modifiedAt',
+      () async {
+        final db = await database.db;
+        const now = 1764840000;
+        await db.insert(
+          Profile.table,
+          const Profile(
+            id: 1,
+            name: 'Prune Order User',
+            height: 175,
+            gender: Gender.other,
+            birthdate: 19950515,
+            createdAt: now,
+            updatedAt: now,
+          ).toMap(),
+        );
+        await db.insert(
+          System.table,
+          const System(
+            id: 1,
+            theme: ThemeType.light,
+            units: Units.metric,
+            initialSetup: SetUpStatus.completed,
+            notificationsOn: false,
+            profileId: 1,
+            createdAt: now,
+            updatedAt: now,
+          ).toMap(),
+        );
+
+        final dest = FakeBackupDestination(BackupProvider.iCloud);
+        // Seed 7 existing backups: oldest filename has newest modifiedAt (simulating
+        // a recently evicted `.icloud` stub on iOS).
+        for (var day = 1; day <= 7; day++) {
+          final name = 'my_fitness_tale_backup_2026120${day}_100000.umftbackup';
+          dest.files.add(
+            RemoteBackupFileDto(
+              id: 'file-$day',
+              fileName: name,
+              sizeBytes: 100,
+              modifiedAt: day == 1
+                  ? DateTime.utc(2026, 12, 30, 12, 0, 0)
+                  : DateTime.utc(2026, 12, day, 10, 0, 0),
+              isEncrypted: false,
+            ),
+          );
+        }
+
+        final repo = BackupRepository.create(
+          databaseHelper: DatabaseHelper(),
+          fileStorageService: storage,
+          secureStorageService: SecureStorageService(
+            storage: InMemoryFlutterSecureStorage(),
+          ),
+          schedulerService: BackupSchedulerService(
+            client: FakeBackupSchedulerClient(),
+          ),
+          connectivityService: NetworkConnectivityService(
+            client: FakeNetworkConnectivityClient(),
+          ),
+          destinations: {BackupProvider.iCloud: dest},
+          nowProvider: () => DateTime.utc(2026, 12, 8, 10, 0, 0),
+          isIos: true,
+        );
+        await repo.saveBackupConfig(
+          const BackupConfigInput(
+            provider: BackupProvider.iCloud,
+            schedule: BackupSchedule.daily,
+            backupsOn: true,
+            encrypted: false,
+          ),
+        );
+
+        final runRes = await repo.runBackupNowWithOutcome();
+        expect(runRes.isOk(), isTrue);
+        // Oldest filename ('file-1') must be pruned, NOT 'file-2'.
+        expect(dest.deletedIds, ['file-1']);
+      },
+    );
+
+    test('writeRawSnapshotToSink matches encodeExportSnapshot output and guards invalid values', () {
+      const now = 1764840000;
+      const migration = Migration(
+        id: 1,
+        version: 1,
+        name: 'initial_schema',
+        status: MigrationStatus.applied,
+        direction: MigrationDirection.up,
+        createdAt: now,
+        updatedAt: now,
+      );
+      const profile = Profile(
+        id: 1,
+        name: 'Parity Athlete',
+        height: 180,
+        gender: Gender.male,
+        birthdate: 19950515,
+        createdAt: now,
+        updatedAt: now,
+      );
+      const system = System(
+        id: 1,
+        theme: ThemeType.dark,
+        units: Units.metric,
+        initialSetup: SetUpStatus.completed,
+        notificationsOn: true,
+        profileId: 1,
+        createdAt: now,
+        updatedAt: now,
+      );
+      const equipment = Equipment(
+        id: 1,
+        name: 'Barbell',
+        rarity: EquipmentRarity.common,
+        isFavorite: true,
+        picture: PictureData(
+          storage: PictureStorage.files,
+          uri: 'images/barbell.webp',
+        ),
+        createdBy: CreatedBy.user,
+        createdAt: now,
+        updatedAt: now,
+      );
+      const exercise = Exercise(
+        id: 1,
+        name: 'Bench Press',
+        type: ExerciseType.strength,
+        difficulty: Difficulty.intermediate,
+        isFavorite: false,
+        createdBy: CreatedBy.user,
+        createdAt: now,
+        updatedAt: now,
+      );
+      const strength = StrengthExercise(
+        id: 1,
+        exerciseId: 1,
+        muscleGroup: MuscleGroup.push,
+        muscles: TargetMuscles(
+          primary: {Muscle.chest},
+          secondary: {Muscle.triceps},
+        ),
+        weightProgress: ExerciseWeightProgress.positive,
+        createdAt: now,
+        updatedAt: now,
+      );
+
+      final ormExport = BackupJsonCodec.encodeExportSnapshot(
+        const BackupExportSnapshot(
+          latestMigration: migration,
+          tables: [
+            BackupExportTableRows.models(Profile.table, [profile]),
+            BackupExportTableRows.models(System.table, [system]),
+            BackupExportTableRows.models(Equipment.table, [equipment]),
+            BackupExportTableRows.models(Exercise.table, [exercise]),
+            BackupExportTableRows.models(StrengthExercise.table, [strength]),
+          ],
+        ),
+      );
+      final rawBuilder = BytesBuilder(copy: false);
+      final rawSink = ByteConversionSink.withCallback(rawBuilder.add);
+      BackupJsonCodec.writeRawSnapshotToSink(
+        BackupRawSnapshot(
+          latestMigration: migration,
+          tables: [
+            BackupRawTableRows(Profile.table, [profile.toMap()]),
+            BackupRawTableRows(System.table, [system.toMap()]),
+            BackupRawTableRows(Equipment.table, [equipment.toMap()]),
+            BackupRawTableRows(Exercise.table, [exercise.toMap()]),
+            BackupRawTableRows(StrengthExercise.table, [strength.toMap()]),
+          ],
+        ),
+        rawSink,
+      );
+      rawSink.close();
+
+      expect(
+        jsonDecode(utf8.decode(rawBuilder.takeBytes())),
+        equals(jsonDecode(ormExport.jsonContent)),
+      );
+
+      final emptyJsonBuilder = BytesBuilder(copy: false);
+      final emptyJsonSink = ByteConversionSink.withCallback(
+        emptyJsonBuilder.add,
+      );
+      final badEquipMap = equipment.toMap()..['picture'] = '';
+      BackupJsonCodec.writeRawSnapshotToSink(
+        BackupRawSnapshot(
+          latestMigration: migration,
+          tables: [
+            BackupRawTableRows(Equipment.table, [badEquipMap]),
+          ],
+        ),
+        emptyJsonSink,
+      );
+      emptyJsonSink.close();
+      final decodedBad = jsonDecode(
+        utf8.decode(emptyJsonBuilder.takeBytes()),
+      ) as Map<String, dynamic>;
+      final equipRows =
+          (decodedBad['tables_data'] as Map<String, dynamic>)[Equipment.table]
+              as List<dynamic>;
+      expect((equipRows.single as Map<String, dynamic>)['picture'], '');
+
+      final nanMap = profile.toMap()..['height'] = double.nan;
+      expect(
+        () => BackupJsonCodec.writeRawSnapshotToSink(
+          BackupRawSnapshot(
+            latestMigration: migration,
+            tables: [
+              BackupRawTableRows(Profile.table, [nanMap]),
+            ],
+          ),
+          ByteConversionSink.withCallback((_) {}),
+        ),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('staging failure returns Result.err, persists error, and activates foreground cooldown', () async {
+      final db = await database.db;
+      const now = 1764840000;
+      await db.insert(
+        Profile.table,
+        const Profile(
+          id: 1,
+          name: 'Staging Error User',
+          height: 175,
+          gender: Gender.other,
+          birthdate: 19950515,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+      await db.insert(
+        System.table,
+        const System(
+          id: 1,
+          theme: ThemeType.light,
+          units: Units.metric,
+          initialSetup: SetUpStatus.completed,
+          notificationsOn: false,
+          profileId: 1,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+
+      final failingStorage = LocalFileStorageService.create(
+        directoryProvider: () async =>
+            throw const FileSystemException('Simulated disk full'),
+      );
+      final repo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: failingStorage,
+        secureStorageService: SecureStorageService(
+          storage: InMemoryFlutterSecureStorage(),
+        ),
+        schedulerService: BackupSchedulerService(
+          client: FakeBackupSchedulerClient(),
+        ),
+        connectivityService: NetworkConnectivityService(
+          client: FakeNetworkConnectivityClient(),
+        ),
+        destinations: {
+          BackupProvider.googleDrive: FakeBackupDestination(
+            BackupProvider.googleDrive,
+          ),
+        },
+        nowProvider: () => DateTime.utc(2026, 12, 18, 12, 0, 0),
+        isIos: false,
+      );
+      await repo.saveBackupConfig(
+        const BackupConfigInput(
+          provider: BackupProvider.googleDrive,
+          schedule: BackupSchedule.daily,
+          backupsOn: true,
+          encrypted: false,
+        ),
+      );
+
+      final firstRun = await repo.runScheduledBackupIfDue(isBackground: false);
+      expect(firstRun.isErr(), isTrue);
+
+      final configRes = await repo.getBackupConfig();
+      expect(configRes.isOk(), isTrue);
+      expect(configRes.value.lastError, isNotNull);
+      expect(configRes.value.lastErrorAt, isNotNull);
+
+      final secondRun = await repo.runScheduledBackupIfDue(isBackground: false);
+      expect(secondRun.isOk(), isTrue);
+      expect(secondRun.value.outcome, ScheduledBackupRunOutcome.cooldownActive);
     });
   });
 }
