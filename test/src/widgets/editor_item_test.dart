@@ -156,7 +156,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('Discard changes?'), findsOneWidget);
+      expect(find.text('DISCARD CHANGES?'), findsOneWidget);
 
       await tester.tap(find.text('KEEP EDITING'));
       await tester.pumpAndSettle();

@@ -29,6 +29,7 @@ import '../../../core/design_system/design_system.dart';
 import '../../view_models/workout_plan_record_cubit.dart';
 import '../workout_plan_week_strip.dart';
 import '../workout_plan_weeks_strip.dart';
+import './active_plan_actions.dart';
 import './active_plan_schedule_header.dart';
 import './active_workout_plan_day_tile.dart';
 
@@ -645,12 +646,13 @@ class _ActiveWorkoutPlanScheduleCardState
       day: day,
       workoutPosition: planWorkout.position,
     );
-    _showUndoSkipSnackBar(
+    showUndoSkipSnackBar(
       context,
+      cubit: cubit,
       message: 'Skipped ${planWorkout.workout?.name ?? 'workout'}',
       planRecordId: planRecordId,
       week: weekNum,
-      undoSlots: undoSlots,
+      slots: undoSlots,
     );
   }
 
@@ -683,38 +685,13 @@ class _ActiveWorkoutPlanScheduleCardState
       week: weekNum,
       day: day.day,
     );
-    _showUndoSkipSnackBar(
+    showUndoSkipSnackBar(
       context,
+      cubit: cubit,
       message: 'Skipped Day ${day.day}',
       planRecordId: planRecordId,
       week: weekNum,
-      undoSlots: undoSlots,
-    );
-  }
-
-  void _showUndoSkipSnackBar(
-    BuildContext context, {
-    required String message,
-    required int planRecordId,
-    required int week,
-    required List<UndoSkipPlanSlotInput> undoSlots,
-  }) {
-    if (undoSlots.isEmpty) return;
-    final cubit = context.read<WorkoutPlanRecordCubit>();
-    AppSnackBar.showInfo(
-      context,
-      message,
-      duration: const Duration(seconds: 6),
-      action: SnackBarAction(
-        label: 'Undo',
-        onPressed: () {
-          cubit.undoSkipPlanSlots(
-            workoutPlanRecordId: planRecordId,
-            week: week,
-            slots: undoSlots,
-          );
-        },
-      ),
+      slots: undoSlots,
     );
   }
 }

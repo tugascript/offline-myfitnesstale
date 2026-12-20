@@ -74,36 +74,38 @@ class AppConfirmationDialog extends StatelessWidget {
     return AppModal(
       title: title.toUpperCase(),
       icon: icon ?? (isDestructive ? Icons.delete : null),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(content, style: TextStyle(fontSize: sizes.fontSize)),
-          SizedBox(height: sizes.betweenSpacing),
-          Wrap(
-            alignment: WrapAlignment.end,
-            spacing: sizes.halfSpacing,
-            runSpacing: sizes.halfSpacing,
-            children: [
-              AppTextButton(
-                label: cancelLabel,
-                isDense: true,
-                fontWeight: FontWeight.w600,
-                onPressed: () => Navigator.of(context).pop(false),
-              ),
-              AppTextButton(
-                label: confirmLabel,
-                isDense: true,
-                isDestructive: isDestructive,
-                fontWeight: FontWeight.bold,
-                onPressed: () {
-                  Navigator.of(context).pop(true);
-                  onConfirm?.call();
-                },
-              ),
-            ],
-          ),
-        ],
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(content, style: TextStyle(fontSize: sizes.fontSize)),
+            SizedBox(height: sizes.betweenSpacing),
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: sizes.halfSpacing,
+              runSpacing: sizes.halfSpacing,
+              children: [
+                AppTextButton(
+                  label: cancelLabel,
+                  isDense: true,
+                  fontWeight: FontWeight.w600,
+                  onPressed: () => Navigator.of(context).pop(false),
+                ),
+                AppTextButton(
+                  label: confirmLabel,
+                  isDense: true,
+                  isDestructive: isDestructive,
+                  fontWeight: FontWeight.bold,
+                  onPressed: () {
+                    Navigator.of(context).pop(true);
+                    onConfirm?.call();
+                  },
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

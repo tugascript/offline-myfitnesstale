@@ -17,13 +17,13 @@
 
 import 'dart:async';
 
-import 'package:clock/clock.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/converters.dart';
+import 'active_cardio_clock_controller.dart';
 import 'active_effort_sheet_row.dart';
 
 class ActiveCardioTimeExercise extends StatefulWidget {
@@ -74,37 +74,21 @@ class ActiveCardioTimeExercise extends StatefulWidget {
 
 class ActiveCardioTimeExerciseState extends State<ActiveCardioTimeExercise>
     with WidgetsBindingObserver {
-  Duration _accumulatedElapsed = Duration.zero;
-  DateTime? _runningSince;
+  late final ActiveCardioClockController _clock;
   bool _isSubmitting = false;
   late int _rpe;
-  Timer? _timer;
 
-  DateTime _now() => (widget.now ?? clock.now)();
-
-  bool get _isPaused => _runningSince == null;
+  bool get _isPaused => _clock.isPaused;
 
   ({int accumulatedMs, int? runningSinceMs, bool isPaused, int rpe})
   get draftSnapshot => (
-    accumulatedMs: _accumulatedElapsed.inMilliseconds,
-    runningSinceMs: _runningSince?.millisecondsSinceEpoch,
-    isPaused: _isPaused,
+    accumulatedMs: _clock.accumulatedMs,
+    runningSinceMs: _clock.runningSinceMs,
+    isPaused: _clock.isPaused,
     rpe: _rpe,
   );
 
-  Duration get _currentElapsed {
-    final runningSince = _runningSince;
-    if (runningSince == null) {
-      return _accumulatedElapsed;
-    }
-    final delta = _now().difference(runningSince);
-    if (delta.isNegative) {
-      return _accumulatedElapsed;
-    }
-    return _accumulatedElapsed + delta;
-  }
-
-  int get _elapsedSeconds => _currentElapsed.inSeconds;
+  int get _elapsedSeconds => _clock.currentElapsedSeconds;
 
   @override
   void initState() {
@@ -114,8 +98,8 @@ class ActiveCardioTimeExerciseState extends State<ActiveCardioTimeExercise>
       WorkoutSetExerciseDifficultyType.rpe.minValue,
       WorkoutSetExerciseDifficultyType.rpe.maxValue,
     );
+    _clock = ActiveCardioClockController(now: widget.now);
     _initClockFromProps();
-    _startTimer();
   }
 
   @override
@@ -130,64 +114,44 @@ class ActiveCardioTimeExerciseState extends State<ActiveCardioTimeExercise>
         WorkoutSetExerciseDifficultyType.rpe.maxValue,
       );
       _initClockFromProps();
-      _startTimer();
     }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && mounted && !_isPaused) {
-      setState(() {});
+    if (state == AppLifecycleState.resumed && mounted) {
+      _clock.handleAppResumed();
     }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _timer?.cancel();
+    _clock.dispose();
     super.dispose();
   }
 
   void _initClockFromProps() {
-    _accumulatedElapsed = widget.initialAccumulatedElapsed;
-    if (widget.initialPaused) {
-      _runningSince = null;
-    } else {
-      _runningSince = widget.initialRunningSince ?? _now();
-    }
+    _clock.reset(
+      now: widget.now,
+      initialAccumulatedElapsed: widget.initialAccumulatedElapsed,
+      initialRunningSince: widget.initialRunningSince,
+      initialPaused: widget.initialPaused,
+    );
   }
 
   void _notifyState() {
     widget.onStateChanged?.call(
-      accumulatedMs: _accumulatedElapsed.inMilliseconds,
-      runningSinceMs: _runningSince?.millisecondsSinceEpoch,
-      isPaused: _isPaused,
+      accumulatedMs: _clock.accumulatedMs,
+      runningSinceMs: _clock.runningSinceMs,
+      isPaused: _clock.isPaused,
       rpe: _rpe,
     );
   }
 
-  void _startTimer() {
-    _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted || _isPaused) return;
-      setState(() {});
-    });
-  }
-
   void _togglePause() {
     HapticFeedback.selectionClick();
-    setState(() {
-      final runningSince = _runningSince;
-      if (runningSince != null) {
-        final delta = _now().difference(runningSince);
-        if (!delta.isNegative) {
-          _accumulatedElapsed += delta;
-        }
-        _runningSince = null;
-      } else {
-        _runningSince = _now();
-      }
-    });
+    setState(_clock.togglePause);
     _notifyState();
   }
 
@@ -209,26 +173,11 @@ class ActiveCardioTimeExerciseState extends State<ActiveCardioTimeExercise>
     }
   }
 
-  double get _progress {
-    if (widget.targetSecs <= 0) return 1.0;
-    return (_elapsedSeconds / widget.targetSecs).clamp(0.0, 1.0).toDouble();
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = context.appTheme;
     final colors = context.appColors;
     final sizes = context.appSizes;
-    final targetReached =
-        widget.targetSecs > 0 && _elapsedSeconds >= widget.targetSecs;
-    final progressColor = targetReached
-        ? colors.success
-        : colors.primaryEmphasis;
-    final statusLabel = _isPaused
-        ? 'Paused'
-        : targetReached
-        ? 'Target reached'
-        : 'Active';
 
     return AppCard(
       fullWidth: true,
@@ -238,47 +187,78 @@ class ActiveCardioTimeExerciseState extends State<ActiveCardioTimeExercise>
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: sizes.halfSpacing,
-              runSpacing: sizes.quarterSpacing,
-              children: [
-                AppBadge(
-                  label: statusLabel,
-                  color: _isPaused ? colors.textMuted : progressColor,
-                  isCompact: true,
-                ),
-                Text(
-                  'Target ${Converters.formatDuration(widget.targetSecs)}',
-                  style: TextStyle(
-                    fontSize: sizes.smallFontSize,
-                    color: colors.textMuted,
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: sizes.spacing),
-            Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  _formatElapsed(_elapsedSeconds),
-                  style: TextStyle(
-                    fontSize: sizes.mainTitleFontSize * 1.4,
-                    fontWeight: FontWeight.w700,
-                    color: targetReached ? colors.success : colors.textPrimary,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-            ),
-            SizedBox(height: sizes.spacing),
-            AppLinearProgressBar(
-              value: _progress,
-              backgroundColor: theme.colorScheme.surfaceContainerHighest,
-              color: progressColor,
-              minHeight: 8,
+            ValueListenableBuilder<int>(
+              valueListenable: _clock.elapsedSeconds,
+              builder: (context, elapsedSeconds, _) {
+                final targetReached =
+                    widget.targetSecs > 0 &&
+                    elapsedSeconds >= widget.targetSecs;
+                final progressColor = targetReached
+                    ? colors.success
+                    : colors.primaryEmphasis;
+                final statusLabel = _isPaused
+                    ? 'Paused'
+                    : targetReached
+                    ? 'Target reached'
+                    : 'Active';
+                final progress = widget.targetSecs <= 0
+                    ? 1.0
+                    : (elapsedSeconds / widget.targetSecs)
+                          .clamp(0.0, 1.0)
+                          .toDouble();
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: sizes.halfSpacing,
+                      runSpacing: sizes.quarterSpacing,
+                      children: [
+                        AppBadge(
+                          label: statusLabel,
+                          color: _isPaused ? colors.textMuted : progressColor,
+                          isCompact: true,
+                        ),
+                        Text(
+                          'Target ${Converters.formatDuration(widget.targetSecs)}',
+                          style: TextStyle(
+                            fontSize: sizes.smallFontSize,
+                            color: colors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: sizes.spacing),
+                    Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          ActiveCardioClockController.formatElapsed(
+                            elapsedSeconds,
+                          ),
+                          style: TextStyle(
+                            fontSize: sizes.mainTitleFontSize * 1.4,
+                            fontWeight: FontWeight.w700,
+                            color: targetReached
+                                ? colors.success
+                                : colors.textPrimary,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(height: sizes.spacing),
+                    AppLinearProgressBar(
+                      value: progress,
+                      backgroundColor:
+                          theme.colorScheme.surfaceContainerHighest,
+                      color: progressColor,
+                      minHeight: 8,
+                    ),
+                  ],
+                );
+              },
             ),
             SizedBox(height: sizes.spacing),
             AppOutlinedButton(
@@ -318,19 +298,4 @@ class ActiveCardioTimeExerciseState extends State<ActiveCardioTimeExercise>
       ),
     );
   }
-}
-
-String _formatElapsed(int seconds) {
-  if (seconds >= 3600) {
-    final hours = seconds ~/ 3600;
-    final minutes = (seconds % 3600) ~/ 60;
-    final remainingSeconds = seconds % 60;
-    return '${hours.toString().padLeft(2, '0')}:'
-        '${minutes.toString().padLeft(2, '0')}:'
-        '${remainingSeconds.toString().padLeft(2, '0')}';
-  }
-  final minutes = seconds ~/ 60;
-  final remainingSeconds = seconds % 60;
-  return '${minutes.toString().padLeft(2, '0')}:'
-      '${remainingSeconds.toString().padLeft(2, '0')}';
 }

@@ -983,16 +983,12 @@ final class WorkoutRecordRepository implements Repository {
           input.exerciseId == setExercise.exerciseId ||
           options.any((option) => option.exerciseId == input.exerciseId);
       if (!isAllowedExercise) {
-        final parentSet = await _setDao.selectOne(setExercise.workoutSetId);
-        if (parentSet != null && parentSet.setType.sharesSingleExercise) {
-          final siblingOptions = await _setExerciseOptionDao.selectMany(
-            where: WorkoutSetExerciseOptionColumns.workoutSetId.equal,
-            whereArgs: [setExercise.workoutSetId],
-          );
-          isAllowedExercise = siblingOptions.any(
-            (option) => option.exerciseId == input.exerciseId,
-          );
-        }
+        final sharedResult = await _isAllowedViaSharedSetOptions(
+          workoutSetId: setExercise.workoutSetId,
+          chosenExerciseId: input.exerciseId,
+        );
+        if (sharedResult.isErr()) return err(sharedResult.error);
+        isAllowedExercise = sharedResult.value;
       }
       if (!isAllowedExercise) {
         return err(
@@ -2008,41 +2004,14 @@ final class WorkoutRecordRepository implements Repository {
             chosenExerciseId == slot.exerciseId ||
             (allowedOptions?.contains(chosenExerciseId) ?? false);
         if (!isAllowed) {
-          try {
-            setCache ??= <int, WorkoutSet?>{};
-            final parentSet = setCache.containsKey(slot.workoutSetId)
-                ? setCache[slot.workoutSetId]
-                : (setCache[slot.workoutSetId] = await _setDao.selectOne(
-                    slot.workoutSetId,
-                  ));
-            if (parentSet != null && parentSet.setType.sharesSingleExercise) {
-              setOptionCache ??= <int, Set<int>>{};
-              var siblingOptionIds = setOptionCache[slot.workoutSetId];
-              if (siblingOptionIds == null) {
-                final siblingOptions = await _setExerciseOptionDao.selectMany(
-                  where: WorkoutSetExerciseOptionColumns.workoutSetId.equal,
-                  whereArgs: [slot.workoutSetId],
-                );
-                siblingOptionIds = siblingOptions
-                    .map((option) => option.exerciseId)
-                    .toSet();
-                setOptionCache[slot.workoutSetId] = siblingOptionIds;
-              }
-              isAllowed = siblingOptionIds.contains(chosenExerciseId);
-            }
-          } catch (e, st) {
-            _logger.severe(
-              'Failed to verify shared exercise options for set ${slot.workoutSetId}',
-              e,
-              st,
-            );
-            return err(
-              const ServiceError(
-                type: OperationErrorTypes.operationFailure,
-                description: 'Failed to validate workout set exercise options',
-              ),
-            );
-          }
+          final sharedResult = await _isAllowedViaSharedSetOptions(
+            workoutSetId: slot.workoutSetId,
+            chosenExerciseId: chosenExerciseId,
+            setCache: setCache ??= <int, WorkoutSet?>{},
+            setOptionCache: setOptionCache ??= <int, Set<int>>{},
+          );
+          if (sharedResult.isErr()) return err(sharedResult.error);
+          isAllowed = sharedResult.value;
         }
         if (!isAllowed) {
           return err(
@@ -2714,6 +2683,52 @@ final class WorkoutRecordRepository implements Repository {
         const ServiceError(
           type: OperationErrorTypes.operationFailure,
           description: 'Failed to batch update workout record',
+        ),
+      );
+    }
+  }
+
+  Future<Result<bool, ServiceError<OperationErrorTypes>>>
+  _isAllowedViaSharedSetOptions({
+    required int workoutSetId,
+    required int chosenExerciseId,
+    Map<int, WorkoutSet?>? setCache,
+    Map<int, Set<int>>? setOptionCache,
+  }) async {
+    try {
+      final parentSet = setCache != null && setCache.containsKey(workoutSetId)
+          ? setCache[workoutSetId]
+          : await _setDao.selectOne(workoutSetId);
+      if (setCache != null) {
+        setCache[workoutSetId] = parentSet;
+      }
+      if (parentSet == null || !parentSet.setType.sharesSingleExercise) {
+        return ok(false);
+      }
+      var siblingOptionIds = setOptionCache?[workoutSetId];
+      if (siblingOptionIds == null) {
+        final siblingOptions = await _setExerciseOptionDao.selectMany(
+          where: WorkoutSetExerciseOptionColumns.workoutSetId.equal,
+          whereArgs: [workoutSetId],
+        );
+        siblingOptionIds = siblingOptions
+            .map((option) => option.exerciseId)
+            .toSet();
+        if (setOptionCache != null) {
+          setOptionCache[workoutSetId] = siblingOptionIds;
+        }
+      }
+      return ok(siblingOptionIds.contains(chosenExerciseId));
+    } catch (e, st) {
+      _logger.severe(
+        'Failed to verify shared exercise options for set $workoutSetId',
+        e,
+        st,
+      );
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to validate workout set exercise options',
         ),
       );
     }

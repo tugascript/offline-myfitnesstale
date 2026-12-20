@@ -19,6 +19,7 @@ import '../../../../data/repositories/workout_plans/dtos/workout_plan_dto.dart';
 import '../../../../data/repositories/workout_plans/inputs/workout_plan_input.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../utils/nullable.dart';
+import '../../../common/common.dart';
 
 String newUnpublishedPlanScope() =>
     'plan:new:${DateTime.now().microsecondsSinceEpoch}';
@@ -28,7 +29,7 @@ String existingPlanScope(int planId) => 'plan:$planId';
 String planModeScope(int planId) => 'plan-mode:$planId';
 
 String? normalizePlanOptionalText(String? value) =>
-    value == null || value.isEmpty ? null : value;
+    normalizeOptionalText(value);
 
 Map<String, Object?>? planInputToDraftMetadata(
   WorkoutPlanInput? input, {
@@ -50,19 +51,11 @@ bool? tryPlanAdvancedFromDraftMetadata(Map<String, dynamic>? map) {
   return raw is bool ? raw : null;
 }
 
-T? _enumByName<T extends Enum>(List<T> values, Object? raw) {
-  if (raw is! String) return null;
-  for (final value in values) {
-    if (value.name == raw) return value;
-  }
-  return null;
-}
-
 WorkoutPlanInput? tryPlanInputFromDraftMetadata(Map<String, dynamic> map) {
   final rawName = map['name'];
   final rawIsFavorite = map['isFavorite'];
-  final difficulty = _enumByName(Difficulty.values, map['difficulty']);
-  final scheduleType = _enumByName(
+  final difficulty = enumByName(Difficulty.values, map['difficulty']);
+  final scheduleType = enumByName(
     WorkoutPlanScheduleType.values,
     map['scheduleType'],
   );

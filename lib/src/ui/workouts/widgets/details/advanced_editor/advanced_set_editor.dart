@@ -31,6 +31,7 @@ import '../editors/sets_input.dart';
 import '../editors/workout_editor_helpers.dart';
 import '../editors/workout_summary_formatters.dart';
 import './complex_set_editor_data.dart';
+import './complex_set_editor_rules.dart';
 import './set_exercise_editor.dart';
 
 class AdvancedSetEditor extends StatefulWidget {
@@ -113,28 +114,8 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
   bool _isSingleExercisePickerSetType(WorkoutSetType type) =>
       type == WorkoutSetType.standard || _isSharedExerciseSetType(type);
 
-  void _syncSharedExercise(ComplexSetEditorData setData) {
-    if (!_isSharedExerciseSetType(setData.setType) ||
-        setData.exercises.length <= 1) {
-      return;
-    }
-    final first = setData.exercises.first;
-    for (int i = 1; i < setData.exercises.length; i++) {
-      final step = setData.exercises[i];
-      if (step.exerciseId != null &&
-          step.exerciseId != first.exerciseId &&
-          step.targets.isNotEmpty) {
-        step.targets = [];
-        step.targetsModified = true;
-      }
-      step.exerciseId = first.exerciseId;
-      step.exerciseName = first.exerciseName;
-      step.exerciseMuscleGroup = first.exerciseMuscleGroup;
-      step.alternativeExercises = Set<AlternativeExerciseData>.from(
-        first.alternativeExercises,
-      );
-    }
-  }
+  void _syncSharedExercise(ComplexSetEditorData setData) =>
+      syncSharedExercise(setData);
 
   Widget _buildExerciseEditor(
     ComplexSetEditorData setData,

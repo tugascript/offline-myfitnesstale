@@ -302,7 +302,6 @@ class _CardioEditorState extends State<CardioEditor>
           : (row.value.setType == CardioSetType.interval
                 ? colors.primary
                 : null),
-      stackControlsOnCompact: true,
       items: _rows.rows,
       isLoading: isBusy,
       addLabel: 'Add Set',

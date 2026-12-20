@@ -18,7 +18,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/design_system/design_system.dart';
-import 'editor_choice_modal.dart';
 
 enum EditorFormStyle { sheet, page, ownedPage }
 
@@ -100,19 +99,14 @@ Future<T?> openEditorForm<T>(
         }
         confirmingDiscard = true;
         try {
-          final discard = await showEditorChoiceModal<bool>(
-            formContext,
+          final discard = await showAppConfirmationDialog(
+            context: formContext,
             title: 'Discard changes?',
-            message: 'Your edits to this item will be lost.',
+            content: 'Your edits to this item will be lost.',
+            confirmLabel: 'Discard',
+            cancelLabel: 'Keep editing',
+            isDestructive: true,
             icon: Icons.warning_amber_outlined,
-            options: const [
-              EditorChoiceOption(
-                label: 'Discard',
-                value: true,
-                isDestructive: true,
-              ),
-              EditorChoiceOption(label: 'Keep editing', value: false),
-            ],
           );
           if (discard == true && formContext.mounted) {
             Navigator.of(formContext).pop();

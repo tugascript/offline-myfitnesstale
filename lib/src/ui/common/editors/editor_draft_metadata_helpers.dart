@@ -15,22 +15,19 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
-import 'package:flutter/foundation.dart';
-
-/// Per-row notifier allowing single-row edits without rebuilding the whole list.
-final class EditorRowNotifier<T> extends ChangeNotifier {
-  EditorRowNotifier(this._value);
-
-  T _value;
-
-  T get value => _value;
-
-  void update(T next) {
-    _value = next;
-    notifyListeners();
+/// Zero-allocation enum lookup by [Enum.name]. Returns `null` when [raw] is
+/// not a matching string.
+T? enumByName<T extends Enum>(List<T> values, Object? raw) {
+  if (raw is! String) return null;
+  for (final value in values) {
+    if (value.name == raw) return value;
   }
+  return null;
+}
 
-  void markChanged() {
-    notifyListeners();
-  }
+/// Trims [raw] when it is a string, returning `null` if blank or non-string.
+String? normalizeOptionalText(Object? raw) {
+  if (raw is! String) return null;
+  final trimmed = raw.trim();
+  return trimmed.isEmpty ? null : trimmed;
 }
