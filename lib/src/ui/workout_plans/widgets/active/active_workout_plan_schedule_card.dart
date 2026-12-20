@@ -62,23 +62,67 @@ class _ActiveWorkoutPlanScheduleCardState
   double _lastWidth = 0;
   bool _initializedScroll = false;
 
+  late ({int currentWeekNum, int relativeDayIndex}) _cachedEffectiveProgress;
+  Map<int, List<WorkoutPlanDayDto>> _cachedProjectedDaysByWeek = const {};
+  Map<(int, int), List<WorkoutPlanWorkoutRecordDto>> _cachedRecordsByWeekDay =
+      const {};
+
   ({int currentWeekNum, int relativeDayIndex}) get _effectiveProgress =>
-      WorkoutPlanScheduleUtils.resolveEffectiveProgress(
-        weeks: widget.weeks,
-        calendarWeekNum: widget.currentWeekNum,
-        calendarDayNum: widget.relativeDayIndex,
-        workoutPlanRecord: widget.workoutPlanRecord,
-      );
+      _cachedEffectiveProgress;
+
+  void _rebuildRecordCache() {
+    final map = <(int, int), List<WorkoutPlanWorkoutRecordDto>>{};
+    final record = widget.workoutPlanRecord;
+    if (record != null) {
+      for (final recordWeek in record.weeks) {
+        for (final recordDay in recordWeek.days) {
+          if (recordDay.workouts.isNotEmpty) {
+            map[(recordWeek.week, recordDay.day)] = recordDay.workouts;
+          }
+        }
+      }
+    }
+    _cachedRecordsByWeekDay = map;
+  }
+
+  void _rebuildProgressAndProjectionCache() {
+    _cachedEffectiveProgress =
+        WorkoutPlanScheduleUtils.resolveEffectiveProgress(
+          weeks: widget.weeks,
+          calendarWeekNum: widget.currentWeekNum,
+          calendarDayNum: widget.relativeDayIndex,
+          workoutPlanRecord: widget.workoutPlanRecord,
+        );
+    if (widget.weeks.isEmpty) {
+      _cachedProjectedDaysByWeek = const {};
+      return;
+    }
+    final safeIndex = _selectedGroupIndex.clamp(0, widget.weeks.length - 1);
+    final group = widget.weeks[safeIndex];
+    _cachedProjectedDaysByWeek = <int, List<WorkoutPlanDayDto>>{
+      for (int w = group.startWeek; w <= group.endWeek; w++)
+        w: WorkoutPlanScheduleUtils.resolveDaysForWeek(week: group, weekNum: w),
+    };
+  }
 
   @override
   void initState() {
     super.initState();
+    _rebuildRecordCache();
+    _cachedEffectiveProgress =
+        WorkoutPlanScheduleUtils.resolveEffectiveProgress(
+          weeks: widget.weeks,
+          calendarWeekNum: widget.currentWeekNum,
+          calendarDayNum: widget.relativeDayIndex,
+          workoutPlanRecord: widget.workoutPlanRecord,
+        );
     _selectedGroupIndex = _initialGroupIndex();
     _selectedWeek = _initialSelectedWeek(_selectedGroupIndex);
     _selectedDayByWeek[_selectedWeek] = _initialSelectedDay(
       _selectedGroupIndex,
       _selectedWeek,
     );
+    _rebuildProgressAndProjectionCache();
   }
 
   @override
@@ -94,6 +138,10 @@ class _ActiveWorkoutPlanScheduleCardState
         oldWidget.relativeDayIndex != widget.relativeDayIndex ||
         oldWidget.weeks != widget.weeks ||
         oldWidget.workoutPlanRecord != widget.workoutPlanRecord) {
+      if (oldWidget.workoutPlanRecord != widget.workoutPlanRecord) {
+        _rebuildRecordCache();
+      }
+      _rebuildProgressAndProjectionCache();
       if (_selectedGroupIndex >= widget.weeks.length) {
         _selectedGroupIndex = _initialGroupIndex();
       }
@@ -279,13 +327,7 @@ class _ActiveWorkoutPlanScheduleCardState
     final isViewingToday =
         _selectedWeek == effectiveWeekNum &&
         currentSelectedDay == effective.relativeDayIndex;
-    final projectedDaysByWeek = <int, List<WorkoutPlanDayDto>>{
-      for (int w = currentGroup.startWeek; w <= currentGroup.endWeek; w++)
-        w: WorkoutPlanScheduleUtils.resolveDaysForWeek(
-          week: currentGroup,
-          weekNum: w,
-        ),
-    };
+    final projectedDaysByWeek = _cachedProjectedDaysByWeek;
 
     return AppCard(
       margin: EdgeInsets.only(bottom: sizes.margins),
@@ -304,6 +346,7 @@ class _ActiveWorkoutPlanScheduleCardState
             onSelectGroup: (newIndex) {
               setState(() {
                 _selectedGroupIndex = newIndex;
+                _rebuildProgressAndProjectionCache();
                 _selectedWeek = _initialSelectedWeek(newIndex);
                 if (!_selectedDayByWeek.containsKey(_selectedWeek)) {
                   _selectedDayByWeek[_selectedWeek] = _initialSelectedDay(
@@ -428,22 +471,30 @@ class _ActiveWorkoutPlanScheduleCardState
                       for (int i = 0; i < weekCount; i++)
                         SizedBox(
                           width: width,
-                          child: IgnorePointer(
-                            ignoring:
-                                currentGroup.startWeek + i != _selectedWeek,
-                            child: ExcludeSemantics(
-                              excluding:
-                                  currentGroup.startWeek + i != _selectedWeek,
-                              child: _buildWeekContent(
-                                context,
-                                currentGroup.startWeek + i,
-                                effective,
-                                projectedDaysByWeek[currentGroup.startWeek +
-                                        i] ??
-                                    const [],
-                              ),
-                            ),
-                          ),
+                          child:
+                              (currentGroup.startWeek + i - _selectedWeek)
+                                      .abs() <=
+                                  1
+                              ? IgnorePointer(
+                                  ignoring:
+                                      currentGroup.startWeek + i !=
+                                      _selectedWeek,
+                                  child: ExcludeSemantics(
+                                    excluding:
+                                        currentGroup.startWeek + i !=
+                                        _selectedWeek,
+                                    child: _buildWeekContent(
+                                      context,
+                                      currentGroup.startWeek + i,
+                                      effective,
+                                      projectedDaysByWeek[currentGroup
+                                                  .startWeek +
+                                              i] ??
+                                          const [],
+                                    ),
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
                         ),
                     ],
                   ),
@@ -561,15 +612,8 @@ class _ActiveWorkoutPlanScheduleCardState
     );
   }
 
-  List<WorkoutPlanWorkoutRecordDto> _recordsForDay(int weekNum, int dayNum) {
-    return widget.workoutPlanRecord?.weeks
-            .where((recordWeek) => recordWeek.week == weekNum)
-            .expand((recordWeek) => recordWeek.days)
-            .where((recordDay) => recordDay.day == dayNum)
-            .expand((recordDay) => recordDay.workouts)
-            .toList() ??
-        const [];
-  }
+  List<WorkoutPlanWorkoutRecordDto> _recordsForDay(int weekNum, int dayNum) =>
+      _cachedRecordsByWeekDay[(weekNum, dayNum)] ?? const [];
 
   Future<void> _skipWorkout(
     BuildContext context, {

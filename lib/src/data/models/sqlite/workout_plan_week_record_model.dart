@@ -85,6 +85,8 @@ final class WorkoutPlanWeekRecord extends Equatable implements Model {
     FOREIGN KEY (${WorkoutPlanWeekRecordColumns.workoutPlanRecordId.value}) REFERENCES workout_plan_records (id)
       ON DELETE CASCADE
   );
+
+  CREATE INDEX IF NOT EXISTS idx_workout_plan_week_records_record_week ON $_table (${WorkoutPlanWeekRecordColumns.workoutPlanRecordId.value}, ${WorkoutPlanWeekRecordColumns.week.value});
 ''';
 
   @override

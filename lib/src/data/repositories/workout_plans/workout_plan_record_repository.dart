@@ -1331,85 +1331,135 @@ final class WorkoutPlanRecordRepository implements Repository {
             final weekRecord = weekRecords.firstOrNull;
 
             final daysToSync = <int, WorkoutPlanDayRecord>{};
-            if (weekRecord != null) {
-              final dayNumbers = slots.map((s) => s.day).toSet();
-              for (final dayNum in dayNumbers) {
-                final dayWhere = WhereBuilder()
-                  ..and(
-                    WorkoutPlanDayRecordColumns.workoutPlanWeekRecordId.equal,
-                    weekRecord.id,
-                  )
-                  ..and(WorkoutPlanDayRecordColumns.day.equal, dayNum);
+            if (weekRecord != null && weekRecord.id != null) {
+              final dayNumbers = slots
+                  .where((s) => s.week == week)
+                  .map((s) => s.day)
+                  .toSet();
+              if (dayNumbers.isNotEmpty) {
+                final placeholders = List.filled(
+                  dayNumbers.length,
+                  '?',
+                ).join(', ');
+                final dayWhere =
+                    '${WorkoutPlanDayRecordColumns.workoutPlanWeekRecordId.equal} '
+                    'AND ${WorkoutPlanDayRecordColumns.day.value} IN ($placeholders)';
                 final dayRecords = await _workoutPlanDayRecordDao.selectMany(
-                  where: dayWhere.where,
-                  whereArgs: dayWhere.args,
-                  limit: 1,
+                  where: dayWhere,
+                  whereArgs: [weekRecord.id!, ...dayNumbers],
                   trx: txn,
                 );
-                final dayRecord = dayRecords.firstOrNull;
-                if (dayRecord != null && dayRecord.id != null) {
-                  daysToSync[dayRecord.id!] = dayRecord;
+                for (final dayRecord in dayRecords) {
+                  if (dayRecord.id != null) {
+                    daysToSync[dayRecord.id!] = dayRecord;
+                  }
                 }
               }
             }
 
-            for (final slot in slots) {
-              if (slot.week != week) {
-                continue;
-              }
-              final planWorkoutRecord = await _workoutPlanWorkoutRecordDao
-                  .selectOne(slot.planWorkoutRecordId, txn);
-              if (planWorkoutRecord == null ||
-                  planWorkoutRecord.status != ProgressStatus.skipped ||
-                  planWorkoutRecord.workoutPlanRecordId !=
-                      workoutPlanRecordId ||
-                  planWorkoutRecord.workoutRecordId != slot.workoutRecordId ||
-                  (weekRecord != null &&
-                      planWorkoutRecord.workoutPlanWeekRecordId !=
-                          weekRecord.id)) {
-                continue;
-              }
+            final matchingSlots = slots.where((s) => s.week == week).toList();
+            if (matchingSlots.isNotEmpty) {
+              final planWorkoutIds = matchingSlots
+                  .map((s) => s.planWorkoutRecordId)
+                  .toSet();
+              final workoutRecordIds = matchingSlots
+                  .map((s) => s.workoutRecordId)
+                  .toSet();
 
-              if (slot.wasNewlyCreated) {
-                await _workoutPlanWorkoutRecordDao.deleteOne(
-                  slot.planWorkoutRecordId,
-                  txn,
-                );
-                final workoutRecord = await _workoutRecordDao.selectOne(
-                  slot.workoutRecordId,
-                  txn,
-                );
-                if (workoutRecord != null &&
-                    workoutRecord.status == ProgressStatus.skipped) {
-                  await _workoutRecordDao.deleteOne(slot.workoutRecordId, txn);
+              final planWorkoutRowsRes = await selectManyInChunks(
+                failureType: SingleErrorTypes.operationFailure,
+                dao: _workoutPlanWorkoutRecordDao,
+                column: WorkoutPlanWorkoutRecordColumns.id,
+                values: planWorkoutIds,
+                trx: txn,
+              );
+              if (planWorkoutRowsRes.isErr()) {
+                return err(planWorkoutRowsRes.error);
+              }
+              final planWorkoutById = {
+                for (final row in planWorkoutRowsRes.value)
+                  if (row.id != null) row.id!: row,
+              };
+
+              final workoutRowsRes = await selectManyInChunks(
+                failureType: SingleErrorTypes.operationFailure,
+                dao: _workoutRecordDao,
+                column: WorkoutRecordColumns.id,
+                values: workoutRecordIds,
+                trx: txn,
+              );
+              if (workoutRowsRes.isErr()) return err(workoutRowsRes.error);
+              final workoutById = {
+                for (final row in workoutRowsRes.value)
+                  if (row.id != null) row.id!: row,
+              };
+
+              final batch = txn.batch();
+              var hasBatchOps = false;
+              for (final slot in matchingSlots) {
+                final planWorkoutRecord =
+                    planWorkoutById[slot.planWorkoutRecordId];
+                if (planWorkoutRecord == null ||
+                    planWorkoutRecord.status != ProgressStatus.skipped ||
+                    planWorkoutRecord.workoutPlanRecordId !=
+                        workoutPlanRecordId ||
+                    planWorkoutRecord.workoutRecordId != slot.workoutRecordId ||
+                    (weekRecord != null &&
+                        planWorkoutRecord.workoutPlanWeekRecordId !=
+                            weekRecord.id)) {
+                  continue;
                 }
-              } else {
-                final restoredStatus =
-                    slot.previousStatus ?? ProgressStatus.inProgress;
-                await _workoutPlanWorkoutRecordDao.update(
-                  planWorkoutRecord.copyWith(
-                    status: restoredStatus,
-                    updatedAt: now,
-                  ),
-                  txn,
-                );
-                final workoutRecord = await _workoutRecordDao.selectOne(
-                  slot.workoutRecordId,
-                  txn,
-                );
-                if (workoutRecord != null &&
-                    workoutRecord.status == ProgressStatus.skipped) {
-                  await _workoutRecordDao.update(
-                    workoutRecord.copyWith(
-                      status: restoredStatus,
-                      droppedAt: restoredStatus == ProgressStatus.abandoned
-                          ? null
-                          : const Nullable(null),
-                      updatedAt: now,
-                    ),
-                    txn,
+
+                final workoutRecord = workoutById[slot.workoutRecordId];
+                if (slot.wasNewlyCreated) {
+                  batch.delete(
+                    WorkoutPlanWorkoutRecord.table,
+                    where: WorkoutPlanWorkoutRecordColumns.id.equal,
+                    whereArgs: [slot.planWorkoutRecordId],
                   );
+                  if (workoutRecord != null &&
+                      workoutRecord.status == ProgressStatus.skipped) {
+                    batch.delete(
+                      WorkoutRecord.table,
+                      where: WorkoutRecordColumns.id.equal,
+                      whereArgs: [slot.workoutRecordId],
+                    );
+                  }
+                  hasBatchOps = true;
+                } else {
+                  final restoredStatus =
+                      slot.previousStatus ?? ProgressStatus.inProgress;
+                  batch.update(
+                    WorkoutPlanWorkoutRecord.table,
+                    planWorkoutRecord
+                        .copyWith(status: restoredStatus, updatedAt: now)
+                        .toMap(),
+                    where: WorkoutPlanWorkoutRecordColumns.id.equal,
+                    whereArgs: [planWorkoutRecord.id],
+                  );
+                  if (workoutRecord != null &&
+                      workoutRecord.status == ProgressStatus.skipped) {
+                    batch.update(
+                      WorkoutRecord.table,
+                      workoutRecord
+                          .copyWith(
+                            status: restoredStatus,
+                            droppedAt:
+                                restoredStatus == ProgressStatus.abandoned
+                                ? null
+                                : const Nullable(null),
+                            updatedAt: now,
+                          )
+                          .toMap(),
+                      where: WorkoutRecordColumns.id.equal,
+                      whereArgs: [workoutRecord.id],
+                    );
+                  }
+                  hasBatchOps = true;
                 }
+              }
+              if (hasBatchOps) {
+                await batch.commit(noResult: true);
               }
             }
 

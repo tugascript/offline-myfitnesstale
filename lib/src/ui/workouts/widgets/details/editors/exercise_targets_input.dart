@@ -213,17 +213,25 @@ class ExerciseTargetsInput extends StatelessWidget {
     ExerciseTargetEditorData? defaultTarget;
     ExerciseTargetEditorData? setOneTarget;
     final overrideTargets = <ExerciseTargetEditorData>[];
+    var needsSort = false;
+    int? prevSetNumber;
     for (final target in targets) {
       if (target.setNumber == null && defaultTarget == null) {
         defaultTarget = target;
       } else if (target.setNumber != null) {
+        if (prevSetNumber != null && target.setNumber! < prevSetNumber) {
+          needsSort = true;
+        }
+        prevSetNumber = target.setNumber!;
         overrideTargets.add(target);
         if (target.setNumber == 1) {
           setOneTarget ??= target;
         }
       }
     }
-    overrideTargets.sort((a, b) => a.setNumber!.compareTo(b.setNumber!));
+    if (needsSort) {
+      overrideTargets.sort((a, b) => a.setNumber!.compareTo(b.setNumber!));
+    }
 
     final usedSetNumbers = {
       for (final target in overrideTargets) target.setNumber!,

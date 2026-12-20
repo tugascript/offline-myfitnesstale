@@ -135,6 +135,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   String _encodeSnapshot(String itemsJson) => '$_snapshotPrefix$itemsJson}';
 
   void _materializeSnapshot({required bool notifyUi}) {
+    if (!_itemsStale && !_metadataStale) {
+      return;
+    }
     if (_itemsStale) {
       _currentItemsJson = jsonEncode(_resolveItems());
       _itemsStale = false;

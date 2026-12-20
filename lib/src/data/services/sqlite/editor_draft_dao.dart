@@ -63,29 +63,21 @@ final class EditorDraftDao {
   }
 
   Future<void> write(String scope, String? payload) async {
-    final where = WhereBuilder()..and(EditorDraftColumns.scope.equal, scope);
     if (payload == null) {
+      final where = WhereBuilder()..and(EditorDraftColumns.scope.equal, scope);
       await _dao.deleteMany(where: where.where!, whereArgs: where.args!);
       return;
     }
-    await _dao.startTransaction((txn) async {
-      final existing = await _dao.selectMany(
-        where: where.where,
-        whereArgs: where.args,
-        limit: 1,
-        trx: txn,
-      );
-      if (existing.isEmpty) {
-        await _dao.insert(EditorDraft.create(scope, payload), txn);
-      } else {
-        await _dao.update(
-          existing.single.copyWith(
-            payload: payload,
-            updatedAt: DateUtilities.getNowUtcUnix(),
-          ),
-          txn,
-        );
-      }
-    });
+    final now = DateUtilities.getNowUtcUnix();
+    await _dao.executeRaw(
+      'INSERT INTO ${EditorDraft.table} '
+      '(${EditorDraftColumns.scope.value}, ${EditorDraftColumns.payload.value}, '
+      '${EditorDraftColumns.createdAt.value}, ${EditorDraftColumns.updatedAt.value}) '
+      'VALUES (?, ?, ?, ?) '
+      'ON CONFLICT(${EditorDraftColumns.scope.value}) DO UPDATE SET '
+      '${EditorDraftColumns.payload.value} = excluded.${EditorDraftColumns.payload.value}, '
+      '${EditorDraftColumns.updatedAt.value} = excluded.${EditorDraftColumns.updatedAt.value}',
+      [scope, payload, now, now],
+    );
   }
 }

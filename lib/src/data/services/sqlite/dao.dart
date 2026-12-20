@@ -365,6 +365,36 @@ final class Dao<T extends Model> {
     return null;
   }
 
+  static void enqueueDeleteManyInChunks(
+    Batch batch, {
+    required String tableName,
+    required Columns column,
+    required Iterable<Object> values,
+    int chunkSize = maxSqlVariables,
+  }) {
+    final list = values.toList(growable: false);
+    if (list.isEmpty) return;
+    for (int offset = 0; offset < list.length; offset += chunkSize) {
+      final end = math.min(offset + chunkSize, list.length);
+      final chunk = list.sublist(offset, end);
+      final placeholders = List.filled(chunk.length, '?').join(', ');
+      batch.delete(
+        tableName,
+        where: '${column.value} IN ($placeholders)',
+        whereArgs: chunk,
+      );
+    }
+  }
+
+  Future<void> executeRaw(
+    String sql, [
+    List<Object?>? arguments,
+    Transaction? trx,
+  ]) async {
+    final DatabaseExecutor db = trx ?? await _databaseHelper.db;
+    await db.execute(sql, arguments);
+  }
+
   Future<R> startTransaction<R>(
     Future<R> Function(Transaction txn) action, {
     bool? exclusive,
