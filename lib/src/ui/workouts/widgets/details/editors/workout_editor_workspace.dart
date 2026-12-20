@@ -29,6 +29,7 @@ class WorkoutEditorWorkspace extends StatelessWidget {
   final String? draftScope;
   final int revision;
   final WorkoutInput? creation;
+  final Map<String, Object?>? savedMetadata;
   final Widget header;
   final bool editingHeader;
   final bool autoResume;
@@ -54,6 +55,7 @@ class WorkoutEditorWorkspace extends StatelessWidget {
     this.draftScope,
     required this.revision,
     this.creation,
+    this.savedMetadata,
     required this.header,
     required this.editingHeader,
     required this.autoResume,
@@ -93,6 +95,7 @@ class WorkoutEditorWorkspace extends StatelessWidget {
       onDraftDiscarded: onDraftDiscarded,
       revision: revision.toString(),
       metadata: workoutInputToDraftMetadata(details),
+      baselineMetadata: savedMetadata,
       restoreMetadata: restoreMetadata,
       saveMetadata: workoutId == 0 || details == null
           ? null

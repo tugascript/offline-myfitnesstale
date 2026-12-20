@@ -18,6 +18,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/editor_draft_model.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_dto.dart';
@@ -30,7 +31,24 @@ import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_cubit.dart';
 import 'package:myfitnesstale/src/ui/workouts/view_models/workout_cubit.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/basic_editor/basic_editor.dart';
 
+import '../../support/test_database.dart';
+
 void main() {
+  final testDatabase = TestDatabase();
+
+  setUpAll(() async {
+    await testDatabase.initialize();
+  });
+
+  tearDown(() async {
+    final db = await testDatabase.db;
+    await db.delete(EditorDraft.table);
+  });
+
+  tearDownAll(() async {
+    await testDatabase.destroy();
+  });
+
   const emptyMuscles = TargetMuscles(primary: {}, secondary: {});
   const exerciseA = ExerciseDto(
     id: 1,

@@ -38,6 +38,7 @@ import './set_editor_data.dart';
 
 class BasicEditor extends StatefulWidget {
   final WorkoutInput? creation;
+  final Map<String, Object?>? savedMetadata;
   final ValueChanged<Map<String, dynamic>>? restoreMetadata;
   final int revision;
   final Widget header;
@@ -53,6 +54,7 @@ class BasicEditor extends StatefulWidget {
   const BasicEditor({
     super.key,
     this.creation,
+    this.savedMetadata,
     this.restoreMetadata,
     required this.header,
     this.editingHeader = false,
@@ -425,6 +427,7 @@ class _BasicEditorState extends State<BasicEditor>
           draftScope: widget.draftScope,
           revision: widget.revision,
           creation: widget.creation,
+          savedMetadata: widget.savedMetadata,
           header: widget.header,
           editingHeader: widget.editingHeader,
           autoResume: widget.autoResume,

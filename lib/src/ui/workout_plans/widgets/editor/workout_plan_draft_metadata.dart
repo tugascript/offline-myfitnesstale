@@ -46,6 +46,14 @@ Map<String, Object?>? planInputToDraftMetadata(
   };
 }
 
+Map<String, Object?> planDtoToDraftMetadata(WorkoutPlanDto plan) => {
+  'name': plan.name,
+  'difficulty': plan.difficulty.name,
+  'isFavorite': plan.isFavorite,
+  'description': normalizePlanOptionalText(plan.description),
+  'scheduleType': plan.scheduleType.name,
+};
+
 bool? tryPlanAdvancedFromDraftMetadata(Map<String, dynamic>? map) {
   final raw = map?['advanced'];
   return raw is bool ? raw : null;

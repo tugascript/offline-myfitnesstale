@@ -21,6 +21,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
+import 'package:myfitnesstale/src/data/models/sqlite/editor_draft_model.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_cardio_set_dto.dart';
@@ -53,6 +54,9 @@ import 'package:myfitnesstale/src/ui/workouts/widgets/details/workout_cardio_set
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/workout_set_card.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/workout_skeleton_placeholder.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
+
+import '../../support/editor_test_helpers.dart';
+import '../../support/test_database.dart';
 
 class _GetWorkoutsCall {
   final String? name;
@@ -420,6 +424,21 @@ WorkoutDto _buildSampleCardioWorkout({
 }
 
 void main() {
+  final testDatabase = TestDatabase();
+
+  setUpAll(() async {
+    await testDatabase.initialize();
+  });
+
+  tearDown(() async {
+    final db = await testDatabase.db;
+    await db.delete(EditorDraft.table);
+  });
+
+  tearDownAll(() async {
+    await testDatabase.destroy();
+  });
+
   test('Converters.formatDuration formats seconds, minutes, and hours', () {
     expect(Converters.formatDuration(0), '0s');
     expect(Converters.formatDuration(45), '45s');
@@ -507,8 +526,7 @@ void main() {
         await tester.pumpAndSettle();
 
         await tester.tap(find.text('CREATE WORKOUT'));
-        await tester.pump(const Duration(milliseconds: 50));
-        await tester.pumpAndSettle();
+        await pumpUntilFound(tester, find.text('Activities'), maxAttempts: 40);
 
         expect(cubit.createdInputs, isEmpty);
         expect(pushedLocations, isEmpty);
@@ -774,7 +792,7 @@ void main() {
         await tester.pumpAndSettle();
 
         await tester.tap(find.text('Go To Edit'));
-        await tester.pumpAndSettle();
+        await pumpUntilFound(tester, find.text('Activities'), maxAttempts: 40);
 
         expect(find.byType(CardioEditor), findsOneWidget);
         expect(exerciseCubit.requestedTypes, contains(ExerciseType.cardio));
@@ -813,7 +831,7 @@ void main() {
         final saveButton = find.text('SAVE');
         await tester.ensureVisible(saveButton);
         await tester.tap(saveButton);
-        await tester.pumpAndSettle();
+        await pumpUntilFound(tester, find.text('Go To Edit'), maxAttempts: 40);
 
         expect(workoutCubit.savedCardioSets, hasLength(1));
         final saved = workoutCubit.savedCardioSets.first;
@@ -949,7 +967,11 @@ void main() {
             child: MaterialApp.router(routerConfig: router),
           ),
         );
-        await tester.pumpAndSettle();
+        await pumpUntilFound(
+          tester,
+          find.byTooltip('Item actions'),
+          maxAttempts: 40,
+        );
 
         await tester.tap(find.byTooltip('Item actions').first);
         await tester.pumpAndSettle();
@@ -1045,7 +1067,7 @@ void main() {
             child: MaterialApp.router(routerConfig: router),
           ),
         );
-        await tester.pumpAndSettle();
+        await pumpUntilFound(tester, find.text('Activities'), maxAttempts: 40);
 
         await tester.tap(find.text('ADD ACTIVITY'));
         await tester.pumpAndSettle();
@@ -1073,6 +1095,17 @@ void main() {
         final saveButton = find.text('SAVE');
         await tester.ensureVisible(saveButton);
         await tester.tap(saveButton);
+        await tester.pump();
+        for (int i = 0; i < 40; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 25)),
+          );
+          await tester.pump();
+          final body = tester.widget<SliverIgnorePointer>(
+            find.byKey(const ValueKey('editor_sliver_body')),
+          );
+          if (!body.ignoring) break;
+        }
         await tester.pumpAndSettle();
 
         expect(workoutCubit.savedCardioSets, hasLength(1));
@@ -1089,6 +1122,17 @@ void main() {
         await tester.pumpAndSettle();
         await tester.ensureVisible(saveButton);
         await tester.tap(saveButton);
+        await tester.pump();
+        for (int i = 0; i < 40; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 25)),
+          );
+          await tester.pump();
+          final body = tester.widget<SliverIgnorePointer>(
+            find.byKey(const ValueKey('editor_sliver_body')),
+          );
+          if (!body.ignoring) break;
+        }
         await tester.pumpAndSettle();
 
         expect(workoutCubit.savedCardioSets, hasLength(2));
@@ -1130,7 +1174,11 @@ void main() {
             child: MaterialApp.router(routerConfig: router),
           ),
         );
-        await tester.pumpAndSettle();
+        await pumpUntilFound(
+          tester,
+          find.byTooltip('Item actions'),
+          maxAttempts: 40,
+        );
 
         expect(find.byTooltip("Item actions"), findsNWidgets(2));
 
@@ -1570,7 +1618,15 @@ void main() {
               ),
             ),
           );
-          await tester.pumpAndSettle();
+          if (child is WorkoutEditScreen) {
+            await pumpUntilFound(
+              tester,
+              find.text('Activities'),
+              maxAttempts: 40,
+            );
+          } else {
+            await tester.pumpAndSettle();
+          }
           expect(tester.takeException(), isNull);
         }
 
@@ -1846,7 +1902,11 @@ void main() {
         router.push('/workouts/55');
         await tester.pumpAndSettle();
         router.push('/workouts/55/edit');
-        await tester.pumpAndSettle();
+        await pumpUntilFound(
+          tester,
+          find.byTooltip('Item actions'),
+          maxAttempts: 40,
+        );
 
         await tester.tap(find.byTooltip('Item actions').first);
         await tester.pumpAndSettle();
@@ -1922,8 +1982,7 @@ void main() {
           'Evening Run',
         );
         await tester.tap(find.text('CREATE WORKOUT'));
-        await tester.pump(const Duration(milliseconds: 50));
-        await tester.pumpAndSettle();
+        await pumpUntilFound(tester, find.text('Activities'), maxAttempts: 40);
 
         expect(workoutCubit.createdInputs, isEmpty);
         expect(find.byType(SnackBar), findsNothing);

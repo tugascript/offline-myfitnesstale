@@ -1167,4 +1167,136 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'ActiveWorkoutScreen skips delayed draft restore when user edits before read completes',
+    (tester) async {
+      const recordId = 342;
+      final scope = activeWorkoutDraftScope(recordId);
+      final startedAt = DateTime.now().subtract(const Duration(minutes: 2));
+      await tester.runAsync(
+        () => EditorDraftDao().write(
+          scope,
+          ActiveWorkoutDraft(
+            setPosition: 0,
+            setNumber: 1,
+            exercisePosition: 0,
+            isResting: true,
+            restStartedAtMs: DateTime.now()
+                .subtract(const Duration(seconds: 15))
+                .millisecondsSinceEpoch,
+            pendingRestSecs: 90,
+            isRoundRest: false,
+            restOriginSetPosition: 0,
+            restOriginSetNumber: 1,
+            restOriginExercisePosition: 0,
+          ).encode(),
+        ),
+      );
+
+      const strengthWorkout = WorkoutDto(
+        id: 5,
+        name: 'Race Guard Workout',
+        muscleGroups: {MuscleGroup.push},
+        muscles: emptyMuscles,
+        difficulty: Difficulty.beginner,
+        version: 1,
+        isFavorite: false,
+        totalSets: 2,
+        totalReps: 20,
+        editorType: EditorType.basic,
+        createdBy: CreatedBy.user,
+        sets: [
+          WorkoutSetDto(
+            id: 51,
+            position: 1,
+            setType: WorkoutSetType.standard,
+            minSets: 2,
+            recommendedRestSecs: 90,
+            maxRestSecs: 120,
+            totalExercises: 1,
+            totalReps: 20,
+            exercises: [
+              WorkoutSetExerciseDto(
+                id: 501,
+                position: 1,
+                minReps: 8,
+                maxReps: 10,
+                exerciseId: 1,
+                toMaxReps: false,
+                exercise: benchPress,
+              ),
+            ],
+          ),
+        ],
+      );
+      final strengthRecord = WorkoutRecordDto(
+        id: recordId,
+        workoutId: 5,
+        version: 1,
+        currentSetPosition: 0,
+        currentSetNumber: 1,
+        currentExercisePosition: 0,
+        startedAt: startedAt,
+        totalSets: 2,
+        totalReps: 20,
+        totalRestSecs: 0,
+        totalVolume: 0,
+        muscles: emptyMuscles,
+      );
+
+      final draftCubit = EditorDraftCubit();
+      final profileCubit = ProfileCubit(
+        profileRepository: ProfileRepository.create(),
+      );
+      final planRecordCubit = WorkoutPlanRecordCubit(
+        workoutPlanRecordRepository: WorkoutPlanRecordRepository.create(),
+        workoutPlanRepository: WorkoutPlanRepository.create(),
+      );
+      final strengthCubit = _StubActiveWorkoutCubit(
+        ActiveWorkoutState(
+          workout: strengthWorkout,
+          workoutRecord: strengthRecord,
+          currentSetPosition: 0,
+          currentSetNumber: 1,
+          currentExercisePosition: 0,
+          isResting: false,
+          currentSetStartedAt: startedAt,
+          isLoading: false,
+          isCompleted: false,
+        ),
+      );
+      addTearDown(() async {
+        await draftCubit.close();
+        await profileCubit.close();
+        await planRecordCubit.close();
+        await strengthCubit.close();
+      });
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<ActiveWorkoutCubit>.value(value: strengthCubit),
+            BlocProvider<ProfileCubit>.value(value: profileCubit),
+            BlocProvider<WorkoutPlanRecordCubit>.value(value: planRecordCubit),
+            BlocProvider<EditorDraftCubit>.value(value: draftCubit),
+          ],
+          child: const MaterialApp(home: ActiveWorkoutScreen(workoutId: 5)),
+        ),
+      );
+      // Before the async draft read resolves, simulate a user edit on reps.
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('active-reps-increment')));
+      await tester.pump();
+
+      // Let the async draft read complete; the edit generation changed so the
+      // delayed rest draft must NOT replace the active input form.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump();
+      expect(find.byType(ActiveRestTimer), findsNothing);
+      expect(find.byType(ActiveSetExerciseLog), findsOneWidget);
+    },
+  );
 }

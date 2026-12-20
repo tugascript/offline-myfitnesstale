@@ -69,12 +69,18 @@ void main() {
       await harness.pumpUntilFound(tester, find.text('Add Workout'));
       await tester.ensureVisible(find.text('Add Workout'));
       await tester.tap(find.text('Add Workout'));
+      await harness.pumpUntilFound(tester, find.text('Select Workout'));
+      await tester.ensureVisible(find.text('Select Workout').last);
+      await tester.tap(find.text('Select Workout').last);
       await harness.pumpUntilFound(tester, find.text(workoutNames[0]));
       await tester.tap(find.text(workoutNames[0]).last);
       await harness.pumpUntilAbsent(tester, find.byType(Dialog));
 
       await tester.ensureVisible(find.text('Add Workout'));
       await tester.tap(find.text('Add Workout'));
+      await harness.pumpUntilFound(tester, find.text('Select Workout'));
+      await tester.ensureVisible(find.text('Select Workout').last);
+      await tester.tap(find.text('Select Workout').last);
       await harness.pumpUntilFound(tester, find.text(workoutNames[1]));
       await tester.tap(find.text(workoutNames[1]).last);
       await harness.pumpUntilAbsent(tester, find.byType(Dialog));

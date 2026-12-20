@@ -102,6 +102,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
   int? _restOriginExercisePosition;
   int _restAdjustmentSecs = 0;
   int _draftWriteEpoch = 0;
+  int _editGeneration = 0;
   String? _lastPersistedDraftJson;
   bool _isLeaving = false;
 
@@ -178,27 +179,45 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
     _restoredRecordId = recordId;
     if (activeState.isCompleted || activeState.isPendingCompletion) return;
 
-    final raw = await EditorDraftCubit.withContext(
+    final startGeneration = _editGeneration;
+    final expectedSetPosition = activeState.currentSetPosition;
+    final expectedSetNumber = activeState.currentSetNumber;
+    final expectedExercisePosition = activeState.currentExercisePosition;
+
+    final readResult = await EditorDraftCubit.withContext(
       context,
-      (cubit) => cubit.readScope(activeWorkoutDraftScope(recordId)),
+      (cubit) => cubit.tryReadScope(activeWorkoutDraftScope(recordId)),
     );
-    if (!mounted) return;
-    final draft = ActiveWorkoutDraft.tryDecode(raw);
+    if (!mounted || !readResult.ok) return;
+    final cubit = context.read<ActiveWorkoutCubit>();
+    final liveState = cubit.state;
+    if (_editGeneration != startGeneration ||
+        liveState.isLoading ||
+        liveState.isCompleted ||
+        liveState.isPendingCompletion ||
+        liveState.isResting ||
+        liveState.workoutRecord?.id != recordId ||
+        liveState.currentSetPosition != expectedSetPosition ||
+        liveState.currentSetNumber != expectedSetNumber ||
+        liveState.currentExercisePosition != expectedExercisePosition) {
+      return;
+    }
+
+    final draft = ActiveWorkoutDraft.tryDecode(readResult.payload);
     if (draft == null) return;
     final matchesCursor = draft.matchesCursor(
-      setPosition: activeState.currentSetPosition,
-      setNumber: activeState.currentSetNumber,
-      exercisePosition: activeState.currentExercisePosition,
+      setPosition: liveState.currentSetPosition,
+      setNumber: liveState.currentSetNumber,
+      exercisePosition: liveState.currentExercisePosition,
     );
     if (!draft.isResting && !matchesCursor) {
       return;
     }
 
-    final cubit = context.read<ActiveWorkoutCubit>();
     if (!draft.isResting &&
         draft.selectedExerciseId != null &&
-        activeState.canChangeCurrentExercise) {
-      final currentEx = activeState.currentExercise;
+        liveState.canChangeCurrentExercise) {
+      final currentEx = liveState.currentExercise;
       final allowed =
           currentEx != null &&
           (draft.selectedExerciseId == currentEx.exerciseId ||
@@ -262,6 +281,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
     _restOriginSetNumber = null;
     _restOriginExercisePosition = null;
     _restAdjustmentSecs = 0;
+    _editGeneration++;
     _draftWriteEpoch++;
     _lastPersistedDraftJson = null;
     _draftWeightGrams = null;
@@ -447,6 +467,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
   Future<void> _handleCancelWorkout(ActiveWorkoutState activeState) async {
     if (!mounted) return;
     final cubit = context.read<ActiveWorkoutCubit>();
+    if (cubit.state.isLoading || cubit.state.workoutRecord == null) return;
     final recordId = activeState.workoutRecord?.id;
     final confirmed = await showAppConfirmationDialog(
       context: context,
@@ -459,6 +480,8 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
     );
 
     if (confirmed == true && mounted) {
+      if (cubit.state.isLoading || cubit.state.workoutRecord == null) return;
+      _editGeneration++;
       await _clearPersistedDraft(recordId);
       await cubit.cancelWorkout();
       if (!mounted) return;
@@ -488,6 +511,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
     );
     if (!mounted || pickedExerciseId == null) return;
     if (pickedExerciseId != selectedExerciseId) {
+      _editGeneration++;
       setState(() {
         _draftWeightGrams = null;
         _draftReps = null;
@@ -509,6 +533,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
   }) async {
     final cubit = context.read<ActiveWorkoutCubit>();
     if (cubit.state.isLoading) return;
+    _editGeneration++;
 
     final totalBlocks = activeState.workout?.cardioSets?.length ?? 0;
     final totalExercises = currentCardioSet.exercises?.length ?? 1;
@@ -676,6 +701,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
       secondaryIcon: Icons.skip_next,
       onSecondaryPressed: isOptional
           ? () async {
+              _editGeneration++;
               await _clearPersistedDraft(activeState.workoutRecord?.id);
               if (mounted) cubit.skipToNextSet();
             }
@@ -748,6 +774,11 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
         final previousCardioRecord =
             activeState.latestMatchingCardioExerciseRecord;
 
+        final canUseWorkoutActions =
+            !activeState.isLoading &&
+            !activeState.isCompleted &&
+            activeState.workoutRecord != null;
+
         return PopScope(
           canPop: !hasActiveSession,
           onPopInvokedWithResult: (didPop, _) {
@@ -767,20 +798,26 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
               PopupMenuButton<_ActiveWorkoutMenuAction>(
                 icon: Icon(Icons.more_vert, size: sizes.iconSm),
                 tooltip: 'Workout actions',
-                enabled: !activeState.isCompleted,
+                enabled: canUseWorkoutActions,
                 onSelected: (action) {
+                  final liveState = context.read<ActiveWorkoutCubit>().state;
+                  if (liveState.isLoading ||
+                      liveState.isCompleted ||
+                      liveState.workoutRecord == null) {
+                    return;
+                  }
                   switch (action) {
                     case _ActiveWorkoutMenuAction.finish:
                       showAppModal<void>(
                         context: context,
                         builder: (_) => CompleteWorkoutDialog(
-                          workoutName: activeState.workout != null
-                              ? '"${activeState.workout!.name}"'
+                          workoutName: liveState.workout != null
+                              ? '"${liveState.workout!.name}"'
                               : 'this',
                         ),
                       );
                     case _ActiveWorkoutMenuAction.cancel:
-                      _handleCancelWorkout(activeState);
+                      _handleCancelWorkout(liveState);
                   }
                 },
                 itemBuilder: (_) => [
@@ -998,6 +1035,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
                                             required bool isPaused,
                                             required int rpe,
                                           }) {
+                                            _editGeneration++;
                                             _draftCardioAccumulatedMs =
                                                 accumulatedMs;
                                             _draftCardioRunningSinceMs =
@@ -1068,6 +1106,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
                                             required int quantity,
                                             required int rpe,
                                           }) {
+                                            _editGeneration++;
                                             _draftCardioAccumulatedMs =
                                                 accumulatedMs;
                                             _draftCardioRunningSinceMs =
@@ -1250,6 +1289,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
                                               difficultyType,
                                               required int difficultyValue,
                                             }) {
+                                              _editGeneration++;
                                               _draftWeightGrams = weightGrams;
                                               _draftReps = reps;
                                               _draftDifficultyType =
@@ -1270,6 +1310,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
                                                 );
                                                 return;
                                               }
+                                              _editGeneration++;
                                               setState(() {
                                                 _loggedWeightGrams =
                                                     weightGrams;
@@ -1356,6 +1397,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
                                             activeState.currentSetNumber >
                                                 currentSet.minSets,
                                         onSkip: () async {
+                                          _editGeneration++;
                                           final cubit = context
                                               .read<ActiveWorkoutCubit>();
                                           await _clearPersistedDraft(

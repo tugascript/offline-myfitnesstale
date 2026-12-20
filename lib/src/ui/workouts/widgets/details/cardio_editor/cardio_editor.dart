@@ -39,6 +39,7 @@ import './cardio_set_editor_data.dart';
 
 class CardioEditor extends StatefulWidget {
   final WorkoutInput? creation;
+  final Map<String, Object?>? savedMetadata;
   final ValueChanged<Map<String, dynamic>>? restoreMetadata;
   final int revision;
   final Widget header;
@@ -51,6 +52,7 @@ class CardioEditor extends StatefulWidget {
   const CardioEditor({
     super.key,
     this.creation,
+    this.savedMetadata,
     this.restoreMetadata,
     required this.header,
     this.editingHeader = false,
@@ -373,6 +375,7 @@ class _CardioEditorState extends State<CardioEditor>
           draftScope: widget.draftScope,
           revision: widget.revision,
           creation: widget.creation,
+          savedMetadata: widget.savedMetadata,
           header: widget.header,
           editingHeader: widget.editingHeader,
           autoResume: widget.autoResume,

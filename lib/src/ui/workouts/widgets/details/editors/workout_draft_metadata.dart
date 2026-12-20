@@ -38,6 +38,14 @@ Map<String, Object?>? workoutInputToDraftMetadata(WorkoutInput? input) {
   };
 }
 
+Map<String, Object?> workoutDtoToDraftMetadata(WorkoutDto workout) => {
+  'name': workout.name,
+  'difficulty': workout.difficulty.name,
+  'isFavorite': workout.isFavorite,
+  'description': normalizeOptionalText(workout.description),
+  'editorType': workout.editorType.name,
+};
+
 WorkoutInput? tryWorkoutInputFromDraftMetadata(
   Map<String, dynamic> map, {
   WorkoutDto? base,

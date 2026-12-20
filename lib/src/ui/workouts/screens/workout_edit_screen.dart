@@ -374,6 +374,7 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
     required void Function(Map<String, dynamic> map) restoreMetadata,
   }) {
     final scope = existingWorkoutScope(widget.workoutId);
+    final savedMetadata = workoutDtoToDraftMetadata(workout);
     if (useCardioEditor) {
       return CardioEditor(
         key: ValueKey((widget.workoutId, EditorType.cardio)),
@@ -382,6 +383,7 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
         editingHeader: _isEditingHeader,
         restoreMetadata: restoreMetadata,
         creation: _details,
+        savedMetadata: savedMetadata,
         workoutId: widget.workoutId,
         header: overviewHeader,
         initialSets: workout.cardioSets ?? [],
@@ -401,6 +403,7 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
                 editingHeader: _isEditingHeader,
                 restoreMetadata: restoreMetadata,
                 creation: _details,
+                savedMetadata: savedMetadata,
                 workoutId: widget.workoutId,
                 header: overviewHeader,
                 initialSets: workout.sets ?? [],
@@ -423,6 +426,7 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
                 editingHeader: _isEditingHeader,
                 restoreMetadata: restoreMetadata,
                 creation: _details,
+                savedMetadata: savedMetadata,
                 workoutId: widget.workoutId,
                 header: overviewHeader,
                 initialSets: workout.sets ?? [],

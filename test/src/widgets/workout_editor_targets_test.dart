@@ -21,6 +21,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/editor_draft_model.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/dtos/system_dto.dart';
@@ -33,6 +34,10 @@ import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_ex
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/complex_set_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/standard_set_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_input.dart';
+
+import '../../support/editor_test_helpers.dart';
+import '../../support/test_database.dart';
+
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_exercise_target_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
@@ -155,6 +160,21 @@ class _StubExerciseCubit extends ExerciseCubit {
 }
 
 void main() {
+  final testDatabase = TestDatabase();
+
+  setUpAll(() async {
+    await testDatabase.initialize();
+  });
+
+  tearDown(() async {
+    final db = await testDatabase.db;
+    await db.delete(EditorDraft.table);
+  });
+
+  tearDownAll(() async {
+    await testDatabase.destroy();
+  });
+
   const emptyMuscles = TargetMuscles(primary: {}, secondary: {});
   const benchPress = ExerciseDto(
     id: 1,
@@ -233,7 +253,7 @@ void main() {
         ),
       ),
     );
-    for (int i = 0; i < 20; i++) {
+    for (int i = 0; i < 40; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 25)),
       );
@@ -1096,7 +1116,11 @@ void main() {
 
         // Tap Retry -> succeeds and hydrates BasicEditor with refreshed target (90 kg).
         await tester.tap(find.text('RETRY'));
-        await tester.pumpAndSettle();
+        await pumpUntilFound(
+          tester,
+          find.textContaining('Target: 90 kg × 10'),
+          maxAttempts: 40,
+        );
 
         expect(workoutCubit.getWorkoutCalls, 2);
         expect(find.byType(BasicEditor), findsOneWidget);
@@ -1178,6 +1202,10 @@ void main() {
 
         await tapSave(tester);
         expect(basicCubit.lastBasicSets!.single.targets, isNull);
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
 
         // 2. AdvancedEditor
         final advCubit = _RecordingWorkoutCubit();
@@ -1187,6 +1215,7 @@ void main() {
           workoutCubit: advCubit,
           exerciseCubit: exerciseCubit,
           child: AdvancedEditor(
+            draftScope: 'workout:1:adv',
             header: const Text('Header'),
             startsDirty: true,
             workoutId: 1,
@@ -1207,6 +1236,10 @@ void main() {
         final advExercise = advCubit.lastComplexSets!.single.exercises.single;
         expect(advExercise.targets, isNull);
         expect(advExercise.replacePrimaryTargetsOnly, isFalse);
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
       },
     );
   });
