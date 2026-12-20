@@ -85,12 +85,16 @@ class ActiveCardioUnitsExercise extends StatefulWidget {
 
 class ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
     with WidgetsBindingObserver {
+  static final List<TextInputFormatter> _digitsOnlyFormatters = [
+    FilteringTextInputFormatter.digitsOnly,
+  ];
   Duration _accumulatedElapsed = Duration.zero;
   DateTime? _runningSince;
   bool _isSubmitting = false;
   late int _rpe;
   late int _quantity;
   late final TextEditingController _quantityController;
+  late final ValueNotifier<int> _elapsedNotifier;
   Timer? _timer;
 
   DateTime _now() => (widget.now ?? clock.now)();
@@ -139,6 +143,7 @@ class ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
       text: widget.initialQuantity > 0 ? '${widget.initialQuantity}' : '',
     );
     _initClockFromProps();
+    _elapsedNotifier = ValueNotifier<int>(_elapsedSeconds);
     _startTimer();
   }
 
@@ -158,6 +163,7 @@ class ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
           ? '${widget.initialQuantity}'
           : '';
       _initClockFromProps();
+      _elapsedNotifier.value = _elapsedSeconds;
       _startTimer();
     }
   }
@@ -165,7 +171,7 @@ class ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted && !_isPaused) {
-      setState(() {});
+      _elapsedNotifier.value = _elapsedSeconds;
     }
   }
 
@@ -173,6 +179,7 @@ class ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _elapsedNotifier.dispose();
     _quantityController.dispose();
     super.dispose();
   }
@@ -200,7 +207,7 @@ class ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted || _isPaused) return;
-      setState(() {});
+      _elapsedNotifier.value = _elapsedSeconds;
     });
   }
 
@@ -329,15 +336,20 @@ class ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
                           color: colors.textMuted,
                         ),
                         SizedBox(width: sizes.quarterSpacing),
-                        Text(
-                          _isPaused
-                              ? 'Paused · ${_formatElapsed(_elapsedSeconds)}'
-                              : _formatElapsed(_elapsedSeconds),
-                          style: TextStyle(
-                            fontSize: sizes.subtitleFontSize,
-                            fontWeight: FontWeight.w700,
-                            color: colors.textPrimary,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                        ValueListenableBuilder<int>(
+                          valueListenable: _elapsedNotifier,
+                          builder: (_, elapsed, _) => Text(
+                            _isPaused
+                                ? 'Paused · ${_formatElapsed(elapsed)}'
+                                : _formatElapsed(elapsed),
+                            style: TextStyle(
+                              fontSize: sizes.subtitleFontSize,
+                              fontWeight: FontWeight.w700,
+                              color: colors.textPrimary,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
                           ),
                         ),
                       ],
@@ -372,7 +384,7 @@ class ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
                   incrementKey: const ValueKey('active-cardio-units-increment'),
                   controller: _quantityController,
                   keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  inputFormatters: _digitsOnlyFormatters,
                   textInputAction: TextInputAction.done,
                   labelText: quantityLabel,
                   hintText: '${widget.initialQuantity}',

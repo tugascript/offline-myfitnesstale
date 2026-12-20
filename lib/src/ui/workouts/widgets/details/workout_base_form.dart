@@ -166,16 +166,9 @@ class _WorkoutBaseFormState extends State<WorkoutBaseForm> {
             labelText: "Description",
             hintText: "Enter workout description",
             maxLines: 4,
-            onChanged: (value) {
-              setState(() {
-                _data.description = value;
-              });
-            },
             onSaved: (value) {
               if (value != null) {
-                setState(() {
-                  _data.description = value;
-                });
+                _data.description = value;
               }
             },
           ),

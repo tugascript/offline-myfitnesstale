@@ -386,7 +386,9 @@ class _AdvancedEditorState extends State<AdvancedEditor>
           items.map((row) => row.value).toList(),
         );
         for (int i = 0; i < items.length; i++) {
-          items[i].update(normalized[i]);
+          if (items[i].value.position != normalized[i].position) {
+            items[i].update(normalized[i]);
+          }
         }
         mutateRows(() => _rows.replaceRows(items));
       },

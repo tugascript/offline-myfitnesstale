@@ -99,3 +99,20 @@ Verified in `flutter test test/src/widgets/workout_plan_editor_performance_test.
 - **Reverted / Dropped**:
   - Removed incremental `_advancedBlockIds` tracking set in favor of a direct scan over `_rows.values` on structural mutations (simpler, zero cache-drift risk).
   - Removed eager `EditorDraftSession.schedule()` path and legacy inline editor modes.
+
+---
+
+## 5. Phase 2 Remediation Optimizations (Post-Review Pass)
+
+| Optimization | Target | Outcome | Key Result |
+| --- | --- | --- | --- |
+| **Opt 2.1** | SQLite indexes + batched `undoSkipPlanSlots` | **Kept** | Added `idx_exercise_option_workout_set_id`, `idx_workout_plan_week_records_record_week`, `idx_workout_plan_day_records_week_day`; replaced per-day and per-slot sequential awaits in `undoSkipPlanSlots` with `IN` / `selectManyInChunks` + single `txn.batch()` |
+| **Opt 2.2** | `EditorDraftDao.write` | **Kept** | Replaced `transaction + SELECT * + UPDATE` (4 roundtrips + full prior payload read) with single-statement `INSERT ... ON CONFLICT(scope) DO UPDATE` via `Dao.executeRaw` |
+| **Opt 2.3** | `Dao.enqueueDeleteManyInChunks` | **Kept** | Added shared chunked delete enqueue helper on `Dao` (target/option batching folded into `WorkoutBatchUpsertStore` extraction in Phase 3) |
+| **Opt 2.4** | `ActiveWorkoutPlanScheduleCard` | **Kept** | Cached `resolveEffectiveProgress`, `projectedDaysByWeek`, and `recordsByWeekDay` in `State`; renders `_buildWeekContent` only for active week (`±1` adjacent) instead of all weeks eagerly |
+| **Opt 2.5** | Active Workout timers & allocations | **Kept** | Scoped 1s ticks in `ActiveCardioUnitsExercise` and `ActiveProgressBar` to `ValueListenableBuilder<int>` on elapsed `Text` only; paused `ActiveProgressBar` when completed/pending completion; cached `currentTarget`/`totalCurrentSet` per `build()`; switched `ProfileCubit` to `context.select`; hoisted `TextInputFormatter` lists to `static final` |
+| **Opt 2.6** | Editor keystroke rebuilds & allocations | **Kept** | Removed per-keystroke `setState` in `WorkoutBaseForm` (name & description); skipped redundant `.sort()` in `ExerciseTargetsInput.build()`; lazily allocated `keyToIndex` & skipped unused `MediaQuery` in `AppDynamicListInput` sliver mode; short-circuited unchanged `EditorWorkspace._materializeSnapshot`; skipped no-op `items[i].update` on reorder in `AdvancedEditor`/`CardioEditor` |
+
+### Repository Benchmark Verification (3 runs each; existing guards remain green)
+- Baseline medians: `plan_create_us=6,779`, `strength_create_us=5,463`, `strength_update_us=7,439`, `cardio_create_us=2,953`, `cardio_update_us=3,842`, `draft_unpublished_us=232`.
+- All deterministic UI guards verified post-Phase-2: `init_rows=14`, `edit_rows=1` (25 & 100 groups), `visible_blocks=5` (25 & 100 blocks), `visible_days=10` (35-day moving cycle), `rowRebuilds=1` (12 & 52 blocks).

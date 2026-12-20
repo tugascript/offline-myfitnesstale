@@ -33,7 +33,6 @@ import '../../common/common.dart';
 import '../../core/design_system/design_system.dart';
 import '../../core/view_models/editor_draft_cubit.dart';
 import '../../home/view_models/profile_cubit.dart';
-import '../../home/view_models/states/profile_state.dart';
 import '../../workout_plans/view_models/workout_plan_record_cubit.dart';
 import '../view_models/active_workout_cubit.dart';
 import '../view_models/states/active_workout_state.dart';
@@ -776,9 +775,13 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
               isMissingStep: isMissingStep,
               isFinalCardioStep: isFinalCardioStep,
             ),
-            body: BlocBuilder<ProfileCubit, ProfileState>(
-              builder: (context, profileState) {
-                final units = profileState.system?.units ?? Units.metric;
+            body: Builder(
+              builder: (context) {
+                final units = context.select<ProfileCubit, Units>(
+                  (c) => c.state.system?.units ?? Units.metric,
+                );
+                final currentTarget = activeState.currentTarget;
+                final currentSetIndex = activeState.totalCurrentSet;
                 return AppSkeleton(
                   enabled: activeState.isLoading && isMissingStep,
                   child: GestureDetector(
@@ -791,9 +794,12 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
                           ActiveProgressBar(
                             progress: activeState.progress,
                             totalSets: activeState.totalSets,
-                            currentSet: activeState.totalCurrentSet,
+                            currentSet: currentSetIndex,
                             unitLabel: isCardio ? 'Round' : 'Set',
                             startedAt: activeState.sessionStartedAt,
+                            isPaused:
+                                activeState.isCompleted ||
+                                activeState.isPendingCompletion,
                           ),
                         Expanded(
                           child: SingleChildScrollView(
@@ -1082,10 +1088,9 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
                                         activeState.canChangeCurrentExercise,
                                     isLoading: activeState.isLoading,
                                     showTargetBadge: activeState.isResting,
-                                    targetText:
-                                        activeState.currentTarget != null
+                                    targetText: currentTarget != null
                                         ? formatResolvedTarget(
-                                            activeState.currentTarget!,
+                                            currentTarget,
                                             units: units,
                                           )
                                         : null,
@@ -1201,7 +1206,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
                                             initialLog.weightGrams,
                                         initialReps:
                                             _draftReps ?? initialLog.reps,
-                                        target: activeState.currentTarget,
+                                        target: currentTarget,
                                         weightProgress: activeState
                                             .currentExerciseWeightProgress,
                                         priorSets: activeState

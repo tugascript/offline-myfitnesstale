@@ -30,6 +30,7 @@ class ActiveProgressBar extends StatefulWidget {
   final String unitLabel;
   final DateTime? startedAt;
   final DateTime Function()? now;
+  final bool isPaused;
 
   const ActiveProgressBar({
     super.key,
@@ -39,6 +40,7 @@ class ActiveProgressBar extends StatefulWidget {
     this.unitLabel = 'Set',
     this.startedAt,
     this.now,
+    this.isPaused = false,
   });
 
   @override
@@ -48,6 +50,7 @@ class ActiveProgressBar extends StatefulWidget {
 class _ActiveProgressBarState extends State<ActiveProgressBar>
     with WidgetsBindingObserver {
   late final DateTime _fallbackStartedAt;
+  late final ValueNotifier<int> _elapsedNotifier;
   Timer? _workoutTimer;
 
   DateTime _now() => (widget.now ?? clock.now)();
@@ -58,22 +61,42 @@ class _ActiveProgressBarState extends State<ActiveProgressBar>
     return delta.isNegative ? 0 : delta.inSeconds;
   }
 
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _fallbackStartedAt = _now();
-    _workoutTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) {
-        setState(() {});
+  void _syncTimer() {
+    if (widget.isPaused) {
+      _workoutTimer?.cancel();
+      _workoutTimer = null;
+      return;
+    }
+    _workoutTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && !widget.isPaused) {
+        _elapsedNotifier.value = _elapsedSeconds;
       }
     });
   }
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _fallbackStartedAt = _now();
+    _elapsedNotifier = ValueNotifier<int>(_elapsedSeconds);
+    _syncTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant ActiveProgressBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isPaused != widget.isPaused ||
+        oldWidget.startedAt != widget.startedAt) {
+      _elapsedNotifier.value = _elapsedSeconds;
+      _syncTimer();
+    }
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
-      setState(() {});
+      _elapsedNotifier.value = _elapsedSeconds;
     }
   }
 
@@ -81,6 +104,7 @@ class _ActiveProgressBarState extends State<ActiveProgressBar>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _workoutTimer?.cancel();
+    _elapsedNotifier.dispose();
     super.dispose();
   }
 
@@ -130,12 +154,15 @@ class _ActiveProgressBarState extends State<ActiveProgressBar>
                       color: colors.textSubtle,
                     ),
                     SizedBox(width: sizes.quarterSpacing),
-                    Text(
-                      Formatters.formatTimer(_elapsedSeconds),
-                      style: TextStyle(
-                        fontSize: sizes.smallFontSize,
-                        color: colors.textSubtle,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                    ValueListenableBuilder<int>(
+                      valueListenable: _elapsedNotifier,
+                      builder: (_, elapsed, _) => Text(
+                        Formatters.formatTimer(elapsed),
+                        style: TextStyle(
+                          fontSize: sizes.smallFontSize,
+                          color: colors.textSubtle,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ),
                   ],

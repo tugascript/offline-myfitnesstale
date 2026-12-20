@@ -419,14 +419,15 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
         : colors.disabled;
 
     if (asSliver) {
-      final useStackedControls = _shouldStackControls(
-        context,
-        sizes,
-        MediaQuery.sizeOf(context).width - sizes.viewPadding * 2,
-      );
-      final keyToIndex = <Key, int>{
-        for (int i = 0; i < items.length; i++) _keyForItem(items[i]): i,
-      };
+      final useStackedControls =
+          !cardWrapped &&
+          duplicate == null &&
+          _shouldStackControls(
+            context,
+            sizes,
+            MediaQuery.sizeOf(context).width - sizes.viewPadding * 2,
+          );
+      Map<Key, int>? keyToIndex;
 
       return SliverMainAxisGroup(
         slivers: [
@@ -434,7 +435,13 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
             SliverReorderableList(
               itemCount: items.length,
               onReorderItem: _handleReorder,
-              findChildIndexCallback: (key) => keyToIndex[key],
+              findChildIndexCallback: (key) {
+                keyToIndex ??= <Key, int>{
+                  for (int i = 0; i < items.length; i++)
+                    _keyForItem(items[i]): i,
+                };
+                return keyToIndex![key];
+              },
               itemBuilder: (context, index) => _buildListItem(
                 context,
                 sizes,

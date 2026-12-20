@@ -98,6 +98,14 @@ class ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
   int _weightGrams = 0;
   int _reps = 0;
 
+  static final List<TextInputFormatter> _weightFormatters = [
+    Formatters.weightDecimalInputFormatter,
+  ];
+  static final List<TextInputFormatter> _repsFormatters = [
+    FilteringTextInputFormatter.digitsOnly,
+    LengthLimitingTextInputFormatter(2),
+  ];
+
   late final TextEditingController _weightController;
   late final TextEditingController _repsController;
   final FocusNode _repsFocusNode = FocusNode();
@@ -266,7 +274,7 @@ class ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  inputFormatters: [Formatters.weightDecimalInputFormatter],
+                  inputFormatters: _weightFormatters,
                   textInputAction: TextInputAction.next,
                   isLoading: widget.isLoading,
                   labelText: 'Weight',
@@ -319,10 +327,7 @@ class ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
                   controller: _repsController,
                   focusNode: _repsFocusNode,
                   keyboardType: TextInputType.number,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(2),
-                  ],
+                  inputFormatters: _repsFormatters,
                   textInputAction: TextInputAction.done,
                   isLoading: widget.isLoading,
                   labelText: 'Reps',
