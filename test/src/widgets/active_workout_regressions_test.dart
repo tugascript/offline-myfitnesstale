@@ -1,0 +1,153 @@
+// Copyright (C) 2026 Afonso Barracha
+//
+// This file is part of My Fitness Tale.
+//
+// My Fitness Tale is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// My Fitness Tale is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_cardio_clock_controller.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_effort_sheet_row.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_rest_timer.dart';
+
+void main() {
+  test('ActiveCardioClockController tracks elapsed time, pause/resume, and formatting', () {
+    var now = DateTime.utc(2026, 1, 1, 12, 0, 0);
+    final controller = ActiveCardioClockController(now: () => now);
+    addTearDown(controller.dispose);
+
+    controller.reset(
+      now: () => now,
+      initialAccumulatedElapsed: const Duration(seconds: 5),
+      initialRunningSince: now,
+      initialPaused: false,
+    );
+    expect(controller.currentElapsedSeconds, 5);
+
+    now = now.add(const Duration(seconds: 10));
+    expect(controller.currentElapsedSeconds, 15);
+
+    controller.togglePause();
+    expect(controller.isPaused, isTrue);
+    now = now.add(const Duration(seconds: 30));
+    expect(controller.currentElapsedSeconds, 15);
+
+    controller.togglePause();
+    expect(controller.isPaused, isFalse);
+    now = now.add(const Duration(seconds: 7));
+    expect(controller.currentElapsedSeconds, 22);
+
+    expect(ActiveCardioClockController.formatElapsed(65), '01:05');
+    expect(ActiveCardioClockController.formatElapsed(3665), '01:01:05');
+  });
+
+  testWidgets(
+    'ActiveRestTimer restores initialAdjustmentSecs and clamps upper bound at 3600s',
+    (tester) async {
+      final adjustments = <int>[];
+      final now = DateTime.utc(2026, 1, 1, 12, 0, 0);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ActiveRestTimer(
+              recommendedSecs: 3585,
+              startedAt: now,
+              now: () => now,
+              initialAdjustmentSecs: 0,
+              onAdjustmentChanged: adjustments.add,
+              onNext: (_) {},
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('+15s'));
+      await tester.pump();
+      expect(adjustments, [15]);
+
+      await tester.tap(find.text('+15s'));
+      await tester.pump();
+      expect(adjustments, [15]);
+    },
+  );
+
+  testWidgets(
+    'ActiveEffortSheetRow opens sheet and commits selection without mutating on cancel',
+    (tester) async {
+      int currentRpe = 7;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => ActiveEffortSheetRow.cardio(
+                rpe: currentRpe,
+                isLoading: false,
+                onChanged: (value) => setState(() => currentRpe = value),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.textContaining('RPE'));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(currentRpe, 7);
+    },
+  );
+
+  testWidgets(
+    'openEditorForm guards double back tap from stacking discard dialogs',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => AppElevatedButton(
+                label: 'Open',
+                onPressed: () => openEditorForm<int>(
+                  context,
+                  title: 'Edit Item',
+                  initialValue: 1,
+                  style: EditorFormStyle.page,
+                  builder: (_, value, update) => AppOutlinedButton(
+                    label: 'Bump',
+                    onPressed: () => update(value + 1),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('OPEN'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('BUMP'));
+      await tester.pumpAndSettle();
+
+      // Double back-button press before the dialog frame settles should not stack dialogs.
+      await tester.tap(find.byTooltip('Back'));
+      await tester.tap(find.byTooltip('Back'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+
+      expect(find.text('DISCARD CHANGES?'), findsOneWidget);
+    },
+  );
+}

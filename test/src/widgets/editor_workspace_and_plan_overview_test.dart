@@ -41,6 +41,7 @@ import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/workout_
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/workout_plan_header_edit_card.dart';
 import 'package:myfitnesstale/src/ui/workouts/view_models/workout_cubit.dart';
 
+import '../../support/editor_test_helpers.dart';
 import '../../support/test_database.dart';
 import '../../support/workout_test_fixtures.dart';
 
@@ -88,14 +89,7 @@ void main() {
           ),
         ),
       );
-      for (int i = 0; i < 20; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 25)),
-        );
-        await tester.pump();
-        if (find.text('Body').evaluate().isNotEmpty) break;
-      }
-      await tester.pumpAndSettle();
+      await pumpUntilFound(tester, find.text('Body'));
 
       expect(await tester.runAsync(() => dao.read(scope)), isNull);
       expect(find.text('Body'), findsOneWidget);
@@ -150,14 +144,7 @@ void main() {
           ),
         ),
       );
-      for (int i = 0; i < 20; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 25)),
-        );
-        await tester.pump();
-        if (find.text('Body').evaluate().isNotEmpty) break;
-      }
-      await tester.pumpAndSettle();
+      await pumpUntilFound(tester, find.text('Body'));
       expect(restored, [
         {'id': 99},
       ]);
@@ -366,14 +353,7 @@ void main() {
           ),
         ),
       );
-      for (int i = 0; i < 20; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 25)),
-        );
-        await tester.pump();
-        if (find.text('Body').evaluate().isNotEmpty) break;
-      }
-      await tester.pumpAndSettle();
+      await pumpUntilFound(tester, find.text('Body'));
 
       expect(restoredMeta?['name'], 'Renamed Draft Name');
       expect(restoredRows, [
@@ -405,14 +385,7 @@ void main() {
           ),
         ),
       );
-      for (int i = 0; i < 20; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 25)),
-        );
-        await tester.pump();
-        if (find.text('Body').evaluate().isNotEmpty) break;
-      }
-      await tester.pumpAndSettle();
+      await pumpUntilFound(tester, find.text('Body'));
       await tester.tap(find.text('SAVE'));
       await tester.pumpAndSettle();
       expect(saveCalls, 1);
@@ -483,16 +456,7 @@ void main() {
           ),
         ),
       );
-      for (int i = 0; i < 20; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 25)),
-        );
-        await tester.pump();
-        if (find.text('RESUME DISCARDABLE WORKOUT').evaluate().isNotEmpty) {
-          break;
-        }
-      }
-      await tester.pumpAndSettle();
+      await pumpUntilFound(tester, find.text('RESUME DISCARDABLE WORKOUT'));
 
       expect(find.text('RESUME DISCARDABLE WORKOUT'), findsOneWidget);
       await tester.tap(find.byTooltip('Discard draft'));

@@ -383,7 +383,7 @@ void main() {
   );
 
   testWidgets(
-    'EditorDraftCubit.withContext runs callback when provided and no-ops when absent',
+    'EditorDraftCubit.withContext reuses provided cubit and creates a temporary one when absent',
     (tester) async {
       final draftCubit = EditorDraftCubit();
       addTearDown(draftCubit.close);
