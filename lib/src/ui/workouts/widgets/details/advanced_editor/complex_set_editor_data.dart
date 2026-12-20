@@ -15,8 +15,6 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
-import 'package:flutter/foundation.dart';
-
 import '../../../../../data/utils/enums.dart';
 import '../../../../../data/utils/json_data.dart';
 import '../basic_editor/set_editor_data.dart';
@@ -49,6 +47,7 @@ final class AlternativeExerciseData {
 }
 
 final class ComplexSetExerciseEditorData {
+  static int _nextInternalId = 0;
   final int internalId;
   int? id;
   int position;
@@ -77,7 +76,7 @@ final class ComplexSetExerciseEditorData {
     this.targets = const [],
     this.targetsModified = false,
     int? internalId,
-  }) : internalId = internalId ?? UniqueKey().hashCode;
+  }) : internalId = internalId ?? --_nextInternalId;
 
   Map<String, Object?> toDraft() => {
     'id': id,
@@ -149,6 +148,7 @@ final class ComplexSetExerciseEditorData {
 }
 
 final class ComplexSetEditorData {
+  static int _nextInternalId = 0;
   final int internalId;
   int? id;
   WorkoutSetType setType;
@@ -169,7 +169,7 @@ final class ComplexSetEditorData {
     required this.setType,
     this.exercises = const [],
     int? internalId,
-  }) : internalId = internalId ?? UniqueKey().hashCode;
+  }) : internalId = internalId ?? --_nextInternalId;
 
   Map<String, Object?> toDraft() => {
     'id': id,

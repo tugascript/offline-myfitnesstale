@@ -26,6 +26,7 @@ import '../../../../core/utils/formatters.dart';
 import '../../../../home/view_models/profile_cubit.dart';
 
 final class ExerciseTargetEditorData {
+  static int _nextInternalId = 0;
   final int internalId;
   int? setNumber;
   int targetReps;
@@ -36,7 +37,7 @@ final class ExerciseTargetEditorData {
     required this.targetReps,
     required this.targetWeight,
     int? internalId,
-  }) : internalId = internalId ?? UniqueKey().hashCode;
+  }) : internalId = internalId ?? --_nextInternalId;
 
   ExerciseTargetEditorData copy() {
     return ExerciseTargetEditorData(

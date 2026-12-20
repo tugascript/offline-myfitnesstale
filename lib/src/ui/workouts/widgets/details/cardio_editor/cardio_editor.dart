@@ -180,7 +180,7 @@ class _CardioEditorState extends State<CardioEditor>
     final normalizedSets = _normalizeSetPositions(values);
 
     final workoutCubit = context.read<WorkoutCubit>();
-    await workoutCubit.batchUpsertCardioWorkoutSets(
+    final success = await workoutCubit.batchUpsertCardioWorkoutSets(
       creation: widget.creation,
       workoutId: widget.workoutId,
       sets: normalizedSets.map((set) {
@@ -206,7 +206,6 @@ class _CardioEditorState extends State<CardioEditor>
     );
 
     if (!mounted) return false;
-    final success = workoutCubit.state.error == null;
     if (!success && widget.workoutId == 0) {
       AppSnackBar.showError(
         context,
@@ -241,6 +240,7 @@ class _CardioEditorState extends State<CardioEditor>
             value: type,
             leading: CardioSetTypeBadge(setType: type),
             subtitle: _cardioTypeSubtitle(type),
+            showLabel: false,
           ),
       ],
     );

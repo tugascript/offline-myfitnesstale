@@ -53,6 +53,11 @@ final class EditorDraftSession {
     return flush(buildPayload());
   }
 
+  void cancelPending() {
+    _timer?.cancel();
+    _pending = null;
+  }
+
   Future<bool> flush(String? value) {
     _timer?.cancel();
     _pending = null;
@@ -61,14 +66,24 @@ final class EditorDraftSession {
 
   Future<void> dispose() async {
     final buildPayload = _pending;
-    if (buildPayload != null && (_timer?.isActive ?? false)) {
-      _timer?.cancel();
-      _pending = null;
-      await _cubit.writeScope(scope, buildPayload());
-    } else {
-      _timer?.cancel();
-      _pending = null;
+    final shouldFlush = buildPayload != null && (_timer?.isActive ?? false);
+    _timer?.cancel();
+    _pending = null;
+    try {
+      if (shouldFlush) {
+        await _cubit.writeScope(scope, buildPayload());
+      }
+    } catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'editor_draft_session',
+          context: ErrorDescription('while flushing draft for scope $scope'),
+        ),
+      );
+    } finally {
+      await _ownedCubit?.close();
     }
-    await _ownedCubit?.close();
   }
 }

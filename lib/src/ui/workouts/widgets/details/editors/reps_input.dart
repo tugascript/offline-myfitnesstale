@@ -130,8 +130,11 @@ class _RepsWheelSheetContentState extends State<_RepsWheelSheetContent> {
         widget.toMaxReps != _toMaxReps) {
       _toMaxReps = widget.toMaxReps;
       if (_toMaxReps) {
-        _maxController?.dispose();
+        final stale = _maxController;
         _maxController = null;
+        if (stale != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => stale.dispose());
+        }
       } else {
         _createMaxController();
       }
@@ -146,7 +149,9 @@ class _RepsWheelSheetContentState extends State<_RepsWheelSheetContent> {
   }
 
   void _createMaxController() {
-    final minIndex = _minController.selectedItem;
+    final minIndex = _minController.hasClients
+        ? _minController.selectedItem
+        : _minController.initialItem;
     final minVal = _repsMin + minIndex;
     final maxVal = (widget.initialMax ?? minVal).clamp(_repsMin, _repsMax);
     final clampedMax = maxVal >= minVal ? maxVal : minVal;
@@ -159,8 +164,11 @@ class _RepsWheelSheetContentState extends State<_RepsWheelSheetContent> {
     setState(() {
       _toMaxReps = value;
       if (_toMaxReps) {
-        _maxController?.dispose();
+        final stale = _maxController;
         _maxController = null;
+        if (stale != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => stale.dispose());
+        }
       } else {
         _createMaxController();
       }

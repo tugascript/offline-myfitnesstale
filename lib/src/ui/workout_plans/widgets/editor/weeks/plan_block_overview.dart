@@ -186,7 +186,9 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
       initialValue: initial,
       style: widget.advanced ? EditorFormStyle.page : EditorFormStyle.sheet,
       canSubmit: (v) =>
-          v.isRestDay || v.workouts.any((w) => w.workoutId != null),
+          v.isRestDay ||
+          (v.workouts.isNotEmpty &&
+              v.workouts.every((w) => w.workoutId != null)),
       builder: (_, value, replace) => WorkoutPlanDayEditor(
         advanced: widget.advanced,
         isLoading: false,

@@ -18,6 +18,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -167,8 +168,26 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         : Map<String, Object?>.of(widget.metadata!);
   }
 
+  void _exitEditor() {
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      _phase = _Phase.closing;
+      navigator.pop();
+      return;
+    }
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      _phase = _Phase.closing;
+      router.go('/');
+      return;
+    }
+    if (mounted && _phase == _Phase.loading) {
+      setState(() => _phase = _Phase.idle);
+    }
+  }
+
   void _onDataVersionChanged() {
-    if (!mounted || (_phase != _Phase.idle && _phase != _Phase.leaving)) {
+    if (!mounted || !_interactive) {
       return;
     }
     final wasDirty = _dirty;
@@ -287,7 +306,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       final outcome = await _restoreFromRecord(raw);
       if (!mounted) return;
       if (outcome == _RestoreOutcome.left) {
-        if (Navigator.of(context).canPop()) Navigator.of(context).pop();
+        _exitEditor();
         return;
       }
       restoredFromDraft = outcome == _RestoreOutcome.restored;
@@ -336,15 +355,15 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       final answer = await _promptDraftRecovery(matches);
       if (!mounted) return _RestoreOutcome.failed;
       if (answer == _DraftRecoveryChoice.resume) {
-        _baseHash = savedBase;
-        if (!matches) {
-          _baseSnapshot = '';
-        }
-        _suppressNextAutosave = true;
-        widget.restore(rows);
         if (details != null) {
           widget.restoreMetadata?.call(details);
         }
+        widget.restore(rows);
+        if (!matches) {
+          _baseHash = savedBase;
+          _baseSnapshot = '';
+        }
+        _suppressNextAutosave = true;
         return _RestoreOutcome.restored;
       }
       if (answer == _DraftRecoveryChoice.discard) {
@@ -412,6 +431,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
 
   Future<void> _leave() async {
     if (!_interactive || widget.busy) return;
+    _draft.cancelPending();
     setState(() => _phase = _Phase.leaving);
     try {
       _materializeSnapshot(notifyUi: false);
@@ -432,9 +452,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
           return;
         }
       }
-      if (mounted && Navigator.of(context).canPop()) {
-        _phase = _Phase.closing;
-        Navigator.of(context).pop();
+      if (mounted) {
+        _exitEditor();
       }
     } finally {
       if (mounted && _phase != _Phase.closing) {
@@ -445,6 +464,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
 
   Future<void> _save() async {
     if (!_interactive || widget.busy) return;
+    _draft.cancelPending();
     setState(() => _phase = _Phase.saving);
     try {
       _syncSnapshot(scheduleAutosave: false);

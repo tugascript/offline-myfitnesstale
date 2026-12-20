@@ -1979,7 +1979,7 @@ class WorkoutRepository implements Repository {
         exerciseModels.add(
           WorkoutSetExercise.create(
             workoutVersion: workoutVersion,
-            position: eIdx + 1,
+            position: exInput.position,
             workoutId: workoutId,
             workoutSetId: setId,
             exerciseId: exInput.exerciseId,
@@ -2426,10 +2426,12 @@ class WorkoutRepository implements Repository {
         final int workoutVersion = updateVersion
             ? workout.version + 1
             : workout.version;
-        if (!isNew && creation != null && creation.name != workout.name) {
+        if (!isNew &&
+            (updateVersion ||
+                (creation != null && creation.name != workout.name))) {
           final nameError = await _ensureUniqueWorkoutName(
             txn,
-            name: creation.name,
+            name: creation?.name ?? workout.name,
             version: workoutVersion,
             excludeId: workoutId,
           );
@@ -2443,6 +2445,8 @@ class WorkoutRepository implements Repository {
         final setsToUpdate = <WorkoutSetUpsertInput>[];
         final survivingInputs = <WorkoutSetUpsertInput>[];
         final updatedSetIds = <int>{};
+        final seenSetIds = <int>{};
+        final seenExerciseIds = <int>{};
         for (final input in inputs) {
           if (isNew && input.id != null) {
             return err(
@@ -2452,6 +2456,24 @@ class WorkoutRepository implements Repository {
               ),
             );
           }
+          if (input.id != null && !seenSetIds.add(input.id!)) {
+            return err(
+              const ServiceError(
+                type: SingleErrorTypes.invalidInput,
+                description: 'Duplicate set IDs are not allowed',
+              ),
+            );
+          }
+          for (final ex in input.exercises) {
+            if (ex.id != null && !seenExerciseIds.add(ex.id!)) {
+              return err(
+                const ServiceError(
+                  type: SingleErrorTypes.invalidInput,
+                  description: 'Duplicate set exercise IDs are not allowed',
+                ),
+              );
+            }
+          }
           if (input.id == null || updateVersion) {
             setsToCreate.add(input);
             survivingInputs.add(input);
@@ -2459,6 +2481,13 @@ class WorkoutRepository implements Repository {
             setsToUpdate.add(input);
             survivingInputs.add(input);
             updatedSetIds.add(input.id!);
+          } else {
+            return err(
+              const ServiceError(
+                type: SingleErrorTypes.invalidInput,
+                description: 'Workout set does not belong to this workout',
+              ),
+            );
           }
         }
 
@@ -2476,7 +2505,7 @@ class WorkoutRepository implements Repository {
             now: now,
             txn: txn,
           );
-          if (carryResult.isErr()) throw carryResult.error;
+          if (carryResult.isErr()) return err(carryResult.error);
           carriedForwardTargetsByOldSetExerciseId = carryResult.value;
         } else {
           carriedForwardTargetsByOldSetExerciseId = const {};
@@ -2551,9 +2580,11 @@ class WorkoutRepository implements Repository {
               error,
               stackTrace,
             );
-            throw const ServiceError(
-              type: SingleErrorTypes.operationFailure,
-              description: 'Failed to save alternative exercises',
+            return err(
+              const ServiceError(
+                type: SingleErrorTypes.operationFailure,
+                description: 'Failed to save alternative exercises',
+              ),
             );
           }
         }
@@ -2565,9 +2596,9 @@ class WorkoutRepository implements Repository {
     } catch (e) {
       _logger.severe('Error batch upserting workout sets', e);
       return err(
-        ServiceError(
+        const ServiceError(
           type: SingleErrorTypes.operationFailure,
-          description: 'Error batch upserting workout sets: ${e.toString()}',
+          description: 'Error batch upserting workout sets',
         ),
       );
     }
@@ -3195,10 +3226,12 @@ class WorkoutRepository implements Repository {
         final int workoutVersion = updateVersion
             ? workout.version + 1
             : workout.version;
-        if (!isNew && creation != null && creation.name != workout.name) {
+        if (!isNew &&
+            (updateVersion ||
+                (creation != null && creation.name != workout.name))) {
           final nameError = await _ensureUniqueWorkoutName(
             txn,
-            name: creation.name,
+            name: creation?.name ?? workout.name,
             version: workoutVersion,
             excludeId: workoutId,
           );
@@ -3218,9 +3251,11 @@ class WorkoutRepository implements Repository {
             setsToUpdate.add(input);
             updatedSetIds.add(input.id!);
           } else {
-            throw const ServiceError(
-              type: SingleErrorTypes.invalidInput,
-              description: 'Cardio set does not belong to this workout',
+            return err(
+              const ServiceError(
+                type: SingleErrorTypes.invalidInput,
+                description: 'Cardio set does not belong to this workout',
+              ),
             );
           }
         }
@@ -3317,10 +3352,9 @@ class WorkoutRepository implements Repository {
     } catch (e) {
       _logger.severe('Error batch upserting cardio workout sets', e);
       return err(
-        ServiceError(
+        const ServiceError(
           type: SingleErrorTypes.operationFailure,
-          description:
-              'Error batch upserting cardio workout sets: ${e.toString()}',
+          description: 'Error batch upserting cardio workout sets',
         ),
       );
     }

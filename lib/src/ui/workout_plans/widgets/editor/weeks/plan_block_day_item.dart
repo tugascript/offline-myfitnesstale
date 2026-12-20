@@ -165,7 +165,9 @@ class PlanBlockDayItem extends StatelessWidget {
       style: advanced ? EditorFormStyle.page : EditorFormStyle.sheet,
       chevronIcon: current == null ? Icons.add : null,
       canSubmit: (v) =>
-          v.isRestDay || v.workouts.any((w) => w.workoutId != null),
+          v.isRestDay ||
+          (v.workouts.isNotEmpty &&
+              v.workouts.every((w) => w.workoutId != null)),
       copy: () => initial.copy(),
       form: (_, value, replace) => WorkoutPlanDayEditor(
         advanced: advanced,

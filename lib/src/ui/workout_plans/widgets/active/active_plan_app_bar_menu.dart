@@ -47,13 +47,13 @@ class ActivePlanAppBarMenu extends StatelessWidget {
     final plan = state.workoutPlan;
     final record = state.currentPlanRecord;
     if (plan == null || record == null) return 1;
-    final daysSinceStart = DateTime.now().difference(record.startedAt).inDays;
-    final calendarWeekNum = (daysSinceStart / 7).floor() + 1;
-    final calendarDayNum = (daysSinceStart % 7) + 1;
+    final position = WorkoutPlanScheduleUtils.calendarPosition(
+      record.startedAt,
+    );
     return WorkoutPlanScheduleUtils.resolveEffectiveProgress(
       weeks: plan.weeks ?? const [],
-      calendarWeekNum: calendarWeekNum,
-      calendarDayNum: calendarDayNum,
+      calendarWeekNum: position.week,
+      calendarDayNum: position.day,
       workoutPlanRecord: record,
     ).currentWeekNum;
   }

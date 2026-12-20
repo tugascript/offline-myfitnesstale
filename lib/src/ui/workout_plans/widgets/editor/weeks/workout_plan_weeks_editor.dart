@@ -154,7 +154,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
     }
 
     setState(() => _isSaving = true);
-    await cubit.createWorkoutPlanVersionWithWeeks(
+    final success = await cubit.createWorkoutPlanVersionWithWeeks(
       creation: widget.creation,
       workoutPlanId: widget.workoutPlanId,
       weeks: toPlanWeekBatchInputs(
@@ -163,8 +163,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
       ),
     );
     if (widget.workoutPlanId == 0) {
-      final error = cubit.state.error;
-      if (error == null) {
+      if (success) {
         final id = cubit.state.selectedWorkoutPlan?.id;
         if (id != null && mounted) {
           final wroteMode = await EditorDraftCubit.withContext(
@@ -179,13 +178,13 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
           }
         }
       } else {
-        _showError(error.description);
+        _showError(cubit.state.error?.description ?? 'Could not save plan.');
       }
     }
     if (mounted) {
       setState(() => _isSaving = false);
     }
-    return cubit.state.error == null;
+    return success;
   }
 
   Future<void> _openAddBlock(bool effectiveAdvanced) async {

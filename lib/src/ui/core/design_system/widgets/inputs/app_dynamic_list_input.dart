@@ -26,7 +26,7 @@ import '../surfaces/app_card.dart';
 
 enum _ListItemAction { moveUp, moveDown, duplicate, delete }
 
-class AppDynamicListInput<T> extends StatelessWidget {
+class AppDynamicListInput<T> extends StatefulWidget {
   final bool showAdd;
   final T Function(T)? duplicate;
   final Future<bool> Function(T)? confirmDelete;
@@ -71,6 +71,33 @@ class AppDynamicListInput<T> extends StatelessWidget {
     this.asSliver = false,
     this.itemListenable,
   });
+
+  @override
+  State<AppDynamicListInput<T>> createState() => _AppDynamicListInputState<T>();
+}
+
+class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
+  bool get showAdd => widget.showAdd;
+  T Function(T)? get duplicate => widget.duplicate;
+  Future<bool> Function(T)? get confirmDelete => widget.confirmDelete;
+  bool get filled => widget.filled;
+  bool get cardWrapped => widget.cardWrapped;
+  Color? Function(T item)? get itemBorderColor => widget.itemBorderColor;
+  Color? Function(T item)? get itemAccentColor => widget.itemAccentColor;
+  List<T> get items => widget.items;
+  Widget Function(BuildContext context, int index, T item) get itemBuilder =>
+      widget.itemBuilder;
+  ValueChanged<List<T>> get onChanged => widget.onChanged;
+  VoidCallback get onAdd => widget.onAdd;
+  Key Function(T item)? get keyBuilder => widget.keyBuilder;
+  String get addLabel => widget.addLabel;
+  bool get addEnabled => widget.addEnabled;
+  bool get isLoading => widget.isLoading;
+  double? get addButtonHeight => widget.addButtonHeight;
+  void Function(int oldIndex, int newIndex)? get onReorder => widget.onReorder;
+  bool get stackControlsOnCompact => widget.stackControlsOnCompact;
+  bool get asSliver => widget.asSliver;
+  Listenable? Function(T item)? get itemListenable => widget.itemListenable;
 
   Widget _buildDragHandle(
     AppSizes sizes,
@@ -128,11 +155,11 @@ class AppDynamicListInput<T> extends StatelessWidget {
 
   Future<void> _deleteItem(BuildContext context, T item) async {
     if (confirmDelete != null && !await confirmDelete!(item)) return;
-    if (!context.mounted) return;
-    final currentIndex = items.indexOf(item);
+    if (!mounted) return;
+    final currentIndex = widget.items.indexOf(item);
     if (currentIndex == -1) return;
-    final next = List<T>.of(items)..removeAt(currentIndex);
-    onChanged(next);
+    final next = List<T>.of(widget.items)..removeAt(currentIndex);
+    widget.onChanged(next);
   }
 
   Future<void> _handleMenuAction(
@@ -191,12 +218,13 @@ class AppDynamicListInput<T> extends StatelessWidget {
               icon: Icons.arrow_downward,
               label: 'Move down',
             ),
-          _buildMenuItem(
-            sizes,
-            value: _ListItemAction.duplicate,
-            icon: Icons.copy,
-            label: 'Duplicate',
-          ),
+          if (addEnabled)
+            _buildMenuItem(
+              sizes,
+              value: _ListItemAction.duplicate,
+              icon: Icons.copy,
+              label: 'Duplicate',
+            ),
           _buildMenuItem(
             sizes,
             value: _ListItemAction.delete,

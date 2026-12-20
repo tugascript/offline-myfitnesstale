@@ -53,7 +53,6 @@ class ActivePlanScheduleHeader extends StatelessWidget {
         title: 'Week Block',
         child: ListView.separated(
           shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
           itemCount: weekGroups.length,
           separatorBuilder: (_, _) => const AppDivider(),
           itemBuilder: (_, index) {

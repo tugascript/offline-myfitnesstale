@@ -62,7 +62,6 @@ class WorkoutPlanDayEditor extends StatelessWidget {
         padding: EdgeInsets.zero,
         child: WorkoutPlanWorkoutRowEditor(
           advanced: false,
-          autoOpenPicker: false,
           isLoading: isLoading,
           isDayOptional: day.isOptional,
           workout:

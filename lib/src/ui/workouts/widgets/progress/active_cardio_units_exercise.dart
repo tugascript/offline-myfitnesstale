@@ -401,9 +401,7 @@ class ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
               key: ValueKey((
                 widget.workoutCardioSetExerciseId,
                 widget.roundNumber,
-                _rpe,
               )),
-              context: context,
               rpe: _rpe,
               isLoading: widget.isLoading || _isSubmitting,
               onChanged: (value) {

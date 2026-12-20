@@ -93,6 +93,15 @@ class _StubActiveWorkoutCubit extends ActiveWorkoutCubit {
       ),
     );
   }
+
+  @override
+  Future<void> startWorkout(
+    int workoutId, {
+    int? workoutPlanRecordId,
+    int? week,
+    int? day,
+    int? workoutPosition,
+  }) async {}
 }
 
 class _RecordingHistoryWorkoutCubit extends WorkoutCubit {

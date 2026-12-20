@@ -135,10 +135,10 @@ class _BasicEditorState extends State<BasicEditor>
     );
   }
 
-  Future<void> _saveSets() async {
+  Future<bool> _saveSets() async {
     final setsToSave = _rows.values;
     final workoutCubit = context.read<WorkoutCubit>();
-    await workoutCubit.batchUpsertBasicWorkoutSets(
+    return workoutCubit.batchUpsertBasicWorkoutSets(
       creation: widget.creation,
       workoutId: widget.workoutId,
       sets: setsToSave.map((set) {
@@ -195,10 +195,9 @@ class _BasicEditorState extends State<BasicEditor>
     setState(() => _isCompleting = true);
 
     final workoutCubit = context.read<WorkoutCubit>();
-    await _saveSets();
+    final success = await _saveSets();
 
     if (!mounted) return false;
-    final success = workoutCubit.state.error == null;
     if (!success && widget.workoutId == 0) {
       AppSnackBar.showError(
         context,
@@ -273,16 +272,19 @@ class _BasicEditorState extends State<BasicEditor>
       setData: item,
       units: widget.units,
       isLoading: _isCompleting || isLoading,
-      onExerciseChanged: (value) {
+      onExerciseChanged: (exercise) {
         mutate(() {
           if (item.exerciseId != null &&
-              item.exerciseId != value.$1 &&
+              item.exerciseId != exercise.id &&
               item.targets.isNotEmpty) {
             item.targets = [];
             item.targetsModified = true;
           }
-          item.exerciseId = value.$1;
-          item.exerciseName = value.$2;
+          item.exerciseId = exercise.id;
+          item.exerciseName = exercise.name;
+          item.exerciseMuscleGroup = exercise
+              .getDetails<StrengthExerciseDetails>()
+              ?.muscleGroup;
         });
       },
       onSetsChanged: (minSets, maxSets) async {
@@ -311,6 +313,13 @@ class _BasicEditorState extends State<BasicEditor>
         mutate(() {
           item.targets = updatedTargets;
           item.targetsModified = true;
+        });
+      },
+      onRepsChanged: (minReps, maxReps, toMaxReps) {
+        mutate(() {
+          item.minReps = minReps;
+          item.toMaxReps = toMaxReps;
+          item.maxReps = toMaxReps ? 0 : (maxReps ?? 0);
         });
       },
       onMinRepsChanged: (raw) => mutateInt(raw, (n) => item.minReps = n),
@@ -357,9 +366,11 @@ class _BasicEditorState extends State<BasicEditor>
       duplicate: (row) => _rows.createRow(row.value.copy(clearIds: true)),
       confirmDelete: (row) async {
         final oldIndex = _rows.rows.indexOf(row);
+        final snapshot = row.value;
         showUndoRemoveExerciseSnackBar(context, () {
-          if (mounted && !_rows.rows.contains(row)) {
-            mutateRows(() => _rows.insertRow(oldIndex, row));
+          if (mounted &&
+              !_rows.values.any((s) => s.internalId == snapshot.internalId)) {
+            mutateRows(() => _rows.insertData(oldIndex, snapshot));
             _notifyDraftSetsChanged();
           }
         });

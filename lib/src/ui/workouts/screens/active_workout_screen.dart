@@ -97,8 +97,11 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
   int _draftRestoreRevision = 0;
   DateTime? _restStartedAt;
   bool _restCursorAlreadyAdvanced = false;
-  int? _restoredRestSetPosition;
-  int? _restoredRestSetNumber;
+  int? _restOriginSetPosition;
+  int? _restOriginSetNumber;
+  int? _restOriginExercisePosition;
+  int _restAdjustmentSecs = 0;
+  String? _lastPersistedDraftJson;
   bool _isLeaving = false;
 
   int? _draftWeightGrams;
@@ -126,7 +129,8 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final state = context.read<ActiveWorkoutCubit>().state;
-      if (state.workoutRecord?.id != null &&
+      if (!state.isLoading &&
+          state.workoutRecord?.id != null &&
           _restoredRecordId != state.workoutRecord!.id) {
         unawaited(_restoreDraftIfNeeded(state));
       }
@@ -167,6 +171,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
       !_isMissingStep(activeState);
 
   Future<void> _restoreDraftIfNeeded(ActiveWorkoutState activeState) async {
+    if (activeState.isLoading) return;
     final recordId = activeState.workoutRecord?.id;
     if (recordId == null || _restoredRecordId == recordId) return;
     _restoredRecordId = recordId;
@@ -189,12 +194,32 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
     }
 
     final cubit = context.read<ActiveWorkoutCubit>();
+    if (!draft.isResting &&
+        draft.selectedExerciseId != null &&
+        activeState.canChangeCurrentExercise) {
+      final currentEx = activeState.currentExercise;
+      final allowed =
+          currentEx != null &&
+          (draft.selectedExerciseId == currentEx.exerciseId ||
+              (currentEx.options?.any(
+                    (o) => o.exerciseId == draft.selectedExerciseId,
+                  ) ??
+                  false));
+      if (allowed) {
+        cubit.selectExerciseOption(draft.selectedExerciseId!);
+      }
+    }
+
     setState(() {
       _draftRestoreRevision++;
       if (draft.isResting) {
         _restCursorAlreadyAdvanced = !matchesCursor;
-        _restoredRestSetPosition = draft.setPosition;
-        _restoredRestSetNumber = draft.setNumber;
+        _restOriginSetPosition =
+            draft.restOriginSetPosition ?? draft.setPosition;
+        _restOriginSetNumber = draft.restOriginSetNumber ?? draft.setNumber;
+        _restOriginExercisePosition =
+            draft.restOriginExercisePosition ?? draft.exercisePosition;
+        _restAdjustmentSecs = draft.restAdjustmentSecs ?? 0;
         _restStartedAt = draft.restStartedAtMs != null
             ? DateTime.fromMillisecondsSinceEpoch(draft.restStartedAtMs!)
             : clock.now();
@@ -208,6 +233,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
             draft.cardioDurationSecs ?? _loggedCardioDurationSecs;
         _loggedCardioRpe = draft.cardioRpe ?? _loggedCardioRpe;
       } else {
+        _restAdjustmentSecs = 0;
         _draftWeightGrams = draft.weightGrams;
         _draftReps = draft.reps;
         _draftDifficultyType = draft.difficultyType;
@@ -231,8 +257,11 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
   void _clearInMemoryDraft() {
     _restStartedAt = null;
     _restCursorAlreadyAdvanced = false;
-    _restoredRestSetPosition = null;
-    _restoredRestSetNumber = null;
+    _restOriginSetPosition = null;
+    _restOriginSetNumber = null;
+    _restOriginExercisePosition = null;
+    _restAdjustmentSecs = 0;
+    _lastPersistedDraftJson = null;
     _draftWeightGrams = null;
     _draftReps = null;
     _draftDifficultyType = null;
@@ -270,16 +299,33 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
     final cardioRpe =
         timeSnapshot?.rpe ?? unitsSnapshot?.rpe ?? _draftCardioRpe;
 
+    final originSetPos = _restCursorAlreadyAdvanced
+        ? (_restOriginSetPosition ?? activeState.currentSetPosition)
+        : activeState.currentSetPosition;
+    final originSetNum = _restCursorAlreadyAdvanced
+        ? (_restOriginSetNumber ?? activeState.currentSetNumber)
+        : activeState.currentSetNumber;
+    final originExPos = _restCursorAlreadyAdvanced
+        ? (_restOriginExercisePosition ?? activeState.currentExercisePosition)
+        : activeState.currentExercisePosition;
+
     return ActiveWorkoutDraft(
-      setPosition: activeState.currentSetPosition,
-      setNumber: activeState.currentSetNumber,
-      exercisePosition: activeState.currentExercisePosition,
+      setPosition: originSetPos,
+      setNumber: originSetNum,
+      exercisePosition: originExPos,
       isResting: activeState.isResting,
       restStartedAtMs: activeState.isResting
           ? (_restStartedAt ?? clock.now()).millisecondsSinceEpoch
           : null,
       pendingRestSecs: activeState.pendingRestSecs,
       isRoundRest: activeState.isRoundRest,
+      restOriginSetPosition: activeState.isResting ? originSetPos : null,
+      restOriginSetNumber: activeState.isResting ? originSetNum : null,
+      restOriginExercisePosition: activeState.isResting ? originExPos : null,
+      restAdjustmentSecs: activeState.isResting ? _restAdjustmentSecs : null,
+      selectedExerciseId: activeState.isCardio
+          ? null
+          : activeState.currentSelectedExerciseId,
       weightGrams: activeState.isResting
           ? _loggedWeightGrams
           : _draftWeightGrams,
@@ -307,11 +353,25 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
     final recordId = activeState.workoutRecord?.id;
     if (recordId == null || !_hasActiveSession(activeState)) return;
     final draft = _buildCurrentDraft(activeState);
+    final encoded = draft.encode();
+    if (encoded == _lastPersistedDraftJson) return;
+    _lastPersistedDraftJson = encoded;
     await EditorDraftCubit.withContext(
       context,
-      (cubit) =>
-          cubit.writeScope(activeWorkoutDraftScope(recordId), draft.encode()),
+      (cubit) => cubit.writeScope(activeWorkoutDraftScope(recordId), encoded),
     );
+  }
+
+  String? _restNextStepSummary(ActiveWorkoutState activeState) {
+    if (!_restCursorAlreadyAdvanced) return activeState.nextStepSummary;
+    if (activeState.isCardio) {
+      final exName = activeState.currentCardioExercise?.exercise?.name;
+      if (exName == null) return null;
+      return '$exName · Round ${activeState.currentSetNumber}';
+    }
+    final exName = activeState.currentSelectedExercise?.name;
+    if (exName == null) return null;
+    return '$exName · Set ${activeState.currentSetNumber}';
   }
 
   void _leaveActiveWorkout() {
@@ -401,6 +461,15 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
       selectedExerciseId: selectedExerciseId,
     );
     if (!mounted || pickedExerciseId == null) return;
+    if (pickedExerciseId != selectedExerciseId) {
+      setState(() {
+        _draftWeightGrams = null;
+        _draftReps = null;
+        _draftDifficultyType = null;
+        _draftDifficultyValue = null;
+        _draftRestoreRevision++;
+      });
+    }
     context.read<ActiveWorkoutCubit>().selectExerciseOption(pickedExerciseId);
   }
 
@@ -453,6 +522,11 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
       if (currentCardioSet.setType == CardioSetType.interval &&
           cardioExercise.restSecs > 0) {
         _restStartedAt = clock.now();
+        _restCursorAlreadyAdvanced = false;
+        _restOriginSetPosition = activeState.currentSetPosition;
+        _restOriginSetNumber = activeState.currentSetNumber;
+        _restOriginExercisePosition = activeState.currentExercisePosition;
+        _restAdjustmentSecs = 0;
         cubit.startRest(
           recommendedSecs: cardioExercise.restSecs,
           isRoundRest: false,
@@ -467,6 +541,11 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
 
     if (currentCardioSet.restSecs > 0) {
       _restStartedAt = clock.now();
+      _restCursorAlreadyAdvanced = false;
+      _restOriginSetPosition = activeState.currentSetPosition;
+      _restOriginSetNumber = activeState.currentSetNumber;
+      _restOriginExercisePosition = activeState.currentExercisePosition;
+      _restAdjustmentSecs = 0;
       cubit.startRest(
         recommendedSecs: currentCardioSet.restSecs,
         isRoundRest: true,
@@ -476,6 +555,11 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
         currentCardioSet.setType == CardioSetType.interval &&
         cardioExercise.restSecs > 0) {
       _restStartedAt = clock.now();
+      _restCursorAlreadyAdvanced = false;
+      _restOriginSetPosition = activeState.currentSetPosition;
+      _restOriginSetNumber = activeState.currentSetNumber;
+      _restOriginExercisePosition = activeState.currentExercisePosition;
+      _restAdjustmentSecs = 0;
       cubit.startRest(
         recommendedSecs: cardioExercise.restSecs,
         isRoundRest: false,
@@ -586,7 +670,8 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
             previous.workoutRecord?.id != current.workoutRecord?.id;
       },
       listener: (context, state) async {
-        if (state.workoutRecord?.id != null &&
+        if (!state.isLoading &&
+            state.workoutRecord?.id != null &&
             _restoredRecordId != state.workoutRecord!.id) {
           unawaited(_restoreDraftIfNeeded(state));
         }
@@ -764,8 +849,14 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
                                                 currentCardioSet.restSecs)
                                           : 1,
                                       startedAt: _restStartedAt,
-                                      nextStepSummary:
-                                          activeState.nextStepSummary,
+                                      initialAdjustmentSecs:
+                                          _restAdjustmentSecs,
+                                      onAdjustmentChanged: (adj) {
+                                        _restAdjustmentSecs = adj;
+                                      },
+                                      nextStepSummary: _restNextStepSummary(
+                                        activeState,
+                                      ),
                                       showNextButton: false,
                                       isLoading: activeState.isLoading,
                                       onNext: (int restTime) async {
@@ -774,7 +865,30 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
                                         if (cubit.state.isLoading) return;
                                         final alreadyAdvanced =
                                             _restCursorAlreadyAdvanced;
-                                        if (!alreadyAdvanced) {
+                                        if (alreadyAdvanced) {
+                                          final originSetPos =
+                                              _restOriginSetPosition;
+                                          final originSetNum =
+                                              _restOriginSetNumber;
+                                          final originExPos =
+                                              _restOriginExercisePosition;
+                                          if (originSetPos != null &&
+                                              originSetNum != null &&
+                                              originExPos != null) {
+                                            await cubit.updateCardioSetRestSecs(
+                                              setPosition: originSetPos,
+                                              roundNumber: originSetNum,
+                                              exercisePosition: originExPos,
+                                              isRoundRest:
+                                                  activeState.isRoundRest,
+                                              restSecs: restTime,
+                                            );
+                                            if (!mounted ||
+                                                cubit.state.error != null) {
+                                              return;
+                                            }
+                                          }
+                                        } else {
                                           await cubit.logCardioExerciseSet(
                                             position:
                                                 currentCardioExercise.position,
@@ -993,8 +1107,14 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
                                           currentSet.recommendedRestSecs,
                                       maxSecs: currentSet.maxRestSecs,
                                       startedAt: _restStartedAt,
-                                      nextStepSummary:
-                                          activeState.nextStepSummary,
+                                      initialAdjustmentSecs:
+                                          _restAdjustmentSecs,
+                                      onAdjustmentChanged: (adj) {
+                                        _restAdjustmentSecs = adj;
+                                      },
+                                      nextStepSummary: _restNextStepSummary(
+                                        activeState,
+                                      ),
                                       showNextButton: false,
                                       isLoading: activeState.isLoading,
                                       onNext: (int restTime) async {
@@ -1003,21 +1123,31 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
                                         if (cubit.state.isLoading) return;
                                         final alreadyAdvanced =
                                             _restCursorAlreadyAdvanced;
-                                        final targetSetNumber = alreadyAdvanced
-                                            ? (_restoredRestSetPosition ==
-                                                      activeState
-                                                          .currentSetPosition
-                                                  ? _restoredRestSetNumber
-                                                  : null)
-                                            : activeState.currentSetNumber;
-
-                                        if (targetSetNumber != null) {
+                                        if (alreadyAdvanced) {
+                                          final originSetPos =
+                                              _restOriginSetPosition;
+                                          final originSetNum =
+                                              _restOriginSetNumber;
+                                          if (originSetPos != null &&
+                                              originSetNum != null) {
+                                            await cubit.updateSetRestSecs(
+                                              setPosition: originSetPos,
+                                              setNumber: originSetNum,
+                                              restSecs: restTime,
+                                            );
+                                            if (!mounted ||
+                                                cubit.state.error != null) {
+                                              return;
+                                            }
+                                          }
+                                        } else {
                                           await cubit.logExerciseSet(
                                             position:
                                                 workoutSetExercise.position,
                                             reps: _loggedReps,
                                             weight: _loggedWeightGrams,
-                                            setNumber: targetSetNumber,
+                                            setNumber:
+                                                activeState.currentSetNumber,
                                             restSecs: restTime,
                                             difficulty:
                                                 WorkoutSetExerciseDifficulty.create(
@@ -1025,9 +1155,12 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
                                                   type: _loggedDifficultyType,
                                                 ),
                                           );
+                                          if (!mounted ||
+                                              cubit.state.error != null) {
+                                            return;
+                                          }
                                         }
 
-                                        if (!mounted) return;
                                         await _clearPersistedDraft(
                                           cubit.state.workoutRecord?.id,
                                         );
@@ -1139,7 +1272,10 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
                                                     ),
                                               );
 
-                                              if (!mounted) return;
+                                              if (!mounted ||
+                                                  cubit.state.error != null) {
+                                                return;
+                                              }
                                               final isLastSetOfWorkout =
                                                   activeState
                                                           .currentSetPosition ==
@@ -1157,6 +1293,18 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
                                               if (isLastExercise &&
                                                   !isLastSetOfWorkout) {
                                                 _restStartedAt = clock.now();
+                                                _restCursorAlreadyAdvanced =
+                                                    false;
+                                                _restOriginSetPosition =
+                                                    activeState
+                                                        .currentSetPosition;
+                                                _restOriginSetNumber =
+                                                    activeState
+                                                        .currentSetNumber;
+                                                _restOriginExercisePosition =
+                                                    activeState
+                                                        .currentExercisePosition;
+                                                _restAdjustmentSecs = 0;
                                                 cubit.startRest();
                                                 unawaited(
                                                   _persistDraft(cubit.state),

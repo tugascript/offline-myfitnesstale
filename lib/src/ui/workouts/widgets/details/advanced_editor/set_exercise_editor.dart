@@ -232,16 +232,9 @@ class _DifficultyTypeInput extends StatelessWidget {
   }
 
   (int, int, int) _getRanges() {
-    switch (difficultyType) {
-      case WorkoutSetExerciseDifficultyType.rir:
-        return (0, 5, 0);
-      case WorkoutSetExerciseDifficultyType.rpe:
-        return (1, 10, 8);
-      case WorkoutSetExerciseDifficultyType.rmp:
-        return (50, 100, 75);
-      case null:
-        return (0, 10, 0);
-    }
+    final type = difficultyType;
+    if (type == null) return (0, 10, 0);
+    return (type.minValue, type.maxValue, type.defaultValue);
   }
 
   String _getHelperText(WorkoutSetExerciseDifficultyType type) {

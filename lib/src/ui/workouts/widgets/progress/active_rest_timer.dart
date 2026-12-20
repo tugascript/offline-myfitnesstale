@@ -30,6 +30,8 @@ class ActiveRestTimer extends StatefulWidget {
   final int? maxSecs;
   final bool isLoading;
   final DateTime? startedAt;
+  final int initialAdjustmentSecs;
+  final ValueChanged<int>? onAdjustmentChanged;
   final DateTime Function()? now;
   final String? nextStepSummary;
   final bool showNextButton;
@@ -41,6 +43,8 @@ class ActiveRestTimer extends StatefulWidget {
     this.maxSecs,
     this.isLoading = false,
     this.startedAt,
+    this.initialAdjustmentSecs = 0,
+    this.onAdjustmentChanged,
     this.now,
     this.nextStepSummary,
     this.showNextButton = true,
@@ -90,12 +94,26 @@ class ActiveRestTimerState extends State<ActiveRestTimer>
     }
   }
 
+  int _clampAdjustment(int raw) {
+    final baseRec = widget.recommendedSecs.clamp(1, 3600);
+    final baseLimit =
+        (widget.maxSecs != null && widget.maxSecs! > baseRec
+                ? widget.maxSecs!
+                : baseRec)
+            .clamp(baseRec, 3600);
+    final minAdj = 1 - baseLimit;
+    final maxAdj = 3600 - baseRec;
+    return raw.clamp(minAdj, maxAdj);
+  }
+
   void _adjustRest(int deltaSecs) {
     HapticFeedback.selectionClick();
+    final next = _clampAdjustment(_adjustmentSecs + deltaSecs);
     setState(() {
-      _adjustmentSecs += deltaSecs;
+      _adjustmentSecs = next;
       _lastNotifiedPhase = null;
     });
+    widget.onAdjustmentChanged?.call(next);
   }
 
   @override
@@ -103,6 +121,7 @@ class ActiveRestTimerState extends State<ActiveRestTimer>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _startedAt = widget.startedAt ?? _now();
+    _adjustmentSecs = _clampAdjustment(widget.initialAdjustmentSecs);
     _restTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) {
         _checkPhaseHaptic();
@@ -116,7 +135,11 @@ class ActiveRestTimerState extends State<ActiveRestTimer>
     super.didUpdateWidget(oldWidget);
     if (widget.startedAt != null && widget.startedAt != oldWidget.startedAt) {
       _startedAt = widget.startedAt!;
-      _adjustmentSecs = 0;
+      _adjustmentSecs = _clampAdjustment(widget.initialAdjustmentSecs);
+      _lastNotifiedPhase = null;
+    } else if (widget.initialAdjustmentSecs !=
+        oldWidget.initialAdjustmentSecs) {
+      _adjustmentSecs = _clampAdjustment(widget.initialAdjustmentSecs);
       _lastNotifiedPhase = null;
     }
   }
@@ -186,6 +209,8 @@ class ActiveRestTimerState extends State<ActiveRestTimer>
         ? 'Rec ${Formatters.formatDuration(adjustedRecommended)} · Max ${Formatters.formatDuration(adjustedMax)}'
         : 'Target ${Formatters.formatDuration(adjustedRecommended)}';
     final canSubtract = (adjustedMax ?? adjustedRecommended) > 15;
+    final canAdd = adjustedRecommended < 3600;
+    final adjustEnabled = !widget.isLoading && !_isSubmitting;
 
     return AppCard(
       fullWidth: true,
@@ -257,7 +282,7 @@ class ActiveRestTimerState extends State<ActiveRestTimer>
                       key: const ValueKey('active-rest-minus-15'),
                       label: '-15s',
                       semanticLabel: 'Subtract 15 seconds from rest timer',
-                      enabled: !widget.isLoading && canSubtract,
+                      enabled: adjustEnabled && canSubtract,
                       onPressed: () => _adjustRest(-15),
                     ),
                   ),
@@ -267,7 +292,7 @@ class ActiveRestTimerState extends State<ActiveRestTimer>
                       key: const ValueKey('active-rest-plus-15'),
                       label: '+15s',
                       semanticLabel: 'Add 15 seconds to rest timer',
-                      enabled: !widget.isLoading,
+                      enabled: adjustEnabled && canAdd,
                       onPressed: () => _adjustRest(15),
                     ),
                   ),

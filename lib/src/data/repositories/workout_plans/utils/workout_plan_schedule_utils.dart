@@ -44,6 +44,19 @@ abstract final class WorkoutPlanScheduleUtils {
   static const int maxFixedDaysPerWeek = 7;
   static const int maxMovingCycleDays = 35;
 
+  /// Computes the 1-based `(week, day)` calendar position relative to
+  /// [startedAt], clamping negative elapsed days (clock/timezone skew) to 0.
+  static ({int week, int day}) calendarPosition(
+    DateTime startedAt, {
+    DateTime? now,
+  }) {
+    final daysSinceStart = math.max(
+      0,
+      (now ?? DateTime.now()).difference(startedAt).inDays,
+    );
+    return (week: (daysSinceStart ~/ 7) + 1, day: (daysSinceStart % 7) + 1);
+  }
+
   static int _weekCount(int startWeek, int endWeek) =>
       endWeek >= startWeek ? endWeek - startWeek + 1 : 0;
 

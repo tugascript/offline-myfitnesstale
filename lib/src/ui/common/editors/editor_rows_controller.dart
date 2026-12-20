@@ -66,11 +66,15 @@ final class EditorRowsController<T> {
         invalidIndex != null &&
         _rows.isNotEmpty) {
       for (int attempt = 0; attempt < 3 && invalidContext == null; attempt++) {
+        if (!scrollController.hasClients) return;
         final maxExtent = scrollController.position.maxScrollExtent;
         final fraction = _rows.length <= 1
             ? 0.0
             : invalidIndex / (_rows.length - 1);
         final targetOffset = (maxExtent * fraction).clamp(0.0, maxExtent);
+        if ((targetOffset - scrollController.offset).abs() < 1.0) {
+          break;
+        }
         await scrollController.animateTo(
           targetOffset,
           duration: const Duration(milliseconds: 200),
@@ -165,13 +169,33 @@ final class EditorRowsController<T> {
   }
 
   void replaceRows(List<EditorRowNotifier<T>> next) {
+    final nextSet = next.toSet();
+    final removed = <EditorRowNotifier<T>>[
+      for (final notifier in _ownedNotifiers)
+        if (!nextSet.contains(notifier)) notifier,
+    ];
+    for (final notifier in removed) {
+      _ownedNotifiers.remove(notifier);
+    }
     _rows = List<EditorRowNotifier<T>>.of(next);
     _recomputeInvalid();
+    if (removed.isNotEmpty) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        for (final notifier in removed) {
+          notifier.dispose();
+        }
+      });
+    }
   }
 
   void add(T data) {
     _rows.add(createRow(data));
     _updateRowInvalidity(data);
+  }
+
+  void insertData(int index, T data) {
+    _rows.insert(index.clamp(0, _rows.length), createRow(data));
+    _recomputeInvalid();
   }
 
   void insertRow(int index, EditorRowNotifier<T> row) {
@@ -181,8 +205,13 @@ final class EditorRowsController<T> {
   }
 
   void updateRow(EditorRowNotifier<T> row, T next, {bool bumpVersion = true}) {
-    row.update(next);
+    final previousId = idOf(row.value);
+    final nextId = idOf(next);
+    if (previousId != nextId) {
+      _invalidIds.remove(previousId);
+    }
     _updateRowInvalidity(next, notifyFirstInvalidChange: true);
+    row.update(next);
     if (bumpVersion) dataVersion.value++;
   }
 

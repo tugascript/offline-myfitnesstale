@@ -236,7 +236,7 @@ class _FakeWorkoutCubit extends WorkoutCubit {
   final List<MuscleGroup?> selectionMuscleGroups = [];
 
   @override
-  Future<void> batchUpsertCardioWorkoutSets({
+  Future<bool> batchUpsertCardioWorkoutSets({
     WorkoutInput? creation,
     required int workoutId,
     required List<WorkoutCardioSetUpsertInput> sets,
@@ -250,7 +250,7 @@ class _FakeWorkoutCubit extends WorkoutCubit {
           error: Nullable(batchUpsertCardioError),
         ),
       );
-      return;
+      return false;
     }
 
     final current = state.selectedWorkout;
@@ -267,6 +267,7 @@ class _FakeWorkoutCubit extends WorkoutCubit {
         error: const Nullable(null),
       ),
     );
+    return true;
   }
 
   @override

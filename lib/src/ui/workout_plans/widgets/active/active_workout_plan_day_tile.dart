@@ -34,6 +34,7 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
   final int week;
   final int workoutPlanRecordId;
   final bool allowBonusRecording;
+  final bool isLoading;
   final List<WorkoutPlanWorkoutRecordDto> workoutRecords;
   final ValueChanged<WorkoutPlanWorkoutDto>? onSkipWorkout;
   final VoidCallback? onSkipDay;
@@ -45,6 +46,7 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
     required this.week,
     required this.workoutPlanRecordId,
     this.allowBonusRecording = false,
+    this.isLoading = false,
     this.workoutRecords = const [],
     this.onSkipWorkout,
     this.onSkipDay,
@@ -317,6 +319,7 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
       planWorkout,
     );
     final canRecord =
+        workoutPlanRecordId > 0 &&
         !isCompleted &&
         (isPast ||
             isCurrent ||
@@ -324,6 +327,7 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
             isAbandoned ||
             (allowBonusRecording && isOptionalWorkout));
     final canSkipWorkout =
+        !isLoading &&
         canRecord &&
         isCurrent &&
         !isFinished &&
@@ -373,15 +377,17 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
               children: [
                 Expanded(
                   child: AppElevatedButton(
-                    isLoading: false,
+                    isLoading: isLoading,
                     isDense: true,
-                    onPressed: () => context.push(
-                      '/workouts/${workout.id}/active'
-                      '?workoutPlanRecordId=$workoutPlanRecordId'
-                      '&week=$week'
-                      '&day=${day.day}'
-                      '&workoutPosition=${planWorkout.position}',
-                    ),
+                    onPressed: isLoading
+                        ? null
+                        : () => context.push(
+                            '/workouts/${workout.id}/active'
+                            '?workoutPlanRecordId=$workoutPlanRecordId'
+                            '&week=$week'
+                            '&day=${day.day}'
+                            '&workoutPosition=${planWorkout.position}',
+                          ),
                     label: isInProgress ? 'Resume' : 'Start',
                     icon: isInProgress ? Icons.play_circle : Icons.play_arrow,
                   ),
@@ -389,15 +395,17 @@ class ActiveWorkoutPlanDayTile extends StatelessWidget {
                 SizedBox(width: sizes.halfSpacing),
                 Expanded(
                   child: AppOutlinedButton(
-                    isLoading: false,
+                    isLoading: isLoading,
                     isDense: true,
-                    onPressed: () => context.push(
-                      '/workouts/${workout.id}/history/${workout.version}/records/create'
-                      '?workoutPlanRecordId=$workoutPlanRecordId'
-                      '&week=$week'
-                      '&day=${day.day}'
-                      '&workoutPosition=${planWorkout.position}',
-                    ),
+                    onPressed: isLoading
+                        ? null
+                        : () => context.push(
+                            '/workouts/${workout.id}/history/${workout.version}/records/create'
+                            '?workoutPlanRecordId=$workoutPlanRecordId'
+                            '&week=$week'
+                            '&day=${day.day}'
+                            '&workoutPosition=${planWorkout.position}',
+                          ),
                     label: 'Log',
                     icon: Icons.edit_note,
                   ),

@@ -2008,26 +2008,40 @@ final class WorkoutRecordRepository implements Repository {
             chosenExerciseId == slot.exerciseId ||
             (allowedOptions?.contains(chosenExerciseId) ?? false);
         if (!isAllowed) {
-          setCache ??= <int, WorkoutSet?>{};
-          final parentSet = setCache.containsKey(slot.workoutSetId)
-              ? setCache[slot.workoutSetId]
-              : (setCache[slot.workoutSetId] = await _setDao.selectOne(
-                  slot.workoutSetId,
-                ));
-          if (parentSet != null && parentSet.setType.sharesSingleExercise) {
-            setOptionCache ??= <int, Set<int>>{};
-            var siblingOptionIds = setOptionCache[slot.workoutSetId];
-            if (siblingOptionIds == null) {
-              final siblingOptions = await _setExerciseOptionDao.selectMany(
-                where: WorkoutSetExerciseOptionColumns.workoutSetId.equal,
-                whereArgs: [slot.workoutSetId],
-              );
-              siblingOptionIds = siblingOptions
-                  .map((option) => option.exerciseId)
-                  .toSet();
-              setOptionCache[slot.workoutSetId] = siblingOptionIds;
+          try {
+            setCache ??= <int, WorkoutSet?>{};
+            final parentSet = setCache.containsKey(slot.workoutSetId)
+                ? setCache[slot.workoutSetId]
+                : (setCache[slot.workoutSetId] = await _setDao.selectOne(
+                    slot.workoutSetId,
+                  ));
+            if (parentSet != null && parentSet.setType.sharesSingleExercise) {
+              setOptionCache ??= <int, Set<int>>{};
+              var siblingOptionIds = setOptionCache[slot.workoutSetId];
+              if (siblingOptionIds == null) {
+                final siblingOptions = await _setExerciseOptionDao.selectMany(
+                  where: WorkoutSetExerciseOptionColumns.workoutSetId.equal,
+                  whereArgs: [slot.workoutSetId],
+                );
+                siblingOptionIds = siblingOptions
+                    .map((option) => option.exerciseId)
+                    .toSet();
+                setOptionCache[slot.workoutSetId] = siblingOptionIds;
+              }
+              isAllowed = siblingOptionIds.contains(chosenExerciseId);
             }
-            isAllowed = siblingOptionIds.contains(chosenExerciseId);
+          } catch (e, st) {
+            _logger.severe(
+              'Failed to verify shared exercise options for set ${slot.workoutSetId}',
+              e,
+              st,
+            );
+            return err(
+              const ServiceError(
+                type: OperationErrorTypes.operationFailure,
+                description: 'Failed to validate workout set exercise options',
+              ),
+            );
           }
         }
         if (!isAllowed) {
@@ -2700,6 +2714,198 @@ final class WorkoutRecordRepository implements Repository {
         const ServiceError(
           type: OperationErrorTypes.operationFailure,
           description: 'Failed to batch update workout record',
+        ),
+      );
+    }
+  }
+
+  /// Updates only the rest duration on an existing strength [WorkoutSetRecord]
+  /// and adjusts the parent [WorkoutRecord.totalRestSecs] by the delta.
+  Future<Result<void, ServiceError<OperationErrorTypes>>>
+  updateWorkoutSetRestSecs({
+    required int workoutRecordId,
+    required int workoutSetId,
+    required int setNumber,
+    required int restSecs,
+  }) async {
+    if (restSecs < 0) {
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.invalidInput,
+          description: 'Rest seconds cannot be negative',
+        ),
+      );
+    }
+    try {
+      return await _workoutRecordDao.startTransaction<
+        Result<void, ServiceError<OperationErrorTypes>>
+      >((trx) async {
+        final workoutRecord = await _workoutRecordDao.selectOne(
+          workoutRecordId,
+          trx,
+        );
+        if (workoutRecord == null) {
+          return err(
+            const ServiceError(
+              type: OperationErrorTypes.invalidInput,
+              description: 'Workout record not found',
+            ),
+          );
+        }
+        final setWhere = WhereBuilder()
+          ..and(WorkoutSetRecordColumns.workoutRecordId.equal, workoutRecordId)
+          ..and(WorkoutSetRecordColumns.workoutSetId.equal, workoutSetId)
+          ..and(WorkoutSetRecordColumns.setNumber.equal, setNumber);
+        final setRecords = await _setRecordDao.selectMany(
+          where: setWhere.where,
+          whereArgs: setWhere.args,
+          limit: 1,
+          trx: trx,
+        );
+        final existing = setRecords.firstOrNull;
+        if (existing == null) {
+          return ok(null);
+        }
+        final now = DateUtilities.getNowUtcUnix();
+        final oldRest = existing.totalRestSecs ?? 0;
+        final updatedSet = existing.copyWith(
+          totalRestSecs: Nullable(restSecs),
+          updatedAt: now,
+        );
+        await _setRecordDao.update(updatedSet, trx);
+        final nextTotal = workoutRecord.totalRestSecs + restSecs - oldRest;
+        await _workoutRecordDao.update(
+          workoutRecord.copyWith(
+            totalRestSecs: nextTotal < 0 ? 0 : nextTotal,
+            updatedAt: now,
+          ),
+          trx,
+        );
+        return ok(null);
+      });
+    } catch (e, st) {
+      _logger.severe('Failed to update strength set rest seconds', e, st);
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to update set rest duration',
+        ),
+      );
+    }
+  }
+
+  /// Updates only the rest duration on an existing cardio round or exercise
+  /// record and adjusts the parent [WorkoutRecord.totalRestSecs] by the delta.
+  Future<Result<void, ServiceError<OperationErrorTypes>>>
+  updateCardioSetRestSecs({
+    required int workoutRecordId,
+    required int workoutCardioSetId,
+    required int roundNumber,
+    required int exercisePosition,
+    required bool isRoundRest,
+    required int restSecs,
+  }) async {
+    if (restSecs < 0) {
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.invalidInput,
+          description: 'Rest seconds cannot be negative',
+        ),
+      );
+    }
+    try {
+      return await _workoutRecordDao.startTransaction<
+        Result<void, ServiceError<OperationErrorTypes>>
+      >((trx) async {
+        final workoutRecord = await _workoutRecordDao.selectOne(
+          workoutRecordId,
+          trx,
+        );
+        if (workoutRecord == null) {
+          return err(
+            const ServiceError(
+              type: OperationErrorTypes.invalidInput,
+              description: 'Workout record not found',
+            ),
+          );
+        }
+        final setWhere = WhereBuilder()
+          ..and(
+            WorkoutCardioSetRecordColumns.workoutRecordId.equal,
+            workoutRecordId,
+          )
+          ..and(
+            WorkoutCardioSetRecordColumns.workoutCardioSetId.equal,
+            workoutCardioSetId,
+          )
+          ..and(WorkoutCardioSetRecordColumns.roundNumber.equal, roundNumber);
+        final setRecords = await _cardioSetRecordDao.selectMany(
+          where: setWhere.where,
+          whereArgs: setWhere.args,
+          limit: 1,
+          trx: trx,
+        );
+        final existingSet = setRecords.firstOrNull;
+        if (existingSet == null || existingSet.id == null) {
+          return ok(null);
+        }
+        final now = DateUtilities.getNowUtcUnix();
+        late final int delta;
+        if (isRoundRest) {
+          final oldRest = existingSet.totalRestSecs ?? 0;
+          await _cardioSetRecordDao.update(
+            existingSet.copyWith(
+              totalRestSecs: Nullable(restSecs),
+              updatedAt: now,
+            ),
+            trx,
+          );
+          delta = restSecs - oldRest;
+        } else {
+          final exWhere = WhereBuilder()
+            ..and(
+              WorkoutCardioSetExerciseRecordColumns
+                  .workoutCardioSetRecordId
+                  .equal,
+              existingSet.id,
+            )
+            ..and(
+              WorkoutCardioSetExerciseRecordColumns.position.equal,
+              exercisePosition,
+            );
+          final exRecords = await _cardioSetExerciseRecordDao.selectMany(
+            where: exWhere.where,
+            whereArgs: exWhere.args,
+            limit: 1,
+            trx: trx,
+          );
+          final existingEx = exRecords.firstOrNull;
+          if (existingEx == null) {
+            return ok(null);
+          }
+          final oldRest = existingEx.restSecs;
+          await _cardioSetExerciseRecordDao.update(
+            existingEx.copyWith(restSecs: restSecs, updatedAt: now),
+            trx,
+          );
+          delta = restSecs - oldRest;
+        }
+        final nextTotal = workoutRecord.totalRestSecs + delta;
+        await _workoutRecordDao.update(
+          workoutRecord.copyWith(
+            totalRestSecs: nextTotal < 0 ? 0 : nextTotal,
+            updatedAt: now,
+          ),
+          trx,
+        );
+        return ok(null);
+      });
+    } catch (e, st) {
+      _logger.severe('Failed to update cardio rest seconds', e, st);
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to update cardio rest duration',
         ),
       );
     }

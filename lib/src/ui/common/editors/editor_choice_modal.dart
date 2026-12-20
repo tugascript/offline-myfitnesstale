@@ -26,6 +26,7 @@ final class EditorChoiceOption<T> {
   final String? subtitle;
   final bool isPrimary;
   final bool isDestructive;
+  final bool showLabel;
 
   const EditorChoiceOption({
     required this.label,
@@ -34,6 +35,7 @@ final class EditorChoiceOption<T> {
     this.subtitle,
     this.isPrimary = false,
     this.isDestructive = false,
+    this.showLabel = true,
   });
 }
 
@@ -134,7 +136,7 @@ class _ChoiceOptionCard<T> extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (option.leading == null)
+                  if (option.showLabel)
                     Text(
                       option.label,
                       style: TextStyle(
@@ -144,7 +146,7 @@ class _ChoiceOptionCard<T> extends StatelessWidget {
                       ),
                     ),
                   if (option.subtitle != null) ...[
-                    if (option.leading == null)
+                    if (option.showLabel)
                       SizedBox(height: sizes.quarterSpacing),
                     Text(
                       option.subtitle!,

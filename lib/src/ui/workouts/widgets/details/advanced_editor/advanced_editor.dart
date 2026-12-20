@@ -235,7 +235,7 @@ class _AdvancedEditorState extends State<AdvancedEditor>
     }
 
     final workoutCubit = context.read<WorkoutCubit>();
-    await workoutCubit.batchUpsertComplexWorkoutSets(
+    final success = await workoutCubit.batchUpsertComplexWorkoutSets(
       creation: widget.creation,
       workoutId: widget.workoutId,
       sets: normalizedSets.map((set) {
@@ -272,7 +272,6 @@ class _AdvancedEditorState extends State<AdvancedEditor>
     );
 
     if (!mounted) return false;
-    final success = workoutCubit.state.error == null;
     if (!success && widget.workoutId == 0) {
       AppSnackBar.showError(
         context,
@@ -304,6 +303,7 @@ class _AdvancedEditorState extends State<AdvancedEditor>
             value: type,
             leading: SetTypeBadge(setType: type),
             subtitle: _setTypeSubtitle(type),
+            showLabel: false,
           ),
       ],
     );

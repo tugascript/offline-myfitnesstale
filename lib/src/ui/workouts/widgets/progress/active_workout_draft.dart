@@ -30,6 +30,11 @@ final class ActiveWorkoutDraft {
   final int? restStartedAtMs;
   final int? pendingRestSecs;
   final bool isRoundRest;
+  final int? restOriginSetPosition;
+  final int? restOriginSetNumber;
+  final int? restOriginExercisePosition;
+  final int? restAdjustmentSecs;
+  final int? selectedExerciseId;
 
   final int? weightGrams;
   final int? reps;
@@ -51,6 +56,11 @@ final class ActiveWorkoutDraft {
     this.restStartedAtMs,
     this.pendingRestSecs,
     this.isRoundRest = true,
+    this.restOriginSetPosition,
+    this.restOriginSetNumber,
+    this.restOriginExercisePosition,
+    this.restAdjustmentSecs,
+    this.selectedExerciseId,
     this.weightGrams,
     this.reps,
     this.difficultyType,
@@ -80,6 +90,11 @@ final class ActiveWorkoutDraft {
     'restStartedAtMs': restStartedAtMs,
     'pendingRestSecs': pendingRestSecs,
     'isRoundRest': isRoundRest,
+    'restOriginSetPosition': restOriginSetPosition,
+    'restOriginSetNumber': restOriginSetNumber,
+    'restOriginExercisePosition': restOriginExercisePosition,
+    'restAdjustmentSecs': restAdjustmentSecs,
+    'selectedExerciseId': selectedExerciseId,
     'weightGrams': weightGrams,
     'reps': reps,
     'difficultyType': difficultyType?.name,
@@ -106,24 +121,34 @@ final class ActiveWorkoutDraft {
             .where((t) => t.name == diffTypeRaw)
             .firstOrNull;
       }
+      int? optionalInt(String key) {
+        final value = decoded[key];
+        return value is int ? value : null;
+      }
+
       return ActiveWorkoutDraft(
         setPosition: decoded['setPosition'] as int,
         setNumber: decoded['setNumber'] as int,
         exercisePosition: decoded['exercisePosition'] as int,
         isResting: decoded['isResting'] as bool? ?? false,
-        restStartedAtMs: decoded['restStartedAtMs'] as int?,
-        pendingRestSecs: decoded['pendingRestSecs'] as int?,
+        restStartedAtMs: optionalInt('restStartedAtMs'),
+        pendingRestSecs: optionalInt('pendingRestSecs'),
         isRoundRest: decoded['isRoundRest'] as bool? ?? true,
-        weightGrams: decoded['weightGrams'] as int?,
-        reps: decoded['reps'] as int?,
+        restOriginSetPosition: optionalInt('restOriginSetPosition'),
+        restOriginSetNumber: optionalInt('restOriginSetNumber'),
+        restOriginExercisePosition: optionalInt('restOriginExercisePosition'),
+        restAdjustmentSecs: optionalInt('restAdjustmentSecs'),
+        selectedExerciseId: optionalInt('selectedExerciseId'),
+        weightGrams: optionalInt('weightGrams'),
+        reps: optionalInt('reps'),
         difficultyType: diffType,
-        difficultyValue: decoded['difficultyValue'] as int?,
-        cardioAccumulatedMs: decoded['cardioAccumulatedMs'] as int?,
-        cardioRunningSinceMs: decoded['cardioRunningSinceMs'] as int?,
+        difficultyValue: optionalInt('difficultyValue'),
+        cardioAccumulatedMs: optionalInt('cardioAccumulatedMs'),
+        cardioRunningSinceMs: optionalInt('cardioRunningSinceMs'),
         cardioPaused: decoded['cardioPaused'] as bool? ?? false,
-        cardioQuantity: decoded['cardioQuantity'] as int?,
-        cardioDurationSecs: decoded['cardioDurationSecs'] as int?,
-        cardioRpe: decoded['cardioRpe'] as int?,
+        cardioQuantity: optionalInt('cardioQuantity'),
+        cardioDurationSecs: optionalInt('cardioDurationSecs'),
+        cardioRpe: optionalInt('cardioRpe'),
       );
     } catch (_) {
       return null;

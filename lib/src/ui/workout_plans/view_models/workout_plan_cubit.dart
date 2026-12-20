@@ -216,7 +216,7 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
     );
   }
 
-  Future<void> createWorkoutPlanVersionWithWeeks({
+  Future<bool> createWorkoutPlanVersionWithWeeks({
     WorkoutPlanInput? creation,
     required int workoutPlanId,
     required List<WorkoutPlanWeekBatchCreateInput> weeks,
@@ -242,18 +242,20 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
           isLoading: false,
         ),
       );
-      return;
+      return false;
     }
 
     final updatedPlan = result.value;
-    if (isClosed) return;
+    if (isClosed) return false;
     await _refreshWorkoutPlans(
       state.copyWith(
         selectedWorkoutPlan: Nullable(updatedPlan),
         isLoading: false,
         error: const Nullable(null),
       ),
+      silent: true,
     );
+    return true;
   }
 
   Future<void> createWorkoutPlan(WorkoutPlanInput input) async {

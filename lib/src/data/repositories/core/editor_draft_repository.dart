@@ -71,7 +71,12 @@ final class EditorDraftRepository {
         if (details is Map<String, dynamic>) {
           entries.add((scope: row.scope, details: details));
         }
-      } catch (_) {
+      } catch (e, st) {
+        _logger.warning(
+          'Skipping corrupt unpublished draft for scope ${row.scope}',
+          e,
+          st,
+        );
         continue;
       }
     }

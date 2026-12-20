@@ -176,14 +176,14 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
                   labelText: 'Name',
                   hintText: 'Enter the name of the workout plan',
                   validator: (value) {
-                    if (value == null || value.isEmpty) {
+                    if (value == null || value.trim().isEmpty) {
                       return 'Please enter the name of the workout plan';
                     }
                     return null;
                   },
                   onSaved: (value) {
                     if (value != null) {
-                      _data.name = value;
+                      _data.name = value.trim();
                     }
                   },
                 ),
