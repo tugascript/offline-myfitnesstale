@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -40,20 +42,6 @@ class SeedPacksSettingsConfig extends StatelessWidget {
     required this.isLoading,
   });
 
-  String _packTitle(SeedPack pack) => switch (pack) {
-    SeedPack.fitnessLibrary => 'Fitness Library',
-    SeedPack.workoutsAndPlans => 'Workouts & Plans',
-    SeedPack.foods => 'Foods',
-    SeedPack.recipes => 'Meals & Recipes',
-  };
-
-  String _packDescription(SeedPack pack) => switch (pack) {
-    SeedPack.fitnessLibrary => 'Equipments & exercises',
-    SeedPack.workoutsAndPlans => 'Workout & workout plans',
-    SeedPack.foods => 'Whole offline foods',
-    SeedPack.recipes => 'Offline meals',
-  };
-
   String? _uninstalledDependencyNote(
     SeedPack pack,
     Set<SeedPack> installedPacks,
@@ -62,7 +50,7 @@ class SeedPacksSettingsConfig extends StatelessWidget {
         .where((dep) => !installedPacks.contains(dep))
         .toList();
     if (missingDeps.isEmpty) return null;
-    final depNames = missingDeps.map(_packTitle).join(', ');
+    final depNames = missingDeps.map((p) => p.displayTitle).join(', ');
     return 'Also installs $depNames';
   }
 
@@ -130,12 +118,11 @@ class SeedPacksSettingsConfig extends StatelessWidget {
     final success = await cubit.installSeedPack(pack);
     if (!context.mounted) return;
     if (success) {
-      await _refreshAffectedCubits(context, pack);
-      if (!context.mounted) return;
       AppSnackBar.showSuccess(
         context,
-        'Installed ${_packTitle(pack)} starter pack',
+        'Installed ${pack.displayTitle} starter pack',
       );
+      unawaited(_refreshAffectedCubits(context, pack));
     } else {
       AppSnackBar.showError(
         context,
@@ -188,8 +175,8 @@ class SeedPacksSettingsConfig extends StatelessWidget {
             if (i > 0) SizedBox(height: sizes.halfSpacing),
             _SeedPackRow(
               status: seedPackStatuses[i],
-              title: _packTitle(seedPackStatuses[i].pack),
-              description: _packDescription(seedPackStatuses[i].pack),
+              title: seedPackStatuses[i].pack.displayTitle,
+              description: seedPackStatuses[i].pack.displayDescription,
               dependencyNote: seedPackStatuses[i].isInstalled
                   ? null
                   : _uninstalledDependencyNote(

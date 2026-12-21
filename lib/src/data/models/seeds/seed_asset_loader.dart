@@ -35,6 +35,7 @@ abstract interface class SeedAssetLoader {
   Future<FoodSeedBundle> loadFoods();
   Future<RecipeSeedBundle> loadRecipes();
   Future<int> getPackVersion(SeedPack pack);
+  void clearCache();
 }
 
 abstract class _CachedSeedAssetLoader implements SeedAssetLoader {
@@ -97,6 +98,16 @@ abstract class _CachedSeedAssetLoader implements SeedAssetLoader {
     return _recipes ??= RecipeSeedBundle.fromJson(
       await _readJson(_recipesFile),
     );
+  }
+
+  @override
+  void clearCache() {
+    _equipment = null;
+    _exercises = null;
+    _workouts = null;
+    _workoutPlans = null;
+    _foods = null;
+    _recipes = null;
   }
 
   @override

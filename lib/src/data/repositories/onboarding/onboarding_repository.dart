@@ -245,6 +245,7 @@ final class OnboardingRepository implements Repository {
         units: input.units,
         source: SeedSource.localJson,
         transaction: transaction,
+        assumeEmpty: true,
         beforePack: (pack) {
           activeSeedStage = _stageForPack(pack);
         },
@@ -311,6 +312,12 @@ final class OnboardingRepository implements Repository {
         final statusesResult = await _seedRepository.getSeedPackStatuses(
           transaction,
         );
+        if (statusesResult.isErr()) {
+          _logger.warning(
+            'Failed to load seed pack statuses for existing onboarding snapshot',
+            statusesResult.error,
+          );
+        }
         return ok(
           OnboardingDto(
             profile: profileResult.value,

@@ -207,17 +207,16 @@ class ProfileCubit extends Cubit<ProfileState> {
       return;
     }
 
-    final syncResult = await _profileService.syncReminders(
-      remindersConfigResult.value,
-    );
+    final (syncResult, seedPackStatusesResult) = await (
+      _profileService.syncReminders(remindersConfigResult.value),
+      _seedRepository.getSeedPackStatuses(),
+    ).wait;
     if (syncResult.isErr()) {
       _logger.warning(
         'Failed to reconcile scheduled reminders on startup',
         syncResult.error,
       );
     }
-
-    final seedPackStatusesResult = await _seedRepository.getSeedPackStatuses();
     if (seedPackStatusesResult.isErr()) {
       _logger.warning(
         'Failed to load seed pack statuses on startup',
