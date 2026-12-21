@@ -44,11 +44,6 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
   final WorkoutRepository _workoutService;
 
   final Logger _logger = Logger('WorkoutCubit');
-  WorkoutDto? _prefetchedWorkout;
-
-  void clearPrefetchedWorkout() {
-    _prefetchedWorkout = null;
-  }
 
   WorkoutCubit({required WorkoutRepository workoutRepository})
     : _workoutService = workoutRepository,
@@ -85,9 +80,6 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     bool silent = false,
   }) async {
     final refresh = afterWrite != null;
-    if (!refresh) {
-      _prefetchedWorkout = null;
-    }
     _logger.info('Getting workouts');
     final requestId = state.workoutsRequestId + 1;
     final limit = refresh ? query.offset + query.limit : query.limit;
@@ -168,7 +160,6 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
 
   Future<void> createWorkout(WorkoutInput input) async {
     _logger.info('Creating workout');
-    _prefetchedWorkout = null;
     emit(state.copyWith(isLoading: true));
 
     final result = await _workoutService.createWorkout(input);
@@ -239,34 +230,6 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     final bool shouldClearHistory =
         clearTargetHistory ||
         (state.selectedWorkout != null && state.selectedWorkout!.id != id);
-    final prefetched = _prefetchedWorkout;
-    if (!refresh &&
-        version == null &&
-        targetsAsOf == null &&
-        prefetched != null &&
-        prefetched.id == id) {
-      _prefetchedWorkout = null;
-      emit(
-        shouldClearHistory
-            ? state
-                  .withClearedTargetHistory(
-                    selectedWorkout: Nullable(prefetched),
-                    selectedWorkoutRequestId: requestId,
-                    isLoading: false,
-                    error: const Nullable(null),
-                  )
-                  .copyWith(targetRefreshFailed: false)
-            : state.copyWith(
-                selectedWorkout: Nullable(prefetched),
-                selectedWorkoutRequestId: requestId,
-                isLoading: false,
-                targetRefreshFailed: false,
-                error: const Nullable(null),
-              ),
-      );
-      return;
-    }
-    _prefetchedWorkout = null;
     if (!refresh) {
       emit(
         shouldClearHistory
@@ -339,7 +302,6 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
 
   Future<void> updateWorkout(int id, WorkoutInput input) async {
     _logger.info('Updating workout with id $id');
-    _prefetchedWorkout = null;
     emit(state.copyWith(isLoading: true));
 
     final result = await _workoutService.updateWorkout(id, input);
@@ -407,7 +369,6 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     return serializeFavorite(() async {
       if (isClosed) return;
       _logger.info('Updating workout favorite status with id $id');
-      _prefetchedWorkout = null;
       emit(state.copyWith(isLoading: true));
 
       final result = await _workoutService.updateWorkoutFavorite(
@@ -481,7 +442,6 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
 
   Future<void> deleteWorkout(int id) async {
     _logger.info("Deleting workout id: $id");
-    _prefetchedWorkout = null;
     emit(state.copyWith(isLoading: true));
 
     final result = await _workoutService.deleteWorkout(id);
@@ -565,14 +525,17 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     String? name,
   }) async {
     _logger.info('Duplicating workout id: $id');
-    final result = await _workoutService.duplicateWorkout(id, name: name);
+    final result = await _workoutService.duplicateWorkout(
+      id,
+      name: name,
+      hydrateDetails: false,
+    );
     if (result.isErr()) {
       _logger.warning('Failed to duplicate workout', result.error);
       return (value: null, errorMessage: result.error.description);
     }
 
     _logger.info('Workout duplicated successfully');
-    _prefetchedWorkout = result.value;
     if (!isClosed && _shouldRefreshWorkoutsForDuplicate(result.value)) {
       unawaited(_refreshWorkouts(state, silent: true));
     }
@@ -581,7 +544,6 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
 
   Future<void> refreshWorkoutSets(int workoutId, {int? targetsAsOf}) async {
     _logger.info('Refreshing workout sets for workout $workoutId');
-    _prefetchedWorkout = null;
 
     final int requestId = state.selectedWorkoutRequestId + 1;
     final int? expectedVersion = state.selectedWorkout?.id == workoutId
@@ -666,7 +628,6 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     required List<StandardSetInput> sets,
   }) async {
     _logger.info('Batch updating workout sets for workout $workoutId');
-    _prefetchedWorkout = null;
     emit(state.copyWith(isLoading: true, error: const Nullable(null)));
 
     final List<WorkoutSetUpsertInput> setsToUpsert = [];
@@ -734,7 +695,6 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     required List<ComplexSetInput> sets,
   }) async {
     _logger.info('Batch updating complex workout sets for workout $workoutId');
-    _prefetchedWorkout = null;
     emit(state.copyWith(isLoading: true, error: const Nullable(null)));
 
     if (sets.isEmpty) {
@@ -820,7 +780,6 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     required List<WorkoutCardioSetUpsertInput> sets,
   }) async {
     _logger.info('Batch updating cardio workout sets for workout $workoutId');
-    _prefetchedWorkout = null;
     emit(state.copyWith(isLoading: true, error: const Nullable(null)));
 
     final result = await _workoutService.batchUpsertCardioWorkoutSets(
@@ -1040,7 +999,6 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     shouldRefreshHistory,
   }) async {
     if (state.isSavingTargets) return false;
-    _prefetchedWorkout = null;
     final int? loadedSetExerciseId = state.targetHistorySetExerciseId;
     final bool wasLoadingHistory = state.isLoadingTargetHistory;
     final selectedBefore = state.selectedWorkout;

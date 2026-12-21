@@ -41,11 +41,6 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
       super(WorkoutPlanState.initial());
 
   final Logger _logger = Logger('WorkoutPlanCubit');
-  WorkoutPlanDto? _prefetchedWorkoutPlan;
-
-  void clearPrefetchedWorkoutPlan() {
-    _prefetchedWorkoutPlan = null;
-  }
 
   Future<void> getWorkoutPlans({
     String? name,
@@ -72,9 +67,6 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
     bool silent = false,
   }) async {
     final refresh = afterWrite != null;
-    if (!refresh) {
-      _prefetchedWorkoutPlan = null;
-    }
     _logger.info('Getting workout plans');
     final requestId = state.plansRequestId + 1;
     final limit = refresh ? query.offset + query.limit : query.limit;
@@ -153,19 +145,6 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
 
   Future<void> getWorkoutPlan(int id, {bool isRefresh = false}) async {
     _logger.info('Getting workout plan $id');
-    final prefetched = _prefetchedWorkoutPlan;
-    if (!isRefresh && prefetched != null && prefetched.id == id) {
-      _prefetchedWorkoutPlan = null;
-      emit(
-        state.copyWith(
-          selectedWorkoutPlan: Nullable(prefetched),
-          isLoading: false,
-          error: const Nullable(null),
-        ),
-      );
-      return;
-    }
-    _prefetchedWorkoutPlan = null;
     if (!isRefresh) {
       emit(state.copyWith(isLoading: true));
     }
@@ -223,7 +202,6 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
     required List<WorkoutPlanWeekBatchCreateInput> weeks,
   }) async {
     _logger.info('Creating workout plan version for plan $workoutPlanId');
-    _prefetchedWorkoutPlan = null;
     emit(state.copyWith(isLoading: true, error: const Nullable(null)));
 
     final result = await _workoutPlanService.createWorkoutPlanVersionWithWeeks(
@@ -261,7 +239,6 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
 
   Future<void> createWorkoutPlan(WorkoutPlanInput input) async {
     _logger.info('Creating workout plan');
-    _prefetchedWorkoutPlan = null;
     emit(state.copyWith(isLoading: true, error: const Nullable(null)));
 
     final result = await _workoutPlanService.createWorkoutPlan(input);
@@ -293,7 +270,6 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
 
   Future<void> updateWorkoutPlan(int id, WorkoutPlanInput input) async {
     _logger.info('Updating workout plan $id');
-    _prefetchedWorkoutPlan = null;
     emit(state.copyWith(isLoading: true));
 
     final result = await _workoutPlanService.updateWorkoutPlan(id, input);
@@ -334,7 +310,6 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
     return serializeFavorite(() async {
       if (isClosed) return;
       _logger.info('Updating workout plan favorite $id');
-      _prefetchedWorkoutPlan = null;
       emit(state.copyWith(isLoading: true));
 
       final result = await _workoutPlanService.updateWorkoutPlanFavorite(
@@ -380,7 +355,6 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
 
   Future<bool> deleteWorkoutPlan(int id) async {
     _logger.info('Deleting workout plan $id');
-    _prefetchedWorkoutPlan = null;
     emit(state.copyWith(isLoading: true));
 
     final result = await _workoutPlanService.deleteWorkoutPlan(id);
@@ -438,6 +412,7 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
     final result = await _workoutPlanService.duplicateWorkoutPlan(
       id,
       name: name,
+      hydrateDetails: false,
     );
     if (result.isErr()) {
       _logger.warning('Failed to duplicate workout plan $id', result.error);
@@ -445,7 +420,6 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
     }
 
     _logger.info('Workout plan $id duplicated successfully');
-    _prefetchedWorkoutPlan = result.value;
     if (!isClosed && _shouldRefreshPlansForDuplicate(result.value)) {
       unawaited(_refreshWorkoutPlans(state, silent: true));
     }

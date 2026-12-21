@@ -16,18 +16,23 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 
 import '../../../data/utils/enums.dart';
 import '../../../data/utils/time_of_day_value.dart';
 
 sealed class Formatters {
+  static String _pad2(int value) => value < 10 ? '0$value' : '$value';
+  static String _pad4(int value) => value.toString().padLeft(4, '0');
+
   static String formatDate(Units unit, DateTime date) {
+    final day = _pad2(date.day);
+    final month = _pad2(date.month);
+    final year = _pad4(date.year);
     switch (unit) {
       case Units.metric:
-        return DateFormat("dd/MM/yyyy").format(date);
+        return '$day/$month/$year';
       case Units.imperial:
-        return DateFormat("MM/dd/yyyy").format(date);
+        return '$month/$day/$year';
     }
   }
 
@@ -62,12 +67,7 @@ sealed class Formatters {
   }
 
   static String formatDateTime(Units unit, DateTime time) {
-    switch (unit) {
-      case Units.metric:
-        return DateFormat("dd/MM/yyyy HH:mm").format(time);
-      case Units.imperial:
-        return DateFormat("MM/dd/yyyy HH:mm").format(time);
-    }
+    return '${formatDate(unit, time)} ${formatTime(time)}';
   }
 
   static String formatRelativeDateTime(
@@ -80,7 +80,7 @@ sealed class Formatters {
   }
 
   static String formatTime(DateTime time) {
-    return DateFormat("HH:mm").format(time);
+    return '${_pad2(time.hour)}:${_pad2(time.minute)}';
   }
 
   static String formatTimeOfDay(TimeOfDayValue time) {
@@ -152,12 +152,12 @@ sealed class Formatters {
     return '$minReps';
   }
 
+  static final RegExp _weightDecimalPattern = RegExp(r'^\d*(?:\.\d{0,2})?$');
+
   static final TextInputFormatter weightDecimalInputFormatter =
       TextInputFormatter.withFunction(
         (oldValue, newValue) =>
-            RegExp(r'^\d*(?:\.\d{0,2})?$').hasMatch(newValue.text)
-            ? newValue
-            : oldValue,
+            _weightDecimalPattern.hasMatch(newValue.text) ? newValue : oldValue,
       );
 
   static String formatWeight(double weight) {

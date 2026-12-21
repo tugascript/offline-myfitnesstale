@@ -15,7 +15,6 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -26,9 +25,6 @@ import '../../core/design_system/design_system.dart';
 class MusclesSvgLoader extends SvgAssetLoader {
   static const String defaultAssetPath = 'assets/svgs/muscles.svg';
   static const String frontBackAssetPath = 'assets/svgs/muscles-front-back.svg';
-  static final RegExp _musclePathPattern = RegExp(
-    r'id="([a-z_]+)" fill="#[0-9a-fA-F]{6}"',
-  );
   static const Color defaultPrimaryColor = kPrimaryOrange900;
   static const Color defaultSecondaryColor = kPrimaryOrange200;
 
@@ -65,96 +61,155 @@ class MusclesSvgLoader extends SvgAssetLoader {
     Muscle.lowerBack: {'lower_back'},
   };
 
+  static const Map<String, int> _regionBitById = {
+    'chest': 1 << 0,
+    'front_delts': 1 << 1,
+    'rear_delts': 1 << 2,
+    'triceps': 1 << 3,
+    'neck': 1 << 4,
+    'trapezius': 1 << 5,
+    'lats': 1 << 6,
+    'biceps': 1 << 7,
+    'forearms': 1 << 8,
+    'quadriceps': 1 << 9,
+    'hamstrings': 1 << 10,
+    'glutes': 1 << 11,
+    'calves': 1 << 12,
+    'tibialis': 1 << 13,
+    'adductors': 1 << 14,
+    'upper_abs': 1 << 15,
+    'lower_abs': 1 << 16,
+    'obliques': 1 << 17,
+    'lower_back': 1 << 18,
+  };
+
+  static const Map<Muscle, int> _muscleRegionMask = {
+    Muscle.chest: 1 << 0,
+    Muscle.upperChest: 1 << 0,
+    Muscle.lowerChest: 1 << 0,
+    Muscle.innerChest: 1 << 0,
+    Muscle.shoulders: (1 << 1) | (1 << 2),
+    Muscle.frontDelts: 1 << 1,
+    Muscle.sideDelts: 1 << 1,
+    Muscle.rearDelts: 1 << 2,
+    Muscle.triceps: 1 << 3,
+    Muscle.neck: 1 << 4,
+    Muscle.trapezius: 1 << 5,
+    Muscle.upperTrapezius: 1 << 5,
+    Muscle.middleTrapezius: 1 << 5,
+    Muscle.lowerTrapezius: 1 << 5,
+    Muscle.rhomboids: 1 << 5,
+    Muscle.lats: 1 << 6,
+    Muscle.biceps: 1 << 7,
+    Muscle.brachialis: 1 << 7,
+    Muscle.forearms: 1 << 8,
+    Muscle.quadriceps: 1 << 9,
+    Muscle.hamstrings: 1 << 10,
+    Muscle.glutes: 1 << 11,
+    Muscle.calves: 1 << 12,
+    Muscle.tibialis: 1 << 13,
+    Muscle.adductors: 1 << 14,
+    Muscle.abdominals: (1 << 15) | (1 << 16),
+    Muscle.upperAbs: 1 << 15,
+    Muscle.lowerAbs: 1 << 16,
+    Muscle.obliques: 1 << 17,
+    Muscle.lowerBack: 1 << 18,
+  };
+
+  static int _maskFor(Set<Muscle> muscles) {
+    var mask = 0;
+    for (final muscle in muscles) {
+      mask |= _muscleRegionMask[muscle] ?? 0;
+    }
+    return mask;
+  }
+
   final TargetMuscles muscles;
+  final int primaryMask;
+  final int secondaryMask;
   final Color primaryColor;
   final Color secondaryColor;
 
-  const MusclesSvgLoader({
+  MusclesSvgLoader._({
     required this.muscles,
-    this.primaryColor = defaultPrimaryColor,
-    this.secondaryColor = defaultSecondaryColor,
-    String assetName = defaultAssetPath,
+    required this.primaryMask,
+    required this.secondaryMask,
+    required this.primaryColor,
+    required this.secondaryColor,
+    required String assetName,
     super.assetBundle,
     super.packageName,
-  }) : super(assetName);
+  }) : super(
+         assetName,
+         colorMapper: _MusclesColorMapper(
+           primaryMask: primaryMask,
+           secondaryMask: secondaryMask,
+           primaryColor: primaryColor,
+           secondaryColor: secondaryColor,
+         ),
+       );
 
-  static Set<String> resolveRegionIds(Set<Muscle> muscleSet) {
-    final regionIds = <String>{};
-    for (final muscle in muscleSet) {
-      final mapped = muscleToSvgRegionIds[muscle];
-      if (mapped != null) {
-        regionIds.addAll(mapped);
-      }
-    }
-    return regionIds;
-  }
-
-  static String colorToHex(Color color) {
-    final r = (color.r * 255.0).round().clamp(0, 255);
-    final g = (color.g * 255.0).round().clamp(0, 255);
-    final b = (color.b * 255.0).round().clamp(0, 255);
-    return '#${r.toRadixString(16).padLeft(2, '0')}'
-        '${g.toRadixString(16).padLeft(2, '0')}'
-        '${b.toRadixString(16).padLeft(2, '0')}';
-  }
-
-  static String paintSvg(
-    String rawSvg, {
+  factory MusclesSvgLoader({
     required TargetMuscles muscles,
     Color primaryColor = defaultPrimaryColor,
     Color secondaryColor = defaultSecondaryColor,
+    String assetName = defaultAssetPath,
+    AssetBundle? assetBundle,
+    String? packageName,
   }) {
-    final primaryRegions = resolveRegionIds(muscles.primary);
-    final secondaryRegions = resolveRegionIds(muscles.secondary)
-        .difference(primaryRegions);
-
-    final primaryHex = colorToHex(primaryColor);
-    final secondaryHex = colorToHex(secondaryColor);
-
-    return rawSvg.replaceAllMapped(_musclePathPattern, (match) {
-      final id = match.group(1);
-      if (id == null) return match.group(0)!;
-      if (primaryRegions.contains(id)) {
-        return 'id="$id" fill="$primaryHex"';
-      }
-      if (secondaryRegions.contains(id)) {
-        return 'id="$id" fill="$secondaryHex"';
-      }
-      return match.group(0)!;
-    });
-  }
-
-  @override
-  String provideSvg(ByteData? message) {
-    final rawSvg = super.provideSvg(message);
-    return paintSvg(
-      rawSvg,
+    final primaryMask = _maskFor(muscles.primary);
+    final secondaryMask = _maskFor(muscles.secondary) & ~primaryMask;
+    return MusclesSvgLoader._(
       muscles: muscles,
+      primaryMask: primaryMask,
+      secondaryMask: secondaryMask,
       primaryColor: primaryColor,
       secondaryColor: secondaryColor,
+      assetName: assetName,
+      assetBundle: assetBundle,
+      packageName: packageName,
     );
+  }
+}
+
+@immutable
+final class _MusclesColorMapper extends ColorMapper {
+  final int primaryMask;
+  final int secondaryMask;
+  final Color primaryColor;
+  final Color secondaryColor;
+
+  const _MusclesColorMapper({
+    required this.primaryMask,
+    required this.secondaryMask,
+    required this.primaryColor,
+    required this.secondaryColor,
+  });
+
+  @override
+  Color substitute(
+    String? id,
+    String elementName,
+    String attributeName,
+    Color color,
+  ) {
+    if (attributeName != 'fill' || id == null) return color;
+    final bit = MusclesSvgLoader._regionBitById[id];
+    if (bit == null) return color;
+    if ((primaryMask & bit) != 0) return primaryColor;
+    if ((secondaryMask & bit) != 0) return secondaryColor;
+    return color;
   }
 
   @override
-  SvgCacheKey cacheKey(BuildContext? context) {
-    final svgTheme = getTheme(context);
-    return SvgCacheKey(
-      theme: svgTheme,
-      colorMapper: colorMapper,
-      keyData: this,
-    );
-  }
-
-  @override
-  bool operator ==(Object other) {
-    return other is MusclesSvgLoader &&
-        super == other &&
-        other.muscles == muscles &&
-        other.primaryColor == primaryColor &&
-        other.secondaryColor == secondaryColor;
-  }
+  bool operator ==(Object other) =>
+      other is _MusclesColorMapper &&
+      other.primaryMask == primaryMask &&
+      other.secondaryMask == secondaryMask &&
+      other.primaryColor == primaryColor &&
+      other.secondaryColor == secondaryColor;
 
   @override
   int get hashCode =>
-      Object.hash(super.hashCode, muscles, primaryColor, secondaryColor);
+      Object.hash(primaryMask, secondaryMask, primaryColor, secondaryColor);
 }

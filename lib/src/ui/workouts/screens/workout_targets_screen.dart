@@ -455,96 +455,123 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
         return AppScaffold(
           title: '${workout.name} Targets',
           isEntity: true,
-          scrollable: true,
-          body: Padding(
-            padding: EdgeInsets.all(sizes.viewPadding),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (needsSyncRetry) ...[
-                  AppCallout(
-                    tone: AppCalloutTone.warning,
-                    icon: Icons.sync_problem,
-                    message: _entryRefreshFailed && !state.targetRefreshFailed
-                        ? 'Failed to refresh current targets. Retry sync before editing or saving.'
-                        : 'Targets were saved, but refreshing the latest values failed. Retry sync before making further changes.',
-                    action: AppOutlinedButton(
-                      label: 'Retry sync',
-                      icon: Icons.refresh,
-                      isDense: true,
-                      onPressed: _isRefreshingEntry
-                          ? null
-                          : _refreshWorkoutTargets,
-                    ),
-                  ),
-                  SizedBox(height: sizes.spacing),
-                ],
-                for (int setIdx = 0; setIdx < sets.length; setIdx++) ...[
-                  if (setIdx > 0) SizedBox(height: sizes.spacing),
-                  _SetTargetsCard(
-                    set: sets[setIdx],
-                    setNumber: setIdx + 1,
-                    roundsText: _formatSetRounds(sets[setIdx]),
-                    restText: _formatSetRest(sets[setIdx]),
-                    draftsBySetExerciseId: _draftsBySetExerciseId,
-                    units: units,
-                    isLoading: isSyncBlocked,
-                    onDraftChanged: (setExerciseId, updatedTargets) {
-                      setState(() {
-                        _draftsBySetExerciseId[setExerciseId] = updatedTargets;
-                      });
-                    },
-                    onOpenHistory: (exercise) async {
-                      final workoutCubit = context.read<WorkoutCubit>();
-                      _pendingHistoryReconcileSetExerciseId = exercise.id;
-                      await showAppModal<void>(
-                        context: context,
-                        builder: (_) => WorkoutTargetHistoryModal(
-                          workoutId: workout.id,
-                          workoutSetExerciseId: exercise.id,
-                          primaryExerciseId: exercise.exerciseId,
-                          exerciseName: exercise.exercise?.name ?? 'Exercise',
-                          units: units,
+          scrollable: false,
+          body: CustomScrollView(
+            slivers: [
+              SliverPadding(
+                padding: EdgeInsets.all(sizes.viewPadding),
+                sliver: SliverMainAxisGroup(
+                  slivers: [
+                    if (needsSyncRetry)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: EdgeInsets.only(bottom: sizes.spacing),
+                          child: AppCallout(
+                            tone: AppCalloutTone.warning,
+                            icon: Icons.sync_problem,
+                            message:
+                                _entryRefreshFailed &&
+                                    !state.targetRefreshFailed
+                                ? 'Failed to refresh current targets. Retry sync before editing or saving.'
+                                : 'Targets were saved, but refreshing the latest values failed. Retry sync before making further changes.',
+                            action: AppOutlinedButton(
+                              label: 'Retry sync',
+                              icon: Icons.refresh,
+                              isDense: true,
+                              onPressed: _isRefreshingEntry
+                                  ? null
+                                  : _refreshWorkoutTargets,
+                            ),
+                          ),
                         ),
-                      );
-                      if (!mounted) return;
-                      if (workoutCubit.state.isSavingTargets) return;
-                      _pendingHistoryReconcileSetExerciseId = null;
-                      final refreshed = workoutCubit.state.selectedWorkout;
-                      if (refreshed != null &&
-                          refreshed.id == widget.workoutId) {
-                        setState(() {
-                          _reconcileSetExerciseFromWorkout(
-                            refreshed,
-                            exercise.id,
-                          );
-                        });
-                      }
-                    },
-                  ),
-                ],
-                SizedBox(height: sizes.betweenSpacing),
-                AppSaveButtons(
-                  isLoading: isBusy,
-                  onCancel: isBusy
-                      ? null
-                      : () {
-                          if (context.canPop()) {
-                            context.pop();
-                          }
-                        },
-                  onSave: isSyncBlocked ? null : () => _onSave(workout),
+                      ),
+                    SliverList.builder(
+                      itemCount: sets.length,
+                      itemBuilder: (context, setIdx) => Padding(
+                        padding: EdgeInsets.only(
+                          bottom: setIdx < sets.length - 1 ? sizes.spacing : 0,
+                        ),
+                        child: _SetTargetsCard(
+                          set: sets[setIdx],
+                          setNumber: setIdx + 1,
+                          roundsText: _formatSetRounds(sets[setIdx]),
+                          restText: _formatSetRest(sets[setIdx]),
+                          draftsBySetExerciseId: _draftsBySetExerciseId,
+                          units: units,
+                          isLoading: isSyncBlocked,
+                          onDraftChanged: (setExerciseId, updatedTargets) {
+                            setState(() {
+                              _draftsBySetExerciseId[setExerciseId] =
+                                  updatedTargets;
+                            });
+                          },
+                          onOpenHistory: (exercise) async {
+                            final workoutCubit = context.read<WorkoutCubit>();
+                            _pendingHistoryReconcileSetExerciseId = exercise.id;
+                            await showAppModal<void>(
+                              context: context,
+                              builder: (_) => WorkoutTargetHistoryModal(
+                                workoutId: workout.id,
+                                workoutSetExerciseId: exercise.id,
+                                primaryExerciseId: exercise.exerciseId,
+                                exerciseName:
+                                    exercise.exercise?.name ?? 'Exercise',
+                                units: units,
+                              ),
+                            );
+                            if (!mounted) return;
+                            if (workoutCubit.state.isSavingTargets) return;
+                            _pendingHistoryReconcileSetExerciseId = null;
+                            final refreshed =
+                                workoutCubit.state.selectedWorkout;
+                            if (refreshed != null &&
+                                refreshed.id == widget.workoutId) {
+                              setState(() {
+                                _reconcileSetExerciseFromWorkout(
+                                  refreshed,
+                                  exercise.id,
+                                );
+                              });
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.only(top: sizes.betweenSpacing),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            AppSaveButtons(
+                              isLoading: isBusy,
+                              onCancel: isBusy
+                                  ? null
+                                  : () {
+                                      if (context.canPop()) {
+                                        context.pop();
+                                      }
+                                    },
+                              onSave: isSyncBlocked
+                                  ? null
+                                  : () => _onSave(workout),
+                            ),
+                            SizedBox(height: sizes.spacing),
+                            Text(
+                              'Changes take effect immediately and leave past workout history unchanged.',
+                              style: TextStyle(
+                                fontSize: sizes.smallFontSize,
+                                color: colors.textSubtle,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                SizedBox(height: sizes.spacing),
-                Text(
-                  'Changes take effect immediately and leave past workout history unchanged.',
-                  style: TextStyle(
-                    fontSize: sizes.smallFontSize,
-                    color: colors.textSubtle,
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         );
       },

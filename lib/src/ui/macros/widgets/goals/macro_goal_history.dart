@@ -88,7 +88,7 @@ class MacroGoalHistory extends StatelessWidget {
         isLoading || (!hasLoaded && !hasError && history.isEmpty);
 
     if (!showSkeleton && hasError && history.isEmpty) {
-      return Column(
+      final errorWidget = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildHeader(sizes),
@@ -109,10 +109,11 @@ class MacroGoalHistory extends StatelessWidget {
           ),
         ],
       );
+      return SliverToBoxAdapter(child: errorWidget);
     }
 
     if (!showSkeleton && history.isEmpty) {
-      return Column(
+      final emptyWidget = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildHeader(sizes),
@@ -120,62 +121,64 @@ class MacroGoalHistory extends StatelessWidget {
           AppEmptyState.list(message: 'Empty history', icon: Icons.history),
         ],
       );
+      return SliverToBoxAdapter(child: emptyWidget);
     }
 
     final showInitialSkeleton = showSkeleton && history.isEmpty;
     final showLoadMoreError =
         !isLoading && history.isNotEmpty && hasError && onLoadMoreRetry != null;
     final items = showInitialSkeleton ? _skeletonHistoryGoals : history;
+    final itemCount = items.length + (showLoadMoreError ? 1 : 0);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: EdgeInsets.only(left: sizes.halfSpacing),
-          child: _buildHeader(sizes),
-        ),
-        SizedBox(height: sizes.spacing),
-        AppSkeleton(
-          enabled: showInitialSkeleton,
-          child: ListView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: items.length + (showLoadMoreError ? 1 : 0),
-            itemBuilder: (context, index) {
-              if (index == items.length) {
-                return Padding(
-                  padding: EdgeInsets.all(sizes.padding),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        errorDescription ??
-                            'Could not load more macro goals history',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: sizes.fontSize),
-                      ),
-                      SizedBox(height: sizes.halfSpacing),
-                      AppTextButton(
-                        key: const ValueKey(
-                          'macro-goal-history-load-more-retry',
-                        ),
-                        isDense: true,
-                        label: 'Retry',
-                        icon: Icons.refresh,
-                        onPressed: onLoadMoreRetry,
-                      ),
-                    ],
-                  ),
-                );
-              }
+    Widget buildItem(BuildContext context, int index) {
+      if (index == items.length) {
+        return Padding(
+          padding: EdgeInsets.all(sizes.padding),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                errorDescription ?? 'Could not load more macro goals history',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: sizes.fontSize),
+              ),
+              SizedBox(height: sizes.halfSpacing),
+              AppTextButton(
+                key: const ValueKey('macro-goal-history-load-more-retry'),
+                isDense: true,
+                label: 'Retry',
+                icon: Icons.refresh,
+                onPressed: onLoadMoreRetry,
+              ),
+            ],
+          ),
+        );
+      }
 
-              return MacroGoalCard(
-                macroGoal: items[index],
-                isSkeleton: showInitialSkeleton,
-              );
-            },
+      return MacroGoalCard(
+        macroGoal: items[index],
+        isSkeleton: showInitialSkeleton,
+      );
+    }
+
+    final sliverList = SliverList.builder(
+      itemCount: itemCount,
+      itemBuilder: buildItem,
+    );
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: sizes.halfSpacing,
+              bottom: sizes.spacing,
+            ),
+            child: _buildHeader(sizes),
           ),
         ),
+        showInitialSkeleton
+            ? AppSkeleton.sliver(enabled: true, sliver: sliverList)
+            : sliverList,
       ],
     );
   }

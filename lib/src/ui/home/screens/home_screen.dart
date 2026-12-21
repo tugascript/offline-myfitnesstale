@@ -119,10 +119,29 @@ class _HomeScreenState extends State<HomeScreen> {
           _loadActiveDataIfNeeded(profileState);
         },
         child: BlocBuilder<ProfileCubit, ProfileState>(
+          buildWhen: (previous, current) =>
+              (previous.profile == null) != (current.profile == null) ||
+              previous.isInitiated != current.isInitiated ||
+              previous.isLoading != current.isLoading ||
+              previous.error != current.error,
           builder: (context, profileState) {
             return BlocBuilder<WorkoutPlanRecordCubit, WorkoutPlanRecordState>(
+              buildWhen: (previous, current) =>
+                  previous.hasLoadedActivePlan != current.hasLoadedActivePlan ||
+                  previous.isLoading != current.isLoading ||
+                  (previous.currentPlanRecord.workoutPlan == null) !=
+                      (current.currentPlanRecord.workoutPlan == null) ||
+                  previous.error != current.error,
               builder: (context, workoutPlanState) {
                 return BlocBuilder<MacroTrackingCubit, MacroTrackingState>(
+                  buildWhen: (previous, current) =>
+                      previous.hasLoadedActiveGoal !=
+                          current.hasLoadedActiveGoal ||
+                      previous.isLoadingActiveGoal !=
+                          current.isLoadingActiveGoal ||
+                      (previous.activeGoal == null) !=
+                          (current.activeGoal == null) ||
+                      previous.error != current.error,
                   builder: (context, macroState) {
                     final hasProfileError =
                         profileState.profile == null &&

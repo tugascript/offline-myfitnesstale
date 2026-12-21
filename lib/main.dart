@@ -15,6 +15,9 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
@@ -23,19 +26,8 @@ import './my_app.dart';
 import './src/data/services/notifications/local_notifications_service.dart';
 import './src/data/services/sqlite/database_helper.dart';
 
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-
-  // Initialize logging
-  Logger.root.level = Level.ALL;
-  Logger.root.onRecord.listen((record) {
-    debugPrint(
-      '${record.level.name}: ${record.time}: ${record.loggerName}: ${record.message}',
-    );
-  });
-
+Future<void> _initializeDatabase() async {
   try {
-    // Initialize the SQLite database
     Logger('Database').info('Initializing database...');
     await DatabaseHelper().initialize();
     Logger('Database').info('Database initialized successfully');
@@ -43,21 +35,45 @@ void main() async {
     Logger('Database').severe('Failed to initialize database: $e');
     rethrow;
   }
+}
 
-  final localNotificationsService = LocalNotificationsService.create();
+Future<void> _initializeLocalNotifications(
+  LocalNotificationsService service,
+) async {
   try {
     Logger('Notifications').info('Initializing local notifications...');
-    await localNotificationsService.initialize();
+    await service.initialize();
     Logger('Notifications').info('Local notifications initialized');
   } catch (e, stackTrace) {
     Logger('Notifications')
         .warning('Failed to initialize local notifications', e, stackTrace);
   }
+}
 
-  SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-    DeviceOrientation.portraitDown,
-  ]).then((_) {
-    runApp(MyApp(localNotificationsService: localNotificationsService));
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  Logger.root.level = kDebugMode ? Level.ALL : Level.OFF;
+  if (kDebugMode) {
+    Logger.root.onRecord.listen((record) {
+      debugPrint(
+        '${record.level.name}: ${record.time}: ${record.loggerName}: ${record.message}',
+      );
+    });
+  }
+
+  await Future.wait<void>([
+    _initializeDatabase(),
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]),
+  ]);
+
+  final localNotificationsService = LocalNotificationsService.create();
+  runApp(MyApp(localNotificationsService: localNotificationsService));
+
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(_initializeLocalNotifications(localNotificationsService));
   });
 }

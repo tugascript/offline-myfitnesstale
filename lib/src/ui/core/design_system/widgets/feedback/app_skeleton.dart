@@ -43,6 +43,22 @@ class AppSkeleton extends StatelessWidget {
     return _AppSkeletonListPlaceholder(itemCount: itemCount, padding: padding);
   }
 
+  /// Ready-made sliver skeleton wrapper enforcing square text bone corners.
+  static Widget sliver({
+    Key? key,
+    required bool enabled,
+    required Widget sliver,
+    bool ignoreContainers = false,
+  }) {
+    return SliverSkeletonizer(
+      key: key,
+      enabled: enabled,
+      ignoreContainers: ignoreContainers,
+      textBoneBorderRadius: const TextBoneBorderRadius(BorderRadius.zero),
+      child: sliver,
+    );
+  }
+
   /// Ready-made skeleton detail placeholder for initial detail/edit loading.
   static Widget detailPlaceholder({
     EdgeInsetsGeometry? padding,

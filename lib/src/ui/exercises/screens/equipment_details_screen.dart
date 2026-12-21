@@ -162,37 +162,40 @@ class _EquipmentDetailsScreenState extends State<EquipmentDetailsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: SingleChildScrollView(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          EquipmentHeaderCard(
-                            equipment: equipment,
-                            relatedExercisesCount: relatedExercises.length,
-                            onFavoriteToggle: () =>
-                                _toggleFavorite(equipment.isFavorite),
+                    child: CustomScrollView(
+                      slivers: [
+                        SliverToBoxAdapter(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              EquipmentHeaderCard(
+                                equipment: equipment,
+                                relatedExercisesCount: relatedExercises.length,
+                                onFavoriteToggle: () =>
+                                    _toggleFavorite(equipment.isFavorite),
+                              ),
+                              SizedBox(height: sizes.betweenSpacing),
+                              Text(
+                                'Related Exercises',
+                                style: TextStyle(
+                                  fontSize: sizes.titleFontSize,
+                                  fontWeight: FontWeight.bold,
+                                  color: colors.textMuted,
+                                ),
+                              ),
+                              SizedBox(height: sizes.spacing),
+                            ],
                           ),
-                          SizedBox(height: sizes.betweenSpacing),
-                          Text(
-                            'Related Exercises',
-                            style: TextStyle(
-                              fontSize: sizes.titleFontSize,
-                              fontWeight: FontWeight.bold,
-                              color: colors.textMuted,
-                            ),
-                          ),
-                          SizedBox(height: sizes.spacing),
-                          ExercisesList(
-                            isLoading: isSkeletonLoading
-                                ? false
-                                : state.isLoading,
-                            exercises: relatedExercises,
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            emptyHeight: sizes.buttonSize * 3,
-                          ),
-                        ],
-                      ),
+                        ),
+                        ExercisesList(
+                          isLoading: isSkeletonLoading
+                              ? false
+                              : state.isLoading,
+                          exercises: relatedExercises,
+                          asSliver: true,
+                          emptyHeight: sizes.buttonSize * 3,
+                        ),
+                      ],
                     ),
                   ),
                   if (equipment.createdBy == CreatedBy.user) ...[
