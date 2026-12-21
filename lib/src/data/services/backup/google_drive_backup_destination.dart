@@ -456,7 +456,11 @@ final class GoogleDriveBackupDestination implements BackupDestination {
         return await action(token);
       } on _UnauthorizedException {
         _invalidateTokenCache();
-        await _authClient.clearToken(token: token);
+        try {
+          await _authClient.clearToken(token: token);
+        } catch (e, st) {
+          _logger.warning('Failed to clear expired Google Drive token', e, st);
+        }
       }
     }
     throw const BackupDestinationException(
@@ -555,10 +559,20 @@ final class GoogleDriveBackupDestination implements BackupDestination {
 
     final raf = await stagedFile.open();
     try {
+      const maxRecoveryRetries = 3;
+      final maxIterations = (fileLength ~/ _uploadChunkBytes) + 16;
       var offset = 0;
       var retriedCurrentChunk = false;
       var noProgressRetries = 0;
+      var recoveryRetries = 0;
+      var iterations = 0;
       while (offset < fileLength) {
+        if (++iterations > maxIterations) {
+          throw const BackupDestinationException(
+            BackupErrorCode.networkError,
+            'Google Drive resumable upload exceeded retry limit.',
+          );
+        }
         final remaining = fileLength - offset;
         final chunkSize = remaining < _uploadChunkBytes
             ? remaining
@@ -573,6 +587,7 @@ final class GoogleDriveBackupDestination implements BackupDestination {
         }
         final endByte = offset + chunk.length - 1;
         http.Response? resp;
+        BackupDestinationException? networkError;
         try {
           resp = await _send(
             () => _httpClient.put(
@@ -589,9 +604,15 @@ final class GoogleDriveBackupDestination implements BackupDestination {
           if (e.code != BackupErrorCode.networkError || retriedCurrentChunk) {
             rethrow;
           }
+          networkError = e;
         }
 
         if (resp == null || (resp.statusCode >= 500 && !retriedCurrentChunk)) {
+          if (recoveryRetries >= maxRecoveryRetries) {
+            if (networkError != null) throw networkError;
+            _throwHttpStatusError(resp!.statusCode, resp.body);
+          }
+          recoveryRetries++;
           retriedCurrentChunk = true;
           final status = await _queryResumableOffset(
             sessionUri: sessionUri,
@@ -674,10 +695,13 @@ final class GoogleDriveBackupDestination implements BackupDestination {
     final sessionUri = sessionUriRaw == null
         ? null
         : Uri.tryParse(sessionUriRaw);
-    if (sessionUri == null) {
+    if (sessionUri == null ||
+        !sessionUri.isAbsolute ||
+        sessionUri.scheme != 'https' ||
+        !sessionUri.host.endsWith('.googleapis.com')) {
       throw const BackupDestinationException(
         BackupErrorCode.networkError,
-        'Google Drive resumable upload did not return a session URI.',
+        'Google Drive resumable upload did not return a valid session URI.',
       );
     }
     return sessionUri;
@@ -718,7 +742,7 @@ final class GoogleDriveBackupDestination implements BackupDestination {
       );
     }
     if (statusResp.statusCode == 404) throw const _FolderNotFoundException();
-    return (nextOffset: null, completed: null);
+    _throwHttpStatusError(statusResp.statusCode, statusResp.body);
   }
 
   int? _parseNextOffset(String? rangeHeader) {
@@ -830,7 +854,10 @@ final class GoogleDriveBackupDestination implements BackupDestination {
         );
       }
       if (lower.contains('insufficientfilepermissions') ||
-          lower.contains('insufficientpermissions')) {
+          lower.contains('insufficientpermissions') ||
+          lower.contains('insufficientscopes') ||
+          lower.contains('appnotauthorizedtofile') ||
+          lower.contains('domainpolicy')) {
         throw const BackupDestinationException(
           BackupErrorCode.authRequired,
           'Google Drive permissions expired. Please reconnect.',

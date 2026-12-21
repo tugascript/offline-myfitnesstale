@@ -27,6 +27,7 @@ import '../../../utils/result.dart';
 import '../../models/sqlite/backup_config_model.dart';
 import '../../models/sqlite/backup_model.dart';
 import '../../models/sqlite/backup_passkeys_model.dart';
+import '../../models/sqlite/editor_draft_model.dart';
 import '../../models/sqlite/migration_model.dart';
 import '../../models/sqlite/profile_model.dart';
 import '../../services/backup/backup_crypto.dart';
@@ -606,12 +607,30 @@ final class BackupRepository implements Repository {
       }
     }
     try {
+      String? previousLocalFolderUri;
       await _migrationDao.startTransaction<void>((txn) async {
+        final existingConfigs = await txn.query(
+          BackupConfig.table,
+          columns: [
+            BackupConfigColumns.provider.value,
+            BackupConfigColumns.destinationUri.value,
+          ],
+          orderBy: BackupConfigColumns.id.orderAsc,
+          limit: 1,
+        );
+        if (existingConfigs.isNotEmpty &&
+            existingConfigs.first[BackupConfigColumns.provider.value] ==
+                BackupProvider.localFile.value) {
+          previousLocalFolderUri =
+              existingConfigs.first[BackupConfigColumns.destinationUri.value]
+                  as String?;
+        }
         await txn.rawQuery('PRAGMA defer_foreign_keys = ON');
         final deleteBatch = txn.batch();
         deleteBatch.delete(Backup.table);
         deleteBatch.delete(BackupConfig.table);
         deleteBatch.delete(BackupPasskeys.table);
+        deleteBatch.delete(EditorDraft.table);
         for (final tableName in BackupJsonCodec.importTableNames.reversed) {
           deleteBatch.delete(tableName);
         }
@@ -644,7 +663,9 @@ final class BackupRepository implements Repository {
           );
         }
       });
-      await _scheduledCoordinator.cleanupScheduledBackupStateAfterRestore();
+      await _scheduledCoordinator.cleanupScheduledBackupStateAfterRestore(
+        previousLocalFolderUri: previousLocalFolderUri,
+      );
       return ok(null);
     } on BackupImportValidationException catch (e) {
       _logger.warning('Invalid backup import payload: ${e.message}');
@@ -752,30 +773,31 @@ final class BackupRepository implements Repository {
     );
     final importsDir = File(staged.filePath).parent;
     var shouldCleanup = true;
-    final acquiredLock = await _schedulerService.tryAcquireExecutionLock();
-    if (!acquiredLock) {
-      shouldCleanup = false;
-      final keepForPasswordRetry =
-          staged.format == BackupFileFormat.encryptedBackup &&
-          !cleanupOnDecryptionError;
-      if (!keepForPasswordRetry) {
-        try {
-          final stagedFile = File(staged.filePath);
-          if (await stagedFile.exists()) {
-            await stagedFile.delete();
-          }
-        } catch (e, st) {
-          _logger.warning('Failed to delete staged import file', e, st);
-        }
-      }
-      return err(
-        const ServiceError(
-          type: BackupImportErrorTypes.backupInProgress,
-          description: 'A backup is currently in progress. Please try again in a moment.',
-        ),
-      );
-    }
+    var acquiredLock = false;
     try {
+      acquiredLock = await _schedulerService.tryAcquireExecutionLock();
+      if (!acquiredLock) {
+        shouldCleanup = false;
+        final keepForPasswordRetry =
+            staged.format == BackupFileFormat.encryptedBackup &&
+            !cleanupOnDecryptionError;
+        if (!keepForPasswordRetry) {
+          try {
+            final stagedFile = File(staged.filePath);
+            if (await stagedFile.exists()) {
+              await stagedFile.delete();
+            }
+          } catch (e, st) {
+            _logger.warning('Failed to delete staged import file', e, st);
+          }
+        }
+        return err(
+          const ServiceError(
+            type: BackupImportErrorTypes.backupInProgress,
+            description: 'A backup is currently in progress. Please try again in a moment.',
+          ),
+        );
+      }
       final migrationResult = await _selectLatestAppliedMigration(
         missingDescription: 'No applied migration metadata found for import',
       );
@@ -882,7 +904,9 @@ final class BackupRepository implements Repository {
         ),
       );
     } finally {
-      await _schedulerService.releaseExecutionLock();
+      if (acquiredLock) {
+        await _schedulerService.releaseExecutionLock();
+      }
       if (shouldCleanup) {
         await _fileStorageService.cleanupImportFiles(directory: importsDir);
       }

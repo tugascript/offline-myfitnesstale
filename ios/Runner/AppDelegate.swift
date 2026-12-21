@@ -61,17 +61,17 @@ import UserNotifications
       guard !finished else { return }
       finished = true
       let engineToDestroy = bgEngine
+      let channelsToDispose = bgChannels
       bgEngine = nil
       bgChannels = nil
 
-      DispatchQueue.main.async {
-        engineToDestroy?.destroyContext()
-        BackupExecutionLock.shared.release(owner: lockOwner)
-        if rescheduleFromDefaults {
-          BackupPlatformChannels.rescheduleBackgroundTaskFromDefaultsIfEnabled()
-        }
-        task.setTaskCompleted(success: success)
+      channelsToDispose?.dispose()
+      engineToDestroy?.destroyContext()
+      BackupExecutionLock.shared.release(owner: lockOwner)
+      if rescheduleFromDefaults {
+        BackupPlatformChannels.rescheduleBackgroundTaskFromDefaultsIfEnabled()
       }
+      task.setTaskCompleted(success: success)
     }
 
     task.expirationHandler = {
@@ -82,6 +82,15 @@ import UserNotifications
       guard !finished else { return }
       let engine = FlutterEngine(name: "scheduled_backup_engine", project: nil, allowHeadlessExecution: true)
       bgEngine = engine
+
+      guard engine.run(
+        withEntrypoint: "runScheduledBackupEntrypoint",
+        libraryURI: "package:myfitnesstale/src/data/services/backup/backup_background_entrypoint.dart"
+      ) else {
+        cleanup(false, true)
+        return
+      }
+      GeneratedPluginRegistrant.register(with: engine)
 
       let messenger = engine.binaryMessenger
       Self.registerBackupExclusionChannel(messenger: messenger)
@@ -107,15 +116,6 @@ import UserNotifications
           result(FlutterMethodNotImplemented)
         }
       }
-
-      guard engine.run(
-        withEntrypoint: "runScheduledBackupEntrypoint",
-        libraryURI: "package:myfitnesstale/src/data/services/backup/backup_background_entrypoint.dart"
-      ) else {
-        cleanup(false, true)
-        return
-      }
-      GeneratedPluginRegistrant.register(with: engine)
     }
   }
 
@@ -173,6 +173,7 @@ import UserNotifications
     let messenger = engineBridge.applicationRegistrar.messenger()
 
     Self.registerBackupExclusionChannel(messenger: messenger)
+    self.backupPlatformChannels?.dispose()
     let channels = BackupPlatformChannels(presenterProvider: { Self.topViewController() })
     channels.register(messenger: messenger)
     self.backupPlatformChannels = channels

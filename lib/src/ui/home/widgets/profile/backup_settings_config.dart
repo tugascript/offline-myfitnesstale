@@ -281,8 +281,9 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
                     isBusy: isBusy,
                     isRunningScheduledBackup: state.isRunningScheduledBackup,
                     onChangePasskeyPressed: _onChangePasskeyPressed,
-                    onPromptEnableEncryption: () =>
-                        _promptAndEnableEncryption(cubit),
+                    onPromptEnableEncryption: () => config.encrypted
+                        ? _onChangePasskeyPressed()
+                        : _promptAndEnableEncryption(cubit),
                     lastBackupDateFormat: _lastBackupDateFormat,
                   ),
                 ],

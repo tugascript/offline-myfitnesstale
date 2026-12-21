@@ -84,11 +84,22 @@ final class BackupPlatformChannels {
   private var activeFolderPickerDelegate: FolderPickerDelegate?
   private(set) var didUpdateSchedule = false
 
+  private var registeredChannels: [FlutterMethodChannel] = []
+
   init(presenterProvider: (() -> UIViewController?)?) {
     self.presenterProvider = presenterProvider
   }
 
   deinit {
+    BackupExecutionLock.shared.release(owner: self)
+  }
+
+  func dispose() {
+    for channel in registeredChannels {
+      channel.setMethodCallHandler(nil)
+    }
+    registeredChannels.removeAll()
+    activeFolderPickerDelegate = nil
     BackupExecutionLock.shared.release(owner: self)
   }
 
@@ -113,7 +124,9 @@ final class BackupPlatformChannels {
     _ name: String,
     _ handler: @escaping FlutterMethodCallHandler
   ) {
-    FlutterMethodChannel(name: name, binaryMessenger: messenger).setMethodCallHandler(handler)
+    let channel = FlutterMethodChannel(name: name, binaryMessenger: messenger)
+    channel.setMethodCallHandler(handler)
+    registeredChannels.append(channel)
   }
 
   static func registerBackgroundTaskRequest(earliestBeginSeconds: TimeInterval, requiresNetwork: Bool) {
@@ -142,23 +155,25 @@ final class BackupPlatformChannels {
   }
 
   static func rescheduleBackgroundTaskFromDefaultsIfEnabled() {
-    let defaults = UserDefaults.standard
-    guard defaults.bool(forKey: scheduleEnabledKey) else { return }
-    let interval = defaults.double(forKey: scheduleIntervalKey)
-    let effectiveInterval = interval > 0 ? interval : 86400
-    let requiresNetwork = defaults.object(forKey: scheduleNetworkKey) as? Bool ?? true
-    let lastCompleted = defaults.double(forKey: scheduleLastCompletedKey)
-    let earliest: TimeInterval
-    if lastCompleted > 0 {
-      let remaining = (lastCompleted + effectiveInterval) - Date().timeIntervalSince1970
-      earliest = min(max(60, remaining), effectiveInterval)
-    } else {
-      earliest = effectiveInterval
+    schedulerQueue.async {
+      let defaults = UserDefaults.standard
+      guard defaults.bool(forKey: scheduleEnabledKey) else { return }
+      let interval = defaults.double(forKey: scheduleIntervalKey)
+      let effectiveInterval = interval > 0 ? interval : 86400
+      let requiresNetwork = defaults.object(forKey: scheduleNetworkKey) as? Bool ?? true
+      let lastCompleted = defaults.double(forKey: scheduleLastCompletedKey)
+      let earliest: TimeInterval
+      if lastCompleted > 0 {
+        let remaining = (lastCompleted + effectiveInterval) - Date().timeIntervalSince1970
+        earliest = min(max(60, remaining), effectiveInterval)
+      } else {
+        earliest = effectiveInterval
+      }
+      registerBackgroundTaskRequest(
+        earliestBeginSeconds: earliest,
+        requiresNetwork: requiresNetwork
+      )
     }
-    registerBackgroundTaskRequest(
-      earliestBeginSeconds: earliest,
-      requiresNetwork: requiresNetwork
-    )
   }
 
   // MARK: - Path Validation, Async & Coordination Helpers
@@ -176,11 +191,16 @@ final class BackupPlatformChannels {
 
   private static func safeChildURL(in baseDir: URL, fileName: String) -> URL? {
     guard isSafeManagedBackupFileName(fileName) else { return nil }
-    let candidate = baseDir.appendingPathComponent(fileName, isDirectory: false)
-    guard candidate.standardizedFileURL.deletingLastPathComponent() == baseDir.standardizedFileURL else {
+    let resolvedBase = baseDir.standardizedFileURL.resolvingSymlinksInPath()
+    let candidate = resolvedBase.appendingPathComponent(fileName, isDirectory: false)
+    let resolvedCandidate = candidate.standardizedFileURL.resolvingSymlinksInPath()
+    let prefix = resolvedBase.path.hasSuffix("/") ? resolvedBase.path : resolvedBase.path + "/"
+    guard resolvedCandidate.path.hasPrefix(prefix),
+          resolvedCandidate.deletingLastPathComponent() == resolvedBase
+    else {
       return nil
     }
-    return candidate
+    return resolvedCandidate
   }
 
   private static func resolveSandboxPath(_ path: String, insideSubdir subdir: String) throws -> URL {
@@ -367,7 +387,7 @@ final class BackupPlatformChannels {
           throw BackupChannelError.flutter("FILE_NOT_FOUND", "Source backup file not found.")
         }
         guard let destURL = Self.safeChildURL(in: backupsDir, fileName: fileName) else {
-          throw ChannelError.invalidName
+          throw BackupChannelError.invalidName
         }
         try FileManager.default.createDirectory(at: backupsDir, withIntermediateDirectories: true)
         let sizeBytes = try Self.coordinatedCopyReplacing(from: sourceURL, to: destURL)
@@ -519,6 +539,7 @@ final class BackupPlatformChannels {
     let placeholderURL = sourceURL.deletingLastPathComponent()
       .appendingPathComponent(".\(sourceURL.lastPathComponent).icloud", isDirectory: false)
     var currentDelay = backoffSeconds
+    var consecutiveMisses = 0
 
     while true {
       var mutableSourceURL = sourceURL
@@ -546,7 +567,12 @@ final class BackupPlatformChannels {
       }
 
       if status == nil && !sourceExists && !placeholderExists {
-        throw BackupChannelError.flutter("FILE_NOT_FOUND", "Selected iCloud backup no longer exists.")
+        consecutiveMisses += 1
+        if consecutiveMisses >= 4 {
+          throw BackupChannelError.flutter("FILE_NOT_FOUND", "Selected iCloud backup no longer exists.")
+        }
+      } else {
+        consecutiveMisses = 0
       }
 
       if Date() >= deadline {
@@ -566,7 +592,7 @@ final class BackupPlatformChannels {
     _ body: (URL, String?) throws -> T
   ) throws -> T {
     guard let bookmarkData = Data(base64Encoded: bookmarkBase64) else {
-      throw ChannelError.folderAccessLost
+      throw BackupChannelError.folderAccessLost
     }
     var isStale = false
     guard let folderURL = try? URL(
@@ -575,10 +601,10 @@ final class BackupPlatformChannels {
       relativeTo: nil,
       bookmarkDataIsStale: &isStale
     ) else {
-      throw ChannelError.folderAccessLost
+      throw BackupChannelError.folderAccessLost
     }
     guard folderURL.startAccessingSecurityScopedResource() else {
-      throw ChannelError.folderAccessLost
+      throw BackupChannelError.folderAccessLost
     }
     defer { folderURL.stopAccessingSecurityScopedResource() }
     var refreshedBookmark: String?
@@ -763,17 +789,9 @@ final class BackupPlatformChannels {
 
   static func copyFileWithLimit(from sourceURL: URL, to destinationURL: URL, maxBytes: Int64) throws {
     if let attrs = try? FileManager.default.attributesOfItem(atPath: sourceURL.path),
-       let fileSize = attrs[.size] as? NSNumber {
-      if fileSize.int64Value > maxBytes {
-        throw BackupChannelError.sizeLimitExceeded
-      }
-      if (attrs[.type] as? FileAttributeType) == .typeRegular {
-        if FileManager.default.fileExists(atPath: destinationURL.path) {
-          try FileManager.default.removeItem(at: destinationURL)
-        }
-        try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
-        return
-      }
+       let fileSize = attrs[.size] as? NSNumber,
+       fileSize.int64Value > maxBytes {
+      throw BackupChannelError.sizeLimitExceeded
     }
 
     if FileManager.default.fileExists(atPath: destinationURL.path) {
@@ -792,7 +810,7 @@ final class BackupPlatformChannels {
         let chunk = try inputHandle.read(upToCount: chunkSize)
         guard let data = chunk, !data.isEmpty else { return false }
         totalRead += Int64(data.count)
-        if totalRead > maxBytes { throw ChannelError.sizeLimitExceeded }
+        if totalRead > maxBytes { throw BackupChannelError.sizeLimitExceeded }
         try outputHandle.write(contentsOf: data)
         return true
       }

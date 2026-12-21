@@ -28,6 +28,7 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -52,7 +53,6 @@ class BackupPlatformChannels(
   private class ChannelError(val code: String, override val message: String) : Exception(message)
 
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-  private val schedulerDispatcher = Dispatchers.IO.limitedParallelism(1)
 
   private var pendingDriveAuthResult: MethodChannel.Result? = null
   private var pendingFolderPickResult: MethodChannel.Result? = null
@@ -285,7 +285,14 @@ class BackupPlatformChannels(
       return
     }
     pendingFolderPickResult = result
-    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+      addFlags(
+        Intent.FLAG_GRANT_READ_URI_PERMISSION or
+          Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+          Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+          Intent.FLAG_GRANT_PREFIX_URI_PERMISSION,
+      )
+    }
     try {
       @Suppress("DEPRECATION")
       activity.startActivityForResult(intent, PICK_FOLDER_REQUEST_CODE)
@@ -379,7 +386,11 @@ class BackupPlatformChannels(
 
         val renamed = try {
           DocumentsContract.renameDocument(appContext.contentResolver, targetUri, fileName)
-        } catch (_: UnsupportedOperationException) {
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: SecurityException) {
+          throw e
+        } catch (_: Exception) {
           null
         }
         if (renamed != null) {
@@ -405,7 +416,20 @@ class BackupPlatformChannels(
           targetUri = directUri
           runCatching { DocumentsContract.deleteDocument(appContext.contentResolver, previousTemp) }
           copySourceToDocument(sourceFile, targetUri)
-          resolvedName = queryDisplayName(targetUri) ?: fileName
+          val fallbackName = queryDisplayName(targetUri)
+          if (fallbackName == "$fileName.bin") {
+            val fixed = runCatching {
+              DocumentsContract.renameDocument(appContext.contentResolver, targetUri, fileName)
+            }.getOrNull()
+            if (fixed != null) {
+              targetUri = fixed
+              resolvedName = queryDisplayName(targetUri) ?: fileName
+            } else {
+              resolvedName = fallbackName
+            }
+          } else {
+            resolvedName = fallbackName ?: fileName
+          }
         }
       } catch (e: SecurityException) {
         runCatching { DocumentsContract.deleteDocument(appContext.contentResolver, targetUri) }
@@ -663,6 +687,7 @@ class BackupPlatformChannels(
     private const val GOOGLE_DRIVE_AUTH_REQUEST_CODE = 4203
     private const val PICK_FOLDER_REQUEST_CODE = 4204
     private const val COPY_BUFFER_BYTES = 128 * 1024
+    private val schedulerDispatcher = Dispatchers.IO.limitedParallelism(1)
 
     fun isManagedBackupFileName(name: String): Boolean {
       if (name.isEmpty() || name.contains('/') || name.contains('\\') || name.contains("..")) {

@@ -140,8 +140,11 @@ final class ScheduledBackupCoordinator {
   Future<Result<void, ServiceError<OperationErrorTypes>>>
   reconcileBackupSchedule() => _configStore.reconcileBackupSchedule();
 
-  Future<void> cleanupScheduledBackupStateAfterRestore() =>
-      _configStore.cleanupScheduledBackupStateAfterRestore();
+  Future<void> cleanupScheduledBackupStateAfterRestore({
+    String? previousLocalFolderUri,
+  }) => _configStore.cleanupScheduledBackupStateAfterRestore(
+    previousLocalFolderUri: previousLocalFolderUri,
+  );
 
   Future<Result<T, ServiceError<BackupErrorCode>>> _guardDestination<T>(
     String failureDescription,
@@ -387,15 +390,17 @@ final class ScheduledBackupCoordinator {
       return stopOk(ScheduledBackupRunOutcome.disabled);
     }
 
-    final config = await _configStore.selectConfigModel();
-    if (config == null || !config.backupsOn) {
+    final loadedConfig = await _configStore.selectConfigModel();
+    if (loadedConfig == null || !loadedConfig.backupsOn) {
       return stopOk(ScheduledBackupRunOutcome.disabled);
     }
 
     final now = _nowUnix();
-    if (await _hasActiveInProgressRun(now, config)) {
+    final activeCheck = await _hasActiveInProgressRun(now, loadedConfig);
+    if (activeCheck.hasFresh) {
       return stopOk(ScheduledBackupRunOutcome.alreadyRunning);
     }
+    final config = activeCheck.config;
 
     if (!forceImmediate) {
       final lastCompleted = await _configStore.selectLatestCompletedBackupModel(
@@ -532,7 +537,7 @@ final class ScheduledBackupCoordinator {
       );
       await _backupDao.update(completedModel);
 
-      await _configStore.updateConfigIfMatching(
+      final configMatched = await _configStore.updateConfigIfMatching(
         config,
         (latest) => latest.copyWith(
           destinationUri: Nullable(
@@ -553,11 +558,13 @@ final class ScheduledBackupCoordinator {
         },
       );
 
-      await _pruneOldBackupsBestEffort(
-        destination: destination,
-        destinationUri: uploaded.destinationUri ?? config.destinationUri,
-        newlyUploadedFileId: uploaded.remoteFileId,
-      );
+      if (configMatched) {
+        await _pruneOldBackupsBestEffort(
+          destination: destination,
+          destinationUri: uploaded.destinationUri ?? config.destinationUri,
+          newlyUploadedFileId: uploaded.remoteFileId,
+        );
+      }
 
       return ok(
         ScheduledBackupRunResult(
@@ -590,7 +597,10 @@ final class ScheduledBackupCoordinator {
     }
   }
 
-  Future<bool> _hasActiveInProgressRun(int now, BackupConfig config) async {
+  Future<({bool hasFresh, BackupConfig config})> _hasActiveInProgressRun(
+    int now,
+    BackupConfig config,
+  ) async {
     final where = WhereBuilder()
       ..and(BackupColumns.status.equal, BackupRunStatus.inProgress.value);
     final activeRows = await _backupDao.selectMany(
@@ -598,7 +608,7 @@ final class ScheduledBackupCoordinator {
       whereArgs: where.args,
       orderBy: [BackupColumns.startedAt.orderDesc],
     );
-    if (activeRows.isEmpty) return false;
+    if (activeRows.isEmpty) return (hasFresh: false, config: config);
 
     var hasFresh = false;
     var reapedOrphan = false;
@@ -618,6 +628,7 @@ final class ScheduledBackupCoordinator {
         );
       }
     }
+    var updatedConfig = config;
     if (reapedOrphan && !hasFresh) {
       await _configStore.bestEffort(
         'Failed to record orphaned backup error',
@@ -628,8 +639,9 @@ final class ScheduledBackupCoordinator {
           now: now,
         ),
       );
+      updatedConfig = await _configStore.selectConfigModel() ?? config;
     }
-    return hasFresh;
+    return (hasFresh: hasFresh, config: updatedConfig);
   }
 
   Future<void> _markBackupRunFailed({
@@ -640,20 +652,26 @@ final class ScheduledBackupCoordinator {
     required int now,
   }) async {
     if (runModel != null) {
-      await _backupDao.update(
-        runModel.copyWith(
-          status: BackupRunStatus.failed,
-          finishedAt: Nullable(now),
-          errorMessage: Nullable(errorMessage),
-          updatedAt: now,
+      await _configStore.bestEffort(
+        'Failed to mark backup run as failed',
+        () => _backupDao.update(
+          runModel.copyWith(
+            status: BackupRunStatus.failed,
+            finishedAt: Nullable(now),
+            errorMessage: Nullable(errorMessage),
+            updatedAt: now,
+          ),
         ),
       );
     }
-    await _configStore.recordConfigError(
-      config: config,
-      code: errorCode,
-      message: errorMessage,
-      now: now,
+    await _configStore.bestEffort(
+      'Failed to record backup config error',
+      () => _configStore.recordConfigError(
+        config: config,
+        code: errorCode,
+        message: errorMessage,
+        now: now,
+      ),
     );
   }
 

@@ -442,7 +442,9 @@ class BackupCubit extends Cubit<BackupState> {
   @override
   Future<void> close() async {
     final staged = state.pendingEncryptedImport;
-    if (staged != null) {
+    final wasImporting = state.isImporting;
+    await super.close();
+    if (staged != null && !wasImporting) {
       final cancelResult = await _backupRepository.cancelStagedImport(staged);
       if (cancelResult.isErr()) {
         _logger.warning(
@@ -452,28 +454,43 @@ class BackupCubit extends Cubit<BackupState> {
       }
     }
     _backupRepository.dispose();
-    return super.close();
   }
 
   Future<void> loadBackupConfig() async {
-    if (state.isLoadingConfig || state.isSavingConfig) return;
+    if (state.isLoadingConfig || state.isBusy) return;
     emit(state.copyWith(isLoadingConfig: true));
-    final result = await _backupRepository.getBackupConfig();
-    if (isClosed) return;
+    try {
+      final result = await _backupRepository.getBackupConfig();
+      if (isClosed || state.isBusy) return;
 
-    if (result.isErr()) {
+      if (result.isErr()) {
+        emit(
+          state.copyWith(
+            isLoadingConfig: false,
+            error: Nullable(_toErrorState(result.error)),
+          ),
+        );
+        return;
+      }
+
       emit(
-        state.copyWith(
-          isLoadingConfig: false,
-          error: Nullable(_toErrorState(result.error)),
-        ),
+        state.copyWith(isLoadingConfig: false, config: Nullable(result.value)),
       );
+    } catch (_) {
+      if (!isClosed) emit(state.copyWith(isLoadingConfig: false));
+      rethrow;
+    }
+  }
+
+  Future<void> refreshBackupConfigIfIdle() async {
+    if (isClosed || state.isBusy || state.isLoadingConfig) return;
+    final result = await _backupRepository.getBackupConfig();
+    if (isClosed || state.isBusy || state.isLoadingConfig || result.isErr()) {
       return;
     }
-
-    emit(
-      state.copyWith(isLoadingConfig: false, config: Nullable(result.value)),
-    );
+    if (state.config != result.value) {
+      emit(state.copyWith(config: Nullable(result.value)));
+    }
   }
 
   Future<void> initializeAndCheckDueBackup() async {
@@ -481,9 +498,9 @@ class BackupCubit extends Cubit<BackupState> {
     if (state.config == null && !state.isLoadingConfig) {
       await loadBackupConfig();
     }
-    if (isClosed || state.isBusy || state.config?.backupsOn != true) return;
-    await _backupRepository.reconcileBackupSchedule();
     if (isClosed || state.isBusy) return;
+    await _backupRepository.reconcileBackupSchedule();
+    if (isClosed || state.isBusy || state.config?.backupsOn != true) return;
     await checkDueBackupIfNeeded(force: true);
   }
 
@@ -532,6 +549,7 @@ class BackupCubit extends Cubit<BackupState> {
       state.copyWith(
         isRunningScheduledBackup: true,
         lastScheduledBackup: const Nullable(null),
+        error: const Nullable(null),
       ),
     );
     try {
@@ -541,15 +559,7 @@ class BackupCubit extends Cubit<BackupState> {
       if (isClosed) return;
       final shouldReloadConfig =
           runResult.isErr() ||
-          switch (runResult.value.outcome) {
-            ScheduledBackupRunOutcome.completed ||
-            ScheduledBackupRunOutcome.notDue ||
-            ScheduledBackupRunOutcome.cooldownActive ||
-            ScheduledBackupRunOutcome.disabled => true,
-            ScheduledBackupRunOutcome.alreadyRunning ||
-            ScheduledBackupRunOutcome.deferredWifi ||
-            ScheduledBackupRunOutcome.deferredOffline => false,
-          };
+          runResult.value.outcome != ScheduledBackupRunOutcome.alreadyRunning;
       final nextConfig = shouldReloadConfig
           ? await _reloadConfigOr(state.config)
           : state.config;
@@ -646,7 +656,7 @@ class BackupCubit extends Cubit<BackupState> {
   ) async {
     if (state.isBusy) return;
     final current = await _ensureConfigLoaded();
-    if (isClosed || current == null) return;
+    if (isClosed || current == null || state.isBusy) return;
     await mutate(current);
   }
 
@@ -818,7 +828,7 @@ class BackupCubit extends Cubit<BackupState> {
   }
 
   Future<void> loadCloudBackupsForRestore(BackupProvider provider) async {
-    if (state.isListingCloudBackups) return;
+    if (state.isListingCloudBackups || state.isBusy) return;
     emit(
       state.copyWith(
         isListingCloudBackups: true,
@@ -827,27 +837,32 @@ class BackupCubit extends Cubit<BackupState> {
       ),
     );
 
-    final result = await _backupRepository.listCloudBackups(provider);
-    if (isClosed) return;
+    try {
+      final result = await _backupRepository.listCloudBackups(provider);
+      if (isClosed) return;
 
-    if (result.isErr()) {
+      if (result.isErr()) {
+        emit(
+          state.copyWith(
+            isListingCloudBackups: false,
+            cloudBackups: const [],
+            cloudBackupsError: Nullable(_toErrorState(result.error)),
+          ),
+        );
+        return;
+      }
+
       emit(
         state.copyWith(
           isListingCloudBackups: false,
-          cloudBackups: const [],
-          cloudBackupsError: Nullable(_toErrorState(result.error)),
+          cloudBackups: result.value,
+          cloudBackupsError: const Nullable(null),
         ),
       );
-      return;
+    } catch (_) {
+      if (!isClosed) emit(state.copyWith(isListingCloudBackups: false));
+      rethrow;
     }
-
-    emit(
-      state.copyWith(
-        isListingCloudBackups: false,
-        cloudBackups: result.value,
-        cloudBackupsError: const Nullable(null),
-      ),
-    );
   }
 
   Future<void> restoreFromCloudBackup({

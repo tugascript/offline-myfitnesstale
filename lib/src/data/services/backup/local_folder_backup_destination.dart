@@ -100,10 +100,18 @@ final class MethodChannelLocalFolderBackupClient
 }
 
 final class LocalFolderBackupDestination implements BackupDestination {
+  static const String iosBookmarkUri = 'ios_bookmark';
+  static const String _stagedIosBookmarkPrefix = 'ios_bookmark_staged:';
+
+  static bool isStagedIosBookmarkUri(String? uri) =>
+      uri != null && uri.startsWith(_stagedIosBookmarkPrefix);
+
   final LocalFolderBackupClient _client;
   final SecureStorageService secureStorageService;
   final bool _isIos;
   String? _stagedIosBookmark;
+  String? _stagedIosBookmarkToken;
+  int _stagedCounter = 0;
 
   LocalFolderBackupDestination({
     LocalFolderBackupClient? client,
@@ -116,18 +124,24 @@ final class LocalFolderBackupDestination implements BackupDestination {
 
   bool get hasStagedBookmark => _isIos && _stagedIosBookmark != null;
 
+  String? get stagedBookmarkToken => _stagedIosBookmarkToken;
+
   void discardStagedBookmark() {
     _stagedIosBookmark = null;
+    _stagedIosBookmarkToken = null;
   }
 
-  Future<({bool committed, String? previousBookmark})>
-  commitStagedBookmark() async {
-    if (!hasStagedBookmark) {
+  Future<({bool committed, String? previousBookmark})> commitStagedBookmark({
+    String? expectedToken,
+  }) async {
+    if (!hasStagedBookmark ||
+        (expectedToken != null && expectedToken != _stagedIosBookmarkToken)) {
       return (committed: false, previousBookmark: null);
     }
     final previous = await secureStorageService.readLocalFolderBookmark();
     await secureStorageService.writeLocalFolderBookmark(_stagedIosBookmark!);
     _stagedIosBookmark = null;
+    _stagedIosBookmarkToken = null;
     return (committed: true, previousBookmark: previous);
   }
 
@@ -179,8 +193,9 @@ final class LocalFolderBackupDestination implements BackupDestination {
         );
       }
       _stagedIosBookmark = bookmark;
+      _stagedIosBookmarkToken = '$_stagedIosBookmarkPrefix${++_stagedCounter}';
       return BackupDestinationSetupResult(
-        destinationUri: 'ios_bookmark',
+        destinationUri: _stagedIosBookmarkToken,
         destinationLabel: displayName,
       );
     }
@@ -197,6 +212,7 @@ final class LocalFolderBackupDestination implements BackupDestination {
   @override
   Future<void> disconnect({String? destinationUri}) async {
     _stagedIosBookmark = null;
+    _stagedIosBookmarkToken = null;
     if (_isIos) {
       await secureStorageService.deleteLocalFolderBookmark();
       return;
@@ -227,7 +243,10 @@ final class LocalFolderBackupDestination implements BackupDestination {
 
   @override
   Future<bool> isAvailable({String? destinationUri}) async {
-    final ref = (_isIos && _stagedIosBookmark != null)
+    final ref =
+        (_isIos &&
+            _stagedIosBookmark != null &&
+            destinationUri == _stagedIosBookmarkToken)
         ? _stagedIosBookmark
         : await _resolveFolderRef(destinationUri);
     if (ref == null || ref.isEmpty) return false;
@@ -256,7 +275,10 @@ final class LocalFolderBackupDestination implements BackupDestination {
           sourcePath: stagedFile.path,
           fileName: fileName,
         );
-        await _persistRefreshedBookmarkIfPresent(result['refreshedBookmark']);
+        await _persistRefreshedBookmarkIfPresent(
+          result['refreshedBookmark'],
+          expectedBookmark: folderRef,
+        );
         return UploadedBackupFile(
           remoteFileId: (result['id'] as String?) ?? fileName,
           fileName: (result['fileName'] as String?) ?? fileName,
@@ -314,9 +336,14 @@ final class LocalFolderBackupDestination implements BackupDestination {
     }
   }
 
-  Future<void> _persistRefreshedBookmarkIfPresent(Object? rawBookmark) async {
+  Future<void> _persistRefreshedBookmarkIfPresent(
+    Object? rawBookmark, {
+    required String expectedBookmark,
+  }) async {
     if (_isIos && rawBookmark is String && rawBookmark.isNotEmpty) {
       try {
+        final current = await secureStorageService.readLocalFolderBookmark();
+        if (current != expectedBookmark) return;
         await secureStorageService.writeLocalFolderBookmark(rawBookmark);
       } catch (_) {
         // Bookmark refresh is best-effort and must not fail a completed write.
