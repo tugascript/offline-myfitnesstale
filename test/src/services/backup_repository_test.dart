@@ -47,6 +47,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/profile_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/recipe_item_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/recipe_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/reminders_config_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/seed_pack_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/strength_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/strength_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/system_model.dart';
@@ -101,6 +102,7 @@ void main() {
     Profile.table,
     System.table,
     RemindersConfig.table,
+    SeedPackRecord.table,
     WeightGoal.table,
     WeightRecord.table,
     Equipment.table,
@@ -161,7 +163,7 @@ void main() {
     }
   });
 
-  test('exportDataToJson writes expected schema, all 42 tables, and excludes backup/migration tables', () async {
+  test('exportDataToJson writes expected schema, all 43 tables, and excludes backup/migration tables', () async {
     final result = await repository.exportDataToJson();
 
     expect(result.isOk(), isTrue);
@@ -169,7 +171,7 @@ void main() {
     expect(dto.migrationVersion, 1);
     expect(dto.totalRows, 0);
     expect(dto.tableCounts.keys, containsAll(expectedTableKeys));
-    expect(dto.tableCounts.length, 42);
+    expect(dto.tableCounts.length, 43);
 
     final exportedFile = File(dto.filePath!);
     expect(await exportedFile.exists(), isTrue);
@@ -215,6 +217,17 @@ void main() {
         initialSetup: SetUpStatus.completed,
         notificationsOn: true,
         profileId: profileId,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    await db.insert(
+      SeedPackRecord.table,
+      const SeedPackRecord(
+        packKey: SeedPack.fitnessLibrary,
+        version: 1,
+        source: SeedSource.localJson,
+        installedAt: now,
         createdAt: now,
         updatedAt: now,
       ).toMap(),
@@ -492,9 +505,10 @@ void main() {
     expect(result.isOk(), isTrue);
 
     final dto = result.value!;
-    expect(dto.totalRows, 19);
+    expect(dto.totalRows, 20);
     expect(dto.tableCounts[Profile.table], 1);
     expect(dto.tableCounts[System.table], 1);
+    expect(dto.tableCounts[SeedPackRecord.table], 1);
     expect(dto.tableCounts[Equipment.table], 1);
     expect(dto.tableCounts[Exercise.table], 2);
     expect(dto.tableCounts[StrengthExercise.table], 1);
@@ -522,6 +536,15 @@ void main() {
       exportedProfiles.single as Map<String, dynamic>,
     );
     expect(restoredProfile.name, 'Exporter');
+
+    final exportedSeedPacks = tablesData[SeedPackRecord.table] as List<dynamic>;
+    final restoredSeedPack = SeedPackRecord.fromJson(
+      exportedSeedPacks.single as Map<String, dynamic>,
+    );
+    expect(restoredSeedPack.packKey, SeedPack.fitnessLibrary);
+    expect(restoredSeedPack.version, 1);
+    expect(restoredSeedPack.source, SeedSource.localJson);
+    expect(restoredSeedPack.installedAt, now);
     expect(restoredProfile.birthdate, 19940203);
 
     final exportedSystems = tablesData[System.table] as List<dynamic>;
@@ -733,6 +756,17 @@ void main() {
         initialSetup: SetUpStatus.completed,
         notificationsOn: true,
         profileId: profileId,
+        createdAt: now,
+        updatedAt: now,
+      ).toMap(),
+    );
+    await db.insert(
+      SeedPackRecord.table,
+      const SeedPackRecord(
+        packKey: SeedPack.fitnessLibrary,
+        version: 1,
+        source: SeedSource.localJson,
+        installedAt: now,
         createdAt: now,
         updatedAt: now,
       ).toMap(),
@@ -4738,4 +4772,73 @@ class _CleanupObservingBackupDestination extends FakeBackupDestination {
       destinationUri: destinationUri,
     );
   }
+
+  test(
+    'importDataFromJson imports legacy v1 JSON backup omitting seed_packs',
+    () async {
+      final db = await database.db;
+      const now = 1764840000;
+      final profileId = await db.insert(
+        Profile.table,
+        const Profile(
+          name: 'Legacy User',
+          height: 175,
+          gender: Gender.other,
+          birthdate: 19950101,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+      await db.insert(
+        System.table,
+        System(
+          theme: ThemeType.dark,
+          units: Units.metric,
+          initialSetup: SetUpStatus.completed,
+          notificationsOn: false,
+          profileId: profileId,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+
+      final exportResult = await repository.exportDataToJson();
+      expect(exportResult.isOk(), isTrue);
+
+      final exportFile = File(exportResult.value!.filePath!);
+      final payload =
+          jsonDecode(await exportFile.readAsString()) as Map<String, dynamic>;
+      final tables = Map<String, dynamic>.from(
+        payload['tables_data'] as Map<String, dynamic>,
+      );
+      tables.remove(SeedPackRecord.table);
+      payload['tables_data'] = tables;
+      final legacyJson = jsonEncode(payload);
+
+      final importingRepo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: LocalFileStorageService.create(
+          directoryProvider: () async => tempDir,
+          backupFileImportHandler: (dest) async {
+            await dest.writeAsString(legacyJson, flush: true);
+            return 'legacy_v1.json';
+          },
+        ),
+      );
+
+      final stagedResult = await importingRepo.pickImportBackup();
+      expect(stagedResult.isOk(), isTrue);
+      final importResult = await importingRepo.importBackupFromStagedFile(
+        staged: stagedResult.value!,
+      );
+      expect(importResult.isOk(), isTrue);
+      expect(await db.query(Profile.table), hasLength(1));
+      expect(
+        (await db.query(Profile.table)).single[ProfileColumns.name.value],
+        'Legacy User',
+      );
+      expect(await db.query(System.table), hasLength(1));
+      expect(await db.query(SeedPackRecord.table), isEmpty);
+    },
+  );
 }

@@ -562,7 +562,7 @@ void main() {
               height: 175,
               gender: Gender.other,
               birthday: DateTime(1990),
-              createWorkouts: false,
+              seedPacks: const {},
               notificationsOn: false,
             ),
           );

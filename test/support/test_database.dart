@@ -26,8 +26,13 @@ import 'package:myfitnesstale/src/data/models/sqlite/cardio_exercise_model.dart'
 import 'package:myfitnesstale/src/data/models/sqlite/equipment_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_equipment_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/food_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/food_portion_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/profile_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/recipe_item_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/recipe_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/reminders_config_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/seed_pack_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/strength_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/system_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_cardio_set_exercise_model.dart';
@@ -145,10 +150,16 @@ class TestDatabase {
   Future<void> clearOnboardingTables() async {
     final database = await db;
     await database.transaction((txn) async {
+      await txn.delete(RecipeItem.table);
+      await txn.delete(Recipe.table);
+      await txn.delete(FoodPortion.table);
+      await txn.delete(Food.table);
       await txn.delete(WorkoutPlanWorkout.table);
       await txn.delete(WorkoutPlanDay.table);
       await txn.delete(WorkoutPlanWeek.table);
       await txn.delete(WorkoutPlan.table);
+      await txn.delete(WorkoutCardioSetExercise.table);
+      await txn.delete(WorkoutCardioSet.table);
       await txn.delete(WorkoutSetExerciseTarget.table);
       await txn.delete(WorkoutSetExerciseOption.table);
       await txn.delete(WorkoutSetExercise.table);
@@ -159,6 +170,7 @@ class TestDatabase {
       await txn.delete(CardioExercise.table);
       await txn.delete(Exercise.table);
       await txn.delete(Equipment.table);
+      await txn.delete(SeedPackRecord.table);
       await txn.delete(RemindersConfig.table);
       await txn.delete(System.table);
       await txn.delete(Profile.table);

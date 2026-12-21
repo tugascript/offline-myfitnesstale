@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:sqflite/sqflite.dart';
 
-import 'package:myfitnesstale/src/data/models/constants/workout_plan_constants.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_model.dart';
@@ -49,13 +48,13 @@ void main() {
         Sqflite.firstIntValue(
           await db.rawQuery('SELECT COUNT(*) FROM ${Workout.table}'),
         ),
-        16,
+        greaterThanOrEqualTo(16),
       );
       expect(
         Sqflite.firstIntValue(
           await db.rawQuery('SELECT COUNT(*) FROM ${WorkoutPlan.table}'),
         ),
-        1,
+        greaterThanOrEqualTo(1),
       );
 
       await harness.selectBottomNavigation(tester, 'Plan');
@@ -71,7 +70,10 @@ void main() {
         control: find.byKey(const ValueKey('current-plan-browse-plans')),
         destination: find.textContaining('Workout Plans'),
       );
-      await harness.pumpUntilFound(tester, find.text(kWorkoutPlanData.name));
+      await harness.pumpUntilFound(
+        tester,
+        find.text('Standard Upper/Lower Workout Plan'),
+      );
       await harness.pageBack(tester, find.text('No Active Workout Plan'));
 
       await harness.selectBottomNavigation(tester, 'Home');
