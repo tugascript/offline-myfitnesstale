@@ -153,6 +153,37 @@ final class SeedRepository implements Repository {
   }) async {
     final packsToInstall = SeedPack.expandDependencies(requestedPacks);
 
+    // Pre-load required JSON seed bundles in parallel before opening the SQLite
+    // write transaction so WAL write locks are never held during asset I/O/decoding.
+    try {
+      final preloadFutures = <Future<Object>>[];
+      if (packsToInstall.contains(SeedPack.fitnessLibrary)) {
+        preloadFutures.add(_assetLoader.loadEquipment());
+        preloadFutures.add(_assetLoader.loadExercises());
+      }
+      if (packsToInstall.contains(SeedPack.workoutsAndPlans)) {
+        preloadFutures.add(_assetLoader.loadWorkouts());
+        preloadFutures.add(_assetLoader.loadWorkoutPlans());
+      }
+      if (packsToInstall.contains(SeedPack.foods)) {
+        preloadFutures.add(_assetLoader.loadFoods());
+      }
+      if (packsToInstall.contains(SeedPack.recipes)) {
+        preloadFutures.add(_assetLoader.loadRecipes());
+      }
+      if (preloadFutures.isNotEmpty) {
+        await Future.wait(preloadFutures);
+      }
+    } catch (error, stackTrace) {
+      _logger.severe('Failed to preload seed bundles', error, stackTrace);
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to install starter data pack.',
+        ),
+      );
+    }
+
     Future<Result<List<SeedPackStatusDto>, ServiceError<OperationErrorTypes>>>
     run(Transaction txn) async {
       try {
@@ -227,7 +258,20 @@ final class SeedRepository implements Repository {
 
     try {
       if (transaction != null) {
-        return await run(transaction);
+        const savepoint = 'mft_install_seed_packs';
+        await transaction.execute('SAVEPOINT $savepoint');
+        try {
+          final result = await run(transaction);
+          if (result.isErr()) {
+            await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
+          }
+          await transaction.execute('RELEASE SAVEPOINT $savepoint');
+          return result;
+        } catch (_) {
+          await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
+          await transaction.execute('RELEASE SAVEPOINT $savepoint');
+          rethrow;
+        }
       }
       return await _seedPackDao.startTransaction((txn) async {
         final result = await run(txn);
@@ -249,8 +293,10 @@ final class SeedRepository implements Repository {
 
   Future<Result<void, ServiceError<OperationErrorTypes>>>
   _installFitnessLibrary(Transaction txn, {required Units units}) async {
-    final equipmentBundle = await _assetLoader.loadEquipment();
-    final exerciseBundle = await _assetLoader.loadExercises();
+    final (equipmentBundle, exerciseBundle) = await (
+      _assetLoader.loadEquipment(),
+      _assetLoader.loadExercises(),
+    ).wait;
 
     final eqNames = equipmentBundle.items.map((e) => e.name).toSet();
     final existingEqResult = await _exerciseRepository.getEquipmentsByNames(
@@ -328,8 +374,10 @@ final class SeedRepository implements Repository {
 
   Future<Result<void, ServiceError<OperationErrorTypes>>>
   _installWorkoutsAndPlans(Transaction txn, {required Units units}) async {
-    final workoutBundle = await _assetLoader.loadWorkouts();
-    final planBundle = await _assetLoader.loadWorkoutPlans();
+    final (workoutBundle, planBundle) = await (
+      _assetLoader.loadWorkouts(),
+      _assetLoader.loadWorkoutPlans(),
+    ).wait;
 
     final neededExerciseNames = <String>{};
     for (final workout in workoutBundle.items) {

@@ -447,88 +447,33 @@ class WorkoutRepository implements Repository {
       Future<Result<List<WorkoutDto>, ServiceError<OperationErrorTypes>>>
       create(Transaction txn) async {
         try {
-          final List<WorkoutDto> createdWorkouts = [];
+          if (workouts.isEmpty) return ok(const []);
 
-          for (final workoutInput in workouts) {
+          final workoutModels = <Workout>[];
+          final strengthSetTotals =
+              <int, List<({int totalExercises, int totalReps})>>{};
+
+          for (var wIdx = 0; wIdx < workouts.length; wIdx++) {
+            final workoutInput = workouts[wIdx];
             if (workoutInput.editorType == EditorType.cardio) {
               final totalSets = workoutInput.cardioSets.fold<int>(
                 0,
                 (acc, s) => acc + s.rounds,
               );
-              final workout = Workout.create(
-                name: workoutInput.name,
-                description: workoutInput.description,
-                picture: workoutInput.picture,
-                video: workoutInput.video,
-                difficulty: workoutInput.difficulty,
-                phase: workoutInput.phase,
-                muscleGroups: const {},
-                muscles: const TargetMuscles(primary: {}, secondary: {}),
-                editorType: EditorType.cardio,
-                createdBy: createdBy,
-                totalSets: totalSets,
-                totalReps: 0,
-              );
-              final int workoutId = await _workoutDao.insert(workout, txn);
-              final List<WorkoutCardioSetDto> createdCardioSets = [];
-
-              for (int i = 0; i < workoutInput.cardioSets.length; i++) {
-                final setInput = workoutInput.cardioSets[i];
-                final cardioSet = WorkoutCardioSet.create(
-                  position: i + 1,
-                  workoutId: workoutId,
-                  workoutVersion: workout.version,
-                  setType: setInput.setType,
-                  restSecs: setInput.restSecs,
-                  rounds: setInput.rounds,
+              workoutModels.add(
+                Workout.create(
+                  name: workoutInput.name,
+                  description: workoutInput.description,
+                  picture: workoutInput.picture,
+                  video: workoutInput.video,
+                  difficulty: workoutInput.difficulty,
+                  phase: workoutInput.phase,
+                  muscleGroups: const {},
+                  muscles: const TargetMuscles(primary: {}, secondary: {}),
+                  editorType: EditorType.cardio,
                   createdBy: createdBy,
-                );
-                final int cardioSetId = await _cardioSetDao.insert(
-                  cardioSet,
-                  txn,
-                );
-                final List<WorkoutCardioSetExerciseDto> createdCardioExercises =
-                    [];
-
-                for (int j = 0; j < setInput.exercises.length; j++) {
-                  final exInput = setInput.exercises[j];
-                  final cardioEx = WorkoutCardioSetExercise.create(
-                    position: j + 1,
-                    workoutId: workoutId,
-                    workoutVersion: workout.version,
-                    workoutCardioSetId: cardioSetId,
-                    exerciseId: exInput.exercise.id,
-                    mode: exInput.mode,
-                    quantity: exInput.quantity,
-                    restSecs: setInput.setType == CardioSetType.constant
-                        ? 0
-                        : exInput.restSecs,
-                    createdBy: createdBy,
-                  );
-                  final int cardioExId = await _cardioSetExerciseDao.insert(
-                    cardioEx,
-                    txn,
-                  );
-                  createdCardioExercises.add(
-                    WorkoutCardioSetExerciseDto.fromModel(
-                      cardioEx.copyWith(id: Nullable(cardioExId)),
-                      exercise: exInput.exercise,
-                    ),
-                  );
-                }
-
-                createdCardioSets.add(
-                  WorkoutCardioSetDto.fromModel(
-                    cardioSet.copyWith(id: Nullable(cardioSetId)),
-                    exercises: createdCardioExercises,
-                  ),
-                );
-              }
-
-              createdWorkouts.add(
-                WorkoutDto.fromModel(
-                  workout.copyWith(id: Nullable(workoutId)),
-                  cardioSets: createdCardioSets,
+                  totalSets: totalSets,
+                  totalReps: 0,
                 ),
               );
               continue;
@@ -565,154 +510,353 @@ class WorkoutRepository implements Repository {
               ));
             }
 
-            final workout = Workout.create(
-              name: workoutInput.name,
-              description: workoutInput.description,
-              picture: workoutInput.picture,
-              video: workoutInput.video,
-              difficulty: workoutInput.difficulty,
-              phase: workoutInput.phase,
-              muscleGroups: muscleGroups,
-              muscles: muscles,
-              editorType: workoutInput.editorType,
-              createdBy: createdBy,
-              totalSets: totalSets,
-              totalReps: totalReps,
-            );
-
-            final int workoutId = await _workoutDao.insert(workout, txn);
-            final List<WorkoutSetDto> createdSets = [];
-
-            for (int i = 0; i < workoutInput.sets.length; i++) {
-              final setInput = workoutInput.sets[i];
-              final setMetric = setTotals[i];
-              final set = WorkoutSet.create(
-                workoutVersion: workout.version,
-                position: i + 1,
-                workoutId: workoutId,
-                setType: setInput.setType,
-                minSets: setInput.minSets,
-                maxSets: setInput.maxSets,
-                recommendedRestSecs: setInput.recommendedRestSecs,
-                maxRestSecs: setInput.maxRestSecs,
-                totalExercises: setMetric.totalExercises,
-                totalReps: setMetric.totalReps,
+            strengthSetTotals[wIdx] = setTotals;
+            workoutModels.add(
+              Workout.create(
+                name: workoutInput.name,
+                description: workoutInput.description,
+                picture: workoutInput.picture,
+                video: workoutInput.video,
+                difficulty: workoutInput.difficulty,
+                phase: workoutInput.phase,
+                muscleGroups: muscleGroups,
+                muscles: muscles,
+                editorType: workoutInput.editorType,
                 createdBy: createdBy,
-              );
+                totalSets: totalSets,
+                totalReps: totalReps,
+              ),
+            );
+          }
 
-              final int setId = await _setDao.insert(set, txn);
-              final List<WorkoutSetExerciseDto> createdSetExercises = [];
+          final workoutIds = await _workoutDao.insertManyReturningIds(
+            workoutModels,
+            txn,
+          );
 
-              for (int j = 0; j < setInput.exercises.length; j++) {
-                final exerciseInput = setInput.exercises[j];
-
-                final setExercise = WorkoutSetExercise.create(
-                  workoutVersion: workout.version,
-                  position: j + 1,
+          // Batch cardio child rows level-by-level.
+          final cardioSetModels = <WorkoutCardioSet>[];
+          final cardioSetRanges = <int, ({int start, int length})>{};
+          for (var wIdx = 0; wIdx < workouts.length; wIdx++) {
+            final workoutInput = workouts[wIdx];
+            if (workoutInput.editorType != EditorType.cardio) continue;
+            final start = cardioSetModels.length;
+            final workoutId = workoutIds[wIdx];
+            final workoutVersion = workoutModels[wIdx].version;
+            for (var i = 0; i < workoutInput.cardioSets.length; i++) {
+              final setInput = workoutInput.cardioSets[i];
+              cardioSetModels.add(
+                WorkoutCardioSet.create(
+                  position: i + 1,
                   workoutId: workoutId,
-                  workoutSetId: setId,
-                  exerciseId: exerciseInput.exercise.id,
-                  minReps: exerciseInput.minReps,
-                  maxReps: exerciseInput.maxReps,
-                  difficulty: exerciseInput.difficulty,
+                  workoutVersion: workoutVersion,
+                  setType: setInput.setType,
+                  restSecs: setInput.restSecs,
+                  rounds: setInput.rounds,
                   createdBy: createdBy,
-                );
+                ),
+              );
+            }
+            cardioSetRanges[wIdx] = (
+              start: start,
+              length: cardioSetModels.length - start,
+            );
+          }
 
-                final int setExerciseId = await _setExerciseDao.insert(
-                  setExercise,
-                  txn,
-                );
+          final cardioSetIds = cardioSetModels.isNotEmpty
+              ? await _cardioSetDao.insertManyReturningIds(cardioSetModels, txn)
+              : const <int>[];
 
-                final List<WorkoutSetExerciseOptionDto> createdOptions = [];
-                for (
-                  int k = 0;
-                  k < exerciseInput.alternativeExercises.length;
-                  k++
-                ) {
-                  final optionDto = exerciseInput.alternativeExercises[k];
-
-                  final option = WorkoutSetExerciseOption.create(
-                    workoutVersion: workout.version,
+          final cardioExModels = <WorkoutCardioSetExercise>[];
+          final cardioExRanges = <({int start, int length})>[];
+          var flatCardioSetIdx = 0;
+          for (var wIdx = 0; wIdx < workouts.length; wIdx++) {
+            final workoutInput = workouts[wIdx];
+            if (workoutInput.editorType != EditorType.cardio) continue;
+            final workoutId = workoutIds[wIdx];
+            final workoutVersion = workoutModels[wIdx].version;
+            for (var i = 0; i < workoutInput.cardioSets.length; i++) {
+              final setInput = workoutInput.cardioSets[i];
+              final cardioSetId = cardioSetIds[flatCardioSetIdx++];
+              final start = cardioExModels.length;
+              for (var j = 0; j < setInput.exercises.length; j++) {
+                final exInput = setInput.exercises[j];
+                cardioExModels.add(
+                  WorkoutCardioSetExercise.create(
+                    position: j + 1,
                     workoutId: workoutId,
-                    workoutSetId: setId,
-                    workoutSetExerciseId: setExerciseId,
-                    exerciseId: optionDto.id,
-                    position: k + 1,
+                    workoutVersion: workoutVersion,
+                    workoutCardioSetId: cardioSetId,
+                    exerciseId: exInput.exercise.id,
+                    mode: exInput.mode,
+                    quantity: exInput.quantity,
+                    restSecs: setInput.setType == CardioSetType.constant
+                        ? 0
+                        : exInput.restSecs,
                     createdBy: createdBy,
-                  );
-
-                  final int optionKey = await _setExerciseOptionDao.insert(
-                    option,
-                    txn,
-                  );
-
-                  createdOptions.add(
-                    WorkoutSetExerciseOptionDto.fromModel(
-                      option.copyWith(id: Nullable(optionKey)),
-                      exercise: optionDto,
-                    ),
-                  );
-                }
-
-                final targetsResult = await _targetStore
-                    .insertTargetsForSetExercise(
-                      targets: exerciseInput.targets,
-                      workoutId: workoutId,
-                      workoutVersion: workout.version,
-                      workoutSetId: setId,
-                      workoutSetExerciseId: setExerciseId,
-                      primaryExerciseId: exerciseInput.exercise.id,
-                      createdBy: createdBy,
-                      now: now,
-                      txn: txn,
-                      failureType: OperationErrorTypes.operationFailure,
-                    );
-                if (targetsResult.isErr()) return err(targetsResult.error);
-
-                final activeModels = targetsResult.value
-                    .where((target) => target.effectiveFrom <= now)
-                    .toList();
-                final resolvedMap = _targetStore
-                    .resolveActiveTargetsBySetExercise(
-                      activeModels,
-                      primaryExerciseIdBySetExerciseId: {
-                        setExerciseId: exerciseInput.exercise.id,
-                      },
-                      optionExerciseIdsBySetExerciseId: {
-                        setExerciseId: exerciseInput.alternativeExercises
-                            .map((e) => e.id)
-                            .toList(),
-                      },
-                    );
-                final resolvedTargets =
-                    resolvedMap[setExerciseId]
-                        ?.map(WorkoutSetExerciseTargetDto.fromModel)
-                        .toList() ??
-                    const <WorkoutSetExerciseTargetDto>[];
-
-                createdSetExercises.add(
-                  WorkoutSetExerciseDto.fromModel(
-                    setExercise.copyWith(id: Nullable(setExerciseId)),
-                    exercise: exerciseInput.exercise,
-                    options: createdOptions,
-                    targets: resolvedTargets.isEmpty ? null : resolvedTargets,
                   ),
                 );
               }
+              cardioExRanges.add((
+                start: start,
+                length: cardioExModels.length - start,
+              ));
+            }
+          }
 
+          final cardioExIds = cardioExModels.isNotEmpty
+              ? await _cardioSetExerciseDao.insertManyReturningIds(
+                  cardioExModels,
+                  txn,
+                )
+              : const <int>[];
+
+          // Batch strength child rows level-by-level.
+          final setModels = <WorkoutSet>[];
+          final setRanges = <int, ({int start, int length})>{};
+          for (var wIdx = 0; wIdx < workouts.length; wIdx++) {
+            final workoutInput = workouts[wIdx];
+            if (workoutInput.editorType == EditorType.cardio) continue;
+            final start = setModels.length;
+            final workoutId = workoutIds[wIdx];
+            final workoutVersion = workoutModels[wIdx].version;
+            final setTotals = strengthSetTotals[wIdx]!;
+            for (var i = 0; i < workoutInput.sets.length; i++) {
+              final setInput = workoutInput.sets[i];
+              final setMetric = setTotals[i];
+              setModels.add(
+                WorkoutSet.create(
+                  workoutVersion: workoutVersion,
+                  position: i + 1,
+                  workoutId: workoutId,
+                  setType: setInput.setType,
+                  minSets: setInput.minSets,
+                  maxSets: setInput.maxSets,
+                  recommendedRestSecs: setInput.recommendedRestSecs,
+                  maxRestSecs: setInput.maxRestSecs,
+                  totalExercises: setMetric.totalExercises,
+                  totalReps: setMetric.totalReps,
+                  createdBy: createdBy,
+                ),
+              );
+            }
+            setRanges[wIdx] = (start: start, length: setModels.length - start);
+          }
+
+          final setIds = setModels.isNotEmpty
+              ? await _setDao.insertManyReturningIds(setModels, txn)
+              : const <int>[];
+
+          final setExModels = <WorkoutSetExercise>[];
+          final setExRanges = <({int start, int length})>[];
+          var flatSetIdx = 0;
+          for (var wIdx = 0; wIdx < workouts.length; wIdx++) {
+            final workoutInput = workouts[wIdx];
+            if (workoutInput.editorType == EditorType.cardio) continue;
+            final workoutId = workoutIds[wIdx];
+            final workoutVersion = workoutModels[wIdx].version;
+            for (var i = 0; i < workoutInput.sets.length; i++) {
+              final setInput = workoutInput.sets[i];
+              final setId = setIds[flatSetIdx++];
+              final start = setExModels.length;
+              for (var j = 0; j < setInput.exercises.length; j++) {
+                final exerciseInput = setInput.exercises[j];
+                setExModels.add(
+                  WorkoutSetExercise.create(
+                    workoutVersion: workoutVersion,
+                    position: j + 1,
+                    workoutId: workoutId,
+                    workoutSetId: setId,
+                    exerciseId: exerciseInput.exercise.id,
+                    minReps: exerciseInput.minReps,
+                    maxReps: exerciseInput.maxReps,
+                    difficulty: exerciseInput.difficulty,
+                    createdBy: createdBy,
+                  ),
+                );
+              }
+              setExRanges.add((
+                start: start,
+                length: setExModels.length - start,
+              ));
+            }
+          }
+
+          final setExIds = setExModels.isNotEmpty
+              ? await _setExerciseDao.insertManyReturningIds(setExModels, txn)
+              : const <int>[];
+
+          final optionModels = <WorkoutSetExerciseOption>[];
+          final optionRanges = <({int start, int length})>[];
+          final targetResultsByFlatExIdx =
+              <int, List<WorkoutSetExerciseTargetDto>>{};
+          flatSetIdx = 0;
+          var flatExIdx = 0;
+          for (var wIdx = 0; wIdx < workouts.length; wIdx++) {
+            final workoutInput = workouts[wIdx];
+            if (workoutInput.editorType == EditorType.cardio) continue;
+            final workoutId = workoutIds[wIdx];
+            final workoutVersion = workoutModels[wIdx].version;
+            for (var i = 0; i < workoutInput.sets.length; i++) {
+              final setInput = workoutInput.sets[i];
+              final setId = setIds[flatSetIdx++];
+              for (var j = 0; j < setInput.exercises.length; j++) {
+                final exerciseInput = setInput.exercises[j];
+                final currentFlatExIdx = flatExIdx++;
+                final setExerciseId = setExIds[currentFlatExIdx];
+                final start = optionModels.length;
+                for (
+                  var k = 0;
+                  k < exerciseInput.alternativeExercises.length;
+                  k++
+                ) {
+                  optionModels.add(
+                    WorkoutSetExerciseOption.create(
+                      workoutVersion: workoutVersion,
+                      workoutId: workoutId,
+                      workoutSetId: setId,
+                      workoutSetExerciseId: setExerciseId,
+                      exerciseId: exerciseInput.alternativeExercises[k].id,
+                      position: k + 1,
+                      createdBy: createdBy,
+                    ),
+                  );
+                }
+                optionRanges.add((
+                  start: start,
+                  length: optionModels.length - start,
+                ));
+
+                if (exerciseInput.targets.isNotEmpty) {
+                  final targetsResult = await _targetStore
+                      .insertTargetsForSetExercise(
+                        targets: exerciseInput.targets,
+                        workoutId: workoutId,
+                        workoutVersion: workoutVersion,
+                        workoutSetId: setId,
+                        workoutSetExerciseId: setExerciseId,
+                        primaryExerciseId: exerciseInput.exercise.id,
+                        createdBy: createdBy,
+                        now: now,
+                        txn: txn,
+                        failureType: OperationErrorTypes.operationFailure,
+                      );
+                  if (targetsResult.isErr()) return err(targetsResult.error);
+
+                  final activeModels = targetsResult.value
+                      .where((target) => target.effectiveFrom <= now)
+                      .toList();
+                  final resolvedMap = _targetStore
+                      .resolveActiveTargetsBySetExercise(
+                        activeModels,
+                        primaryExerciseIdBySetExerciseId: {
+                          setExerciseId: exerciseInput.exercise.id,
+                        },
+                        optionExerciseIdsBySetExerciseId: {
+                          setExerciseId: exerciseInput.alternativeExercises
+                              .map((e) => e.id)
+                              .toList(),
+                        },
+                      );
+                  final resolved = resolvedMap[setExerciseId]
+                      ?.map(WorkoutSetExerciseTargetDto.fromModel)
+                      .toList();
+                  if (resolved != null && resolved.isNotEmpty) {
+                    targetResultsByFlatExIdx[currentFlatExIdx] = resolved;
+                  }
+                }
+              }
+            }
+          }
+
+          final optionIds = optionModels.isNotEmpty
+              ? await _setExerciseOptionDao.insertManyReturningIds(
+                  optionModels,
+                  txn,
+                )
+              : const <int>[];
+
+          // Reconstruct DTOs in original input order.
+          final createdWorkouts = <WorkoutDto>[];
+          flatCardioSetIdx = 0;
+          flatSetIdx = 0;
+          flatExIdx = 0;
+          for (var wIdx = 0; wIdx < workouts.length; wIdx++) {
+            final workoutInput = workouts[wIdx];
+            final workout = workoutModels[wIdx].copyWith(
+              id: Nullable(workoutIds[wIdx]),
+            );
+            if (workoutInput.editorType == EditorType.cardio) {
+              final sRange = cardioSetRanges[wIdx]!;
+              final createdCardioSets = <WorkoutCardioSetDto>[];
+              for (var i = 0; i < workoutInput.cardioSets.length; i++) {
+                final setInput = workoutInput.cardioSets[i];
+                final gSetIdx = sRange.start + i;
+                final eRange = cardioExRanges[flatCardioSetIdx++];
+                createdCardioSets.add(
+                  WorkoutCardioSetDto.fromModel(
+                    cardioSetModels[gSetIdx].copyWith(
+                      id: Nullable(cardioSetIds[gSetIdx]),
+                    ),
+                    exercises: [
+                      for (var j = 0; j < setInput.exercises.length; j++)
+                        WorkoutCardioSetExerciseDto.fromModel(
+                          cardioExModels[eRange.start + j].copyWith(
+                            id: Nullable(cardioExIds[eRange.start + j]),
+                          ),
+                          exercise: setInput.exercises[j].exercise,
+                        ),
+                    ],
+                  ),
+                );
+              }
+              createdWorkouts.add(
+                WorkoutDto.fromModel(workout, cardioSets: createdCardioSets),
+              );
+              continue;
+            }
+
+            final sRange = setRanges[wIdx]!;
+            final createdSets = <WorkoutSetDto>[];
+            for (var i = 0; i < workoutInput.sets.length; i++) {
+              final setInput = workoutInput.sets[i];
+              final gSetIdx = sRange.start + i;
+              final eRange = setExRanges[flatSetIdx++];
+              final createdSetExercises = <WorkoutSetExerciseDto>[];
+              for (var j = 0; j < setInput.exercises.length; j++) {
+                final exInput = setInput.exercises[j];
+                final currentFlatExIdx = flatExIdx++;
+                final gExIdx = eRange.start + j;
+                final oRange = optionRanges[currentFlatExIdx];
+                final createdOptions = <WorkoutSetExerciseOptionDto>[
+                  for (var k = 0; k < exInput.alternativeExercises.length; k++)
+                    WorkoutSetExerciseOptionDto.fromModel(
+                      optionModels[oRange.start + k].copyWith(
+                        id: Nullable(optionIds[oRange.start + k]),
+                      ),
+                      exercise: exInput.alternativeExercises[k],
+                    ),
+                ];
+                createdSetExercises.add(
+                  WorkoutSetExerciseDto.fromModel(
+                    setExModels[gExIdx].copyWith(
+                      id: Nullable(setExIds[gExIdx]),
+                    ),
+                    exercise: exInput.exercise,
+                    options: createdOptions,
+                    targets: targetResultsByFlatExIdx[currentFlatExIdx],
+                  ),
+                );
+              }
               createdSets.add(
                 WorkoutSetDto.fromModel(
-                  set.copyWith(id: Nullable(setId)),
+                  setModels[gSetIdx].copyWith(id: Nullable(setIds[gSetIdx])),
                   exercises: createdSetExercises,
                 ),
               );
             }
-
             createdWorkouts.add(
-              WorkoutDto.fromModel(
-                workout.copyWith(id: Nullable(workoutId)),
-                sets: createdSets,
-              ),
+              WorkoutDto.fromModel(workout, sets: createdSets),
             );
           }
 
@@ -730,7 +874,22 @@ class WorkoutRepository implements Repository {
       }
 
       final result = transaction != null
-          ? await create(transaction)
+          ? await () async {
+              const savepoint = 'mft_create_workouts';
+              await transaction.execute('SAVEPOINT $savepoint');
+              try {
+                final res = await create(transaction);
+                if (res.isErr()) {
+                  await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
+                }
+                await transaction.execute('RELEASE SAVEPOINT $savepoint');
+                return res;
+              } catch (_) {
+                await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
+                await transaction.execute('RELEASE SAVEPOINT $savepoint');
+                rethrow;
+              }
+            }()
           : await _workoutDao.startTransaction((txn) async {
               final result = await create(txn);
               // A partial batch must roll back before returning its error.

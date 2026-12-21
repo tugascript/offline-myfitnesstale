@@ -44,6 +44,7 @@ import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/workout
 import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
+import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
@@ -444,6 +445,76 @@ void main() {
         Recipe.fromMap(recipeRows.single).description,
         'User custom recipe',
       );
+    },
+  );
+
+  test('installs all seed packs cleanly with insertReturning disabled (<3.35 batch fallback)', () async {
+    final helper = DatabaseHelper();
+    helper.disableInsertReturningForTesting();
+    final db = await testDatabase.db;
+    try {
+      final seedRepo = SeedRepository.create();
+      final result = await seedRepo.installSeedPacks(
+        SeedPack.all,
+        units: Units.metric,
+      );
+
+      expect(result.isOk(), isTrue);
+      expect(result.value.every((s) => s.isInstalled), isTrue);
+      expect(await count(SeedPackRecord.table), SeedPack.all.length);
+      expect(await count(Equipment.table), greaterThanOrEqualTo(40));
+      expect(await count(Exercise.table), greaterThanOrEqualTo(117));
+      expect(await count(Workout.table), greaterThanOrEqualTo(30));
+      expect(await count(WorkoutPlan.table), greaterThanOrEqualTo(5));
+      expect(await count(Food.table), greaterThanOrEqualTo(120));
+      expect(await count(Recipe.table), greaterThanOrEqualTo(15));
+      expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+    } finally {
+      // Re-initialize so SQLite capability probes are restored for later tests.
+      await helper.resetForTesting();
+      await testDatabase.initialize();
+    }
+  });
+
+  test(
+    'rolls back seed SAVEPOINT without discarding outer transaction writes',
+    () async {
+      final db = await testDatabase.db;
+      final seedRepo = SeedRepository.create();
+
+      await db.transaction((txn) async {
+        await txn.insert(
+          Equipment.table,
+          Equipment.create(
+            name: 'Outer Txn Equipment',
+            createdBy: CreatedBy.user,
+          ).toMap(),
+        );
+
+        final failure = await seedRepo.installSeedPacks(
+          {SeedPack.workoutsAndPlans},
+          units: Units.metric,
+          transaction: txn,
+          afterPack: (pack) {
+            if (pack == SeedPack.workoutsAndPlans) {
+              throw StateError('Simulated savepoint failure');
+            }
+          },
+        );
+        expect(failure.isErr(), isTrue);
+      });
+
+      final outerRows = await db.query(
+        Equipment.table,
+        where: '${EquipmentColumns.name.value} = ?',
+        whereArgs: ['Outer Txn Equipment'],
+      );
+      expect(outerRows, hasLength(1));
+      expect(await count(Equipment.table), 1);
+      expect(await count(Exercise.table), 0);
+      expect(await count(Workout.table), 0);
+      expect(await count(WorkoutPlan.table), 0);
+      expect(await count(SeedPackRecord.table), 0);
     },
   );
 }
