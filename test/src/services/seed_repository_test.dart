@@ -79,6 +79,9 @@ final class _VersionOverrideSeedLoader implements SeedAssetLoader {
 
   @override
   Future<WorkoutSeedBundle> loadWorkouts() => _inner.loadWorkouts();
+
+  @override
+  void clearCache() => _inner.clearCache();
 }
 
 void main() {

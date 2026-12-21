@@ -33,6 +33,7 @@ import '../../utils/dates.dart';
 import '../../utils/enums.dart';
 import '../../utils/exercise_details.dart';
 import '../core/repository.dart';
+import '../core/repository_helpers.dart';
 import '../exercises/dtos/equipment_dto.dart';
 import '../exercises/dtos/exercise_dto.dart';
 import '../exercises/exercise_repository.dart';
@@ -148,136 +149,144 @@ final class SeedRepository implements Repository {
     required Units units,
     SeedSource source = SeedSource.localJson,
     Transaction? transaction,
+    bool assumeEmpty = false,
     SeedPackCallback? beforePack,
     SeedPackCallback? afterPack,
   }) async {
     final packsToInstall = SeedPack.expandDependencies(requestedPacks);
 
-    // Pre-load required JSON seed bundles in parallel before opening the SQLite
-    // write transaction so WAL write locks are never held during asset I/O/decoding.
     try {
-      final preloadFutures = <Future<Object>>[];
-      if (packsToInstall.contains(SeedPack.fitnessLibrary)) {
-        preloadFutures.add(_assetLoader.loadEquipment());
-        preloadFutures.add(_assetLoader.loadExercises());
-      }
-      if (packsToInstall.contains(SeedPack.workoutsAndPlans)) {
-        preloadFutures.add(_assetLoader.loadWorkouts());
-        preloadFutures.add(_assetLoader.loadWorkoutPlans());
-      }
-      if (packsToInstall.contains(SeedPack.foods)) {
-        preloadFutures.add(_assetLoader.loadFoods());
-      }
-      if (packsToInstall.contains(SeedPack.recipes)) {
-        preloadFutures.add(_assetLoader.loadRecipes());
-      }
-      if (preloadFutures.isNotEmpty) {
-        await Future.wait(preloadFutures);
-      }
-    } catch (error, stackTrace) {
-      _logger.severe('Failed to preload seed bundles', error, stackTrace);
-      return err(
-        const ServiceError(
-          type: OperationErrorTypes.operationFailure,
-          description: 'Failed to install starter data pack.',
-        ),
-      );
-    }
-
-    Future<Result<List<SeedPackStatusDto>, ServiceError<OperationErrorTypes>>>
-    run(Transaction txn) async {
-      try {
-        final existingRows = await _seedPackDao.selectMany(trx: txn);
-        final installedByPack = <SeedPack, SeedPackRecord>{
-          for (final row in existingRows) row.packKey: row,
-        };
-
-        for (final pack in SeedPack.installOrder) {
-          if (!packsToInstall.contains(pack)) continue;
-
-          final latestVersion = await _assetLoader.getPackVersion(pack);
-          final existing = installedByPack[pack];
-          if (existing != null && existing.version >= latestVersion) {
-            continue;
-          }
-
-          if (beforePack != null) {
-            await beforePack(pack);
-          }
-
-          final installResult = switch (pack) {
-            SeedPack.fitnessLibrary => await _installFitnessLibrary(
-              txn,
-              units: units,
-            ),
-            SeedPack.workoutsAndPlans => await _installWorkoutsAndPlans(
-              txn,
-              units: units,
-            ),
-            SeedPack.foods => await _installFoods(txn),
-            SeedPack.recipes => await _installRecipes(txn),
-          };
-          if (installResult.isErr()) return err(installResult.error);
-
-          if (existing == null) {
-            final record = SeedPackRecord.create(
-              packKey: pack,
-              version: latestVersion,
-              source: source,
-            );
-            await _seedPackDao.insert(record, txn);
-          } else {
-            final now = DateUtilities.getNowUtcUnix();
-            final updated = existing.copyWith(
-              version: latestVersion,
-              source: source,
-              installedAt: now,
-              updatedAt: now,
-            );
-            await _seedPackDao.update(updated, txn);
-          }
-
-          if (afterPack != null) {
-            await afterPack(pack);
-          }
+      final precheckedRows = assumeEmpty
+          ? const <SeedPackRecord>[]
+          : await _seedPackDao.selectMany(trx: transaction);
+      final precheckedByPack = <SeedPack, SeedPackRecord>{
+        for (final row in precheckedRows) row.packKey: row,
+      };
+      final pendingPacks = <SeedPack>{};
+      for (final pack in SeedPack.installOrder) {
+        if (!packsToInstall.contains(pack)) continue;
+        final latestVersion = await _assetLoader.getPackVersion(pack);
+        final existing = precheckedByPack[pack];
+        if (existing == null || existing.version < latestVersion) {
+          pendingPacks.add(pack);
         }
-
-        return await getSeedPackStatuses(txn);
-      } on ServiceError<OperationErrorTypes> catch (error) {
-        return err(error);
-      } catch (error, stackTrace) {
-        _logger.severe('Failed to install seed packs', error, stackTrace);
-        return err(
-          const ServiceError(
-            type: OperationErrorTypes.operationFailure,
-            description: 'Failed to install starter data pack.',
-          ),
-        );
       }
-    }
+      if (pendingPacks.isEmpty) {
+        return ok(await _buildStatuses(precheckedByPack));
+      }
 
-    try {
-      if (transaction != null) {
-        const savepoint = 'mft_install_seed_packs';
-        await transaction.execute('SAVEPOINT $savepoint');
+      // Pre-load only pending JSON seed bundles in parallel before opening the SQLite
+      // write transaction so WAL write locks are never held during asset I/O/decoding.
+      await _preloadBundles(pendingPacks);
+
+      Future<Result<List<SeedPackStatusDto>, ServiceError<OperationErrorTypes>>>
+      run(Transaction txn) async {
         try {
-          final result = await run(transaction);
-          if (result.isErr()) {
-            await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
+          final existingRows = assumeEmpty
+              ? const <SeedPackRecord>[]
+              : await _seedPackDao.selectMany(trx: txn);
+          final installedByPack = <SeedPack, SeedPackRecord>{
+            for (final row in existingRows) row.packKey: row,
+          };
+          final newPackRecords = <SeedPackRecord>[];
+
+          // Thread lookup maps across dependent packs to avoid re-querying
+          // exercises and foods (with portions) immediately after inserting them.
+          Map<String, ExerciseDto>? cachedExercisesByName;
+          Map<String, FoodDto>? cachedFoodsByName;
+
+          for (final pack in SeedPack.installOrder) {
+            if (!packsToInstall.contains(pack)) continue;
+
+            final latestVersion = await _assetLoader.getPackVersion(pack);
+            final existing = installedByPack[pack];
+            if (existing != null && existing.version >= latestVersion) {
+              continue;
+            }
+
+            if (beforePack != null) {
+              await beforePack(pack);
+            }
+
+            final Result<void, ServiceError<OperationErrorTypes>> installResult;
+            switch (pack) {
+              case SeedPack.fitnessLibrary:
+                final res = await _installFitnessLibrary(
+                  txn,
+                  units: units,
+                  assumeEmpty: assumeEmpty,
+                );
+                if (res.isOk()) cachedExercisesByName = res.value;
+                installResult = res.isErr() ? err(res.error) : ok(null);
+              case SeedPack.workoutsAndPlans:
+                installResult = await _installWorkoutsAndPlans(
+                  txn,
+                  units: units,
+                  assumeEmpty: assumeEmpty,
+                  preloadedExercises: cachedExercisesByName,
+                );
+              case SeedPack.foods:
+                final res = await _installFoods(txn, assumeEmpty: assumeEmpty);
+                if (res.isOk()) cachedFoodsByName = res.value;
+                installResult = res.isErr() ? err(res.error) : ok(null);
+              case SeedPack.recipes:
+                installResult = await _installRecipes(
+                  txn,
+                  assumeEmpty: assumeEmpty,
+                  preloadedFoods: cachedFoodsByName,
+                );
+            }
+            if (installResult.isErr()) return err(installResult.error);
+
+            if (existing == null) {
+              final record = SeedPackRecord.create(
+                packKey: pack,
+                version: latestVersion,
+                source: source,
+              );
+              newPackRecords.add(record);
+              installedByPack[pack] = record;
+            } else {
+              final now = DateUtilities.getNowUtcUnix();
+              final updated = existing.copyWith(
+                version: latestVersion,
+                source: source,
+                installedAt: now,
+                updatedAt: now,
+              );
+              await _seedPackDao.update(updated, txn);
+              installedByPack[pack] = updated;
+            }
+
+            if (afterPack != null) {
+              await afterPack(pack);
+            }
           }
-          await transaction.execute('RELEASE SAVEPOINT $savepoint');
-          return result;
-        } catch (_) {
-          await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
-          await transaction.execute('RELEASE SAVEPOINT $savepoint');
-          rethrow;
+
+          if (newPackRecords.isNotEmpty) {
+            await _seedPackDao.insertMany(newPackRecords, txn);
+          }
+
+          return ok(await _buildStatuses(installedByPack));
+        } on ServiceError<OperationErrorTypes> catch (error) {
+          return err(error);
+        } catch (error, stackTrace) {
+          _logger.severe('Failed to install seed packs', error, stackTrace);
+          return err(
+            const ServiceError(
+              type: OperationErrorTypes.operationFailure,
+              description: 'Failed to install starter data pack.',
+            ),
+          );
         }
       }
-      return await _seedPackDao.startTransaction((txn) async {
-        final result = await run(txn);
-        if (result.isErr()) throw result.error;
-        return result;
-      });
+
+      return await runInTransactionOrSavepoint(
+        dao: _seedPackDao,
+        savepoint: 'mft_install_seed_packs',
+        transaction: transaction,
+        action: run,
+      );
     } on ServiceError<OperationErrorTypes> catch (error) {
       return err(error);
     } catch (error, stackTrace) {
@@ -288,23 +297,73 @@ final class SeedRepository implements Repository {
           description: 'Failed to install starter data pack.',
         ),
       );
+    } finally {
+      _assetLoader.clearCache();
     }
   }
 
-  Future<Result<void, ServiceError<OperationErrorTypes>>>
-  _installFitnessLibrary(Transaction txn, {required Units units}) async {
+  Future<void> _preloadBundles(Set<SeedPack> packs) async {
+    final futures = <Future<Object>>[];
+    if (packs.contains(SeedPack.fitnessLibrary)) {
+      futures.add(_assetLoader.loadEquipment());
+      futures.add(_assetLoader.loadExercises());
+    }
+    if (packs.contains(SeedPack.workoutsAndPlans)) {
+      futures.add(_assetLoader.loadWorkouts());
+      futures.add(_assetLoader.loadWorkoutPlans());
+    }
+    if (packs.contains(SeedPack.foods)) {
+      futures.add(_assetLoader.loadFoods());
+    }
+    if (packs.contains(SeedPack.recipes)) {
+      futures.add(_assetLoader.loadRecipes());
+    }
+    if (futures.isNotEmpty) {
+      await Future.wait(futures);
+    }
+  }
+
+  Future<List<SeedPackStatusDto>> _buildStatuses(
+    Map<SeedPack, SeedPackRecord> byPack,
+  ) async {
+    final statuses = <SeedPackStatusDto>[];
+    for (final pack in SeedPack.installOrder) {
+      final latestVersion = await _assetLoader.getPackVersion(pack);
+      final record = byPack[pack];
+      statuses.add(
+        SeedPackStatusDto(
+          pack: pack,
+          latestVersion: latestVersion,
+          installedVersion: record?.version,
+          source: record?.source,
+          installedAt: record?.installedAt,
+        ),
+      );
+    }
+    return statuses;
+  }
+
+  Future<Result<Map<String, ExerciseDto>, ServiceError<OperationErrorTypes>>>
+  _installFitnessLibrary(
+    Transaction txn, {
+    required Units units,
+    required bool assumeEmpty,
+  }) async {
     final (equipmentBundle, exerciseBundle) = await (
       _assetLoader.loadEquipment(),
       _assetLoader.loadExercises(),
     ).wait;
 
-    final eqNames = equipmentBundle.items.map((e) => e.name).toSet();
-    final existingEqResult = await _exerciseRepository.getEquipmentsByNames(
-      eqNames,
-      transaction: txn,
-    );
-    if (existingEqResult.isErr()) return err(existingEqResult.error);
-    final equipmentByName = <String, EquipmentDto>{...existingEqResult.value};
+    final equipmentByName = <String, EquipmentDto>{};
+    if (!assumeEmpty) {
+      final eqNames = equipmentBundle.items.map((e) => e.name).toSet();
+      final existingEqResult = await _exerciseRepository.getEquipmentsByNames(
+        eqNames,
+        transaction: txn,
+      );
+      if (existingEqResult.isErr()) return err(existingEqResult.error);
+      equipmentByName.addAll(existingEqResult.value);
+    }
 
     final missingEquipments = equipmentBundle.items
         .where((item) => !equipmentByName.containsKey(item.name))
@@ -323,17 +382,20 @@ final class SeedRepository implements Repository {
       }
     }
 
-    final exNames = exerciseBundle.items.map((e) => e.name).toSet();
-    final existingExResult = await _exerciseRepository.getExercisesByNames(
-      exNames,
-      transaction: txn,
-    );
-    if (existingExResult.isErr()) return err(existingExResult.error);
-    final existingExNames = existingExResult.value.keys.toSet();
+    final exerciseByName = <String, ExerciseDto>{};
+    if (!assumeEmpty) {
+      final exNames = exerciseBundle.items.map((e) => e.name).toSet();
+      final existingExResult = await _exerciseRepository.getExercisesByNames(
+        exNames,
+        transaction: txn,
+      );
+      if (existingExResult.isErr()) return err(existingExResult.error);
+      exerciseByName.addAll(existingExResult.value);
+    }
 
     final missingExercises = <ExerciseInput>[];
     for (final exercise in exerciseBundle.items) {
-      if (existingExNames.contains(exercise.name)) continue;
+      if (exerciseByName.containsKey(exercise.name)) continue;
       final equipmentIds = exercise.equipments
           .map((name) => equipmentByName[name]?.id)
           .nonNulls
@@ -367,53 +429,67 @@ final class SeedRepository implements Repository {
         transaction: txn,
       );
       if (createdExResult.isErr()) return err(createdExResult.error);
+      for (final ex in createdExResult.value) {
+        exerciseByName[ex.name] = ex;
+      }
     }
 
-    return ok(null);
+    return ok(exerciseByName);
   }
 
   Future<Result<void, ServiceError<OperationErrorTypes>>>
-  _installWorkoutsAndPlans(Transaction txn, {required Units units}) async {
+  _installWorkoutsAndPlans(
+    Transaction txn, {
+    required Units units,
+    required bool assumeEmpty,
+    Map<String, ExerciseDto>? preloadedExercises,
+  }) async {
     final (workoutBundle, planBundle) = await (
       _assetLoader.loadWorkouts(),
       _assetLoader.loadWorkoutPlans(),
     ).wait;
 
-    final neededExerciseNames = <String>{};
-    for (final workout in workoutBundle.items) {
-      switch (workout) {
-        case final StrengthWorkoutSeedData strength:
-          for (final set in strength.sets) {
-            for (final ex in set.exercises) {
-              neededExerciseNames.add(ex.exerciseName);
-              neededExerciseNames.addAll(ex.exerciseOptionsNames);
+    final Map<String, ExerciseDto> exerciseByName;
+    if (preloadedExercises != null) {
+      exerciseByName = preloadedExercises;
+    } else {
+      final neededExerciseNames = <String>{};
+      for (final workout in workoutBundle.items) {
+        switch (workout) {
+          case final StrengthWorkoutSeedData strength:
+            for (final set in strength.sets) {
+              for (final ex in set.exercises) {
+                neededExerciseNames.add(ex.exerciseName);
+                neededExerciseNames.addAll(ex.exerciseOptionsNames);
+              }
             }
-          }
-        case final CardioWorkoutSeedData cardio:
-          for (final set in cardio.cardioSets) {
-            for (final ex in set.exercises) {
-              neededExerciseNames.add(ex.exerciseName);
+          case final CardioWorkoutSeedData cardio:
+            for (final set in cardio.cardioSets) {
+              for (final ex in set.exercises) {
+                neededExerciseNames.add(ex.exerciseName);
+              }
             }
-          }
+        }
       }
+
+      final exercisesResult = await _exerciseRepository.getExercisesByNames(
+        neededExerciseNames,
+        transaction: txn,
+      );
+      if (exercisesResult.isErr()) return err(exercisesResult.error);
+      exerciseByName = exercisesResult.value;
     }
 
-    final exercisesResult = await _exerciseRepository.getExercisesByNames(
-      neededExerciseNames,
-      transaction: txn,
-    );
-    if (exercisesResult.isErr()) return err(exercisesResult.error);
-    final exerciseByName = exercisesResult.value;
-
-    final workoutNames = workoutBundle.items.map((w) => w.name).toSet();
-    final existingWorkoutsResult = await _workoutRepository.getWorkoutsByNames(
-      workoutNames,
-      transaction: txn,
-    );
-    if (existingWorkoutsResult.isErr()) {
-      return err(existingWorkoutsResult.error);
+    final workoutByName = <String, WorkoutDto>{};
+    if (!assumeEmpty) {
+      final workoutNames = workoutBundle.items.map((w) => w.name).toSet();
+      final existingWorkoutsResult = await _workoutRepository
+          .getWorkoutsByNames(workoutNames, transaction: txn);
+      if (existingWorkoutsResult.isErr()) {
+        return err(existingWorkoutsResult.error);
+      }
+      workoutByName.addAll(existingWorkoutsResult.value);
     }
-    final workoutByName = <String, WorkoutDto>{...existingWorkoutsResult.value};
 
     final missingWorkoutInputs = <WorkoutRegistrationInput>[];
     for (final workout in workoutBundle.items) {
@@ -535,11 +611,14 @@ final class SeedRepository implements Repository {
       }
     }
 
-    final planNames = planBundle.items.map((p) => p.name).toSet();
-    final existingPlansResult = await _workoutPlanRepository
-        .getWorkoutPlanNames(planNames, transaction: txn);
-    if (existingPlansResult.isErr()) return err(existingPlansResult.error);
-    final existingPlanNames = existingPlansResult.value;
+    final existingPlanNames = <String>{};
+    if (!assumeEmpty) {
+      final planNames = planBundle.items.map((p) => p.name).toSet();
+      final existingPlansResult = await _workoutPlanRepository
+          .getWorkoutPlanNames(planNames, transaction: txn);
+      if (existingPlansResult.isErr()) return err(existingPlansResult.error);
+      existingPlanNames.addAll(existingPlansResult.value);
+    }
 
     final missingPlanInputs = <WorkoutPlanRegistrationInput>[];
     for (final plan in planBundle.items) {
@@ -615,20 +694,22 @@ final class SeedRepository implements Repository {
     return ok(null);
   }
 
-  Future<Result<void, ServiceError<OperationErrorTypes>>> _installFoods(
-    Transaction txn,
-  ) async {
+  Future<Result<Map<String, FoodDto>, ServiceError<OperationErrorTypes>>>
+  _installFoods(Transaction txn, {required bool assumeEmpty}) async {
     final foodBundle = await _assetLoader.loadFoods();
-    final foodNames = foodBundle.items.map((f) => f.name).toSet();
-    final existingResult = await _foodRepository.getFoodsByNames(
-      foodNames,
-      transaction: txn,
-    );
-    if (existingResult.isErr()) return err(existingResult.error);
-    final existingNames = existingResult.value.keys.toSet();
+    final foodByName = <String, FoodDto>{};
+    if (!assumeEmpty) {
+      final foodNames = foodBundle.items.map((f) => f.name).toSet();
+      final existingResult = await _foodRepository.getFoodsByNames(
+        foodNames,
+        transaction: txn,
+      );
+      if (existingResult.isErr()) return err(existingResult.error);
+      foodByName.addAll(existingResult.value);
+    }
 
     final missingInputs = foodBundle.items
-        .where((item) => !existingNames.contains(item.name))
+        .where((item) => !foodByName.containsKey(item.name))
         .map(
           (item) => FoodInput(
             name: item.name,
@@ -661,34 +742,49 @@ final class SeedRepository implements Repository {
         transaction: txn,
       );
       if (createdResult.isErr()) return err(createdResult.error);
+      for (final food in createdResult.value) {
+        foodByName[food.name] = food;
+      }
     }
 
-    return ok(null);
+    return ok(foodByName);
   }
 
   Future<Result<void, ServiceError<OperationErrorTypes>>> _installRecipes(
-    Transaction txn,
-  ) async {
+    Transaction txn, {
+    required bool assumeEmpty,
+    Map<String, FoodDto>? preloadedFoods,
+  }) async {
     final recipeBundle = await _assetLoader.loadRecipes();
-    final neededFoodNames = <String>{
-      for (final recipe in recipeBundle.items)
-        for (final item in recipe.items) item.foodName,
-    };
+    final Map<String, FoodDto> foodByName;
+    if (preloadedFoods != null) {
+      foodByName = preloadedFoods;
+    } else {
+      final neededFoodNames = <String>{
+        for (final recipe in recipeBundle.items)
+          for (final item in recipe.items) item.foodName,
+      };
 
-    final foodsResult = await _foodRepository.getFoodsByNames(
-      neededFoodNames,
-      transaction: txn,
-    );
-    if (foodsResult.isErr()) return err(foodsResult.error);
-    final foodByName = <String, FoodDto>{...foodsResult.value};
+      final foodsResult = await _foodRepository.getFoodsByNames(
+        neededFoodNames,
+        transaction: txn,
+      );
+      if (foodsResult.isErr()) return err(foodsResult.error);
+      foodByName = foodsResult.value;
+    }
 
-    final recipeNames = recipeBundle.items.map((r) => r.name).toSet();
-    final existingRecipesResult = await _recipeRepository.getRecipeNames(
-      recipeNames,
-      transaction: txn,
-    );
-    if (existingRecipesResult.isErr()) return err(existingRecipesResult.error);
-    final existingRecipeNames = existingRecipesResult.value;
+    final existingRecipeNames = <String>{};
+    if (!assumeEmpty) {
+      final recipeNames = recipeBundle.items.map((r) => r.name).toSet();
+      final existingRecipesResult = await _recipeRepository.getRecipeNames(
+        recipeNames,
+        transaction: txn,
+      );
+      if (existingRecipesResult.isErr()) {
+        return err(existingRecipesResult.error);
+      }
+      existingRecipeNames.addAll(existingRecipesResult.value);
+    }
 
     final missingRecipeInputs = <RecipeInput>[];
     for (final recipe in recipeBundle.items) {
