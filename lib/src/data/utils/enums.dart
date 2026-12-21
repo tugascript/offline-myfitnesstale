@@ -756,3 +756,71 @@ enum MigrationDirection {
   static MigrationDirection fromValue(String v) => MigrationDirection.values
       .firstWhere((d) => d.value == v, orElse: () => MigrationDirection.up);
 }
+
+enum SeedPack {
+  fitnessLibrary("fitness_library"),
+  workoutsAndPlans("workouts_and_plans"),
+  foods("foods"),
+  recipes("recipes");
+
+  final String value;
+
+  const SeedPack(this.value);
+
+  Set<SeedPack> get dependencies => switch (this) {
+    SeedPack.fitnessLibrary => const {},
+    SeedPack.workoutsAndPlans => const {SeedPack.fitnessLibrary},
+    SeedPack.foods => const {},
+    SeedPack.recipes => const {SeedPack.foods},
+  };
+
+  Set<SeedPack> get dependents => switch (this) {
+    SeedPack.fitnessLibrary => const {SeedPack.workoutsAndPlans},
+    SeedPack.workoutsAndPlans => const {},
+    SeedPack.foods => const {SeedPack.recipes},
+    SeedPack.recipes => const {},
+  };
+
+  static const Set<SeedPack> all = {
+    SeedPack.fitnessLibrary,
+    SeedPack.workoutsAndPlans,
+    SeedPack.foods,
+    SeedPack.recipes,
+  };
+
+  static const List<SeedPack> installOrder = [
+    SeedPack.fitnessLibrary,
+    SeedPack.workoutsAndPlans,
+    SeedPack.foods,
+    SeedPack.recipes,
+  ];
+
+  static Set<SeedPack> expandDependencies(Set<SeedPack> packs) {
+    final expanded = <SeedPack>{...packs};
+    for (final pack in packs) {
+      expanded.addAll(pack.dependencies);
+    }
+    return expanded;
+  }
+
+  static final Map<String, SeedPack> _byValue = {
+    for (final v in values) v.value: v,
+  };
+
+  static SeedPack fromValue(String v) =>
+      _byValue[v] ?? (throw ArgumentError.value(v, 'v', 'Unknown SeedPack'));
+}
+
+enum SeedSource {
+  localJson("local_json");
+
+  final String value;
+
+  const SeedSource(this.value);
+
+  static final Map<String, SeedSource> _byValue = {
+    for (final v in values) v.value: v,
+  };
+
+  static SeedSource fromValue(String v) => _byValue[v] ?? SeedSource.localJson;
+}

@@ -38,7 +38,7 @@ import '../../utils/enums.dart';
 import 'backup_json_codec.dart';
 
 /// Encapsulates single-batch raw multi-table snapshot reads and single-query
-/// post-restore exercise integrity validation across all 42 exported tables.
+/// post-restore exercise integrity validation across all 43 exported tables.
 final class BackupSnapshotStore {
   final Logger _logger = Logger('Backup Snapshot Store');
 

@@ -43,6 +43,7 @@ import '../../models/sqlite/profile_model.dart';
 import '../../models/sqlite/recipe_item_model.dart';
 import '../../models/sqlite/recipe_model.dart';
 import '../../models/sqlite/reminders_config_model.dart';
+import '../../models/sqlite/seed_pack_model.dart';
 import '../../models/sqlite/strength_exercise_model.dart';
 import '../../models/sqlite/strength_goal_model.dart';
 import '../../models/sqlite/system_model.dart';
@@ -475,6 +476,7 @@ final class DatabaseHelper {
 
     await _ensureBaselineMigrationRecord(db, currentVersion);
     await _ensureEditorDraftsTable(db);
+    await _ensureSeedPacksTable(db);
 
     if (currentVersion < _targetVersion) {
       await _onUpgrade(db, currentVersion, _targetVersion);
@@ -489,6 +491,10 @@ final class DatabaseHelper {
 
   Future<void> _ensureEditorDraftsTable(Database db) async {
     await _executeStatements(db, EditorDraft.tableCreate);
+  }
+
+  Future<void> _ensureSeedPacksTable(Database db) async {
+    await _executeStatements(db, SeedPackRecord.tableCreate);
   }
 
   Future<void> _ensureBaselineMigrationRecord(
@@ -526,6 +532,7 @@ final class DatabaseHelper {
       Profile.tableCreate,
       System.tableCreate,
       RemindersConfig.tableCreate,
+      SeedPackRecord.tableCreate,
       BackupConfig.tableCreate,
       BackupPasskeys.tableCreate,
       Backup.tableCreate,

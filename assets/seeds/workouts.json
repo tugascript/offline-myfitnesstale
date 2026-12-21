@@ -1,0 +1,2355 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "editor_type": "basic",
+      "name": "Standard Push Focused Endurance Upper Body Workout",
+      "description": "Upper body push focused workout with high reps to build muscular endurance.",
+      "difficulty": 1,
+      "phase": "endurance",
+      "sets": [
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Incline Dumbbell Chest Press",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Incline Machine Chest Press"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Overhand Lat Pulldown",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Pull-up"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 120,
+          "exercises": [
+            {
+              "exercise_name": "Cable Lateral Raises",
+              "min_reps": 15,
+              "max_reps": 20,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": []
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Bayesian Cable Curl",
+              "min_reps": 15,
+              "max_reps": 20,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Cable EZ Bar Bicep Curl"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 120,
+          "exercises": [
+            {
+              "exercise_name": "Dumbbell Overhead Triceps Extension",
+              "min_reps": 15,
+              "max_reps": 20,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Triceps Pushdown"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Seated Cable Row",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Chest Supported Row Machine"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "basic",
+      "name": "Standard Quad Focused Endurance Lower Body Workout",
+      "description": "Lower body quad focused workout with high reps to build muscular endurance.",
+      "difficulty": 1,
+      "phase": "endurance",
+      "sets": [
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Hack Squat",
+              "min_reps": 10,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Leg Press"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Seated Leg Curl",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Lying Leg Curl"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Standing Calf Raises",
+              "min_reps": 10,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Seated Calf Machine"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Cable Crunches",
+              "min_reps": 15,
+              "max_reps": 20,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Crunch Machine"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Captain's Chair Leg Raises",
+              "min_reps": 15,
+              "max_reps": 20,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "basic",
+      "name": "Standard Pull Focused Endurance Upper Body Workout",
+      "description": "Upper body pull focused workout with high reps to build muscular endurance.",
+      "difficulty": 3,
+      "phase": "endurance",
+      "sets": [
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Underhand Lat Pulldown",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": []
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Machine Shoulder Press",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Seated Dumbbell Shoulder Press", "Seated Barbell Shoulder Press"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Machine Reverse Flys",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Bent Over Dumbbell Reverse Flys"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 120,
+          "exercises": [
+            {
+              "exercise_name": "Machine Chest Flys",
+              "min_reps": 15,
+              "max_reps": 20,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Cable Flys"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 120,
+          "exercises": [
+            {
+              "exercise_name": "Barbell Preacher Curl",
+              "min_reps": 15,
+              "max_reps": 20,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Barbell Bicep Curl"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 120,
+          "exercises": [
+            {
+              "exercise_name": "Cable Tricep Kickback",
+              "min_reps": 15,
+              "max_reps": 20,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Triceps Pushdown"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "basic",
+      "name": "Standard Hamstring Focused Endurance Lower Body Workout",
+      "description": "Lower body hamstring focused workout with high reps to build muscular endurance.",
+      "difficulty": 3,
+      "phase": "endurance",
+      "sets": [
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Barbell Romanian Deadlift",
+              "min_reps": 8,
+              "max_reps": 10,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Dumbbell Romanian Deadlift"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Leg Extension",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": []
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Standing Calf Raises",
+              "min_reps": 10,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Seated Calf Machine"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Lying Leg Raises",
+              "min_reps": 15,
+              "max_reps": 20,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Captain's Chair Leg Raises", "Hanging Leg Raises"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Crunch Machine",
+              "min_reps": 15,
+              "max_reps": 20,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Cable Crunches"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "basic",
+      "name": "Standard Push Focused Hypertrophy Upper Body Workout",
+      "description": "Upper body push focused workout with medium reps to build muscular hypertrophy.",
+      "difficulty": 3,
+      "phase": "hypertrophy",
+      "sets": [
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Incline Barbell Chest Press",
+              "min_reps": 8,
+              "max_reps": 10,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Incline Dumbbell Chest Press"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Assisted Pull-up",
+              "min_reps": 6,
+              "max_reps": 10,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Pull-up", "Weighted Pull-up"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Dumbbell Lateral Raises",
+              "min_reps": 10,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Cable Lateral Raises"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Dumbbell Bicep Curl",
+              "min_reps": 10,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Cable EZ Bar Bicep Curl"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Smith Machine Skull Crusher",
+              "min_reps": 10,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Skull Crushers"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "T-Bar Row",
+              "min_reps": 8,
+              "max_reps": 10,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Incline Dumbbell Row"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "basic",
+      "name": "Standard Quad Focused Hypertrophy Lower Body Workout",
+      "description": "Lower body quad focused workout with medium reps to build muscular hypertrophy.",
+      "difficulty": 3,
+      "phase": "hypertrophy",
+      "sets": [
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Barbell Back Squat",
+              "min_reps": 8,
+              "max_reps": 10,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Smith Machine Squat"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Seated Leg Curl",
+              "min_reps": 10,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Lying Leg Curl"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Standing Calf Raises",
+              "min_reps": 8,
+              "max_reps": 10,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Seated Calf Machine"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Cable Crunches",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Crunch Machine"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Captain's Chair Leg Raises",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Hanging Leg Raises", "Lying Leg Raises"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "basic",
+      "name": "Standard Pull Focused Hypertrophy Upper Body Workout",
+      "description": "Upper body pull focused workout with medium reps to build muscular hypertrophy.",
+      "difficulty": 3,
+      "phase": "hypertrophy",
+      "sets": [
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Assisted Chin-up",
+              "min_reps": 6,
+              "max_reps": 10,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Chin-up", "Weighted Chin-up"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Seated Dumbbell Shoulder Press",
+              "min_reps": 8,
+              "max_reps": 10,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Standing Dumbbell Shoulder Press"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Face Pulls",
+              "min_reps": 10,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Machine Reverse Flys"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Incline Dumbbell Chest Flys",
+              "min_reps": 10,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Incline Cable Flys"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Hammer Curl",
+              "min_reps": 10,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Cable EZ Bar Bicep Curl"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Triceps Pushdown",
+              "min_reps": 10,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Cable Overhead Triceps Extension"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "basic",
+      "name": "Standard Hamstring Focused Hypertrophy Lower Body Workout",
+      "description": "Lower body hamstring focused workout with medium reps to build muscular hypertrophy.",
+      "difficulty": 3,
+      "phase": "hypertrophy",
+      "sets": [
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Barbell Deadlift",
+              "min_reps": 8,
+              "max_reps": 10,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Smith Machine Romanian Deadlift"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Leg Extension",
+              "min_reps": 10,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": []
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Standing Calf Raises",
+              "min_reps": 8,
+              "max_reps": 10,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Seated Calf Machine"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Lying Leg Raises",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Captain's Chair Leg Raises", "Hanging Leg Raises"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Crunch Machine",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Cable Crunches"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "basic",
+      "name": "Standard Push Focused Max Strength Upper Body Workout",
+      "description": "Upper body push focused workout with low reps to build maximum strength.",
+      "difficulty": 4,
+      "phase": "max_strength",
+      "sets": [
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Barbell Chest Press",
+              "min_reps": 4,
+              "max_reps": 6,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Dumbbell Chest Press"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Weighted Chin-up",
+              "min_reps": 4,
+              "max_reps": 6,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Chin-up", "Assisted Chin-up"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Dumbbell Lateral Raises",
+              "min_reps": 6,
+              "max_reps": 8,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Cable Lateral Raises"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Barbell Bent Over Rows",
+              "min_reps": 4,
+              "max_reps": 6,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Single Arm Supported Dumbbell Row", "Seated Cable Row"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "basic",
+      "name": "Standard Quad Focused Max Strength Lower Body Workout",
+      "description": "Lower body quad focused workout with low reps to build maximum strength.",
+      "difficulty": 4,
+      "phase": "max_strength",
+      "sets": [
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Barbell Back Squat",
+              "min_reps": 4,
+              "max_reps": 6,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Smith Machine Squat"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 2,
+          "max_sets": 3,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Seated Leg Curl",
+              "min_reps": 6,
+              "max_reps": 8,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Lying Leg Curl"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 2,
+          "max_sets": 3,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Standing Calf Raises",
+              "min_reps": 6,
+              "max_reps": 8,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Seated Calf Machine"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Cable Crunches",
+              "min_reps": 8,
+              "max_reps": 10,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Crunch Machine"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Captain's Chair Leg Raises",
+              "min_reps": 8,
+              "max_reps": 10,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Hanging Leg Raises", "Lying Leg Raises"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "basic",
+      "name": "Standard Pull Focused Max Strength Upper Body Workout",
+      "description": "Upper body pull focused workout with low reps to build maximum strength.",
+      "difficulty": 4,
+      "phase": "max_strength",
+      "sets": [
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Weighted Pull-up",
+              "min_reps": 4,
+              "max_reps": 6,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Pull-up", "Assisted Pull-up"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Standing Barbell Shoulder Press",
+              "min_reps": 4,
+              "max_reps": 6,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Seated Barbell Shoulder Press", "Smith Machine Shoulder Press"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Barbell Bicep Curl",
+              "min_reps": 6,
+              "max_reps": 8,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Dumbbell Bicep Curl"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Dips",
+              "min_reps": 4,
+              "max_reps": 6,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Cable Tricep Kickback"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "basic",
+      "name": "Standard Hamstring Focused Max Strength Lower Body Workout",
+      "description": "Lower body hamstring focused workout with low reps to build maximum strength.",
+      "difficulty": 4,
+      "phase": "max_strength",
+      "sets": [
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Barbell Deadlift",
+              "min_reps": 4,
+              "max_reps": 6,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Smith Machine Romanian Deadlift"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 2,
+          "max_sets": 3,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Leg Extension",
+              "min_reps": 6,
+              "max_reps": 8,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": []
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 2,
+          "max_sets": 3,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Standing Calf Raises",
+              "min_reps": 6,
+              "max_reps": 8,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Seated Calf Machine"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Lying Leg Raises",
+              "min_reps": 8,
+              "max_reps": 10,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Hanging Leg Raises"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Crunch Machine",
+              "min_reps": 8,
+              "max_reps": 10,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Cable Crunches"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "basic",
+      "name": "Standard Push Focused Power Upper Body Workout",
+      "description": "Upper body push focused workout with very low reps to build explosive power.",
+      "difficulty": 4,
+      "phase": "power",
+      "sets": [
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Barbell Chest Press",
+              "min_reps": 2,
+              "max_reps": 3,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Dumbbell Chest Press"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Weighted Chin-up",
+              "min_reps": 2,
+              "max_reps": 3,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Chin-up", "Assisted Chin-up"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Dumbbell Lateral Raises",
+              "min_reps": 5,
+              "max_reps": 6,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Cable Lateral Raises"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Pendlay Rows",
+              "min_reps": 3,
+              "max_reps": 5,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Barbell Bent Over Rows"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "basic",
+      "name": "Standard Quad Focused Power Lower Body Workout",
+      "description": "Lower body quad focused workout with very low reps to build explosive power.",
+      "difficulty": 4,
+      "phase": "power",
+      "sets": [
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Barbell Back Squat",
+              "min_reps": 2,
+              "max_reps": 3,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Smith Machine Squat"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 2,
+          "max_sets": 3,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Seated Leg Curl",
+              "min_reps": 4,
+              "max_reps": 6,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Lying Leg Curl"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 2,
+          "max_sets": 3,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Standing Calf Raises",
+              "min_reps": 4,
+              "max_reps": 6,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Seated Calf Machine"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Cable Crunches",
+              "min_reps": 6,
+              "max_reps": 8,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Crunch Machine"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Captain's Chair Leg Raises",
+              "min_reps": 6,
+              "max_reps": 8,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Hanging Leg Raises", "Lying Leg Raises"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "basic",
+      "name": "Standard Pull Focused Power Upper Body Workout",
+      "description": "Upper body pull focused workout with very low reps to build explosive power.",
+      "difficulty": 4,
+      "phase": "power",
+      "sets": [
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Weighted Pull-up",
+              "min_reps": 2,
+              "max_reps": 3,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Pull-up", "Assisted Pull-up"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Standing Barbell Shoulder Press",
+              "min_reps": 2,
+              "max_reps": 3,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Seated Barbell Shoulder Press", "Smith Machine Shoulder Press"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Barbell Bicep Curl",
+              "min_reps": 4,
+              "max_reps": 6,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Dumbbell Bicep Curl"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Dips",
+              "min_reps": 2,
+              "max_reps": 3,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Cable Tricep Kickback"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "basic",
+      "name": "Standard Hamstring Focused Power Lower Body Workout",
+      "description": "Lower body hamstring focused workout with very low reps to build explosive power.",
+      "difficulty": 4,
+      "phase": "power",
+      "sets": [
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Barbell Deadlift",
+              "min_reps": 2,
+              "max_reps": 3,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Barbell Sumo Deadlift", "Barbell Romanian Deadlift"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 2,
+          "max_sets": 3,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Leg Extension",
+              "min_reps": 4,
+              "max_reps": 6,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": []
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 2,
+          "max_sets": 3,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Standing Calf Raises",
+              "min_reps": 4,
+              "max_reps": 6,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Seated Calf Machine"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Lying Leg Raises",
+              "min_reps": 6,
+              "max_reps": 8,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Hanging Leg Raises"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 180,
+          "max_rest_secs": 300,
+          "exercises": [
+            {
+              "exercise_name": "Crunch Machine",
+              "min_reps": 6,
+              "max_reps": 8,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Cable Crunches"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "basic",
+      "name": "Push A (Chest Focus)",
+      "description": "Hypertrophy push day emphasizing chest, front delts, and triceps.",
+      "difficulty": 3,
+      "phase": "hypertrophy",
+      "sets": [
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 120,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Barbell Chest Press",
+              "min_reps": 6,
+              "max_reps": 8,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Dumbbell Chest Press", "Machine Chest Press"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 3,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 150,
+          "exercises": [
+            {
+              "exercise_name": "Incline Dumbbell Chest Press",
+              "min_reps": 8,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Incline Machine Chest Press"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 3,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 120,
+          "exercises": [
+            {
+              "exercise_name": "Machine Chest Flys",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 1, "type": "RIR" },
+              "exercise_options_names": ["Cable Flys"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 90,
+          "exercises": [
+            {
+              "exercise_name": "Dumbbell Lateral Raises",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 1, "type": "RIR" },
+              "exercise_options_names": ["Cable Lateral Raises"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 3,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 120,
+          "exercises": [
+            {
+              "exercise_name": "Triceps Pushdown",
+              "min_reps": 10,
+              "max_reps": 15,
+              "difficulty": { "value": 1, "type": "RIR" },
+              "exercise_options_names": ["Cable Overhead Triceps Extension"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "basic",
+      "name": "Pull A (Vertical Back Focus)",
+      "description": "Hypertrophy pull day focused on vertical pulling, rear delts, and biceps.",
+      "difficulty": 3,
+      "phase": "hypertrophy",
+      "sets": [
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 120,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Overhand Lat Pulldown",
+              "min_reps": 8,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Pull-up", "Assisted Pull-up"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 3,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 150,
+          "exercises": [
+            {
+              "exercise_name": "Seated Cable Row",
+              "min_reps": 8,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Chest Supported Row Machine"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 3,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 120,
+          "exercises": [
+            {
+              "exercise_name": "Straight-Arm Lat Pulldown",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 1, "type": "RIR" },
+              "exercise_options_names": []
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 3,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 90,
+          "exercises": [
+            {
+              "exercise_name": "Face Pulls",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 1, "type": "RIR" },
+              "exercise_options_names": ["Machine Reverse Flys"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 3,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 90,
+          "exercises": [
+            {
+              "exercise_name": "Barbell Bicep Curl",
+              "min_reps": 10,
+              "max_reps": 12,
+              "difficulty": { "value": 1, "type": "RIR" },
+              "exercise_options_names": ["Dumbbell Bicep Curl", "Cable EZ Bar Bicep Curl"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "basic",
+      "name": "Legs A (Quad Focus)",
+      "description": "Hypertrophy leg day emphasizing quads, hamstrings, calves, and core.",
+      "difficulty": 3,
+      "phase": "hypertrophy",
+      "sets": [
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 150,
+          "max_rest_secs": 240,
+          "exercises": [
+            {
+              "exercise_name": "Barbell Back Squat",
+              "min_reps": 6,
+              "max_reps": 10,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Hack Squat", "Leg Press"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 3,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 150,
+          "exercises": [
+            {
+              "exercise_name": "Leg Press",
+              "min_reps": 10,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Bulgarian Split Squat"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 3,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 120,
+          "exercises": [
+            {
+              "exercise_name": "Seated Leg Curl",
+              "min_reps": 10,
+              "max_reps": 12,
+              "difficulty": { "value": 1, "type": "RIR" },
+              "exercise_options_names": ["Lying Leg Curl"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 3,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 120,
+          "exercises": [
+            {
+              "exercise_name": "Leg Extension",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 1, "type": "RIR" },
+              "exercise_options_names": []
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 90,
+          "exercises": [
+            {
+              "exercise_name": "Standing Calf Raises",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 1, "type": "RIR" },
+              "exercise_options_names": ["Leg Press Calf Raise", "Seated Calf Machine"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "advanced",
+      "name": "Push B (Shoulder Focus — Advanced)",
+      "description": "Push workout emphasizing overhead pressing with a lateral raise and triceps superset finisher.",
+      "difficulty": 4,
+      "phase": "hypertrophy",
+      "sets": [
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 120,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Seated Dumbbell Shoulder Press",
+              "min_reps": 8,
+              "max_reps": 10,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Arnold Press", "Machine Shoulder Press"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 3,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 150,
+          "exercises": [
+            {
+              "exercise_name": "Incline Machine Chest Press",
+              "min_reps": 8,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Incline Dumbbell Chest Press"]
+            }
+          ]
+        },
+        {
+          "set_type": "super",
+          "min_sets": 3,
+          "max_sets": 3,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 120,
+          "exercises": [
+            {
+              "exercise_name": "Cable Lateral Raises",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 1, "type": "RIR" },
+              "exercise_options_names": ["Dumbbell Lateral Raises"]
+            },
+            {
+              "exercise_name": "Cable Overhead Triceps Extension",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 1, "type": "RIR" },
+              "exercise_options_names": ["Triceps Pushdown"]
+            }
+          ]
+        },
+        {
+          "set_type": "drop",
+          "min_sets": 2,
+          "max_sets": 2,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 120,
+          "exercises": [
+            {
+              "exercise_name": "Cable Flys",
+              "min_reps": 10,
+              "max_reps": 12,
+              "difficulty": { "value": 1, "type": "RIR" },
+              "exercise_options_names": ["Machine Chest Flys"]
+            },
+            {
+              "exercise_name": "Cable Flys",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 0, "type": "RIR" },
+              "exercise_options_names": ["Machine Chest Flys"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "advanced",
+      "name": "Pull B (Horizontal Back Focus — Advanced)",
+      "description": "Pull workout emphasizing rowing thickness with a rear-delt and curl superset finisher.",
+      "difficulty": 4,
+      "phase": "hypertrophy",
+      "sets": [
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 120,
+          "max_rest_secs": 180,
+          "exercises": [
+            {
+              "exercise_name": "Barbell Bent Over Rows",
+              "min_reps": 6,
+              "max_reps": 10,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["T-Bar Row", "Chest Supported Row Machine"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 3,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 150,
+          "exercises": [
+            {
+              "exercise_name": "Underhand Lat Pulldown",
+              "min_reps": 8,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Chin-up"]
+            }
+          ]
+        },
+        {
+          "set_type": "super",
+          "min_sets": 3,
+          "max_sets": 3,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 120,
+          "exercises": [
+            {
+              "exercise_name": "Machine Reverse Flys",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 1, "type": "RIR" },
+              "exercise_options_names": ["Face Pulls"]
+            },
+            {
+              "exercise_name": "Hammer Curl",
+              "min_reps": 10,
+              "max_reps": 12,
+              "difficulty": { "value": 1, "type": "RIR" },
+              "exercise_options_names": ["Dumbbell Bicep Curl"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 3,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 90,
+          "exercises": [
+            {
+              "exercise_name": "Dumbbell Shrugs",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 1, "type": "RIR" },
+              "exercise_options_names": ["Barbell Shrugs"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "advanced",
+      "name": "Legs B (Posterior Chain Focus — Advanced)",
+      "description": "Leg workout emphasizing hamstrings and glutes with a hip/core superset.",
+      "difficulty": 4,
+      "phase": "hypertrophy",
+      "sets": [
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 4,
+          "recommended_rest_secs": 150,
+          "max_rest_secs": 240,
+          "exercises": [
+            {
+              "exercise_name": "Barbell Romanian Deadlift",
+              "min_reps": 6,
+              "max_reps": 10,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Dumbbell Romanian Deadlift", "Trap Bar Deadlift"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 3,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 150,
+          "exercises": [
+            {
+              "exercise_name": "Hip Thrust",
+              "min_reps": 8,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Glute Bridge"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 3,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 120,
+          "exercises": [
+            {
+              "exercise_name": "Bulgarian Split Squat",
+              "min_reps": 8,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Walking Lunges"]
+            }
+          ]
+        },
+        {
+          "set_type": "super",
+          "min_sets": 3,
+          "max_sets": 3,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 90,
+          "exercises": [
+            {
+              "exercise_name": "Seated Calf Machine",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 1, "type": "RIR" },
+              "exercise_options_names": ["Standing Calf Raises"]
+            },
+            {
+              "exercise_name": "Hanging Knee Raises",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 1, "type": "RIR" },
+              "exercise_options_names": ["Captain's Chair Leg Raises"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "basic",
+      "name": "Beginner Full Body A",
+      "description": "Balanced beginner full-body workout using accessible machines and free weights.",
+      "difficulty": 1,
+      "phase": "endurance",
+      "sets": [
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 3,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 150,
+          "exercises": [
+            {
+              "exercise_name": "Leg Press",
+              "min_reps": 10,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Goblet Squat"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 3,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 120,
+          "exercises": [
+            {
+              "exercise_name": "Machine Chest Press",
+              "min_reps": 10,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Push-up", "Dumbbell Chest Press"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 3,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 120,
+          "exercises": [
+            {
+              "exercise_name": "Overhand Lat Pulldown",
+              "min_reps": 10,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Assisted Pull-up"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 2,
+          "max_sets": 3,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 120,
+          "exercises": [
+            {
+              "exercise_name": "Seated Leg Curl",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Lying Leg Curl"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 2,
+          "max_sets": 3,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 90,
+          "exercises": [
+            {
+              "exercise_name": "Crunch Machine",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Crunches"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "basic",
+      "name": "Beginner Full Body B",
+      "description": "Balanced beginner full-body workout rotating vertical push and horizontal pull.",
+      "difficulty": 1,
+      "phase": "endurance",
+      "sets": [
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 3,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 150,
+          "exercises": [
+            {
+              "exercise_name": "Goblet Squat",
+              "min_reps": 10,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Hack Squat"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 3,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 120,
+          "exercises": [
+            {
+              "exercise_name": "Machine Shoulder Press",
+              "min_reps": 10,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Seated Dumbbell Shoulder Press"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 3,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 120,
+          "exercises": [
+            {
+              "exercise_name": "Seated Cable Row",
+              "min_reps": 10,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Chest Supported Row Machine"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 2,
+          "max_sets": 3,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 120,
+          "exercises": [
+            {
+              "exercise_name": "Dumbbell Romanian Deadlift",
+              "min_reps": 10,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Glute Bridge"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 2,
+          "max_sets": 3,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 90,
+          "exercises": [
+            {
+              "exercise_name": "Dead Bug",
+              "min_reps": 10,
+              "max_reps": 14,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Plank"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "basic",
+      "name": "Beginner Full Body C",
+      "description": "Balanced beginner full-body workout with incline pressing, lunges, and arms.",
+      "difficulty": 1,
+      "phase": "endurance",
+      "sets": [
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 3,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 120,
+          "exercises": [
+            {
+              "exercise_name": "Walking Lunges",
+              "min_reps": 10,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Lunge", "Leg Extension"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 3,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 120,
+          "exercises": [
+            {
+              "exercise_name": "Incline Machine Chest Press",
+              "min_reps": 10,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Incline Dumbbell Chest Press"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 3,
+          "max_sets": 3,
+          "recommended_rest_secs": 90,
+          "max_rest_secs": 120,
+          "exercises": [
+            {
+              "exercise_name": "Chest Supported Row Machine",
+              "min_reps": 10,
+              "max_reps": 12,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Single Arm Supported Dumbbell Row"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 2,
+          "max_sets": 3,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 90,
+          "exercises": [
+            {
+              "exercise_name": "Dumbbell Bicep Curl",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Hammer Curl"]
+            }
+          ]
+        },
+        {
+          "set_type": "standard",
+          "min_sets": 2,
+          "max_sets": 3,
+          "recommended_rest_secs": 60,
+          "max_rest_secs": 90,
+          "exercises": [
+            {
+              "exercise_name": "Triceps Pushdown",
+              "min_reps": 12,
+              "max_reps": 15,
+              "difficulty": { "value": 2, "type": "RIR" },
+              "exercise_options_names": ["Bench Dips"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "cardio",
+      "name": "Steady-State Zone 2 Run",
+      "description": "Easy conversational-pace outdoor run for 30 minutes to build aerobic base.",
+      "difficulty": 1,
+      "phase": "endurance",
+      "cardio_sets": [
+        {
+          "set_type": "constant",
+          "rest_secs": 0,
+          "rounds": 1,
+          "exercises": [
+            {
+              "exercise_name": "Running",
+              "rest_secs": 0,
+              "mode": "time",
+              "quantity_metric": 1800,
+              "quantity_imperial": 1800
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "cardio",
+      "name": "Treadmill HIIT Sprints",
+      "description": "High-intensity treadmill sprint intervals: 8 rounds of 60s hard effort with 90s recovery.",
+      "difficulty": 3,
+      "phase": "power",
+      "cardio_sets": [
+        {
+          "set_type": "interval",
+          "rest_secs": 90,
+          "rounds": 8,
+          "exercises": [
+            {
+              "exercise_name": "Treadmill",
+              "rest_secs": 0,
+              "mode": "time",
+              "quantity_metric": 60,
+              "quantity_imperial": 60
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "cardio",
+      "name": "Rowing 500m Intervals",
+      "description": "Five 500m rowing machine repeats with 2 minutes rest between rounds.",
+      "difficulty": 3,
+      "phase": "endurance",
+      "cardio_sets": [
+        {
+          "set_type": "interval",
+          "rest_secs": 120,
+          "rounds": 5,
+          "exercises": [
+            {
+              "exercise_name": "Rowing Machine",
+              "rest_secs": 0,
+              "mode": "units",
+              "quantity_metric": 500,
+              "quantity_imperial": 500
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "cardio",
+      "name": "Indoor Cycling Endurance Ride",
+      "description": "Sustained 40-minute stationary bike ride at moderate resistance.",
+      "difficulty": 2,
+      "phase": "endurance",
+      "cardio_sets": [
+        {
+          "set_type": "constant",
+          "rest_secs": 0,
+          "rounds": 1,
+          "exercises": [
+            {
+              "exercise_name": "Indoor Cycling",
+              "rest_secs": 0,
+              "mode": "time",
+              "quantity_metric": 2400,
+              "quantity_imperial": 2400
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "cardio",
+      "name": "Skip & Climb Conditioning",
+      "description": "Four conditioning rounds pairing jump rope skipping with StairMaster climbing.",
+      "difficulty": 3,
+      "phase": "endurance",
+      "cardio_sets": [
+        {
+          "set_type": "interval",
+          "rest_secs": 60,
+          "rounds": 4,
+          "exercises": [
+            {
+              "exercise_name": "Skipping",
+              "rest_secs": 30,
+              "mode": "time",
+              "quantity_metric": 120,
+              "quantity_imperial": 120
+            },
+            {
+              "exercise_name": "Stair Master",
+              "rest_secs": 0,
+              "mode": "time",
+              "quantity_metric": 180,
+              "quantity_imperial": 180
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "editor_type": "cardio",
+      "name": "Outdoor Tempo Cycling",
+      "description": "Continuous 45-minute outdoor cycling session at a steady tempo effort.",
+      "difficulty": 2,
+      "phase": "endurance",
+      "cardio_sets": [
+        {
+          "set_type": "constant",
+          "rest_secs": 0,
+          "rounds": 1,
+          "exercises": [
+            {
+              "exercise_name": "Cycling",
+              "rest_secs": 0,
+              "mode": "time",
+              "quantity_metric": 2700,
+              "quantity_imperial": 2700
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

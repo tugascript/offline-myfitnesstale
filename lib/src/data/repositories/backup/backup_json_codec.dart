@@ -38,6 +38,7 @@ import '../../models/sqlite/profile_model.dart';
 import '../../models/sqlite/recipe_item_model.dart';
 import '../../models/sqlite/recipe_model.dart';
 import '../../models/sqlite/reminders_config_model.dart';
+import '../../models/sqlite/seed_pack_model.dart';
 import '../../models/sqlite/strength_exercise_model.dart';
 import '../../models/sqlite/strength_goal_model.dart';
 import '../../models/sqlite/system_model.dart';
@@ -180,6 +181,7 @@ sealed class BackupJsonCodec {
     'record_date',
     'log_time',
     'effective_from',
+    'installed_at',
   ];
 
   static final List<String> importTableNames = List<String>.unmodifiable(
@@ -799,6 +801,11 @@ sealed class BackupJsonCodec {
       RemindersConfig.table,
       (j) => RemindersConfig.fromJson(j).toMap(),
       (r) => RemindersConfig.fromMap(r).toJson(),
+    ),
+    _BackupTableSpec(
+      SeedPackRecord.table,
+      (j) => SeedPackRecord.fromJson(j).toMap(),
+      (r) => SeedPackRecord.fromMap(r).toJson(),
     ),
     _BackupTableSpec(
       WeightGoal.table,
