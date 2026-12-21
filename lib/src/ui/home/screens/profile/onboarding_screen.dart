@@ -173,6 +173,10 @@ class OnboardingScreen extends StatelessWidget {
                       previous.isBusy != current.isBusy,
                   builder: (context, backupState) {
                     return BlocBuilder<ProfileCubit, ProfileState>(
+                      buildWhen: (previous, current) =>
+                          previous.onboardingDraft != current.onboardingDraft ||
+                          previous.isLoading != current.isLoading ||
+                          previous.error != current.error,
                       builder: (context, state) {
                         final draft = state.onboardingDraft;
                         final isBusy = state.isLoading || backupState.isBusy;

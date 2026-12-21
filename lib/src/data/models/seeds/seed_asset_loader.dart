@@ -46,12 +46,20 @@ abstract class _CachedSeedAssetLoader implements SeedAssetLoader {
   static const String _foodsFile = 'foods.json';
   static const String _recipesFile = 'recipes.json';
 
+  int _cacheEpoch = 0;
+
   EquipmentSeedBundle? _equipment;
+  Future<EquipmentSeedBundle>? _equipmentInFlight;
   ExerciseSeedBundle? _exercises;
+  Future<ExerciseSeedBundle>? _exercisesInFlight;
   WorkoutSeedBundle? _workouts;
+  Future<WorkoutSeedBundle>? _workoutsInFlight;
   WorkoutPlanSeedBundle? _workoutPlans;
+  Future<WorkoutPlanSeedBundle>? _workoutPlansInFlight;
   FoodSeedBundle? _foods;
+  Future<FoodSeedBundle>? _foodsInFlight;
   RecipeSeedBundle? _recipes;
+  Future<RecipeSeedBundle>? _recipesInFlight;
 
   Future<String> readSeedFile(String fileName);
 
@@ -60,54 +68,113 @@ abstract class _CachedSeedAssetLoader implements SeedAssetLoader {
     return jsonDecode(content) as Map<String, dynamic>;
   }
 
-  @override
-  Future<EquipmentSeedBundle> loadEquipment() async {
-    return _equipment ??= EquipmentSeedBundle.fromJson(
-      await _readJson(_equipmentFile),
-    );
+  Future<T> _loadCached<T>({
+    required String fileName,
+    required T? Function() getCached,
+    required void Function(T value) setCached,
+    required Future<T>? Function() getInFlight,
+    required void Function(Future<T>? future) setInFlight,
+    required T Function(Map<String, dynamic> json) parse,
+  }) {
+    final cached = getCached();
+    if (cached != null) return Future.value(cached);
+    final inFlight = getInFlight();
+    if (inFlight != null) return inFlight;
+
+    final epoch = _cacheEpoch;
+    late final Future<T> future;
+    future = _readJson(fileName)
+        .then((json) {
+          final parsed = parse(json);
+          if (epoch == _cacheEpoch) {
+            setCached(parsed);
+          }
+          return parsed;
+        })
+        .whenComplete(() {
+          if (identical(getInFlight(), future)) {
+            setInFlight(null);
+          }
+        });
+    setInFlight(future);
+    return future;
   }
 
   @override
-  Future<ExerciseSeedBundle> loadExercises() async {
-    return _exercises ??= ExerciseSeedBundle.fromJson(
-      await _readJson(_exercisesFile),
-    );
-  }
+  Future<EquipmentSeedBundle> loadEquipment() => _loadCached(
+    fileName: _equipmentFile,
+    getCached: () => _equipment,
+    setCached: (v) => _equipment = v,
+    getInFlight: () => _equipmentInFlight,
+    setInFlight: (f) => _equipmentInFlight = f,
+    parse: EquipmentSeedBundle.fromJson,
+  );
 
   @override
-  Future<WorkoutSeedBundle> loadWorkouts() async {
-    return _workouts ??= WorkoutSeedBundle.fromJson(
-      await _readJson(_workoutsFile),
-    );
-  }
+  Future<ExerciseSeedBundle> loadExercises() => _loadCached(
+    fileName: _exercisesFile,
+    getCached: () => _exercises,
+    setCached: (v) => _exercises = v,
+    getInFlight: () => _exercisesInFlight,
+    setInFlight: (f) => _exercisesInFlight = f,
+    parse: ExerciseSeedBundle.fromJson,
+  );
 
   @override
-  Future<WorkoutPlanSeedBundle> loadWorkoutPlans() async {
-    return _workoutPlans ??= WorkoutPlanSeedBundle.fromJson(
-      await _readJson(_workoutPlansFile),
-    );
-  }
+  Future<WorkoutSeedBundle> loadWorkouts() => _loadCached(
+    fileName: _workoutsFile,
+    getCached: () => _workouts,
+    setCached: (v) => _workouts = v,
+    getInFlight: () => _workoutsInFlight,
+    setInFlight: (f) => _workoutsInFlight = f,
+    parse: WorkoutSeedBundle.fromJson,
+  );
 
   @override
-  Future<FoodSeedBundle> loadFoods() async {
-    return _foods ??= FoodSeedBundle.fromJson(await _readJson(_foodsFile));
-  }
+  Future<WorkoutPlanSeedBundle> loadWorkoutPlans() => _loadCached(
+    fileName: _workoutPlansFile,
+    getCached: () => _workoutPlans,
+    setCached: (v) => _workoutPlans = v,
+    getInFlight: () => _workoutPlansInFlight,
+    setInFlight: (f) => _workoutPlansInFlight = f,
+    parse: WorkoutPlanSeedBundle.fromJson,
+  );
 
   @override
-  Future<RecipeSeedBundle> loadRecipes() async {
-    return _recipes ??= RecipeSeedBundle.fromJson(
-      await _readJson(_recipesFile),
-    );
-  }
+  Future<FoodSeedBundle> loadFoods() => _loadCached(
+    fileName: _foodsFile,
+    getCached: () => _foods,
+    setCached: (v) => _foods = v,
+    getInFlight: () => _foodsInFlight,
+    setInFlight: (f) => _foodsInFlight = f,
+    parse: FoodSeedBundle.fromJson,
+  );
+
+  @override
+  Future<RecipeSeedBundle> loadRecipes() => _loadCached(
+    fileName: _recipesFile,
+    getCached: () => _recipes,
+    setCached: (v) => _recipes = v,
+    getInFlight: () => _recipesInFlight,
+    setInFlight: (f) => _recipesInFlight = f,
+    parse: RecipeSeedBundle.fromJson,
+  );
 
   @override
   void clearCache() {
+    _cacheEpoch++;
     _equipment = null;
+    _equipmentInFlight = null;
     _exercises = null;
+    _exercisesInFlight = null;
     _workouts = null;
+    _workoutsInFlight = null;
     _workoutPlans = null;
+    _workoutPlansInFlight = null;
     _foods = null;
+    _foodsInFlight = null;
     _recipes = null;
+    _recipesInFlight = null;
   }
 
   @override
@@ -130,6 +197,8 @@ abstract class _CachedSeedAssetLoader implements SeedAssetLoader {
 }
 
 final class BundleSeedAssetLoader extends _CachedSeedAssetLoader {
+  static const String defaultBasePath = 'assets/seeds';
+
   static const Map<SeedPack, int> currentPackVersions = {
     SeedPack.fitnessLibrary: 1,
     SeedPack.workoutsAndPlans: 1,
@@ -139,9 +208,16 @@ final class BundleSeedAssetLoader extends _CachedSeedAssetLoader {
 
   final AssetBundle _bundle;
   final String _basePath;
+  final bool _useDefaultVersions;
 
-  BundleSeedAssetLoader({AssetBundle? bundle, this._basePath = 'assets/seeds'})
-    : _bundle = bundle ?? rootBundle;
+  BundleSeedAssetLoader({
+    AssetBundle? bundle,
+    String basePath = defaultBasePath,
+  }) : _bundle = bundle ?? rootBundle,
+       _basePath = basePath.replaceFirst(RegExp(r'/+$'), ''),
+       _useDefaultVersions =
+           bundle == null &&
+           basePath.replaceFirst(RegExp(r'/+$'), '') == defaultBasePath;
 
   @override
   Future<String> readSeedFile(String fileName) {
@@ -150,6 +226,9 @@ final class BundleSeedAssetLoader extends _CachedSeedAssetLoader {
 
   @override
   Future<int> getPackVersion(SeedPack pack) {
-    return Future.value(currentPackVersions[pack]!);
+    if (_useDefaultVersions) {
+      return Future.value(currentPackVersions[pack]!);
+    }
+    return super.getPackVersion(pack);
   }
 }

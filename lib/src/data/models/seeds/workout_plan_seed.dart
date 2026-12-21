@@ -18,6 +18,7 @@
 import 'package:equatable/equatable.dart';
 
 import '../../utils/enums.dart';
+import 'seed_json_helpers.dart';
 
 final class WorkoutPlanWorkoutSeedData extends Equatable {
   final String workoutName;
@@ -33,7 +34,12 @@ final class WorkoutPlanWorkoutSeedData extends Equatable {
   factory WorkoutPlanWorkoutSeedData.fromJson(Map<String, dynamic> json) {
     return WorkoutPlanWorkoutSeedData(
       workoutName: json['workout_name'] as String,
-      timeOfDay: WorkoutTimeOfDay.fromValue(json['time_of_day'] as String),
+      timeOfDay: parseStrictEnum(
+        WorkoutTimeOfDay.values,
+        json['time_of_day'],
+        'time_of_day',
+        (v) => v.value,
+      ),
       isOptional: (json['is_optional'] as bool?) ?? false,
     );
   }
@@ -57,12 +63,11 @@ final class WorkoutPlanDaySeedData extends Equatable {
     return WorkoutPlanDaySeedData(
       isRestDay: (json['is_rest_day'] as bool?) ?? false,
       isOptional: (json['is_optional'] as bool?) ?? false,
-      workouts: (json['workouts'] as List<dynamic>)
-          .map(
-            (w) =>
-                WorkoutPlanWorkoutSeedData.fromJson(w as Map<String, dynamic>),
-          )
-          .toList(growable: false),
+      workouts: List.unmodifiable(
+        (json['workouts'] as List<dynamic>).map(
+          (w) => WorkoutPlanWorkoutSeedData.fromJson(w as Map<String, dynamic>),
+        ),
+      ),
     );
   }
 
@@ -89,16 +94,23 @@ final class WorkoutPlanWeekSeedData extends Equatable {
     return WorkoutPlanWeekSeedData(
       startWeek: json['start_week'] as int,
       endWeek: json['end_week'] as int,
-      phase: WorkoutPhase.fromValue(json['phase'] as String),
-      scheduleMode: WorkoutPlanWeekScheduleMode.fromValue(
-        (json['schedule_mode'] as String?) ??
-            WorkoutPlanWeekScheduleMode.automatic.value,
+      phase: parseStrictEnum(
+        WorkoutPhase.values,
+        json['phase'],
+        'phase',
+        (v) => v.value,
       ),
-      days: (json['days'] as List<dynamic>)
-          .map(
-            (d) => WorkoutPlanDaySeedData.fromJson(d as Map<String, dynamic>),
-          )
-          .toList(growable: false),
+      scheduleMode: parseStrictEnum(
+        WorkoutPlanWeekScheduleMode.values,
+        json['schedule_mode'] ?? WorkoutPlanWeekScheduleMode.automatic.value,
+        'schedule_mode',
+        (v) => v.value,
+      ),
+      days: List.unmodifiable(
+        (json['days'] as List<dynamic>).map(
+          (d) => WorkoutPlanDaySeedData.fromJson(d as Map<String, dynamic>),
+        ),
+      ),
     );
   }
 
@@ -125,15 +137,25 @@ final class WorkoutPlanSeedData extends Equatable {
     return WorkoutPlanSeedData(
       name: json['name'] as String,
       description: json['description'] as String,
-      difficulty: Difficulty.fromValue(json['difficulty'] as int),
-      scheduleType: WorkoutPlanScheduleType.fromValue(
-        json['schedule_type'] as String?,
+      difficulty: parseStrictEnum(
+        Difficulty.values,
+        json['difficulty'],
+        'difficulty',
+        (v) => v.value,
       ),
-      weeks: (json['weeks'] as List<dynamic>)
-          .map(
-            (w) => WorkoutPlanWeekSeedData.fromJson(w as Map<String, dynamic>),
-          )
-          .toList(growable: false),
+      scheduleType: json['schedule_type'] == null
+          ? WorkoutPlanScheduleType.fixed
+          : parseStrictEnum(
+              WorkoutPlanScheduleType.values,
+              json['schedule_type'],
+              'schedule_type',
+              (v) => v.value,
+            ),
+      weeks: List.unmodifiable(
+        (json['weeks'] as List<dynamic>).map(
+          (w) => WorkoutPlanWeekSeedData.fromJson(w as Map<String, dynamic>),
+        ),
+      ),
     );
   }
 
@@ -156,13 +178,12 @@ final class WorkoutPlanSeedBundle extends Equatable {
   factory WorkoutPlanSeedBundle.fromJson(Map<String, dynamic> json) {
     final rawItems = json['items'] as List<dynamic>;
     return WorkoutPlanSeedBundle(
-      version: json['version'] as int,
-      items: rawItems
-          .map(
-            (item) =>
-                WorkoutPlanSeedData.fromJson(item as Map<String, dynamic>),
-          )
-          .toList(growable: false),
+      version: parsePositiveVersion(json),
+      items: List.unmodifiable(
+        rawItems.map(
+          (item) => WorkoutPlanSeedData.fromJson(item as Map<String, dynamic>),
+        ),
+      ),
     );
   }
 

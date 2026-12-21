@@ -143,11 +143,30 @@ final class OnboardingRepository implements Repository {
     OnboardingInput input,
   ) async {
     try {
+      SeedPreloadedBundles? preloadedBundles;
+      if (input.seedPacks.isNotEmpty) {
+        try {
+          preloadedBundles = await _seedRepository.preloadBundles(
+            input.seedPacks,
+          );
+        } catch (error, stackTrace) {
+          return err(
+            _stageError(
+              _OnboardingFailure(
+                _initialSeedStage(input.seedPacks),
+                error.toString(),
+              ),
+              stackTrace,
+            ),
+          );
+        }
+      }
       var reusedExisting = false;
       final result = await _systemDao.startTransaction((transaction) async {
         final transactionResult = await _onboard(
           transaction,
           input,
+          preloadedBundles: preloadedBundles,
           onReusedExisting: () => reusedExisting = true,
         );
         if (transactionResult.isErr()) throw transactionResult.error;
@@ -193,6 +212,7 @@ final class OnboardingRepository implements Repository {
   Future<Result<OnboardingDto, ServiceError<OperationErrorTypes>>> _onboard(
     Transaction transaction,
     OnboardingInput input, {
+    required SeedPreloadedBundles? preloadedBundles,
     required void Function() onReusedExisting,
   }) async {
     try {
@@ -239,17 +259,30 @@ final class OnboardingRepository implements Repository {
       final reminders = _require(remindersResult, OnboardingStage.reminders);
       await _stageCompleted(OnboardingStage.reminders);
 
-      var activeSeedStage = OnboardingStage.fitnessLibrary;
+      var activeSeedStage = _initialSeedStage(input.seedPacks);
       final seedStatusesResult = await _seedRepository.installSeedPacks(
         input.seedPacks,
         units: input.units,
         source: SeedSource.localJson,
         transaction: transaction,
         assumeEmpty: true,
+        preloadedBundles: preloadedBundles,
         beforePack: (pack) {
           activeSeedStage = _stageForPack(pack);
         },
-        afterPack: (pack) => _stageCompleted(_stageForPack(pack)),
+        afterPack: (pack) async {
+          final stage = _stageForPack(pack);
+          try {
+            await _afterStage?.call(stage);
+          } catch (error, stackTrace) {
+            throw SeedPackCallbackException(
+              _stageError(
+                _OnboardingFailure(stage, error.toString()),
+                stackTrace,
+              ),
+            );
+          }
+        },
       );
       final seedStatuses = _require(seedStatusesResult, activeSeedStage);
 
@@ -338,9 +371,22 @@ final class OnboardingRepository implements Repository {
       }
 
       final profile = await _profileService.selectProfile(transaction);
+      if (profile.isErr() && profile.error.type != SingleErrorTypes.notFound) {
+        throw _OnboardingFailure(
+          OnboardingStage.profile,
+          profile.error.description,
+        );
+      }
       final reminders = await _profileService.selectRemindersConfig(
         transaction,
       );
+      if (reminders.isErr() &&
+          reminders.error.type != SingleErrorTypes.notFound) {
+        throw _OnboardingFailure(
+          OnboardingStage.reminders,
+          reminders.error.description,
+        );
+      }
 
       final seedData = await _containsAnyRows(transaction, const [
         Equipment.table,
@@ -432,6 +478,14 @@ final class OnboardingRepository implements Repository {
     } catch (error) {
       throw _OnboardingFailure(stage, error.toString());
     }
+  }
+
+  OnboardingStage _initialSeedStage(Set<SeedPack> requestedPacks) {
+    final expanded = SeedPack.expandDependencies(requestedPacks);
+    for (final pack in SeedPack.installOrder) {
+      if (expanded.contains(pack)) return _stageForPack(pack);
+    }
+    return OnboardingStage.fitnessLibrary;
   }
 
   OnboardingStage _stageForPack(SeedPack pack) => switch (pack) {

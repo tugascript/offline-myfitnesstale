@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -56,7 +57,10 @@ class ProfileScreen extends StatelessWidget {
           return previous.profile != current.profile ||
               previous.system != current.system ||
               previous.remindersConfig != current.remindersConfig ||
-              previous.seedPackStatuses != current.seedPackStatuses ||
+              !listEquals(
+                previous.seedPackStatuses,
+                current.seedPackStatuses,
+              ) ||
               previous.installingSeedPack != current.installingSeedPack ||
               previous.isLoading != current.isLoading ||
               previous.error != current.error;
@@ -90,6 +94,7 @@ class ProfileScreen extends StatelessWidget {
             );
           }
 
+          final isBusy = state.isLoading || state.installingSeedPack != null;
           return Padding(
             padding: EdgeInsets.all(sizes.viewPadding),
             child: Column(
@@ -98,7 +103,7 @@ class ProfileScreen extends StatelessWidget {
                 ProfileInfo(
                   profile: profile,
                   system: system,
-                  isLoading: state.isLoading,
+                  isLoading: isBusy,
                 ),
                 SizedBox(height: sizes.betweenSpacing),
                 SettingsConfig(

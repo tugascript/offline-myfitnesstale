@@ -402,18 +402,29 @@ class WorkoutRepository implements Repository {
   Future<Result<Map<String, WorkoutDto>, ServiceError<OperationErrorTypes>>>
   getWorkoutsByNames(Set<String> names, {Transaction? transaction}) async {
     if (names.isEmpty) return ok(const {});
-    final result = await selectManyInChunks(
-      failureType: OperationErrorTypes.operationFailure,
-      dao: _workoutDao,
-      column: WorkoutColumns.name,
-      values: names,
-      trx: transaction,
-    );
-    if (result.isErr()) return err(result.error);
-    return ok({
-      for (final workout in result.value)
-        workout.name: WorkoutDto.fromModel(workout),
-    });
+    try {
+      final result = await selectManyInChunks(
+        failureType: OperationErrorTypes.operationFailure,
+        dao: _workoutDao,
+        column: WorkoutColumns.name,
+        values: names,
+        orderBy: [WorkoutColumns.version.orderAsc],
+        trx: transaction,
+      );
+      if (result.isErr()) return err(result.error);
+      return ok({
+        for (final workout in result.value)
+          workout.name: WorkoutDto.fromModel(workout),
+      });
+    } catch (e, st) {
+      _logger.severe('Failed to load workouts by names', e, st);
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to load workouts',
+        ),
+      );
+    }
   }
 
   Future<Result<List<WorkoutDto>, ServiceError<OperationErrorTypes>>>
@@ -456,6 +467,39 @@ class WorkoutRepository implements Repository {
           for (var wIdx = 0; wIdx < workouts.length; wIdx++) {
             final workoutInput = workouts[wIdx];
             if (workoutInput.editorType == EditorType.cardio) {
+              if (workoutInput.cardioSets.isEmpty) {
+                return err(
+                  const ServiceError(
+                    type: OperationErrorTypes.invalidInput,
+                    description:
+                        'Cardio workouts must contain at least one set',
+                  ),
+                );
+              }
+              for (final cardioSet in workoutInput.cardioSets) {
+                if (cardioSet.rounds < 1 ||
+                    cardioSet.restSecs < 0 ||
+                    cardioSet.exercises.isEmpty) {
+                  return err(
+                    const ServiceError(
+                      type: OperationErrorTypes.invalidInput,
+                      description: 'Invalid cardio set configuration',
+                    ),
+                  );
+                }
+                for (final ex in cardioSet.exercises) {
+                  if (ex.quantity <= 0 ||
+                      ex.restSecs < 0 ||
+                      ex.exercise.type != ExerciseType.cardio) {
+                    return err(
+                      const ServiceError(
+                        type: OperationErrorTypes.invalidInput,
+                        description: 'Invalid cardio exercise configuration',
+                      ),
+                    );
+                  }
+                }
+              }
               final totalSets = workoutInput.cardioSets.fold<int>(
                 0,
                 (acc, s) => acc + s.rounds,

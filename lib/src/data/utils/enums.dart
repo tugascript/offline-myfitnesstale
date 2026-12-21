@@ -811,8 +811,14 @@ enum SeedPack {
 
   static Set<SeedPack> expandDependencies(Set<SeedPack> packs) {
     final expanded = <SeedPack>{...packs};
-    for (final pack in packs) {
-      expanded.addAll(pack.dependencies);
+    final queue = <SeedPack>[...packs];
+    while (queue.isNotEmpty) {
+      final current = queue.removeLast();
+      for (final dep in current.dependencies) {
+        if (expanded.add(dep)) {
+          queue.add(dep);
+        }
+      }
     }
     return expanded;
   }
@@ -836,5 +842,6 @@ enum SeedSource {
     for (final v in values) v.value: v,
   };
 
-  static SeedSource fromValue(String v) => _byValue[v] ?? SeedSource.localJson;
+  static SeedSource fromValue(String v) =>
+      _byValue[v] ?? (throw ArgumentError.value(v, 'v', 'Unknown SeedSource'));
 }

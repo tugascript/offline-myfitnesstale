@@ -23,18 +23,22 @@ import 'package:sqflite/sqflite.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/food_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/recipe_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/seed_pack_model.dart';
+import 'package:myfitnesstale/src/data/repositories/exercises/exercise_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/foods/food_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/profile_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/recipes/recipe_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/seeds/dtos/seed_pack_status_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
+import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_cubit.dart';
 import 'package:myfitnesstale/src/ui/foods/view_models/food_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/states/profile_state.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/profile/onboarding_form.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/profile/seed_packs_settings_config.dart';
 import 'package:myfitnesstale/src/ui/recipes/view_models/recipe_cubit.dart';
+import 'package:myfitnesstale/src/ui/workouts/view_models/workout_cubit.dart';
 
 import '../../support/test_database.dart';
 
@@ -326,8 +330,11 @@ void main() {
       final cubit = ProfileCubit(profileRepository: ProfileRepository.create());
       addTearDown(cubit.close);
 
-      // Returns false when system is not yet loaded.
-      expect(await cubit.installSeedPack(SeedPack.foods), isFalse);
+      // Returns skipped when system is not yet loaded.
+      expect(
+        await cubit.installSeedPack(SeedPack.foods),
+        SeedPackInstallOutcome.skipped,
+      );
 
       await cubit.onboardProfile(
         units: Units.metric,
@@ -343,7 +350,144 @@ void main() {
       final firstCall = cubit.installSeedPack(SeedPack.foods);
       final secondCall = cubit.installSeedPack(SeedPack.foods);
       final results = await Future.wait([firstCall, secondCall]);
-      expect(results, [true, false]);
+      expect(results, [
+        SeedPackInstallOutcome.installed,
+        SeedPackInstallOutcome.skipped,
+      ]);
     },
   );
+
+  testWidgets(
+    'shows Update button when installed pack version is older than latestVersion',
+    (tester) async {
+      final cubit = ProfileCubit(profileRepository: ProfileRepository.create());
+      addTearDown(cubit.close);
+
+      const statuses = [
+        SeedPackStatusDto(
+          pack: SeedPack.fitnessLibrary,
+          latestVersion: 2,
+          installedVersion: 1,
+          source: SeedSource.localJson,
+          installedAt: 1764840000,
+        ),
+      ];
+
+      await tester.pumpWidget(
+        BlocProvider.value(
+          value: cubit,
+          child: const MaterialApp(
+            home: Scaffold(
+              body: SeedPacksSettingsConfig(
+                seedPackStatuses: statuses,
+                installingSeedPack: null,
+                isLoading: false,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('settings-installed-seed-fitness_library')),
+        findsNothing,
+      );
+      final updateButton = find.byKey(
+        const ValueKey('settings-install-seed-fitness_library'),
+      );
+      expect(updateButton, findsOneWidget);
+      expect(tester.widget<AppOutlinedButton>(updateButton).label, 'Update');
+    },
+  );
+
+  testWidgets(
+    'unmounting SeedPacksSettingsConfig during install still refreshes affected cubits',
+    (tester) async {
+      final cubit = ProfileCubit(profileRepository: ProfileRepository.create());
+      final foodCubit = FoodCubit(foodRepository: FoodRepository.create());
+      final recipeCubit = RecipeCubit(
+        recipeRepository: RecipeRepository.create(),
+      );
+      addTearDown(cubit.close);
+      addTearDown(foodCubit.close);
+      addTearDown(recipeCubit.close);
+
+      await tester.runAsync(() async {
+        await cubit.onboardProfile(
+          units: Units.metric,
+          theme: ThemeType.system,
+          name: 'Unmount User',
+          height: 175,
+          gender: Gender.other,
+          birthday: DateTime(1990),
+          seedPacks: const {},
+          notificationsOn: false,
+        );
+      });
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: cubit),
+            BlocProvider.value(value: foodCubit),
+            BlocProvider.value(value: recipeCubit),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: SeedPacksSettingsConfig(
+                seedPackStatuses: cubit.state.seedPackStatuses,
+                installingSeedPack: null,
+                isLoading: false,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final button = tester.widget<AppOutlinedButton>(
+        find.byKey(const ValueKey('settings-install-seed-recipes')),
+      );
+      await tester.runAsync(() async {
+        final foodsRefreshed = foodCubit.stream
+            .firstWhere((s) => s.foods.isNotEmpty)
+            .timeout(const Duration(seconds: 10));
+        final recipesRefreshed = recipeCubit.stream
+            .firstWhere((s) => s.recipes.isNotEmpty)
+            .timeout(const Duration(seconds: 10));
+
+        button.onPressed!.call();
+        // Immediately unmount SeedPacksSettingsConfig while install is in flight.
+        await tester.pumpWidget(
+          const MaterialApp(home: Scaffold(body: SizedBox.shrink())),
+        );
+        await Future.wait([foodsRefreshed, recipesRefreshed]);
+      });
+
+      expect(tester.takeException(), isNull);
+      expect(foodCubit.state.foods, isNotEmpty);
+      expect(recipeCubit.state.recipes, isNotEmpty);
+    },
+  );
+
+  test('refreshAfterSeedInstall preserves cardio filter on ExerciseCubit and WorkoutCubit', () async {
+    final exerciseCubit = ExerciseCubit(
+      exerciseRepository: ExerciseRepository.create(),
+    );
+    final workoutCubit = WorkoutCubit(
+      workoutRepository: WorkoutRepository.create(),
+    );
+    addTearDown(exerciseCubit.close);
+    addTearDown(workoutCubit.close);
+
+    await exerciseCubit.getExercises(type: ExerciseType.cardio);
+    await workoutCubit.getWorkouts(type: ExerciseType.cardio);
+
+    await exerciseCubit.refreshAfterSeedInstall();
+    await workoutCubit.refreshAfterSeedInstall();
+
+    expect(exerciseCubit.state.exercisePagination.type, ExerciseType.cardio);
+    expect(workoutCubit.state.pagination.type, ExerciseType.cardio);
+  });
 }

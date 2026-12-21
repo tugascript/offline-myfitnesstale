@@ -18,6 +18,7 @@
 import 'package:equatable/equatable.dart';
 
 import '../../utils/enums.dart';
+import 'seed_json_helpers.dart';
 
 final class EquipmentSeedData extends Equatable {
   final String name;
@@ -28,7 +29,12 @@ final class EquipmentSeedData extends Equatable {
   factory EquipmentSeedData.fromJson(Map<String, dynamic> json) {
     return EquipmentSeedData(
       name: json['name'] as String,
-      rarity: EquipmentRarity.fromValue(json['rarity'] as String),
+      rarity: parseStrictEnum(
+        EquipmentRarity.values,
+        json['rarity'],
+        'rarity',
+        (v) => v.value,
+      ),
     );
   }
 
@@ -45,12 +51,12 @@ final class EquipmentSeedBundle extends Equatable {
   factory EquipmentSeedBundle.fromJson(Map<String, dynamic> json) {
     final rawItems = json['items'] as List<dynamic>;
     return EquipmentSeedBundle(
-      version: json['version'] as int,
-      items: rawItems
-          .map(
-            (item) => EquipmentSeedData.fromJson(item as Map<String, dynamic>),
-          )
-          .toList(growable: false),
+      version: parsePositiveVersion(json),
+      items: List.unmodifiable(
+        rawItems.map(
+          (item) => EquipmentSeedData.fromJson(item as Map<String, dynamic>),
+        ),
+      ),
     );
   }
 

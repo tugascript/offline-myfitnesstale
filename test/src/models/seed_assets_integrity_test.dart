@@ -15,6 +15,9 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:myfitnesstale/src/data/models/seeds/exercise_seed.dart';
 import 'package:myfitnesstale/src/data/models/seeds/seed_asset_loader.dart';
@@ -229,6 +232,21 @@ void main() {
 
     expect(cardioWorkoutCount, greaterThanOrEqualTo(5));
     expect(advancedWorkoutCount, greaterThanOrEqualTo(1));
+
+    for (final name in [
+      '5K Tempo Run',
+      'Rowing 500m Sprint Intervals',
+      'Jump Rope HIIT Conditioning',
+    ]) {
+      final workout = workoutBundle.items.firstWhere(
+        (w) => w.name == name,
+      ) as CardioWorkoutSeedData;
+      expect(
+        workout.cardioSets.first.exercises.first.mode,
+        CardioBaseMode.units,
+        reason: '$name must use CardioBaseMode.units, not time',
+      );
+    }
   });
 
   test('workout_plans.json has valid contiguous plans and fixes Upper/Lower Day 1', () async {
@@ -299,6 +317,46 @@ void main() {
       phul.weeks.first.days.first.workouts.first.workoutName,
       'PHUL — Upper Power',
     );
+  });
+
+  test('strength exercises keep primary muscles within their muscle group', () async {
+    final exerciseBundle = await loader.loadExercises();
+    for (final ex in exerciseBundle.items) {
+      if (ex is! StrengthExerciseSeedData) continue;
+      final allowed = Muscle.fromMuscleGroup(ex.muscleGroup);
+      expect(
+        ex.muscles.primary,
+        isNotEmpty,
+        reason: '${ex.name} has no primary muscles',
+      );
+      for (final muscle in ex.muscles.primary) {
+        expect(
+          allowed.contains(muscle),
+          isTrue,
+          reason:
+              '${ex.name} (${ex.muscleGroup.value}) has primary muscle ${muscle.value} outside its muscle group',
+        );
+      }
+    }
+  });
+
+  test('foods.json contains only positive integer micronutrient values', () async {
+    final raw = jsonDecode(
+      await rootBundle.loadString('assets/seeds/foods.json'),
+    ) as Map<String, dynamic>;
+    for (final item in (raw['items'] as List<dynamic>)) {
+      final food = item as Map<String, dynamic>;
+      final micros = food['micros'] as Map<String, dynamic>?;
+      if (micros == null) continue;
+      for (final entry in micros.entries) {
+        expect(
+          entry.value is int && (entry.value as int) > 0,
+          isTrue,
+          reason:
+              '${food['name']}.${entry.key} must be a positive int, got ${entry.value} (${entry.value.runtimeType})',
+        );
+      }
+    }
   });
 
   test(

@@ -17,6 +17,8 @@
 
 import 'package:equatable/equatable.dart';
 
+import 'seed_json_helpers.dart';
+
 final class RecipeItemSeedData extends Equatable {
   final String foodName;
   final String? portionName;
@@ -61,9 +63,11 @@ final class RecipeSeedData extends Equatable {
       name: json['name'] as String,
       description: json['description'] as String?,
       servingsYield: json['servings_yield'] as int,
-      items: (json['items'] as List<dynamic>)
-          .map((i) => RecipeItemSeedData.fromJson(i as Map<String, dynamic>))
-          .toList(growable: false),
+      items: List.unmodifiable(
+        (json['items'] as List<dynamic>).map(
+          (i) => RecipeItemSeedData.fromJson(i as Map<String, dynamic>),
+        ),
+      ),
     );
   }
 
@@ -80,10 +84,12 @@ final class RecipeSeedBundle extends Equatable {
   factory RecipeSeedBundle.fromJson(Map<String, dynamic> json) {
     final rawItems = json['items'] as List<dynamic>;
     return RecipeSeedBundle(
-      version: json['version'] as int,
-      items: rawItems
-          .map((item) => RecipeSeedData.fromJson(item as Map<String, dynamic>))
-          .toList(growable: false),
+      version: parsePositiveVersion(json),
+      items: List.unmodifiable(
+        rawItems.map(
+          (item) => RecipeSeedData.fromJson(item as Map<String, dynamic>),
+        ),
+      ),
     );
   }
 

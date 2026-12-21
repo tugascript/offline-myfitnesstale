@@ -63,18 +63,18 @@ final class DeviceTestHarness with AppJourneyActions {
     await tester.ensureVisible(nameField);
     await tester.enterText(nameField, name);
 
-    final selectedPacks =
-        seedPacks ??
-        (preloadWorkouts ? SeedPack.all : const {SeedPack.fitnessLibrary});
+    final selectedPacks = SeedPack.expandDependencies(
+      seedPacks ??
+          (preloadWorkouts ? SeedPack.all : const {SeedPack.fitnessLibrary}),
+    );
     const packKeys = <SeedPack, String>{
       SeedPack.fitnessLibrary: 'onboarding-seed-fitness-library',
       SeedPack.workoutsAndPlans: 'onboarding-seed-workouts-and-plans',
       SeedPack.foods: 'onboarding-seed-foods',
       SeedPack.recipes: 'onboarding-seed-recipes',
     };
-    for (final entry in packKeys.entries) {
-      if (selectedPacks.contains(entry.key)) continue;
-      final toggleFinder = find.byKey(ValueKey(entry.value));
+    Future<void> setToggle(SeedPack pack, bool desired) async {
+      final toggleFinder = find.byKey(ValueKey(packKeys[pack]!));
       final toggleWidget = tester.widget(toggleFinder);
       final currentValue = switch (toggleWidget) {
         AppSwitchTile(:final value) => value,
@@ -83,10 +83,22 @@ final class DeviceTestHarness with AppJourneyActions {
           'Unexpected seed pack toggle widget: ${toggleWidget.runtimeType}',
         ),
       };
-      if (currentValue) {
+      if (currentValue != desired) {
         await tester.ensureVisible(toggleFinder);
         await tester.tap(toggleFinder);
         await tester.pump();
+      }
+    }
+
+    // Turn prerequisites on first, then turn unselected dependents off in reverse order.
+    for (final pack in SeedPack.installOrder) {
+      if (selectedPacks.contains(pack)) {
+        await setToggle(pack, true);
+      }
+    }
+    for (final pack in SeedPack.installOrder.reversed) {
+      if (!selectedPacks.contains(pack)) {
+        await setToggle(pack, false);
       }
     }
 

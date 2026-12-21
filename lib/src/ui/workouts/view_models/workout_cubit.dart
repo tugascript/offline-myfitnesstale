@@ -49,6 +49,23 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     : _workoutService = workoutRepository,
       super(WorkoutState.initial());
 
+  /// Refreshes workouts after a starter pack install or update while
+  /// preserving active type, search, and filter state.
+  Future<void> refreshAfterSeedInstall() async {
+    if (isClosed) return;
+    final pagination = state.pagination;
+    await getWorkouts(
+      name: pagination.name,
+      difficulty: pagination.difficulty,
+      muscleGroup: pagination.muscleGroup,
+      limit: pagination.limit,
+      offset: 0,
+      isFavorite: pagination.isFavorite,
+      createdBy: pagination.createdBy,
+      type: pagination.type,
+    );
+  }
+
   Future<void> getWorkouts({
     String? name,
     Difficulty? difficulty,
