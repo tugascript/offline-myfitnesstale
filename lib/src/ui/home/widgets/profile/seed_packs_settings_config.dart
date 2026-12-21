@@ -48,10 +48,10 @@ class SeedPacksSettingsConfig extends StatelessWidget {
   };
 
   String _packDescription(SeedPack pack) => switch (pack) {
-    SeedPack.fitnessLibrary => 'Equipment, strength & cardio exercises',
-    SeedPack.workoutsAndPlans => 'Starter strength & cardio workouts and plans',
-    SeedPack.foods => 'Offline whole foods & AU/NZ/English staples',
-    SeedPack.recipes => 'Starter meals built from the Foods pack',
+    SeedPack.fitnessLibrary => 'Equipments & exercises',
+    SeedPack.workoutsAndPlans => 'Workout & workout plans',
+    SeedPack.foods => 'Whole offline foods',
+    SeedPack.recipes => 'Offline meals',
   };
 
   String? _uninstalledDependencyNote(
