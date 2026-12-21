@@ -94,6 +94,7 @@ final class WorkoutPlanRecord extends Equatable implements Model {
   );
   
   CREATE INDEX IF NOT EXISTS idx_workout_plan_records_plan_id ON $_table (${WorkoutPlanRecordColumns.workoutPlanId.value});
+  CREATE INDEX IF NOT EXISTS idx_workout_plan_records_status_created ON $_table (${WorkoutPlanRecordColumns.status.value}, ${WorkoutPlanRecordColumns.createdAt.value} DESC);
   ''';
 
   @override

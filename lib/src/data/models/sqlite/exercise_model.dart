@@ -94,6 +94,7 @@ final class Exercise extends Equatable implements Model {
   );
   
   CREATE INDEX IF NOT EXISTS idx_exercises_type ON $_table (${ExerciseColumns.type.value});
+  CREATE INDEX IF NOT EXISTS idx_exercises_name_nocase ON $_table (${ExerciseColumns.name.value} COLLATE NOCASE);
   CREATE UNIQUE INDEX IF NOT EXISTS unique_idx_exercises_name_id ON $_table (${ExerciseColumns.name.value});
   """;
 

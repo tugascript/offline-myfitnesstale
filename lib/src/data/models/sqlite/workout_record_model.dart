@@ -123,7 +123,8 @@ final class WorkoutRecord extends Equatable implements Model {
     FOREIGN KEY (${WorkoutRecordColumns.workoutId.value}) REFERENCES ${Workout.table} (id) ON DELETE CASCADE
   );
   
-  CREATE INDEX IF NOT EXISTS idx_workout_records_workout_id ON $_table (${WorkoutRecordColumns.workoutId.value});
+  CREATE INDEX IF NOT EXISTS idx_workout_records_workout_started ON $_table (${WorkoutRecordColumns.workoutId.value}, ${WorkoutRecordColumns.startedAt.value} DESC);
+  CREATE INDEX IF NOT EXISTS idx_workout_records_workout_status ON $_table (${WorkoutRecordColumns.workoutId.value}, ${WorkoutRecordColumns.status.value});
   CREATE INDEX IF NOT EXISTS idx_workout_records_started_at ON $_table (${WorkoutRecordColumns.startedAt.value});
   CREATE INDEX IF NOT EXISTS idx_workout_records_status ON $_table (${WorkoutRecordColumns.status.value});
   ''';

@@ -96,8 +96,6 @@ final class WorkoutPlanDay extends Equatable implements Model {
       ON DELETE CASCADE
   );
   
-  CREATE INDEX IF NOT EXISTS idx_workout_plan_days_workout_plan_id ON $_table (${WorkoutPlanDayColumns.workoutPlanId.value});
-  CREATE INDEX IF NOT EXISTS idx_workout_plan_days_workout_plan_week_id ON $_table (${WorkoutPlanDayColumns.workoutPlanWeekId.value});
   CREATE INDEX IF NOT EXISTS idx_workout_plan_days_workout_plan_week_day ON $_table (${WorkoutPlanDayColumns.workoutPlanWeekId.value}, ${WorkoutPlanDayColumns.day.value});
   CREATE INDEX IF NOT EXISTS idx_workout_plan_days_plan_version ON $_table (${WorkoutPlanDayColumns.workoutPlanId.value}, ${WorkoutPlanDayColumns.planVersion.value}, ${WorkoutPlanDayColumns.workoutPlanWeekId.value}, ${WorkoutPlanDayColumns.day.value});
   ''';

@@ -172,6 +172,39 @@ final class Dao<T extends Model> {
   }
 
   static const int maxSqlVariables = 900;
+  static const int largeMaxSqlVariables = 30000;
+  static const int maxRowsPerChunk = 500;
+
+  static int get effectiveMaxSqlVariables =>
+      DatabaseHelper().supportsLargeVariableLimit
+      ? largeMaxSqlVariables
+      : maxSqlVariables;
+
+  static String _quoteIdentifier(String identifier) {
+    if (identifier.isEmpty) {
+      throw ArgumentError('SQL identifier must not be empty');
+    }
+    return '"${identifier.replaceAll('"', '""')}"';
+  }
+
+  static void _validateUniformRows(
+    String tableName,
+    List<String> columns,
+    List<Map<String, Object?>> rows,
+  ) {
+    if (columns.isEmpty) {
+      throw ArgumentError(
+        'Multi-row insert into $tableName must define at least one column',
+      );
+    }
+    for (final row in rows) {
+      if (row.length != columns.length || !columns.every(row.containsKey)) {
+        throw ArgumentError(
+          'All rows in a multi-row insert into $tableName must have identical keys',
+        );
+      }
+    }
+  }
 
   static List<({String sql, List<Object?> args})> _buildMultiRowInsertChunks({
     required String tableName,
@@ -180,18 +213,14 @@ final class Dao<T extends Model> {
   }) {
     if (rows.isEmpty) return const [];
     final columns = rows.first.keys.toList(growable: false);
-    if (columns.isEmpty) return const [];
-    assert(
-      rows.every(
-        (row) => row.length == columns.length && columns.every(row.containsKey),
-      ),
-      'All rows in a multi-row insert into $tableName must have identical keys',
-    );
-    final colList = columns.join(', ');
+    _validateUniformRows(tableName, columns, rows);
+
+    final quotedTable = _quoteIdentifier(tableName);
+    final colList = columns.map(_quoteIdentifier).join(', ');
     final rowPlaceholder = '(${List.filled(columns.length, '?').join(', ')})';
     final maxRowsPerInsert = math.min(
-      500,
-      math.max(1, maxSqlVariables ~/ columns.length),
+      maxRowsPerChunk,
+      math.max(1, effectiveMaxSqlVariables ~/ columns.length),
     );
     final verb = ignoreConflicts ? 'INSERT OR IGNORE' : 'INSERT';
 
@@ -205,7 +234,7 @@ final class Dao<T extends Model> {
           for (final col in columns) rows[i][col],
       ];
       chunks.add((
-        sql: '$verb INTO $tableName ($colList) VALUES $placeholders',
+        sql: '$verb INTO $quotedTable ($colList) VALUES $placeholders',
         args: args,
       ));
     }
@@ -239,7 +268,6 @@ final class Dao<T extends Model> {
       rows: rows,
       ignoreConflicts: true,
     );
-    if (chunks.isEmpty) return;
 
     if (chunks.length == 1) {
       await db.rawInsert(chunks.single.sql, chunks.single.args);
@@ -253,38 +281,93 @@ final class Dao<T extends Model> {
     await batch.commit(noResult: true);
   }
 
+  Future<List<int>?> _tryInsertManyReturningIds(
+    DatabaseExecutor db,
+    List<({String sql, List<Object?> args})> chunks,
+  ) async {
+    final ids = <int>[];
+    try {
+      for (final chunk in chunks) {
+        final returned = await db.rawQuery(
+          '${chunk.sql} RETURNING id',
+          chunk.args,
+        );
+        for (final row in returned) {
+          ids.add((row['id'] as num?)?.toInt() ?? 0);
+        }
+      }
+      return ids;
+    } on DatabaseException catch (e) {
+      final lower = e.toString().toLowerCase();
+      if (ids.isEmpty &&
+          lower.contains('returning') &&
+          lower.contains('syntax error')) {
+        _databaseHelper.disableInsertReturning();
+        return null;
+      }
+      rethrow;
+    }
+  }
+
+  Future<List<int>> _insertManyReturningIdsBatch(
+    DatabaseExecutor db,
+    List<Map<String, Object?>> rows,
+  ) async {
+    final columns = rows.first.keys.toList(growable: false);
+    _validateUniformRows(_tableName, columns, rows);
+    final quotedTable = _quoteIdentifier(_tableName);
+    final colList = columns.map(_quoteIdentifier).join(', ');
+    final sql =
+        'INSERT OR IGNORE INTO $quotedTable ($colList) '
+        'VALUES (${List.filled(columns.length, '?').join(', ')})';
+
+    final Batch batch = db.batch();
+    for (final map in rows) {
+      batch.rawInsert(sql, [for (final col in columns) map[col]]);
+    }
+    final results = await batch.commit(noResult: false);
+    return results.map((r) => r is int ? r : 0).toList(growable: false);
+  }
+
   Future<List<int>> insertManyReturningIds(
     List<T> models, [
     Transaction? trx,
   ]) async {
     if (models.isEmpty) return const [];
-    final DatabaseExecutor db = trx ?? await _databaseHelper.db;
-    final Batch batch = db.batch();
     _logger.info(() => "insertManyReturningIds: ${models.length}");
 
-    final firstMap = models.first.toMap();
-    final columns = firstMap.keys.toList(growable: false);
-    final sql =
-        'INSERT OR IGNORE INTO $_tableName (${columns.join(', ')}) '
-        'VALUES (${List.filled(columns.length, '?').join(', ')})';
+    final rows = [for (final model in models) model.toMap()];
+    final chunks = _databaseHelper.supportsInsertReturning
+        ? _buildMultiRowInsertChunks(
+            tableName: _tableName,
+            rows: rows,
+            ignoreConflicts: true,
+          )
+        : null;
 
-    for (int i = 0; i < models.length; i++) {
-      final map = i == 0 ? firstMap : models[i].toMap();
-      assert(
-        map.length == columns.length && columns.every(map.containsKey),
-        'insertManyReturningIds requires uniform keys across all $_tableName models',
-      );
-      batch.rawInsert(sql, [for (final col in columns) map[col]]);
+    Future<List<int>> execute(DatabaseExecutor executor) async {
+      // Multi-row VALUES ... RETURNING id relies on SQLite emitting rows in
+      // VALUES order; callers map ids[i] positionally to models[i].
+      final ids =
+          (chunks != null && _databaseHelper.supportsInsertReturning
+              ? await _tryInsertManyReturningIds(executor, chunks)
+              : null) ??
+          await _insertManyReturningIdsBatch(executor, rows);
+      if (ids.length != models.length || ids.any((id) => id <= 0)) {
+        throw StateError(
+          'Failed to insert all ${models.length} rows into $_tableName',
+        );
+      }
+      return ids;
     }
 
-    final results = await batch.commit(noResult: false);
-    final ids = results.map((r) => r is int ? r : 0).toList(growable: false);
-    if (ids.length != models.length || ids.any((id) => id <= 0)) {
-      throw StateError(
-        'Failed to insert all ${models.length} rows into $_tableName',
-      );
+    if (trx != null) {
+      return execute(trx);
     }
-    return ids;
+    if (chunks != null && chunks.length > 1) {
+      return startTransaction((innerTxn) => execute(innerTxn));
+    }
+    return execute(await _databaseHelper.db);
   }
 
   Future<bool> update(T model, [Transaction? trx]) async {

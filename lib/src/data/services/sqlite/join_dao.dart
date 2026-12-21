@@ -22,6 +22,7 @@ import '../../models/sqlite/model.dart';
 import '../../utils/where_builder.dart';
 import '../common.dart';
 import 'database_helper.dart';
+import 'dao.dart';
 
 final class JoinDao<T extends JoinModel, J extends Model, R extends Model> {
   final DatabaseHelper _databaseHelper;
@@ -58,19 +59,17 @@ final class JoinDao<T extends JoinModel, J extends Model, R extends Model> {
   }
 
   Future<void> insertMany(List<T> models, [Transaction? trx]) async {
+    if (models.isEmpty) return;
     final DatabaseExecutor db = trx ?? await _databaseHelper.db;
+    final rows = [for (final model in models) model.toMap()];
+    _logger.info(() => 'insertMany: ${rows.length} rows');
     final Batch batch = db.batch();
-
-    for (T model in models) {
-      final modelMap = model.toMap();
-      _logger.info('insertMany: $modelMap');
-      batch.insert(
-        _tableName,
-        modelMap,
-        conflictAlgorithm: ConflictAlgorithm.ignore,
-      );
-    }
-
+    Dao.enqueueMultiRowInsert(
+      batch,
+      tableName: _tableName,
+      rows: rows,
+      ignoreConflicts: true,
+    );
     await batch.commit(noResult: true);
   }
 

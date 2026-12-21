@@ -109,7 +109,6 @@ final class WorkoutPlanWorkoutRecord extends Equatable implements Model {
       ON DELETE CASCADE
   );
   
-  CREATE INDEX IF NOT EXISTS idx_workout_plan_workout_records_plan_record_id ON $_table (${WorkoutPlanWorkoutRecordColumns.workoutPlanRecordId.value});
   CREATE INDEX IF NOT EXISTS idx_workout_plan_workout_records_plan_week_record_id ON $_table (${WorkoutPlanWorkoutRecordColumns.workoutPlanWeekRecordId.value});
   CREATE INDEX IF NOT EXISTS idx_workout_plan_workout_records_plan_day_record_id ON $_table (${WorkoutPlanWorkoutRecordColumns.workoutPlanDayRecordId.value});
   CREATE INDEX IF NOT EXISTS idx_workout_plan_workout_records_plan_workout_id ON $_table (${WorkoutPlanWorkoutRecordColumns.workoutPlanWorkoutId.value});

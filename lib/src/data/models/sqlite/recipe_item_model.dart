@@ -110,6 +110,7 @@ final class RecipeItem extends Equatable implements Model {
 
   CREATE INDEX IF NOT EXISTS idx_recipe_items_recipe_id ON $_table (${RecipeItemColumns.recipeId.value});
   CREATE INDEX IF NOT EXISTS idx_recipe_items_food_id ON $_table (${RecipeItemColumns.foodId.value});
+  CREATE INDEX IF NOT EXISTS idx_recipe_items_portion_id ON $_table (${RecipeItemColumns.portionId.value});
   ''';
 
   @override

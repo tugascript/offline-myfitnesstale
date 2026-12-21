@@ -105,9 +105,7 @@ final class WorkoutCardioSetExercise extends Equatable implements Model {
 
   CREATE INDEX IF NOT EXISTS idx_cardio_set_exercise_set_id ON $_table (${WorkoutCardioSetExerciseColumns.workoutCardioSetId.value});
   CREATE INDEX IF NOT EXISTS idx_cardio_set_exercise_exercise_id ON $_table (${WorkoutCardioSetExerciseColumns.exerciseId.value});
-  CREATE INDEX IF NOT EXISTS idx_cardio_set_exercise_workout_id ON $_table (${WorkoutCardioSetExerciseColumns.workoutId.value});
-  CREATE INDEX IF NOT EXISTS idx_cardio_set_exercise_position_set_id ON $_table (${WorkoutCardioSetExerciseColumns.position.value}, ${WorkoutCardioSetExerciseColumns.workoutCardioSetId.value});
-  CREATE INDEX IF NOT EXISTS idx_cardio_set_exercise_workout_id_version ON $_table (${WorkoutCardioSetExerciseColumns.workoutId.value}, ${WorkoutCardioSetExerciseColumns.workoutVersion.value});
+  CREATE INDEX IF NOT EXISTS idx_cardio_set_ex_workout_version_set_pos ON $_table (${WorkoutCardioSetExerciseColumns.workoutId.value}, ${WorkoutCardioSetExerciseColumns.workoutVersion.value}, ${WorkoutCardioSetExerciseColumns.workoutCardioSetId.value}, ${WorkoutCardioSetExerciseColumns.position.value});
   ''';
 
   @override

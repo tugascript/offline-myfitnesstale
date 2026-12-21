@@ -87,8 +87,7 @@ final class WorkoutCardioSetRecord extends Equatable implements Model {
       ON DELETE CASCADE
   );
   
-  CREATE INDEX IF NOT EXISTS idx_workout_cardio_set_records_set_id ON $_table (${WorkoutCardioSetRecordColumns.workoutCardioSetId.value});
-  CREATE INDEX IF NOT EXISTS idx_workout_cardio_set_records_record_id ON $_table (${WorkoutCardioSetRecordColumns.workoutRecordId.value});
+  CREATE INDEX IF NOT EXISTS idx_workout_cardio_set_records_record_round ON $_table (${WorkoutCardioSetRecordColumns.workoutRecordId.value}, ${WorkoutCardioSetRecordColumns.roundNumber.value}, ${WorkoutCardioSetRecordColumns.id.value});
   CREATE INDEX IF NOT EXISTS idx_workout_cardio_set_records_set_id_round_number ON $_table (${WorkoutCardioSetRecordColumns.workoutCardioSetId.value}, ${WorkoutCardioSetRecordColumns.roundNumber.value});
   CREATE INDEX IF NOT EXISTS idx_workout_cardio_set_records_set_id_record_id_round_number ON $_table (${WorkoutCardioSetRecordColumns.workoutCardioSetId.value}, ${WorkoutCardioSetRecordColumns.workoutRecordId.value}, ${WorkoutCardioSetRecordColumns.roundNumber.value});
   ''';

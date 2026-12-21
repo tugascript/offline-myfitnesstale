@@ -104,9 +104,7 @@ final class WorkoutSet extends Equatable implements Model {
     FOREIGN KEY (${WorkoutSetColumns.workoutId.value}) REFERENCES ${Workout.table} (${WorkoutColumns.id.value}) ON DELETE CASCADE
   );
   
-  CREATE INDEX IF NOT EXISTS idx_workout_sets_workout_id ON $_table (${WorkoutSetColumns.workoutId.value});
-  CREATE INDEX IF NOT EXISTS idx_workout_sets_workout_id_version ON $_table (${WorkoutSetColumns.workoutId.value}, ${WorkoutSetColumns.workoutVersion.value});
-  CREATE INDEX IF NOT EXISTS idx_workout_sets_workout_id_position ON $_table (${WorkoutSetColumns.workoutId.value}, ${WorkoutSetColumns.position.value});
+  CREATE INDEX IF NOT EXISTS idx_workout_sets_workout_version_pos ON $_table (${WorkoutSetColumns.workoutId.value}, ${WorkoutSetColumns.workoutVersion.value}, ${WorkoutSetColumns.position.value});
   ''';
 
   @override
