@@ -580,6 +580,7 @@ final class GoogleDriveBackupDestination implements BackupDestination {
     try {
       var offset = 0;
       var retriedCurrentChunk = false;
+      var noProgressRetries = 0;
       while (offset < fileLength) {
         final remaining = fileLength - offset;
         final chunkSize = remaining < _uploadChunkBytes
@@ -622,8 +623,21 @@ final class GoogleDriveBackupDestination implements BackupDestination {
         }
 
         if (resp.statusCode == 308) {
-          offset = _parseNextOffset(resp.headers['range']) ?? endByte + 1;
-          retriedCurrentChunk = false;
+          final nextOffset = _parseNextOffset(resp.headers['range']) ?? 0;
+          if (nextOffset > offset) {
+            offset = nextOffset;
+            retriedCurrentChunk = false;
+            continue;
+          }
+          if (noProgressRetries >= 1) {
+            throw const BackupDestinationException(
+              BackupErrorCode.networkError,
+              'Google Drive resumable upload made no progress.',
+            );
+          }
+          noProgressRetries++;
+          offset = nextOffset;
+          retriedCurrentChunk = true;
           continue;
         }
         if (resp.statusCode == 404) throw const _FolderNotFoundException();
