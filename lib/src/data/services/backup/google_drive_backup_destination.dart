@@ -140,17 +140,17 @@ final class GoogleDriveBackupDestination implements BackupDestination {
   }
 
   @override
-  Future<BackupDestinationSetupResult> connect() async {
-    final token = await _authorize(interactive: true);
-    if (token == null) {
-      return const BackupDestinationSetupResult(cancelled: true);
-    }
-    final folderId = await _resolveOrCreateFolder(token: token);
-    return BackupDestinationSetupResult(
-      destinationUri: folderId,
-      destinationLabel: backupFolderName,
-    );
-  }
+  Future<BackupDestinationSetupResult> connect() => _withAuthRetry(
+    interactiveAuth: true,
+    onCancelled: () => const BackupDestinationSetupResult(cancelled: true),
+    action: (token) async {
+      final folderId = await _resolveOrCreateFolder(token: token);
+      return BackupDestinationSetupResult(
+        destinationUri: folderId,
+        destinationLabel: backupFolderName,
+      );
+    },
+  );
 
   @override
   Future<void> disconnect({String? destinationUri}) async {
@@ -437,10 +437,12 @@ final class GoogleDriveBackupDestination implements BackupDestination {
   Future<T> _withAuthRetry<T>({
     required bool interactiveAuth,
     required Future<T> Function(String token) action,
+    T Function()? onCancelled,
   }) async {
     for (var attempt = 0; attempt < 2; attempt++) {
       final token = await _authorize(interactive: interactiveAuth);
       if (token == null) {
+        if (onCancelled != null) return onCancelled();
         throw BackupDestinationException(
           BackupErrorCode.authRequired,
           attempt == 0

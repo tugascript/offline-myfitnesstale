@@ -1045,4 +1045,55 @@ void main() {
       expectedId: 'recovered-201',
     );
   });
+
+  test('connect recovers from 401 on cached token and retries with replacement token', () async {
+    final auth = _FakeGoogleDriveAuthClient([
+      const GoogleDriveAuthResult(accessToken: 'expired-token'),
+      const GoogleDriveAuthResult(accessToken: 'fresh-token'),
+    ]);
+    final client = MockClient((request) async {
+      if (request.headers['Authorization'] == 'Bearer expired-token') {
+        return http.Response('{"error":{"code":401}}', 401);
+      }
+      if (request.method == 'GET' && request.url.path == '/drive/v3/files') {
+        return http.Response(
+          jsonEncode({
+            'files': [
+              {
+                'id': 'folder-fresh',
+                'appProperties': {'mft_backup_folder': 'true'},
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      return http.Response('unexpected', 500);
+    });
+    final dest = GoogleDriveBackupDestination(
+      authClient: auth,
+      httpClient: client,
+    );
+
+    final setup = await dest.connect();
+    expect(setup.cancelled, isFalse);
+    expect(setup.destinationUri, 'folder-fresh');
+    expect(auth.clearTokenCalls, 1);
+    expect(auth.authorizeCalls, 2);
+
+    // Cancelled replacement returns cancelled setup result.
+    final cancelAuth = _FakeGoogleDriveAuthClient([
+      const GoogleDriveAuthResult(accessToken: 'expired-token-2'),
+      const GoogleDriveAuthResult(cancelled: true),
+    ]);
+    final cancelDest = GoogleDriveBackupDestination(
+      authClient: cancelAuth,
+      httpClient: MockClient(
+        (_) async => http.Response('{"error":{"code":401}}', 401),
+      ),
+    );
+    final cancelledSetup = await cancelDest.connect();
+    expect(cancelledSetup.cancelled, isTrue);
+    expect(cancelAuth.clearTokenCalls, 1);
+  });
 }

@@ -577,7 +577,6 @@ final class ScheduledBackupCoordinator {
         updatedAt: finishedAt,
       );
       await _backupDao.update(completedModel);
-      await _schedulerService.recordLastCompletedAt(finishedAt);
 
       await _configStore.updateConfigIfMatching(
         config,
@@ -593,6 +592,11 @@ final class ScheduledBackupCoordinator {
           lastErrorAt: const Nullable(null),
           updatedAt: finishedAt,
         ),
+        onUpdated: (_, updated) async {
+          if (updated.backupsOn) {
+            await _schedulerService.recordLastCompletedAt(finishedAt);
+          }
+        },
       );
 
       await _pruneOldBackupsBestEffort(

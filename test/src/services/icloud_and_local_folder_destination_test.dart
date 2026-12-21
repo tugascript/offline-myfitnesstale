@@ -184,7 +184,7 @@ void main() {
 
   group('LocalFolderBackupDestination', () {
     test(
-      'iOS connect stores bookmark in SecureStorage and disconnect clears it',
+      'iOS connect stages bookmark until committed and disconnect clears it',
       () async {
         final storage = InMemoryFlutterSecureStorage();
         final secure = SecureStorageService(storage: storage);
@@ -203,12 +203,22 @@ void main() {
         final setup = await dest.connect();
         expect(setup.destinationUri, 'ios_bookmark');
         expect(setup.destinationLabel, 'Fitness Backups');
+        // Staged bookmark must not overwrite Keychain before commit.
+        expect(
+          storage.data[SecureStorageService.localBackupFolderBookmarkKey],
+          isNull,
+        );
+        expect(dest.hasStagedBookmark, isTrue);
+        expect(await dest.isAvailable(), isTrue);
+        expect(client.lastFolderRef, 'base64-bookmark-data');
+
+        final commit = await dest.commitStagedBookmark();
+        expect(commit.committed, isTrue);
+        expect(commit.previousBookmark, isNull);
         expect(
           storage.data[SecureStorageService.localBackupFolderBookmarkKey],
           'base64-bookmark-data',
         );
-        expect(await dest.isAvailable(), isTrue);
-        expect(client.lastFolderRef, 'base64-bookmark-data');
 
         await dest.disconnect();
         expect(

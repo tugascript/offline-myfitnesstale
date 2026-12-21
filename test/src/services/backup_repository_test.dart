@@ -81,6 +81,7 @@ import 'package:myfitnesstale/src/data/repositories/backup/backup_repository.dar
 import 'package:myfitnesstale/src/data/repositories/backup/dtos/staged_import_dto.dart';
 import 'package:myfitnesstale/src/data/services/backup/backup_crypto.dart';
 import 'package:myfitnesstale/src/data/services/backup/backup_destination.dart';
+import 'package:myfitnesstale/src/data/services/backup/local_folder_backup_destination.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/services/storage/local_file_storage_service.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
@@ -4112,12 +4113,19 @@ void main() {
       expect(File(outPath).existsSync(), isFalse);
     });
 
-    test('importBackupFromStagedFile preserves staged file when execution lock is held', () async {
-      final stagedPath =
-          '${tempDir.path}${Platform.pathSeparator}imports${Platform.pathSeparator}locked.umftbackup';
-      final stagedFile = File(stagedPath);
-      await stagedFile.parent.create(recursive: true);
-      await stagedFile.writeAsBytes(const [1, 2, 3, 4]);
+    test('importBackupFromStagedFile preserves encrypted staged file and deletes unencrypted when lock is held', () async {
+      final importsDir = Directory(
+        '${tempDir.path}${Platform.pathSeparator}imports',
+      );
+      await importsDir.create(recursive: true);
+      final encryptedFile = File(
+        '${importsDir.path}${Platform.pathSeparator}locked.emftbackup',
+      );
+      final unencryptedFile = File(
+        '${importsDir.path}${Platform.pathSeparator}locked.umftbackup',
+      );
+      await encryptedFile.writeAsBytes(const [1, 2, 3, 4]);
+      await unencryptedFile.writeAsBytes(const [1, 2, 3, 4]);
 
       final schedulerClient = FakeBackupSchedulerClient()..lockAcquired = false;
       final repo = BackupRepository.create(
@@ -4134,17 +4142,34 @@ void main() {
         nowProvider: () => DateTime.utc(2026, 12, 18, 12, 0, 0),
       );
 
-      final result = await repo.importBackupFromStagedFile(
+      final encryptedResult = await repo.importBackupFromStagedFile(
         staged: StagedImportDto(
-          filePath: stagedPath,
+          filePath: encryptedFile.path,
+          originalFileName: 'locked.emftbackup',
+          format: BackupFileFormat.encryptedBackup,
+        ),
+        password: 'pw',
+      );
+      expect(encryptedResult.isErr(), isTrue);
+      expect(
+        encryptedResult.error.type,
+        BackupImportErrorTypes.backupInProgress,
+      );
+      expect(await encryptedFile.exists(), isTrue);
+
+      final unencryptedResult = await repo.importBackupFromStagedFile(
+        staged: StagedImportDto(
+          filePath: unencryptedFile.path,
           originalFileName: 'locked.umftbackup',
           format: BackupFileFormat.unencryptedBackup,
         ),
       );
-
-      expect(result.isErr(), isTrue);
-      expect(result.error.description, contains('currently in progress'));
-      expect(await stagedFile.exists(), isTrue);
+      expect(unencryptedResult.isErr(), isTrue);
+      expect(
+        unencryptedResult.error.type,
+        BackupImportErrorTypes.backupInProgress,
+      );
+      expect(await unencryptedFile.exists(), isFalse);
     });
 
     test('transient secure storage read failure returns BackupErrorCode.unknown instead of passkeyMissing', () async {
@@ -4215,7 +4240,299 @@ void main() {
       expect(configRes.isOk(), isTrue);
       expect(configRes.value.lastErrorCode, BackupErrorCode.unknown);
     });
+
+    test(
+      'iOS local folder bookmark stays intact when replacement save fails',
+      () async {
+        final db = await DatabaseHelper().db;
+        const now = 1764840000;
+        await db.insert(
+          Profile.table,
+          const Profile(
+            id: 1,
+            name: 'Bookmark Rollback User',
+            height: 175,
+            gender: Gender.other,
+            birthdate: 19950101,
+            createdAt: now,
+            updatedAt: now,
+          ).toMap(),
+        );
+        await db.insert(
+          System.table,
+          const System(
+            id: 1,
+            theme: ThemeType.light,
+            units: Units.metric,
+            initialSetup: SetUpStatus.completed,
+            notificationsOn: false,
+            profileId: 1,
+            createdAt: now,
+            updatedAt: now,
+          ).toMap(),
+        );
+
+        final secureMap = InMemoryFlutterSecureStorage();
+        final secure = SecureStorageService(storage: secureMap);
+        final schedulerClient = FakeBackupSchedulerClient();
+        final client = _ScriptedLocalFolderClient();
+        final localDest = LocalFolderBackupDestination(
+          client: client,
+          secureStorageService: secure,
+          isIos: true,
+        );
+        final repo = BackupRepository.create(
+          databaseHelper: DatabaseHelper(),
+          fileStorageService: storage,
+          secureStorageService: secure,
+          schedulerService: BackupSchedulerService(client: schedulerClient),
+          connectivityService: NetworkConnectivityService(
+            client: FakeNetworkConnectivityClient(),
+          ),
+          destinations: {BackupProvider.localFile: localDest},
+          nowProvider: () => DateTime.utc(2026, 12, 18, 12, 0, 0),
+          isIos: true,
+        );
+
+        // Save Folder A.
+        client.pickedFolder = {
+          'uri': 'ios_bookmark',
+          'bookmark': 'bookmark-A',
+          'displayName': 'Folder A',
+        };
+        final setupA = await repo.connectBackupProvider(
+          BackupProvider.localFile,
+        );
+        expect(setupA.isOk(), isTrue);
+        final saveA = await repo.saveBackupConfig(
+          BackupConfigInput(
+            provider: BackupProvider.localFile,
+            schedule: BackupSchedule.daily,
+            backupsOn: true,
+            encrypted: false,
+            destinationUri: setupA.value.destinationUri,
+            destinationLabel: setupA.value.destinationLabel,
+          ),
+        );
+        expect(saveA.isOk(), isTrue);
+        expect(await secure.readLocalFolderBookmark(), 'bookmark-A');
+
+        // Pick Folder B, fail availability check -> bookmark-A preserved.
+        client.pickedFolder = {
+          'uri': 'ios_bookmark',
+          'bookmark': 'bookmark-B',
+          'displayName': 'Folder B',
+        };
+        client.accessible = false;
+        final setupB1 = await repo.connectBackupProvider(
+          BackupProvider.localFile,
+        );
+        expect(setupB1.isOk(), isTrue);
+        final saveB1 = await repo.saveBackupConfig(
+          BackupConfigInput(
+            provider: BackupProvider.localFile,
+            schedule: BackupSchedule.daily,
+            backupsOn: true,
+            encrypted: false,
+            destinationUri: setupB1.value.destinationUri,
+            destinationLabel: setupB1.value.destinationLabel,
+          ),
+        );
+        expect(saveB1.isErr(), isTrue);
+        expect(await secure.readLocalFolderBookmark(), 'bookmark-A');
+        expect(localDest.hasStagedBookmark, isFalse);
+
+        // Pick Folder B, fail scheduler sync -> rollback restores bookmark-A.
+        client.accessible = true;
+        schedulerClient.throwOnSync = true;
+        final setupB2 = await repo.connectBackupProvider(
+          BackupProvider.localFile,
+        );
+        expect(setupB2.isOk(), isTrue);
+        final saveB2 = await repo.saveBackupConfig(
+          BackupConfigInput(
+            provider: BackupProvider.localFile,
+            schedule: BackupSchedule.daily,
+            backupsOn: true,
+            encrypted: false,
+            destinationUri: setupB2.value.destinationUri,
+            destinationLabel: setupB2.value.destinationLabel,
+          ),
+        );
+        expect(saveB2.isErr(), isTrue);
+        expect(await secure.readLocalFolderBookmark(), 'bookmark-A');
+        expect(
+          (await repo.getBackupConfig()).value.destinationLabel,
+          'Folder A',
+        );
+
+        // Subsequent scheduled upload writes using bookmark-A.
+        schedulerClient.throwOnSync = false;
+        final runRes = await repo.runScheduledBackupIfDue(isBackground: false);
+        expect(runRes.isOk(), isTrue);
+        expect(client.lastWriteFolderRef, 'bookmark-A');
+      },
+    );
+
+    test('provider switch during upload prevents stale native completion timestamp publication', () async {
+      final db = await DatabaseHelper().db;
+      const now = 1764840000;
+      await db.insert(
+        Profile.table,
+        const Profile(
+          id: 1,
+          name: 'Race Guard User',
+          height: 175,
+          gender: Gender.other,
+          birthdate: 19950101,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+      await db.insert(
+        System.table,
+        const System(
+          id: 1,
+          theme: ThemeType.light,
+          units: Units.metric,
+          initialSetup: SetUpStatus.completed,
+          notificationsOn: false,
+          profileId: 1,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+
+      final schedulerClient = FakeBackupSchedulerClient();
+      late BackupRepository repo;
+      final driveDest = _CleanupObservingBackupDestination(
+        BackupProvider.googleDrive,
+        onBeforeUpload: (_) async {
+          await repo.saveBackupConfig(
+            const BackupConfigInput(
+              provider: BackupProvider.localFile,
+              schedule: BackupSchedule.daily,
+              backupsOn: true,
+              encrypted: false,
+              destinationUri: 'folder-new',
+              destinationLabel: 'New Local Folder',
+            ),
+          );
+        },
+      );
+      repo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: storage,
+        secureStorageService: SecureStorageService(
+          storage: InMemoryFlutterSecureStorage(),
+        ),
+        schedulerService: BackupSchedulerService(client: schedulerClient),
+        connectivityService: NetworkConnectivityService(
+          client: FakeNetworkConnectivityClient(),
+        ),
+        destinations: {
+          BackupProvider.googleDrive: driveDest,
+          BackupProvider.localFile: FakeBackupDestination(
+            BackupProvider.localFile,
+          ),
+        },
+        nowProvider: () => DateTime.utc(2026, 12, 18, 12, 0, 0),
+        isIos: false,
+      );
+
+      await repo.saveBackupConfig(
+        const BackupConfigInput(
+          provider: BackupProvider.googleDrive,
+          schedule: BackupSchedule.daily,
+          backupsOn: true,
+          encrypted: false,
+        ),
+      );
+      schedulerClient.lastRecordedCompletedAt = null;
+
+      final runRes = await repo.runScheduledBackupIfDue(isBackground: false);
+      expect(runRes.isOk(), isTrue);
+      expect(runRes.value.outcome, ScheduledBackupRunOutcome.completed);
+      expect(schedulerClient.lastRecordedCompletedAt, isNull);
+      final cfg = (await repo.getBackupConfig()).value;
+      expect(cfg.provider, BackupProvider.localFile);
+      expect(cfg.destinationLabel, 'New Local Folder');
+    });
+
+    test('encodeRawUnencryptedToFileInIsolate throws BackupImportValidationException and deletes file on size limit', () async {
+      final outPath =
+          '${tempDir.path}${Platform.pathSeparator}oversized_stream.umftbackup';
+      final snapshot = BackupRawSnapshot(
+        latestMigration: const Migration(
+          id: 1,
+          version: 1,
+          name: 'initial',
+          status: MigrationStatus.applied,
+          direction: MigrationDirection.up,
+          appliedAt: 1764840000,
+          createdAt: 1764840000,
+          updatedAt: 1764840000,
+        ),
+        tables: [
+          BackupRawTableRows(Profile.table, [
+            for (var i = 0; i < 200; i++)
+              {'id': i, 'name': 'User $i with extra repeating payload $i'},
+          ]),
+        ],
+      );
+
+      await expectLater(
+        () => BackupBinaryCodec.encodeRawUnencryptedToFileInIsolate(
+          snapshot,
+          outPath,
+          maxFileBytes: 64,
+        ),
+        throwsA(isA<BackupImportValidationException>()),
+      );
+      expect(File(outPath).existsSync(), isFalse);
+    });
   });
+}
+
+class _ScriptedLocalFolderClient implements LocalFolderBackupClient {
+  Map<String, dynamic>? pickedFolder;
+  bool accessible = true;
+  String? lastWriteFolderRef;
+
+  @override
+  Future<Map<String, dynamic>?> pickFolder() async => pickedFolder;
+
+  @override
+  Future<bool> isFolderAccessible({required String folderRef}) async =>
+      accessible;
+
+  @override
+  Future<Map<String, dynamic>> writeFile({
+    required String folderRef,
+    required String sourcePath,
+    required String fileName,
+  }) async {
+    lastWriteFolderRef = folderRef;
+    return {
+      'id': 'doc-$fileName',
+      'fileName': fileName,
+      'sizeBytes': await File(sourcePath).length(),
+    };
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> listFiles({
+    required String folderRef,
+  }) async => const [];
+
+  @override
+  Future<void> deleteFiles({
+    required String folderRef,
+    required List<String> fileRefs,
+  }) async {}
+
+  @override
+  Future<void> releaseFolder({required String folderRef}) async {}
 }
 
 class _CleanupObservingBackupDestination extends FakeBackupDestination {

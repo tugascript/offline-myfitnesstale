@@ -43,6 +43,7 @@ enum OperationErrorTypes implements ErrorTypes {
 enum BackupImportErrorTypes implements ErrorTypes {
   invalidInput("Invalid Input"),
   incorrectPassword("Incorrect Password"),
+  backupInProgress("Backup In Progress"),
   operationFailure("Operation Failure");
 
   @override

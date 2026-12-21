@@ -94,6 +94,7 @@ class FakeBackupSchedulerClient implements BackupSchedulerClient {
   bool throwOnCancel = false;
   bool lockAcquired = true;
   int? lastEarliestBeginSeconds;
+  int? lastRecordedCompletedAt;
 
   @override
   Future<void> cancelSchedule() async {
@@ -123,7 +124,9 @@ class FakeBackupSchedulerClient implements BackupSchedulerClient {
   }
 
   @override
-  Future<void> recordLastCompletedAt(int unixSeconds) async {}
+  Future<void> recordLastCompletedAt(int unixSeconds) async {
+    lastRecordedCompletedAt = unixSeconds;
+  }
 
   @override
   Future<bool> tryAcquireExecutionLock() async => lockAcquired;

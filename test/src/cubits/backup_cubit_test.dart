@@ -1211,5 +1211,79 @@ void main() {
       expect(cubit.state.config?.lastCompletedBackup, isNotNull);
       expect(dest.files, hasLength(1));
     });
+
+    test('submitImportPassword retains pendingEncryptedImport on backupInProgress and succeeds on retry', () async {
+      final db = await DatabaseHelper().db;
+      final now =
+          DateTime.utc(2026, 12, 20, 12, 0).millisecondsSinceEpoch ~/ 1000;
+      await db.insert(Profile.table, {
+        ProfileColumns.id.value: 1,
+        ProfileColumns.name.value: 'Retry Lock User',
+        ProfileColumns.height.value: 175,
+        ProfileColumns.gender.value: Gender.female.value,
+        ProfileColumns.birthdate.value: 19950101,
+        ProfileColumns.createdAt.value: now,
+        ProfileColumns.updatedAt.value: now,
+      });
+      await db.insert(System.table, {
+        SystemColumns.id.value: 1,
+        SystemColumns.profileId.value: 1,
+        SystemColumns.units.value: Units.metric.value,
+        SystemColumns.theme.value: ThemeType.system.value,
+        SystemColumns.initialSetup.value: SetUpStatus.completed.value,
+        SystemColumns.notificationsOn.value: 0,
+        SystemColumns.createdAt.value: now,
+        SystemColumns.updatedAt.value: now,
+      });
+
+      final schedulerClient = FakeBackupSchedulerClient();
+      final dest = FakeBackupDestination(BackupProvider.googleDrive);
+      final repo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: storage,
+        backupCrypto: fastCrypto,
+        secureStorageService: SecureStorageService(
+          storage: InMemoryFlutterSecureStorage(),
+        ),
+        schedulerService: BackupSchedulerService(client: schedulerClient),
+        connectivityService: NetworkConnectivityService(
+          client: FakeNetworkConnectivityClient(),
+        ),
+        destinations: {BackupProvider.googleDrive: dest},
+        nowProvider: () => DateTime.utc(2026, 12, 20, 12, 0),
+        isIos: false,
+      );
+
+      final cubit = BackupCubit(backupRepository: repo);
+      addTearDown(cubit.close);
+
+      await cubit.loadBackupConfig();
+      await cubit.toggleBackupsOn(true);
+      await cubit.toggleBackupEncryption(
+        encrypted: true,
+        passkey: 'retry-pass-123',
+      );
+      await cubit.runBackupNow();
+      await cubit.loadCloudBackupsForRestore(BackupProvider.googleDrive);
+      await cubit.restoreFromCloudBackup(
+        provider: BackupProvider.googleDrive,
+        file: cubit.state.cloudBackups.first,
+      );
+      expect(cubit.state.pendingEncryptedImport, isNotNull);
+
+      schedulerClient.lockAcquired = false;
+      await cubit.submitImportPassword('retry-pass-123');
+      expect(
+        cubit.state.error?.type,
+        BackupImportErrorTypes.backupInProgress.name,
+      );
+      expect(cubit.state.pendingEncryptedImport, isNotNull);
+
+      schedulerClient.lockAcquired = true;
+      await cubit.submitImportPassword('retry-pass-123');
+      expect(cubit.state.lastImport, isNotNull);
+      expect(cubit.state.pendingEncryptedImport, isNull);
+      expect(cubit.state.error, isNull);
+    });
   });
 }

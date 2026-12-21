@@ -367,17 +367,8 @@ sealed class BackupBinaryCodec {
           currentFormatVersion,
           flagsUnencryptedCompressed,
         ]);
-        var writtenCompressed = 0;
         final maxPayloadBytes = maxFileBytes - commonHeaderLength;
-        final fileSink = ByteConversionSink.withCallback((bytes) {
-          writtenCompressed += bytes.length;
-          if (writtenCompressed > maxPayloadBytes) {
-            throw const BackupImportValidationException(
-              'Compressed backup exceeds maximum supported file size',
-            );
-          }
-          raf.writeFromSync(bytes);
-        });
+        final fileSink = _BoundedRafByteSink(raf, maxBytes: maxPayloadBytes);
         final gzipSink = ZLibEncoder(
           gzip: true,
           level: gzipCompressionLevel,
@@ -778,4 +769,26 @@ sealed class BackupBinaryCodec {
     }
     return file.readAsBytesSync();
   }
+}
+
+final class _BoundedRafByteSink implements Sink<List<int>> {
+  final RandomAccessFile _raf;
+  final int _maxBytes;
+  int _written = 0;
+
+  _BoundedRafByteSink(this._raf, {required this._maxBytes});
+
+  @override
+  void add(List<int> data) {
+    _written += data.length;
+    if (_written > _maxBytes) {
+      throw const BackupImportValidationException(
+        'Compressed backup exceeds maximum supported file size',
+      );
+    }
+    _raf.writeFromSync(data);
+  }
+
+  @override
+  void close() {}
 }
