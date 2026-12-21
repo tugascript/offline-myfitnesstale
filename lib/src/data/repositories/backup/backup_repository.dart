@@ -498,9 +498,12 @@ final class BackupRepository implements Repository {
         }
 
         for (final tableRows in decoded.tables) {
-          for (final row in tableRows.rows) {
-            batch.insert(tableRows.tableName, row);
-          }
+          Dao.enqueueMultiRowInsert(
+            batch,
+            tableName: tableRows.tableName,
+            rows: tableRows.rows,
+            ignoreConflicts: false,
+          );
         }
         await batch.commit(noResult: true);
 

@@ -92,19 +92,24 @@ final class FoodRepository implements Repository {
 
       final FoodDto createdDto = await _foodDao.startTransaction((txn) async {
         final int foodId = await _foodDao.insert(food, txn);
-        final List<FoodPortionDto> portionDtos = [];
-
-        for (final portionInput in input.portions) {
-          final portion = FoodPortion.create(
-            foodId: foodId,
-            portionName: portionInput.portionName,
-            gramWeight: portionInput.gramWeight,
-          );
-          final int portionId = await _portionDao.insert(portion, txn);
-          portionDtos.add(
-            FoodPortionDto.fromModel(portion.copyWith(id: Nullable(portionId))),
-          );
-        }
+        final portions = [
+          for (final portionInput in input.portions)
+            FoodPortion.create(
+              foodId: foodId,
+              portionName: portionInput.portionName,
+              gramWeight: portionInput.gramWeight,
+            ),
+        ];
+        final portionIds = await _portionDao.insertManyReturningIds(
+          portions,
+          txn,
+        );
+        final portionDtos = [
+          for (int i = 0; i < portions.length; i++)
+            FoodPortionDto.fromModel(
+              portions[i].copyWith(id: Nullable(portionIds[i])),
+            ),
+        ];
 
         return FoodDto.fromModel(
           food.copyWith(id: Nullable(foodId)),
@@ -363,21 +368,26 @@ final class FoodRepository implements Repository {
           trx: txn,
         );
 
-        final List<FoodPortionDto> portionDtos = [];
+        List<FoodPortionDto> portionDtos = const [];
         if (input.portions.isNotEmpty) {
-          for (final portionInput in input.portions) {
-            final portion = FoodPortion.create(
-              foodId: id,
-              portionName: portionInput.portionName,
-              gramWeight: portionInput.gramWeight,
-            );
-            final int portionId = await _portionDao.insert(portion, txn);
-            portionDtos.add(
-              FoodPortionDto.fromModel(
-                portion.copyWith(id: Nullable(portionId)),
+          final portions = [
+            for (final portionInput in input.portions)
+              FoodPortion.create(
+                foodId: id,
+                portionName: portionInput.portionName,
+                gramWeight: portionInput.gramWeight,
               ),
-            );
-          }
+          ];
+          final portionIds = await _portionDao.insertManyReturningIds(
+            portions,
+            txn,
+          );
+          portionDtos = [
+            for (int i = 0; i < portions.length; i++)
+              FoodPortionDto.fromModel(
+                portions[i].copyWith(id: Nullable(portionIds[i])),
+              ),
+          ];
         }
 
         return FoodDto.fromModel(updated, portions: portionDtos);

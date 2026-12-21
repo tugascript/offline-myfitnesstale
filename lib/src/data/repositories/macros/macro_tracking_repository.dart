@@ -335,27 +335,29 @@ final class MacroTrackingRepository implements Repository {
       description: 'Failed to save daily macro goals',
     );
     try {
-      final createdDays = <DayMacroGoal>[];
-      for (final d in dayInputs) {
-        final dayModel = DayMacroGoal.create(
-          weekMacroGoalId: weekId,
-          days: d.days,
-          name: d.name,
-          targetCalories: d.targetCalories,
-          targetProtein: d.targetProtein,
-          targetCarbs: d.targetCarbs,
-          targetFat: d.targetFat,
-          targetFiber: d.targetFiber.value,
-          targetSodium: d.targetSodium.value,
-          targetWaterIntakeMl: d.targetWaterIntakeMl.value,
-          phase: d.phase ?? input.phase,
-          isActive: input.isActive,
-        );
-        final dayId = await _dayMacroGoalDao.insert(dayModel, txn);
-        if (dayId <= 0) return err(failure);
-        createdDays.add(dayModel.copyWith(id: Nullable(dayId)));
-      }
-      return ok(createdDays);
+      if (dayInputs.isEmpty) return ok(const []);
+      final models = [
+        for (final d in dayInputs)
+          DayMacroGoal.create(
+            weekMacroGoalId: weekId,
+            days: d.days,
+            name: d.name,
+            targetCalories: d.targetCalories,
+            targetProtein: d.targetProtein,
+            targetCarbs: d.targetCarbs,
+            targetFat: d.targetFat,
+            targetFiber: d.targetFiber.value,
+            targetSodium: d.targetSodium.value,
+            targetWaterIntakeMl: d.targetWaterIntakeMl.value,
+            phase: d.phase ?? input.phase,
+            isActive: input.isActive,
+          ),
+      ];
+      final ids = await _dayMacroGoalDao.insertManyReturningIds(models, txn);
+      return ok([
+        for (int i = 0; i < models.length; i++)
+          models[i].copyWith(id: Nullable(ids[i])),
+      ]);
     } catch (error, stackTrace) {
       _logger.severe(failure.description, error, stackTrace);
       return err(failure);
