@@ -133,23 +133,21 @@ final class RecipeRepository implements Repository {
             }
           }
 
-          final (foods, portions) = await (
-            selectManyInChunks(
-              failureType: OperationErrorTypes.operationFailure,
-              dao: _foodDao,
-              column: FoodColumns.id,
-              values: allFoodIds,
-              trx: txn,
-            ),
-            selectManyInChunks(
-              failureType: OperationErrorTypes.operationFailure,
-              dao: _portionDao,
-              column: FoodPortionColumns.id,
-              values: allPortionIds,
-              trx: txn,
-            ),
-          ).wait;
+          final foods = await selectManyInChunks(
+            failureType: OperationErrorTypes.operationFailure,
+            dao: _foodDao,
+            column: FoodColumns.id,
+            values: allFoodIds,
+            trx: txn,
+          );
           if (foods.isErr()) return err(foods.error);
+          final portions = await selectManyInChunks(
+            failureType: OperationErrorTypes.operationFailure,
+            dao: _portionDao,
+            column: FoodPortionColumns.id,
+            values: allPortionIds,
+            trx: txn,
+          );
           if (portions.isErr()) return err(portions.error);
           final foodById = <int, Food>{
             for (final food in foods.value) food.id!: food,

@@ -19,6 +19,7 @@ import 'package:equatable/equatable.dart';
 
 import '../../utils/enums.dart';
 import '../../utils/json_data.dart';
+import 'seed_json_helpers.dart';
 
 final class WorkoutSetExerciseSeedData extends Equatable {
   final String exerciseName;
@@ -43,15 +44,20 @@ final class WorkoutSetExerciseSeedData extends Equatable {
       maxReps: json['max_reps'] as int?,
       difficulty: WorkoutSetExerciseDifficulty(
         value: difficultyJson['value'] as int,
-        type: WorkoutSetExerciseDifficultyType.fromValue(
-          difficultyJson['type'] as String,
+        type: parseStrictEnum(
+          WorkoutSetExerciseDifficultyType.values,
+          difficultyJson['type'],
+          'difficulty.type',
+          (v) => v.value,
         ),
       ),
-      exerciseOptionsNames:
-          (json['exercise_options_names'] as List<dynamic>?)
-              ?.map((e) => e as String)
-              .toList(growable: false) ??
-          const [],
+      exerciseOptionsNames: json['exercise_options_names'] == null
+          ? const []
+          : List.unmodifiable(
+              (json['exercise_options_names'] as List<dynamic>).map(
+                (e) => e as String,
+              ),
+            ),
     );
   }
 
@@ -84,17 +90,21 @@ final class WorkoutSetSeedData extends Equatable {
 
   factory WorkoutSetSeedData.fromJson(Map<String, dynamic> json) {
     return WorkoutSetSeedData(
-      setType: WorkoutSetType.fromValue(json['set_type'] as String),
+      setType: parseStrictEnum(
+        WorkoutSetType.values,
+        json['set_type'],
+        'set_type',
+        (v) => v.value,
+      ),
       minSets: json['min_sets'] as int,
       maxSets: json['max_sets'] as int?,
       recommendedRestSecs: json['recommended_rest_secs'] as int?,
       maxRestSecs: json['max_rest_secs'] as int?,
-      exercises: (json['exercises'] as List<dynamic>)
-          .map(
-            (e) =>
-                WorkoutSetExerciseSeedData.fromJson(e as Map<String, dynamic>),
-          )
-          .toList(growable: false),
+      exercises: List.unmodifiable(
+        (json['exercises'] as List<dynamic>).map(
+          (e) => WorkoutSetExerciseSeedData.fromJson(e as Map<String, dynamic>),
+        ),
+      ),
     );
   }
 
@@ -132,7 +142,12 @@ final class WorkoutCardioSetExerciseSeedData extends Equatable {
     return WorkoutCardioSetExerciseSeedData(
       exerciseName: json['exercise_name'] as String,
       restSecs: (json['rest_secs'] as int?) ?? 0,
-      mode: CardioBaseMode.fromValue(json['mode'] as String),
+      mode: parseStrictEnum(
+        CardioBaseMode.values,
+        json['mode'],
+        'mode',
+        (v) => v.value,
+      ),
       quantityMetric: json['quantity_metric'] as int,
       quantityImperial: json['quantity_imperial'] as int?,
     );
@@ -163,16 +178,21 @@ final class WorkoutCardioSetSeedData extends Equatable {
 
   factory WorkoutCardioSetSeedData.fromJson(Map<String, dynamic> json) {
     return WorkoutCardioSetSeedData(
-      setType: CardioSetType.fromValue(json['set_type'] as String),
+      setType: parseStrictEnum(
+        CardioSetType.values,
+        json['set_type'],
+        'set_type',
+        (v) => v.value,
+      ),
       restSecs: (json['rest_secs'] as int?) ?? 0,
       rounds: (json['rounds'] as int?) ?? 1,
-      exercises: (json['exercises'] as List<dynamic>)
-          .map(
-            (e) => WorkoutCardioSetExerciseSeedData.fromJson(
-              e as Map<String, dynamic>,
-            ),
-          )
-          .toList(growable: false),
+      exercises: List.unmodifiable(
+        (json['exercises'] as List<dynamic>).map(
+          (e) => WorkoutCardioSetExerciseSeedData.fromJson(
+            e as Map<String, dynamic>,
+          ),
+        ),
+      ),
     );
   }
 
@@ -196,7 +216,12 @@ sealed class WorkoutSeedData extends Equatable {
   });
 
   factory WorkoutSeedData.fromJson(Map<String, dynamic> json) {
-    final editorType = EditorType.fromValue(json['editor_type'] as String);
+    final editorType = parseStrictEnum(
+      EditorType.values,
+      json['editor_type'],
+      'editor_type',
+      (v) => v.value,
+    );
     return switch (editorType) {
       EditorType.cardio => CardioWorkoutSeedData.fromJson(json),
       EditorType.basic ||
@@ -225,12 +250,26 @@ final class StrengthWorkoutSeedData extends WorkoutSeedData {
     return StrengthWorkoutSeedData(
       name: json['name'] as String,
       description: json['description'] as String,
-      difficulty: Difficulty.fromValue(json['difficulty'] as int),
-      phase: rawPhase != null ? WorkoutPhase.fromValue(rawPhase) : null,
+      difficulty: parseStrictEnum(
+        Difficulty.values,
+        json['difficulty'],
+        'difficulty',
+        (v) => v.value,
+      ),
+      phase: rawPhase != null
+          ? parseStrictEnum(
+              WorkoutPhase.values,
+              rawPhase,
+              'phase',
+              (v) => v.value,
+            )
+          : null,
       editorType: editorType,
-      sets: (json['sets'] as List<dynamic>)
-          .map((s) => WorkoutSetSeedData.fromJson(s as Map<String, dynamic>))
-          .toList(growable: false),
+      sets: List.unmodifiable(
+        (json['sets'] as List<dynamic>).map(
+          (s) => WorkoutSetSeedData.fromJson(s as Map<String, dynamic>),
+        ),
+      ),
     );
   }
 
@@ -261,13 +300,25 @@ final class CardioWorkoutSeedData extends WorkoutSeedData {
     return CardioWorkoutSeedData(
       name: json['name'] as String,
       description: json['description'] as String,
-      difficulty: Difficulty.fromValue(json['difficulty'] as int),
-      phase: rawPhase != null ? WorkoutPhase.fromValue(rawPhase) : null,
-      cardioSets: (json['cardio_sets'] as List<dynamic>)
-          .map(
-            (s) => WorkoutCardioSetSeedData.fromJson(s as Map<String, dynamic>),
-          )
-          .toList(growable: false),
+      difficulty: parseStrictEnum(
+        Difficulty.values,
+        json['difficulty'],
+        'difficulty',
+        (v) => v.value,
+      ),
+      phase: rawPhase != null
+          ? parseStrictEnum(
+              WorkoutPhase.values,
+              rawPhase,
+              'phase',
+              (v) => v.value,
+            )
+          : null,
+      cardioSets: List.unmodifiable(
+        (json['cardio_sets'] as List<dynamic>).map(
+          (s) => WorkoutCardioSetSeedData.fromJson(s as Map<String, dynamic>),
+        ),
+      ),
     );
   }
 
@@ -291,10 +342,12 @@ final class WorkoutSeedBundle extends Equatable {
   factory WorkoutSeedBundle.fromJson(Map<String, dynamic> json) {
     final rawItems = json['items'] as List<dynamic>;
     return WorkoutSeedBundle(
-      version: json['version'] as int,
-      items: rawItems
-          .map((item) => WorkoutSeedData.fromJson(item as Map<String, dynamic>))
-          .toList(growable: false),
+      version: parsePositiveVersion(json),
+      items: List.unmodifiable(
+        rawItems.map(
+          (item) => WorkoutSeedData.fromJson(item as Map<String, dynamic>),
+        ),
+      ),
     );
   }
 

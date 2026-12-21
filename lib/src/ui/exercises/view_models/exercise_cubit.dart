@@ -935,6 +935,7 @@ class ExerciseCubit extends Cubit<ExerciseState>
   Future<void> getSelectionEquipments() async {
     emit(state.copyWith(isLoading: true));
     final equipmentsResult = await _exerciseService.getAllEquipments();
+    if (isClosed) return;
     if (equipmentsResult.isErr()) {
       final error = equipmentsResult.error;
       _logger.warning("Failed to get equipments, error: $error");
@@ -964,6 +965,35 @@ class ExerciseCubit extends Cubit<ExerciseState>
         error: const Nullable(null),
       ),
     );
+  }
+
+  /// Refreshes exercise and equipment lists after a starter pack install or
+  /// update while preserving active filters and avoiding parallel `isLoading`
+  /// races on this Cubit.
+  Future<void> refreshAfterSeedInstall() async {
+    if (isClosed) return;
+    final pagination = state.exercisePagination;
+    await getExercises(
+      name: pagination.name,
+      type: pagination.type,
+      muscleGroup: pagination.muscleGroup,
+      cardioBaseMode: pagination.cardioBaseMode,
+      cardioUnitType: pagination.cardioUnitType,
+      difficulty: pagination.difficulty,
+      equipmentId: pagination.equipmentId,
+      limit: pagination.limit,
+      offset: 0,
+      isFavourite: pagination.isFavorite,
+      createdBy: pagination.createdBy,
+    );
+    if (isClosed) return;
+    await getEquipments(limit: state.equipmentPagination.limit, offset: 0);
+    if (isClosed) return;
+    await getSelectionEquipments();
+    if (isClosed) return;
+    if (state.exerciseSelection.isNotEmpty) {
+      await getSelectionExercises();
+    }
   }
 
   Future<void> getSelectionExercises({

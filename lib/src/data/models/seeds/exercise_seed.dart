@@ -19,6 +19,7 @@ import 'package:equatable/equatable.dart';
 
 import '../../utils/enums.dart';
 import '../../utils/json_data.dart';
+import 'seed_json_helpers.dart';
 
 sealed class ExerciseSeedData extends Equatable {
   final String name;
@@ -32,7 +33,12 @@ sealed class ExerciseSeedData extends Equatable {
   });
 
   factory ExerciseSeedData.fromJson(Map<String, dynamic> json) {
-    final type = ExerciseType.fromValue(json['type'] as String);
+    final type = parseStrictEnum(
+      ExerciseType.values,
+      json['type'],
+      'type',
+      (v) => v.value,
+    );
     return switch (type) {
       ExerciseType.strength => StrengthExerciseSeedData.fromJson(json),
       ExerciseType.cardio => CardioExerciseSeedData.fromJson(json),
@@ -55,23 +61,49 @@ final class StrengthExerciseSeedData extends ExerciseSeedData {
   });
 
   factory StrengthExerciseSeedData.fromJson(Map<String, dynamic> json) {
-    final primary = (json['primary_muscles'] as List<dynamic>)
-        .map((m) => Muscle.fromValue(m as String))
-        .toSet();
-    final secondary = (json['secondary_muscles'] as List<dynamic>)
-        .map((m) => Muscle.fromValue(m as String))
-        .toSet();
+    final primary = Set<Muscle>.unmodifiable(
+      (json['primary_muscles'] as List<dynamic>).map(
+        (m) => parseStrictEnum(
+          Muscle.values,
+          m,
+          'primary_muscles',
+          (v) => v.value,
+        ),
+      ),
+    );
+    final secondary = Set<Muscle>.unmodifiable(
+      (json['secondary_muscles'] as List<dynamic>).map(
+        (m) => parseStrictEnum(
+          Muscle.values,
+          m,
+          'secondary_muscles',
+          (v) => v.value,
+        ),
+      ),
+    );
     return StrengthExerciseSeedData(
       name: json['name'] as String,
-      muscleGroup: MuscleGroup.fromValue(json['muscle_group'] as String),
+      muscleGroup: parseStrictEnum(
+        MuscleGroup.values,
+        json['muscle_group'],
+        'muscle_group',
+        (v) => v.value,
+      ),
       muscles: TargetMuscles(primary: primary, secondary: secondary),
-      equipments: (json['equipments'] as List<dynamic>)
-          .map((e) => e as String)
-          .toSet(),
-      difficulty: Difficulty.fromValue(json['difficulty'] as int),
-      weightProgress: ExerciseWeightProgress.fromValue(
-        (json['weight_progress'] as String?) ??
-            ExerciseWeightProgress.positive.value,
+      equipments: Set<String>.unmodifiable(
+        (json['equipments'] as List<dynamic>).map((e) => e as String),
+      ),
+      difficulty: parseStrictEnum(
+        Difficulty.values,
+        json['difficulty'],
+        'difficulty',
+        (v) => v.value,
+      ),
+      weightProgress: parseStrictEnum(
+        ExerciseWeightProgress.values,
+        json['weight_progress'] ?? ExerciseWeightProgress.positive.value,
+        'weight_progress',
+        (v) => v.value,
       ),
     );
   }
@@ -109,14 +141,29 @@ final class CardioExerciseSeedData extends ExerciseSeedData {
   factory CardioExerciseSeedData.fromJson(Map<String, dynamic> json) {
     return CardioExerciseSeedData(
       name: json['name'] as String,
-      defaultMode: CardioBaseMode.fromValue(json['default_mode'] as String),
-      unitType: CardioUnitType.fromValue(json['unit_type'] as String),
+      defaultMode: parseStrictEnum(
+        CardioBaseMode.values,
+        json['default_mode'],
+        'default_mode',
+        (v) => v.value,
+      ),
+      unitType: parseStrictEnum(
+        CardioUnitType.values,
+        json['unit_type'],
+        'unit_type',
+        (v) => v.value,
+      ),
       unitMetric: json['unit_metric'] as String,
       unitImperial: json['unit_imperial'] as String,
-      equipments: (json['equipments'] as List<dynamic>)
-          .map((e) => e as String)
-          .toSet(),
-      difficulty: Difficulty.fromValue(json['difficulty'] as int),
+      equipments: Set<String>.unmodifiable(
+        (json['equipments'] as List<dynamic>).map((e) => e as String),
+      ),
+      difficulty: parseStrictEnum(
+        Difficulty.values,
+        json['difficulty'],
+        'difficulty',
+        (v) => v.value,
+      ),
     );
   }
 
@@ -141,12 +188,12 @@ final class ExerciseSeedBundle extends Equatable {
   factory ExerciseSeedBundle.fromJson(Map<String, dynamic> json) {
     final rawItems = json['items'] as List<dynamic>;
     return ExerciseSeedBundle(
-      version: json['version'] as int,
-      items: rawItems
-          .map(
-            (item) => ExerciseSeedData.fromJson(item as Map<String, dynamic>),
-          )
-          .toList(growable: false),
+      version: parsePositiveVersion(json),
+      items: List.unmodifiable(
+        rawItems.map(
+          (item) => ExerciseSeedData.fromJson(item as Map<String, dynamic>),
+        ),
+      ),
     );
   }
 

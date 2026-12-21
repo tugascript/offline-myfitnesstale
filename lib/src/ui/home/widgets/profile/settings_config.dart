@@ -49,16 +49,17 @@ class SettingsConfig extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
+    final isBusy = isLoading || installingSeedPack != null;
 
     return AppSection(
       title: "Settings",
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AppSettingsConfig(isLoading: isLoading, system: system),
+          AppSettingsConfig(isLoading: isBusy, system: system),
           SizedBox(height: sizes.spacing),
           RemindersSettingsConfig(
-            isLoading: isLoading,
+            isLoading: isBusy,
             profileId: profileId,
             remindersConfig: remindersConfig,
           ),
@@ -69,9 +70,9 @@ class SettingsConfig extends StatelessWidget {
             installingSeedPack: installingSeedPack,
           ),
           SizedBox(height: sizes.spacing),
-          BackupSettingsConfig(isLoading: isLoading),
+          BackupSettingsConfig(isLoading: isBusy),
           SizedBox(height: sizes.spacing),
-          DataExport(isLoading: isLoading),
+          DataExport(isLoading: isBusy),
         ],
       ),
     );

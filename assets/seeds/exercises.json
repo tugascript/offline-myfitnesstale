@@ -1651,10 +1651,10 @@
       "name": "Upright Row",
       "muscle_group": "pull",
       "primary_muscles": [
-        "side_delts",
         "upper_trapezius"
       ],
       "secondary_muscles": [
+        "side_delts",
         "biceps",
         "forearms"
       ],
@@ -2263,12 +2263,12 @@
     {
       "type": "strength",
       "name": "Dumbbell Pullover",
-      "muscle_group": "push",
+      "muscle_group": "pull",
       "primary_muscles": [
-        "chest",
         "lats"
       ],
       "secondary_muscles": [
+        "chest",
         "triceps"
       ],
       "equipments": [
@@ -2354,10 +2354,10 @@
       "name": "Rack Pull",
       "muscle_group": "pull",
       "primary_muscles": [
-        "lower_back",
         "trapezius"
       ],
       "secondary_muscles": [
+        "lower_back",
         "glutes",
         "hamstrings",
         "forearms"
@@ -2638,10 +2638,10 @@
       "name": "Mountain Climbers",
       "muscle_group": "core",
       "primary_muscles": [
-        "abdominals",
-        "front_delts"
+        "abdominals"
       ],
       "secondary_muscles": [
+        "front_delts",
         "quadriceps"
       ],
       "equipments": [

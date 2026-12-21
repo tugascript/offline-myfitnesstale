@@ -15,6 +15,9 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -34,6 +37,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/seed_pack_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_model.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/exercises/inputs/equipment_input.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/inputs/exercise_input.dart';
 import 'package:myfitnesstale/src/data/repositories/foods/food_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/foods/inputs/food_input.dart';
@@ -82,6 +86,55 @@ final class _VersionOverrideSeedLoader implements SeedAssetLoader {
 
   @override
   void clearCache() => _inner.clearCache();
+}
+
+final class _FoodOverrideSeedLoader implements SeedAssetLoader {
+  final SeedAssetLoader _inner;
+  final FoodSeedBundle _foods;
+
+  _FoodOverrideSeedLoader(this._inner, this._foods);
+
+  @override
+  Future<int> getPackVersion(SeedPack pack) async => pack == SeedPack.foods
+      ? _foods.version
+      : await _inner.getPackVersion(pack);
+
+  @override
+  Future<EquipmentSeedBundle> loadEquipment() => _inner.loadEquipment();
+
+  @override
+  Future<ExerciseSeedBundle> loadExercises() => _inner.loadExercises();
+
+  @override
+  Future<FoodSeedBundle> loadFoods() async => _foods;
+
+  @override
+  Future<RecipeSeedBundle> loadRecipes() => _inner.loadRecipes();
+
+  @override
+  Future<WorkoutPlanSeedBundle> loadWorkoutPlans() => _inner.loadWorkoutPlans();
+
+  @override
+  Future<WorkoutSeedBundle> loadWorkouts() => _inner.loadWorkouts();
+
+  @override
+  void clearCache() => _inner.clearCache();
+}
+
+final class _InMemoryAssetBundle extends AssetBundle {
+  final Map<String, String> _files;
+
+  _InMemoryAssetBundle(this._files);
+
+  @override
+  Future<ByteData> load(String key) => throw UnimplementedError(key);
+
+  @override
+  Future<String> loadString(String key, {bool cache = true}) async {
+    final value = _files[key];
+    if (value == null) throw StateError('Missing asset: $key');
+    return value;
+  }
 }
 
 void main() {
@@ -520,4 +573,169 @@ void main() {
       expect(await count(SeedPackRecord.table), 0);
     },
   );
+
+  test('resolves cardio workout quantity from persisted exercise unit after unit switch', () async {
+    final seedRepo = SeedRepository.create();
+    final workoutRepo = WorkoutRepository.create();
+
+    final libResult = await seedRepo.installSeedPacks({
+      SeedPack.fitnessLibrary,
+    }, units: Units.metric);
+    expect(libResult.isOk(), isTrue);
+
+    // User switches to imperial after installing fitness library in metric.
+    final workoutsResult = await seedRepo.installSeedPacks({
+      SeedPack.workoutsAndPlans,
+    }, units: Units.imperial);
+    expect(workoutsResult.isOk(), isTrue);
+
+    final loaded = await workoutRepo.getWorkouts(
+      name: '5K Tempo Run',
+      type: ExerciseType.cardio,
+    );
+    expect(loaded.isOk(), isTrue);
+    expect(loaded.value.data, hasLength(1));
+    final cardioSets = await workoutRepo.getWorkoutCardioSets(
+      loaded.value.data.single.id,
+    );
+    expect(cardioSets.isOk(), isTrue);
+    final target = cardioSets.value.single.exercises!.single;
+    expect(target.mode, CardioBaseMode.units);
+    expect(target.quantity, 5);
+  });
+
+  test('SeedPackRecord.fromMap defaults omitted source and rejects unknown source or invalid version', () {
+    const now = 1764840000;
+    final omitted = SeedPackRecord.fromMap({
+      SeedPackColumns.packKey.value: SeedPack.foods.value,
+      SeedPackColumns.version.value: 1,
+      SeedPackColumns.installedAt.value: now,
+      SeedPackColumns.createdAt.value: now,
+      SeedPackColumns.updatedAt.value: now,
+    });
+    expect(omitted.source, SeedSource.localJson);
+
+    expect(
+      () => SeedSource.fromValue('unknown_source'),
+      throwsA(isA<ArgumentError>()),
+    );
+    expect(
+      () => SeedPackRecord.fromMap({
+        SeedPackColumns.packKey.value: SeedPack.foods.value,
+        SeedPackColumns.version.value: 1,
+        SeedPackColumns.source.value: 'unknown_source',
+        SeedPackColumns.installedAt.value: now,
+        SeedPackColumns.createdAt.value: now,
+        SeedPackColumns.updatedAt.value: now,
+      }),
+      throwsA(isA<ArgumentError>()),
+    );
+    expect(
+      () => SeedPackRecord.fromMap({
+        SeedPackColumns.packKey.value: SeedPack.foods.value,
+        SeedPackColumns.version.value: 0,
+        SeedPackColumns.source.value: SeedSource.localJson.value,
+        SeedPackColumns.installedAt.value: now,
+        SeedPackColumns.createdAt.value: now,
+        SeedPackColumns.updatedAt.value: now,
+      }),
+      throwsA(isA<ArgumentError>()),
+    );
+  });
+
+  test('ExerciseRepository.createEquipmentItems resolves collided rows to existing positive IDs', () async {
+    final exerciseRepo = ExerciseRepository.create();
+    final first = await exerciseRepo.createEquipmentItems(const [
+      EquipmentInput(name: 'Barbell'),
+    ], createdBy: CreatedBy.system);
+    expect(first.isOk(), isTrue);
+    final barbellId = first.value.single.id;
+    expect(barbellId, greaterThan(0));
+
+    final second = await exerciseRepo.createEquipmentItems(const [
+      EquipmentInput(name: 'Barbell'),
+      EquipmentInput(name: 'Kettlebell'),
+    ], createdBy: CreatedBy.system);
+    expect(second.isOk(), isTrue);
+    expect(second.value, hasLength(2));
+    expect(second.value.first.id, barbellId);
+    expect(second.value.last.id, greaterThan(0));
+  });
+
+  test('v1 to v2 additive upgrade adds new items while preserving existing user-edited rows', () async {
+    final db = await testDatabase.db;
+    final baseLoader = BundleSeedAssetLoader();
+    final v1Repo = SeedRepository.create(assetLoader: baseLoader);
+
+    final initial = await v1Repo.installSeedPacks({
+      SeedPack.foods,
+    }, units: Units.metric);
+    expect(initial.isOk(), isTrue);
+
+    final v1Foods = await baseLoader.loadFoods();
+    final firstName = v1Foods.items.first.name;
+    await db.update(
+      Food.table,
+      {FoodColumns.caloriesBase.value: 999},
+      where: FoodColumns.name.equal,
+      whereArgs: [firstName],
+    );
+
+    final v2Bundle = FoodSeedBundle(
+      version: 2,
+      items: [
+        ...v1Foods.items,
+        const FoodSeedData(
+          name: 'V2 Bonus Food',
+          category: FoodCategory.other,
+          servingSizeBaseGrams: 100,
+          caloriesBase: 123,
+          proteinBase: 10,
+          carbsBase: 15,
+          fatBase: 3,
+        ),
+      ],
+    );
+    final v2Repo = SeedRepository.create(
+      assetLoader: _FoodOverrideSeedLoader(baseLoader, v2Bundle),
+    );
+    final upgraded = await v2Repo.installSeedPacks({
+      SeedPack.foods,
+    }, units: Units.metric);
+    expect(upgraded.isOk(), isTrue);
+
+    final editedRows = await db.query(
+      Food.table,
+      where: FoodColumns.name.equal,
+      whereArgs: [firstName],
+    );
+    expect(editedRows.single[FoodColumns.caloriesBase.value], 999);
+
+    final bonusRows = await db.query(
+      Food.table,
+      where: FoodColumns.name.equal,
+      whereArgs: ['V2 Bonus Food'],
+    );
+    expect(bonusRows, hasLength(1));
+
+    final packRows = await db.query(
+      SeedPackRecord.table,
+      where: SeedPackColumns.packKey.equal,
+      whereArgs: [SeedPack.foods.value],
+    );
+    expect(packRows.single[SeedPackColumns.version.value], 2);
+  });
+
+  test('BundleSeedAssetLoader reads version from injected AssetBundle and strips trailing slashes', () async {
+    final loader = BundleSeedAssetLoader(
+      basePath: 'custom/seeds///',
+      bundle: _InMemoryAssetBundle({
+        'custom/seeds/foods.json': jsonEncode({
+          'version': 2,
+          'items': const [],
+        }),
+      }),
+    );
+    expect(await loader.getPackVersion(SeedPack.foods), 2);
+  });
 }

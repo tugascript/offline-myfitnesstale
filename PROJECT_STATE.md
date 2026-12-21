@@ -33,7 +33,7 @@ Repository facts at this review:
 - 48 SQLite tables (`migrations` created before transactional schema setup, plus 47 domain/backup/draft/seed tables in the create schema, including `workout_set_exercise_targets`, `editor_drafts`, and `seed_packs`);
 - database schema version 1;
 - bundled JSON seed assets under `assets/seeds/` (`equipment.json`, `exercises.json`, `workouts.json`, `workout_plans.json`, `foods.json`, `recipes.json`), loaded via `SeedAssetLoader` and tracked in `seed_packs` (including `source = local_json`);
-- 4 selectable, dependency-aware starter data packs during onboarding (`fitness_library`, `workouts_and_plans`, `foods`, `recipes`), all enabled by default, with an install-only **Starter Data Packs** section in **Profile → Settings** for installing skipped packs later;
+- 4 selectable, dependency-aware starter data packs during onboarding (`fitness_library`, `workouts_and_plans`, `foods`, `recipes`), all enabled by default, with an additive-by-name **Starter Data Packs** section in **Profile → Settings** for installing skipped packs or applying pack updates without overwriting user-edited items;
 - 92 host test files and 12 device journey files (plus the shared integration harness);
 - no repository CI configuration;
 - no backend implementation in the current working tree.

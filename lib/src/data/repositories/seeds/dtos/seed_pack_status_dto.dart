@@ -38,6 +38,12 @@ final class SeedPackStatusDto extends Equatable implements Dto {
 
   bool get isInstalled => installedVersion != null;
 
+  bool get hasUpdate =>
+      installedVersion != null && installedVersion! < latestVersion;
+
+  bool get isUpToDate =>
+      installedVersion != null && installedVersion! >= latestVersion;
+
   @override
   SeedPackStatusDto copyWith({
     SeedPack? pack,

@@ -123,7 +123,8 @@ class _HomeScreenState extends State<HomeScreen> {
               (previous.profile == null) != (current.profile == null) ||
               previous.isInitiated != current.isInitiated ||
               previous.isLoading != current.isLoading ||
-              previous.error != current.error,
+              ((previous.profile == null || current.profile == null) &&
+                  previous.error != current.error),
           builder: (context, profileState) {
             return BlocBuilder<WorkoutPlanRecordCubit, WorkoutPlanRecordState>(
               buildWhen: (previous, current) =>

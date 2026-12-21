@@ -817,6 +817,18 @@ void main() {
     expect(systems, hasLength(1));
     expect(systems.single[SystemColumns.profileId.value], profileId);
 
+    final seedPacks = await snapshotDb.query(SeedPackRecord.table);
+    expect(seedPacks, hasLength(1));
+    expect(
+      seedPacks.single[SeedPackColumns.packKey.value],
+      SeedPack.fitnessLibrary.value,
+    );
+    expect(seedPacks.single[SeedPackColumns.version.value], 1);
+    expect(
+      seedPacks.single[SeedPackColumns.source.value],
+      SeedSource.localJson.value,
+    );
+
     // Exported snapshot must scrub backup_passkeys with FK ON DELETE SET NULL
     // so backups.backup_passkey_id does not dangle, without touching live DB.
     expect(await snapshotDb.query(BackupPasskeys.table), isEmpty);
@@ -3026,6 +3038,100 @@ void main() {
       expect(await db.query(SeedPackRecord.table), isEmpty);
     },
   );
+
+  test('BackupJsonCodec.decodeImportJson defaults omitted seed_packs.source and rejects unknown source or version 0', () {
+    const now = 1764840000;
+    Map<String, dynamic> buildPayload(Map<String, dynamic> seedPackRow) => {
+      'latest_migration_data': {
+        MigrationColumns.version.value: 1,
+        MigrationColumns.name.value: 'initial_schema',
+      },
+      'tables_data': {
+        Profile.table: [
+          {
+            ProfileColumns.id.value: 1,
+            ProfileColumns.name.value: 'User',
+            ProfileColumns.height.value: 175,
+            ProfileColumns.gender.value: Gender.other.value,
+            ProfileColumns.birthdate.value: 19950101,
+            ProfileColumns.createdAt.value: now,
+            ProfileColumns.updatedAt.value: now,
+          },
+        ],
+        System.table: [
+          {
+            SystemColumns.id.value: 1,
+            SystemColumns.theme.value: ThemeType.dark.value,
+            SystemColumns.units.value: Units.metric.value,
+            SystemColumns.initialSetup.value: SetUpStatus.completed.value,
+            SystemColumns.notificationsOn.value: 0,
+            SystemColumns.profileId.value: 1,
+            SystemColumns.createdAt.value: now,
+            SystemColumns.updatedAt.value: now,
+          },
+        ],
+        SeedPackRecord.table: [seedPackRow],
+      },
+    };
+
+    final omittedSource = BackupJsonCodec.decodeImportJson(
+      jsonEncode(
+        buildPayload({
+          SeedPackColumns.id.value: 1,
+          SeedPackColumns.packKey.value: SeedPack.foods.value,
+          SeedPackColumns.version.value: 1,
+          SeedPackColumns.installedAt.value: now,
+          SeedPackColumns.createdAt.value: now,
+          SeedPackColumns.updatedAt.value: now,
+        }),
+      ),
+      1,
+    );
+    final parsedSeedRows = omittedSource.tables
+        .firstWhere((t) => t.tableName == SeedPackRecord.table)
+        .rows;
+    expect(parsedSeedRows, hasLength(1));
+    expect(
+      parsedSeedRows.single[SeedPackColumns.source.value],
+      SeedSource.localJson.value,
+    );
+
+    expect(
+      () => BackupJsonCodec.decodeImportJson(
+        jsonEncode(
+          buildPayload({
+            SeedPackColumns.id.value: 1,
+            SeedPackColumns.packKey.value: SeedPack.foods.value,
+            SeedPackColumns.version.value: 1,
+            SeedPackColumns.source.value: 'bogus',
+            SeedPackColumns.installedAt.value: now,
+            SeedPackColumns.createdAt.value: now,
+            SeedPackColumns.updatedAt.value: now,
+          }),
+        ),
+        1,
+      ),
+      throwsA(isA<BackupImportValidationException>()),
+    );
+
+    expect(
+      () => BackupJsonCodec.decodeImportJson(
+        jsonEncode(
+          buildPayload({
+            SeedPackColumns.id.value: 1,
+            SeedPackColumns.packKey.value: SeedPack.foods.value,
+            SeedPackColumns.version.value: 0,
+            SeedPackColumns.source.value: SeedSource.localJson.value,
+            SeedPackColumns.installedAt.value: now,
+            SeedPackColumns.createdAt.value: now,
+            SeedPackColumns.updatedAt.value: now,
+          }),
+        ),
+        1,
+      ),
+      throwsA(isA<BackupImportValidationException>()),
+    );
+  });
 
   group('Scheduled backups & cloud restore', () {
     const fastCrypto = BackupCrypto(

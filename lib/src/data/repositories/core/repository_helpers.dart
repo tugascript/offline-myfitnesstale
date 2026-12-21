@@ -119,6 +119,8 @@ selectManyInChunks<T extends Model, E extends ErrorTypes>({
   }
 }
 
+int _savepointCounter = 0;
+
 /// Runs [action] inside a `SAVEPOINT` when [transaction] is provided, or
 /// inside a new transaction on [dao] otherwise. Rolls back on either an `err`
 /// result or a thrown exception.
@@ -130,25 +132,31 @@ runInTransactionOrSavepoint<T, E extends ErrorTypes>({
   Transaction? transaction,
 }) async {
   if (transaction == null) {
-    return dao.startTransaction((txn) async {
-      final result = await action(txn);
-      if (result.isErr()) throw result.error;
-      return result;
-    });
+    return dao.startTransaction(action);
   }
-  await transaction.execute('SAVEPOINT $savepoint');
+  final sp = '${savepoint}_${++_savepointCounter}';
+  await transaction.execute('SAVEPOINT $sp');
+  final Result<T, ServiceError<E>> result;
   try {
-    final result = await action(transaction);
-    if (result.isErr()) {
-      await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
-    }
-    await transaction.execute('RELEASE SAVEPOINT $savepoint');
-    return result;
+    result = await action(transaction);
   } catch (_) {
-    await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
-    await transaction.execute('RELEASE SAVEPOINT $savepoint');
+    try {
+      await transaction.execute('ROLLBACK TO SAVEPOINT $sp');
+    } catch (_) {
+      // Preserve the original exception if the transaction is already aborted.
+    }
+    try {
+      await transaction.execute('RELEASE SAVEPOINT $sp');
+    } catch (_) {
+      // Preserve the original exception if the savepoint no longer exists.
+    }
     rethrow;
   }
+  if (result.isErr()) {
+    await transaction.execute('ROLLBACK TO SAVEPOINT $sp');
+  }
+  await transaction.execute('RELEASE SAVEPOINT $sp');
+  return result;
 }
 
 /// Deletes rows matching [values] on [column] in chunks up to

@@ -270,21 +270,28 @@ final class FoodRepository implements Repository {
         dao: _foodDao,
         column: FoodColumns.name,
         values: names,
+        orderBy: [FoodColumns.id.orderAsc],
         trx: transaction,
       );
       if (result.isErr()) return err(result.error);
       final foods = result.value;
-      final portionsByFoodId = await _loadPortionsByFoodIds([
+      final portionsResult = await _loadPortionsByFoodIds([
         for (final f in foods)
           if (f.id != null) f.id!,
       ], trx: transaction);
-      return ok({
-        for (final food in foods)
-          food.name: FoodDto.fromModel(
+      if (portionsResult.isErr()) return err(portionsResult.error);
+      final portionsByFoodId = portionsResult.value;
+      final byName = <String, FoodDto>{};
+      for (final food in foods) {
+        byName.putIfAbsent(
+          food.name,
+          () => FoodDto.fromModel(
             food,
             portions: portionsByFoodId[food.id] ?? const [],
           ),
-      });
+        );
+      }
+      return ok(byName);
     } catch (e, st) {
       _logger.severe('Failed to load foods by names', e, st);
       return err(
@@ -296,11 +303,11 @@ final class FoodRepository implements Repository {
     }
   }
 
-  Future<Map<int, List<FoodPortionDto>>> _loadPortionsByFoodIds(
-    List<int> foodIds, {
-    Transaction? trx,
-  }) async {
-    if (foodIds.isEmpty) return const {};
+  Future<
+    Result<Map<int, List<FoodPortionDto>>, ServiceError<OperationErrorTypes>>
+  >
+  _loadPortionsByFoodIds(List<int> foodIds, {Transaction? trx}) async {
+    if (foodIds.isEmpty) return ok(const {});
     final portionsResult = await selectManyInChunks(
       failureType: OperationErrorTypes.operationFailure,
       dao: _portionDao,
@@ -309,7 +316,7 @@ final class FoodRepository implements Repository {
       orderBy: [FoodPortionColumns.portionName.orderAsc],
       trx: trx,
     );
-    if (portionsResult.isErr()) throw portionsResult.error;
+    if (portionsResult.isErr()) return err(portionsResult.error);
 
     final grouped = <int, List<FoodPortionDto>>{};
     for (final portion in portionsResult.value) {
@@ -317,7 +324,7 @@ final class FoodRepository implements Repository {
           .putIfAbsent(portion.foodId, () => [])
           .add(FoodPortionDto.fromModel(portion));
     }
-    return grouped;
+    return ok(grouped);
   }
 
   Future<Result<PaginatedDto<FoodDto, Food>, ServiceError<OperationErrorTypes>>>
@@ -352,10 +359,12 @@ final class FoodRepository implements Repository {
       );
       if (pageResult.isErr()) return err(pageResult.error);
       final (List<Food> foods, int total) = pageResult.value;
-      final portionsByFoodId = await _loadPortionsByFoodIds([
+      final portionsResult = await _loadPortionsByFoodIds([
         for (final f in foods)
           if (f.id != null) f.id!,
       ]);
+      if (portionsResult.isErr()) return err(portionsResult.error);
+      final portionsByFoodId = portionsResult.value;
 
       _logger.info('Retrieved ${foods.length} foods');
       return ok(
@@ -404,10 +413,12 @@ final class FoodRepository implements Repository {
       foods.sort(
         (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
       );
-      final portionsByFoodId = await _loadPortionsByFoodIds([
+      final portionsResult = await _loadPortionsByFoodIds([
         for (final f in foods)
           if (f.id != null) f.id!,
       ]);
+      if (portionsResult.isErr()) return err(portionsResult.error);
+      final portionsByFoodId = portionsResult.value;
 
       return ok([
         for (final food in foods)

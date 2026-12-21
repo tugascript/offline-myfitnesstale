@@ -619,6 +619,9 @@ void main() {
       expect(backupsSwitch.enabled, isTrue);
       expect(backupsSwitch.value, isFalse);
 
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('backup-backups-on')),
+      );
       await tester.tap(find.byKey(const ValueKey('backup-backups-on')));
       await tester.pumpAndSettle();
 

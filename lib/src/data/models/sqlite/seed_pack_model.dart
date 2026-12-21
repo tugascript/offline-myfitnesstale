@@ -67,8 +67,8 @@ final class SeedPackRecord extends Equatable implements Model {
       """
   CREATE TABLE IF NOT EXISTS $_table (
     ${SeedPackColumns.id.value} INTEGER PRIMARY KEY AUTOINCREMENT,
-    ${SeedPackColumns.packKey.value} TEXT NOT NULL,
-    ${SeedPackColumns.version.value} INTEGER NOT NULL,
+    ${SeedPackColumns.packKey.value} TEXT NOT NULL UNIQUE,
+    ${SeedPackColumns.version.value} INTEGER NOT NULL CHECK (${SeedPackColumns.version.value} >= 1),
     ${SeedPackColumns.source.value} TEXT NOT NULL DEFAULT '${SeedSource.localJson.value}',
     ${SeedPackColumns.installedAt.value} INTEGER NOT NULL,
     ${SeedPackColumns.createdAt.value} INTEGER NOT NULL,
@@ -95,16 +95,24 @@ final class SeedPackRecord extends Equatable implements Model {
   Map<String, dynamic> toJson() => toMap();
 
   factory SeedPackRecord.fromMap(Map<String, Object?> map) {
+    final version = map[SeedPackColumns.version.value]! as int;
+    if (version < 1) {
+      throw ArgumentError.value(
+        version,
+        'version',
+        'Seed pack version must be >= 1',
+      );
+    }
+    final rawSource = map[SeedPackColumns.source.value];
     return SeedPackRecord(
       id: map[SeedPackColumns.id.value] as int?,
       packKey: SeedPack.fromValue(
         map[SeedPackColumns.packKey.value]! as String,
       ),
-      version: map[SeedPackColumns.version.value]! as int,
-      source: SeedSource.fromValue(
-        (map[SeedPackColumns.source.value] as String?) ??
-            SeedSource.localJson.value,
-      ),
+      version: version,
+      source: rawSource == null
+          ? SeedSource.localJson
+          : SeedSource.fromValue(rawSource as String),
       installedAt: map[SeedPackColumns.installedAt.value]! as int,
       createdAt: map[SeedPackColumns.createdAt.value]! as int,
       updatedAt: map[SeedPackColumns.updatedAt.value]! as int,

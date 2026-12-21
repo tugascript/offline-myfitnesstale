@@ -388,6 +388,25 @@ final class WorkoutPlanRepository implements Repository {
             final List<({int totalDays, int totalWorkouts})> weekTotals = [];
             final resolvedModes = <WorkoutPlanWeekScheduleMode>[];
             for (final weekInput in planInput.weeks) {
+              if (weekInput.startWeek < 1 ||
+                  weekInput.endWeek < weekInput.startWeek) {
+                return err(
+                  const ServiceError(
+                    type: OperationErrorTypes.invalidInput,
+                    description: 'Invalid week range in workout plan',
+                  ),
+                );
+              }
+              for (final dayInput in weekInput.days) {
+                if (dayInput.isRestDay && dayInput.workouts.isNotEmpty) {
+                  return err(
+                    const ServiceError(
+                      type: OperationErrorTypes.invalidInput,
+                      description: 'Rest days cannot contain workouts',
+                    ),
+                  );
+                }
+              }
               final blockValidation = _validateWeekBlock(
                 planScheduleType: planInput.scheduleType,
                 requestedMode: weekInput.scheduleMode,

@@ -19,6 +19,7 @@ import 'package:equatable/equatable.dart';
 
 import '../../utils/enums.dart';
 import '../../utils/json_data.dart';
+import 'seed_json_helpers.dart';
 
 final class FoodPortionSeedData extends Equatable {
   final String portionName;
@@ -75,7 +76,12 @@ final class FoodSeedData extends Equatable {
     final rawMicros = json['micros'] as Map<String, dynamic>?;
     return FoodSeedData(
       name: json['name'] as String,
-      category: FoodCategory.fromValue(json['category'] as String),
+      category: parseStrictEnum(
+        FoodCategory.values,
+        json['category'],
+        'category',
+        (v) => v.value,
+      ),
       brand: json['brand'] as String?,
       barcode: json['barcode'] as String?,
       servingSizeBaseGrams: json['serving_size_base_grams'] as int,
@@ -85,16 +91,14 @@ final class FoodSeedData extends Equatable {
       fatBase: json['fat_base'] as int,
       fiberBase: json['fiber_base'] as int?,
       sodiumBase: json['sodium_base'] as int?,
-      micros: rawMicros != null
-          ? Micronutrients.fromMap(rawMicros).nonEmptyOrNull
-          : null,
-      portions:
-          (json['portions'] as List<dynamic>?)
-              ?.map(
+      micros: rawMicros != null ? parseStrictMicronutrients(rawMicros) : null,
+      portions: json['portions'] == null
+          ? const []
+          : List.unmodifiable(
+              (json['portions'] as List<dynamic>).map(
                 (p) => FoodPortionSeedData.fromJson(p as Map<String, dynamic>),
-              )
-              .toList(growable: false) ??
-          const [],
+              ),
+            ),
     );
   }
 
@@ -125,10 +129,12 @@ final class FoodSeedBundle extends Equatable {
   factory FoodSeedBundle.fromJson(Map<String, dynamic> json) {
     final rawItems = json['items'] as List<dynamic>;
     return FoodSeedBundle(
-      version: json['version'] as int,
-      items: rawItems
-          .map((item) => FoodSeedData.fromJson(item as Map<String, dynamic>))
-          .toList(growable: false),
+      version: parsePositiveVersion(json),
+      items: List.unmodifiable(
+        rawItems.map(
+          (item) => FoodSeedData.fromJson(item as Map<String, dynamic>),
+        ),
+      ),
     );
   }
 

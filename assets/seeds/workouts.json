@@ -2476,7 +2476,7 @@
               },
               "exercise_options_names": [
                 "Bicycle Crunch",
-                "Jumping Jacks"
+                "Dead Bug"
               ]
             }
           ]
@@ -2662,7 +2662,7 @@
             {
               "exercise_name": "Running",
               "rest_secs": 0,
-              "mode": "distance",
+              "mode": "units",
               "quantity_metric": 5,
               "quantity_imperial": 3
             }
@@ -2685,7 +2685,7 @@
             {
               "exercise_name": "Rowing Machine",
               "rest_secs": 0,
-              "mode": "distance",
+              "mode": "units",
               "quantity_metric": 500,
               "quantity_imperial": 500
             }
@@ -2731,7 +2731,7 @@
             {
               "exercise_name": "Skipping",
               "rest_secs": 0,
-              "mode": "distance",
+              "mode": "units",
               "quantity_metric": 100,
               "quantity_imperial": 100
             }

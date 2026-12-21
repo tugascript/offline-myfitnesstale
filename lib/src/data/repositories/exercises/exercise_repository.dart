@@ -1298,27 +1298,57 @@ final class ExerciseRepository implements Repository {
           if (inputs.map((e) => e.name).toSet().length == inputs.length) {
             const sp = 'mft_eq_fast';
             await txn.execute('SAVEPOINT $sp');
+            List<int>? insertedIds;
             try {
-              final ids = await _equipmentDao.insertManyReturningIds(
+              insertedIds = await _equipmentDao.insertManyReturningIds(
                 models,
                 txn,
               );
-              await txn.execute('RELEASE SAVEPOINT $sp');
-              return ok([
-                for (int i = 0; i < models.length; i++)
-                  models[i].copyWith(id: Nullable(ids[i])),
-              ]);
             } on StateError {
               // Duplicate name existed in DB: roll back and fall back to ignore semantics.
               await txn.execute('ROLLBACK TO SAVEPOINT $sp');
               await txn.execute('RELEASE SAVEPOINT $sp');
+            } catch (_) {
+              try {
+                await txn.execute('ROLLBACK TO SAVEPOINT $sp');
+              } catch (_) {}
+              try {
+                await txn.execute('RELEASE SAVEPOINT $sp');
+              } catch (_) {}
+              rethrow;
+            }
+            if (insertedIds != null) {
+              await txn.execute('RELEASE SAVEPOINT $sp');
+              return ok([
+                for (int i = 0; i < models.length; i++)
+                  models[i].copyWith(id: Nullable(insertedIds[i])),
+              ]);
             }
           }
 
           final equipments = <Equipment>[];
           for (final model in models) {
             final id = await _equipmentDao.insert(model, txn);
-            equipments.add(model.copyWith(id: Nullable(id)));
+            if (id > 0) {
+              equipments.add(model.copyWith(id: Nullable(id)));
+              continue;
+            }
+            final existingRows = await _equipmentDao.selectMany(
+              where: EquipmentColumns.name.equal,
+              whereArgs: [model.name],
+              limit: 1,
+              trx: txn,
+            );
+            final existing = existingRows.firstOrNull;
+            if (existing == null || existing.id == null) {
+              return err(
+                const ServiceError(
+                  type: OperationErrorTypes.operationFailure,
+                  description: 'Failed to resolve existing equipment',
+                ),
+              );
+            }
+            equipments.add(existing);
           }
           return ok(equipments);
         } catch (e) {
@@ -1333,7 +1363,7 @@ final class ExerciseRepository implements Repository {
       }
 
       final result = await runInTransactionOrSavepoint(
-        dao: _exerciseDao,
+        dao: _equipmentDao,
         savepoint: 'mft_create_equipments',
         transaction: transaction,
         action: create,
@@ -1370,42 +1400,62 @@ final class ExerciseRepository implements Repository {
   Future<Result<Map<String, EquipmentDto>, ServiceError<OperationErrorTypes>>>
   getEquipmentsByNames(Set<String> names, {Transaction? transaction}) async {
     if (names.isEmpty) return ok(const {});
-    final result = await selectManyInChunks(
-      failureType: OperationErrorTypes.operationFailure,
-      dao: _equipmentDao,
-      column: EquipmentColumns.name,
-      values: names,
-      trx: transaction,
-    );
-    if (result.isErr()) return err(result.error);
-    return ok({
-      for (final equipment in result.value)
-        equipment.name: EquipmentDto.fromModel(equipment),
-    });
+    try {
+      final result = await selectManyInChunks(
+        failureType: OperationErrorTypes.operationFailure,
+        dao: _equipmentDao,
+        column: EquipmentColumns.name,
+        values: names,
+        trx: transaction,
+      );
+      if (result.isErr()) return err(result.error);
+      return ok({
+        for (final equipment in result.value)
+          equipment.name: EquipmentDto.fromModel(equipment),
+      });
+    } catch (e, st) {
+      _logger.severe('Failed to load equipments by names', e, st);
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to load equipments',
+        ),
+      );
+    }
   }
 
   Future<Result<Map<String, ExerciseDto>, ServiceError<OperationErrorTypes>>>
   getExercisesByNames(Set<String> names, {Transaction? transaction}) async {
     if (names.isEmpty) return ok(const {});
-    final result = await selectManyInChunks(
-      failureType: OperationErrorTypes.operationFailure,
-      dao: _exerciseDao,
-      column: ExerciseColumns.name,
-      values: names,
-      trx: transaction,
-    );
-    if (result.isErr()) return err(result.error);
-    final hydrated = await hydrateExerciseDtoMap(
-      failureType: OperationErrorTypes.operationFailure,
-      exercises: result.value,
-      strengthExerciseDao: _strengthExerciseDao,
-      cardioExerciseDao: _cardioExerciseDao,
-      trx: transaction,
-    );
-    if (hydrated.isErr()) return err(hydrated.error);
-    return ok({
-      for (final exercise in hydrated.value.values) exercise.name: exercise,
-    });
+    try {
+      final result = await selectManyInChunks(
+        failureType: OperationErrorTypes.operationFailure,
+        dao: _exerciseDao,
+        column: ExerciseColumns.name,
+        values: names,
+        trx: transaction,
+      );
+      if (result.isErr()) return err(result.error);
+      final hydrated = await hydrateExerciseDtoMap(
+        failureType: OperationErrorTypes.operationFailure,
+        exercises: result.value,
+        strengthExerciseDao: _strengthExerciseDao,
+        cardioExerciseDao: _cardioExerciseDao,
+        trx: transaction,
+      );
+      if (hydrated.isErr()) return err(hydrated.error);
+      return ok({
+        for (final exercise in hydrated.value.values) exercise.name: exercise,
+      });
+    } catch (e, st) {
+      _logger.severe('Failed to load exercises by names', e, st);
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to load exercises',
+        ),
+      );
+    }
   }
 
   Future<Result<void, ServiceError<SingleErrorTypes>>> deleteEquipment(

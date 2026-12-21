@@ -28,7 +28,9 @@ import '../../../foods/view_models/food_cubit.dart';
 import '../../../recipes/view_models/recipe_cubit.dart';
 import '../../../workout_plans/view_models/workout_plan_cubit.dart';
 import '../../../workouts/view_models/workout_cubit.dart';
+import '../../view_models/backup_cubit.dart';
 import '../../view_models/profile_cubit.dart';
+import '../../view_models/states/backup_state.dart';
 
 class SeedPacksSettingsConfig extends StatelessWidget {
   final List<SeedPackStatusDto> seedPackStatuses;
@@ -61,85 +63,105 @@ class SeedPacksSettingsConfig extends StatelessWidget {
       return BlocProvider.of<T>(context, listen: false);
     } on ProviderNotFoundException {
       return null;
+    } on FlutterError {
+      return null;
     }
   }
 
-  Future<void> _refreshAffectedCubits(
-    BuildContext context,
-    SeedPack pack,
-  ) async {
+  Future<void> _refreshAffectedCubits({
+    required SeedPack pack,
+    required ExerciseCubit? exerciseCubit,
+    required WorkoutCubit? workoutCubit,
+    required WorkoutPlanCubit? workoutPlanCubit,
+    required FoodCubit? foodCubit,
+    required RecipeCubit? recipeCubit,
+  }) async {
     final affectedPacks = SeedPack.expandDependencies({pack});
     final futures = <Future<void>>[];
 
-    if (affectedPacks.contains(SeedPack.fitnessLibrary)) {
-      final exerciseCubit = _maybeRead<ExerciseCubit>(context);
-      if (exerciseCubit != null) {
-        futures.add(exerciseCubit.getExercises(offset: 0));
-        futures.add(
-          exerciseCubit.getEquipments(
-            limit: exerciseCubit.state.equipmentPagination.limit,
-            offset: 0,
-          ),
-        );
-        futures.add(exerciseCubit.getSelectionEquipments());
-      }
+    if (affectedPacks.contains(SeedPack.fitnessLibrary) &&
+        exerciseCubit != null &&
+        !exerciseCubit.isClosed) {
+      futures.add(exerciseCubit.refreshAfterSeedInstall());
     }
 
     if (affectedPacks.contains(SeedPack.workoutsAndPlans)) {
-      final workoutCubit = _maybeRead<WorkoutCubit>(context);
-      if (workoutCubit != null) {
-        futures.add(workoutCubit.getWorkouts(offset: 0));
+      if (workoutCubit != null && !workoutCubit.isClosed) {
+        futures.add(workoutCubit.refreshAfterSeedInstall());
       }
-      final workoutPlanCubit = _maybeRead<WorkoutPlanCubit>(context);
-      if (workoutPlanCubit != null) {
+      if (workoutPlanCubit != null && !workoutPlanCubit.isClosed) {
         futures.add(workoutPlanCubit.getWorkoutPlans(offset: 0));
       }
     }
 
-    if (affectedPacks.contains(SeedPack.foods)) {
-      final foodCubit = _maybeRead<FoodCubit>(context);
-      if (foodCubit != null) {
-        futures.add(foodCubit.getFoods(offset: 0));
-      }
+    if (affectedPacks.contains(SeedPack.foods) &&
+        foodCubit != null &&
+        !foodCubit.isClosed) {
+      futures.add(foodCubit.getFoods(offset: 0));
     }
 
-    if (affectedPacks.contains(SeedPack.recipes)) {
-      final recipeCubit = _maybeRead<RecipeCubit>(context);
-      if (recipeCubit != null) {
-        futures.add(recipeCubit.getRecipes(offset: 0));
-      }
+    if (affectedPacks.contains(SeedPack.recipes) &&
+        recipeCubit != null &&
+        !recipeCubit.isClosed) {
+      futures.add(recipeCubit.getRecipes(offset: 0));
     }
 
     await Future.wait(futures);
   }
 
-  Future<void> _onInstallPressed(BuildContext context, SeedPack pack) async {
+  Future<void> _onInstallPressed(
+    BuildContext context,
+    SeedPackStatusDto status,
+  ) async {
+    final pack = status.pack;
+    final isUpdate = status.hasUpdate;
     final cubit = context.read<ProfileCubit>();
-    final success = await cubit.installSeedPack(pack);
-    if (!context.mounted) return;
-    if (success) {
-      AppSnackBar.showSuccess(
-        context,
-        'Installed ${pack.displayTitle} starter pack',
-      );
-      unawaited(_refreshAffectedCubits(context, pack));
-    } else {
-      AppSnackBar.showError(
-        context,
-        cubit.state.error?.description ?? 'Failed to install starter data pack',
-      );
+    final exerciseCubit = _maybeRead<ExerciseCubit>(context);
+    final workoutCubit = _maybeRead<WorkoutCubit>(context);
+    final workoutPlanCubit = _maybeRead<WorkoutPlanCubit>(context);
+    final foodCubit = _maybeRead<FoodCubit>(context);
+    final recipeCubit = _maybeRead<RecipeCubit>(context);
+
+    final outcome = await cubit.installSeedPack(pack);
+    switch (outcome) {
+      case SeedPackInstallOutcome.skipped:
+        return;
+      case SeedPackInstallOutcome.installed:
+        unawaited(
+          _refreshAffectedCubits(
+            pack: pack,
+            exerciseCubit: exerciseCubit,
+            workoutCubit: workoutCubit,
+            workoutPlanCubit: workoutPlanCubit,
+            foodCubit: foodCubit,
+            recipeCubit: recipeCubit,
+          ),
+        );
+        if (context.mounted) {
+          AppSnackBar.showSuccess(
+            context,
+            '${isUpdate ? 'Updated' : 'Installed'} ${pack.displayTitle} starter pack',
+          );
+        }
+      case SeedPackInstallOutcome.failed:
+        if (context.mounted) {
+          AppSnackBar.showError(
+            context,
+            cubit.state.error?.description ??
+                'Failed to install starter data pack',
+          );
+        }
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildContent(BuildContext context, {required bool isBackupBusy}) {
     final sizes = context.appSizes;
     final colors = context.appColors;
     final installedPacks = {
       for (final status in seedPackStatuses)
         if (status.isInstalled) status.pack,
     };
-    final isBusy = isLoading || installingSeedPack != null;
+    final isBusy = isLoading || installingSeedPack != null || isBackupBusy;
 
     return Column(
       key: const ValueKey('profile-seed-packs'),
@@ -161,14 +183,37 @@ class SeedPacksSettingsConfig extends StatelessWidget {
             ),
           ],
         ),
+        if (installingSeedPack != null) ...[
+          SizedBox(height: sizes.halfSpacing),
+          const AppLinearProgressBar(
+            value: null,
+            semanticsLabel: 'Installing starter data pack',
+          ),
+        ],
         SizedBox(height: sizes.halfSpacing),
         if (seedPackStatuses.isEmpty)
-          Text(
-            'Starter data pack status is unavailable.',
-            style: TextStyle(
-              fontSize: sizes.smallFontSize,
-              color: colors.textSubtle,
-            ),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: sizes.halfSpacing,
+            runSpacing: sizes.halfSpacing,
+            children: [
+              Text(
+                'Starter data pack status is unavailable.',
+                style: TextStyle(
+                  fontSize: sizes.smallFontSize,
+                  color: colors.textSubtle,
+                ),
+              ),
+              AppOutlinedButton(
+                key: const ValueKey('settings-retry-seed-status'),
+                label: 'Retry',
+                icon: Icons.refresh,
+                onPressed: isBusy
+                    ? null
+                    : () =>
+                          context.read<ProfileCubit>().reloadSeedPackStatuses(),
+              ),
+            ],
           )
         else
           for (var i = 0; i < seedPackStatuses.length; i++) ...[
@@ -177,7 +222,7 @@ class SeedPacksSettingsConfig extends StatelessWidget {
               status: seedPackStatuses[i],
               title: seedPackStatuses[i].pack.displayTitle,
               description: seedPackStatuses[i].pack.displayDescription,
-              dependencyNote: seedPackStatuses[i].isInstalled
+              dependencyNote: seedPackStatuses[i].isUpToDate
                   ? null
                   : _uninstalledDependencyNote(
                       seedPackStatuses[i].pack,
@@ -185,11 +230,23 @@ class SeedPacksSettingsConfig extends StatelessWidget {
                     ),
               isInstallingThis: installingSeedPack == seedPackStatuses[i].pack,
               isBusy: isBusy,
-              onInstall: () =>
-                  _onInstallPressed(context, seedPackStatuses[i].pack),
+              onInstall: () => _onInstallPressed(context, seedPackStatuses[i]),
             ),
           ],
       ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final backupCubit = _maybeRead<BackupCubit>(context);
+    if (backupCubit == null) {
+      return _buildContent(context, isBackupBusy: false);
+    }
+    return BlocSelector<BackupCubit, BackupState, bool>(
+      selector: (state) => state.isBusy,
+      builder: (context, isBackupBusy) =>
+          _buildContent(context, isBackupBusy: isBackupBusy),
     );
   }
 }
@@ -250,7 +307,7 @@ class _SeedPackRow extends StatelessWidget {
       ],
     );
 
-    final action = status.isInstalled
+    final action = status.isUpToDate
         ? AppBadge(
             key: ValueKey('settings-installed-seed-${status.pack.value}'),
             label: 'Installed',
@@ -260,8 +317,12 @@ class _SeedPackRow extends StatelessWidget {
           )
         : AppOutlinedButton(
             key: ValueKey('settings-install-seed-${status.pack.value}'),
-            label: 'Install',
-            icon: Icons.download_outlined,
+            label: isInstallingThis
+                ? (status.hasUpdate ? 'Updating...' : 'Installing...')
+                : (status.hasUpdate ? 'Update' : 'Install'),
+            icon: status.hasUpdate
+                ? Icons.system_update_alt_outlined
+                : Icons.download_outlined,
             isLoading: isInstallingThis,
             onPressed: isBusy ? null : onInstall,
           );
@@ -278,7 +339,7 @@ class _SeedPackRow extends StatelessWidget {
                 info,
                 SizedBox(height: sizes.halfSpacing),
                 Align(
-                  alignment: status.isInstalled
+                  alignment: status.isUpToDate
                       ? Alignment.centerLeft
                       : Alignment.center,
                   child: action,
