@@ -123,6 +123,16 @@ void main() {
             return http.Response('Folder missing', 404);
           }
           return http.Response(
+            '',
+            200,
+            headers: const {
+              'location': 'https://www.googleapis.com/upload/session/1',
+            },
+          );
+        }
+        if (request.method == 'PUT' &&
+            request.url.path == '/upload/session/1') {
+          return http.Response(
             jsonEncode({
               'id': 'file-99',
               'name': 'my_fitness_tale_backup_20261216_010000.emftbackup',
@@ -276,7 +286,7 @@ void main() {
   );
 
   test(
-    'uploadBackup streams multipart request and handles non-JSON 200 error',
+    'uploadBackup initiates resumable session and handles non-JSON 200 error',
     () async {
       final auth = _FakeGoogleDriveAuthClient([
         const GoogleDriveAuthResult(accessToken: 'token-1'),
@@ -305,6 +315,16 @@ void main() {
         if (request.url.path == '/upload/drive/v3/files' &&
             request.method == 'POST') {
           uploadedBody = request.body;
+          return http.Response(
+            '',
+            200,
+            headers: const {
+              'location': 'https://www.googleapis.com/upload/session/abc',
+            },
+          );
+        }
+        if (request.url.path == '/upload/session/abc' &&
+            request.method == 'PUT') {
           if (returnInvalidJsonOnUpload) {
             return http.Response('<html>Bad Gateway</html>', 200);
           }
@@ -531,6 +551,16 @@ void main() {
           request.url.path == '/upload/drive/v3/files') {
         postUploadCalls++;
         return http.Response(
+          '',
+          200,
+          headers: const {
+            'location': 'https://www.googleapis.com/upload/session/direct',
+          },
+        );
+      }
+      if (request.method == 'PUT' &&
+          request.url.path == '/upload/session/direct') {
+        return http.Response(
           jsonEncode({
             'id': 'uploaded-1',
             'name': 'my_fitness_tale_backup_20261216_010000.umftbackup',
@@ -689,20 +719,87 @@ void main() {
     },
   );
 
-  test('uploadBackup times out and aborts request when connection stalls before reading body', () async {
+  test('uploadBackup uploads in resumable chunks with Content-Range and resumes after 308', () async {
     final auth = _FakeGoogleDriveAuthClient([
       const GoogleDriveAuthResult(accessToken: 'token-1'),
     ]);
-    var aborted = false;
-    final client = MockClient.streaming((request, bodyStream) {
-      expect(request, isA<http.Abortable>());
-      final abortable = request as http.Abortable;
-      abortable.abortTrigger?.then((_) {
-        aborted = true;
-      });
-      return Completer<http.StreamedResponse>().future;
+    final receivedRanges = <String>[];
+    final receivedBytes = <int>[];
+    final client = MockClient((request) async {
+      if (request.method == 'POST' &&
+          request.url.path == '/upload/drive/v3/files') {
+        expect(request.url.queryParameters['uploadType'], 'resumable');
+        expect(request.headers['X-Upload-Content-Length'], '10');
+        return http.Response(
+          '',
+          200,
+          headers: const {
+            'location': 'https://www.googleapis.com/upload/session/chunked',
+          },
+        );
+      }
+      if (request.method == 'PUT' &&
+          request.url.path == '/upload/session/chunked') {
+        final range = request.headers['Content-Range']!;
+        receivedRanges.add(range);
+        receivedBytes.addAll(request.bodyBytes);
+        if (receivedBytes.length < 10) {
+          return http.Response(
+            '',
+            308,
+            headers: {'range': 'bytes=0-${receivedBytes.length - 1}'},
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'id': 'chunked-1',
+            'name': 'my_fitness_tale_backup_20261216_020000.emftbackup',
+            'size': '10',
+          }),
+          200,
+        );
+      }
+      return http.Response('unexpected', 500);
     });
-    final staged = File(p.join(tempDir.path, 'stall_before_body.emftbackup'));
+
+    final staged = File(p.join(tempDir.path, 'chunked_upload.emftbackup'));
+    await staged.writeAsBytes([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+
+    final dest = GoogleDriveBackupDestination(
+      authClient: auth,
+      httpClient: client,
+      uploadChunkBytes: 4,
+    );
+    final uploaded = await dest.uploadBackup(
+      stagedFile: staged,
+      fileName: 'my_fitness_tale_backup_20261216_020000.emftbackup',
+      encrypted: true,
+      schemaVersion: 1,
+      destinationUri: 'folder-1',
+    );
+    expect(uploaded.remoteFileId, 'chunked-1');
+    expect(receivedRanges, ['bytes 0-3/10', 'bytes 4-7/10', 'bytes 8-9/10']);
+    expect(receivedBytes, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  });
+
+  test('uploadBackup times out cleanly when resumable chunk stalls', () async {
+    final auth = _FakeGoogleDriveAuthClient([
+      const GoogleDriveAuthResult(accessToken: 'token-1'),
+    ]);
+    final client = MockClient((request) async {
+      if (request.method == 'POST' &&
+          request.url.path == '/upload/drive/v3/files') {
+        return http.Response(
+          '',
+          200,
+          headers: const {
+            'location': 'https://www.googleapis.com/upload/session/stall',
+          },
+        );
+      }
+      return Completer<http.Response>().future;
+    });
+    final staged = File(p.join(tempDir.path, 'stall_chunk.emftbackup'));
     await staged.writeAsBytes(Uint8List.fromList([1, 2, 3, 4]));
 
     final dest = GoogleDriveBackupDestination(
@@ -727,54 +824,32 @@ void main() {
         ),
       ),
     );
-    await Future<void>.delayed(Duration.zero);
-    expect(aborted, isTrue);
   });
 
-  test('uploadBackup times out and aborts request when connection stalls mid-body streaming', () async {
+  test('maps 403 insufficientFilePermissions to authRequired', () async {
     final auth = _FakeGoogleDriveAuthClient([
       const GoogleDriveAuthResult(accessToken: 'token-1'),
     ]);
-    var aborted = false;
-    StreamSubscription<List<int>>? bodySubscription;
-    final client = MockClient.streaming((request, bodyStream) {
-      expect(request, isA<http.Abortable>());
-      final abortable = request as http.Abortable;
-      abortable.abortTrigger?.then((_) {
-        aborted = true;
-        unawaited(bodySubscription?.cancel());
-      });
-      bodySubscription = bodyStream.listen((_) {
-        bodySubscription?.pause();
-      });
-      return Completer<http.StreamedResponse>().future;
-    });
-    final staged = File(p.join(tempDir.path, 'stall_mid_body.emftbackup'));
-    await staged.writeAsBytes(Uint8List(256 * 1024));
-
+    final client = MockClient(
+      (_) async => http.Response(
+        '{"error":{"errors":[{"reason":"insufficientFilePermissions"}]}}',
+        403,
+      ),
+    );
     final dest = GoogleDriveBackupDestination(
       authClient: auth,
       httpClient: client,
-      requestTimeout: const Duration(milliseconds: 50),
     );
 
     await expectLater(
-      () => dest.uploadBackup(
-        stagedFile: staged,
-        fileName: 'my_fitness_tale_backup_20261216_020000.emftbackup',
-        encrypted: true,
-        schemaVersion: 1,
-        destinationUri: 'folder-1',
-      ),
+      () => dest.deleteBackups(remoteFileIds: const ['file1']),
       throwsA(
         isA<BackupDestinationException>().having(
           (e) => e.code,
           'code',
-          BackupErrorCode.networkError,
+          BackupErrorCode.authRequired,
         ),
       ),
     );
-    await Future<void>.delayed(Duration.zero);
-    expect(aborted, isTrue);
   });
 }

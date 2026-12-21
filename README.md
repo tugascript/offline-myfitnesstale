@@ -186,12 +186,16 @@ and goal tables (`workout_cardio_sets`, `workout_cardio_set_exercises`, `workout
 `"Import data"` flow: `"Export data"` opens `ExportDataModal` to export all 42 user/app domain
 tables plus `latest_migration_data` in one transaction to `.emftbackup` (GZIP level 6 + Argon2id
 64 MiB / ops 3 + XChaCha20-Poly1305 IETF AEAD with 46-byte AAD in a worker isolate), `.umftbackup`
-(GZIP level 6), or plain `.json`, while `"Database snapshot"` creates a standalone SQLite `.db`
+(GZIP level 3), or plain `.json`, while `"Database snapshot"` creates a standalone SQLite `.db`
 copy via `VACUUM INTO` (with a WAL checkpoint fallback). Exports stage files under
 `<appDocs>/exports/` (excluded from Android and iOS OS backups) and present the native save/share
-dialog. Plaintext passwords and derived encryption keys are never persisted. `BackupSettingsConfig`
-remains a disabled placeholder; scheduled/cloud backups, provider integrations, and SQLite snapshot
-restore remain incomplete. Existing pre-release development databases created before
+dialog. Manual encrypted exports never persist passkeys; scheduled encrypted backups store the
+passkey strictly on-device in hardware-backed `SecureStorageService` (excluded from OS backup/sync)
+for background jobs. `BackupSettingsConfig` supports scheduled Daily/Weekly/Monthly backups to
+Google Drive (Android), iCloud Drive (iOS), or a Local Folder (both platforms), with final Google
+Drive OAuth client (`applicationId`/SHA-1), iCloud container signing, and physical-device checks
+still pending before release. Restoring a backup resets scheduled backup settings and clears local
+backup history/passkeys. SQLite snapshot restore remains incomplete. Existing pre-release development databases created before
 schema additions require explicit reset/recreation; there is no version upgrade migration or
 automatic reset.
 

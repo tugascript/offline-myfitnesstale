@@ -101,7 +101,7 @@ final class _InMemoryCloudBackupDestination implements BackupDestination {
       BackupDestinationSetupResult(destinationLabel: provider.displayName);
 
   @override
-  Future<void> disconnect() async {}
+  Future<void> disconnect({String? destinationUri}) async {}
 
   @override
   Future<bool> isAvailable({String? destinationUri}) async => true;

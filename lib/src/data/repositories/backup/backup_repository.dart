@@ -591,15 +591,19 @@ final class BackupRepository implements Repository {
   Future<Result<void, ServiceError<OperationErrorTypes>>> _restoreDecodedImport(
     BackupDecodedImport decoded, {
     String failureDescription = 'Failed to import backup data',
+    bool lockAlreadyHeld = false,
   }) async {
-    final acquiredLock = await _schedulerService.tryAcquireExecutionLock();
-    if (!acquiredLock) {
-      return err(
-        const ServiceError(
-          type: OperationErrorTypes.operationFailure,
-          description: 'A backup is currently in progress. Please try again in a moment.',
-        ),
-      );
+    var acquiredLock = false;
+    if (!lockAlreadyHeld) {
+      acquiredLock = await _schedulerService.tryAcquireExecutionLock();
+      if (!acquiredLock) {
+        return err(
+          const ServiceError(
+            type: OperationErrorTypes.operationFailure,
+            description: 'A backup is currently in progress. Please try again in a moment.',
+          ),
+        );
+      }
     }
     try {
       await _migrationDao.startTransaction<void>((txn) async {
@@ -659,7 +663,9 @@ final class BackupRepository implements Repository {
         ),
       );
     } finally {
-      await _schedulerService.releaseExecutionLock();
+      if (acquiredLock) {
+        await _schedulerService.releaseExecutionLock();
+      }
     }
   }
 
@@ -669,7 +675,7 @@ final class BackupRepository implements Repository {
   Future<Result<StagedImportDto?, ServiceError<OperationErrorTypes>>>
   pickImportBackup() async {
     _logger.info('Picking backup file for import...');
-    Directory? importsDir;
+    File? stagedFile;
     var keepStagedFile = false;
     try {
       final migrationResult = await _selectLatestAppliedMigration(
@@ -683,7 +689,7 @@ final class BackupRepository implements Repository {
         return ok(null);
       }
 
-      importsDir = staged.file.parent;
+      stagedFile = staged.file;
       final format = await BackupBinaryCodec.inspectFileFormat(
         filePath: staged.file.path,
         originalFileName: staged.originalFileName,
@@ -721,8 +727,14 @@ final class BackupRepository implements Repository {
         ),
       );
     } finally {
-      if (!keepStagedFile && importsDir != null) {
-        await _fileStorageService.cleanupImportFiles(directory: importsDir);
+      if (!keepStagedFile && stagedFile != null) {
+        try {
+          if (await stagedFile.exists()) {
+            await stagedFile.delete();
+          }
+        } catch (e, st) {
+          _logger.warning('Failed to remove invalid staged import file', e, st);
+        }
       }
     }
   }
@@ -740,6 +752,16 @@ final class BackupRepository implements Repository {
     );
     final importsDir = File(staged.filePath).parent;
     var shouldCleanup = true;
+    final acquiredLock = await _schedulerService.tryAcquireExecutionLock();
+    if (!acquiredLock) {
+      shouldCleanup = false;
+      return err(
+        const ServiceError(
+          type: BackupImportErrorTypes.operationFailure,
+          description: 'A backup is currently in progress. Please try again in a moment.',
+        ),
+      );
+    }
     try {
       final migrationResult = await _selectLatestAppliedMigration(
         missingDescription: 'No applied migration metadata found for import',
@@ -797,7 +819,10 @@ final class BackupRepository implements Repository {
           );
       }
 
-      final restoreResult = await _restoreDecodedImport(decoded);
+      final restoreResult = await _restoreDecodedImport(
+        decoded,
+        lockAlreadyHeld: true,
+      );
       if (restoreResult.isErr()) {
         return err(
           ServiceError(
@@ -844,6 +869,7 @@ final class BackupRepository implements Repository {
         ),
       );
     } finally {
+      await _schedulerService.releaseExecutionLock();
       if (shouldCleanup) {
         await _fileStorageService.cleanupImportFiles(directory: importsDir);
       }

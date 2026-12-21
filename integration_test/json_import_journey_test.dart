@@ -88,7 +88,7 @@ void main() {
           matching: find.byType(OutlinedButton),
         ),
       );
-      expect(driveButton.onPressed, isNull);
+      expect(driveButton.onPressed, isNotNull);
 
       await tester.tap(find.byIcon(Icons.close));
       await tester.pumpAndSettle();

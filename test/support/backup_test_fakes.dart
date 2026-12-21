@@ -27,6 +27,7 @@ import 'package:myfitnesstale/src/data/utils/enums.dart';
 
 class InMemoryFlutterSecureStorage extends FlutterSecureStorage {
   final Map<String, String> data = {};
+  bool throwOnRead = false;
   bool throwOnWrite = false;
   bool throwOnDelete = false;
 
@@ -62,7 +63,12 @@ class InMemoryFlutterSecureStorage extends FlutterSecureStorage {
     WebOptions? webOptions,
     AppleOptions? mOptions,
     WindowsOptions? wOptions,
-  }) async => data[key];
+  }) async {
+    if (throwOnRead) {
+      throw PlatformException(code: 'SECURE_STORAGE_READ_ERR');
+    }
+    return data[key];
+  }
 
   @override
   Future<void> delete({
@@ -176,7 +182,7 @@ class FakeBackupDestination implements BackupDestination {
   }
 
   @override
-  Future<void> disconnect() async {
+  Future<void> disconnect({String? destinationUri}) async {
     disconnectCalls++;
   }
 

@@ -7,7 +7,6 @@ import io.flutter.FlutterInjector
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.MethodChannel
-import io.flutter.plugins.GeneratedPluginRegistrant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -36,7 +35,7 @@ class ScheduledBackupWorker(
       return Result.success()
     }
 
-    if (!BackupExecutionLock.tryAcquire()) {
+    if (!BackupExecutionLock.tryAcquire(this)) {
       return Result.success()
     }
 
@@ -47,12 +46,9 @@ class ScheduledBackupWorker(
 
       engine = withContext(Dispatchers.Main) {
         val flutterLoader = FlutterInjector.instance().flutterLoader()
-        flutterLoader.startInitialization(applicationContext)
-        flutterLoader.ensureInitializationComplete(applicationContext, null)
 
         val createdEngine = FlutterEngine(applicationContext)
         engine = createdEngine
-        GeneratedPluginRegistrant.registerWith(createdEngine)
 
         val channels = BackupPlatformChannels(applicationContext, null)
         channels.register(createdEngine.dartExecutor.binaryMessenger)
@@ -80,7 +76,7 @@ class ScheduledBackupWorker(
         createdEngine
       }
 
-      val outcome = withTimeoutOrNull(90_000L) { outcomeDeferred.await() } ?: "retry"
+      val outcome = withTimeoutOrNull(540_000L) { outcomeDeferred.await() } ?: "retry"
       return when (outcome) {
         "success" -> Result.success()
         "retry" -> Result.retry()
@@ -97,7 +93,7 @@ class ScheduledBackupWorker(
           engine?.destroy()
         }
       } finally {
-        BackupExecutionLock.release()
+        BackupExecutionLock.release(this)
       }
     }
   }

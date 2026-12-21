@@ -38,6 +38,7 @@ class BackupSettingsConfig extends StatefulWidget {
 
 class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
   static final DateFormat _lastBackupDateFormat = DateFormat.yMMMd().add_jm();
+  int _dropdownRevision = 0;
 
   @override
   void initState() {
@@ -176,7 +177,11 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
                     child: KeyedSubtree(
                       key: const ValueKey('backup-schedule'),
                       child: AppDropdown<BackupSchedule>(
-                        key: ValueKey(config.schedule),
+                        key: ValueKey((
+                          config.schedule,
+                          state.isSavingConfig,
+                          _dropdownRevision,
+                        )),
                         filled: true,
                         value: config.schedule,
                         emptyLabel: '',
@@ -189,9 +194,13 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
                           Icons.schedule,
                           size: sizes.bodyIconSize,
                         ),
-                        onChanged: (schedule) {
+                        onChanged: (schedule) async {
                           if (schedule != null) {
-                            cubit.updateBackupSchedule(schedule);
+                            await cubit.updateBackupSchedule(schedule);
+                            if (mounted &&
+                                cubit.state.config?.schedule != schedule) {
+                              setState(() => _dropdownRevision++);
+                            }
                           }
                         },
                       ),
@@ -206,7 +215,11 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
                     child: KeyedSubtree(
                       key: const ValueKey('backup-provider'),
                       child: AppDropdown<BackupProvider>(
-                        key: ValueKey(resolvedProvider),
+                        key: ValueKey((
+                          resolvedProvider,
+                          state.isSavingConfig,
+                          _dropdownRevision,
+                        )),
                         filled: true,
                         value: resolvedProvider,
                         emptyLabel: '',
@@ -219,9 +232,13 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
                           Icons.cloud_outlined,
                           size: sizes.bodyIconSize,
                         ),
-                        onChanged: (provider) {
+                        onChanged: (provider) async {
                           if (provider != null) {
-                            cubit.updateBackupProvider(provider);
+                            await cubit.updateBackupProvider(provider);
+                            if (mounted &&
+                                cubit.state.config?.provider != provider) {
+                              setState(() => _dropdownRevision++);
+                            }
                           }
                         },
                       ),

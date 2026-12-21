@@ -44,9 +44,10 @@ local JSON data export was added on 4 December 2026 on branch
 GZIP-compressed (`.umftbackup`) binary backups were added on 7 December 2026.
 The create schema registers `backups`, `backup_configs`, and `backup_passkeys`
 with their indexes. `BackupPasskeys` stores only Argon2id PHC verification
-hashes (`sodium` `SodiumSumo` `pwhash.str`, 64 MiB memory, 3 operations);
-plaintext passwords and derived encryption keys are never persisted in SQLite
-or platform secure storage.
+hashes (`sodium` `SodiumSumo` `pwhash.str`, 64 MiB memory, 3 operations), and
+manual encrypted exports never persist passkeys or derived keys. Scheduled
+encrypted backups store the passkey strictly on-device in hardware-backed
+`SecureStorageService` (see OS backup exclusions below).
 All SQLite models and `JsonData` helpers implement `toJson()` and `fromJson()`.
 `BackupRepository` supports exporting all 42 user/app data tables (omitting
 `migrations`, `backup_configs`, `backup_passkeys`, and `backups`) atomically
@@ -758,11 +759,16 @@ instances. Production uses `AppRouter.router`. Used fonts are bundled under
 - In Profile settings, `DataExport` (`ui/home/widgets/profile/data_export.dart`)
   wires `"Export data"` to `ExportDataModal` (`.emftbackup` via `BackupPasskeyModal`,
   `.umftbackup`, or `.json`) and `"Database snapshot"` to
-  `BackupCubit.exportDatabaseSnapshot()`. `backup_settings_config.dart` remains a
-  disabled/coming-soon placeholder without persistence.
+  `BackupCubit.exportDatabaseSnapshot()`. `BackupSettingsConfig` persists
+  scheduled backup preferences and triggers Android WorkManager / iOS
+  `BGProcessingTask` backups (Google Drive OAuth `applicationId`/SHA-1 and
+  iCloud container signing/device verification remain pre-release prerequisites;
+  restoring a backup clears `backup_configs`, `backups`, and `backup_passkeys`
+  and disables scheduled backups).
 
-The [README entity diagram](README.md#local-data-model) summarizes all 45 domain/backup
-tables in the create schema (`migrations` is created separately before schema setup).
+The [README entity diagram](README.md#local-data-model) summarizes the 46
+domain/backup/draft tables in the create schema (`migrations` is created
+separately before schema setup, for 47 total tables).
 It shows domain relationships; for example, `strength_goals.exercise_id` is indexed
 but has no declared SQLite foreign-key constraint.
 
@@ -1150,7 +1156,7 @@ PR #36 review follow-up:
   passed on both iOS Simulator (`DFDFA3A2-277F-486A-BB74-E8007BA9CBE6`, iOS 26.5)
   and Android Emulator (`emulator-5554`, Android 15 / API 35), verifying
   `OnboardingScreen` button placement, `ImportDataModal` platform-specific
-  disabled Drive button (`FROM ICLOUD` / `FROM GOOGLE DRIVE`), native
+  enabled Drive button (`FROM ICLOUD` / `FROM GOOGLE DRIVE`), native
   `myfitnesstale/file_import` channel validation, iOS document picker
   presentation, real-device JSON export -> wipe -> atomic FK-safe import
   round-trip, and `ProfileCubit.loadInitialData()` transition to `HomeScreen`.

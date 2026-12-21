@@ -38,9 +38,20 @@ String _workerOutcomeFor(ScheduledBackupRunOutcome outcome) =>
       ScheduledBackupRunOutcome.deferredOffline => 'retry',
     };
 
+bool _backgroundLoggingInitialized = false;
+
 @pragma('vm:entry-point')
 Future<void> runScheduledBackupEntrypoint() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (!_backgroundLoggingInitialized) {
+    _backgroundLoggingInitialized = true;
+    Logger.root.level = Level.INFO;
+    Logger.root.onRecord.listen((record) {
+      debugPrint(
+        '${record.level.name}: ${record.time}: ${record.loggerName}: ${record.message}',
+      );
+    });
+  }
   final logger = Logger('ScheduledBackupEntrypoint');
   var outcome = 'failure';
   BackupRepository? repository;

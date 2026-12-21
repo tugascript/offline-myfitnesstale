@@ -231,6 +231,17 @@ final class ScheduledBackupCoordinator {
         }
       }
 
+      // Sweep any orphaned scheduled staging files left behind by a killed run.
+      await _configStore.bestEffort(
+        'Failed to sweep orphaned scheduled staging files',
+        () async {
+          final scheduledDir = await _fileStorageService.getExportsDirectory(
+            subDirectory: 'scheduled',
+          );
+          await _fileStorageService.cleanupExportFiles(directory: scheduledDir);
+        },
+      );
+
       final eligibility = await _checkEligibility(
         isBackground: isBackground,
         forceImmediate: forceImmediate,
@@ -244,7 +255,27 @@ final class ScheduledBackupCoordinator {
 
       String? passkey;
       if (config.encrypted) {
-        passkey = await _configStore.readStoredPasskeySafe();
+        final passkeyRead = await _configStore.readStoredPasskeySafe();
+        if (passkeyRead.readFailed) {
+          const message =
+              'Failed to read scheduled backup passkey from secure storage.';
+          await _configStore.bestEffort(
+            'Failed to record passkey read error',
+            () => _configStore.recordConfigError(
+              config: config,
+              code: BackupErrorCode.unknown,
+              message: message,
+              now: now,
+            ),
+          );
+          return err(
+            const ServiceError(
+              type: BackupErrorCode.unknown,
+              description: message,
+            ),
+          );
+        }
+        passkey = passkeyRead.passkey;
         if (passkey == null || passkey.isEmpty) {
           const message =
               'Scheduled backup passkey is missing. Re-enable encryption in Backup Settings.';
@@ -392,7 +423,7 @@ final class ScheduledBackupCoordinator {
     }
 
     final now = _nowUnix();
-    if (await _hasActiveInProgressRun(now)) {
+    if (await _hasActiveInProgressRun(now, config)) {
       return (
         config: null,
         now: null,
@@ -601,7 +632,7 @@ final class ScheduledBackupCoordinator {
     }
   }
 
-  Future<bool> _hasActiveInProgressRun(int now) async {
+  Future<bool> _hasActiveInProgressRun(int now, BackupConfig config) async {
     final where = WhereBuilder()
       ..and(BackupColumns.status.equal, BackupRunStatus.inProgress.value);
     final activeRows = await _backupDao.selectMany(
@@ -612,11 +643,13 @@ final class ScheduledBackupCoordinator {
     if (activeRows.isEmpty) return false;
 
     var hasFresh = false;
+    var reapedOrphan = false;
     for (final row in activeRows) {
       if (now >= row.startedAt &&
           (now - row.startedAt) <= staleInProgressThreshold.inSeconds) {
         hasFresh = true;
       } else {
+        reapedOrphan = true;
         await _backupDao.update(
           row.copyWith(
             status: BackupRunStatus.failed,
@@ -626,6 +659,17 @@ final class ScheduledBackupCoordinator {
           ),
         );
       }
+    }
+    if (reapedOrphan && !hasFresh) {
+      await _configStore.bestEffort(
+        'Failed to record orphaned backup error',
+        () => _configStore.recordConfigError(
+          config: config,
+          code: BackupErrorCode.unknown,
+          message: 'Previous backup did not complete',
+          now: now,
+        ),
+      );
     }
     return hasFresh;
   }
@@ -665,9 +709,12 @@ final class ScheduledBackupCoordinator {
         destinationUri: destinationUri,
         interactiveAuth: false,
       );
-      if (backups.length <= maxRetainedBackups) return;
+      final scheduledBackups = backups
+          .where((b) => isScheduledBackupFileName(b.fileName))
+          .toList(growable: false);
+      if (scheduledBackups.length <= maxRetainedBackups) return;
 
-      final sorted = List<RemoteBackupFileDto>.of(backups)
+      final sorted = List<RemoteBackupFileDto>.of(scheduledBackups)
         ..sort((a, b) {
           final tsCmp = parseManagedBackupTimestampOrEpoch(b.fileName)
               .compareTo(parseManagedBackupTimestampOrEpoch(a.fileName));
@@ -712,7 +759,7 @@ final class ScheduledBackupCoordinator {
         ),
       );
     }
-    Directory? importsDir;
+    File? stagedFile;
     var keepStagedFile = false;
     try {
       final migrationResult = await _selectLatestAppliedMigration(
@@ -727,7 +774,7 @@ final class ScheduledBackupCoordinator {
         );
       }
 
-      importsDir = await _fileStorageService.getImportsDirectory();
+      final importsDir = await _fileStorageService.getImportsDirectory();
       final safeBase = p.basename(file.fileName);
       final stagedPath = p.join(
         importsDir.path,
@@ -741,21 +788,22 @@ final class ScheduledBackupCoordinator {
           ),
         );
       }
-      final stagedFile = File(stagedPath);
+      final targetFile = File(stagedPath);
+      stagedFile = targetFile;
       await _requireDestination(provider).downloadBackup(
         file: file,
-        destinationFile: stagedFile,
+        destinationFile: targetFile,
         interactiveAuth: true,
       );
 
       final format = await BackupBinaryCodec.inspectFileFormat(
-        filePath: stagedFile.path,
+        filePath: targetFile.path,
         originalFileName: file.fileName,
       );
       keepStagedFile = true;
       return ok(
         StagedImportDto(
-          filePath: stagedFile.path,
+          filePath: targetFile.path,
           originalFileName: file.fileName,
           format: format,
         ),
@@ -775,8 +823,18 @@ final class ScheduledBackupCoordinator {
         ),
       );
     } finally {
-      if (!keepStagedFile && importsDir != null) {
-        await _fileStorageService.cleanupImportFiles(directory: importsDir);
+      if (!keepStagedFile && stagedFile != null) {
+        try {
+          if (await stagedFile.exists()) {
+            await stagedFile.delete();
+          }
+        } catch (e, st) {
+          _logger.warning(
+            'Failed to clean up failed download staging file',
+            e,
+            st,
+          );
+        }
       }
     }
   }

@@ -27,8 +27,8 @@ export '../../repositories/backup/dtos/remote_backup_file_dto.dart';
 
 const int maxBackupCompressedFileBytes = 50 * 1024 * 1024; // 50 MiB
 
-final RegExp _managedBackupTimestampPattern = RegExp(
-  r'^my_fitness_tale_backup_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})',
+final RegExp _scheduledBackupFileNamePattern = RegExp(
+  r'^my_fitness_tale_backup_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})(?:_\d+_[0-9a-f]{5})?\.(?:e|u)mftbackup$',
 );
 
 bool isManagedBackupFileName(String fileName) {
@@ -43,8 +43,12 @@ bool isManagedBackupFileName(String fileName) {
       (fileName.endsWith('.emftbackup') || fileName.endsWith('.umftbackup'));
 }
 
+bool isScheduledBackupFileName(String fileName) =>
+    isManagedBackupFileName(fileName) &&
+    _scheduledBackupFileNamePattern.hasMatch(fileName);
+
 DateTime parseManagedBackupTimestampOrEpoch(String fileName) {
-  final match = _managedBackupTimestampPattern.firstMatch(fileName);
+  final match = _scheduledBackupFileNamePattern.firstMatch(fileName);
   if (match != null) {
     return DateTime.utc(
       int.parse(match.group(1)!),
@@ -156,7 +160,7 @@ abstract interface class BackupDestination {
 
   Future<BackupDestinationSetupResult> connect();
 
-  Future<void> disconnect();
+  Future<void> disconnect({String? destinationUri});
 
   Future<bool> isAvailable({String? destinationUri});
 

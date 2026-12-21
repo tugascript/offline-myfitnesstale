@@ -16,21 +16,30 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:myfitnesstale/src/data/models/sqlite/profile_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/system_model.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/backup_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/dtos/backup_config_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/dtos/backup_record_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/dtos/db_snapshot_export_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/dtos/json_export_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/backup/inputs/backup_config_input.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/dtos/profile_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/dtos/reminders_config_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/dtos/system_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/profile_repository.dart';
+import 'package:myfitnesstale/src/data/services/backup/backup_scheduler_service.dart';
+import 'package:myfitnesstale/src/data/services/network/network_connectivity_service.dart';
+import 'package:myfitnesstale/src/data/services/secure_storage/secure_storage_service.dart';
+import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
+import 'package:myfitnesstale/src/data/services/storage/local_file_storage_service.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/time_of_day_value.dart';
 import 'package:myfitnesstale/src/data/utils/weekday_time_of_day_value.dart';
@@ -47,6 +56,9 @@ import 'package:myfitnesstale/src/ui/home/widgets/profile/export_data_modal.dart
 import 'package:myfitnesstale/src/ui/home/widgets/profile/reminders_settings_config.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/profile/settings_config.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
+
+import '../../support/backup_test_fakes.dart';
+import '../../support/test_database.dart';
 
 class _TestProfileCubit extends ProfileCubit {
   _TestProfileCubit() : super(profileRepository: ProfileRepository.create()) {
@@ -1184,6 +1196,130 @@ void main() {
       expect(backupCubit.state.config?.encrypted, isTrue);
       expect(backupCubit.state.config?.hasStoredPasskey, isTrue);
       expect(backupCubit.state.config?.lastError, isNull);
+    },
+  );
+
+  testWidgets(
+    'provider dropdown resets to persisted provider when connect() is cancelled',
+    (tester) async {
+      final testDb = TestDatabase();
+      Directory? tempDir;
+      late BackupRepository repo;
+      final localDestination = FakeBackupDestination(BackupProvider.localFile)
+        ..connectResult = const BackupDestinationSetupResult(cancelled: true);
+
+      try {
+        await tester.runAsync(() async {
+          await testDb.initialize();
+          tempDir = await Directory.systemTemp.createTemp(
+            'backup_dropdown_cancel_test_',
+          );
+          final db = await testDb.db;
+          const now = 1764840000;
+          await db.insert(
+            Profile.table,
+            const Profile(
+              id: 1,
+              name: 'Dropdown User',
+              height: 175,
+              gender: Gender.other,
+              birthdate: 19950101,
+              createdAt: now,
+              updatedAt: now,
+            ).toMap(),
+          );
+          await db.insert(
+            System.table,
+            const System(
+              id: 1,
+              theme: ThemeType.light,
+              units: Units.metric,
+              initialSetup: SetUpStatus.completed,
+              notificationsOn: false,
+              profileId: 1,
+              createdAt: now,
+              updatedAt: now,
+            ).toMap(),
+          );
+
+          repo = BackupRepository.create(
+            databaseHelper: DatabaseHelper(),
+            fileStorageService: LocalFileStorageService.create(
+              directoryProvider: () async => tempDir!,
+            ),
+            secureStorageService: SecureStorageService(
+              storage: InMemoryFlutterSecureStorage(),
+            ),
+            schedulerService: BackupSchedulerService(
+              client: FakeBackupSchedulerClient(),
+            ),
+            connectivityService: NetworkConnectivityService(
+              client: FakeNetworkConnectivityClient(),
+            ),
+            destinations: {
+              BackupProvider.googleDrive: FakeBackupDestination(
+                BackupProvider.googleDrive,
+              ),
+              BackupProvider.localFile: localDestination,
+            },
+            nowProvider: () => DateTime.utc(2026, 12, 18, 12, 0, 0),
+            isIos: false,
+          );
+          await repo.saveBackupConfig(
+            const BackupConfigInput(
+              provider: BackupProvider.googleDrive,
+              schedule: BackupSchedule.daily,
+              backupsOn: true,
+              encrypted: false,
+            ),
+          );
+        });
+
+        final cubit = _TestProfileCubit();
+        final backupCubit = BackupCubit(backupRepository: repo);
+        addTearDown(cubit.close);
+        addTearDown(backupCubit.close);
+
+        await tester.runAsync(() => backupCubit.loadBackupConfig());
+        await tester.pumpWidget(buildSubject(cubit, backupCubit: backupCubit));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('backup-provider')),
+            matching: find.text(BackupProvider.googleDrive.displayName),
+          ),
+          findsOneWidget,
+        );
+
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('backup-provider')),
+        );
+        await tester.tap(find.byKey(const ValueKey('backup-provider')));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text(BackupProvider.localFile.displayName).last);
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        });
+        await tester.pumpAndSettle();
+
+        expect(backupCubit.state.config?.provider, BackupProvider.googleDrive);
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('backup-provider')),
+            matching: find.text(BackupProvider.googleDrive.displayName),
+          ),
+          findsOneWidget,
+        );
+      } finally {
+        await tester.runAsync(() async {
+          await testDb.destroy();
+          if (tempDir != null && tempDir!.existsSync()) {
+            await tempDir!.delete(recursive: true);
+          }
+        });
+      }
     },
   );
 }

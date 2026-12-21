@@ -3992,6 +3992,229 @@ void main() {
       expect(stagedExistedAfterManualCleanup, isTrue);
       expect(await stagedDuringUpload!.exists(), isFalse);
     });
+
+    test('scheduled pruning ignores manual exports and removes only oldest scheduled backup', () async {
+      final db = await DatabaseHelper().db;
+      const now = 1764840000;
+      await db.insert(
+        Profile.table,
+        const Profile(
+          id: 1,
+          name: 'Prune Safety User',
+          height: 175,
+          gender: Gender.other,
+          birthdate: 19950101,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+      await db.insert(
+        System.table,
+        const System(
+          id: 1,
+          theme: ThemeType.light,
+          units: Units.metric,
+          initialSetup: SetUpStatus.completed,
+          notificationsOn: false,
+          profileId: 1,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+
+      final destination = FakeBackupDestination(BackupProvider.googleDrive);
+      const manualFileId = 'manual-1';
+      const manualFileName =
+          'my_fitness_tale_backup_1766298123456789_abcde.emftbackup';
+      destination.files.add(
+        RemoteBackupFileDto(
+          id: manualFileId,
+          fileName: manualFileName,
+          sizeBytes: 512,
+          modifiedAt: DateTime.utc(2020, 1, 1),
+          isEncrypted: true,
+        ),
+      );
+      for (var i = 1; i <= 7; i++) {
+        final day = i.toString().padLeft(2, '0');
+        destination.files.add(
+          RemoteBackupFileDto(
+            id: 'file-$i',
+            fileName: 'my_fitness_tale_backup_202612${day}_100000.umftbackup',
+            sizeBytes: 1024,
+            modifiedAt: DateTime.utc(2026, 12, i, 10, 0),
+            isEncrypted: false,
+          ),
+        );
+      }
+
+      final repo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: storage,
+        secureStorageService: SecureStorageService(
+          storage: InMemoryFlutterSecureStorage(),
+        ),
+        schedulerService: BackupSchedulerService(
+          client: FakeBackupSchedulerClient(),
+        ),
+        connectivityService: NetworkConnectivityService(
+          client: FakeNetworkConnectivityClient(),
+        ),
+        destinations: {BackupProvider.googleDrive: destination},
+        nowProvider: () => DateTime.utc(2026, 12, 18, 12, 0, 0),
+      );
+      await repo.saveBackupConfig(
+        const BackupConfigInput(
+          provider: BackupProvider.googleDrive,
+          schedule: BackupSchedule.daily,
+          backupsOn: true,
+          encrypted: false,
+        ),
+      );
+
+      final runRes = await repo.runScheduledBackupIfDue(isBackground: false);
+      expect(runRes.isOk(), isTrue);
+      expect(runRes.value.outcome, ScheduledBackupRunOutcome.completed);
+      expect(destination.deletedIds, ['file-1']);
+      expect(destination.files.any((f) => f.id == manualFileId), isTrue);
+      expect(destination.files.any((f) => f.id == 'file-1'), isFalse);
+    });
+
+    test('encodeRawExportToFileInIsolate throws BackupImportValidationException when exceeding maxUtf8Bytes', () async {
+      final outPath =
+          '${tempDir.path}${Platform.pathSeparator}oversized_export.json';
+      final snapshot = BackupRawSnapshot(
+        latestMigration: const Migration(
+          id: 1,
+          version: 1,
+          name: 'initial',
+          status: MigrationStatus.applied,
+          direction: MigrationDirection.up,
+          appliedAt: 1764840000,
+          createdAt: 1764840000,
+          updatedAt: 1764840000,
+        ),
+        tables: [
+          BackupRawTableRows(Profile.table, [
+            {'id': 1, 'name': 'A very long name for size limit check'},
+          ]),
+        ],
+      );
+
+      await expectLater(
+        () => BackupJsonCodec.encodeRawExportToFileInIsolate(
+          snapshot,
+          outPath,
+          maxUtf8Bytes: 32,
+        ),
+        throwsA(isA<BackupImportValidationException>()),
+      );
+      expect(File(outPath).existsSync(), isFalse);
+    });
+
+    test('importBackupFromStagedFile preserves staged file when execution lock is held', () async {
+      final stagedPath =
+          '${tempDir.path}${Platform.pathSeparator}imports${Platform.pathSeparator}locked.umftbackup';
+      final stagedFile = File(stagedPath);
+      await stagedFile.parent.create(recursive: true);
+      await stagedFile.writeAsBytes(const [1, 2, 3, 4]);
+
+      final schedulerClient = FakeBackupSchedulerClient()..lockAcquired = false;
+      final repo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: storage,
+        secureStorageService: SecureStorageService(
+          storage: InMemoryFlutterSecureStorage(),
+        ),
+        schedulerService: BackupSchedulerService(client: schedulerClient),
+        connectivityService: NetworkConnectivityService(
+          client: FakeNetworkConnectivityClient(),
+        ),
+        destinations: const {},
+        nowProvider: () => DateTime.utc(2026, 12, 18, 12, 0, 0),
+      );
+
+      final result = await repo.importBackupFromStagedFile(
+        staged: StagedImportDto(
+          filePath: stagedPath,
+          originalFileName: 'locked.umftbackup',
+          format: BackupFileFormat.unencryptedBackup,
+        ),
+      );
+
+      expect(result.isErr(), isTrue);
+      expect(result.error.description, contains('currently in progress'));
+      expect(await stagedFile.exists(), isTrue);
+    });
+
+    test('transient secure storage read failure returns BackupErrorCode.unknown instead of passkeyMissing', () async {
+      final db = await DatabaseHelper().db;
+      const now = 1764840000;
+      await db.insert(
+        Profile.table,
+        const Profile(
+          id: 1,
+          name: 'Keychain Error User',
+          height: 175,
+          gender: Gender.other,
+          birthdate: 19950101,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+      await db.insert(
+        System.table,
+        const System(
+          id: 1,
+          theme: ThemeType.light,
+          units: Units.metric,
+          initialSetup: SetUpStatus.completed,
+          notificationsOn: false,
+          profileId: 1,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+
+      final secureStorage = InMemoryFlutterSecureStorage();
+      final repo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: storage,
+        secureStorageService: SecureStorageService(storage: secureStorage),
+        schedulerService: BackupSchedulerService(
+          client: FakeBackupSchedulerClient(),
+        ),
+        connectivityService: NetworkConnectivityService(
+          client: FakeNetworkConnectivityClient(),
+        ),
+        destinations: {
+          BackupProvider.googleDrive: FakeBackupDestination(
+            BackupProvider.googleDrive,
+          ),
+        },
+        nowProvider: () => DateTime.utc(2026, 12, 18, 12, 0, 0),
+      );
+
+      final saveRes = await repo.saveBackupConfig(
+        const BackupConfigInput(
+          provider: BackupProvider.googleDrive,
+          schedule: BackupSchedule.daily,
+          backupsOn: true,
+          encrypted: true,
+          passkey: 'valid-passkey-123',
+        ),
+      );
+      expect(saveRes.isOk(), isTrue);
+
+      secureStorage.throwOnRead = true;
+      final runRes = await repo.runScheduledBackupIfDue(isBackground: false);
+      expect(runRes.isErr(), isTrue);
+      expect(runRes.error.type, BackupErrorCode.unknown);
+
+      final configRes = await repo.getBackupConfig();
+      expect(configRes.isOk(), isTrue);
+      expect(configRes.value.lastErrorCode, BackupErrorCode.unknown);
+    });
   });
 }
 
