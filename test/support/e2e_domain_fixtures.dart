@@ -15,6 +15,10 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+// WARNING: Imported by `integration_test/` device journeys. Do NOT import
+// `sqflite_common_ffi`, `test_database.dart`, or other host-only helpers here.
+// Under host `testWidgets`, call these helpers inside `tester.runAsync(...)`.
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_model.dart';
@@ -36,6 +40,7 @@ import 'package:myfitnesstale/src/data/repositories/recipes/inputs/recipe_input.
 import 'package:myfitnesstale/src/data/repositories/recipes/inputs/recipe_item_input.dart';
 import 'package:myfitnesstale/src/data/repositories/recipes/recipe_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_exercise_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
@@ -64,7 +69,11 @@ seedExerciseGoals({
   int? equipmentId;
   if (equipmentName != null) {
     final eqResult = await exerciseRepo.createEquipments([equipmentName]);
-    expect(eqResult.isOk(), isTrue);
+    expect(
+      eqResult.isOk(),
+      isTrue,
+      reason: eqResult.isErr() ? eqResult.error.description : null,
+    );
     equipmentId = eqResult.value.first.id;
   }
 
@@ -83,7 +92,11 @@ seedExerciseGoals({
       ),
     ),
   ]);
-  expect(strengthResult.isOk(), isTrue);
+  expect(
+    strengthResult.isOk(),
+    isTrue,
+    reason: strengthResult.isErr() ? strengthResult.error.description : null,
+  );
   final strengthExerciseId = strengthResult.value.first.id;
 
   final cardioResult = await exerciseRepo.createExercises([
@@ -97,49 +110,65 @@ seedExerciseGoals({
       ),
     ),
   ]);
-  expect(cardioResult.isOk(), isTrue);
+  expect(
+    cardioResult.isOk(),
+    isTrue,
+    reason: cardioResult.isErr() ? cardioResult.error.description : null,
+  );
   final cardioExerciseId = cardioResult.value.first.id;
 
   final now = DateTime.now();
-  final startDate = now.subtract(const Duration(days: 20));
-  final recordDate = now.subtract(const Duration(days: 1));
+  final startDate = DateTime(now.year, now.month, now.day - 20);
+  final recordDate = DateTime(now.year, now.month, now.day - 1);
 
-  expect(
-    (await recordRepo.createStrengthGoal(
-      StrengthGoalInput(
-        exerciseId: strengthExerciseId,
-        targetWeight: targetWeightGrams,
-        targetReps: targetReps,
-        targetMaxStrength: targetMaxStrengthGrams,
-        startDate: startDate,
-        name: Nullable(strengthGoalName),
-      ),
-    )).isOk(),
-    isTrue,
+  final strengthGoalResult = await recordRepo.createStrengthGoal(
+    StrengthGoalInput(
+      exerciseId: strengthExerciseId,
+      targetWeight: targetWeightGrams,
+      targetReps: targetReps,
+      targetMaxStrength: targetMaxStrengthGrams,
+      startDate: startDate,
+      name: Nullable(strengthGoalName),
+    ),
   );
   expect(
-    (await recordRepo.createCardioGoal(
-      CardioGoalInput(
-        exerciseId: cardioExerciseId,
-        mode: CardioBaseMode.time,
-        targetQuantity: 0,
-        targetDurationSecs: targetDurationSecs,
-        startDate: startDate,
-        name: Nullable(cardioGoalName),
-      ),
-    )).isOk(),
+    strengthGoalResult.isOk(),
     isTrue,
+    reason: strengthGoalResult.isErr()
+        ? strengthGoalResult.error.description
+        : null,
+  );
+
+  final cardioGoalResult = await recordRepo.createCardioGoal(
+    CardioGoalInput(
+      exerciseId: cardioExerciseId,
+      mode: CardioBaseMode.time,
+      targetQuantity: 0,
+      targetDurationSecs: targetDurationSecs,
+      startDate: startDate,
+      name: Nullable(cardioGoalName),
+    ),
   );
   expect(
-    (await recordRepo.createExerciseRecord(
-      ExerciseRecordInput(
-        exerciseId: strengthExerciseId,
-        weight: recordedWeightGrams,
-        reps: recordedReps,
-        recordDate: recordDate,
-      ),
-    )).isOk(),
+    cardioGoalResult.isOk(),
     isTrue,
+    reason: cardioGoalResult.isErr()
+        ? cardioGoalResult.error.description
+        : null,
+  );
+
+  final recordResult = await recordRepo.createExerciseRecord(
+    ExerciseRecordInput(
+      exerciseId: strengthExerciseId,
+      weight: recordedWeightGrams,
+      reps: recordedReps,
+      recordDate: recordDate,
+    ),
+  );
+  expect(
+    recordResult.isOk(),
+    isTrue,
+    reason: recordResult.isErr() ? recordResult.error.description : null,
   );
 
   return (
@@ -174,7 +203,11 @@ Future<({FoodDto food, RecipeDto recipe})> createFoodAndRecipe({
       ],
     ),
   );
-  expect(foodResult.isOk(), isTrue);
+  expect(
+    foodResult.isOk(),
+    isTrue,
+    reason: foodResult.isErr() ? foodResult.error.description : null,
+  );
   final food = foodResult.value;
 
   final recipeResult = await RecipeRepository.create().createRecipe(
@@ -190,7 +223,11 @@ Future<({FoodDto food, RecipeDto recipe})> createFoodAndRecipe({
       ],
     ),
   );
-  expect(recipeResult.isOk(), isTrue);
+  expect(
+    recipeResult.isOk(),
+    isTrue,
+    reason: recipeResult.isErr() ? recipeResult.error.description : null,
+  );
   return (food: food, recipe: recipeResult.value);
 }
 
@@ -206,33 +243,42 @@ Future<void> seedMacroGoalAndQuickLog({
   required int logProtein,
   required int logCarbs,
   required int logFat,
+  DateTime? logTime,
 }) async {
   final macroRepo = MacroTrackingRepository.create();
-  expect(
-    (await macroRepo.createMacroGoal(
-      WeekMacroGoalInput(
-        name: goalName,
-        targetCalories: targetCalories,
-        targetProtein: targetProtein,
-        targetCarbs: targetCarbs,
-        targetFat: targetFat,
-        targetWaterIntakeMl: Nullable(targetWaterMl),
-      ),
-    )).isOk(),
-    isTrue,
+  final goalResult = await macroRepo.createMacroGoal(
+    WeekMacroGoalInput(
+      name: goalName,
+      targetCalories: targetCalories,
+      targetProtein: targetProtein,
+      targetCarbs: targetCarbs,
+      targetFat: targetFat,
+      targetWaterIntakeMl: Nullable(targetWaterMl),
+    ),
   );
   expect(
-    (await macroRepo.logQuickFood(
-      QuickFoodLogInput(
-        name: quickFoodName,
-        calories: logCalories,
-        protein: logProtein,
-        carbs: logCarbs,
-        fat: logFat,
-      ),
-      logTime: DateTime.now(),
-    )).isOk(),
+    goalResult.isOk(),
     isTrue,
+    reason: goalResult.isErr() ? goalResult.error.description : null,
+  );
+
+  final now = DateTime.now();
+  final effectiveLogTime =
+      logTime ?? DateTime(now.year, now.month, now.day, 12);
+  final logResult = await macroRepo.logQuickFood(
+    QuickFoodLogInput(
+      name: quickFoodName,
+      calories: logCalories,
+      protein: logProtein,
+      carbs: logCarbs,
+      fat: logFat,
+    ),
+    logTime: effectiveLogTime,
+  );
+  expect(
+    logResult.isOk(),
+    isTrue,
+    reason: logResult.isErr() ? logResult.error.description : null,
   );
 }
 
@@ -245,36 +291,61 @@ Future<
     String firstExerciseName,
     int sourcePlanId,
     int duplicatedPlanId,
+    String duplicatedPlanName,
   })
 >
 duplicateStarterWorkoutAndPlan() async {
   final db = await DatabaseHelper().db;
-  final workouts = await db.query(Workout.table, limit: 1);
-  expect(workouts, isNotEmpty);
-  final sourceWorkoutId = workouts.first['id'] as int;
-  final sourceWorkoutName = workouts.first['name'] as String;
+  final workouts = await db.query(
+    Workout.table,
+    where:
+        '${WorkoutColumns.createdBy.equal} AND ${WorkoutColumns.editorType.notEqual}',
+    whereArgs: [CreatedBy.system.value, EditorType.cardio.value],
+    orderBy: WorkoutColumns.id.orderAsc,
+    limit: 1,
+  );
+  expect(workouts, isNotEmpty, reason: 'Expected a seeded strength workout');
+  final sourceWorkoutId = workouts.first[WorkoutColumns.id.value] as int;
+  final sourceWorkoutName = workouts.first[WorkoutColumns.name.value] as String;
 
-  final plans = await db.query(WorkoutPlan.table, limit: 1);
-  expect(plans, isNotEmpty);
-  final sourcePlanId = plans.first['id'] as int;
+  final plans = await db.query(
+    WorkoutPlan.table,
+    where: WorkoutPlanColumns.createdBy.equal,
+    whereArgs: [CreatedBy.system.value],
+    orderBy: WorkoutPlanColumns.id.orderAsc,
+    limit: 1,
+  );
+  expect(plans, isNotEmpty, reason: 'Expected a seeded workout plan');
+  final sourcePlanId = plans.first[WorkoutPlanColumns.id.value] as int;
 
   final workoutRepo = WorkoutRepository.create();
   final dupWorkout = await workoutRepo.duplicateWorkout(sourceWorkoutId);
-  expect(dupWorkout.isOk(), isTrue);
+  expect(
+    dupWorkout.isOk(),
+    isTrue,
+    reason: dupWorkout.isErr() ? dupWorkout.error.description : null,
+  );
 
   final planRepo = WorkoutPlanRepository.create();
   final dupPlan = await planRepo.duplicateWorkoutPlan(sourcePlanId);
-  expect(dupPlan.isOk(), isTrue);
+  expect(
+    dupPlan.isOk(),
+    isTrue,
+    reason: dupPlan.isErr() ? dupPlan.error.description : null,
+  );
 
   final fullDupWorkout = await workoutRepo.getWorkout(dupWorkout.value.id);
-  expect(fullDupWorkout.isOk(), isTrue);
-  final String firstExerciseName =
+  expect(
+    fullDupWorkout.isOk(),
+    isTrue,
+    reason: fullDupWorkout.isErr() ? fullDupWorkout.error.description : null,
+  );
+  final firstExerciseName =
       fullDupWorkout.value.sets
-              ?.expand((set) => set.exercises ?? const [])
-              .firstOrNull
-              ?.exercise
-              ?.name
-          as String? ??
+          ?.expand((set) => set.exercises ?? const <WorkoutSetExerciseDto>[])
+          .firstOrNull
+          ?.exercise
+          ?.name ??
       '';
   expect(firstExerciseName, isNotEmpty);
 
@@ -286,5 +357,6 @@ duplicateStarterWorkoutAndPlan() async {
     firstExerciseName: firstExerciseName,
     sourcePlanId: sourcePlanId,
     duplicatedPlanId: dupPlan.value.id,
+    duplicatedPlanName: dupPlan.value.name,
   );
 }

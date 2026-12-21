@@ -20,6 +20,8 @@ import 'package:integration_test/integration_test.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/cardio_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/strength_goal_model.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
+import 'package:myfitnesstale/src/ui/exercises/screens/exercise_goals_list_screen.dart';
+import 'package:myfitnesstale/src/ui/exercises/screens/exercise_progress_screen.dart';
 
 import '../test/support/e2e_domain_fixtures.dart';
 import 'support/device_test_harness.dart';
@@ -30,7 +32,7 @@ void main() {
   final harness = DeviceTestHarness();
 
   testWidgets(
-    'creates strength and cardio goals and displays exercise progress',
+    'persists strength and cardio goals across restart and displays progress',
     (tester) async {
       addTearDown(() => harness.dispose(tester));
       await harness.launchFresh(tester);
@@ -50,30 +52,52 @@ void main() {
         targetMaxStrengthGrams: 116667,
         targetDurationSecs: 300,
         cardioUnit: 'm',
-        recordedWeightGrams: 100000,
+        // Below target so the strength goal stays active instead of auto-completing.
+        recordedWeightGrams: 90000,
         recordedReps: 5,
       );
 
       await harness.goAndWait(
         tester,
         location: '/exercise-goals',
-        destination: find.textContaining('Bench 100kg'),
+        destination: find.descendant(
+          of: find.byType(ExerciseGoalsListScreen),
+          matching: find.textContaining('Bench 100kg'),
+        ),
       );
       await harness.goAndWait(
         tester,
         location: '/exercise-goals?type=cardio',
-        destination: find.textContaining('Row 5 min'),
+        destination: find.descendant(
+          of: find.byType(ExerciseGoalsListScreen),
+          matching: find.textContaining('Row 5 min'),
+        ),
       );
 
       await harness.restartPreservingData(tester);
+      await harness.waitForHomeReady(
+        tester,
+        userName: 'Goals Progress Journey',
+      );
       final db = await DatabaseHelper().db;
       expect(await db.query(StrengthGoal.table), isNotEmpty);
       expect(await db.query(CardioGoal.table), isNotEmpty);
 
       await harness.goAndWait(
         tester,
+        location: '/exercise-goals',
+        destination: find.descendant(
+          of: find.byType(ExerciseGoalsListScreen),
+          matching: find.textContaining('Bench 100kg'),
+        ),
+      );
+      await harness.goAndWait(
+        tester,
         location: '/exercises/progress',
-        destination: find.textContaining('Journey Bench Goal'),
+        destination: find.descendant(
+          of: find.byType(ExerciseProgressScreen),
+          matching: find.textContaining('Journey Bench Goal'),
+        ),
       );
     },
   );

@@ -16,9 +16,9 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/screens/workout_plan_detail_screen.dart';
 import 'package:myfitnesstale/src/ui/workouts/screens/workout_detail_screen.dart';
+import 'package:myfitnesstale/src/ui/workouts/screens/workout_targets_screen.dart';
 
 import '../../support/e2e_domain_fixtures.dart';
 import '../../support/full_app_e2e_harness.dart';
@@ -36,17 +36,20 @@ void main() {
       }))!;
 
       await harness.launch(tester);
-      await harness.pumpUntilFound(
-        tester,
-        find.byKey(const ValueKey('main-bottom-navigation')),
-      );
+      await harness.waitForHomeReady(tester, userName: 'Training E2E');
 
       await harness.goAndWait(
         tester,
         location: '/workouts/${ids.sourceWorkoutId}',
-        destination: find.byType(WorkoutDetailScreen),
+        destination: find.textContaining(ids.sourceWorkoutName.toUpperCase()),
       );
-      await harness.pumpUntilFound(tester, find.text('Workout Structure'));
+      await harness.pumpUntilFound(
+        tester,
+        find.descendant(
+          of: find.byType(WorkoutDetailScreen),
+          matching: find.text(ids.firstExerciseName),
+        ),
+      );
 
       await harness.goAndWait(
         tester,
@@ -55,21 +58,41 @@ void main() {
           '${ids.sourceWorkoutName.toUpperCase()} TARGETS',
         ),
       );
-      await harness.pumpUntilFound(tester, find.text(ids.firstExerciseName));
+      await harness.pumpUntilFound(
+        tester,
+        find.descendant(
+          of: find.byType(WorkoutTargetsScreen),
+          matching: find.text(ids.firstExerciseName),
+        ),
+      );
 
       await harness.goAndWait(
         tester,
         location: '/workouts/${ids.duplicatedWorkoutId}',
-        destination: find.byType(WorkoutDetailScreen),
+        destination: find.textContaining(
+          ids.duplicatedWorkoutName.toUpperCase(),
+        ),
       );
-      await harness.pumpUntilFound(tester, find.text('Workout Structure'));
+      await harness.pumpUntilFound(
+        tester,
+        find.descendant(
+          of: find.byType(WorkoutDetailScreen),
+          matching: find.text(ids.firstExerciseName),
+        ),
+      );
 
       await harness.goAndWait(
         tester,
         location: '/workout-plans/${ids.duplicatedPlanId}',
-        destination: find.byType(WorkoutPlanDetailScreen),
+        destination: find.textContaining(ids.duplicatedPlanName.toUpperCase()),
       );
-      await harness.pumpUntilFound(tester, find.text('Weekly Breakdown'));
+      await harness.pumpUntilFound(
+        tester,
+        find.descendant(
+          of: find.byType(WorkoutPlanDetailScreen),
+          matching: find.text('Weekly Breakdown'),
+        ),
+      );
     }),
   );
 }

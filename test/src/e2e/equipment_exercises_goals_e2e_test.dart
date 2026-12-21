@@ -16,7 +16,6 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/equipment_details_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/equipments_list_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercise_goals_list_screen.dart';
@@ -34,7 +33,8 @@ void main() {
         await harness.seedOnboardedUser(name: 'Gym E2E');
         return seedExerciseGoals(
           equipmentName: 'E2E Kettlebell',
-          strengthExerciseName: 'E2E Kettlebell Press',
+          // Prefixed so it sorts onto page 1 (limit: 20) of ExercisesListScreen.
+          strengthExerciseName: 'A1 E2E Kettlebell Press',
           cardioExerciseName: 'E2E Assault Bike',
           strengthGoalName: 'KB Press Goal',
           cardioGoalName: 'Bike Goal',
@@ -43,63 +43,67 @@ void main() {
           targetMaxStrengthGrams: 40000,
           targetDurationSecs: 600,
           cardioUnit: 'km',
-          recordedWeightGrams: 32000,
+          // Below target so KB Press Goal stays active instead of auto-completing.
+          recordedWeightGrams: 28000,
           recordedReps: 8,
         );
       }))!;
 
       await harness.launch(tester);
-      await harness.pumpUntilFound(
-        tester,
-        find.byKey(const ValueKey('main-bottom-navigation')),
-      );
+      await harness.waitForHomeReady(tester, userName: 'Gym E2E');
 
       await harness.goAndWait(
         tester,
         location: '/equipments',
-        destination: find.byType(EquipmentsListScreen),
+        destination: find.descendant(
+          of: find.byType(EquipmentsListScreen),
+          matching: find.text('E2E Kettlebell'),
+        ),
       );
-      await harness.pumpUntilFound(tester, find.text('E2E Kettlebell'));
 
       await harness.goAndWait(
         tester,
         location: '/equipments/${seeded.equipmentId}',
-        destination: find.byType(EquipmentDetailsScreen),
+        destination: find.descendant(
+          of: find.byType(EquipmentDetailsScreen),
+          matching: find.text('A1 E2E Kettlebell Press'),
+        ),
       );
-      await harness.pumpUntilFound(tester, find.text('E2E Kettlebell Press'));
 
       await harness.goAndWait(
         tester,
         location: '/exercises',
-        destination: find.byType(ExercisesListScreen),
+        destination: find.descendant(
+          of: find.byType(ExercisesListScreen),
+          matching: find.text('A1 E2E Kettlebell Press'),
+        ),
       );
-      await harness.pumpUntilFound(tester, find.text('E2E Kettlebell Press'));
 
       await harness.goAndWait(
         tester,
         location: '/exercise-goals',
-        destination: find.byType(ExerciseGoalsListScreen),
-      );
-      await harness.pumpUntilFound(
-        tester,
-        find.textContaining('KB Press Goal'),
+        destination: find.descendant(
+          of: find.byType(ExerciseGoalsListScreen),
+          matching: find.textContaining('KB Press Goal'),
+        ),
       );
 
       await harness.goAndWait(
         tester,
         location: '/exercise-goals?type=cardio',
-        destination: find.byType(ExerciseGoalsListScreen),
+        destination: find.descendant(
+          of: find.byType(ExerciseGoalsListScreen),
+          matching: find.textContaining('Bike Goal'),
+        ),
       );
-      await harness.pumpUntilFound(tester, find.textContaining('Bike Goal'));
 
       await harness.goAndWait(
         tester,
         location: '/exercises/progress',
-        destination: find.byType(ExerciseProgressScreen),
-      );
-      await harness.pumpUntilFound(
-        tester,
-        find.textContaining('E2E Kettlebell Press'),
+        destination: find.descendant(
+          of: find.byType(ExerciseProgressScreen),
+          matching: find.textContaining('A1 E2E Kettlebell Press'),
+        ),
       );
     }),
   );

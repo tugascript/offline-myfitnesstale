@@ -16,7 +16,6 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/profile_model.dart';
 import 'package:myfitnesstale/src/data/repositories/weight/inputs/weight_goal_input.dart';
 import 'package:myfitnesstale/src/data/repositories/weight/inputs/weight_record_input.dart';
@@ -30,67 +29,88 @@ import '../../support/full_app_e2e_harness.dart';
 
 void main() {
   testWidgets(
-    'onboards user, switches to Profile, and opens weight screens',
+    'switches tabs, opens weight records, and displays weight goal',
     (tester) => runIsolatedHostE2e(tester, (harness, testDatabase) async {
-      await tester.runAsync(
-        () => harness.seedOnboardedUser(name: 'Taylor Swift'),
-      );
+      await tester.runAsync(() async {
+        await harness.seedOnboardedUser(name: 'Taylor Swift');
+        final now = DateTime.now();
+        final weightRepo = WeightRecordRepository.create();
+        final goalResult = await weightRepo.createWeightGoal(
+          WeightGoalInput(
+            targetWeight: 75000,
+            startDate: DateTime(now.year, now.month, now.day - 20),
+            phase: WeightGoalPhase.cut,
+          ),
+        );
+        expect(
+          goalResult.isOk(),
+          isTrue,
+          reason: goalResult.isErr() ? goalResult.error.description : null,
+        );
+
+        final recordResult = await weightRepo.createWeightRecord(
+          WeightRecordInput(
+            weight: 78500,
+            recordDate: DateTime(now.year, now.month, now.day - 1),
+          ),
+        );
+        expect(
+          recordResult.isOk(),
+          isTrue,
+          reason: recordResult.isErr() ? recordResult.error.description : null,
+        );
+      });
+
       await harness.launch(tester);
-      await harness.pumpUntilFound(
-        tester,
-        find.byKey(const ValueKey('main-bottom-navigation')),
-      );
+      await harness.waitForHomeReady(tester, userName: 'Taylor Swift');
 
       final profiles = await tester.runAsync(() async {
         final db = await testDatabase.db;
         return db.query(Profile.table);
       });
       expect(profiles, hasLength(1));
-      expect(profiles!.first['name'], 'Taylor Swift');
+      expect(profiles!.first[ProfileColumns.name.value], 'Taylor Swift');
 
       await harness.selectBottomNavigation(tester, 'Profile');
-      await harness.pumpUntilFound(tester, find.byType(ProfileScreen));
-      expect(find.textContaining('Taylor Swift'), findsWidgets);
-
-      await harness.selectBottomNavigation(tester, 'Home');
       await harness.pumpUntilFound(
         tester,
-        find.textContaining('Welcome back Taylor Swift!'),
+        find.descendant(
+          of: find.byType(ProfileScreen),
+          matching: find.textContaining('Taylor Swift'),
+        ),
       );
+
+      await harness.selectBottomNavigation(tester, 'Home');
+      await harness.waitForHomeReady(tester, userName: 'Taylor Swift');
       await harness.openQuickAction(
         tester,
         category: 'weight',
         destination: 'weight-records',
         page: find.byType(WeightRecordsScreen),
       );
-
-      await tester.runAsync(() async {
-        final now = DateTime.now();
-        final weightRepo = WeightRecordRepository.create();
-        final goalResult = await weightRepo.createWeightGoal(
-          WeightGoalInput(
-            targetWeight: 75000,
-            startDate: now.subtract(const Duration(days: 20)),
-            phase: WeightGoalPhase.cut,
-          ),
-        );
-        expect(goalResult.isOk(), isTrue);
-
-        final recordResult = await weightRepo.createWeightRecord(
-          WeightRecordInput(
-            weight: 78500,
-            recordDate: now.subtract(const Duration(days: 1)),
-          ),
-        );
-        expect(recordResult.isOk(), isTrue);
-      });
+      await harness.pumpUntilFound(
+        tester,
+        find.descendant(
+          of: find.byType(WeightRecordsScreen),
+          matching: find.textContaining('78.50KG'),
+        ),
+      );
 
       await harness.goAndWait(
         tester,
         location: '/weight-goal',
-        destination: find.byType(WeightGoalScreen),
+        destination: find.descendant(
+          of: find.byType(WeightGoalScreen),
+          matching: find.textContaining('75.00 KG'),
+        ),
       );
-      await harness.pumpUntilFound(tester, find.textContaining('75'));
+      await harness.pumpUntilFound(
+        tester,
+        find.descendant(
+          of: find.byType(WeightGoalScreen),
+          matching: find.text('Cut'),
+        ),
+      );
     }),
   );
 }

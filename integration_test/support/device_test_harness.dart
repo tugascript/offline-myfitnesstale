@@ -50,7 +50,9 @@ final class DeviceTestHarness with AppJourneyActions {
     required bool preloadWorkouts,
   }) async {
     await pumpUntilFound(tester, find.text('Welcome'));
-    await tester.enterText(find.widgetWithText(TextFormField, 'Name'), name);
+    final nameField = find.widgetWithText(TextFormField, 'Name');
+    await tester.ensureVisible(nameField);
+    await tester.enterText(nameField, name);
 
     final preloadFinder = find.byKey(
       const ValueKey('onboarding-preload-workouts'),
@@ -77,9 +79,9 @@ final class DeviceTestHarness with AppJourneyActions {
       find.text('Welcome'),
       timeout: const Duration(minutes: 2),
     );
-    await pumpUntilFound(
+    await waitForHomeReady(
       tester,
-      find.byKey(const ValueKey('main-bottom-navigation')),
+      userName: name,
       timeout: const Duration(minutes: 2),
     );
   }
