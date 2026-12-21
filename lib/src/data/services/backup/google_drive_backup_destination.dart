@@ -83,7 +83,7 @@ final class GoogleDriveBackupDestination implements BackupDestination {
       'https://www.googleapis.com/drive/v3/files';
   static const String _driveUploadUrl =
       'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,size,modifiedTime';
-  static const Duration _requestTimeout = Duration(seconds: 60);
+  static const Duration _defaultRequestTimeout = Duration(seconds: 60);
   static const Duration _tokenCacheTtl = Duration(minutes: 45);
   static const int _maxListPages = 20;
   static final RegExp _validDriveIdPattern = RegExp(r'^[A-Za-z0-9_-]+$');
@@ -92,6 +92,7 @@ final class GoogleDriveBackupDestination implements BackupDestination {
   final GoogleDriveAuthClient _authClient;
   final http.Client _httpClient;
   final bool _ownsHttpClient;
+  final Duration _requestTimeout;
   bool _disposed = false;
 
   String? _cachedToken;
@@ -100,6 +101,7 @@ final class GoogleDriveBackupDestination implements BackupDestination {
   GoogleDriveBackupDestination({
     GoogleDriveAuthClient? authClient,
     http.Client? httpClient,
+    this._requestTimeout = _defaultRequestTimeout,
   }) : _authClient = authClient ?? const MethodChannelGoogleDriveAuthClient(),
        _httpClient = httpClient ?? http.Client(),
        _ownsHttpClient = httpClient == null;
@@ -316,13 +318,15 @@ final class GoogleDriveBackupDestination implements BackupDestination {
         ..headers.addAll(_authHeaders(token));
       final streamed = await _send(() => _httpClient.send(request));
       if (streamed.statusCode == 401) {
-        await streamed.stream.drain<void>();
+        try {
+          await streamed.stream.drain<void>().timeout(_requestTimeout);
+        } catch (_) {}
         throw const _UnauthorizedException();
       }
       if (streamed.statusCode < 200 || streamed.statusCode >= 300) {
         _throwHttpStatusError(
           streamed.statusCode,
-          await streamed.stream.bytesToString(),
+          await _send(() => streamed.stream.bytesToString()),
         );
       }
 
@@ -349,15 +353,19 @@ final class GoogleDriveBackupDestination implements BackupDestination {
 
   Stream<List<int>> _boundedDownloadStream(Stream<List<int>> source) async* {
     var totalBytes = 0;
-    final stopwatch = Stopwatch()..start();
-    await for (final chunk in source) {
-      if (stopwatch.elapsed > _requestTimeout) {
-        throw const BackupDestinationException(
-          BackupErrorCode.networkError,
-          'Google Drive download timed out.',
+    final timedSource = source.timeout(
+      _requestTimeout,
+      onTimeout: (sink) {
+        sink.addError(
+          const BackupDestinationException(
+            BackupErrorCode.networkError,
+            'Google Drive download timed out.',
+          ),
         );
-      }
-      stopwatch.reset();
+        sink.close();
+      },
+    );
+    await for (final chunk in timedSource) {
       totalBytes += chunk.length;
       if (totalBytes > maxBackupCompressedFileBytes) {
         throw const BackupDestinationException(
@@ -623,7 +631,7 @@ final class GoogleDriveBackupDestination implements BackupDestination {
     if (streamed == null) {
       Error.throwWithStackTrace(sendError!, sendStackTrace!);
     }
-    final body = await streamed.stream.bytesToString().timeout(_requestTimeout);
+    final body = await _send(() => streamed.stream.bytesToString());
     if (streamed.statusCode == 404) throw const _FolderNotFoundException();
     if (streamed.statusCode < 200 || streamed.statusCode >= 300) {
       _throwHttpStatusError(streamed.statusCode, body);

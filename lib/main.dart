@@ -26,6 +26,9 @@ import './my_app.dart';
 import './src/data/services/notifications/local_notifications_service.dart';
 import './src/data/services/sqlite/database_helper.dart';
 
+export './src/data/services/backup/backup_background_entrypoint.dart'
+    show runScheduledBackupEntrypoint;
+
 Future<void> _initializeDatabase() async {
   try {
     Logger('Database').info('Initializing database...');
