@@ -98,7 +98,7 @@ final class MealLog extends Equatable implements Model {
       ON DELETE CASCADE
   );
 
-  CREATE INDEX IF NOT EXISTS idx_meal_logs_daily_log_id ON $_table (${MealLogColumns.dailyLogId.value});
+  CREATE INDEX IF NOT EXISTS idx_meal_logs_daily_log_time_id ON $_table (${MealLogColumns.dailyLogId.value}, ${MealLogColumns.logTime.value}, ${MealLogColumns.id.value});
   ''';
 
   @override

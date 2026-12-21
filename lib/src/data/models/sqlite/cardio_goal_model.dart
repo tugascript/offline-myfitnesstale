@@ -95,7 +95,7 @@ final class CardioGoal extends Equatable implements Model {
       ON DELETE CASCADE
   );
 
-  CREATE INDEX IF NOT EXISTS idx_cardio_goal_exercise_id ON $_table (${CardioGoalColumns.exerciseId.value});
+  CREATE INDEX IF NOT EXISTS idx_cardio_goals_exercise_status_start ON $_table (${CardioGoalColumns.exerciseId.value}, ${CardioGoalColumns.status.value}, ${CardioGoalColumns.startDate.value} DESC, ${CardioGoalColumns.createdAt.value} DESC, ${CardioGoalColumns.id.value} DESC);
   CREATE INDEX IF NOT EXISTS idx_cardio_goal_mode ON $_table (${CardioGoalColumns.mode.value});
   CREATE INDEX IF NOT EXISTS idx_cardio_goal_status ON $_table (${CardioGoalColumns.status.value});
   CREATE INDEX IF NOT EXISTS idx_cardio_goal_start_date ON $_table (${CardioGoalColumns.startDate.value});

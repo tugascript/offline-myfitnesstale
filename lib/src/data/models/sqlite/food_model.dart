@@ -116,7 +116,7 @@ final class Food extends Equatable implements Model {
     ${FoodColumns.updatedAt.value} INTEGER NOT NULL
   );
 
-  CREATE INDEX IF NOT EXISTS idx_foods_name ON $_table (${FoodColumns.name.value});
+  CREATE INDEX IF NOT EXISTS idx_foods_name_nocase ON $_table (${FoodColumns.name.value} COLLATE NOCASE);
   CREATE INDEX IF NOT EXISTS idx_foods_category ON $_table (${FoodColumns.category.value});
   CREATE INDEX IF NOT EXISTS idx_foods_barcode ON $_table (${FoodColumns.barcode.value});
   ''';

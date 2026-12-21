@@ -88,10 +88,52 @@ final class DatabaseHelper {
   static Future<Database>? _initFuture;
   String _databaseName = _productionDatabaseName;
   int _targetVersion = _databaseVersion;
+  bool _supportsWindowFunctions = false;
+  bool _supportsLargeVariableLimit = false;
+  bool _supportsInsertReturning = false;
   List<DatabaseMigration> _registeredMigrations = _defaultMigrations;
   MigrationStepCallback? _onCreateExtraStepForTesting;
 
   DatabaseHelper._();
+
+  bool get supportsWindowFunctions => _supportsWindowFunctions;
+  bool get supportsLargeVariableLimit => _supportsLargeVariableLimit;
+  bool get supportsInsertReturning => _supportsInsertReturning;
+
+  void disableInsertReturning() {
+    _supportsInsertReturning = false;
+  }
+
+  @visibleForTesting
+  void disableInsertReturningForTesting() {
+    _supportsInsertReturning = false;
+  }
+
+  @visibleForTesting
+  void disableWindowFunctionsForTesting() {
+    _supportsWindowFunctions = false;
+  }
+
+  static String? _scalarString(List<Map<String, Object?>> rows) {
+    if (rows.isEmpty || rows.first.isEmpty) return null;
+    return rows.first.values.first?.toString();
+  }
+
+  void _resetCapabilities() {
+    _supportsWindowFunctions = false;
+    _supportsLargeVariableLimit = false;
+    _supportsInsertReturning = false;
+  }
+
+  static bool _isSqliteAtLeast(String? version, int minMajor, int minMinor) {
+    if (version == null || version.isEmpty) return false;
+    final parts = version.split('.');
+    if (parts.length < 2) return false;
+    final major = int.tryParse(parts[0]);
+    final minor = int.tryParse(parts[1]);
+    if (major == null || minor == null) return false;
+    return major > minMajor || (major == minMajor && minor >= minMinor);
+  }
 
   Future<Database> get db {
     if (_db != null) {
@@ -299,6 +341,7 @@ final class DatabaseHelper {
       _onCreateExtraStepForTesting = null;
     }
 
+    _resetCapabilities();
     if (_db == null) {
       return;
     }
@@ -307,6 +350,7 @@ final class DatabaseHelper {
       await _db!.close();
     } finally {
       _db = null;
+      _resetCapabilities();
     }
   }
 
@@ -376,7 +420,40 @@ final class DatabaseHelper {
   }
 
   Future<void> _onConfigure(Database db) async {
+    final logger = Logger('Database');
     await db.execute('PRAGMA foreign_keys = ON');
+
+    Future<void> runOptionalPragma(String sql) async {
+      try {
+        await db.execute(sql);
+      } catch (e, st) {
+        logger.warning('Optional SQLite pragma failed: $sql', e, st);
+      }
+    }
+
+    await runOptionalPragma('PRAGMA busy_timeout = 5000');
+    try {
+      final modeRows = await db.rawQuery('PRAGMA journal_mode = WAL');
+      final mode = _scalarString(modeRows)?.toLowerCase();
+      if (mode == 'wal') {
+        await runOptionalPragma('PRAGMA synchronous = NORMAL');
+      }
+    } catch (e, st) {
+      logger.warning('Optional WAL mode configuration failed', e, st);
+    }
+    await runOptionalPragma('PRAGMA temp_store = MEMORY');
+    await runOptionalPragma('PRAGMA cache_size = -8000');
+
+    try {
+      final versionRows = await db.rawQuery('SELECT sqlite_version()');
+      final versionStr = _scalarString(versionRows);
+      _supportsWindowFunctions = _isSqliteAtLeast(versionStr, 3, 25);
+      _supportsLargeVariableLimit = _isSqliteAtLeast(versionStr, 3, 32);
+      _supportsInsertReturning = _isSqliteAtLeast(versionStr, 3, 35);
+    } catch (e, st) {
+      logger.warning('Failed to probe SQLite version capabilities', e, st);
+      _resetCapabilities();
+    }
   }
 
   Future<void> _onOpen(Database db) async {

@@ -60,6 +60,8 @@ final class ExerciseEquipment extends Equatable implements JoinModel {
     FOREIGN KEY (${ExerciseEquipmentColumns.equipmentId.value}) REFERENCES ${Equipment.table} (id)
       ON DELETE CASCADE
   );
+
+  CREATE INDEX IF NOT EXISTS idx_exercise_equipments_equipment_id ON $_table (${ExerciseEquipmentColumns.equipmentId.value}, ${ExerciseEquipmentColumns.exerciseId.value});
   ''';
   static final (String, String) primaryKeys = (
     ExerciseEquipmentColumns.exerciseId.value,

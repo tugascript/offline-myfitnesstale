@@ -90,7 +90,7 @@ final class StrengthGoal extends Equatable implements Model {
     ${StrengthGoalColumns.updatedAt.value} INTEGER NOT NULL
   );
 
-  CREATE INDEX IF NOT EXISTS idx_strength_goal_exercise_id ON $_table (${StrengthGoalColumns.exerciseId.value});
+  CREATE INDEX IF NOT EXISTS idx_strength_goals_exercise_status_start ON $_table (${StrengthGoalColumns.exerciseId.value}, ${StrengthGoalColumns.status.value}, ${StrengthGoalColumns.startDate.value} DESC, ${StrengthGoalColumns.createdAt.value} DESC, ${StrengthGoalColumns.id.value} DESC);
   CREATE INDEX IF NOT EXISTS idx_strength_goal_status ON $_table (${StrengthGoalColumns.status.value});
   CREATE INDEX IF NOT EXISTS idx_strength_goal_start_date ON $_table (${StrengthGoalColumns.startDate.value});
   CREATE INDEX IF NOT EXISTS idx_strength_goal_completed_at ON $_table (${StrengthGoalColumns.completedAt.value});

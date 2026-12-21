@@ -83,7 +83,7 @@ final class WeightGoal extends Equatable implements Model {
   );
 
   CREATE INDEX IF NOT EXISTS idx_weight_goal_start_date ON $_table (${WeightGoalColumns.startDate.value});
-  CREATE INDEX IF NOT EXISTS idx_weight_goal_status ON $_table (${WeightGoalColumns.status.value});
+  CREATE INDEX IF NOT EXISTS idx_weight_goals_status_start ON $_table (${WeightGoalColumns.status.value}, ${WeightGoalColumns.startDate.value} DESC);
 ''';
 
   @override

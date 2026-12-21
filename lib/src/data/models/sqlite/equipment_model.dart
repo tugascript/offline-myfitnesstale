@@ -79,6 +79,7 @@ final class Equipment extends Equatable implements Model {
     ${EquipmentColumns.updatedAt.value} INTEGER NOT NULL
   );
   
+  CREATE INDEX IF NOT EXISTS idx_equipments_name_nocase ON $_table (${EquipmentColumns.name.value} COLLATE NOCASE);
   CREATE UNIQUE INDEX IF NOT EXISTS idx_equipment_name_id ON $_table (${EquipmentColumns.name.value});
   ''';
 

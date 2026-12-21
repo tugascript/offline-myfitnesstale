@@ -102,6 +102,9 @@ final class WeekMacroGoal extends Equatable implements Model {
     ${WeekMacroGoalColumns.createdAt.value} INTEGER NOT NULL,
     ${WeekMacroGoalColumns.updatedAt.value} INTEGER NOT NULL
   );
+
+  CREATE INDEX IF NOT EXISTS idx_week_macro_goals_active_created ON $_table (${WeekMacroGoalColumns.isActive.value}, ${WeekMacroGoalColumns.createdAt.value} DESC);
+  CREATE INDEX IF NOT EXISTS idx_week_macro_goals_created ON $_table (${WeekMacroGoalColumns.createdAt.value} DESC);
   ''';
 
   @override

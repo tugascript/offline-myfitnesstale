@@ -685,7 +685,11 @@ final class WorkoutPlanRepository implements Repository {
   );
 
   Future<Result<WorkoutPlanDto, ServiceError<SingleErrorTypes>>>
-  duplicateWorkoutPlan(int id, {String? name}) async {
+  duplicateWorkoutPlan(
+    int id, {
+    String? name,
+    bool hydrateDetails = true,
+  }) async {
     _logger.info('Duplicating workout plan with id $id');
     try {
       return await _workoutPlanDao.startTransaction<
@@ -732,16 +736,27 @@ final class WorkoutPlanRepository implements Repository {
           id: Nullable(newPlanId),
         );
 
+        if (!hydrateDetails && DatabaseHelper().supportsWindowFunctions) {
+          await _duplicatePlanScheduleSql(
+            sourcePlanId: id,
+            sourceVersion: source.version,
+            targetPlanId: newPlanId,
+            txn: txn,
+          );
+          return ok(WorkoutPlanDto.fromModel(createdPlanModel));
+        }
+
         final scheduleResult = await _duplicatePlanSchedule(
           sourcePlanId: id,
           sourceVersion: source.version,
           targetPlanId: newPlanId,
+          hydrateDetails: hydrateDetails,
           txn: txn,
         );
         if (scheduleResult.isErr()) return err(scheduleResult.error);
 
         final schedule = scheduleResult.value;
-        if (schedule.weeks.isEmpty) {
+        if (!hydrateDetails || schedule.weeks.isEmpty) {
           return ok(WorkoutPlanDto.fromModel(createdPlanModel));
         }
 
@@ -770,6 +785,97 @@ final class WorkoutPlanRepository implements Repository {
     }
   }
 
+  Future<void> _duplicatePlanScheduleSql({
+    required int sourcePlanId,
+    required int sourceVersion,
+    required int targetPlanId,
+    required Transaction txn,
+  }) async {
+    final now = DateUtilities.getNowUtcUnix();
+    final byUser = CreatedBy.user.value;
+    const w = WorkoutPlanWeek.table;
+    const d = WorkoutPlanDay.table;
+    const pw = WorkoutPlanWorkout.table;
+
+    await txn.rawInsert(
+      'INSERT INTO $w ('
+      '${WorkoutPlanWeekColumns.workoutPlanId.value}, ${WorkoutPlanWeekColumns.planVersion.value}, '
+      '${WorkoutPlanWeekColumns.startWeek.value}, ${WorkoutPlanWeekColumns.endWeek.value}, '
+      '${WorkoutPlanWeekColumns.phase.value}, ${WorkoutPlanWeekColumns.totalDays.value}, '
+      '${WorkoutPlanWeekColumns.totalWorkouts.value}, ${WorkoutPlanWeekColumns.scheduleMode.value}, '
+      '${WorkoutPlanWeekColumns.createdBy.value}, ${WorkoutPlanWeekColumns.createdAt.value}, '
+      '${WorkoutPlanWeekColumns.updatedAt.value}) '
+      'SELECT ?, 1, ${WorkoutPlanWeekColumns.startWeek.value}, ${WorkoutPlanWeekColumns.endWeek.value}, '
+      '${WorkoutPlanWeekColumns.phase.value}, ${WorkoutPlanWeekColumns.totalDays.value}, '
+      '${WorkoutPlanWeekColumns.totalWorkouts.value}, ${WorkoutPlanWeekColumns.scheduleMode.value}, ?, ?, ? '
+      'FROM $w WHERE ${WorkoutPlanWeekColumns.workoutPlanId.value} = ? '
+      'AND ${WorkoutPlanWeekColumns.planVersion.value} = ? ORDER BY id ASC',
+      [targetPlanId, byUser, now, now, sourcePlanId, sourceVersion],
+    );
+
+    await txn.rawInsert(
+      'WITH old_w AS (SELECT id, ROW_NUMBER() OVER (ORDER BY id ASC) AS rn FROM $w '
+      'WHERE ${WorkoutPlanWeekColumns.workoutPlanId.value} = ? AND ${WorkoutPlanWeekColumns.planVersion.value} = ?), '
+      'new_w AS (SELECT id, ROW_NUMBER() OVER (ORDER BY id ASC) AS rn FROM $w '
+      'WHERE ${WorkoutPlanWeekColumns.workoutPlanId.value} = ? AND ${WorkoutPlanWeekColumns.planVersion.value} = 1) '
+      'INSERT INTO $d ('
+      '${WorkoutPlanDayColumns.workoutPlanId.value}, ${WorkoutPlanDayColumns.workoutPlanWeekId.value}, '
+      '${WorkoutPlanDayColumns.planVersion.value}, ${WorkoutPlanDayColumns.day.value}, '
+      '${WorkoutPlanDayColumns.totalWorkouts.value}, ${WorkoutPlanDayColumns.isRestDay.value}, '
+      '${WorkoutPlanDayColumns.isOptional.value}, ${WorkoutPlanDayColumns.createdBy.value}, '
+      '${WorkoutPlanDayColumns.createdAt.value}, ${WorkoutPlanDayColumns.updatedAt.value}) '
+      'SELECT ?, new_w.id, 1, d.${WorkoutPlanDayColumns.day.value}, d.${WorkoutPlanDayColumns.totalWorkouts.value}, '
+      'd.${WorkoutPlanDayColumns.isRestDay.value}, d.${WorkoutPlanDayColumns.isOptional.value}, ?, ?, ? '
+      'FROM $d d JOIN old_w ON old_w.id = d.${WorkoutPlanDayColumns.workoutPlanWeekId.value} '
+      'JOIN new_w ON new_w.rn = old_w.rn '
+      'WHERE d.${WorkoutPlanDayColumns.workoutPlanId.value} = ? '
+      'AND d.${WorkoutPlanDayColumns.planVersion.value} = ? ORDER BY d.id ASC',
+      [
+        sourcePlanId,
+        sourceVersion,
+        targetPlanId,
+        targetPlanId,
+        byUser,
+        now,
+        now,
+        sourcePlanId,
+        sourceVersion,
+      ],
+    );
+
+    await txn.rawInsert(
+      'WITH old_d AS (SELECT id, ROW_NUMBER() OVER (ORDER BY id ASC) AS rn FROM $d '
+      'WHERE ${WorkoutPlanDayColumns.workoutPlanId.value} = ? AND ${WorkoutPlanDayColumns.planVersion.value} = ?), '
+      'new_d AS (SELECT id, ${WorkoutPlanDayColumns.workoutPlanWeekId.value}, ROW_NUMBER() OVER (ORDER BY id ASC) AS rn FROM $d '
+      'WHERE ${WorkoutPlanDayColumns.workoutPlanId.value} = ? AND ${WorkoutPlanDayColumns.planVersion.value} = 1) '
+      'INSERT INTO $pw ('
+      '${WorkoutPlanWorkoutColumns.position.value}, ${WorkoutPlanWorkoutColumns.workoutPlanId.value}, '
+      '${WorkoutPlanWorkoutColumns.workoutPlanWeekId.value}, ${WorkoutPlanWorkoutColumns.workoutPlanDayId.value}, '
+      '${WorkoutPlanWorkoutColumns.planVersion.value}, ${WorkoutPlanWorkoutColumns.workoutId.value}, '
+      '${WorkoutPlanWorkoutColumns.isOptional.value}, ${WorkoutPlanWorkoutColumns.timeOfDay.value}, '
+      '${WorkoutPlanWorkoutColumns.createdBy.value}, ${WorkoutPlanWorkoutColumns.createdAt.value}, '
+      '${WorkoutPlanWorkoutColumns.updatedAt.value}) '
+      'SELECT pw.${WorkoutPlanWorkoutColumns.position.value}, ?, new_d.${WorkoutPlanDayColumns.workoutPlanWeekId.value}, new_d.id, 1, '
+      'pw.${WorkoutPlanWorkoutColumns.workoutId.value}, pw.${WorkoutPlanWorkoutColumns.isOptional.value}, '
+      'pw.${WorkoutPlanWorkoutColumns.timeOfDay.value}, ?, ?, ? '
+      'FROM $pw pw JOIN old_d ON old_d.id = pw.${WorkoutPlanWorkoutColumns.workoutPlanDayId.value} '
+      'JOIN new_d ON new_d.rn = old_d.rn '
+      'WHERE pw.${WorkoutPlanWorkoutColumns.workoutPlanId.value} = ? '
+      'AND pw.${WorkoutPlanWorkoutColumns.planVersion.value} = ? ORDER BY pw.id ASC',
+      [
+        sourcePlanId,
+        sourceVersion,
+        targetPlanId,
+        targetPlanId,
+        byUser,
+        now,
+        now,
+        sourcePlanId,
+        sourceVersion,
+      ],
+    );
+  }
+
   Future<
     Result<
       ({
@@ -784,6 +890,7 @@ final class WorkoutPlanRepository implements Repository {
     required int sourcePlanId,
     required int sourceVersion,
     required int targetPlanId,
+    required bool hydrateDetails,
     required Transaction txn,
   }) async {
     try {
@@ -817,10 +924,12 @@ final class WorkoutPlanRepository implements Repository {
           .toList(growable: false);
       final newWeekIds = await _weekDao.insertManyReturningIds(newWeeks, txn);
 
-      final clonedWeeks = <WorkoutPlanWeek>[
-        for (int i = 0; i < newWeeks.length; i++)
-          newWeeks[i].copyWith(id: Nullable(newWeekIds[i])),
-      ];
+      final clonedWeeks = hydrateDetails
+          ? <WorkoutPlanWeek>[
+              for (int i = 0; i < newWeeks.length; i++)
+                newWeeks[i].copyWith(id: Nullable(newWeekIds[i])),
+            ]
+          : const <WorkoutPlanWeek>[];
       final weekIdMap = <int, int>{
         for (int i = 0; i < sourceWeeks.length; i++)
           sourceWeeks[i].id!: newWeekIds[i],
@@ -861,10 +970,12 @@ final class WorkoutPlanRepository implements Repository {
       }
       final newDayIds = await _dayDao.insertManyReturningIds(newDays, txn);
 
-      final clonedDays = <WorkoutPlanDay>[
-        for (int i = 0; i < newDays.length; i++)
-          newDays[i].copyWith(id: Nullable(newDayIds[i])),
-      ];
+      final clonedDays = hydrateDetails
+          ? <WorkoutPlanDay>[
+              for (int i = 0; i < newDays.length; i++)
+                newDays[i].copyWith(id: Nullable(newDayIds[i])),
+            ]
+          : const <WorkoutPlanDay>[];
       final dayIdMap = <int, ({int weekId, int dayId})>{
         for (int i = 0; i < sourceDays.length; i++)
           sourceDays[i].id!: (
@@ -911,6 +1022,15 @@ final class WorkoutPlanRepository implements Repository {
           ),
         );
       }
+      if (!hydrateDetails) {
+        await _planWorkoutDao.insertMany(newPlanWorkouts, txn);
+        return ok((
+          weeks: clonedWeeks,
+          days: clonedDays,
+          planWorkouts: const [],
+        ));
+      }
+
       final newPlanWorkoutIds = await _planWorkoutDao.insertManyReturningIds(
         newPlanWorkouts,
         txn,

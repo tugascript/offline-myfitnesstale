@@ -108,8 +108,9 @@ final class MealLogItem extends Equatable implements Model {
       ON DELETE SET NULL
   );
 
-  CREATE INDEX IF NOT EXISTS idx_meal_log_items_meal_log_id ON $_table (${MealLogItemColumns.mealLogId.value});
+  CREATE INDEX IF NOT EXISTS idx_meal_log_items_meal_created_id ON $_table (${MealLogItemColumns.mealLogId.value}, ${MealLogItemColumns.createdAt.value}, ${MealLogItemColumns.id.value});
   CREATE INDEX IF NOT EXISTS idx_meal_log_items_food_id ON $_table (${MealLogItemColumns.foodId.value});
+  CREATE INDEX IF NOT EXISTS idx_meal_log_items_portion_id ON $_table (${MealLogItemColumns.portionId.value});
   ''';
 
   @override

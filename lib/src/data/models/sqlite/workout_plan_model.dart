@@ -107,6 +107,7 @@ final class WorkoutPlan extends Equatable implements Model {
     ${WorkoutPlanColumns.updatedAt.value} INTEGER NOT NULL
   );
   
+  CREATE INDEX IF NOT EXISTS idx_workout_plans_name_nocase ON $_table (${WorkoutPlanColumns.name.value} COLLATE NOCASE);
   CREATE UNIQUE INDEX IF NOT EXISTS unique_idx_workout_plans_name ON $_table (${WorkoutPlanColumns.name.value});
   ''';
 

@@ -90,7 +90,8 @@ final class ExerciseRecord extends Equatable implements Model {
       ON DELETE CASCADE
   );
   
-  CREATE INDEX IF NOT EXISTS idx_exercise_records_exercise_id ON $_table (${ExerciseRecordColumns.exerciseId.value});
+  CREATE INDEX IF NOT EXISTS idx_exercise_records_exercise_date_id ON $_table (${ExerciseRecordColumns.exerciseId.value}, ${ExerciseRecordColumns.recordDate.value} DESC, ${ExerciseRecordColumns.id.value} DESC);
+  CREATE INDEX IF NOT EXISTS idx_exercise_records_date_id ON $_table (${ExerciseRecordColumns.recordDate.value} DESC, ${ExerciseRecordColumns.id.value} DESC);
   """;
 
   @override
