@@ -54,12 +54,15 @@ final class BackupSnapshotStore {
   captureSnapshot(Transaction txn, Migration latestMigration) async {
     final rawResult = await captureRawSnapshot(txn, latestMigration);
     if (rawResult.isErr()) return err(rawResult.error);
+    final byTable = {
+      for (final table in rawResult.value.tables) table.tableName: table.rows,
+    };
     return ok(
       BackupExportSnapshot(
         latestMigration: rawResult.value.latestMigration,
         tables: [
-          for (final table in rawResult.value.tables)
-            BackupExportTableRows.rawRows(table.tableName, table.rows),
+          for (final q in BackupJsonCodec.exportTableQueries)
+            BackupExportTableRows.rawRows(q.tableName, byTable[q.tableName]!),
         ],
       ),
     );

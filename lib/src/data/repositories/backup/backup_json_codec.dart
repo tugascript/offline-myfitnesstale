@@ -212,7 +212,7 @@ sealed class BackupJsonCodec {
 
   static final List<(String table, String orderBy)> exportTableSpecs =
       List<(String, String)>.unmodifiable(
-        exportTableQueries.map((q) => (q.tableName, q.orderBy)),
+        _backupTableSpecs.map((spec) => (spec.tableName, spec.orderBy)),
       );
 
   static final Map<String, _BackupTableSpec> _specsByTable = {
