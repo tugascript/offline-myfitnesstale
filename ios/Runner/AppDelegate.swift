@@ -54,11 +54,14 @@ import UserNotifications
     var finished = false
     var bgEngine: FlutterEngine?
     var bgChannels: BackupPlatformChannels?
+    var timeoutWorkItem: DispatchWorkItem?
 
     let cleanup: (Bool, Bool) -> Void = { success, rescheduleFromDefaults in
       dispatchPrecondition(condition: .onQueue(.main))
       guard !finished else { return }
       finished = true
+      timeoutWorkItem?.cancel()
+      timeoutWorkItem = nil
       let engineToDestroy = bgEngine
       bgEngine = nil
       bgChannels = nil
@@ -72,6 +75,12 @@ import UserNotifications
         task.setTaskCompleted(success: success)
       }
     }
+
+    let timeout = DispatchWorkItem {
+      cleanup(false, true)
+    }
+    timeoutWorkItem = timeout
+    DispatchQueue.main.asyncAfter(deadline: .now() + 90, execute: timeout)
 
     task.expirationHandler = {
       DispatchQueue.main.async { cleanup(false, true) }

@@ -551,8 +551,7 @@ class BackupCubit extends Cubit<BackupState> {
     return true;
   }
 
-  Future<void> _connectAndSave(
-    BackupConfigDto current, {
+  Future<void> _connectAndSave({
     required BackupProvider provider,
     required BackupConfigInput Function(BackupDestinationSetupResult setup)
     buildInput,
@@ -576,11 +575,16 @@ class BackupCubit extends Cubit<BackupState> {
       emit(state.copyWith(isSavingConfig: false));
       return;
     }
-    await _saveConfig(buildInput(setup));
+    await _saveConfig(buildInput(setup), emitLoading: false);
   }
 
-  Future<void> _saveConfig(BackupConfigInput input) async {
-    emit(state.copyWith(isSavingConfig: true, error: const Nullable(null)));
+  Future<void> _saveConfig(
+    BackupConfigInput input, {
+    bool emitLoading = true,
+  }) async {
+    if (emitLoading) {
+      emit(state.copyWith(isSavingConfig: true, error: const Nullable(null)));
+    }
     final result = await _backupRepository.saveBackupConfig(input);
     if (isClosed) return;
     _applyConfigResult(result);
@@ -603,7 +607,6 @@ class BackupCubit extends Cubit<BackupState> {
       return;
     }
     await _connectAndSave(
-      current,
       provider: current.provider,
       buildInput: (setup) => current.toInput(
         backupsOn: true,
@@ -634,7 +637,6 @@ class BackupCubit extends Cubit<BackupState> {
           return;
         }
         await _connectAndSave(
-          current,
           provider: provider,
           buildInput: (setup) => current.toInput(
             provider: provider,
@@ -677,7 +679,6 @@ class BackupCubit extends Cubit<BackupState> {
 
   Future<void> pickLocalBackupFolder() => _runConfigMutation(
     (current) => _connectAndSave(
-      current,
       provider: BackupProvider.localFile,
       buildInput: (setup) => current.toInput(
         provider: BackupProvider.localFile,
@@ -691,7 +692,6 @@ class BackupCubit extends Cubit<BackupState> {
 
   Future<void> reconnectBackupProvider() => _runConfigMutation(
     (current) => _connectAndSave(
-      current,
       provider: current.provider,
       buildInput: (setup) => current.toInput(
         destinationUri: setup.destinationUri,
@@ -744,16 +744,20 @@ class BackupCubit extends Cubit<BackupState> {
     }
 
     final completedRecord = result.value.record;
-    final updatedConfig =
-        state.config?.copyWith(
-          lastCompletedBackup: completedRecord != null
-              ? Nullable(completedRecord)
-              : null,
-          lastError: const Nullable(null),
-          lastErrorCode: const Nullable(null),
-          lastErrorAt: const Nullable(null),
-        ) ??
-        state.config;
+    // Reload from SQLite so any self-healed destinationUri/destinationLabel
+    // written during upload is reflected in state.
+    final configResult = await _backupRepository.getBackupConfig();
+    if (isClosed) return;
+    final updatedConfig = configResult.isOk()
+        ? configResult.value
+        : state.config?.copyWith(
+            lastCompletedBackup: completedRecord != null
+                ? Nullable(completedRecord)
+                : null,
+            lastError: const Nullable(null),
+            lastErrorCode: const Nullable(null),
+            lastErrorAt: const Nullable(null),
+          );
 
     emit(
       state.copyWith(

@@ -272,7 +272,11 @@ final class LocalFolderBackupDestination implements BackupDestination {
 
   Future<void> _persistRefreshedBookmarkIfPresent(Object? rawBookmark) async {
     if (_isIos && rawBookmark is String && rawBookmark.isNotEmpty) {
-      await secureStorageService.writeLocalFolderBookmark(rawBookmark);
+      try {
+        await secureStorageService.writeLocalFolderBookmark(rawBookmark);
+      } catch (_) {
+        // Bookmark refresh is best-effort and must not fail a completed write.
+      }
     }
   }
 }

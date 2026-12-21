@@ -83,7 +83,7 @@ final class _MethodChannelBackupSchedulerClient
 
   @override
   Future<bool> tryAcquireExecutionLock() async =>
-      await _lockChannel.invokeMethod<bool>('tryAcquire') ?? true;
+      await _lockChannel.invokeMethod<bool>('tryAcquire') ?? false;
 
   @override
   Future<void> releaseExecutionLock() =>

@@ -27,6 +27,7 @@ import io.flutter.util.PathUtils
 import java.io.File
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -51,6 +52,7 @@ class BackupPlatformChannels(
   private class ChannelError(val code: String, override val message: String) : Exception(message)
 
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+  private val schedulerDispatcher = Dispatchers.IO.limitedParallelism(1)
 
   private var pendingDriveAuthResult: MethodChannel.Result? = null
   private var pendingFolderPickResult: MethodChannel.Result? = null
@@ -110,6 +112,8 @@ class BackupPlatformChannels(
       try {
         val value = block()
         withContext(Dispatchers.Main) { result.success(value) }
+      } catch (e: CancellationException) {
+        throw e
       } catch (e: ChannelError) {
         withContext(Dispatchers.Main) { result.error(e.code, e.message, null) }
       } catch (e: Exception) {
@@ -309,18 +313,20 @@ class BackupPlatformChannels(
       DocumentsContract.Document.COLUMN_MIME_TYPE,
       DocumentsContract.Document.COLUMN_FLAGS,
     )
-    return appContext.contentResolver.query(treeDocUri, projection, null, null, null)?.use { c ->
-      if (!c.moveToFirst()) return@use null
-      val mime = c.str(DocumentsContract.Document.COLUMN_MIME_TYPE)
-      if (mime != DocumentsContract.Document.MIME_TYPE_DIR) return@use null
-      if (requireWrite) {
-        val flags = c.lng(DocumentsContract.Document.COLUMN_FLAGS).toInt()
-        if ((flags and DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE) == 0) {
-          return@use null
+    return runCatching {
+      appContext.contentResolver.query(treeDocUri, projection, null, null, null)?.use { c ->
+        if (!c.moveToFirst()) return@use null
+        val mime = c.str(DocumentsContract.Document.COLUMN_MIME_TYPE)
+        if (mime != DocumentsContract.Document.MIME_TYPE_DIR) return@use null
+        if (requireWrite) {
+          val flags = c.lng(DocumentsContract.Document.COLUMN_FLAGS).toInt()
+          if ((flags and DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE) == 0) {
+            return@use null
+          }
         }
+        treeUri
       }
-      treeUri
-    }
+    }.getOrNull()
   }
 
   private fun isLocalFolderAccessible(call: MethodCall, result: MethodChannel.Result) {
@@ -368,17 +374,21 @@ class BackupPlatformChannels(
       val parentDocId = DocumentsContract.getTreeDocumentId(treeUri)
       val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId)
 
-      var targetUri = DocumentsContract.createDocument(
-        appContext.contentResolver,
-        parentDocUri,
-        "application/octet-stream",
-        fileName,
-      ) ?: throw IllegalStateException("Failed to create backup file in selected folder.")
+      var targetUri = try {
+        DocumentsContract.createDocument(
+          appContext.contentResolver,
+          parentDocUri,
+          "application/octet-stream",
+          fileName,
+        )
+      } catch (e: SecurityException) {
+        throw ChannelError("FOLDER_ACCESS_LOST", "Backup folder is no longer accessible.")
+      } ?: throw IllegalStateException("Failed to create backup file in selected folder.")
 
       var resolvedName = fileName
       try {
         val createdName = queryDisplayName(targetUri)
-        if (createdName != null && createdName != fileName && createdName == "$fileName.bin") {
+        if (createdName == "$fileName.bin") {
           val renamed = runCatching {
             DocumentsContract.renameDocument(appContext.contentResolver, targetUri, fileName)
           }.getOrNull()
@@ -404,6 +414,9 @@ class BackupPlatformChannels(
           }
           outputStream.flush()
         }
+      } catch (e: SecurityException) {
+        runCatching { DocumentsContract.deleteDocument(appContext.contentResolver, targetUri) }
+        throw ChannelError("FOLDER_ACCESS_LOST", "Backup folder is no longer accessible.")
       } catch (e: Exception) {
         runCatching { DocumentsContract.deleteDocument(appContext.contentResolver, targetUri) }
         throw e
@@ -510,8 +523,26 @@ class BackupPlatformChannels(
     }
   }
 
+  private fun runSchedulerIo(
+    result: MethodChannel.Result,
+    fallbackMessage: String,
+    block: () -> Unit,
+  ) {
+    scope.launch(schedulerDispatcher) {
+      try {
+        block()
+        withContext(Dispatchers.Main) { result.success(null) }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        withContext(Dispatchers.Main) {
+          result.error("SCHEDULE_FAILED", e.localizedMessage ?: fallbackMessage, null)
+        }
+      }
+    }
+  }
+
   private fun handleSchedulerCall(call: MethodCall, result: MethodChannel.Result) {
-    val prefs = appContext.getSharedPreferences(SCHEDULE_PREFS_NAME, Context.MODE_PRIVATE)
     when (call.method) {
       "syncSchedule" -> {
         val enabled = call.argument<Boolean>("enabled") ?: false
@@ -522,11 +553,12 @@ class BackupPlatformChannels(
         val requiresNetwork = call.argument<Boolean>("requiresNetwork") ?: true
         val requiresUnmetered = call.argument<Boolean>("requiresUnmetered") ?: true
         val lastCompletedAt = call.argument<Number>("lastCompletedAt")?.toLong()
-        runIo(result, "SCHEDULE_FAILED", "Failed to sync backup schedule.") {
+        runSchedulerIo(result, "Failed to sync backup schedule.") {
+          val prefs = appContext.getSharedPreferences(SCHEDULE_PREFS_NAME, Context.MODE_PRIVATE)
           prefs.edit().apply {
             putBoolean(PREF_ENABLED, enabled)
             putLong(PREF_INTERVAL_SECONDS, intervalSeconds)
-            if (lastCompletedAt != null && lastCompletedAt > 0L) {
+            if (enabled && lastCompletedAt != null && lastCompletedAt > 0L) {
               putLong(PREF_LAST_COMPLETED_AT, lastCompletedAt)
             } else {
               remove(PREF_LAST_COMPLETED_AT)
@@ -535,7 +567,7 @@ class BackupPlatformChannels(
           val workManager = WorkManager.getInstance(appContext)
           if (!enabled) {
             workManager.cancelUniqueWork(UNIQUE_WORK_NAME)
-            return@runIo null
+            return@runSchedulerIo
           }
           val networkType = when {
             !requiresNetwork -> NetworkType.NOT_REQUIRED
@@ -559,24 +591,27 @@ class BackupPlatformChannels(
             ExistingPeriodicWorkPolicy.UPDATE,
             request,
           )
-          null
         }
       }
       "recordLastCompletedAt" -> {
         val completedAt = call.argument<Number>("lastCompletedAt")?.toLong() ?: 0L
         if (completedAt > 0L) {
-          prefs.edit().putLong(PREF_LAST_COMPLETED_AT, completedAt).apply()
+          runSchedulerIo(result, "Failed to record last completed backup timestamp.") {
+            val prefs = appContext.getSharedPreferences(SCHEDULE_PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().putLong(PREF_LAST_COMPLETED_AT, completedAt).apply()
+          }
+        } else {
+          result.success(null)
         }
-        result.success(null)
       }
       "cancelSchedule" -> {
-        runIo(result, "SCHEDULE_FAILED", "Failed to cancel backup schedule.") {
+        runSchedulerIo(result, "Failed to cancel backup schedule.") {
+          val prefs = appContext.getSharedPreferences(SCHEDULE_PREFS_NAME, Context.MODE_PRIVATE)
           prefs.edit()
             .putBoolean(PREF_ENABLED, false)
             .remove(PREF_LAST_COMPLETED_AT)
             .apply()
           WorkManager.getInstance(appContext).cancelUniqueWork(UNIQUE_WORK_NAME)
-          null
         }
       }
       else -> result.notImplemented()

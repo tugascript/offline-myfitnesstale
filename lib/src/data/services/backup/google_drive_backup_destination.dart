@@ -239,10 +239,7 @@ final class GoogleDriveBackupDestination implements BackupDestination {
     action: (token) async {
       final folderId = _isValidDriveId(destinationUri)
           ? destinationUri!
-          : await _findBackupFolderId(
-              token: token,
-              cachedFolderId: destinationUri,
-            );
+          : await _findBackupFolderId(token: token);
       if (folderId == null) {
         return <RemoteBackupFileDto>[];
       }
@@ -317,12 +314,6 @@ final class GoogleDriveBackupDestination implements BackupDestination {
       final request = http.Request('GET', uri)
         ..headers.addAll(_authHeaders(token));
       final streamed = await _send(() => _httpClient.send(request));
-      if (streamed.statusCode == 401) {
-        try {
-          await streamed.stream.drain<void>().timeout(_requestTimeout);
-        } catch (_) {}
-        throw const _UnauthorizedException();
-      }
       if (streamed.statusCode < 200 || streamed.statusCode >= 300) {
         _throwHttpStatusError(
           streamed.statusCode,
@@ -443,59 +434,30 @@ final class GoogleDriveBackupDestination implements BackupDestination {
     required bool interactiveAuth,
     required Future<T> Function(String token) action,
   }) async {
-    final token = await _authorize(interactive: interactiveAuth);
-    if (token == null) {
-      throw const BackupDestinationException(
-        BackupErrorCode.authRequired,
-        'Google Drive sign-in was cancelled.',
-      );
-    }
-    try {
-      return await action(token);
-    } on _UnauthorizedException {
-      _invalidateTokenCache();
-      await _authClient.clearToken(token: token);
-      final refreshed = await _authorize(interactive: interactiveAuth);
-      if (refreshed == null) {
-        throw const BackupDestinationException(
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final token = await _authorize(interactive: interactiveAuth);
+      if (token == null) {
+        throw BackupDestinationException(
           BackupErrorCode.authRequired,
-          'Google Drive authorization expired. Please reconnect.',
+          attempt == 0
+              ? 'Google Drive sign-in was cancelled.'
+              : 'Google Drive authorization expired. Please reconnect.',
         );
       }
       try {
-        return await action(refreshed);
+        return await action(token);
       } on _UnauthorizedException {
         _invalidateTokenCache();
-        await _authClient.clearToken(token: refreshed);
-        throw const BackupDestinationException(
-          BackupErrorCode.authRequired,
-          'Google Drive authorization expired. Please reconnect.',
-        );
+        await _authClient.clearToken(token: token);
       }
     }
+    throw const BackupDestinationException(
+      BackupErrorCode.authRequired,
+      'Google Drive authorization expired. Please reconnect.',
+    );
   }
 
-  Future<String?> _findBackupFolderId({
-    required String token,
-    String? cachedFolderId,
-  }) async {
-    if (_isValidDriveId(cachedFolderId)) {
-      final verifyUri = Uri.parse(
-        '$_driveFilesBase/${Uri.encodeComponent(cachedFolderId!)}',
-      ).replace(queryParameters: const {'fields': 'id,trashed'});
-      final verifyResp = await _send(
-        () => _httpClient.get(verifyUri, headers: _authHeaders(token)),
-      );
-      if (verifyResp.statusCode == 401) throw const _UnauthorizedException();
-      if (verifyResp.statusCode == 200) {
-        final decoded = _decodeJsonMap(verifyResp.body);
-        final id = decoded['id'] as String?;
-        if (decoded['trashed'] != true && _isValidDriveId(id)) {
-          return id;
-        }
-      }
-    }
-
+  Future<String?> _findBackupFolderId({required String token}) async {
     const query =
         "mimeType = 'application/vnd.google-apps.folder' and trashed = false "
         "and (appProperties has { key='$folderPropertyKey' and value='true' } "
@@ -525,14 +487,8 @@ final class GoogleDriveBackupDestination implements BackupDestination {
     return fallbackId;
   }
 
-  Future<String> _resolveOrCreateFolder({
-    required String token,
-    String? cachedFolderId,
-  }) async {
-    final existing = await _findBackupFolderId(
-      token: token,
-      cachedFolderId: cachedFolderId,
-    );
+  Future<String> _resolveOrCreateFolder({required String token}) async {
+    final existing = await _findBackupFolderId(token: token);
     if (existing != null) return existing;
 
     final decoded = await _requestJson(
@@ -622,7 +578,8 @@ final class GoogleDriveBackupDestination implements BackupDestination {
 
     Object? sendError;
     StackTrace? sendStackTrace;
-    final responseFuture = _send(() => _httpClient.send(request))
+    final responseFuture = _httpClient
+        .send(request)
         .then<http.StreamedResponse?>(
           (resp) => resp,
           onError: (Object error, StackTrace st) {
@@ -641,7 +598,7 @@ final class GoogleDriveBackupDestination implements BackupDestination {
         await request.sink.addStream(
           _cancelableFileStream(stagedFile, fileCancelCompleter.future),
         );
-        if (!abortCompleter.isCompleted) {
+        if (!fileCancelCompleter.isCompleted) {
           request.sink.add(suffixBytes);
         }
         closeSinkSafely();
@@ -659,7 +616,10 @@ final class GoogleDriveBackupDestination implements BackupDestination {
     } on TimeoutException {
       abortRequest();
       unawaited(
-        responseFuture.then((r) => r?.stream.drain<void>(), onError: (_) {}),
+        responseFuture.then(
+          (r) => r?.stream.drain<void>().catchError((_) {}),
+          onError: (_) {},
+        ),
       );
       closeSinkSafely();
       throw const BackupDestinationException(
