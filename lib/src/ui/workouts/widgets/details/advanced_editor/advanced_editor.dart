@@ -442,6 +442,12 @@ class _AdvancedEditorState extends State<AdvancedEditor>
           busy: isBusy,
           dataVersion: _rows.dataVersion,
           buildItems: () => _rows.values.map((set) => set.toDraft()).toList(),
+          buildBaselineItems: widget.initialEditorSets != null
+              ? () =>
+                    _mapSets(widget.initialSets)
+                        .map((set) => set.toDraft())
+                        .toList()
+              : null,
           onRestore: (data) => mutateRows(
             () => _rows.replaceAll(
               data.map(ComplexSetEditorData.fromDraft).toList(),

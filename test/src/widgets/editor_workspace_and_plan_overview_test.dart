@@ -77,6 +77,7 @@ void main() {
     int? itemCount,
     ValueNotifier<int>? dataVersion,
     List<Map<String, Object?>> Function()? buildItems,
+    List<Map<String, Object?>> Function()? buildBaselineItems,
     void Function(List<Map<String, dynamic>>)? restore,
     void Function(Map<String, dynamic>)? restoreMetadata,
     Future<bool> Function()? save,
@@ -101,6 +102,7 @@ void main() {
         () => const [
           {'id': 1},
         ],
+    buildBaselineItems: buildBaselineItems,
     restore: restore ?? (_) {},
     restoreMetadata: restoreMetadata,
     add: () {},
@@ -1425,6 +1427,115 @@ void main() {
         await tester.runAsync(() => h.dao.read(scope)),
         contains('"id":2'),
       );
+    },
+  );
+
+  testWidgets(
+    'EditorWorkspace keeps stable saved-template fingerprint when startsDirty is true and detects stale favorite on reopen',
+    (tester) async {
+      final dao = EditorDraftDao();
+      const scope = 'workout:upgrade-fingerprint';
+      final dataVersion = ValueNotifier<int>(0);
+      addTearDown(dataVersion.dispose);
+
+      // Session 1: Basic -> Advanced upgrade with staged metadata and unsaved rows
+      await tester.pumpWidget(
+        MaterialApp(
+          home: buildWorkspace(
+            key: const ValueKey('upgrade-1'),
+            scope: scope,
+            revision: '1',
+            startsDirty: true,
+            baselineMetadata: const {
+              'name': 'Push Day',
+              'isFavorite': false,
+              'editorType': 'basic',
+            },
+            metadata: const {
+              'name': 'Push Day',
+              'isFavorite': false,
+              'editorType': 'advanced',
+            },
+            dataVersion: dataVersion,
+            buildBaselineItems: () => const [
+              {'id': 1, 'reps': 8},
+            ],
+            buildItems: () => const [
+              {'id': 1, 'reps': 10},
+            ],
+          ),
+        ),
+      );
+      await pumpUntilFound(tester, find.text('Body'));
+      await tester.pump(const Duration(milliseconds: 450));
+      final savedRaw = await waitForDraft(
+        tester,
+        dao,
+        scope,
+        '"editorType":"advanced"',
+      );
+      expect(savedRaw, isNotNull);
+      final savedBase =
+          (jsonDecode(savedRaw!) as Map<String, dynamic>)['base'] as String;
+      expect(savedBase, isNotEmpty);
+
+      // Session 2: Reopen with identical saved baseline -> matches and offers Resume
+      await tester.pumpWidget(
+        MaterialApp(
+          home: buildWorkspace(
+            key: const ValueKey('upgrade-2'),
+            scope: scope,
+            revision: '1',
+            startsDirty: true,
+            baselineMetadata: const {
+              'name': 'Push Day',
+              'isFavorite': false,
+              'editorType': 'basic',
+            },
+            dataVersion: dataVersion,
+            buildItems: () => const [
+              {'id': 1, 'reps': 8},
+            ],
+          ),
+        ),
+      );
+      await pumpUntilFound(
+        tester,
+        find.text('Resume unfinished changes?'),
+        settle: false,
+      );
+      expect(find.text('Resume unfinished changes?'), findsOneWidget);
+      expect(find.text('Saved version changed'), findsNothing);
+
+      // Session 3: Saved workout favorite changed externally -> must warn instead of Resume
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: buildWorkspace(
+            key: const ValueKey('upgrade-3'),
+            scope: scope,
+            revision: '1',
+            startsDirty: true,
+            baselineMetadata: const {
+              'name': 'Push Day',
+              'isFavorite': true,
+              'editorType': 'basic',
+            },
+            dataVersion: dataVersion,
+            buildItems: () => const [
+              {'id': 1, 'reps': 8},
+            ],
+          ),
+        ),
+      );
+      await pumpUntilFound(
+        tester,
+        find.text('Saved version changed'),
+        settle: false,
+      );
+      expect(find.text('Saved version changed'), findsOneWidget);
+      expect(find.text('Resume unfinished changes?'), findsNothing);
     },
   );
 }

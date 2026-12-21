@@ -44,6 +44,7 @@ class EditorWorkspace extends StatefulWidget {
   final Widget sliver;
   final ScrollController? scrollController;
   final List<Map<String, Object?>> Function() buildItems;
+  final List<Map<String, Object?>> Function()? buildBaselineItems;
   final ValueListenable<int> dataVersion;
   final ValueChanged<List<Map<String, dynamic>>> restore;
   final VoidCallback? add;
@@ -76,6 +77,7 @@ class EditorWorkspace extends StatefulWidget {
     this.skipResume = false,
     this.onDraftDiscarded,
     required this.buildItems,
+    this.buildBaselineItems,
     required this.dataVersion,
     required this.scope,
     required this.title,
@@ -158,6 +160,13 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
 
   String _encodeSnapshot(String itemsJson) => '$_snapshotPrefix$itemsJson}';
 
+  String _buildBaselineSnapshot(String baselineItemsJson) {
+    if (widget.baselineMetadata == null) {
+      return _encodeSnapshot(baselineItemsJson);
+    }
+    return '{"revision":${jsonEncode(widget.revision)},"baseDetails":${jsonEncode(widget.baselineMetadata)},"details":null,"rows":$baselineItemsJson}';
+  }
+
   void _materializeSnapshot({required bool notifyUi}) {
     if (!_itemsStale && !_metadataStale) {
       return;
@@ -171,7 +180,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       _metadataStale = false;
     }
     _current = _encodeSnapshot(_currentItemsJson);
-    final isDirty = _baseSnapshot != _current;
+    final isDirty = _forceFullSave || _baseSnapshot != _current;
     if (_dirty != isDirty) {
       _dirty = isDirty;
       if (notifyUi && !_disposing && mounted) {
@@ -265,13 +274,15 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     super.initState();
     _forceFullSave = widget.startsDirty;
     _initialItems = _currentItemsJson = jsonEncode(_resolveItems());
+    final baselineItemsJson = widget.buildBaselineItems != null
+        ? jsonEncode(widget.buildBaselineItems!())
+        : _currentItemsJson;
     _snapshotPrefix = _buildSnapshotPrefix();
     _recordSyncedInputs();
-    final encoded = _encodeSnapshot(_currentItemsJson);
-    _current = encoded;
-    _baseSnapshot = widget.startsDirty ? '' : encoded;
-    _baseHash = _baseSnapshot.isEmpty ? '' : _hashSnapshot(_baseSnapshot);
-    _dirty = _baseSnapshot != _current;
+    _current = _encodeSnapshot(_currentItemsJson);
+    _baseSnapshot = _buildBaselineSnapshot(baselineItemsJson);
+    _baseHash = _hashSnapshot(_baseSnapshot);
+    _dirty = _forceFullSave || _baseSnapshot != _current;
     widget.dataVersion.addListener(_onDataVersionChanged);
     WidgetsBinding.instance.addObserver(this);
     _resume();
@@ -585,8 +596,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     _snapshotPrefix = _buildSnapshotPrefix();
     _recordSyncedInputs();
     final encoded = _encodeSnapshot(currentRowsJson);
-    _baseSnapshot = encoded;
-    _baseHash = _hashSnapshot(encoded);
+    _baseSnapshot = _buildBaselineSnapshot(currentRowsJson);
+    _baseHash = _hashSnapshot(_baseSnapshot);
     _current = encoded;
     _itemsStale = false;
     _metadataStale = false;
