@@ -470,7 +470,7 @@ void main() {
   );
 
   testWidgets(
-    'defers tab warm-up until home active data loads complete so skeleton does not flicker',
+    'mounts Plan and Macros tabs lazily on first visit instead of warming up offscreen',
     (tester) async {
       final profileGate = Completer<void>()..complete();
       final planGate = Completer<void>();
@@ -492,12 +492,7 @@ void main() {
         macroCubit: macroCubit,
       );
       await tester.pump();
-
-      // Advance past initial warm-up delay while HomeScreen loads are still in flight.
-      await tester.pump(const Duration(milliseconds: 250));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 150));
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
 
       expect(
         find.byType(CurrentWorkoutPlanScreen, skipOffstage: false),
@@ -518,26 +513,18 @@ void main() {
         findsOneWidget,
       );
 
-      // Complete home active loads -> next warm-up step mounts tabs cleanly.
+      // Even after Home active loads complete, unvisited tabs stay unmounted.
       planGate.complete();
       macroGate.complete();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 150));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(
         find.byType(CurrentWorkoutPlanScreen, skipOffstage: false),
-        findsOneWidget,
+        findsNothing,
       );
-
-      await tester.pump(const Duration(milliseconds: 150));
-      await tester.pump();
       expect(
         find.byType(MacroTrackerScreen, skipOffstage: false),
-        findsOneWidget,
+        findsNothing,
       );
-      expect(macroCubit.dailyLogCalls, 0);
-
-      await tester.pumpAndSettle();
       expect(
         find.descendant(
           of: find.byType(HomeScreen),
@@ -548,7 +535,20 @@ void main() {
         findsOneWidget,
       );
 
-      // Opening the warmed-up Macros tab loads today's diary once visible.
+      // Visiting Plan mounts it on demand.
+      await tester.tap(
+        find.descendant(
+          of: find.byType(BottomNavigationBar),
+          matching: find.text('Plan'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byType(CurrentWorkoutPlanScreen, skipOffstage: false),
+        findsOneWidget,
+      );
+
+      // Visiting Macros mounts it on demand and loads today's diary once.
       await tester.tap(
         find.descendant(
           of: find.byType(BottomNavigationBar),
@@ -556,12 +556,16 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(
+        find.byType(MacroTrackerScreen, skipOffstage: false),
+        findsOneWidget,
+      );
       expect(macroCubit.dailyLogCalls, 1);
     },
   );
 
   testWidgets(
-    'preserves active macro goal failure across offscreen tracker warm-up and recovers on Home retry',
+    'preserves active macro goal failure on Home without mounting tracker offscreen and recovers on Home retry',
     (tester) async {
       final profileGate = Completer<void>()..complete();
       final profileCubit = _TestProfileCubit(
@@ -580,17 +584,11 @@ void main() {
         workoutPlanCubit: workoutPlanCubit,
         macroCubit: macroCubit,
       );
-      await tester.pump();
-      // Advance through staggered warm-up timers (Plan at 250ms, Macros at +150ms).
-      await tester.pump(const Duration(milliseconds: 250));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 150));
       await tester.pumpAndSettle();
 
-      // Offscreen warm-up mounted MacroTrackerScreen without wiping Home's error.
       expect(
         find.byType(MacroTrackerScreen, skipOffstage: false),
-        findsOneWidget,
+        findsNothing,
       );
       expect(macroCubit.loadCalls, 1);
       expect(macroCubit.dailyLogCalls, 0);
@@ -643,16 +641,11 @@ void main() {
         workoutPlanCubit: workoutPlanCubit,
         macroCubit: macroCubit,
       );
-      await tester.pump();
-      // Mount MacroTrackerScreen offscreen first via warm-up timers.
-      await tester.pump(const Duration(milliseconds: 250));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 150));
       await tester.pumpAndSettle();
 
       expect(
         find.byType(MacroTrackerScreen, skipOffstage: false),
-        findsOneWidget,
+        findsNothing,
       );
       expect(macroCubit.loadCalls, 1);
       expect(macroCubit.dailyLogCalls, 0);
@@ -675,7 +668,7 @@ void main() {
   );
 
   testWidgets(
-    'offscreen warm-up does not pop up MacroGoalFormModal when no active macro goal exists',
+    'does not mount Macros or pop up MacroGoalFormModal until the user visits Macros',
     (tester) async {
       final profileGate = Completer<void>()..complete();
       final profileCubit = _TestProfileCubit(
@@ -691,15 +684,11 @@ void main() {
         workoutPlanCubit: workoutPlanCubit,
         macroCubit: macroCubit,
       );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 250));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 150));
       await tester.pumpAndSettle();
 
       expect(
         find.byType(MacroTrackerScreen, skipOffstage: false),
-        findsOneWidget,
+        findsNothing,
       );
       expect(find.byType(MacroGoalFormModal), findsNothing);
       expect(macroCubit.dailyLogCalls, 0);

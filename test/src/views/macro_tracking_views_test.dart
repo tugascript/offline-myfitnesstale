@@ -52,14 +52,12 @@ import 'package:myfitnesstale/src/ui/foods/screens/foods_screen.dart';
 import 'package:myfitnesstale/src/ui/home/screens/home_screen.dart';
 import 'package:myfitnesstale/src/ui/home/screens/main_navigation_screen.dart';
 import 'package:myfitnesstale/src/ui/home/screens/profile/profile_screen.dart';
-import 'package:myfitnesstale/src/ui/common/common.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/macros/screens/macro_goals_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/screens/macro_tracker_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/utils/tacker_scope.dart';
 import 'package:myfitnesstale/src/ui/macros/utils/tracker_body_states.dart';
 import 'package:myfitnesstale/src/ui/macros/view_models/states/macro_tracking_state.dart';
-import 'package:myfitnesstale/src/ui/macros/widgets/goals/macro_goal_card.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/goals/macro_goal_form_modal.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/log_food_modal.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/tracker/macro_tracker_date_navigator.dart';
@@ -937,12 +935,13 @@ void main() {
     });
 
     testWidgets(
-      'warms up unvisited tabs offscreen in staggered steps after home settles',
+      'mounts unvisited tabs lazily on first tap instead of warming up offscreen',
       (tester) async {
         await tester.pumpWidget(
           buildAppHarness(child: const MainNavigationScreen()),
         );
         await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
 
         expect(
           find.byType(CurrentWorkoutPlanScreen, skipOffstage: false),
@@ -954,31 +953,47 @@ void main() {
         );
         expect(find.byType(ProfileScreen, skipOffstage: false), findsNothing);
 
-        await tester.pump(const Duration(milliseconds: 250));
+        await tester.tap(
+          find.descendant(
+            of: find.byType(BottomNavigationBar),
+            matching: find.text('Plan'),
+          ),
+        );
         await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
         expect(
           find.byType(CurrentWorkoutPlanScreen, skipOffstage: false),
           findsOneWidget,
         );
-        expect(find.byType(CurrentWorkoutPlanScreen), findsNothing);
         expect(
           find.byType(MacroTrackerScreen, skipOffstage: false),
           findsNothing,
         );
 
-        await tester.pump(const Duration(milliseconds: 150));
+        await tester.tap(
+          find.descendant(
+            of: find.byType(BottomNavigationBar),
+            matching: find.text('Macros'),
+          ),
+        );
         await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
         expect(
           find.byType(MacroTrackerScreen, skipOffstage: false),
           findsOneWidget,
         );
-        expect(find.byType(MacroTrackerScreen), findsNothing);
         expect(find.byType(ProfileScreen, skipOffstage: false), findsNothing);
 
-        await tester.pump(const Duration(milliseconds: 150));
+        await tester.tap(
+          find.descendant(
+            of: find.byType(BottomNavigationBar),
+            matching: find.text('Profile'),
+          ),
+        );
         await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
         expect(find.byType(ProfileScreen, skipOffstage: false), findsOneWidget);
-        expect(find.byType(ProfileScreen), findsNothing);
+        expect(find.byType(ProfileScreen), findsOneWidget);
       },
     );
 
@@ -3354,13 +3369,25 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Current Macro Goal'), findsOneWidget);
+        expect(find.text('Cut'), findsWidgets);
+        await tester.scrollUntilVisible(
+          find.text('Macro Goals History'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
         expect(find.text('Macro Goals History'), findsOneWidget);
-        expect(find.byType(MacroGoalCard), findsNWidgets(2));
-        expect(find.byType(GoalPhaseBadge), findsNWidgets(3));
-        expect(find.text('Cut'), findsOneWidget);
-        expect(find.text('Bulk'), findsOneWidget);
-        expect(find.text('Maintain'), findsOneWidget);
         expect(tester.takeException(), isNull);
+        for (final label in ['Bulk', 'Maintain']) {
+          await tester.scrollUntilVisible(
+            find.text(label),
+            300,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pumpAndSettle();
+          expect(find.text(label), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
       },
     );
 
@@ -3397,7 +3424,12 @@ void main() {
         final retryBtn = find.byKey(const ValueKey('macro-goal-history-retry'));
         expect(retryBtn, findsOneWidget);
         macroCubit.getMacroGoalsOffsets.clear();
-        await tester.ensureVisible(retryBtn);
+        await tester.scrollUntilVisible(
+          retryBtn,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
         await tester.tap(retryBtn);
         await tester.pump();
         expect(macroCubit.getMacroGoalsOffsets, [0]);

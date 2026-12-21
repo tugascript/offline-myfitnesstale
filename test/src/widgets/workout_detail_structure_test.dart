@@ -526,10 +526,138 @@ void main() {
 
         expect(tester.takeException(), isNull);
         expect(find.byType(WorkoutBlockStrip), findsOneWidget);
-        expect(
-          find.byType(WorkoutSetCard, skipOffstage: false),
-          findsNWidgets(5),
+        // Lazy SliverList builds visible blocks on demand as the user scrolls.
+        final scrollable = find.byType(Scrollable).first;
+        var sawCard = false;
+        for (var i = 0; i < 6; i++) {
+          if (find.byType(WorkoutSetCard).evaluate().isNotEmpty) {
+            sawCard = true;
+          }
+          await tester.drag(scrollable, const Offset(0, -400));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        }
+        expect(sawCard, isTrue);
+      },
+    );
+
+    testWidgets(
+      'lazily builds large 30-set workout and jumps to off-screen blocks',
+      (tester) async {
+        tester.view.physicalSize = const Size(430, 932);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final manySets = List.generate(
+          30,
+          (i) => WorkoutSetDto(
+            id: i + 1,
+            position: i + 1,
+            setType: WorkoutSetType.standard,
+            minSets: 3,
+            recommendedRestSecs: 90,
+            totalExercises: 1,
+            totalReps: 30,
+            exercises: [
+              WorkoutSetExerciseDto(
+                id: i + 1,
+                position: 1,
+                minReps: 8,
+                maxReps: 12,
+                exerciseId: 100 + i,
+                toMaxReps: false,
+                exercise: ExerciseDto(
+                  id: 100 + i,
+                  name: 'Exercise ${i + 1}',
+                  description: 'Desc ${i + 1}',
+                  details: const StrengthExerciseDetails(
+                    muscleGroup: MuscleGroup.push,
+                    muscles: TargetMuscles(
+                      primary: {Muscle.chest},
+                      secondary: {Muscle.triceps},
+                    ),
+                    weightProgress: ExerciseWeightProgress.positive,
+                  ),
+                  isFavorite: false,
+                  createdBy: CreatedBy.system,
+                ),
+              ),
+            ],
+          ),
         );
+        final workout = WorkoutDto(
+          id: 99,
+          name: 'Mega 30-Set Workout',
+          difficulty: Difficulty.advanced,
+          version: 1,
+          isFavorite: false,
+          totalSets: 90,
+          totalReps: 900,
+          muscleGroups: const {MuscleGroup.push},
+          muscles: const TargetMuscles(
+            primary: {Muscle.chest},
+            secondary: {Muscle.triceps},
+          ),
+          editorType: EditorType.basic,
+          createdBy: CreatedBy.user,
+          sets: manySets,
+        );
+        final cubit = _FakeWorkoutCubit(workout);
+        addTearDown(cubit.close);
+
+        await tester.pumpWidget(
+          BlocProvider<WorkoutCubit>.value(
+            value: cubit,
+            child: MaterialApp.router(
+              routerConfig: GoRouter(
+                initialLocation: '/workouts/99',
+                routes: [
+                  GoRoute(
+                    path: '/workouts/:id',
+                    builder: (_, _) => const WorkoutDetailScreen(workoutId: 99),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final initialCards = find.byType(WorkoutSetCard).evaluate().length;
+        expect(initialCards, greaterThan(0));
+        expect(initialCards, lessThan(12));
+
+        // Jump to off-screen block #25 via WorkoutBlockStrip.
+        final stripScrollable = find.descendant(
+          of: find.byType(WorkoutBlockStrip),
+          matching: find.byType(Scrollable),
+        );
+        await tester.scrollUntilVisible(
+          find.text('25 Standard · 3×'),
+          200,
+          scrollable: stripScrollable,
+        );
+        await tester.tap(find.text('25 Standard · 3×'));
+        await tester.pumpAndSettle();
+        expect(find.text('Exercise 25'), findsOneWidget);
+
+        // Jump back up to block #1.
+        await tester.scrollUntilVisible(
+          find.byType(WorkoutBlockStrip),
+          -500,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.scrollUntilVisible(
+          find.text('1 Standard · 3×'),
+          -200,
+          scrollable: stripScrollable,
+        );
+        await tester.tap(find.text('1 Standard · 3×'));
+        await tester.pumpAndSettle();
+        expect(find.text('Exercise 1'), findsOneWidget);
       },
     );
   });

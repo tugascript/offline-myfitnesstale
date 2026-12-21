@@ -436,6 +436,11 @@ void main() {
           findsOneWidget,
         );
         expect(find.textContaining('PUSH DAY'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('Bench Press'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(find.text('Bench Press'), findsOneWidget);
       },
     );

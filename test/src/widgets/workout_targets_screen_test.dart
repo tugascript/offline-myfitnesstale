@@ -653,7 +653,11 @@ void main() {
           initialLocation: '/workouts/1',
         );
 
-        await tester.ensureVisible(find.text('TARGETS'));
+        await tester.scrollUntilVisible(
+          find.text('TARGETS'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
         await tester.tap(find.text('TARGETS'));
         await tester.pumpAndSettle();
 
@@ -1040,9 +1044,18 @@ void main() {
           surfaceSize: const Size(320, 640),
           textScale: 2.0,
         );
+        await tester.scrollUntilVisible(
+          find.byType(WorkoutSetCard),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(find.byType(WorkoutSetCard), findsOneWidget);
 
-        await tester.ensureVisible(find.text('TARGETS'));
+        await tester.scrollUntilVisible(
+          find.text('TARGETS'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
         await tester.tap(find.text('TARGETS'));
         await tester.pumpAndSettle();
 
