@@ -66,59 +66,45 @@ bool isImmediatePredecessorOfCursor(
   required int setNumber,
   required int exercisePosition,
 }) {
-  var nextSetPos = setPosition;
-  var nextSetNum = setNumber;
-  var nextExPos = exercisePosition + 1;
-
+  final int exCount;
+  final int maxSets;
   if (activeState.isCardio) {
     final sets = activeState.workout?.cardioSets;
     if (sets == null || setPosition < 0 || setPosition >= sets.length) {
       return false;
     }
     final originSet = sets[setPosition];
-    final exCount = originSet.exercises?.length ?? 0;
-    if (exCount == 0 ||
-        exercisePosition < 0 ||
-        exercisePosition >= exCount ||
-        setNumber < 1 ||
-        setNumber > originSet.rounds) {
-      return false;
-    }
-    if (nextExPos >= exCount) {
-      if (nextSetNum < originSet.rounds) {
-        nextSetNum++;
-        nextExPos = 0;
-      } else {
-        nextSetPos++;
-        nextSetNum = 1;
-        nextExPos = 0;
-      }
-    }
+    exCount = originSet.exercises?.length ?? 0;
+    maxSets = originSet.rounds;
   } else {
     final sets = activeState.workout?.sets;
     if (sets == null || setPosition < 0 || setPosition >= sets.length) {
       return false;
     }
     final originSet = sets[setPosition];
-    final exCount = originSet.exercises?.length ?? 0;
-    final maxSets = originSet.maxSets ?? originSet.minSets;
-    if (exCount == 0 ||
-        exercisePosition < 0 ||
-        exercisePosition >= exCount ||
-        setNumber < 1 ||
-        setNumber > maxSets) {
-      return false;
+    exCount = originSet.exercises?.length ?? 0;
+    maxSets = originSet.maxSets ?? originSet.minSets;
+  }
+
+  if (exCount == 0 ||
+      exercisePosition < 0 ||
+      exercisePosition >= exCount ||
+      setNumber < 1 ||
+      setNumber > maxSets) {
+    return false;
+  }
+
+  var nextSetPos = setPosition;
+  var nextSetNum = setNumber;
+  var nextExPos = exercisePosition + 1;
+  if (nextExPos >= exCount) {
+    if (nextSetNum < maxSets) {
+      nextSetNum++;
+    } else {
+      nextSetPos++;
+      nextSetNum = 1;
     }
-    if (nextExPos >= exCount) {
-      if (nextSetNum < maxSets) {
-        nextSetNum++;
-        nextExPos = 0;
-      } else {
-        nextSetPos++;
-        nextSetNum = 1;
-        nextExPos = 0;
-      }
-    }
+    nextExPos = 0;
   }
 
   return nextSetPos == activeState.currentSetPosition &&
@@ -501,8 +487,57 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
     );
   }
 
-  Future<bool> _persistDraft(ActiveWorkoutState activeState) async {
-    if (_isAdvancingStep || _isCancelling || activeState.isLoading) return true;
+  void _beginRest(
+    ActiveWorkoutCubit cubit,
+    ActiveWorkoutState originState, {
+    int? recommendedSecs,
+    bool isRoundRest = false,
+  }) {
+    if (originState.isCardio) {
+      _clearCardioDraftInputs();
+    } else {
+      _clearStrengthDraftInputs();
+    }
+    _restStartedAt = clock.now();
+    _restCursorAlreadyAdvanced = false;
+    _restOriginSetPosition = originState.currentSetPosition;
+    _restOriginSetNumber = originState.currentSetNumber;
+    _restOriginExercisePosition = originState.currentExercisePosition;
+    _restAdjustmentSecs = 0;
+    cubit.startRest(recommendedSecs: recommendedSecs, isRoundRest: isRoundRest);
+    unawaited(_persistDraft(cubit.state, allowWhileAdvancing: true));
+  }
+
+  Future<void> _finishRestAdvance(
+    ActiveWorkoutCubit cubit, {
+    required bool alreadyAdvanced,
+  }) async {
+    await _clearPersistedDraft(cubit.state.workoutRecord?.id);
+    if (!mounted) return;
+    if (alreadyAdvanced) {
+      cubit.stopRest();
+    } else {
+      cubit.nextExercise();
+    }
+  }
+
+  Future<void> _skipOptionalSet() => _runStepAdvance((cubit) async {
+    _editGeneration++;
+    await _clearPersistedDraft(cubit.state.workoutRecord?.id);
+    if (mounted) {
+      await cubit.skipToNextSet();
+    }
+  });
+
+  Future<bool> _persistDraft(
+    ActiveWorkoutState activeState, {
+    bool allowWhileAdvancing = false,
+  }) async {
+    if ((!allowWhileAdvancing && _isAdvancingStep) ||
+        _isCancelling ||
+        activeState.isLoading) {
+      return true;
+    }
     final recordId = activeState.workoutRecord?.id;
     if (recordId == null || !_hasActiveSession(activeState)) return true;
     final draft = _buildCurrentDraft(activeState);
@@ -666,9 +701,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
     required int quantity,
     required int durationSecs,
     required int rpe,
-  }) async {
-    final cubit = context.read<ActiveWorkoutCubit>();
-    if (cubit.state.isLoading) return;
+  }) => _runStepAdvance((cubit) async {
     _editGeneration++;
 
     final totalBlocks = activeState.workout?.cardioSets?.length ?? 0;
@@ -698,69 +731,45 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
     if (!mounted || cubit.state.error != null) return;
 
     if (isFinalStepOfWorkout) {
-      await _clearPersistedDraft(cubit.state.workoutRecord?.id);
-      if (!mounted) return;
-      cubit.nextExercise();
+      await _finishRestAdvance(cubit, alreadyAdvanced: false);
       return;
     }
 
     if (!isLastExerciseInRound) {
       if (currentCardioSet.setType == CardioSetType.interval &&
           cardioExercise.restSecs > 0) {
-        _clearCardioDraftInputs();
-        _restStartedAt = clock.now();
-        _restCursorAlreadyAdvanced = false;
-        _restOriginSetPosition = activeState.currentSetPosition;
-        _restOriginSetNumber = activeState.currentSetNumber;
-        _restOriginExercisePosition = activeState.currentExercisePosition;
-        _restAdjustmentSecs = 0;
-        cubit.startRest(
+        _beginRest(
+          cubit,
+          activeState,
           recommendedSecs: cardioExercise.restSecs,
           isRoundRest: false,
         );
-        unawaited(_persistDraft(cubit.state));
       } else {
-        await _clearPersistedDraft(cubit.state.workoutRecord?.id);
-        if (!mounted) return;
-        cubit.nextExercise();
+        await _finishRestAdvance(cubit, alreadyAdvanced: false);
       }
       return;
     }
 
     if (currentCardioSet.restSecs > 0) {
-      _clearCardioDraftInputs();
-      _restStartedAt = clock.now();
-      _restCursorAlreadyAdvanced = false;
-      _restOriginSetPosition = activeState.currentSetPosition;
-      _restOriginSetNumber = activeState.currentSetNumber;
-      _restOriginExercisePosition = activeState.currentExercisePosition;
-      _restAdjustmentSecs = 0;
-      cubit.startRest(
+      _beginRest(
+        cubit,
+        activeState,
         recommendedSecs: currentCardioSet.restSecs,
         isRoundRest: true,
       );
-      unawaited(_persistDraft(cubit.state));
     } else if (!isLastRoundInBlock &&
         currentCardioSet.setType == CardioSetType.interval &&
         cardioExercise.restSecs > 0) {
-      _clearCardioDraftInputs();
-      _restStartedAt = clock.now();
-      _restCursorAlreadyAdvanced = false;
-      _restOriginSetPosition = activeState.currentSetPosition;
-      _restOriginSetNumber = activeState.currentSetNumber;
-      _restOriginExercisePosition = activeState.currentExercisePosition;
-      _restAdjustmentSecs = 0;
-      cubit.startRest(
+      _beginRest(
+        cubit,
+        activeState,
         recommendedSecs: cardioExercise.restSecs,
         isRoundRest: false,
       );
-      unawaited(_persistDraft(cubit.state));
     } else {
-      await _clearPersistedDraft(cubit.state.workoutRecord?.id);
-      if (!mounted) return;
-      cubit.nextExercise();
+      await _finishRestAdvance(cubit, alreadyAdvanced: false);
     }
-  }
+  });
 
   Widget? _buildBottomBar(
     ActiveWorkoutState activeState, {
@@ -794,16 +803,12 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
             : null,
         secondaryIcon: Icons.skip_next,
         onSecondaryPressed: isCardio && activeState.error != null
-            ? () => _runStepAdvance((cubit) async {
-                final alreadyAdvanced = _restCursorAlreadyAdvanced;
-                await _clearPersistedDraft(activeState.workoutRecord?.id);
-                if (!mounted) return;
-                if (alreadyAdvanced) {
-                  cubit.stopRest();
-                } else {
-                  cubit.nextExercise();
-                }
-              })
+            ? () => _runStepAdvance(
+                (cubit) => _finishRestAdvance(
+                  cubit,
+                  alreadyAdvanced: _restCursorAlreadyAdvanced,
+                ),
+              )
             : null,
       );
     }
@@ -839,13 +844,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
       },
       secondaryLabel: isOptional ? 'Skip to next group' : null,
       secondaryIcon: Icons.skip_next,
-      onSecondaryPressed: isOptional
-          ? () => _runStepAdvance((cubit) async {
-              _editGeneration++;
-              await _clearPersistedDraft(activeState.workoutRecord?.id);
-              if (mounted) cubit.skipToNextSet();
-            })
-          : null,
+      onSecondaryPressed: isOptional ? _skipOptionalSet : null,
     );
   }
 
@@ -1141,15 +1140,10 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
                                           return;
                                         }
                                       }
-                                      await _clearPersistedDraft(
-                                        cubit.state.workoutRecord?.id,
+                                      await _finishRestAdvance(
+                                        cubit,
+                                        alreadyAdvanced: alreadyAdvanced,
                                       );
-                                      if (!mounted) return;
-                                      if (alreadyAdvanced) {
-                                        cubit.stopRest();
-                                      } else {
-                                        cubit.nextExercise();
-                                      }
                                     }),
                                   )
                                 else if (currentCardioExercise.mode ==
@@ -1377,7 +1371,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
                                           return;
                                         }
                                       } else {
-                                        await cubit.logExerciseSet(
+                                        final logged = await cubit.logExerciseSet(
                                           position: workoutSetExercise.position,
                                           reps: _loggedReps,
                                           weight: _loggedWeightGrams,
@@ -1390,21 +1384,15 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
                                                 type: _loggedDifficultyType,
                                               ),
                                         );
-                                        if (!mounted ||
-                                            cubit.state.error != null) {
+                                        if (!mounted || !logged) {
                                           return;
                                         }
                                       }
 
-                                      await _clearPersistedDraft(
-                                        cubit.state.workoutRecord?.id,
+                                      await _finishRestAdvance(
+                                        cubit,
+                                        alreadyAdvanced: alreadyAdvanced,
                                       );
-                                      if (!mounted) return;
-                                      if (alreadyAdvanced) {
-                                        cubit.stopRest();
-                                      } else {
-                                        cubit.nextExercise();
-                                      }
                                     }),
                                   )
                                 else
@@ -1520,46 +1508,19 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
 
                                             if (isLastExercise &&
                                                 !isLastSetOfWorkout) {
-                                              _clearStrengthDraftInputs();
-                                              _restStartedAt = clock.now();
-                                              _restCursorAlreadyAdvanced =
-                                                  false;
-                                              _restOriginSetPosition =
-                                                  activeState
-                                                      .currentSetPosition;
-                                              _restOriginSetNumber =
-                                                  activeState.currentSetNumber;
-                                              _restOriginExercisePosition =
-                                                  activeState
-                                                      .currentExercisePosition;
-                                              _restAdjustmentSecs = 0;
-                                              cubit.startRest();
-                                              unawaited(
-                                                _persistDraft(cubit.state),
-                                              );
+                                              _beginRest(cubit, activeState);
                                             } else {
-                                              await _clearPersistedDraft(
-                                                cubit.state.workoutRecord?.id,
+                                              await _finishRestAdvance(
+                                                cubit,
+                                                alreadyAdvanced: false,
                                               );
-                                              if (mounted) {
-                                                cubit.nextExercise();
-                                              }
                                             }
                                           }),
                                       isOptional:
                                           currentSet.maxSets != null &&
                                           activeState.currentSetNumber >
                                               currentSet.minSets,
-                                      onSkip: () =>
-                                          _runStepAdvance((cubit) async {
-                                            _editGeneration++;
-                                            await _clearPersistedDraft(
-                                              cubit.state.workoutRecord?.id,
-                                            );
-                                            if (mounted) {
-                                              cubit.skipToNextSet();
-                                            }
-                                          }),
+                                      onSkip: _skipOptionalSet,
                                     );
                                   }(),
                               ],

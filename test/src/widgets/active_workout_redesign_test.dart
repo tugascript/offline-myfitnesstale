@@ -75,6 +75,16 @@ class _StubActiveWorkoutCubit extends ActiveWorkoutCubit {
   }) async {}
 
   @override
+  Future<bool> logExerciseSet({
+    required int position,
+    required int reps,
+    required int weight,
+    required int setNumber,
+    required WorkoutSetExerciseDifficulty difficulty,
+    int? restSecs,
+  }) async => true;
+
+  @override
   void startRest({int? recommendedSecs, bool? isRoundRest}) {
     emit(
       state.copyWith(
@@ -995,6 +1005,55 @@ void main() {
       await tester.pump();
       expect(find.byType(ActiveRestTimer), findsNothing);
       expect(find.byType(ActiveSetExerciseLog), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'ActiveWorkoutScreen persists resting draft immediately when logging strength set into rest',
+    (tester) async {
+      const recordId = 442;
+      final scope = activeWorkoutDraftScope(recordId);
+      final startedAt = DateTime.now().subtract(const Duration(minutes: 1));
+      final dao = EditorDraftDao();
+
+      await pumpActive(
+        tester,
+        workout: makeWorkout(
+          id: 6,
+          name: 'Immediate Rest Draft Workout',
+          difficulty: Difficulty.beginner,
+          totalSets: 2,
+          totalReps: 20,
+          sets: [makeSet(id: 61, minSets: 2, totalReps: 20)],
+        ),
+        record: makeRecord(
+          id: recordId,
+          workoutId: 6,
+          startedAt: startedAt,
+          totalSets: 2,
+          totalReps: 20,
+        ),
+        startedAt: startedAt,
+      );
+      await _pumpUntilFound(tester, find.byType(ActiveSetExerciseLog));
+
+      await tester.tap(find.byKey(const ValueKey('active-reps-increment')));
+      await tester.pump();
+      await tester.tap(find.text('LOG SET'));
+      await _pumpUntilFound(tester, find.byType(ActiveRestTimer));
+
+      String? raw;
+      for (int i = 0; i < 40; i++) {
+        raw = await tester.runAsync<String?>(() => dao.read(scope));
+        if (raw != null) break;
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump();
+      }
+      expect(raw, isNotNull);
+      final draft = ActiveWorkoutDraft.tryDecode(raw);
+      expect(draft?.isResting, isTrue);
     },
   );
 }
