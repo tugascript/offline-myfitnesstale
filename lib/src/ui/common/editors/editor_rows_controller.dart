@@ -126,6 +126,13 @@ final class EditorRowsController<T> {
     return notifier;
   }
 
+  /// Removes a notifier created via [createRow] from ownership tracking and
+  /// disposes it immediately so it cannot be disposed a second time later.
+  void discardRow(EditorRowNotifier<T> row) {
+    _ownedNotifiers.remove(row);
+    row.dispose();
+  }
+
   Object? _computeFirstInvalidId() => _rows
       .map((row) => idOf(row.value))
       .where(_invalidIds.contains)

@@ -110,4 +110,11 @@ void main() {
     controller.dispose();
     expect(() => controller.dataVersion.addListener(() {}), throwsFlutterError);
   });
+
+  test('discardRow removes ownership so subsequent dispose does not double-dispose', () {
+    final controller = createController();
+    final discarded = controller.createRow(const _RowItem(99));
+    controller.discardRow(discarded);
+    expect(() => controller.dispose(), returnsNormally);
+  });
 }

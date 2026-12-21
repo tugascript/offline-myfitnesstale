@@ -220,7 +220,7 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
       final existingSet = _movingRows.rows.toSet();
       for (final row in next) {
         if (!existingSet.contains(row)) {
-          row.dispose();
+          _movingRows.discardRow(row);
         }
       }
       AppSnackBar.showError(context, 'Cycle is full.');
