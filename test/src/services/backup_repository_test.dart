@@ -3834,5 +3834,84 @@ void main() {
       expect(secondRun.isOk(), isTrue);
       expect(secondRun.value.outcome, ScheduledBackupRunOutcome.cooldownActive);
     });
+
+    test('runScheduledBackupIfDue on iOS cancels schedule when disabled and syncs when enabled', () async {
+      final db = await DatabaseHelper().db;
+      const now = 1764840000;
+      await db.insert(
+        Profile.table,
+        const Profile(
+          id: 1,
+          name: 'iOS User',
+          height: 175,
+          gender: Gender.other,
+          birthdate: 19950101,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+      await db.insert(
+        System.table,
+        const System(
+          id: 1,
+          theme: ThemeType.light,
+          units: Units.metric,
+          initialSetup: SetUpStatus.completed,
+          notificationsOn: false,
+          profileId: 1,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+
+      final scheduler = FakeBackupSchedulerClient();
+      final repo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: storage,
+        secureStorageService: SecureStorageService(
+          storage: InMemoryFlutterSecureStorage(),
+        ),
+        schedulerService: BackupSchedulerService(client: scheduler),
+        connectivityService: NetworkConnectivityService(
+          client: FakeNetworkConnectivityClient(),
+        ),
+        destinations: {
+          BackupProvider.iCloud: FakeBackupDestination(BackupProvider.iCloud),
+        },
+        nowProvider: () => DateTime.utc(2026, 12, 18, 12, 0, 0),
+        isIos: true,
+      );
+
+      // No config persisted yet (disabled) -> background run cancels schedule.
+      final disabledRun = await repo.runScheduledBackupIfDue(
+        isBackground: true,
+        nativeLockAlreadyHeld: true,
+      );
+      expect(disabledRun.isOk(), isTrue);
+      expect(disabledRun.value.outcome, ScheduledBackupRunOutcome.disabled);
+      expect(scheduler.cancelCalls, 1);
+      expect(scheduler.syncCalls, 0);
+
+      // Enable scheduled backups -> background run syncs schedule in finally.
+      await repo.saveBackupConfig(
+        const BackupConfigInput(
+          provider: BackupProvider.iCloud,
+          schedule: BackupSchedule.daily,
+          backupsOn: true,
+          encrypted: false,
+        ),
+      );
+      scheduler.syncCalls = 0;
+      scheduler.cancelCalls = 0;
+
+      final enabledRun = await repo.runScheduledBackupIfDue(
+        isBackground: true,
+        nativeLockAlreadyHeld: true,
+      );
+      expect(enabledRun.isOk(), isTrue);
+      expect(enabledRun.value.outcome, ScheduledBackupRunOutcome.completed);
+      expect(scheduler.syncCalls, 1);
+      expect(scheduler.cancelCalls, 0);
+    });
   });
 }

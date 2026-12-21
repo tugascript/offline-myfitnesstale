@@ -96,9 +96,12 @@ import UserNotifications
         if call.method == "complete" {
           let args = call.arguments as? [String: Any]
           let outcome = args?["outcome"] as? String ?? "failure"
+          let didUpdateSchedule = bgChannels?.didUpdateSchedule ?? false
           result(nil)
-          // Dart's finally block already rescheduled on normal completion.
-          cleanup(outcome == "success", false)
+          // Reschedule from UserDefaults if Dart did not update or cancel the
+          // schedule itself (e.g., initialization failed before reaching the
+          // coordinator, or coordinator rescheduling failed).
+          cleanup(outcome == "success", !didUpdateSchedule)
         } else {
           result(FlutterMethodNotImplemented)
         }

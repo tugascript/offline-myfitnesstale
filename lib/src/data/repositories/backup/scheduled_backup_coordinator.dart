@@ -349,6 +349,8 @@ final class ScheduledBackupCoordinator {
             final current = await _configStore.selectConfigModel();
             if (current != null && current.backupsOn) {
               await _configStore.syncScheduleForConfig(current);
+            } else {
+              await _schedulerService.cancelSchedule();
             }
           },
         );
