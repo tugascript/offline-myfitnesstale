@@ -50,31 +50,32 @@ class WorkoutRecordSets extends StatelessWidget {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
 
-    return SizedBox(
-      width: double.infinity,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.start,
-        children: [
-          Text(
-            'Sets',
-            style: TextStyle(
-              fontSize: sizes.titleFontSize,
-              fontWeight: FontWeight.bold,
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.only(bottom: sizes.spacing),
+            child: Text(
+              'Sets',
+              style: TextStyle(
+                fontSize: sizes.titleFontSize,
+                fontWeight: FontWeight.bold,
+              ),
+              textAlign: TextAlign.start,
             ),
-            textAlign: TextAlign.start,
           ),
-          SizedBox(height: sizes.spacing),
-          for (int i = 0; i < data.length; i++)
-            WorkoutRecordSetGroup(
-              units: units,
-              showTargets: showTargets,
-              workoutSet: data[i].workoutSet,
-              setRecords: data[i].setRecords,
-              initiallyExpanded: i == 0,
-            ),
-        ],
-      ),
+        ),
+        SliverList.builder(
+          itemCount: data.length,
+          itemBuilder: (_, i) => WorkoutRecordSetGroup(
+            units: units,
+            showTargets: showTargets,
+            workoutSet: data[i].workoutSet,
+            setRecords: data[i].setRecords,
+            initiallyExpanded: i == 0,
+          ),
+        ),
+      ],
     );
   }
 }

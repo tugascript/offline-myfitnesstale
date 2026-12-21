@@ -240,11 +240,7 @@ class _WorkoutPlanDetailScreenState extends State<WorkoutPlanDetailScreen> {
               name: customName,
             ),
           );
-          if (duplicated == null) return;
-          if (!context.mounted) {
-            workoutPlanCubit.clearPrefetchedWorkoutPlan();
-            return;
-          }
+          if (duplicated == null || !context.mounted) return;
           AppSnackBar.showSuccess(context, 'Duplicated "${duplicated.name}"');
           context.pushReplacement('/workout-plans/${duplicated.id}');
         }

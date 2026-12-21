@@ -41,29 +41,30 @@ class WorkoutCardioRecordSets extends StatelessWidget {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
 
-    return SizedBox(
-      width: double.infinity,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.start,
-        children: [
-          Text(
-            'Rounds',
-            style: TextStyle(
-              fontSize: sizes.titleFontSize,
-              fontWeight: FontWeight.bold,
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.only(bottom: sizes.spacing),
+            child: Text(
+              'Rounds',
+              style: TextStyle(
+                fontSize: sizes.titleFontSize,
+                fontWeight: FontWeight.bold,
+              ),
+              textAlign: TextAlign.start,
             ),
-            textAlign: TextAlign.start,
           ),
-          SizedBox(height: sizes.spacing),
-          for (int i = 0; i < data.length; i++)
-            WorkoutCardioRecordSetGroup(
-              workoutCardioSet: data[i].workoutCardioSet,
-              cardioSetRecords: data[i].cardioSetRecords,
-              initiallyExpanded: i == 0,
-            ),
-        ],
-      ),
+        ),
+        SliverList.builder(
+          itemCount: data.length,
+          itemBuilder: (_, i) => WorkoutCardioRecordSetGroup(
+            workoutCardioSet: data[i].workoutCardioSet,
+            cardioSetRecords: data[i].cardioSetRecords,
+            initiallyExpanded: i == 0,
+          ),
+        ),
+      ],
     );
   }
 }

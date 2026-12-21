@@ -208,11 +208,65 @@ class WorkoutDetailScreen extends StatefulWidget {
 }
 
 class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
+  final ScrollController _scrollController = ScrollController();
   final Map<int, GlobalKey> _blockKeys = {};
   int? _selectedBlockIndex;
+  int _jumpGeneration = 0;
 
   GlobalKey _getBlockKey(int setId) {
     return _blockKeys.putIfAbsent(setId, () => GlobalKey());
+  }
+
+  Future<void> _jumpToBlock(int index, List<WorkoutSetDto> sets) async {
+    if (sets.isEmpty || index < 0 || index >= sets.length) return;
+    final generation = ++_jumpGeneration;
+    setState(() => _selectedBlockIndex = index);
+    final targetKey = _getBlockKey(sets[index].id);
+    var blockContext = targetKey.currentContext;
+
+    if (blockContext == null && _scrollController.hasClients) {
+      final position = _scrollController.position;
+      final maxExtent = position.maxScrollExtent;
+      final fraction = sets.length <= 1 ? 0.0 : index / (sets.length - 1);
+      _scrollController.jumpTo((maxExtent * fraction).clamp(0.0, maxExtent));
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || generation != _jumpGeneration) return;
+      blockContext = targetKey.currentContext;
+
+      for (var attempt = 0; attempt < 10 && blockContext == null; attempt++) {
+        if (!_scrollController.hasClients) return;
+        final pos = _scrollController.position;
+        final mountedIdx = sets.indexWhere(
+          (s) => _blockKeys[s.id]?.currentContext != null,
+        );
+        final dir = mountedIdx >= 0
+            ? (mountedIdx > index ? -1.0 : 1.0)
+            : (pos.pixels >= pos.maxScrollExtent - 1.0 ? -1.0 : 1.0);
+        final nextOffset = (pos.pixels + dir * pos.viewportDimension * 0.75)
+            .clamp(0.0, pos.maxScrollExtent);
+        if ((nextOffset - pos.pixels).abs() < 1.0) break;
+        _scrollController.jumpTo(nextOffset);
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted || generation != _jumpGeneration) return;
+        blockContext = targetKey.currentContext;
+      }
+    }
+    if (blockContext != null &&
+        blockContext.mounted &&
+        generation == _jumpGeneration) {
+      await Scrollable.ensureVisible(
+        blockContext,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeInOut,
+        alignment: 0.1,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
   }
 
   @override
@@ -252,6 +306,13 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
         if (workoutState.error != null) {
           AppSnackBar.showError(context, workoutState.error!.description);
           return;
+        }
+        if (_blockKeys.isNotEmpty) {
+          final activeIds = <int>{
+            for (final s in workoutState.selectedWorkout?.sets ?? const [])
+              s.id,
+          };
+          _blockKeys.removeWhere((id, _) => !activeIds.contains(id));
         }
       },
       buildWhen: (previous, current) {
@@ -309,6 +370,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
             : workoutState.selectedWorkout!;
         final sets = workout.sets ?? const [];
         final cardioSets = workout.cardioSets ?? const [];
+        final hasNoSets = workout.isCardio ? cardioSets.isEmpty : sets.isEmpty;
 
         void showDeleteDialog() {
           showAppConfirmationDialog(
@@ -336,11 +398,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
             onDuplicate: (customName) =>
                 workoutCubit.duplicateWorkout(workout.id, name: customName),
           );
-          if (duplicated == null) return;
-          if (!context.mounted) {
-            workoutCubit.clearPrefetchedWorkout();
-            return;
-          }
+          if (duplicated == null || !context.mounted) return;
           AppSnackBar.showSuccess(context, 'Duplicated "${duplicated.name}"');
           context.pushReplacement('/workouts/${duplicated.id}');
         }
@@ -348,132 +406,140 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
         return AppScaffold(
           title: isSkeletonLoading ? "Workout details" : workout.name,
           isEntity: !isSkeletonLoading,
-          scrollable: true,
+          scrollable: false,
           body: AppSkeleton(
             enabled: isSkeletonLoading,
-            child: Padding(
-              padding: EdgeInsets.all(sizes.viewPadding),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  WorkoutHeaderCard(
-                    workoutDto: workout,
-                    actionButtonPress: () {
-                      if (workoutState.isDetailLoading) return;
-                      context.read<WorkoutCubit>().updateWorkoutFavorite(
-                        workout.id,
-                        !workout.isFavorite,
-                      );
-                    },
-                  ),
-                  SizedBox(height: sizes.betweenSpacing),
-                  Text(
-                    'Workout Structure',
-                    style: TextStyle(
-                      fontSize: sizes.titleFontSize,
-                      fontWeight: FontWeight.bold,
-                      color: colors.textMuted,
-                    ),
-                  ),
-                  SizedBox(height: sizes.spacing),
-                  if (workout.isCardio) ...[
-                    if (cardioSets.isEmpty)
-                      const EmptySetsCard()
-                    else
-                      ...cardioSets.asMap().entries.map((entry) {
-                        final index = entry.key;
-                        return Padding(
-                          padding: EdgeInsets.only(
-                            bottom: index < cardioSets.length - 1
-                                ? sizes.spacing
-                                : 0,
-                          ),
-                          child: WorkoutCardioSetCard(
-                            set: entry.value,
-                            setNumber: index + 1,
-                          ),
-                        );
-                      }),
-                  ] else ...[
-                    if (sets.length >= 4) ...[
-                      WorkoutBlockStrip(
-                        sets: sets,
-                        selectedBlockIndex: _selectedBlockIndex,
-                        onSelectBlock: (index) {
-                          setState(() {
-                            _selectedBlockIndex = index;
-                          });
-                          final blockContext = _getBlockKey(sets[index].id)
-                              .currentContext;
-                          if (blockContext != null) {
-                            Scrollable.ensureVisible(
-                              blockContext,
-                              duration: const Duration(milliseconds: 300),
-                              curve: Curves.easeInOut,
-                              alignment: 0.1,
-                            );
-                          }
-                        },
-                      ),
-                      SizedBox(height: sizes.spacing),
-                    ],
-                    if (sets.isEmpty)
-                      const EmptySetsCard()
-                    else
-                      ...sets.asMap().entries.map((entry) {
-                        final index = entry.key;
-                        return Padding(
-                          padding: EdgeInsets.only(
-                            bottom: index < sets.length - 1 ? sizes.spacing : 0,
-                          ),
-                          child: WorkoutSetCard(
-                            key: _getBlockKey(entry.value.id),
-                            set: entry.value,
-                            setNumber: index + 1,
-                            units: units,
-                            isSelected:
-                                sets.length >= 4 &&
-                                _selectedBlockIndex == index,
-                          ),
-                        );
-                      }),
-                  ],
-                  SizedBox(height: sizes.spacing),
-                  AppActionButtons(
-                    isLoading: workoutState.isDetailLoading,
-                    showMutationButtons: workout.createdBy == CreatedBy.user,
-                    onStart: () =>
-                        context.push("/workouts/${workout.id}/active"),
-                    onEdit: () => context.push('/workouts/${workout.id}/edit'),
-                    onHistory: () async {
-                      await context.push(
-                        WorkoutHistoryScreen.location(
-                          workoutId: workout.id,
-                          version: workout.version,
+            child: CustomScrollView(
+              controller: _scrollController,
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.all(sizes.viewPadding),
+                  sliver: SliverMainAxisGroup(
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            WorkoutHeaderCard(
+                              workoutDto: workout,
+                              actionButtonPress: () {
+                                if (workoutState.isDetailLoading) return;
+                                context
+                                    .read<WorkoutCubit>()
+                                    .updateWorkoutFavorite(
+                                      workout.id,
+                                      !workout.isFavorite,
+                                    );
+                              },
+                            ),
+                            SizedBox(height: sizes.betweenSpacing),
+                            Text(
+                              'Workout Structure',
+                              style: TextStyle(
+                                fontSize: sizes.titleFontSize,
+                                fontWeight: FontWeight.bold,
+                                color: colors.textMuted,
+                              ),
+                            ),
+                            SizedBox(height: sizes.spacing),
+                            if (!workout.isCardio && sets.length >= 4) ...[
+                              WorkoutBlockStrip(
+                                sets: sets,
+                                selectedBlockIndex: _selectedBlockIndex,
+                                onSelectBlock: (index) =>
+                                    _jumpToBlock(index, sets),
+                              ),
+                              SizedBox(height: sizes.spacing),
+                            ],
+                          ],
                         ),
-                      );
-                      if (!context.mounted) return;
-                      context.read<WorkoutCubit>().getWorkout(
-                        workout.id,
-                        refresh: true,
-                      );
-                    },
-                    onSecondaryAction: !workout.isCardio && sets.isNotEmpty
-                        ? () {
-                            if (isSkeletonLoading) return;
-                            context.push(
-                              WorkoutTargetsScreen.location(workout.id),
+                      ),
+                      if (hasNoSets)
+                        const SliverToBoxAdapter(child: EmptySetsCard())
+                      else if (workout.isCardio)
+                        SliverList.builder(
+                          itemCount: cardioSets.length,
+                          itemBuilder: (context, index) => Padding(
+                            padding: EdgeInsets.only(
+                              bottom: index < cardioSets.length - 1
+                                  ? sizes.spacing
+                                  : 0,
+                            ),
+                            child: WorkoutCardioSetCard(
+                              set: cardioSets[index],
+                              setNumber: index + 1,
+                            ),
+                          ),
+                        )
+                      else
+                        SliverList.builder(
+                          itemCount: sets.length,
+                          itemBuilder: (context, index) {
+                            final set = sets[index];
+                            return Padding(
+                              padding: EdgeInsets.only(
+                                bottom: index < sets.length - 1
+                                    ? sizes.spacing
+                                    : 0,
+                              ),
+                              child: WorkoutSetCard(
+                                key: !isSkeletonLoading && sets.length >= 4
+                                    ? _getBlockKey(set.id)
+                                    : null,
+                                set: set,
+                                setNumber: index + 1,
+                                units: units,
+                                isSelected:
+                                    sets.length >= 4 &&
+                                    _selectedBlockIndex == index,
+                              ),
                             );
-                          }
-                        : null,
-                    secondaryActionLabel: 'Targets',
-                    secondaryActionIcon: Icons.track_changes,
-                    onDuplicate: showDuplicateDialog,
-                    onDelete: showDeleteDialog,
+                          },
+                        ),
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: EdgeInsets.only(top: sizes.viewPadding),
+                          child: AppActionButtons(
+                            isLoading: workoutState.isDetailLoading,
+                            showMutationButtons:
+                                workout.createdBy == CreatedBy.user,
+                            onStart: () =>
+                                context.push("/workouts/${workout.id}/active"),
+                            onEdit: () =>
+                                context.push('/workouts/${workout.id}/edit'),
+                            onHistory: () async {
+                              await context.push(
+                                WorkoutHistoryScreen.location(
+                                  workoutId: workout.id,
+                                  version: workout.version,
+                                ),
+                              );
+                              if (!context.mounted) return;
+                              context.read<WorkoutCubit>().getWorkout(
+                                workout.id,
+                                refresh: true,
+                              );
+                            },
+                            onSecondaryAction:
+                                !workout.isCardio && sets.isNotEmpty
+                                ? () {
+                                    if (isSkeletonLoading) return;
+                                    context.push(
+                                      WorkoutTargetsScreen.location(workout.id),
+                                    );
+                                  }
+                                : null,
+                            secondaryActionLabel: 'Targets',
+                            secondaryActionIcon: Icons.track_changes,
+                            onDuplicate: showDuplicateDialog,
+                            onDelete: showDeleteDialog,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  SizedBox(height: sizes.spacing),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         );

@@ -186,206 +186,238 @@ class _WorkoutHistoryDetailScreenState
     final sizes = context.appSizes;
 
     return BlocBuilder<ProfileCubit, ProfileState>(
+      buildWhen: (previous, current) =>
+          previous.system?.units != current.system?.units,
       builder: (context, profileState) {
         return BlocBuilder<WorkoutCubit, WorkoutState>(
+          buildWhen: (previous, current) =>
+              previous.selectedWorkout != current.selectedWorkout ||
+              previous.selectedWorkoutRequestId !=
+                  current.selectedWorkoutRequestId ||
+              previous.isDetailLoading != current.isDetailLoading ||
+              previous.error != current.error,
           builder: (context, workoutState) {
             final isCardio = workoutState.selectedWorkout?.isCardio ?? false;
             return AppScaffold(
               title: workoutState.selectedWorkout?.name ?? 'Workout Details',
-              scrollable: true,
-              body: Padding(
-                padding: EdgeInsets.all(sizes.viewPadding),
-                child: BlocConsumer<WorkoutRecordCubit, WorkoutRecordState>(
-                  listenWhen: (previous, current) =>
-                      current.selectedWorkoutRecord?.id ==
-                          widget.workoutRecordId &&
-                      previous.selectedWorkoutRecord !=
-                          current.selectedWorkoutRecord,
-                  listener: (context, workoutRecordState) {
-                    final record = workoutRecordState.selectedWorkoutRecord;
-                    if (record != null) {
-                      _syncHistoricalWorkoutTargets(record.startedAt);
-                    }
-                  },
-                  builder: (context, workoutRecordState) {
-                    final selectedRecord =
-                        workoutRecordState.selectedWorkoutRecord;
-                    final int? recordAsOf =
-                        (selectedRecord != null &&
-                            selectedRecord.id == widget.workoutRecordId)
-                        ? DateUtilities.getDateUnix(selectedRecord.startedAt)
-                        : null;
-                    if (recordAsOf != null &&
-                        _hydratedTargetsAsOf != recordAsOf &&
-                        _inFlightTargetsAsOf != recordAsOf &&
-                        _failedTargetsAsOf != recordAsOf) {
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (mounted) {
-                          _syncHistoricalWorkoutTargets(
-                            selectedRecord!.startedAt,
-                          );
-                        }
-                      });
-                    }
-                    final bool targetsHydrated =
-                        recordAsOf != null &&
-                        _hydratedTargetsAsOf == recordAsOf &&
-                        _hydratedWorkoutRequestId ==
-                            workoutState.selectedWorkoutRequestId &&
-                        workoutState.selectedWorkout?.id == widget.workoutId &&
-                        workoutState.selectedWorkout?.version == widget.version;
-                    final bool showTargetLoadError =
-                        !isCardio &&
-                        recordAsOf != null &&
-                        _failedTargetsAsOf == recordAsOf &&
-                        _inFlightTargetsAsOf == null;
-                    final Map<int, List<WorkoutSetRecordDto>> setRecordsMap =
-                        workoutRecordState.selectedWorkoutRecord?.setRecords
-                            ?.fold<Map<int, List<WorkoutSetRecordDto>>>(
-                              {},
-                              (map, s) => map
-                                ..update(
-                                  s.workoutSetId,
-                                  (value) => value..add(s),
-                                  ifAbsent: () => [s],
-                                ),
-                            ) ??
-                        {};
+              scrollable: false,
+              body: BlocConsumer<WorkoutRecordCubit, WorkoutRecordState>(
+                listenWhen: (previous, current) =>
+                    current.selectedWorkoutRecord?.id ==
+                        widget.workoutRecordId &&
+                    previous.selectedWorkoutRecord !=
+                        current.selectedWorkoutRecord,
+                listener: (context, workoutRecordState) {
+                  final record = workoutRecordState.selectedWorkoutRecord;
+                  if (record != null) {
+                    _syncHistoricalWorkoutTargets(record.startedAt);
+                  }
+                },
+                builder: (context, workoutRecordState) {
+                  final selectedRecord =
+                      workoutRecordState.selectedWorkoutRecord;
+                  final int? recordAsOf =
+                      (selectedRecord != null &&
+                          selectedRecord.id == widget.workoutRecordId)
+                      ? DateUtilities.getDateUnix(selectedRecord.startedAt)
+                      : null;
+                  if (recordAsOf != null &&
+                      _hydratedTargetsAsOf != recordAsOf &&
+                      _inFlightTargetsAsOf != recordAsOf &&
+                      _failedTargetsAsOf != recordAsOf) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted) {
+                        _syncHistoricalWorkoutTargets(
+                          selectedRecord!.startedAt,
+                        );
+                      }
+                    });
+                  }
+                  final bool targetsHydrated =
+                      recordAsOf != null &&
+                      _hydratedTargetsAsOf == recordAsOf &&
+                      _hydratedWorkoutRequestId ==
+                          workoutState.selectedWorkoutRequestId &&
+                      workoutState.selectedWorkout?.id == widget.workoutId &&
+                      workoutState.selectedWorkout?.version == widget.version;
+                  final bool showTargetLoadError =
+                      !isCardio &&
+                      recordAsOf != null &&
+                      _failedTargetsAsOf == recordAsOf &&
+                      _inFlightTargetsAsOf == null;
+                  final Map<int, List<WorkoutSetRecordDto>> setRecordsMap =
+                      selectedRecord?.setRecords
+                          ?.fold<Map<int, List<WorkoutSetRecordDto>>>(
+                            {},
+                            (map, s) => map
+                              ..update(
+                                s.workoutSetId,
+                                (value) => value..add(s),
+                                ifAbsent: () => [s],
+                              ),
+                          ) ??
+                      const {};
 
-                    final Map<int, List<WorkoutCardioSetRecordDto>>
-                    cardioSetRecordsMap =
-                        workoutRecordState
-                            .selectedWorkoutRecord
-                            ?.cardioSetRecords
-                            ?.fold<Map<int, List<WorkoutCardioSetRecordDto>>>(
-                              {},
-                              (map, s) => map
-                                ..update(
-                                  s.workoutCardioSetId,
-                                  (value) => value..add(s),
-                                  ifAbsent: () => [s],
-                                ),
-                            ) ??
-                        {};
+                  final Map<int, List<WorkoutCardioSetRecordDto>>
+                  cardioSetRecordsMap =
+                      selectedRecord?.cardioSetRecords
+                          ?.fold<Map<int, List<WorkoutCardioSetRecordDto>>>(
+                            {},
+                            (map, s) => map
+                              ..update(
+                                s.workoutCardioSetId,
+                                (value) => value..add(s),
+                                ifAbsent: () => [s],
+                              ),
+                          ) ??
+                      const {};
 
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Record details',
-                          style: TextStyle(
-                            fontSize: sizes.titleFontSize,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        SizedBox(height: sizes.spacing),
-                        WorkoutRecordHeadCard(
-                          units: profileState.system?.units ?? Units.metric,
-                          isLoading: workoutRecordState.isLoading,
-                          workoutRecord:
-                              workoutRecordState.selectedWorkoutRecord,
-                          isCardio: workoutState.selectedWorkout?.isCardio,
-                        ),
-                        SizedBox(height: sizes.spacing),
-                        if (isCardio)
-                          WorkoutCardioRecordSets(
-                            data:
-                                workoutState.selectedWorkout?.cardioSets
-                                    ?.where(
-                                      (set) =>
-                                          cardioSetRecordsMap[set.id] != null,
-                                    )
-                                    .map(
-                                      (set) => WorkoutCardioRecordSetsData(
-                                        workoutCardioSet: set,
-                                        cardioSetRecords:
-                                            cardioSetRecordsMap[set.id]!,
+                  return CustomScrollView(
+                    slivers: [
+                      SliverPadding(
+                        padding: EdgeInsets.all(sizes.viewPadding),
+                        sliver: SliverMainAxisGroup(
+                          slivers: [
+                            SliverToBoxAdapter(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Record details',
+                                    style: TextStyle(
+                                      fontSize: sizes.titleFontSize,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  SizedBox(height: sizes.spacing),
+                                  WorkoutRecordHeadCard(
+                                    units:
+                                        profileState.system?.units ??
+                                        Units.metric,
+                                    isLoading: workoutRecordState.isLoading,
+                                    workoutRecord: workoutRecordState
+                                        .selectedWorkoutRecord,
+                                    isCardio:
+                                        workoutState.selectedWorkout?.isCardio,
+                                  ),
+                                  SizedBox(height: sizes.spacing),
+                                ],
+                              ),
+                            ),
+                            if (isCardio)
+                              WorkoutCardioRecordSets(
+                                data:
+                                    workoutState.selectedWorkout?.cardioSets
+                                        ?.where(
+                                          (set) =>
+                                              cardioSetRecordsMap[set.id] !=
+                                              null,
+                                        )
+                                        .map(
+                                          (set) => WorkoutCardioRecordSetsData(
+                                            workoutCardioSet: set,
+                                            cardioSetRecords:
+                                                cardioSetRecordsMap[set.id]!,
+                                          ),
+                                        )
+                                        .toList() ??
+                                    [],
+                              )
+                            else ...[
+                              if (showTargetLoadError)
+                                SliverToBoxAdapter(
+                                  child: Padding(
+                                    padding: EdgeInsets.only(
+                                      bottom: sizes.spacing,
+                                    ),
+                                    child: AppCallout(
+                                      tone: AppCalloutTone.danger,
+                                      icon: Icons.error_outline,
+                                      message:
+                                          _targetsLoadError ??
+                                          'Failed to load historical targets.',
+                                      action: AppOutlinedButton(
+                                        label: 'Retry',
+                                        icon: Icons.refresh,
+                                        isDense: true,
+                                        onPressed: () =>
+                                            _syncHistoricalWorkoutTargets(
+                                              selectedRecord!.startedAt,
+                                              forceRetry: true,
+                                            ),
                                       ),
-                                    )
-                                    .toList() ??
-                                [],
-                          )
-                        else ...[
-                          if (showTargetLoadError) ...[
-                            AppCallout(
-                              tone: AppCalloutTone.danger,
-                              icon: Icons.error_outline,
-                              message:
-                                  _targetsLoadError ??
-                                  'Failed to load historical targets.',
-                              action: AppOutlinedButton(
-                                label: 'Retry',
-                                icon: Icons.refresh,
-                                isDense: true,
-                                onPressed: () => _syncHistoricalWorkoutTargets(
-                                  selectedRecord!.startedAt,
-                                  forceRetry: true,
+                                    ),
+                                  ),
+                                ),
+                              WorkoutRecordSets(
+                                units:
+                                    profileState.system?.units ?? Units.metric,
+                                showTargets: targetsHydrated,
+                                data:
+                                    workoutState.selectedWorkout?.sets
+                                        ?.where(
+                                          (set) =>
+                                              setRecordsMap[set.id] != null,
+                                        )
+                                        .map(
+                                          (set) => WorkoutRecordSetsData(
+                                            workoutSet: set,
+                                            setRecords: setRecordsMap[set.id]!,
+                                          ),
+                                        )
+                                        .toList() ??
+                                    [],
+                              ),
+                            ],
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: EdgeInsets.only(top: sizes.spacing),
+                                child: AppMutationButtons(
+                                  horizontalPadding: 0,
+                                  isLoading: workoutRecordState.isLoading,
+                                  onEdit: () {
+                                    context.push(
+                                      Routes.updateWorkoutRecord.name
+                                          .replaceFirst(
+                                            ':workoutId',
+                                            widget.workoutId.toString(),
+                                          )
+                                          .replaceFirst(
+                                            ':version',
+                                            widget.version.toString(),
+                                          )
+                                          .replaceFirst(
+                                            ':workoutRecordId',
+                                            widget.workoutRecordId.toString(),
+                                          ),
+                                    );
+                                  },
+                                  onDelete: () {
+                                    showAppConfirmationDialog(
+                                      context: context,
+                                      title: 'Delete workout record',
+                                      icon: Icons.delete,
+                                      isDestructive: true,
+                                      content: 'Are you sure you want to delete this workout record? This action cannot be undone.',
+                                      onConfirm: () {
+                                        context
+                                            .read<WorkoutRecordCubit>()
+                                            .deleteWorkoutRecord(
+                                              widget.workoutRecordId,
+                                            );
+                                        context.pop();
+                                      },
+                                    );
+                                  },
                                 ),
                               ),
                             ),
-                            SizedBox(height: sizes.spacing),
                           ],
-                          WorkoutRecordSets(
-                            units: profileState.system?.units ?? Units.metric,
-                            showTargets: targetsHydrated,
-                            data:
-                                workoutState.selectedWorkout?.sets
-                                    ?.where(
-                                      (set) => setRecordsMap[set.id] != null,
-                                    )
-                                    .map(
-                                      (set) => WorkoutRecordSetsData(
-                                        workoutSet: set,
-                                        setRecords: setRecordsMap[set.id]!,
-                                      ),
-                                    )
-                                    .toList() ??
-                                [],
-                          ),
-                        ],
-                        SizedBox(height: sizes.spacing),
-                        AppMutationButtons(
-                          horizontalPadding: 0,
-                          isLoading: workoutRecordState.isLoading,
-                          onEdit: () {
-                            context.push(
-                              Routes.updateWorkoutRecord.name
-                                  .replaceFirst(
-                                    ':workoutId',
-                                    widget.workoutId.toString(),
-                                  )
-                                  .replaceFirst(
-                                    ':version',
-                                    widget.version.toString(),
-                                  )
-                                  .replaceFirst(
-                                    ':workoutRecordId',
-                                    widget.workoutRecordId.toString(),
-                                  ),
-                            );
-                          },
-                          onDelete: () {
-                            showAppConfirmationDialog(
-                              context: context,
-                              title: 'Delete workout record',
-                              icon: Icons.delete,
-                              isDestructive: true,
-                              content: 'Are you sure you want to delete this workout record? This action cannot be undone.',
-                              onConfirm: () {
-                                context
-                                    .read<WorkoutRecordCubit>()
-                                    .deleteWorkoutRecord(
-                                      widget.workoutRecordId,
-                                    );
-                                context.pop();
-                              },
-                            );
-                          },
                         ),
-                      ],
-                    );
-                  },
-                ),
+                      ),
+                    ],
+                  );
+                },
               ),
             );
           },

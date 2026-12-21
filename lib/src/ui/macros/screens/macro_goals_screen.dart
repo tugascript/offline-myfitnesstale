@@ -108,47 +108,53 @@ class _MacroGoalsScreenState extends State<MacroGoalsScreen> {
             }
           }
         },
-        child: SingleChildScrollView(
-          controller: _scrollController,
-          child: Padding(
-            padding: EdgeInsets.all(sizes.viewPadding),
-            child: BlocBuilder<MacroTrackingCubit, MacroTrackingState>(
-              builder: (context, state) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ActiveMacroGoal(
-                      activeGoal: state.activeGoal,
-                      isLoading: state.isLoadingActiveGoal,
-                      hasLoaded: state.hasLoadedActiveGoal,
-                      hasError: state.activeGoalError != null,
-                      onCreateGoal: _openGoalModal,
-                      onEditGoal: (goal) => _openGoalModal(existingGoal: goal),
-                      onRetry: () => context
-                          .read<MacroTrackingCubit>()
-                          .getActiveMacroGoal(),
-                    ),
-                    SizedBox(height: sizes.doubleSpacing),
-                    MacroGoalHistory(
-                      goals: state.goalHistory,
-                      activeGoalId: state.activeGoal?.id,
-                      isLoading: state.isLoadingGoalHistory,
-                      hasLoaded: state.hasLoadedGoalHistory,
-                      hasError: state.goalHistoryError != null,
-                      errorDescription: state.goalHistoryError?.description,
-                      onRetry: () =>
-                          context.read<MacroTrackingCubit>().getMacroGoals(),
-                      onLoadMoreRetry: () =>
-                          context.read<MacroTrackingCubit>().getMacroGoals(
-                            offset: state.goalHistory.length,
-                            limit: state.goalPagination.limit,
+        child: BlocBuilder<MacroTrackingCubit, MacroTrackingState>(
+          builder: (context, state) {
+            return CustomScrollView(
+              controller: _scrollController,
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.all(sizes.viewPadding),
+                  sliver: SliverMainAxisGroup(
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: EdgeInsets.only(bottom: sizes.doubleSpacing),
+                          child: ActiveMacroGoal(
+                            activeGoal: state.activeGoal,
+                            isLoading: state.isLoadingActiveGoal,
+                            hasLoaded: state.hasLoadedActiveGoal,
+                            hasError: state.activeGoalError != null,
+                            onCreateGoal: _openGoalModal,
+                            onEditGoal: (goal) =>
+                                _openGoalModal(existingGoal: goal),
+                            onRetry: () => context
+                                .read<MacroTrackingCubit>()
+                                .getActiveMacroGoal(),
                           ),
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
+                        ),
+                      ),
+                      MacroGoalHistory(
+                        goals: state.goalHistory,
+                        activeGoalId: state.activeGoal?.id,
+                        isLoading: state.isLoadingGoalHistory,
+                        hasLoaded: state.hasLoadedGoalHistory,
+                        hasError: state.goalHistoryError != null,
+                        errorDescription: state.goalHistoryError?.description,
+                        onRetry: () =>
+                            context.read<MacroTrackingCubit>().getMacroGoals(),
+                        onLoadMoreRetry: () =>
+                            context.read<MacroTrackingCubit>().getMacroGoals(
+                              offset: state.goalHistory.length,
+                              limit: state.goalPagination.limit,
+                            ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
       floatingActionButton: AppFab(

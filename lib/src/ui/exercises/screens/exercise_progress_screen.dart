@@ -79,12 +79,14 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
       title: 'Exercise Progress',
       scrollable: true,
       body: BlocBuilder<ProfileCubit, ProfileState>(
+        buildWhen: (previous, current) =>
+            previous.system?.units != current.system?.units,
         builder: (context, profileState) {
           final units = profileState.system?.units ?? Units.metric;
 
           return Padding(
             padding: EdgeInsets.all(sizes.viewPadding),
-            child: BlocConsumer<ExerciseRecordCubit, ExerciseRecordState>(
+            child: BlocListener<ExerciseRecordCubit, ExerciseRecordState>(
               listenWhen: (previous, current) =>
                   current.error != null && current.error != previous.error,
               listener: (context, state) {
@@ -92,27 +94,25 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
                   AppSnackBar.showError(context, state.error!.description);
                 }
               },
-              builder: (context, state) {
-                return Column(
-                  mainAxisSize: MainAxisSize.max,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    LatestExerciseProgressRecord(
-                      units: units,
-                      onOpenExerciseRecords: _openExerciseRecords,
-                    ),
-                    SizedBox(height: sizes.spacing),
-                    ExerciseProgressHistory(
-                      units: units,
-                      dateRange: _dateRange,
-                      onDateRangeChanged: (range) {
-                        setState(() => _dateRange = range);
-                      },
-                      onOpenExerciseRecords: _openExerciseRecords,
-                    ),
-                  ],
-                );
-              },
+              child: Column(
+                mainAxisSize: MainAxisSize.max,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  LatestExerciseProgressRecord(
+                    units: units,
+                    onOpenExerciseRecords: _openExerciseRecords,
+                  ),
+                  SizedBox(height: sizes.spacing),
+                  ExerciseProgressHistory(
+                    units: units,
+                    dateRange: _dateRange,
+                    onDateRangeChanged: (range) {
+                      setState(() => _dateRange = range);
+                    },
+                    onOpenExerciseRecords: _openExerciseRecords,
+                  ),
+                ],
+              ),
             ),
           );
         },
