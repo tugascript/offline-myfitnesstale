@@ -587,6 +587,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
         completedAt: Nullable(DateTime.now()),
       ),
     );
+    if (isClosed) return false;
 
     if (setRecordResult.isErr()) {
       final error = setRecordResult.error;

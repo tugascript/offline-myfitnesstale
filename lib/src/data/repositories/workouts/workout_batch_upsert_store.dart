@@ -1687,28 +1687,7 @@ final class WorkoutBatchUpsertStore {
         final setsToCreate = <WorkoutCardioSetUpsertInput>[];
         final setsToUpdate = <WorkoutCardioSetUpsertInput>[];
         final updatedSetIds = <int>{};
-        final seenSetIds = <int>{};
-        final seenExerciseIds = <int>{};
         for (final input in inputs) {
-          if (input.id != null && !seenSetIds.add(input.id!)) {
-            return err(
-              const ServiceError(
-                type: SingleErrorTypes.invalidInput,
-                description: 'Duplicate cardio set IDs are not allowed',
-              ),
-            );
-          }
-          for (final ex in input.exercises) {
-            if (ex.id != null && !seenExerciseIds.add(ex.id!)) {
-              return err(
-                const ServiceError(
-                  type: SingleErrorTypes.invalidInput,
-                  description:
-                      'Duplicate cardio set exercise IDs are not allowed',
-                ),
-              );
-            }
-          }
           if (input.id != null && !existingSetMap.containsKey(input.id)) {
             return err(
               const ServiceError(

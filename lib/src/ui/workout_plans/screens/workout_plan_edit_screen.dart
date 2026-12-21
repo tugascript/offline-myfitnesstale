@@ -269,34 +269,27 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
         builder: (context, state) {
           final plan = state.selectedWorkoutPlan;
 
-          if (_isRefreshingEntry) {
-            return AppScaffold(
+          final isWrongOrMissingPlan =
+              plan == null || plan.id != widget.workoutPlanId;
+          final showError =
+              !_isRefreshingEntry &&
+              (_entryRefreshFailed ||
+                  (isWrongOrMissingPlan &&
+                      !state.isDetailLoading &&
+                      state.error != null));
+          if (showError) {
+            return AppEntityErrorScreen(
+              entityName: 'Workout Plan',
               title: 'Edit Workout Plan',
-              showBackButton: true,
-              isEntity: true,
-              body: Padding(
-                padding: EdgeInsets.all(context.appSizes.viewPadding),
-                child: AppSkeleton.detailPlaceholder(),
-              ),
+              errorDescription:
+                  state.error?.description ?? 'Could not load workout plan.',
+              actionLabel: 'Retry',
+              onAction: () {
+                setState(() => _loadIfNeeded());
+              },
             );
           }
-
-          if (_entryRefreshFailed ||
-              plan == null ||
-              plan.id != widget.workoutPlanId) {
-            if (_entryRefreshFailed ||
-                (!state.isDetailLoading && state.error != null)) {
-              return AppEntityErrorScreen(
-                entityName: 'Workout Plan',
-                title: 'Edit Workout Plan',
-                errorDescription:
-                    state.error?.description ?? 'Could not load workout plan.',
-                actionLabel: 'Retry',
-                onAction: () {
-                  setState(() => _loadIfNeeded());
-                },
-              );
-            }
+          if (_isRefreshingEntry || isWrongOrMissingPlan) {
             return AppScaffold(
               title: 'Edit Workout Plan',
               showBackButton: true,
