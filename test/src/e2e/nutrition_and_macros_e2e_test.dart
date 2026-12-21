@@ -17,163 +17,82 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/daily_nutrition_log_model.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/day_macro_goal_model.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/food_model.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/food_portion_model.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/meal_log_item_model.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/meal_log_model.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/recipe_item_model.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/recipe_model.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/week_macro_goal_model.dart';
-import 'package:myfitnesstale/src/data/repositories/foods/food_repository.dart';
-import 'package:myfitnesstale/src/data/repositories/foods/inputs/food_input.dart';
-import 'package:myfitnesstale/src/data/repositories/foods/inputs/food_portion_input.dart';
-import 'package:myfitnesstale/src/data/repositories/macros/inputs/quick_food_log_input.dart';
-import 'package:myfitnesstale/src/data/repositories/macros/inputs/week_macro_goal_input.dart';
-import 'package:myfitnesstale/src/data/repositories/macros/macro_tracking_repository.dart';
-import 'package:myfitnesstale/src/data/repositories/recipes/inputs/recipe_input.dart';
-import 'package:myfitnesstale/src/data/repositories/recipes/inputs/recipe_item_input.dart';
-import 'package:myfitnesstale/src/data/repositories/recipes/recipe_repository.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/ui/foods/screens/food_details_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/screens/macro_goals_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/screens/macro_tracker_screen.dart';
 import 'package:myfitnesstale/src/ui/recipes/screens/recipe_details_screen.dart';
-import 'package:myfitnesstale/src/utils/nullable.dart';
 
+import '../../support/e2e_domain_fixtures.dart';
 import '../../support/full_app_e2e_harness.dart';
-import '../../support/test_database.dart';
 
 void main() {
-  final testDatabase = TestDatabase();
-  late FullAppE2eHarness harness;
-
-  setUpAll(() async {
-    await testDatabase.initialize();
-    harness = FullAppE2eHarness(testDatabase);
-  });
-
-  tearDown(() async {
-    final db = await testDatabase.db;
-    await db.transaction((txn) async {
-      await txn.delete(MealLogItem.table);
-      await txn.delete(MealLog.table);
-      await txn.delete(DailyNutritionLog.table);
-      await txn.delete(DayMacroGoal.table);
-      await txn.delete(WeekMacroGoal.table);
-      await txn.delete(RecipeItem.table);
-      await txn.delete(Recipe.table);
-      await txn.delete(FoodPortion.table);
-      await txn.delete(Food.table);
-    });
-    await testDatabase.clearOnboardingTables();
-  });
-
-  tearDownAll(() async {
-    await testDatabase.destroy();
-  });
-
-  testWidgets('navigates foods, recipes, macro goals, and daily tracker', (
-    tester,
-  ) async {
-    final seeded = (await tester.runAsync(() async {
-      await harness.seedOnboardedUser(name: 'Nutrition E2E');
-
-      final foodRepo = FoodRepository.create();
-      final recipeRepo = RecipeRepository.create();
-      final macroRepo = MacroTrackingRepository.create();
-
-      final foodResult = await foodRepo.createFood(
-        const FoodInput(
-          name: 'E2E Oats',
+  testWidgets(
+    'navigates foods, recipes, macro goals, and daily tracker',
+    (tester) => runIsolatedHostE2e(tester, (harness, _) async {
+      final seeded = (await tester.runAsync(() async {
+        await harness.seedOnboardedUser(name: 'Nutrition E2E');
+        final created = await createFoodAndRecipe(
+          foodName: 'E2E Oats',
           category: FoodCategory.grainsAndCereals,
-          servingSizeBaseGrams: 100,
           caloriesBase: 389,
           proteinBase: 17,
           carbsBase: 66,
           fatBase: 7,
-          portions: [FoodPortionInput(portionName: '1 bowl', gramWeight: 80)],
-        ),
-      );
-      expect(foodResult.isOk(), isTrue);
-      final food = foodResult.value;
-
-      final recipeResult = await recipeRepo.createRecipe(
-        RecipeInput(
-          name: 'E2E Oatmeal',
-          servingsYield: 1,
-          items: [
-            RecipeItemInput(
-              foodId: food.id,
-              portionId: food.portions.first.id,
-              amount: 1,
-            ),
-          ],
-        ),
-      );
-      expect(recipeResult.isOk(), isTrue);
-      final recipe = recipeResult.value;
-
-      final goalResult = await macroRepo.createMacroGoal(
-        const WeekMacroGoalInput(
-          name: 'E2E Lean Bulk',
+          portionName: '1 bowl',
+          portionGrams: 80,
+          recipeName: 'E2E Oatmeal',
+        );
+        await seedMacroGoalAndQuickLog(
+          goalName: 'E2E Lean Bulk',
           targetCalories: 2400,
           targetProtein: 170,
           targetCarbs: 280,
           targetFat: 65,
-          targetWaterIntakeMl: Nullable(3000),
-        ),
+          targetWaterMl: 3000,
+          quickFoodName: 'E2E Shake',
+          logCalories: 300,
+          logProtein: 30,
+          logCarbs: 25,
+          logFat: 8,
+        );
+        return (foodId: created.food.id, recipeId: created.recipe.id);
+      }))!;
+
+      await harness.launch(tester);
+      await harness.pumpUntilFound(
+        tester,
+        find.byKey(const ValueKey('main-bottom-navigation')),
       );
-      expect(goalResult.isOk(), isTrue);
 
-      final logResult = await macroRepo.logQuickFood(
-        const QuickFoodLogInput(
-          name: 'E2E Shake',
-          calories: 300,
-          protein: 30,
-          carbs: 25,
-          fat: 8,
-        ),
-        logTime: DateTime.now(),
+      await harness.goAndWait(
+        tester,
+        location: '/foods/${seeded.foodId}',
+        destination: find.byType(FoodDetailsScreen),
       );
-      expect(logResult.isOk(), isTrue);
-      return (foodId: food.id, recipeId: recipe.id);
-    }))!;
+      await harness.pumpUntilFound(tester, find.textContaining('E2E OATS'));
 
-    await harness.launch(tester);
-    await harness.pumpUntilFound(
-      tester,
-      find.byKey(const ValueKey('main-bottom-navigation')),
-    );
+      await harness.goAndWait(
+        tester,
+        location: '/recipes/${seeded.recipeId}',
+        destination: find.byType(RecipeDetailsScreen),
+      );
+      await harness.pumpUntilFound(tester, find.textContaining('E2E OATMEAL'));
+      await harness.pumpUntilFound(tester, find.text('E2E Oats'));
 
-    await harness.goTo(
-      tester,
-      '/foods/${seeded.foodId}',
-      expected: find.byType(FoodDetailsScreen),
-    );
-    await harness.pumpUntilFound(tester, find.textContaining('E2E OATS'));
+      await harness.goAndWait(
+        tester,
+        location: '/macro-goals',
+        destination: find.byType(MacroGoalsScreen),
+      );
+      await harness.pumpUntilFound(tester, find.text('E2E Lean Bulk'));
 
-    await harness.goTo(
-      tester,
-      '/recipes/${seeded.recipeId}',
-      expected: find.byType(RecipeDetailsScreen),
-    );
-    await harness.pumpUntilFound(tester, find.textContaining('E2E OATMEAL'));
-
-    await harness.goTo(
-      tester,
-      '/macro-goals',
-      expected: find.byType(MacroGoalsScreen),
-    );
-    await harness.pumpUntilFound(tester, find.text('E2E Lean Bulk'));
-
-    await harness.goTo(
-      tester,
-      '/macro-tracker',
-      expected: find.byType(MacroTrackerScreen),
-    );
-    await harness.pumpUntilFound(tester, find.textContaining('2400 kcal'));
-    await harness.disposeWidgetTree(tester);
-  });
+      await harness.goAndWait(
+        tester,
+        location: '/macro-tracker',
+        destination: find.byType(MacroTrackerScreen),
+      );
+      await harness.pumpUntilFound(tester, find.textContaining('2400 kcal'));
+    }),
+  );
 }

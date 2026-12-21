@@ -17,12 +17,8 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/workout_model.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_model.dart';
-import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_repository.dart';
-import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
-import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 
+import '../test/support/e2e_domain_fixtures.dart';
 import 'support/device_test_harness.dart';
 
 void main() {
@@ -41,38 +37,24 @@ void main() {
       preloadWorkouts: true,
     );
 
-    final db = await DatabaseHelper().db;
-    final workouts = await db.query(Workout.table, limit: 1);
-    expect(workouts, isNotEmpty);
-    final sourceWorkoutId = workouts.first['id'] as int;
-
-    final plans = await db.query(WorkoutPlan.table, limit: 1);
-    expect(plans, isNotEmpty);
-    final sourcePlanId = plans.first['id'] as int;
-
-    final dupWorkout = await WorkoutRepository.create().duplicateWorkout(
-      sourceWorkoutId,
-    );
-    expect(dupWorkout.isOk(), isTrue);
-
-    final dupPlan = await WorkoutPlanRepository.create().duplicateWorkoutPlan(
-      sourcePlanId,
-    );
-    expect(dupPlan.isOk(), isTrue);
+    final data = await duplicateStarterWorkoutAndPlan();
 
     await harness.goAndWait(
       tester,
-      location: '/workouts/${dupWorkout.value.id}',
+      location: '/workouts/${data.duplicatedWorkoutId}',
       destination: find.text('Workout Structure'),
     );
     await harness.goAndWait(
       tester,
-      location: '/workouts/${dupWorkout.value.id}/targets',
-      destination: find.textContaining('Targets'),
+      location: '/workouts/${data.duplicatedWorkoutId}/targets',
+      destination: find.textContaining(
+        '${data.duplicatedWorkoutName.toUpperCase()} TARGETS',
+      ),
     );
+    await harness.pumpUntilFound(tester, find.text(data.firstExerciseName));
     await harness.goAndWait(
       tester,
-      location: '/workout-plans/${dupPlan.value.id}',
+      location: '/workout-plans/${data.duplicatedPlanId}',
       destination: find.text('Weekly Breakdown'),
     );
   });

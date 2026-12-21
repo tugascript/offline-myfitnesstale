@@ -26,9 +26,9 @@ import 'package:myfitnesstale/src/data/repositories/profile/profile_repository.d
 import 'package:myfitnesstale/src/data/services/notifications/local_notifications_service.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/routing/app_router.dart';
-import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import 'app_journey_actions.dart';
 import 'test_database.dart';
 
 final class NoopLocalNotificationsClient implements LocalNotificationsClient {
@@ -63,21 +63,21 @@ LocalNotificationsService createNoopNotificationsService() {
   );
 }
 
-final class FullAppE2eHarness {
-  final TestDatabase database;
+final class FullAppE2eHarness with AppJourneyActions {
   GoRouter? _router;
   LocalNotificationsService? _notificationsService;
 
-  FullAppE2eHarness(this.database);
-
+  @override
   GoRouter get router => _router!;
+
+  @override
+  JourneyWaitStrategy get waitStrategy => JourneyWaitStrategy.hostFfi;
 
   LocalNotificationsService get notificationsService =>
       _notificationsService ??= createNoopNotificationsService();
 
   Future<void> launch(
     WidgetTester tester, {
-    String initialLocation = '/',
     Size surfaceSize = const Size(412, 915),
   }) async {
     await disposeWidgetTree(tester);
@@ -89,7 +89,7 @@ final class FullAppE2eHarness {
     });
 
     _notificationsService = createNoopNotificationsService();
-    _router = AppRouter.createRouter(initialLocation: initialLocation);
+    _router = AppRouter.createRouter();
     await tester.pumpWidget(
       MyApp(
         routerConfig: _router,
@@ -113,8 +113,6 @@ final class FullAppE2eHarness {
   Future<void> seedOnboardedUser({
     String name = 'E2E Athlete',
     bool createWorkouts = false,
-    Units units = Units.metric,
-    ThemeType theme = ThemeType.system,
   }) async {
     final profileRepo = ProfileRepository.create(null, notificationsService);
     final onboardingRepo = OnboardingRepository.create(
@@ -126,162 +124,29 @@ final class FullAppE2eHarness {
         height: 178,
         gender: Gender.other,
         birthday: DateTime(1994, 4, 12),
-        units: units,
-        theme: theme,
+        units: Units.metric,
+        theme: ThemeType.system,
         createWorkouts: createWorkouts,
         notificationsOn: false,
       ),
     );
     expect(result.isOk(), isTrue, reason: 'Onboarding seed should succeed');
   }
+}
 
-  Future<void> completeOnboarding(
-    WidgetTester tester, {
-    String name = 'E2E Athlete',
-    bool preloadWorkouts = false,
-  }) async {
-    await pumpUntilFound(tester, find.text('Welcome'));
-    await tester.enterText(find.widgetWithText(TextFormField, 'Name'), name);
-
-    final preloadFinder = find.byKey(
-      const ValueKey('onboarding-preload-workouts'),
-    );
-    if (preloadFinder.evaluate().isNotEmpty) {
-      final preloadWidget = tester.widget(preloadFinder);
-      final currentValue = switch (preloadWidget) {
-        AppSwitchTile(:final value) => value,
-        CheckboxListTile(:final value) => value ?? false,
-        _ => false,
-      };
-      if (currentValue != preloadWorkouts) {
-        await tester.ensureVisible(preloadFinder);
-        await tester.tap(preloadFinder);
-        await tester.pump();
-      }
-    }
-
-    final submit = find.byKey(const ValueKey('onboarding-submit'));
-    await tester.ensureVisible(submit);
-    await tester.tap(submit);
-    await pumpUntilFound(
-      tester,
-      find.byKey(const ValueKey('main-bottom-navigation')),
-      timeout: const Duration(seconds: 20),
-    );
-  }
-
-  Future<void> openQuickAction(
-    WidgetTester tester, {
-    required String category,
-    required String destination,
-    Finder? expectedDestination,
-  }) async {
-    final card = find.byKey(ValueKey('quick-action-category-$category'));
-    await pumpUntilFound(tester, card);
-    await Scrollable.ensureVisible(
-      tester.element(card),
-      alignment: 0.3,
-      duration: Duration.zero,
-    );
-    await tester.pump(const Duration(milliseconds: 250));
-    await tester.tap(card);
-
-    final row = find.byKey(ValueKey('quick-action-$destination'));
-    await pumpUntilFound(tester, row);
-    await Scrollable.ensureVisible(
-      tester.element(row),
-      alignment: 0.5,
-      duration: Duration.zero,
-    );
-    await tester.pump(const Duration(milliseconds: 250));
-    await tester.tap(row);
-    await pumpUntilAbsent(
-      tester,
-      find.byKey(const ValueKey('quick-action-sheet-close')),
-    );
-    if (expectedDestination != null) {
-      await pumpUntilFound(tester, expectedDestination);
-    }
-    expect(find.textContaining('Not Found'), findsNothing);
-  }
-
-  Future<void> switchTab(WidgetTester tester, String label) async {
-    const indices = {'Home': 0, 'Plan': 1, 'Macros': 2, 'Profile': 3};
-    final index = indices[label];
-    if (index == null) {
-      throw ArgumentError.value(label, 'label', 'Unknown bottom tab');
-    }
-
-    final navigation = find.byKey(const ValueKey('main-bottom-navigation'));
-    expect(navigation, findsOneWidget);
-    final rect = tester.getRect(navigation);
-    await tester.tapAt(
-      Offset(
-        rect.left + (rect.width * (index + 0.5) / indices.length),
-        rect.center.dy,
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 250));
-    expect(tester.widget<BottomNavigationBar>(navigation).currentIndex, index);
-  }
-
-  Future<void> goTo(
-    WidgetTester tester,
-    String location, {
-    Finder? expected,
-  }) async {
-    router.go(location);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    if (expected != null) {
-      await pumpUntilFound(tester, expected);
-    }
-    expect(find.textContaining('Not Found'), findsNothing);
-  }
-
-  Future<void> pumpUntilFound(
-    WidgetTester tester,
-    Finder finder, {
-    Duration timeout = const Duration(seconds: 15),
-    Duration step = const Duration(milliseconds: 25),
-  }) async {
-    final deadline = DateTime.now().add(timeout);
-    while (DateTime.now().isBefore(deadline)) {
-      if (finder.evaluate().isNotEmpty) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
-        );
-        await tester.pump(const Duration(milliseconds: 100));
-        return;
-      }
-      await tester.runAsync(() => Future<void>.delayed(step));
-      await tester.pump(step);
-    }
-    throw TestFailure(
-      'Timed out waiting for ${finder.describeMatch(Plurality.one)}',
-    );
-  }
-
-  Future<void> pumpUntilAbsent(
-    WidgetTester tester,
-    Finder finder, {
-    Duration timeout = const Duration(seconds: 15),
-    Duration step = const Duration(milliseconds: 25),
-  }) async {
-    final deadline = DateTime.now().add(timeout);
-    while (DateTime.now().isBefore(deadline)) {
-      if (finder.evaluate().isEmpty) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
-        );
-        await tester.pump(const Duration(milliseconds: 100));
-        return;
-      }
-      await tester.runAsync(() => Future<void>.delayed(step));
-      await tester.pump(step);
-    }
-    throw TestFailure(
-      'Timed out waiting for ${finder.describeMatch(Plurality.one)} to disappear',
-    );
+/// Runs a host E2E test with a fresh isolated SQLite database and guaranteed
+/// widget-tree teardown before database disposal.
+Future<void> runIsolatedHostE2e(
+  WidgetTester tester,
+  Future<void> Function(FullAppE2eHarness harness, TestDatabase database) body,
+) async {
+  final database = TestDatabase();
+  final harness = FullAppE2eHarness();
+  await tester.runAsync(database.initialize);
+  try {
+    await body(harness, database);
+  } finally {
+    await harness.disposeWidgetTree(tester);
+    await tester.runAsync(database.destroy);
   }
 }

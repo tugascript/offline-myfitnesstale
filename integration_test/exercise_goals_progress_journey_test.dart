@@ -19,18 +19,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/cardio_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/strength_goal_model.dart';
-import 'package:myfitnesstale/src/data/repositories/exercises/exercise_record_repository.dart';
-import 'package:myfitnesstale/src/data/repositories/exercises/exercise_repository.dart';
-import 'package:myfitnesstale/src/data/repositories/exercises/inputs/cardio_goal_input.dart';
-import 'package:myfitnesstale/src/data/repositories/exercises/inputs/exercise_input.dart';
-import 'package:myfitnesstale/src/data/repositories/exercises/inputs/exercise_record_input.dart';
-import 'package:myfitnesstale/src/data/repositories/exercises/inputs/strength_goal_input.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
-import 'package:myfitnesstale/src/data/utils/enums.dart';
-import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
-import 'package:myfitnesstale/src/data/utils/json_data.dart';
-import 'package:myfitnesstale/src/utils/nullable.dart';
 
+import '../test/support/e2e_domain_fixtures.dart';
 import 'support/device_test_harness.dart';
 
 void main() {
@@ -49,96 +40,36 @@ void main() {
         preloadWorkouts: false,
       );
 
-      final exerciseRepo = ExerciseRepository.create();
-      final recordRepo = ExerciseRecordRepository.create();
-
-      final strengthResult = await exerciseRepo.createExercises([
-        const ExerciseInput(
-          name: 'Journey Bench Goal',
-          difficulty: Nullable(Difficulty.intermediate),
-          details: StrengthExerciseDetails(
-            muscleGroup: MuscleGroup.push,
-            muscles: TargetMuscles(
-              primary: {Muscle.chest},
-              secondary: {Muscle.triceps},
-            ),
-            weightProgress: ExerciseWeightProgress.positive,
-          ),
-        ),
-      ]);
-      expect(strengthResult.isOk(), isTrue);
-      final strengthId = strengthResult.value.first.id;
-
-      final cardioResult = await exerciseRepo.createExercises([
-        const ExerciseInput(
-          name: 'Journey Row Goal',
-          difficulty: Nullable(Difficulty.intermediate),
-          details: CardioExerciseDetails(
-            defaultMode: CardioBaseMode.time,
-            unitType: CardioUnitType.distance,
-            unit: 'm',
-          ),
-        ),
-      ]);
-      expect(cardioResult.isOk(), isTrue);
-      final cardioId = cardioResult.value.first.id;
-
-      final now = DateTime.now();
-      final startDate = now.subtract(const Duration(days: 20));
-      final recordDate = now.subtract(const Duration(days: 1));
-
-      expect(
-        (await recordRepo.createStrengthGoal(
-          StrengthGoalInput(
-            exerciseId: strengthId,
-            targetWeight: 100000,
-            targetReps: 5,
-            targetMaxStrength: 116667,
-            startDate: startDate,
-            name: const Nullable('Bench 100kg'),
-          ),
-        )).isOk(),
-        isTrue,
+      await seedExerciseGoals(
+        strengthExerciseName: 'Journey Bench Goal',
+        cardioExerciseName: 'Journey Row Goal',
+        strengthGoalName: 'Bench 100kg',
+        cardioGoalName: 'Row 5 min',
+        targetWeightGrams: 100000,
+        targetReps: 5,
+        targetMaxStrengthGrams: 116667,
+        targetDurationSecs: 300,
+        cardioUnit: 'm',
+        recordedWeightGrams: 100000,
+        recordedReps: 5,
       );
-      expect(
-        (await recordRepo.createCardioGoal(
-          CardioGoalInput(
-            exerciseId: cardioId,
-            mode: CardioBaseMode.time,
-            targetQuantity: 0,
-            targetDurationSecs: 300,
-            startDate: startDate,
-            name: const Nullable('Row 5 min'),
-          ),
-        )).isOk(),
-        isTrue,
-      );
-      expect(
-        (await recordRepo.createExerciseRecord(
-          ExerciseRecordInput(
-            exerciseId: strengthId,
-            weight: 100000,
-            reps: 5,
-            recordDate: recordDate,
-          ),
-        )).isOk(),
-        isTrue,
-      );
-
-      final db = await DatabaseHelper().db;
-      expect(await db.query(StrengthGoal.table), isNotEmpty);
-      expect(await db.query(CardioGoal.table), isNotEmpty);
 
       await harness.goAndWait(
         tester,
         location: '/exercise-goals',
-        destination: find.text('Bench 100kg'),
+        destination: find.textContaining('Bench 100kg'),
       );
       await harness.goAndWait(
         tester,
         location: '/exercise-goals?type=cardio',
-        destination: find.text('Row 5 min'),
+        destination: find.textContaining('Row 5 min'),
       );
+
+      await harness.restartPreservingData(tester);
+      final db = await DatabaseHelper().db;
+      expect(await db.query(StrengthGoal.table), isNotEmpty);
+      expect(await db.query(CardioGoal.table), isNotEmpty);
+
       await harness.goAndWait(
         tester,
         location: '/exercises/progress',
