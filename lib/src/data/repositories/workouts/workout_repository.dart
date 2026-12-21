@@ -487,6 +487,16 @@ class WorkoutRepository implements Repository {
                     ),
                   );
                 }
+                if (cardioSet.setType == CardioSetType.constant &&
+                    (cardioSet.rounds != 1 ||
+                        cardioSet.exercises.length != 1)) {
+                  return err(
+                    const ServiceError(
+                      type: OperationErrorTypes.invalidInput,
+                      description: 'Constant cardio sets must have 1 round and 1 exercise',
+                    ),
+                  );
+                }
                 for (final ex in cardioSet.exercises) {
                   if (ex.quantity <= 0 ||
                       ex.restSecs < 0 ||

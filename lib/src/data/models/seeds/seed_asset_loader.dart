@@ -223,6 +223,7 @@ final class BundleSeedAssetLoader extends _CachedSeedAssetLoader {
   Future<String> readSeedFile(String fileName) {
     return _bundle.loadString(
       _basePath.isEmpty ? fileName : '$_basePath/$fileName',
+      cache: false,
     );
   }
 

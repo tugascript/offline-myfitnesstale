@@ -147,21 +147,7 @@ final class SeedRepository implements Repository {
       final byPack = <SeedPack, SeedPackRecord>{
         for (final row in rows) row.packKey: row,
       };
-      final statuses = <SeedPackStatusDto>[];
-      for (final pack in SeedPack.installOrder) {
-        final latestVersion = await _assetLoader.getPackVersion(pack);
-        final record = byPack[pack];
-        statuses.add(
-          SeedPackStatusDto(
-            pack: pack,
-            latestVersion: latestVersion,
-            installedVersion: record?.version,
-            source: record?.source,
-            installedAt: record?.installedAt,
-          ),
-        );
-      }
-      return ok(statuses);
+      return ok(await _buildStatuses(byPack));
     } catch (error, stackTrace) {
       _logger.severe('Failed to load seed pack statuses', error, stackTrace);
       return err(
@@ -216,7 +202,7 @@ final class SeedRepository implements Repository {
       if (preloadedBundles != null) {
         bundles = preloadedBundles;
       } else {
-        final preloadResult = await preloadBundles(pendingPacks);
+        final preloadResult = await _preloadExactPacks(pendingPacks);
         if (preloadResult.isErr()) return err(preloadResult.error);
         bundles = preloadResult.value;
       }
@@ -422,9 +408,12 @@ final class SeedRepository implements Repository {
   /// transitive dependencies) so callers opening their own SQLite transaction
   /// can avoid holding write locks during asset I/O and decoding.
   Future<Result<SeedPreloadedBundles, ServiceError<OperationErrorTypes>>>
-  preloadBundles(Set<SeedPack> requestedPacks) async {
+  preloadBundles(Set<SeedPack> requestedPacks) =>
+      _preloadExactPacks(SeedPack.expandDependencies(requestedPacks));
+
+  Future<Result<SeedPreloadedBundles, ServiceError<OperationErrorTypes>>>
+  _preloadExactPacks(Set<SeedPack> packs) async {
     try {
-      final packs = SeedPack.expandDependencies(requestedPacks);
       EquipmentSeedBundle? equipment;
       ExerciseSeedBundle? exercises;
       WorkoutSeedBundle? workouts;
