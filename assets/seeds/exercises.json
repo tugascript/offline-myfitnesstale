@@ -1,0 +1,1275 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "type": "strength",
+      "name": "Barbell Chest Press",
+      "muscle_group": "push",
+      "primary_muscles": ["chest"],
+      "secondary_muscles": ["triceps", "shoulders", "front_delts"],
+      "equipments": ["Barbell", "Bench"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Incline Barbell Chest Press",
+      "muscle_group": "push",
+      "primary_muscles": ["upper_chest", "chest"],
+      "secondary_muscles": ["triceps", "front_delts"],
+      "equipments": ["Barbell", "Bench", "Incline Bench"],
+      "difficulty": 3,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Dumbbell Chest Press",
+      "muscle_group": "push",
+      "primary_muscles": ["chest"],
+      "secondary_muscles": ["triceps", "front_delts"],
+      "equipments": ["Dumbbells", "Bench"],
+      "difficulty": 3,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Incline Dumbbell Chest Press",
+      "muscle_group": "push",
+      "primary_muscles": ["upper_chest", "chest"],
+      "secondary_muscles": ["triceps", "front_delts"],
+      "equipments": ["Dumbbells", "Bench", "Incline Bench"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Incline Machine Chest Press",
+      "muscle_group": "push",
+      "primary_muscles": ["upper_chest", "chest"],
+      "secondary_muscles": ["triceps", "front_delts"],
+      "equipments": ["Machine", "Chest Press Machine"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Machine Chest Press",
+      "muscle_group": "push",
+      "primary_muscles": ["chest"],
+      "secondary_muscles": ["triceps", "front_delts"],
+      "equipments": ["Machine", "Chest Press Machine"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Machine Chest Flys",
+      "muscle_group": "push",
+      "primary_muscles": ["chest"],
+      "secondary_muscles": [],
+      "equipments": ["Machine", "Pec Deck Machine"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Cable Underhand Flys",
+      "muscle_group": "push",
+      "primary_muscles": ["upper_chest"],
+      "secondary_muscles": [],
+      "equipments": ["Cable", "D-Handle"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Cable Flys",
+      "muscle_group": "push",
+      "primary_muscles": ["chest"],
+      "secondary_muscles": [],
+      "equipments": ["Cable", "D-Handle"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Incline Cable Flys",
+      "muscle_group": "push",
+      "primary_muscles": ["upper_chest"],
+      "secondary_muscles": ["chest"],
+      "equipments": ["Cable", "D-Handle"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Standing Barbell Shoulder Press",
+      "muscle_group": "push",
+      "primary_muscles": ["shoulders", "front_delts"],
+      "secondary_muscles": ["side_delts", "triceps"],
+      "equipments": ["Barbell", "Power Rack"],
+      "difficulty": 3,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Seated Barbell Shoulder Press",
+      "muscle_group": "push",
+      "primary_muscles": ["shoulders", "front_delts"],
+      "secondary_muscles": ["side_delts", "triceps"],
+      "equipments": ["Barbell", "Power Rack", "Bench"],
+      "difficulty": 3,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Smith Machine Shoulder Press",
+      "muscle_group": "push",
+      "primary_muscles": ["shoulders", "front_delts"],
+      "secondary_muscles": ["side_delts", "triceps"],
+      "equipments": ["Smith Machine", "Bench"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Machine Shoulder Press",
+      "muscle_group": "push",
+      "primary_muscles": ["shoulders", "front_delts"],
+      "secondary_muscles": ["side_delts", "triceps"],
+      "equipments": ["Machine", "Shoulder Press Machine"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Standing Dumbbell Shoulder Press",
+      "muscle_group": "push",
+      "primary_muscles": ["shoulders", "front_delts"],
+      "secondary_muscles": ["side_delts", "triceps"],
+      "equipments": ["Dumbbells"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Seated Dumbbell Shoulder Press",
+      "muscle_group": "push",
+      "primary_muscles": ["shoulders", "front_delts"],
+      "secondary_muscles": ["side_delts", "triceps"],
+      "equipments": ["Dumbbells", "Bench"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Dumbbell Lateral Raises",
+      "muscle_group": "push",
+      "primary_muscles": ["side_delts"],
+      "secondary_muscles": ["shoulders"],
+      "equipments": ["Dumbbells"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Cable Lateral Raises",
+      "muscle_group": "push",
+      "primary_muscles": ["side_delts"],
+      "secondary_muscles": ["shoulders"],
+      "equipments": ["Cable", "D-Handle"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Leaning Cable Lateral Raise",
+      "muscle_group": "push",
+      "primary_muscles": ["side_delts"],
+      "secondary_muscles": ["shoulders"],
+      "equipments": ["Cable", "D-Handle"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Cable Overhead Triceps Extension",
+      "muscle_group": "push",
+      "primary_muscles": ["triceps"],
+      "secondary_muscles": [],
+      "equipments": ["Cable", "EZ Bar Attachment", "Triceps Rope Attachment"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Dumbbell Overhead Triceps Extension",
+      "muscle_group": "push",
+      "primary_muscles": ["triceps"],
+      "secondary_muscles": [],
+      "equipments": ["Dumbbells"],
+      "difficulty": 3,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "EZ Bar Overhead Triceps Extension",
+      "muscle_group": "push",
+      "primary_muscles": ["triceps"],
+      "secondary_muscles": [],
+      "equipments": ["EZ Bar"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Skull Crushers",
+      "muscle_group": "push",
+      "primary_muscles": ["triceps"],
+      "secondary_muscles": [],
+      "equipments": ["Barbell", "Bench"],
+      "difficulty": 3,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Triceps Pushdown",
+      "muscle_group": "push",
+      "primary_muscles": ["triceps"],
+      "secondary_muscles": [],
+      "equipments": ["Cable", "EZ Bar Attachment", "Triceps Rope Attachment"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Dips",
+      "muscle_group": "push",
+      "primary_muscles": ["chest"],
+      "secondary_muscles": ["triceps"],
+      "equipments": ["Dip Station", "Bodyweight", "Weight Belt"],
+      "difficulty": 3,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Cable Tricep Kickback",
+      "muscle_group": "push",
+      "primary_muscles": ["triceps"],
+      "secondary_muscles": [],
+      "equipments": ["Cable"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Overhand Lat Pulldown",
+      "muscle_group": "pull",
+      "primary_muscles": ["lats"],
+      "secondary_muscles": ["biceps", "forearms"],
+      "equipments": ["Cable", "Lat Pulldown Bar", "Lat Pulldown Machine"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Underhand Lat Pulldown",
+      "muscle_group": "pull",
+      "primary_muscles": ["lats"],
+      "secondary_muscles": ["biceps", "forearms"],
+      "equipments": ["Cable", "Lat Pulldown Bar", "Lat Pulldown Machine"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Pendlay Rows",
+      "muscle_group": "pull",
+      "primary_muscles": ["rhomboids", "middle_trapezius"],
+      "secondary_muscles": ["trapezius", "biceps", "forearms", "lower_back", "lats"],
+      "equipments": ["Barbell"],
+      "difficulty": 4,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Barbell Bent Over Rows",
+      "muscle_group": "pull",
+      "primary_muscles": ["rhomboids", "middle_trapezius"],
+      "secondary_muscles": ["trapezius", "biceps", "forearms", "lower_back", "lats"],
+      "equipments": ["Barbell"],
+      "difficulty": 3,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Single Arm Supported Dumbbell Row",
+      "muscle_group": "pull",
+      "primary_muscles": ["rhomboids", "lats"],
+      "secondary_muscles": ["trapezius", "rear_delts", "biceps", "forearms"],
+      "equipments": ["Dumbbells", "Bench"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Incline Dumbbell Row",
+      "muscle_group": "pull",
+      "primary_muscles": ["rhomboids", "middle_trapezius"],
+      "secondary_muscles": ["trapezius", "lats", "rear_delts", "biceps", "forearms"],
+      "equipments": ["Dumbbells", "Bench"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "T-Bar Row",
+      "muscle_group": "pull",
+      "primary_muscles": ["rhomboids", "middle_trapezius"],
+      "secondary_muscles": ["trapezius", "rear_delts", "biceps", "forearms", "lower_back", "lats"],
+      "equipments": ["Barbell", "Double D-Handle"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Chest Supported T-Bar Row",
+      "muscle_group": "pull",
+      "primary_muscles": ["rhomboids", "middle_trapezius"],
+      "secondary_muscles": ["trapezius", "rear_delts", "biceps", "forearms", "lower_back", "lats"],
+      "equipments": ["Machine"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Chest Supported Row Machine",
+      "muscle_group": "pull",
+      "primary_muscles": ["rhomboids", "middle_trapezius"],
+      "secondary_muscles": ["trapezius", "rear_delts", "biceps", "forearms", "lats"],
+      "equipments": ["Machine"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Seated Cable Row",
+      "muscle_group": "pull",
+      "primary_muscles": ["rhomboids", "middle_trapezius"],
+      "secondary_muscles": ["trapezius", "rear_delts", "biceps", "forearms", "lats"],
+      "equipments": ["Cable", "Double D-Handle", "Wide Lat Bar"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Face Pulls",
+      "muscle_group": "pull",
+      "primary_muscles": ["rear_delts", "upper_trapezius"],
+      "secondary_muscles": ["trapezius", "biceps", "forearms"],
+      "equipments": ["Cable", "Triceps Rope Attachment"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Machine Reverse Flys",
+      "muscle_group": "pull",
+      "primary_muscles": ["rear_delts"],
+      "secondary_muscles": [],
+      "equipments": ["Machine", "Pec Deck Machine"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Bent Over Dumbbell Reverse Flys",
+      "muscle_group": "pull",
+      "primary_muscles": ["rear_delts"],
+      "secondary_muscles": [],
+      "equipments": ["Dumbbells"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Incline Dumbbell Reverse Flys",
+      "muscle_group": "pull",
+      "primary_muscles": ["rear_delts"],
+      "secondary_muscles": [],
+      "equipments": ["Dumbbells", "Bench"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Bent Over Cable Reverse Flys",
+      "muscle_group": "pull",
+      "primary_muscles": ["rear_delts"],
+      "secondary_muscles": [],
+      "equipments": ["Cable"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Barbell Bicep Curl",
+      "muscle_group": "pull",
+      "primary_muscles": ["biceps"],
+      "secondary_muscles": ["forearms"],
+      "equipments": ["Barbell", "EZ Bar"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Dumbbell Bicep Curl",
+      "muscle_group": "pull",
+      "primary_muscles": ["biceps"],
+      "secondary_muscles": ["forearms"],
+      "equipments": ["Dumbbells"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Hammer Curl",
+      "muscle_group": "pull",
+      "primary_muscles": ["brachialis"],
+      "secondary_muscles": ["biceps", "forearms"],
+      "equipments": ["Dumbbells"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Barbell Preacher Curl",
+      "muscle_group": "pull",
+      "primary_muscles": ["biceps"],
+      "secondary_muscles": ["forearms"],
+      "equipments": ["Barbell", "Preacher Curl Bench"],
+      "difficulty": 3,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Dumbbell Preacher Curl",
+      "muscle_group": "pull",
+      "primary_muscles": ["biceps"],
+      "secondary_muscles": ["forearms"],
+      "equipments": ["Dumbbells", "Preacher Curl Bench"],
+      "difficulty": 3,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Cable EZ Bar Bicep Curl",
+      "muscle_group": "pull",
+      "primary_muscles": ["biceps"],
+      "secondary_muscles": ["forearms"],
+      "equipments": ["Cable", "EZ Bar Attachment"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Cable D-Handle Bicep Curl",
+      "muscle_group": "pull",
+      "primary_muscles": ["biceps"],
+      "secondary_muscles": ["forearms"],
+      "equipments": ["Cable", "D-Handle"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Bayesian Cable Curl",
+      "muscle_group": "pull",
+      "primary_muscles": ["biceps"],
+      "secondary_muscles": [],
+      "equipments": ["Cable", "D-Handle"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Barbell Back Squat",
+      "muscle_group": "legs",
+      "primary_muscles": ["quadriceps", "glutes"],
+      "secondary_muscles": ["adductors"],
+      "equipments": ["Barbell", "Power Rack"],
+      "difficulty": 3,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Barbell Front Squat",
+      "muscle_group": "legs",
+      "primary_muscles": ["quadriceps", "glutes"],
+      "secondary_muscles": ["lower_back", "adductors"],
+      "equipments": ["Barbell", "Power Rack"],
+      "difficulty": 4,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Smith Machine Squat",
+      "muscle_group": "legs",
+      "primary_muscles": ["quadriceps", "glutes"],
+      "secondary_muscles": ["adductors"],
+      "equipments": ["Smith Machine"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Hack Squat",
+      "muscle_group": "legs",
+      "primary_muscles": ["quadriceps", "glutes"],
+      "secondary_muscles": ["adductors"],
+      "equipments": ["Machine", "Hack Squat Machine"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Leg Press",
+      "muscle_group": "legs",
+      "primary_muscles": ["quadriceps", "glutes"],
+      "secondary_muscles": ["adductors"],
+      "equipments": ["Machine", "Leg Press Machine"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Barbell Deadlift",
+      "muscle_group": "legs",
+      "primary_muscles": ["hamstrings", "glutes"],
+      "secondary_muscles": ["lower_back", "adductors", "forearms"],
+      "equipments": ["Barbell"],
+      "difficulty": 3,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Barbell Sumo Deadlift",
+      "muscle_group": "legs",
+      "primary_muscles": ["hamstrings", "glutes"],
+      "secondary_muscles": ["quadriceps", "lower_back", "forearms"],
+      "equipments": ["Barbell"],
+      "difficulty": 3,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Barbell Romanian Deadlift",
+      "muscle_group": "legs",
+      "primary_muscles": ["hamstrings", "glutes"],
+      "secondary_muscles": ["lower_back", "forearms"],
+      "equipments": ["Barbell"],
+      "difficulty": 3,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Dumbbell Romanian Deadlift",
+      "muscle_group": "legs",
+      "primary_muscles": ["hamstrings", "glutes"],
+      "secondary_muscles": ["lower_back", "forearms"],
+      "equipments": ["Dumbbells"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Smith Machine Romanian Deadlift",
+      "muscle_group": "legs",
+      "primary_muscles": ["hamstrings", "glutes"],
+      "secondary_muscles": ["lower_back", "forearms"],
+      "equipments": ["Smith Machine"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Smith Machine Good Morning",
+      "muscle_group": "legs",
+      "primary_muscles": ["hamstrings", "glutes"],
+      "secondary_muscles": ["lower_back"],
+      "equipments": ["Smith Machine"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Walking Lunges",
+      "muscle_group": "legs",
+      "primary_muscles": ["quadriceps", "glutes"],
+      "secondary_muscles": ["adductors", "forearms"],
+      "equipments": ["Bodyweight", "Dumbbells"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Lunge",
+      "muscle_group": "legs",
+      "primary_muscles": ["quadriceps", "glutes"],
+      "secondary_muscles": ["adductors", "forearms"],
+      "equipments": ["Bodyweight", "Dumbbells"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Smith Machine Elevated Lunge",
+      "muscle_group": "legs",
+      "primary_muscles": ["quadriceps", "glutes"],
+      "secondary_muscles": ["adductors", "forearms"],
+      "equipments": ["Smith Machine", "Stepper"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Seated Leg Curl",
+      "muscle_group": "legs",
+      "primary_muscles": ["hamstrings"],
+      "secondary_muscles": [],
+      "equipments": ["Machine", "Leg Curl Machine"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Lying Leg Curl",
+      "muscle_group": "legs",
+      "primary_muscles": ["hamstrings"],
+      "secondary_muscles": [],
+      "equipments": ["Machine", "Leg Curl Machine"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Leg Extension",
+      "muscle_group": "legs",
+      "primary_muscles": ["quadriceps"],
+      "secondary_muscles": [],
+      "equipments": ["Machine", "Leg Extension Machine"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Standing Calf Raises",
+      "muscle_group": "legs",
+      "primary_muscles": ["calves"],
+      "secondary_muscles": [],
+      "equipments": ["Bodyweight", "Machine", "Stepper", "Calf Raise Machine"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Seated Calf Machine",
+      "muscle_group": "legs",
+      "primary_muscles": ["calves"],
+      "secondary_muscles": [],
+      "equipments": ["Machine", "Calf Raise Machine"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Crunches",
+      "muscle_group": "core",
+      "primary_muscles": ["abdominals", "upper_abs"],
+      "secondary_muscles": [],
+      "equipments": ["Bodyweight"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Cable Crunches",
+      "muscle_group": "core",
+      "primary_muscles": ["abdominals", "upper_abs"],
+      "secondary_muscles": [],
+      "equipments": ["Cable"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Captain's Chair Leg Raises",
+      "muscle_group": "core",
+      "primary_muscles": ["lower_abs"],
+      "secondary_muscles": ["abdominals"],
+      "equipments": ["Bodyweight", "Machine", "Dumbbells"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Hanging Leg Raises",
+      "muscle_group": "core",
+      "primary_muscles": ["lower_abs"],
+      "secondary_muscles": ["abdominals", "forearms"],
+      "equipments": ["Bodyweight", "Pull-up Bar", "Dumbbells"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Lying Leg Raises",
+      "muscle_group": "core",
+      "primary_muscles": ["lower_abs"],
+      "secondary_muscles": ["abdominals"],
+      "equipments": ["Bodyweight"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Cable Woodchopper",
+      "muscle_group": "core",
+      "primary_muscles": ["obliques"],
+      "secondary_muscles": [],
+      "equipments": ["Cable"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Back Extension",
+      "muscle_group": "core",
+      "primary_muscles": ["lower_back"],
+      "secondary_muscles": [],
+      "equipments": ["Back Extension Bench", "Machine"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Burpees",
+      "muscle_group": "full",
+      "primary_muscles": ["chest", "quadriceps"],
+      "secondary_muscles": ["front_delts", "triceps", "glutes"],
+      "equipments": ["Bodyweight"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Assisted Pull-up",
+      "muscle_group": "pull",
+      "primary_muscles": ["lats"],
+      "secondary_muscles": ["biceps", "forearms"],
+      "equipments": ["Assisted Pull-up/Dip Machine", "Pull-up Bar"],
+      "difficulty": 2,
+      "weight_progress": "negative"
+    },
+    {
+      "type": "strength",
+      "name": "Assisted Chin-up",
+      "muscle_group": "pull",
+      "primary_muscles": ["lats"],
+      "secondary_muscles": ["biceps", "forearms"],
+      "equipments": ["Assisted Pull-up/Dip Machine", "Pull-up Bar"],
+      "difficulty": 2,
+      "weight_progress": "negative"
+    },
+    {
+      "type": "strength",
+      "name": "Smith Machine Skull Crusher",
+      "muscle_group": "push",
+      "primary_muscles": ["triceps"],
+      "secondary_muscles": [],
+      "equipments": ["Smith Machine", "Bench"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Incline Dumbbell Chest Flys",
+      "muscle_group": "push",
+      "primary_muscles": ["upper_chest"],
+      "secondary_muscles": ["chest"],
+      "equipments": ["Dumbbells", "Incline Bench"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Weighted Pull-up",
+      "muscle_group": "pull",
+      "primary_muscles": ["lats"],
+      "secondary_muscles": ["biceps", "forearms"],
+      "equipments": ["Pull-up Bar", "Weight Belt"],
+      "difficulty": 4,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Weighted Chin-up",
+      "muscle_group": "pull",
+      "primary_muscles": ["lats"],
+      "secondary_muscles": ["biceps", "forearms"],
+      "equipments": ["Pull-up Bar", "Weight Belt"],
+      "difficulty": 4,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Hip Thrust",
+      "muscle_group": "legs",
+      "primary_muscles": ["glutes"],
+      "secondary_muscles": ["hamstrings", "quadriceps"],
+      "equipments": ["Barbell", "Bench"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Crunch Machine",
+      "muscle_group": "core",
+      "primary_muscles": ["abdominals"],
+      "secondary_muscles": [],
+      "equipments": ["Machine", "Ab Crunch Machine"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Plank",
+      "muscle_group": "core",
+      "primary_muscles": ["abdominals"],
+      "secondary_muscles": [],
+      "equipments": ["Bodyweight"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Muscle-up",
+      "muscle_group": "full",
+      "primary_muscles": ["lats", "chest"],
+      "secondary_muscles": ["forearms", "biceps", "triceps"],
+      "equipments": ["Bodyweight", "Pull-up Bar"],
+      "difficulty": 5,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Pull-up",
+      "muscle_group": "pull",
+      "primary_muscles": ["lats"],
+      "secondary_muscles": ["biceps", "forearms"],
+      "equipments": ["Pull-up Bar"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Chin-up",
+      "muscle_group": "pull",
+      "primary_muscles": ["lats"],
+      "secondary_muscles": ["biceps", "forearms"],
+      "equipments": ["Pull-up Bar"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Dragonfly",
+      "muscle_group": "full",
+      "primary_muscles": ["obliques"],
+      "secondary_muscles": ["abdominals"],
+      "equipments": ["Bodyweight"],
+      "difficulty": 4,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Push-up",
+      "muscle_group": "push",
+      "primary_muscles": ["chest"],
+      "secondary_muscles": ["triceps", "front_delts"],
+      "equipments": ["Bodyweight"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Incline Push-up",
+      "muscle_group": "push",
+      "primary_muscles": ["chest", "lower_chest"],
+      "secondary_muscles": ["triceps", "front_delts"],
+      "equipments": ["Bodyweight", "Bench"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Decline Barbell Chest Press",
+      "muscle_group": "push",
+      "primary_muscles": ["lower_chest", "chest"],
+      "secondary_muscles": ["triceps", "front_delts"],
+      "equipments": ["Barbell", "Decline Bench"],
+      "difficulty": 3,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Arnold Press",
+      "muscle_group": "push",
+      "primary_muscles": ["shoulders", "front_delts"],
+      "secondary_muscles": ["side_delts", "triceps"],
+      "equipments": ["Dumbbells", "Bench"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Front Dumbbell Raise",
+      "muscle_group": "push",
+      "primary_muscles": ["front_delts"],
+      "secondary_muscles": ["shoulders"],
+      "equipments": ["Dumbbells"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Upright Row",
+      "muscle_group": "pull",
+      "primary_muscles": ["side_delts", "upper_trapezius"],
+      "secondary_muscles": ["biceps", "forearms"],
+      "equipments": ["Barbell", "EZ Bar"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Barbell Shrugs",
+      "muscle_group": "pull",
+      "primary_muscles": ["upper_trapezius", "trapezius"],
+      "secondary_muscles": ["forearms"],
+      "equipments": ["Barbell"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Dumbbell Shrugs",
+      "muscle_group": "pull",
+      "primary_muscles": ["upper_trapezius", "trapezius"],
+      "secondary_muscles": ["forearms"],
+      "equipments": ["Dumbbells"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Close-Grip Bench Press",
+      "muscle_group": "push",
+      "primary_muscles": ["triceps"],
+      "secondary_muscles": ["chest", "front_delts"],
+      "equipments": ["Barbell", "Bench"],
+      "difficulty": 3,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Bench Dips",
+      "muscle_group": "push",
+      "primary_muscles": ["triceps"],
+      "secondary_muscles": ["chest", "front_delts"],
+      "equipments": ["Bodyweight", "Bench"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Straight-Arm Lat Pulldown",
+      "muscle_group": "pull",
+      "primary_muscles": ["lats"],
+      "secondary_muscles": ["rear_delts", "triceps"],
+      "equipments": ["Cable", "Straight Bar", "Triceps Rope Attachment"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Inverted Row",
+      "muscle_group": "pull",
+      "primary_muscles": ["rhomboids", "middle_trapezius"],
+      "secondary_muscles": ["lats", "biceps", "rear_delts"],
+      "equipments": ["Bodyweight", "TRX", "Smith Machine"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Goblet Squat",
+      "muscle_group": "legs",
+      "primary_muscles": ["quadriceps", "glutes"],
+      "secondary_muscles": ["adductors", "abdominals"],
+      "equipments": ["Dumbbells", "Kettlebell"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Bulgarian Split Squat",
+      "muscle_group": "legs",
+      "primary_muscles": ["quadriceps", "glutes"],
+      "secondary_muscles": ["hamstrings", "adductors"],
+      "equipments": ["Dumbbells", "Bench"],
+      "difficulty": 3,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Leg Press Calf Raise",
+      "muscle_group": "legs",
+      "primary_muscles": ["calves"],
+      "secondary_muscles": [],
+      "equipments": ["Leg Press Machine"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Hip Abduction Machine",
+      "muscle_group": "legs",
+      "primary_muscles": ["glutes"],
+      "secondary_muscles": [],
+      "equipments": ["Machine"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Hip Adduction Machine",
+      "muscle_group": "legs",
+      "primary_muscles": ["adductors"],
+      "secondary_muscles": [],
+      "equipments": ["Machine"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Glute Bridge",
+      "muscle_group": "legs",
+      "primary_muscles": ["glutes"],
+      "secondary_muscles": ["hamstrings"],
+      "equipments": ["Bodyweight", "Barbell"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Nordic Hamstring Curl",
+      "muscle_group": "legs",
+      "primary_muscles": ["hamstrings"],
+      "secondary_muscles": ["glutes"],
+      "equipments": ["Bodyweight"],
+      "difficulty": 4,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Step-Ups",
+      "muscle_group": "legs",
+      "primary_muscles": ["quadriceps", "glutes"],
+      "secondary_muscles": ["hamstrings", "calves"],
+      "equipments": ["Plyo Box", "Dumbbells", "Bodyweight"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Kettlebell Swing",
+      "muscle_group": "full",
+      "primary_muscles": ["glutes", "hamstrings"],
+      "secondary_muscles": ["lower_back", "shoulders", "forearms"],
+      "equipments": ["Kettlebell"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Farmer's Carry",
+      "muscle_group": "full",
+      "primary_muscles": ["forearms", "upper_trapezius"],
+      "secondary_muscles": ["abdominals", "shoulders"],
+      "equipments": ["Dumbbells", "Kettlebell", "Trap Bar"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Dead Bug",
+      "muscle_group": "core",
+      "primary_muscles": ["abdominals"],
+      "secondary_muscles": ["obliques", "lower_abs"],
+      "equipments": ["Bodyweight"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Russian Twist",
+      "muscle_group": "core",
+      "primary_muscles": ["obliques"],
+      "secondary_muscles": ["abdominals"],
+      "equipments": ["Bodyweight", "Medicine Ball", "Plate"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Side Plank",
+      "muscle_group": "core",
+      "primary_muscles": ["obliques"],
+      "secondary_muscles": ["abdominals", "shoulders"],
+      "equipments": ["Bodyweight"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Ab Wheel Rollout",
+      "muscle_group": "core",
+      "primary_muscles": ["abdominals", "lower_abs"],
+      "secondary_muscles": ["lats", "shoulders"],
+      "equipments": ["Ab Wheel"],
+      "difficulty": 3,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Hanging Knee Raises",
+      "muscle_group": "core",
+      "primary_muscles": ["lower_abs"],
+      "secondary_muscles": ["abdominals", "forearms"],
+      "equipments": ["Pull-up Bar"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Wrist Curl",
+      "muscle_group": "pull",
+      "primary_muscles": ["forearms"],
+      "secondary_muscles": [],
+      "equipments": ["Dumbbells", "Barbell", "Bench"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Reverse Wrist Curl",
+      "muscle_group": "pull",
+      "primary_muscles": ["forearms"],
+      "secondary_muscles": [],
+      "equipments": ["Dumbbells", "Barbell", "Bench"],
+      "difficulty": 1,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Barbell Good Morning",
+      "muscle_group": "legs",
+      "primary_muscles": ["hamstrings", "glutes"],
+      "secondary_muscles": ["lower_back"],
+      "equipments": ["Barbell", "Power Rack"],
+      "difficulty": 3,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "strength",
+      "name": "Trap Bar Deadlift",
+      "muscle_group": "legs",
+      "primary_muscles": ["quadriceps", "glutes", "hamstrings"],
+      "secondary_muscles": ["lower_back", "trapezius", "forearms"],
+      "equipments": ["Trap Bar", "Plate"],
+      "difficulty": 2,
+      "weight_progress": "positive"
+    },
+    {
+      "type": "cardio",
+      "name": "Running",
+      "default_mode": "time",
+      "unit_type": "distance",
+      "unit_metric": "km",
+      "unit_imperial": "mi",
+      "equipments": ["Bodyweight"],
+      "difficulty": 1
+    },
+    {
+      "type": "cardio",
+      "name": "Treadmill",
+      "default_mode": "time",
+      "unit_type": "distance",
+      "unit_metric": "km",
+      "unit_imperial": "mi",
+      "equipments": ["Treadmill"],
+      "difficulty": 1
+    },
+    {
+      "type": "cardio",
+      "name": "Rowing Machine",
+      "default_mode": "time",
+      "unit_type": "distance",
+      "unit_metric": "m",
+      "unit_imperial": "m",
+      "equipments": ["Rowing Machine"],
+      "difficulty": 2
+    },
+    {
+      "type": "cardio",
+      "name": "Cycling",
+      "default_mode": "time",
+      "unit_type": "distance",
+      "unit_metric": "km",
+      "unit_imperial": "mi",
+      "equipments": ["Bicycle"],
+      "difficulty": 1
+    },
+    {
+      "type": "cardio",
+      "name": "Indoor Cycling",
+      "default_mode": "time",
+      "unit_type": "distance",
+      "unit_metric": "km",
+      "unit_imperial": "mi",
+      "equipments": ["Stationary Bike"],
+      "difficulty": 1
+    },
+    {
+      "type": "cardio",
+      "name": "Skipping",
+      "default_mode": "time",
+      "unit_type": "action",
+      "unit_metric": "skips",
+      "unit_imperial": "skips",
+      "equipments": ["Jump Rope"],
+      "difficulty": 2
+    },
+    {
+      "type": "cardio",
+      "name": "Stair Master",
+      "default_mode": "time",
+      "unit_type": "action",
+      "unit_metric": "floors",
+      "unit_imperial": "floors",
+      "equipments": ["StairMaster"],
+      "difficulty": 2
+    }
+  ]
+}

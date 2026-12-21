@@ -83,7 +83,7 @@ selectManyInChunks<T extends Model, E extends ErrorTypes>({
   required E failureType,
   required Dao<T> dao,
   required Columns column,
-  required Iterable<int> values,
+  required Iterable<Object> values,
   List<String>? orderBy,
   Transaction? trx,
 }) async {

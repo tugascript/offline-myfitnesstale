@@ -1,0 +1,212 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "name": "Overnight Protein Oats",
+      "description": "Creamy high-protein oats with Greek yogurt, whey isolate, chia seeds, and blueberries.",
+      "servings_yield": 1,
+      "items": [
+        { "food_name": "Rolled Oats", "portion_name": "1/2 cup", "amount": 1, "fallback_grams": 45 },
+        { "food_name": "Whey Protein Isolate", "portion_name": "1 scoop", "amount": 1, "fallback_grams": 30 },
+        { "food_name": "Chobani Plain Greek Yogurt", "portion_name": null, "amount": 100, "fallback_grams": 100 },
+        { "food_name": "Chia Seeds", "portion_name": "1 tbsp", "amount": 1, "fallback_grams": 12 },
+        { "food_name": "Blueberries", "portion_name": "1/2 cup", "amount": 1, "fallback_grams": 75 }
+      ]
+    },
+    {
+      "name": "Weet-Bix & Berry Bowl",
+      "description": "Classic AU/NZ breakfast with Weet-Bix, skim milk, Greek yogurt, and strawberries.",
+      "servings_yield": 1,
+      "items": [
+        { "food_name": "Sanitarium Weet-Bix (Original)", "portion_name": "3 biscuits", "amount": 1, "fallback_grams": 45 },
+        { "food_name": "Skim Milk", "portion_name": "1 cup (250ml)", "amount": 1, "fallback_grams": 250 },
+        { "food_name": "YoPRO High Protein Yogurt (Plain)", "portion_name": "1 pouch/tub (160g)", "amount": 1, "fallback_grams": 160 },
+        { "food_name": "Strawberries", "portion_name": null, "amount": 100, "fallback_grams": 100 }
+      ]
+    },
+    {
+      "name": "Scrambled Eggs on Sourdough with Avocado",
+      "description": "Protein-rich breakfast with whole eggs, extra egg whites, sourdough toast, and avocado.",
+      "servings_yield": 1,
+      "items": [
+        { "food_name": "Whole Egg", "portion_name": "1 large egg", "amount": 2, "fallback_grams": 100 },
+        { "food_name": "Egg Whites", "portion_name": null, "amount": 100, "fallback_grams": 100 },
+        { "food_name": "Sourdough Bread", "portion_name": "2 slices", "amount": 1, "fallback_grams": 90 },
+        { "food_name": "Avocado", "portion_name": "1/2 avocado", "amount": 1, "fallback_grams": 75 },
+        { "food_name": "Baby Spinach", "portion_name": "1 handful", "amount": 1, "fallback_grams": 30 }
+      ]
+    },
+    {
+      "name": "Greek Yogurt Parfait",
+      "description": "Quick high-protein parfait topped with raspberries, almonds, and a drizzle of honey.",
+      "servings_yield": 1,
+      "items": [
+        { "food_name": "Chobani Plain Greek Yogurt", "portion_name": "1 serve (150g)", "amount": 1, "fallback_grams": 150 },
+        { "food_name": "Raspberries", "portion_name": null, "amount": 80, "fallback_grams": 80 },
+        { "food_name": "Almonds", "portion_name": "1 handful (30g)", "amount": 1, "fallback_grams": 30 },
+        { "food_name": "Honey", "portion_name": "1 tsp", "amount": 1, "fallback_grams": 7 }
+      ]
+    },
+    {
+      "name": "Vegemite & Cheese Toast with Boiled Eggs",
+      "description": "Savory Aussie classic upgraded with boiled eggs for extra protein.",
+      "servings_yield": 1,
+      "items": [
+        { "food_name": "Wholemeal Bread", "portion_name": "2 slices", "amount": 1, "fallback_grams": 70 },
+        { "food_name": "Vegemite", "portion_name": "1 tsp (5g)", "amount": 1, "fallback_grams": 5 },
+        { "food_name": "Cheddar Cheese", "portion_name": "1 slice", "amount": 1, "fallback_grams": 25 },
+        { "food_name": "Whole Egg", "portion_name": "1 large egg", "amount": 2, "fallback_grams": 100 }
+      ]
+    },
+    {
+      "name": "Grilled Chicken & Basmati Rice Bowl",
+      "description": "Simple meal-prep staple with chicken breast, basmati rice, broccoli, and olive oil.",
+      "servings_yield": 1,
+      "items": [
+        { "food_name": "Chicken Breast (Cooked)", "portion_name": "1 medium cooked breast", "amount": 1, "fallback_grams": 150 },
+        { "food_name": "Basmati Rice (Cooked)", "portion_name": "1 cup cooked", "amount": 1, "fallback_grams": 160 },
+        { "food_name": "Broccoli", "portion_name": "1 cup florets", "amount": 1, "fallback_grams": 91 },
+        { "food_name": "Extra Virgin Olive Oil", "portion_name": "1 tsp", "amount": 1, "fallback_grams": 5 }
+      ]
+    },
+    {
+      "name": "Tuna & Chickpea Mediterranean Salad",
+      "description": "No-cook lunch bowl with canned tuna, chickpeas, cherry tomatoes, cucumber, and feta.",
+      "servings_yield": 1,
+      "items": [
+        { "food_name": "Canned Tuna in Springwater (Drained)", "portion_name": "1 small tin (95g)", "amount": 1, "fallback_grams": 95 },
+        { "food_name": "Chickpeas (Canned, Drained)", "portion_name": "1/2 cup", "amount": 1, "fallback_grams": 82 },
+        { "food_name": "Cherry Tomatoes", "portion_name": null, "amount": 100, "fallback_grams": 100 },
+        { "food_name": "Cucumber", "portion_name": "1/2 cup sliced", "amount": 1, "fallback_grams": 60 },
+        { "food_name": "Feta Cheese", "portion_name": "30g crumbled", "amount": 1, "fallback_grams": 30 },
+        { "food_name": "Extra Virgin Olive Oil", "portion_name": "1 tbsp", "amount": 1, "fallback_grams": 14 }
+      ]
+    },
+    {
+      "name": "Salmon & Avocado Rice Bowl",
+      "description": "Omega-3 rich salmon over white rice with avocado, cucumber, and soy sauce.",
+      "servings_yield": 1,
+      "items": [
+        { "food_name": "Atlantic Salmon Fillet (Raw)", "portion_name": "1 fillet (150g)", "amount": 1, "fallback_grams": 150 },
+        { "food_name": "White Rice (Cooked)", "portion_name": "1 cup cooked", "amount": 1, "fallback_grams": 158 },
+        { "food_name": "Avocado", "portion_name": "1/2 avocado", "amount": 1, "fallback_grams": 75 },
+        { "food_name": "Cucumber", "portion_name": "1/2 cup sliced", "amount": 1, "fallback_grams": 60 },
+        { "food_name": "Soy Sauce (Regular)", "portion_name": "1 tbsp", "amount": 1, "fallback_grams": 15 }
+      ]
+    },
+    {
+      "name": "Turkey & Hummus Multigrain Wrap",
+      "description": "Lean portable lunch wrap with deli turkey, hummus, spinach, and capsicum.",
+      "servings_yield": 1,
+      "items": [
+        { "food_name": "Multigrain Wrap", "portion_name": "1 wrap", "amount": 1, "fallback_grams": 60 },
+        { "food_name": "Turkey Breast (Sliced Deli)", "portion_name": "2 slices", "amount": 2, "fallback_grams": 100 },
+        { "food_name": "Hummus", "portion_name": "2 tbsp", "amount": 1, "fallback_grams": 30 },
+        { "food_name": "Baby Spinach", "portion_name": "1 handful", "amount": 1, "fallback_grams": 30 },
+        { "food_name": "Capsicum / Red Bell Pepper", "portion_name": null, "amount": 60, "fallback_grams": 60 }
+      ]
+    },
+    {
+      "name": "Tofu & Edamame Stir-Fry",
+      "description": "Plant-based protein bowl with firm tofu, edamame, brown rice, broccoli, and soy sauce.",
+      "servings_yield": 1,
+      "items": [
+        { "food_name": "Firm Tofu", "portion_name": "150g serve", "amount": 1, "fallback_grams": 150 },
+        { "food_name": "Edamame (Shelled, Cooked)", "portion_name": "1/2 cup", "amount": 1, "fallback_grams": 78 },
+        { "food_name": "Brown Rice (Cooked)", "portion_name": "1 cup cooked", "amount": 1, "fallback_grams": 195 },
+        { "food_name": "Broccoli", "portion_name": "1 cup florets", "amount": 1, "fallback_grams": 91 },
+        { "food_name": "Soy Sauce (Regular)", "portion_name": "1 tbsp", "amount": 1, "fallback_grams": 15 }
+      ]
+    },
+    {
+      "name": "Lean Beef Mince & Sweet Potato Mash",
+      "description": "High-protein bodybuilding dinner with lean beef mince, sweet potato, and green beans.",
+      "servings_yield": 1,
+      "items": [
+        { "food_name": "Lean Beef Mince (5% Fat, Raw)", "portion_name": "150g serve", "amount": 1, "fallback_grams": 150 },
+        { "food_name": "Sweet Potato (Raw)", "portion_name": "200g serve", "amount": 1, "fallback_grams": 200 },
+        { "food_name": "Green Beans", "portion_name": "1 cup", "amount": 1, "fallback_grams": 100 },
+        { "food_name": "Extra Virgin Olive Oil", "portion_name": "1 tsp", "amount": 1, "fallback_grams": 5 }
+      ]
+    },
+    {
+      "name": "Pan-Seared Salmon with Broccoli & Quinoa",
+      "description": "Nutrient-dense dinner pairing Atlantic salmon with quinoa and steamed greens.",
+      "servings_yield": 1,
+      "items": [
+        { "food_name": "Atlantic Salmon Fillet (Raw)", "portion_name": "1 fillet (150g)", "amount": 1, "fallback_grams": 150 },
+        { "food_name": "Quinoa (Cooked)", "portion_name": "1 cup cooked", "amount": 1, "fallback_grams": 185 },
+        { "food_name": "Broccoli", "portion_name": "1 cup florets", "amount": 1, "fallback_grams": 91 },
+        { "food_name": "Extra Virgin Olive Oil", "portion_name": "1 tsp", "amount": 1, "fallback_grams": 5 }
+      ]
+    },
+    {
+      "name": "Kangaroo Steak with Roasted Veg",
+      "description": "Ultra-lean iron-rich kangaroo steak served with white potato, carrots, and zucchini.",
+      "servings_yield": 1,
+      "items": [
+        { "food_name": "Kangaroo Steak (Raw)", "portion_name": "1 steak (180g)", "amount": 1, "fallback_grams": 180 },
+        { "food_name": "White Potato (Raw)", "portion_name": "1 medium potato", "amount": 1, "fallback_grams": 173 },
+        { "food_name": "Carrots", "portion_name": "1 medium carrot", "amount": 1, "fallback_grams": 61 },
+        { "food_name": "Zucchini / Courgette", "portion_name": null, "amount": 120, "fallback_grams": 120 },
+        { "food_name": "Extra Virgin Olive Oil", "portion_name": "1 tsp", "amount": 1, "fallback_grams": 5 }
+      ]
+    },
+    {
+      "name": "Spaghetti Bolognese (Lean Beef)",
+      "description": "Balanced family favorite made with lean beef mince, tomato passata, pasta, and parmesan.",
+      "servings_yield": 2,
+      "items": [
+        { "food_name": "Lean Beef Mince (5% Fat, Raw)", "portion_name": "200g serve", "amount": 1, "fallback_grams": 200 },
+        { "food_name": "Pasta (Dry)", "portion_name": "1 serve dry (85g)", "amount": 2, "fallback_grams": 170 },
+        { "food_name": "Tomato Passata", "portion_name": "1/2 cup", "amount": 2, "fallback_grams": 250 },
+        { "food_name": "Brown Onion", "portion_name": "1 medium onion", "amount": 1, "fallback_grams": 110 },
+        { "food_name": "Parmesan Cheese", "portion_name": "1 tbsp grated", "amount": 2, "fallback_grams": 20 }
+      ]
+    },
+    {
+      "name": "Chickpea & Lentil Bowl with Rice",
+      "description": "High-fiber plant-forward dinner with chickpeas, brown lentils, spinach, and basmati rice.",
+      "servings_yield": 2,
+      "items": [
+        { "food_name": "Chickpeas (Canned, Drained)", "portion_name": "1 cup", "amount": 1, "fallback_grams": 164 },
+        { "food_name": "Brown Lentils (Cooked)", "portion_name": "1 cup", "amount": 1, "fallback_grams": 198 },
+        { "food_name": "Tomato Passata", "portion_name": "1/2 cup", "amount": 1, "fallback_grams": 125 },
+        { "food_name": "Basmati Rice (Cooked)", "portion_name": "1 cup cooked", "amount": 2, "fallback_grams": 320 },
+        { "food_name": "Baby Spinach", "portion_name": "2 cups", "amount": 1, "fallback_grams": 60 }
+      ]
+    },
+    {
+      "name": "Banana Whey Protein Shake",
+      "description": "Fast post-workout recovery shake with whey isolate, banana, and milk.",
+      "servings_yield": 1,
+      "items": [
+        { "food_name": "Whey Protein Isolate", "portion_name": "1 scoop", "amount": 1, "fallback_grams": 30 },
+        { "food_name": "Banana", "portion_name": "1 medium banana", "amount": 1, "fallback_grams": 118 },
+        { "food_name": "Full Cream Milk", "portion_name": "1 cup (250ml)", "amount": 1, "fallback_grams": 250 }
+      ]
+    },
+    {
+      "name": "Peanut Butter & Oat Mass Shake",
+      "description": "Calorie-dense bulking shake with rolled oats, whey concentrate, peanut butter, banana, and milk.",
+      "servings_yield": 1,
+      "items": [
+        { "food_name": "Whey Protein Concentrate", "portion_name": "1 scoop", "amount": 1, "fallback_grams": 30 },
+        { "food_name": "Rolled Oats", "portion_name": "1/2 cup", "amount": 1, "fallback_grams": 45 },
+        { "food_name": "Natural Peanut Butter", "portion_name": "2 tbsp", "amount": 1, "fallback_grams": 32 },
+        { "food_name": "Banana", "portion_name": "1 medium banana", "amount": 1, "fallback_grams": 118 },
+        { "food_name": "Full Cream Milk", "portion_name": "1 cup (250ml)", "amount": 1, "fallback_grams": 250 }
+      ]
+    },
+    {
+      "name": "Cottage Cheese & Pineapple Bowl",
+      "description": "Slow-digesting high-protein snack with sweet pineapple and pumpkin seeds.",
+      "servings_yield": 1,
+      "items": [
+        { "food_name": "Cottage Cheese (Low Fat)", "portion_name": "1 cup", "amount": 1, "fallback_grams": 230 },
+        { "food_name": "Pineapple", "portion_name": "1 cup chunks", "amount": 1, "fallback_grams": 165 },
+        { "food_name": "Pumpkin Seeds / Pepitas", "portion_name": "2 tbsp", "amount": 1, "fallback_grams": 28 }
+      ]
+    }
+  ]
+}
