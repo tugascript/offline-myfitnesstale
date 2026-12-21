@@ -51,6 +51,7 @@ class ScheduledBackupWorker(
         flutterLoader.ensureInitializationComplete(applicationContext, null)
 
         val createdEngine = FlutterEngine(applicationContext)
+        engine = createdEngine
         GeneratedPluginRegistrant.registerWith(createdEngine)
 
         val channels = BackupPlatformChannels(applicationContext, null)

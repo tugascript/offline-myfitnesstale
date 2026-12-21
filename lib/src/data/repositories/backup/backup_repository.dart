@@ -216,8 +216,7 @@ final class BackupRepository implements Repository {
       _scheduledCoordinator.updateScheduledBackupPasskey(newPasskey);
 
   Future<Result<void, ServiceError<OperationErrorTypes>>>
-  reconcileBackupSchedule({BackupConfig? knownConfig}) =>
-      _scheduledCoordinator.reconcileBackupSchedule(knownConfig: knownConfig);
+  reconcileBackupSchedule() => _scheduledCoordinator.reconcileBackupSchedule();
 
   Future<Result<BackupRecordDto?, ServiceError<BackupErrorCode>>>
   runBackupNow() async {

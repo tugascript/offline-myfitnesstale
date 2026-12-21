@@ -571,12 +571,6 @@ enum BackupProvider {
     (p) => p.value == v,
     orElse: () => BackupProvider.googleDrive,
   );
-
-  static List<BackupProvider> supportedValues() => [
-    BackupProvider.googleDrive,
-    BackupProvider.iCloud,
-    BackupProvider.localFile,
-  ];
 }
 
 enum BackupSchedule {

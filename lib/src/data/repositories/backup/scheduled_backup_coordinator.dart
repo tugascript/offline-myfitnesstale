@@ -138,8 +138,7 @@ final class ScheduledBackupCoordinator {
       _configStore.updateScheduledBackupPasskey(newPasskey);
 
   Future<Result<void, ServiceError<OperationErrorTypes>>>
-  reconcileBackupSchedule({BackupConfig? knownConfig}) =>
-      _configStore.reconcileBackupSchedule(knownConfig: knownConfig);
+  reconcileBackupSchedule() => _configStore.reconcileBackupSchedule();
 
   Future<void> cleanupScheduledBackupStateAfterRestore() =>
       _configStore.cleanupScheduledBackupStateAfterRestore();
@@ -346,11 +345,9 @@ final class ScheduledBackupCoordinator {
         await _configStore.bestEffort(
           'Failed to reschedule next iOS background backup',
           () async {
-            final current = await _configStore.selectConfigModel();
-            if (current != null && current.backupsOn) {
-              await _configStore.syncScheduleForConfig(current);
-            } else {
-              await _schedulerService.cancelSchedule();
+            final res = await _configStore.reconcileBackupSchedule();
+            if (res.isErr()) {
+              _logger.warning(res.error.description);
             }
           },
         );

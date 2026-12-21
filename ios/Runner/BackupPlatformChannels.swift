@@ -76,6 +76,8 @@ final class BackupPlatformChannels {
     return "\(bundleId).scheduled_backup"
   }
 
+  private static let schedulerQueue = DispatchQueue(label: "myfitnesstale.backup.scheduler", qos: .utility)
+
   private let presenterProvider: (() -> UIViewController?)?
   private var activeFolderPickerDelegate: FolderPickerDelegate?
   private(set) var didUpdateSchedule = false
@@ -305,14 +307,14 @@ final class BackupPlatformChannels {
     ]
   }
 
-  private static func scanBackupEntries(in dir: URL, checkUbiquitous: Bool) -> [String: [String: Any]] {
-    var keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
+  private static func scanBackupEntries(in dir: URL, checkUbiquitous: Bool) throws -> [String: [String: Any]] {
+    var keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey, .isDirectoryKey]
     if checkUbiquitous { keys.append(.ubiquitousItemDownloadingStatusKey) }
-    guard let urls = try? FileManager.default.contentsOfDirectory(
+    let urls = try FileManager.default.contentsOfDirectory(
       at: dir,
       includingPropertiesForKeys: keys,
       options: []
-    ) else { return [:] }
+    )
 
     let keySet = Set(keys)
     var entries: [String: [String: Any]] = [:]
@@ -321,6 +323,7 @@ final class BackupPlatformChannels {
       let normalized = checkUbiquitous ? normalizeICloudPlaceholderName(rawName) : rawName
       guard isSafeManagedBackupFileName(normalized) else { continue }
       let values = try? url.resourceValues(forKeys: keySet)
+      if values?.isDirectory == true { continue }
       let isDownloaded = !checkUbiquitous || (!rawName.hasSuffix(".icloud") &&
         (values?.ubiquitousItemDownloadingStatus == nil ||
          values?.ubiquitousItemDownloadingStatus == .current))
@@ -427,13 +430,13 @@ final class BackupPlatformChannels {
         return
       }
       try? FileManager.default.createDirectory(at: backupsDir, withIntermediateDirectories: true)
-      var entriesByName = Self.scanBackupEntries(in: backupsDir, checkUbiquitous: true)
+      var entriesByName = (try? Self.scanBackupEntries(in: backupsDir, checkUbiquitous: true)) ?? [:]
       if !includeCloudDiscovery {
         Self.completeOnMain(result, Self.sortBackupEntries(entriesByName.values))
         return
       }
 
-      let expectedBackupsDir = backupsDir.standardizedFileURL
+      let expectedBackupsDir = backupsDir.resolvingSymlinksInPath().standardizedFileURL
       DispatchQueue.main.async {
         let query = NSMetadataQuery()
         query.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope]
@@ -456,7 +459,7 @@ final class BackupPlatformChannels {
           for item in query.results {
             guard let m = item as? NSMetadataItem,
                   let url = m.value(forAttribute: NSMetadataItemURLKey) as? URL,
-                  url.deletingLastPathComponent().standardizedFileURL == expectedBackupsDir,
+                  url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL == expectedBackupsDir,
                   let rawName = m.value(forAttribute: NSMetadataItemFSNameKey) as? String
             else { continue }
             let normalized = Self.normalizeICloudPlaceholderName(rawName)
@@ -635,7 +638,7 @@ final class BackupPlatformChannels {
       }
       Self.runAsync(result, fallbackCode: "FOLDER_ACCESS_LOST") {
         try Self.withSecurityScopedFolder(bookmarkBase64: bookmark) { folderURL, _ in
-          Self.sortBackupEntries(Self.scanBackupEntries(in: folderURL, checkUbiquitous: false).values)
+          Self.sortBackupEntries(try Self.scanBackupEntries(in: folderURL, checkUbiquitous: false).values)
         }
       }
     case "deleteFiles":
@@ -709,9 +712,10 @@ final class BackupPlatformChannels {
       let earliestSeconds = Double(args?["earliestBeginSeconds"] as? Int ?? Int(intervalSeconds))
       let requiresNetwork = args?["requiresNetwork"] as? Bool ?? true
       let lastCompletedAt = (args?["lastCompletedAt"] as? NSNumber)?.doubleValue
-      DispatchQueue.global(qos: .utility).async { [weak self] in
+      Self.schedulerQueue.async { [weak self] in
         defaults.set(enabled, forKey: Self.scheduleEnabledKey)
         if !enabled {
+          defaults.removeObject(forKey: Self.scheduleLastCompletedKey)
           BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.scheduledBackupTaskId)
           DispatchQueue.main.async {
             self?.didUpdateSchedule = true
@@ -735,11 +739,15 @@ final class BackupPlatformChannels {
     case "recordLastCompletedAt":
       let args = call.arguments as? [String: Any]
       if let completedAt = (args?["lastCompletedAt"] as? NSNumber)?.doubleValue, completedAt > 0 {
-        defaults.set(completedAt, forKey: Self.scheduleLastCompletedKey)
+        Self.schedulerQueue.async {
+          defaults.set(completedAt, forKey: Self.scheduleLastCompletedKey)
+          DispatchQueue.main.async { result(nil) }
+        }
+      } else {
+        result(nil)
       }
-      result(nil)
     case "cancelSchedule":
-      DispatchQueue.global(qos: .utility).async { [weak self] in
+      Self.schedulerQueue.async { [weak self] in
         defaults.set(false, forKey: Self.scheduleEnabledKey)
         defaults.removeObject(forKey: Self.scheduleLastCompletedKey)
         BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.scheduledBackupTaskId)
@@ -799,10 +807,19 @@ private final class FolderPickerDelegate: NSObject,
 {
   private var result: FlutterResult?
   private let onFinish: () -> Void
+  private var didStartPick = false
 
   init(result: @escaping FlutterResult, onFinish: @escaping () -> Void) {
     self.result = result
     self.onFinish = onFinish
+  }
+
+  deinit {
+    let pending = result
+    result = nil
+    if let pending {
+      DispatchQueue.main.async { pending(nil) }
+    }
   }
 
   private func finish(_ value: Any?) {
@@ -817,7 +834,9 @@ private final class FolderPickerDelegate: NSObject,
   }
 
   func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    guard !didStartPick else { return }
     guard let url = urls.first else { finish(nil); return }
+    didStartPick = true
     let displayName = url.lastPathComponent.isEmpty ? "Selected folder" : url.lastPathComponent
     DispatchQueue.global(qos: .userInitiated).async {
       let accessed = url.startAccessingSecurityScopedResource()
@@ -837,6 +856,13 @@ private final class FolderPickerDelegate: NSObject,
     }
   }
 
-  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { finish(nil) }
-  func presentationControllerDidDismiss(_ presentationController: UIPresentationController) { finish(nil) }
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    guard !didStartPick else { return }
+    finish(nil)
+  }
+
+  func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+    guard !didStartPick else { return }
+    finish(nil)
+  }
 }

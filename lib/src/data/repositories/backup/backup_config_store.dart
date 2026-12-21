@@ -384,8 +384,8 @@ final class BackupConfigStore {
       }
 
       if (existing != null &&
-          (existing.provider != input.provider ||
-              (existing.backupsOn && !input.backupsOn))) {
+          existing.backupsOn &&
+          (existing.provider != input.provider || !input.backupsOn)) {
         await bestEffort(
           'Best-effort disconnect failed for ${existing.provider.value}',
           () => _requireDestination(existing.provider).disconnect(),
@@ -433,14 +433,24 @@ final class BackupConfigStore {
       }
       final hash = await _backupCrypto.hashPasskey(newPasskey);
       final now = _nowUnix();
+      var updatedConfig = existing;
       await _backupPasskeysDao.startTransaction<void>((txn) async {
         await _backupPasskeysDao.insert(
           BackupPasskeys(passkey: hash, createdAt: now, updatedAt: now),
           txn,
         );
+        if (existing.lastErrorCode == BackupErrorCode.passkeyMissing) {
+          updatedConfig = existing.copyWith(
+            lastError: const Nullable(null),
+            lastErrorCode: const Nullable(null),
+            lastErrorAt: const Nullable(null),
+            updatedAt: now,
+          );
+          await _backupConfigDao.update(updatedConfig, txn);
+        }
         await _secureStorageService.writeScheduledBackupPasskey(newPasskey);
       });
-      return ok(await _buildConfigDto(existing));
+      return ok(await _buildConfigDto(updatedConfig));
     } catch (e, st) {
       _logger.severe('Failed to update backup passkey', e, st);
       return err(
@@ -453,9 +463,9 @@ final class BackupConfigStore {
   }
 
   Future<Result<void, ServiceError<OperationErrorTypes>>>
-  reconcileBackupSchedule({BackupConfig? knownConfig}) async {
+  reconcileBackupSchedule() async {
     try {
-      final config = knownConfig ?? await selectConfigModel();
+      final config = await selectConfigModel();
       if (config == null || !config.backupsOn) {
         await _schedulerService.cancelSchedule();
         return ok(null);
