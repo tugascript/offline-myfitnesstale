@@ -42,6 +42,21 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
 
   final Logger _logger = Logger('WorkoutPlanCubit');
 
+  /// Refreshes workout plans after a starter pack install or update while
+  /// preserving active search, difficulty, favorite, and creator filters.
+  Future<void> refreshAfterSeedInstall() async {
+    if (isClosed) return;
+    final query = state.pendingWorkoutPlansQuery ?? state.pagination;
+    await getWorkoutPlans(
+      name: query.name,
+      difficulty: query.difficulty,
+      isFavorite: query.isFavorite,
+      createdBy: query.createdBy,
+      limit: query.limit,
+      offset: 0,
+    );
+  }
+
   Future<void> getWorkoutPlans({
     String? name,
     Difficulty? difficulty,

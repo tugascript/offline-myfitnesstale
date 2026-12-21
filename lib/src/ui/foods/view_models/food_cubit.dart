@@ -37,6 +37,20 @@ class FoodCubit extends Cubit<FoodState> with FavoriteRequestSerializer {
     : _foodService = foodRepository,
       super(FoodState.initial());
 
+  /// Refreshes foods after a starter pack install or update while preserving
+  /// active search, category, favorite, and page-size state.
+  Future<void> refreshAfterSeedInstall() async {
+    if (isClosed) return;
+    final query = state.pendingFoodsQuery ?? state.foodPagination;
+    await getFoods(
+      search: query.name,
+      category: query.category,
+      isFavorite: query.isFavorite,
+      limit: query.limit,
+      offset: 0,
+    );
+  }
+
   Future<void> getFoods({
     String? search,
     FoodCategory? category,

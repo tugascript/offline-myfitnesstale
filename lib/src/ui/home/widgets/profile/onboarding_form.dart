@@ -120,9 +120,17 @@ class _OnboardingFormState extends State<OnboardingForm> {
           pack,
         });
       } else {
-        _data.seedPacks = {..._data.seedPacks}
-          ..remove(pack)
-          ..removeAll(pack.dependents);
+        final next = {..._data.seedPacks}..remove(pack);
+        final queue = <SeedPack>[pack];
+        while (queue.isNotEmpty) {
+          final current = queue.removeLast();
+          for (final dependent in current.dependents) {
+            if (next.remove(dependent)) {
+              queue.add(dependent);
+            }
+          }
+        }
+        _data.seedPacks = next;
       }
     });
   }

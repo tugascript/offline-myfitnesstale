@@ -44,16 +44,26 @@ class SeedPacksSettingsConfig extends StatelessWidget {
     required this.isLoading,
   });
 
-  String? _uninstalledDependencyNote(
-    SeedPack pack,
-    Set<SeedPack> installedPacks,
-  ) {
+  String? _dependencyNote(
+    SeedPack pack, {
+    required Set<SeedPack> installedPacks,
+    required Set<SeedPack> outdatedPacks,
+  }) {
     final missingDeps = pack.dependencies
         .where((dep) => !installedPacks.contains(dep))
         .toList();
-    if (missingDeps.isEmpty) return null;
-    final depNames = missingDeps.map((p) => p.displayTitle).join(', ');
-    return 'Also installs $depNames';
+    if (missingDeps.isNotEmpty) {
+      final depNames = missingDeps.map((p) => p.displayTitle).join(', ');
+      return 'Also installs $depNames';
+    }
+    final outdatedDeps = pack.dependencies
+        .where(outdatedPacks.contains)
+        .toList();
+    if (outdatedDeps.isNotEmpty) {
+      final depNames = outdatedDeps.map((p) => p.displayTitle).join(', ');
+      return 'Also updates $depNames';
+    }
+    return null;
   }
 
   T? _maybeRead<T extends StateStreamableSource<Object?>>(
@@ -90,20 +100,20 @@ class SeedPacksSettingsConfig extends StatelessWidget {
         futures.add(workoutCubit.refreshAfterSeedInstall());
       }
       if (workoutPlanCubit != null && !workoutPlanCubit.isClosed) {
-        futures.add(workoutPlanCubit.getWorkoutPlans(offset: 0));
+        futures.add(workoutPlanCubit.refreshAfterSeedInstall());
       }
     }
 
     if (affectedPacks.contains(SeedPack.foods) &&
         foodCubit != null &&
         !foodCubit.isClosed) {
-      futures.add(foodCubit.getFoods(offset: 0));
+      futures.add(foodCubit.refreshAfterSeedInstall());
     }
 
     if (affectedPacks.contains(SeedPack.recipes) &&
         recipeCubit != null &&
         !recipeCubit.isClosed) {
-      futures.add(recipeCubit.getRecipes(offset: 0));
+      futures.add(recipeCubit.refreshAfterSeedInstall());
     }
 
     await Future.wait(futures);
@@ -135,7 +145,7 @@ class SeedPacksSettingsConfig extends StatelessWidget {
             workoutPlanCubit: workoutPlanCubit,
             foodCubit: foodCubit,
             recipeCubit: recipeCubit,
-          ),
+          ).catchError((Object _, StackTrace _) {}),
         );
         if (context.mounted) {
           AppSnackBar.showSuccess(
@@ -160,6 +170,10 @@ class SeedPacksSettingsConfig extends StatelessWidget {
     final installedPacks = {
       for (final status in seedPackStatuses)
         if (status.isInstalled) status.pack,
+    };
+    final outdatedPacks = {
+      for (final status in seedPackStatuses)
+        if (status.hasUpdate) status.pack,
     };
     final isBusy = isLoading || installingSeedPack != null || isBackupBusy;
 
@@ -224,9 +238,10 @@ class SeedPacksSettingsConfig extends StatelessWidget {
               description: seedPackStatuses[i].pack.displayDescription,
               dependencyNote: seedPackStatuses[i].isUpToDate
                   ? null
-                  : _uninstalledDependencyNote(
+                  : _dependencyNote(
                       seedPackStatuses[i].pack,
-                      installedPacks,
+                      installedPacks: installedPacks,
+                      outdatedPacks: outdatedPacks,
                     ),
               isInstallingThis: installingSeedPack == seedPackStatuses[i].pack,
               isBusy: isBusy,

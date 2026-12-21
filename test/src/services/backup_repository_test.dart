@@ -3131,6 +3131,24 @@ void main() {
       ),
       throwsA(isA<BackupImportValidationException>()),
     );
+
+    expect(
+      () => BackupJsonCodec.decodeImportJson(
+        jsonEncode(
+          buildPayload({
+            SeedPackColumns.id.value: 1,
+            SeedPackColumns.packKey.value: SeedPack.foods.value,
+            SeedPackColumns.version.value: 1,
+            SeedPackColumns.source.value: null,
+            SeedPackColumns.installedAt.value: now,
+            SeedPackColumns.createdAt.value: now,
+            SeedPackColumns.updatedAt.value: now,
+          }),
+        ),
+        1,
+      ),
+      throwsA(isA<BackupImportValidationException>()),
+    );
   });
 
   group('Scheduled backups & cloud restore', () {

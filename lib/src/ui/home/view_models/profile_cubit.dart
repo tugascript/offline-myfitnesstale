@@ -67,6 +67,8 @@ class ProfileCubit extends Cubit<ProfileState> {
            ),
        super(ProfileState.initial());
 
+  int _seedPackRevision = 0;
+
   Future<void> loadInitialData() async {
     _logger.info("Loading initial data");
     // Prevent multiple simultaneous calls
@@ -228,6 +230,7 @@ class ProfileCubit extends Cubit<ProfileState> {
       );
     }
 
+    _seedPackRevision++;
     _logger.info("Loading initial data completed");
     emit(
       state.copyWith(
@@ -247,9 +250,13 @@ class ProfileCubit extends Cubit<ProfileState> {
 
   Future<void> getRemindersConfig() async {
     _logger.info("Getting reminders config");
+    if (isClosed || state.isLoading || state.installingSeedPack != null) {
+      return;
+    }
     emit(state.copyWith(isLoading: true));
 
     final result = await _profileService.selectRemindersConfig();
+    if (isClosed) return;
     if (result.isErr()) {
       final error = result.error;
       _logger.warning("Failed to get reminders config", error);
@@ -453,6 +460,7 @@ class ProfileCubit extends Cubit<ProfileState> {
     required Units units,
     required bool notificationsOn,
   }) {
+    if (isClosed || state.installingSeedPack != null) return;
     emit(
       state.copyWith(
         system: Nullable(
@@ -474,7 +482,7 @@ class ProfileCubit extends Cubit<ProfileState> {
   }
 
   Future<bool> requestNotificationPermission() async {
-    if (isClosed) return false;
+    if (isClosed || state.installingSeedPack != null) return false;
     emit(state.copyWith(error: const Nullable(null)));
     final result = await _onboardingService.requestNotificationPermission();
     if (isClosed) return false;
@@ -511,7 +519,10 @@ class ProfileCubit extends Cubit<ProfileState> {
     required bool notificationsOn,
   }) async {
     _logger.info("Onboarding profile");
-    if (state.isLoading || state.profile != null) {
+    if (isClosed ||
+        state.isLoading ||
+        state.installingSeedPack != null ||
+        state.profile != null) {
       _logger.info("Loading, or profile is already onboarded");
       return;
     }
@@ -609,6 +620,7 @@ class ProfileCubit extends Cubit<ProfileState> {
       return SeedPackInstallOutcome.failed;
     }
 
+    _seedPackRevision++;
     emit(
       state.copyWith(
         seedPackStatuses: result.value,
@@ -623,8 +635,13 @@ class ProfileCubit extends Cubit<ProfileState> {
     if (isClosed || state.isLoading || state.installingSeedPack != null) {
       return;
     }
+    final revision = _seedPackRevision;
     final result = await _seedRepository.getSeedPackStatuses();
-    if (isClosed) return;
+    if (isClosed ||
+        revision != _seedPackRevision ||
+        state.installingSeedPack != null) {
+      return;
+    }
     if (result.isErr()) {
       _logger.warning('Failed to reload seed pack statuses', result.error);
       return;
@@ -634,13 +651,17 @@ class ProfileCubit extends Cubit<ProfileState> {
 
   Future<void> loadSystem() async {
     _logger.info("Loading system");
-    if (state.isLoading || state.system != null) {
+    if (isClosed ||
+        state.isLoading ||
+        state.installingSeedPack != null ||
+        state.system != null) {
       _logger.info("Already loading, or system is already loaded");
       return;
     }
 
     emit(state.copyWith(isLoading: true));
     final systemResult = await _profileService.selectSystem();
+    if (isClosed) return;
     if (systemResult.isErr()) {
       final error = systemResult.error;
       _logger.warning("Failed to load system", error);
@@ -854,7 +875,7 @@ class ProfileCubit extends Cubit<ProfileState> {
     required DateTime birthday,
   }) async {
     _logger.info("Upserting profile...");
-    if (state.isLoading) {
+    if (isClosed || state.isLoading || state.installingSeedPack != null) {
       _logger.info("Already loading, skipping");
       return;
     }
@@ -868,6 +889,7 @@ class ProfileCubit extends Cubit<ProfileState> {
         birthday: birthday,
       ),
     );
+    if (isClosed) return;
 
     if (profileResult.isErr()) {
       _logger.severe("Failed to upsert profile", profileResult.error);
@@ -901,7 +923,7 @@ class ProfileCubit extends Cubit<ProfileState> {
     required bool notificationsOn,
   }) async {
     _logger.info("Creating system");
-    if (state.isLoading) {
+    if (isClosed || state.isLoading || state.installingSeedPack != null) {
       _logger.info("Already loading, skipping");
       return;
     }
@@ -915,6 +937,7 @@ class ProfileCubit extends Cubit<ProfileState> {
       SystemInput(theme: theme, units: units, notificationsOn: notificationsOn),
       state.profile!.id,
     );
+    if (isClosed) return;
 
     if (systemResult.isErr()) {
       _logger.severe("Failed to create system", systemResult.error);

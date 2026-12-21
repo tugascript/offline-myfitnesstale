@@ -312,9 +312,11 @@ void main() {
         whereArgs: [SeedPack.foods.value],
       );
 
-      final v2Loader = _VersionOverrideSeedLoader(BundleSeedAssetLoader(), {
-        SeedPack.foods: 2,
-      });
+      final v1Foods = await BundleSeedAssetLoader().loadFoods();
+      final v2Loader = _FoodOverrideSeedLoader(
+        BundleSeedAssetLoader(),
+        FoodSeedBundle(version: 2, items: v1Foods.items),
+      );
       final v2Repo = SeedRepository.create(assetLoader: v2Loader);
       final upgradeResult = await v2Repo.installSeedPacks({
         SeedPack.foods,
@@ -738,4 +740,71 @@ void main() {
     );
     expect(await loader.getPackVersion(SeedPack.foods), 2);
   });
+
+  test(
+    'BundleSeedAssetLoader with slash-only basePath avoids leading slash',
+    () async {
+      final loader = BundleSeedAssetLoader(
+        basePath: '/',
+        bundle: _InMemoryAssetBundle({
+          'foods.json': jsonEncode({'version': 1, 'items': const []}),
+        }),
+      );
+      expect(await loader.getPackVersion(SeedPack.foods), 1);
+    },
+  );
+
+  test('SeedPackRecord.fromMap rejects explicit null source', () {
+    const now = 1764840000;
+    expect(
+      () => SeedPackRecord.fromMap({
+        SeedPackColumns.packKey.value: SeedPack.foods.value,
+        SeedPackColumns.version.value: 1,
+        SeedPackColumns.source.value: null,
+        SeedPackColumns.installedAt.value: now,
+        SeedPackColumns.createdAt.value: now,
+        SeedPackColumns.updatedAt.value: now,
+      }),
+      throwsA(isA<ArgumentError>()),
+    );
+  });
+
+  test(
+    'converts cardio workout distance from km to user-created meters exercise',
+    () async {
+      final exerciseRepo = ExerciseRepository.create();
+      final workoutRepo = WorkoutRepository.create();
+      final seedRepo = SeedRepository.create();
+
+      final created = await exerciseRepo.createExercises([
+        const ExerciseInput(
+          name: 'Running',
+          details: CardioExerciseDetails(
+            defaultMode: CardioBaseMode.units,
+            unitType: CardioUnitType.distance,
+            unit: 'm',
+          ),
+        ),
+      ], createdBy: CreatedBy.user);
+      expect(created.isOk(), isTrue);
+
+      final installed = await seedRepo.installSeedPacks({
+        SeedPack.workoutsAndPlans,
+      }, units: Units.metric);
+      expect(installed.isOk(), isTrue);
+
+      final loaded = await workoutRepo.getWorkouts(
+        name: '5K Tempo Run',
+        type: ExerciseType.cardio,
+      );
+      expect(loaded.isOk(), isTrue);
+      final cardioSets = await workoutRepo.getWorkoutCardioSets(
+        loaded.value.data.single.id,
+      );
+      expect(cardioSets.isOk(), isTrue);
+      final target = cardioSets.value.single.exercises!.single;
+      expect(target.mode, CardioBaseMode.units);
+      expect(target.quantity, 5000);
+    },
+  );
 }

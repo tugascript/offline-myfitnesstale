@@ -143,34 +143,36 @@ final class OnboardingRepository implements Repository {
     OnboardingInput input,
   ) async {
     try {
+      final existingSystem = await _profileService.selectSystem();
+      final alreadyCompleted =
+          existingSystem.isOk() &&
+          existingSystem.value.initialSetup == SetUpStatus.completed;
       SeedPreloadedBundles? preloadedBundles;
-      if (input.seedPacks.isNotEmpty) {
-        try {
-          preloadedBundles = await _seedRepository.preloadBundles(
-            input.seedPacks,
-          );
-        } catch (error, stackTrace) {
+      if (!alreadyCompleted && input.seedPacks.isNotEmpty) {
+        final preloadResult = await _seedRepository.preloadBundles(
+          input.seedPacks,
+        );
+        if (preloadResult.isErr()) {
           return err(
             _stageError(
               _OnboardingFailure(
                 _initialSeedStage(input.seedPacks),
-                error.toString(),
+                preloadResult.error.description,
               ),
-              stackTrace,
+              StackTrace.current,
             ),
           );
         }
+        preloadedBundles = preloadResult.value;
       }
       var reusedExisting = false;
       final result = await _systemDao.startTransaction((transaction) async {
-        final transactionResult = await _onboard(
+        return _onboard(
           transaction,
           input,
           preloadedBundles: preloadedBundles,
           onReusedExisting: () => reusedExisting = true,
         );
-        if (transactionResult.isErr()) throw transactionResult.error;
-        return transactionResult;
       });
       if (result.isOk()) {
         final onboarding = result.value;
@@ -274,11 +276,11 @@ final class OnboardingRepository implements Repository {
           final stage = _stageForPack(pack);
           try {
             await _afterStage?.call(stage);
-          } catch (error, stackTrace) {
+          } catch (error) {
             throw SeedPackCallbackException(
-              _stageError(
-                _OnboardingFailure(stage, error.toString()),
-                stackTrace,
+              ServiceError(
+                type: OperationErrorTypes.operationFailure,
+                description: error.toString(),
               ),
             );
           }
