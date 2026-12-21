@@ -216,6 +216,7 @@ class ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
   }
 
   void submit() {
+    if (widget.isLoading) return;
     HapticFeedback.mediumImpact();
     widget.onLogSet(
       weightGrams: _weightGrams,

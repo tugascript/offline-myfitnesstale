@@ -379,6 +379,7 @@ final class WorkoutBatchUpsertStore {
   void _collectAlternativeExerciseOptions({
     required List<WorkoutSetExerciseOption> optionModels,
     required List<int>? alternativeExerciseIds,
+    required int primaryExerciseId,
     required int workoutVersion,
     required int workoutId,
     required int workoutSetId,
@@ -387,15 +388,18 @@ final class WorkoutBatchUpsertStore {
     if (alternativeExerciseIds == null || alternativeExerciseIds.isEmpty) {
       return;
     }
-    for (int j = 0; j < alternativeExerciseIds.length; j++) {
+    final seen = <int>{primaryExerciseId};
+    var position = 1;
+    for (final altId in alternativeExerciseIds) {
+      if (!seen.add(altId)) continue;
       optionModels.add(
         WorkoutSetExerciseOption.create(
           workoutVersion: workoutVersion,
           workoutId: workoutId,
           workoutSetId: workoutSetId,
           workoutSetExerciseId: workoutSetExerciseId,
-          exerciseId: alternativeExerciseIds[j],
-          position: j + 1,
+          exerciseId: altId,
+          position: position++,
         ),
       );
     }
@@ -523,6 +527,7 @@ final class WorkoutBatchUpsertStore {
       _collectAlternativeExerciseOptions(
         optionModels: optionModels,
         alternativeExerciseIds: exInput.alternativeExerciseIds,
+        primaryExerciseId: exInput.exerciseId,
         workoutVersion: workoutVersion,
         workoutId: workoutId,
         workoutSetId: setId,
@@ -755,6 +760,7 @@ final class WorkoutBatchUpsertStore {
       _collectAlternativeExerciseOptions(
         optionModels: optionModels,
         alternativeExerciseIds: exInput.alternativeExerciseIds,
+        primaryExerciseId: exInput.exerciseId,
         workoutVersion: parentSet.workoutVersion,
         workoutId: workoutId,
         workoutSetId: parentSet.id!,
@@ -798,6 +804,7 @@ final class WorkoutBatchUpsertStore {
       _collectAlternativeExerciseOptions(
         optionModels: optionModels,
         alternativeExerciseIds: exInput.alternativeExerciseIds,
+        primaryExerciseId: exInput.exerciseId,
         workoutVersion: workoutSet.workoutVersion,
         workoutId: workoutId,
         workoutSetId: workoutSet.id!,
@@ -988,20 +995,21 @@ final class WorkoutBatchUpsertStore {
               );
             }
           }
-          if (input.id == null || updateVersion) {
-            setsToCreate.add(input);
-            survivingInputs.add(input);
-          } else if (existingSetMap.containsKey(input.id)) {
-            setsToUpdate.add(input);
-            survivingInputs.add(input);
-            updatedSetIds.add(input.id!);
-          } else {
+          if (input.id != null && !existingSetMap.containsKey(input.id)) {
             return err(
               const ServiceError(
                 type: SingleErrorTypes.invalidInput,
                 description: 'Workout set does not belong to this workout',
               ),
             );
+          }
+          if (input.id == null || updateVersion) {
+            setsToCreate.add(input);
+            survivingInputs.add(input);
+          } else {
+            setsToUpdate.add(input);
+            survivingInputs.add(input);
+            updatedSetIds.add(input.id!);
           }
         }
 
@@ -1680,18 +1688,19 @@ final class WorkoutBatchUpsertStore {
         final setsToUpdate = <WorkoutCardioSetUpsertInput>[];
         final updatedSetIds = <int>{};
         for (final input in inputs) {
-          if (input.id == null || updateVersion) {
-            setsToCreate.add(input);
-          } else if (existingSetMap.containsKey(input.id)) {
-            setsToUpdate.add(input);
-            updatedSetIds.add(input.id!);
-          } else {
+          if (input.id != null && !existingSetMap.containsKey(input.id)) {
             return err(
               const ServiceError(
                 type: SingleErrorTypes.invalidInput,
                 description: 'Cardio set does not belong to this workout',
               ),
             );
+          }
+          if (input.id == null || updateVersion) {
+            setsToCreate.add(input);
+          } else {
+            setsToUpdate.add(input);
+            updatedSetIds.add(input.id!);
           }
         }
 

@@ -33,6 +33,7 @@ import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.
 import 'package:myfitnesstale/src/data/services/sqlite/editor_draft_dao.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/common/editors/editor_draft_session.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/view_models/workout_plan_cubit.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/plan_block_overview.dart';
@@ -1536,6 +1537,118 @@ void main() {
       );
       expect(find.text('Saved version changed'), findsOneWidget);
       expect(find.text('Resume unfinished changes?'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'EditorDraftSession catches buildPayload exceptions and marks write failure',
+    (tester) async {
+      late EditorDraftSession session;
+      final errors = <FlutterErrorDetails>[];
+      final originalOnError = FlutterError.onError;
+      FlutterError.onError = errors.add;
+      addTearDown(() => FlutterError.onError = originalOnError);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) {
+              session = EditorDraftSession(
+                scope: 'test:throwing-builder',
+                context: context,
+              );
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+
+      session.scheduleLazy(() => throw StateError('boom'));
+      final ok = await tester.runAsync(session.flushPending);
+      final hasFailure = session.hasWriteFailure;
+      await tester.runAsync(session.dispose);
+      FlutterError.onError = originalOnError;
+
+      expect(ok, isFalse);
+      expect(hasFailure, isTrue);
+      expect(errors, isNotEmpty);
+    },
+  );
+
+  testWidgets(
+    'EditorWorkspace on !canPop route resets baseline metadata on save',
+    (tester) async {
+      final dataVersion = ValueNotifier<int>(0);
+      addTearDown(dataVersion.dispose);
+      var name = 'Edited';
+      var saveCalls = 0;
+
+      final metadataNotifier = ValueNotifier<Map<String, Object?>>({
+        'name': name,
+      });
+      addTearDown(metadataNotifier.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ValueListenableBuilder<Map<String, Object?>>(
+            valueListenable: metadataNotifier,
+            builder: (context, currentMeta, _) => EditorWorkspace(
+              scope: 'test:root-save-baseline',
+              title: 'Root Editor',
+              header: const Text('Header'),
+              dataVersion: dataVersion,
+              metadata: currentMeta,
+              baselineMetadata: const {'name': 'Original'},
+              buildItems: () => const [
+                {'id': 1},
+              ],
+              restore: (_) {},
+              add: () {},
+              addLabel: 'Add',
+              saveMetadata: () async {
+                saveCalls++;
+                return true;
+              },
+              save: () async {
+                saveCalls++;
+                return true;
+              },
+              busy: false,
+              sliver: const SliverToBoxAdapter(child: Text('Body')),
+            ),
+          ),
+        ),
+      );
+      await pumpUntilFound(tester, find.text('SAVE'));
+      await tester.tap(find.text('SAVE'));
+      await tester.pump();
+      for (int i = 0; i < 40; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump();
+        if (find.textContaining('Unsaved changes').evaluate().isEmpty) break;
+      }
+      await tester.pumpAndSettle();
+      expect(saveCalls, 1);
+      expect(find.textContaining('Unsaved changes'), findsNothing);
+
+      // Edit then revert to the newly saved metadata -> should not stay dirty.
+      name = 'Temp';
+      metadataNotifier.value = {'name': name};
+      dataVersion.value++;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
+      expect(find.textContaining('Unsaved changes'), findsOneWidget);
+
+      name = 'Edited';
+      metadataNotifier.value = {'name': name};
+      dataVersion.value++;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
+      expect(find.textContaining('Unsaved changes'), findsNothing);
     },
   );
 }

@@ -17,12 +17,14 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/ui/common/common.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_cardio_clock_controller.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_effort_sheet_row.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_numeric_field.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_rest_timer.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_set_exercise_log.dart';
 
 void main() {
   test('ActiveCardioClockController tracks elapsed time, pause/resume, and formatting', () {
@@ -220,6 +222,68 @@ void main() {
             .height,
         greaterThanOrEqualTo(48.0),
       );
+    },
+  );
+
+  testWidgets(
+    'ActiveSetExerciseLog.submit is a no-op while isLoading is true',
+    (tester) async {
+      final logKey = GlobalKey<ActiveSetExerciseLogState>();
+      int calls = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ActiveSetExerciseLog(
+              key: logKey,
+              units: Units.metric,
+              initialDifficultyType: WorkoutSetExerciseDifficultyType.rir,
+              initialDifficultyValue: 2,
+              workoutSetExerciseId: 1,
+              exerciseId: 1,
+              setNumber: 1,
+              isLoading: true,
+              isOptional: false,
+              showActions: false,
+              onSkip: () {},
+              onLogSet:
+                  ({required weightGrams, required reps, required difficulty}) {
+                    calls++;
+                  },
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      logKey.currentState!.submit();
+      expect(calls, 0);
+    },
+  );
+
+  testWidgets(
+    'ActiveRestTimer updates displayed target when recommendedSecs changes',
+    (tester) async {
+      final now = DateTime.utc(2026, 1, 1, 12, 0, 0);
+      Widget buildTimer(int recommendedSecs) => MaterialApp(
+        home: Scaffold(
+          body: ActiveRestTimer(
+            recommendedSecs: recommendedSecs,
+            startedAt: now,
+            now: () => now,
+            showNextButton: false,
+            onNext: (_) {},
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(buildTimer(60));
+      await tester.pump();
+      expect(find.textContaining('01:00'), findsOneWidget);
+
+      await tester.pumpWidget(buildTimer(120));
+      await tester.pump();
+      expect(find.textContaining('02:00'), findsOneWidget);
     },
   );
 }

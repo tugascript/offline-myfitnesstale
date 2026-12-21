@@ -121,6 +121,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
     ComplexSetEditorData setData,
     int index,
     ComplexSetExerciseEditorData exerciseData, {
+    ComplexSetExerciseEditorData Function()? readLatest,
     ValueChanged<ComplexSetExerciseEditorData>? onReplace,
     bool lockExercise = false,
   }) {
@@ -128,7 +129,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
       if (onReplace == null) {
         _updateExerciseAtIndex(index, change);
       } else {
-        final next = exerciseData.copy();
+        final next = (readLatest?.call() ?? exerciseData).copy();
         change(next);
         onReplace(next);
       }
@@ -272,7 +273,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
               initialMinSets: setData.minSets,
               initialMaxSets: setData.maxSets,
               onSetsChanged: (minSets, maxSets) async {
-                if (setData.exercises.any(
+                if (_workingSetData.exercises.any(
                   (e) => pruneTargetsToMaxSets(
                     e.targets,
                     effectiveMaxSets(minSets, maxSets),
@@ -363,8 +364,8 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
       keyBuilder: (item) => ValueKey(item.id ?? item.internalId),
       onAdd: () => _addExerciseLogic(context, setData),
       onChanged: (items) {
-        if (items.length > setData.exercises.length &&
-            _remaining(setData) <= 0) {
+        if (items.length > _workingSetData.exercises.length &&
+            _remaining(_workingSetData) <= 0) {
           AppSnackBar.showError(context, 'This group is full.');
           return;
         }
@@ -407,6 +408,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
               setData,
               index,
               latest,
+              readLatest: () => latest,
               lockExercise:
                   _isSharedExerciseSetType(setData.setType) && index > 0,
               onReplace: (next) {

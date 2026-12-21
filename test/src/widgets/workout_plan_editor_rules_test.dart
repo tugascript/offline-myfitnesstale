@@ -169,6 +169,12 @@ void main() {
     );
     expect(
       validatePlanWeeks([
+        makeWeek(startWeek: 2, endWeek: 2),
+      ], WorkoutPlanScheduleType.fixed),
+      'Week blocks must start at Week 1',
+    );
+    expect(
+      validatePlanWeeks([
         makeWeek(startWeek: 1, endWeek: 1),
       ], WorkoutPlanScheduleType.fixed),
       isNull,

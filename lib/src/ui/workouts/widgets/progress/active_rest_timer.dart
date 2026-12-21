@@ -149,6 +149,11 @@ class ActiveRestTimerState extends State<ActiveRestTimer>
       _adjustmentSecs = _clampAdjustment(widget.initialAdjustmentSecs);
       _lastNotifiedPhase = null;
       _syncTimerState(triggerHaptic: false);
+    } else if (widget.recommendedSecs != oldWidget.recommendedSecs ||
+        widget.maxSecs != oldWidget.maxSecs) {
+      _adjustmentSecs = _clampAdjustment(_adjustmentSecs);
+      _lastNotifiedPhase = null;
+      _syncTimerState(triggerHaptic: false);
     }
   }
 

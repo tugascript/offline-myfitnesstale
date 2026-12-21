@@ -587,6 +587,14 @@ final class WorkoutPlanVersionStore {
     WorkoutPlanScheduleType scheduleType,
   ) {
     final resolvedModes = <WorkoutPlanWeekScheduleMode>[];
+    if (sortedWeeks.isNotEmpty && sortedWeeks.first.startWeek != 1) {
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.invalidInput,
+          description: 'Week blocks must start at Week 1',
+        ),
+      );
+    }
     for (int i = 0; i < sortedWeeks.length; i++) {
       final week = sortedWeeks[i];
       if (week.startWeek < 1 ||
