@@ -147,6 +147,9 @@ String? validatePlanWeeks(
 
   final sortedWeeks = List<WorkoutPlanWeekEditorData>.of(weeks)
     ..sort((a, b) => a.startWeek.compareTo(b.startWeek));
+  if (sortedWeeks.first.startWeek != 1) {
+    return 'Week blocks must start at Week 1';
+  }
   final isMoving = scheduleType.isMoving;
 
   for (int i = 0; i < sortedWeeks.length; i++) {

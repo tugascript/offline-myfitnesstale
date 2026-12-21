@@ -34,9 +34,13 @@ import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_option
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_record_model.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/undo_skip_plan_slot_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/workout_plan_day_batch_create_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/workout_plan_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/workout_plan_week_batch_create_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_record_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_exercise_upsert_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_upsert_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
@@ -554,6 +558,216 @@ void main() {
         ProgressStatus.abandoned.value,
       );
       expect(restored[WorkoutRecordColumns.droppedAt.value], droppedAt);
+    });
+
+    test(
+      'createWorkoutPlanVersionWithWeeks rejects plans not starting at week 1',
+      () async {
+        final planRepo = WorkoutPlanRepository.create();
+        final result = await planRepo.createWorkoutPlanVersionWithWeeks(
+          workoutPlanId: 0,
+          creation: const WorkoutPlanInput(
+            name: 'Week 2 Start Plan',
+            difficulty: Difficulty.beginner,
+          ),
+          weeks: const [
+            WorkoutPlanWeekBatchCreateInput(
+              startWeek: 2,
+              endWeek: 2,
+              days: [
+                WorkoutPlanDayBatchCreateInput(
+                  day: 1,
+                  isRestDay: true,
+                  workouts: [],
+                ),
+              ],
+            ),
+          ],
+        );
+
+        expect(result.isErr(), isTrue);
+        expect(result.error.description, 'Week blocks must start at Week 1');
+      },
+    );
+
+    test(
+      'skipPlanWorkout refuses to overwrite a completed WorkoutRecord',
+      () async {
+        final db = await testDatabase.db;
+        final now = DateUtilities.getNowUtcUnix();
+        final workoutId = await createTestWorkout(
+          db,
+          name: 'Completed Guard Workout',
+        );
+        final planId = await db.insert(
+          WorkoutPlan.table,
+          WorkoutPlan.create(
+            name: 'Completed Guard Plan',
+            difficulty: Difficulty.beginner,
+            totalWeeks: 1,
+            totalDays: 1,
+            totalWorkouts: 1,
+          ).toMap(),
+        );
+        final planWeekId = await db.insert(
+          WorkoutPlanWeek.table,
+          WorkoutPlanWeek.create(
+            workoutPlanId: planId,
+            planVersion: 1,
+            startWeek: 1,
+            endWeek: 1,
+            totalDays: 1,
+            totalWorkouts: 1,
+          ).toMap(),
+        );
+        final planDayId = await db.insert(
+          WorkoutPlanDay.table,
+          WorkoutPlanDay.create(
+            workoutPlanId: planId,
+            workoutPlanWeekId: planWeekId,
+            planVersion: 1,
+            day: 1,
+            totalWorkouts: 1,
+            isRestDay: false,
+          ).toMap(),
+        );
+        await db.insert(
+          WorkoutPlanWorkout.table,
+          WorkoutPlanWorkout.create(
+            workoutPlanId: planId,
+            workoutPlanWeekId: planWeekId,
+            workoutPlanDayId: planDayId,
+            planVersion: 1,
+            workoutId: workoutId,
+            position: 1,
+            isOptional: false,
+          ).toMap(),
+        );
+        final planRecordId = await db.insert(
+          WorkoutPlanRecord.table,
+          WorkoutPlanRecord.create(
+            planId,
+            startedAt: now - 3600,
+            status: ProgressStatus.inProgress,
+          ).toMap(),
+        );
+        final workoutRecordId = await db.insert(
+          WorkoutRecord.table,
+          WorkoutRecord.create(
+            workoutId: workoutId,
+            version: 1,
+            startedAt: now - 1800,
+            completedAt: now - 600,
+            status: ProgressStatus.completed,
+            totalSets: 1,
+            totalReps: 10,
+            totalRestSecs: 60,
+            totalVolume: 0,
+            muscleGroups: const {},
+          ).toMap(),
+        );
+
+        final result = await planRecordRepository.skipPlanWorkout(
+          workoutPlanRecordId: planRecordId,
+          week: 1,
+          day: 1,
+          workoutPosition: 1,
+          workoutId: workoutId,
+          existingWorkoutRecordId: workoutRecordId,
+        );
+
+        expect(result.isErr(), isTrue);
+        final row = (await db.query(
+          WorkoutRecord.table,
+          where: WorkoutRecordColumns.id.equal,
+          whereArgs: [workoutRecordId],
+        )).single;
+        expect(
+          row[WorkoutRecordColumns.status.value],
+          ProgressStatus.completed.value,
+        );
+      },
+    );
+
+    test('batchUpsertWorkoutSets deduplicates/excludes primary alternative options and rejects foreign set id on version bump', () async {
+      final db = await testDatabase.db;
+      final primaryEx = await createTestStrengthExercise(
+        db,
+        name: 'Primary Ex',
+      );
+      final altEx = await createTestStrengthExercise(db, name: 'Alt Ex');
+
+      final createResult = await workoutRepository.batchUpsertWorkoutSets(
+        workoutId: 0,
+        creation: const WorkoutInput(
+          name: 'Options Guard Workout',
+          difficulty: Difficulty.beginner,
+          editorType: EditorType.advanced,
+        ),
+        inputs: [
+          WorkoutSetUpsertInput(
+            setType: WorkoutSetType.standard,
+            minSets: 3,
+            recommendedRestSecs: 90,
+            position: 1,
+            exercises: [
+              WorkoutSetExerciseUpsertInput(
+                exerciseId: primaryEx,
+                position: 1,
+                minReps: 8,
+                maxReps: 10,
+                alternativeExerciseIds: [primaryEx, altEx, altEx],
+              ),
+            ],
+          ),
+        ],
+      );
+      expect(createResult.isOk(), isTrue);
+      final workoutId = createResult.value;
+
+      final options = await db.query(
+        WorkoutSetExerciseOption.table,
+        where: WorkoutSetExerciseOptionColumns.workoutId.equal,
+        whereArgs: [workoutId],
+      );
+      expect(options, hasLength(1));
+      expect(
+        options.single[WorkoutSetExerciseOptionColumns.exerciseId.value],
+        altEx,
+      );
+
+      // Insert a workout record so subsequent edit triggers updateVersion == true.
+      await db.insert(
+        WorkoutRecord.table,
+        WorkoutRecord.create(
+          workoutId: workoutId,
+          version: 1,
+          startedAt: DateUtilities.getNowUtcUnix() - 600,
+          status: ProgressStatus.inProgress,
+        ).toMap(),
+      );
+
+      final foreignResult = await workoutRepository.batchUpsertWorkoutSets(
+        workoutId: workoutId,
+        inputs: [
+          WorkoutSetUpsertInput(
+            id: 999999,
+            setType: WorkoutSetType.standard,
+            minSets: 3,
+            recommendedRestSecs: 90,
+            position: 1,
+            exercises: [
+              WorkoutSetExerciseUpsertInput(
+                exerciseId: primaryEx,
+                position: 1,
+                minReps: 8,
+              ),
+            ],
+          ),
+        ],
+      );
+      expect(foreignResult.isErr(), isTrue);
+      expect(foreignResult.error.type, SingleErrorTypes.invalidInput);
     });
   });
 }

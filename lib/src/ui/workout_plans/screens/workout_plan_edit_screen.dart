@@ -87,9 +87,9 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
 
   void _loadIfNeeded() {
     final cubit = context.read<WorkoutPlanCubit>();
-    if (cubit.state.selectedWorkoutPlan?.id != widget.workoutPlanId) {
-      cubit.getWorkoutPlan(widget.workoutPlanId);
-    }
+    final hasMatchingSelection =
+        cubit.state.selectedWorkoutPlan?.id == widget.workoutPlanId;
+    cubit.getWorkoutPlan(widget.workoutPlanId, isRefresh: hasMatchingSelection);
   }
 
   WorkoutPlanInput _buildDetailsInput(

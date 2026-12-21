@@ -685,9 +685,11 @@ class _ActiveWorkoutPlanScheduleCardState
       existingWorkoutRecordId: existing?.workoutRecordId,
     );
     if (!ok) return;
+    final afterRecord = cubit.state.currentPlanRecord.currentPlanRecord;
+    if (afterRecord == null || afterRecord.id != planRecordId) return;
     final undoSlots = UndoSkipPlanSlotInput.diffSkippedSlots(
       before: beforeRecord,
-      after: cubit.state.currentPlanRecord.currentPlanRecord,
+      after: afterRecord,
       week: weekNum,
       day: day,
       workoutPosition: planWorkout.position,
@@ -723,9 +725,11 @@ class _ActiveWorkoutPlanScheduleCardState
       existingRecords: existingRecords,
     );
     if (!ok) return;
+    final afterRecord = cubit.state.currentPlanRecord.currentPlanRecord;
+    if (afterRecord == null || afterRecord.id != planRecordId) return;
     final undoSlots = UndoSkipPlanSlotInput.diffSkippedSlots(
       before: beforeRecord,
-      after: cubit.state.currentPlanRecord.currentPlanRecord,
+      after: afterRecord,
       week: weekNum,
       day: day.day,
     );

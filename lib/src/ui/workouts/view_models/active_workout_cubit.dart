@@ -562,6 +562,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
     required WorkoutSetExerciseDifficulty difficulty,
     int? restSecs,
   }) async {
+    if (state.isLoading) return;
     final currentSet = state.currentSet;
     final currentExercise = state.currentExercise;
 
@@ -908,7 +909,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
   }
 
   void nextExercise() {
-    if (state.workout == null) return;
+    if (state.isLoading || state.workout == null) return;
 
     final nextSetStartedAt = DateTime.now();
     int nextSetIndex = state.currentSetPosition;
@@ -1038,7 +1039,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
   }
 
   void previousExercise() {
-    if (state.workout == null) return;
+    if (state.isLoading || state.workout == null) return;
 
     int prevSetIndex = state.currentSetPosition;
     int prevExerciseIndex = state.currentExercisePosition - 1;

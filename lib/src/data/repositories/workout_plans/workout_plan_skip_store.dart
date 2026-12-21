@@ -696,6 +696,14 @@ final class WorkoutPlanSkipStore {
         txn,
       );
       if (existingRecord != null) {
+        if (existingRecord.status == ProgressStatus.completed) {
+          return err(
+            const ServiceError(
+              type: SingleErrorTypes.invalidInput,
+              description: 'Completed workouts cannot be skipped',
+            ),
+          );
+        }
         final updatedWorkoutRecord = existingRecord.copyWith(
           status: ProgressStatus.skipped,
           droppedAt: Nullable(existingRecord.droppedAt ?? now),

@@ -852,39 +852,43 @@ final class WorkoutRecordRepository implements Repository {
     whereBuild.and(WorkoutSetRecordColumns.setNumber.equal, input.setNumber);
 
     try {
-      final WorkoutRecord? workoutRecord = await _workoutRecordDao.selectOne(
-        input.workoutRecordId,
-      );
-      if (workoutRecord == null) {
-        return err(
-          ServiceError(
-            type: OperationErrorTypes.invalidInput,
-            description:
-                'Workout record with id: ${input.workoutRecordId} not found',
-          ),
+      return await _workoutRecordDao.startTransaction<
+        Result<WorkoutSetRecordDto, ServiceError<OperationErrorTypes>>
+      >((trx) async {
+        final WorkoutRecord? workoutRecord = await _workoutRecordDao.selectOne(
+          input.workoutRecordId,
+          trx,
         );
-      }
+        if (workoutRecord == null) {
+          return err(
+            ServiceError(
+              type: OperationErrorTypes.invalidInput,
+              description:
+                  'Workout record with id: ${input.workoutRecordId} not found',
+            ),
+          );
+        }
 
-      final List<WorkoutSetRecord> records = await _setRecordDao.selectMany(
-        where: whereBuild.where,
-        whereArgs: whereBuild.args,
-        limit: 1,
-      );
-
-      if (records.isNotEmpty) {
-        final WorkoutSetRecord record = records.first;
-        final int? oldRest = record.totalRestSecs;
-        final WorkoutSetRecord updatedRecord = record.copyWith(
-          startedAt: DateUtilities.getDateUnix(input.startedAt),
-          totalRestSecs: input.totalRestSecs,
-          completedAt: Nullable(
-            input.completedAt.value != null
-                ? DateUtilities.getDateUnix(input.completedAt.value!)
-                : null,
-          ),
-          updatedAt: DateUtilities.getNowUtcUnix(),
+        final List<WorkoutSetRecord> records = await _setRecordDao.selectMany(
+          where: whereBuild.where,
+          whereArgs: whereBuild.args,
+          limit: 1,
+          trx: trx,
         );
-        await _workoutRecordDao.startTransaction((trx) async {
+
+        if (records.isNotEmpty) {
+          final WorkoutSetRecord record = records.first;
+          final int? oldRest = record.totalRestSecs;
+          final WorkoutSetRecord updatedRecord = record.copyWith(
+            startedAt: DateUtilities.getDateUnix(input.startedAt),
+            totalRestSecs: input.totalRestSecs,
+            completedAt: Nullable(
+              input.completedAt.value != null
+                  ? DateUtilities.getDateUnix(input.completedAt.value!)
+                  : null,
+            ),
+            updatedAt: DateUtilities.getNowUtcUnix(),
+          );
           await _setRecordDao.update(updatedRecord, trx);
           final updatedWorkoutRecord = workoutRecord.copyWith(
             totalRestSecs:
@@ -894,23 +898,21 @@ final class WorkoutRecordRepository implements Repository {
             updatedAt: DateUtilities.getNowUtcUnix(),
           );
           await _workoutRecordDao.update(updatedWorkoutRecord, trx);
-        });
 
-        _logger.info('Updated workout set record with id ${record.id}');
-        return ok(WorkoutSetRecordDto.fromModel(updatedRecord));
-      }
+          _logger.info('Updated workout set record with id ${record.id}');
+          return ok(WorkoutSetRecordDto.fromModel(updatedRecord));
+        }
 
-      final WorkoutSetRecord record = WorkoutSetRecord.create(
-        workoutSetId: input.workoutSetId,
-        workoutRecordId: input.workoutRecordId,
-        setNumber: input.setNumber,
-        startedAt: DateUtilities.getDateUnix(input.startedAt),
-        totalRestSecs: input.totalRestSecs.value,
-        completedAt: input.completedAt.value != null
-            ? DateUtilities.getDateUnix(input.completedAt.value!)
-            : null,
-      );
-      final int id = await _workoutRecordDao.startTransaction((trx) async {
+        final WorkoutSetRecord record = WorkoutSetRecord.create(
+          workoutSetId: input.workoutSetId,
+          workoutRecordId: input.workoutRecordId,
+          setNumber: input.setNumber,
+          startedAt: DateUtilities.getDateUnix(input.startedAt),
+          totalRestSecs: input.totalRestSecs.value,
+          completedAt: input.completedAt.value != null
+              ? DateUtilities.getDateUnix(input.completedAt.value!)
+              : null,
+        );
         final int id = await _setRecordDao.insert(record, trx);
 
         final updatedWorkoutRecord = workoutRecord.copyWith(
@@ -921,12 +923,11 @@ final class WorkoutRecordRepository implements Repository {
         );
         await _workoutRecordDao.update(updatedWorkoutRecord, trx);
 
-        return id;
+        _logger.info('Created workout set record with id $id');
+        return ok(
+          WorkoutSetRecordDto.fromModel(record.copyWith(id: Nullable(id))),
+        );
       });
-      _logger.info('Created workout set record with id $id');
-      return ok(
-        WorkoutSetRecordDto.fromModel(record.copyWith(id: Nullable(id))),
-      );
     } catch (e) {
       _logger.severe('Failed to create workout set record', e);
       return err(

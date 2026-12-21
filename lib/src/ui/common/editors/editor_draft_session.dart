@@ -95,7 +95,27 @@ final class EditorDraftSession {
     _timer?.cancel();
     _pending = null;
     final epoch = ++_writeEpoch;
-    final payload = buildPayload();
+    final String? payload;
+    try {
+      payload = buildPayload();
+    } catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'editor_draft_session',
+          context: ErrorDescription('while building draft payload for $scope'),
+        ),
+      );
+      if (epoch == _writeEpoch) {
+        final wasPending = hasPending;
+        final wasFailure = hasWriteFailure;
+        _retryBuilder = buildPayload;
+        _hasUnsavedFailure = true;
+        _notifyIfChanged(wasPending: wasPending, wasFailure: wasFailure);
+      }
+      return Future.value(false);
+    }
     return _writeAndTrack(
       epoch: epoch,
       payload: payload,
@@ -117,9 +137,10 @@ final class EditorDraftSession {
       wasPending: beforeStartPending,
       wasFailure: beforeStartFailure,
     );
-    var endFailure = hasWriteFailure;
+    var beforeUpdateFailure = hasWriteFailure;
     try {
       final ok = await _cubit.writeScope(scope, payload);
+      beforeUpdateFailure = _hasUnsavedFailure;
       if (epoch == _writeEpoch) {
         if (ok) {
           _retryBuilder = null;
@@ -133,7 +154,10 @@ final class EditorDraftSession {
     } finally {
       final beforeEndPending = hasPending;
       _inFlightWriteCount--;
-      _notifyIfChanged(wasPending: beforeEndPending, wasFailure: endFailure);
+      _notifyIfChanged(
+        wasPending: beforeEndPending,
+        wasFailure: beforeUpdateFailure,
+      );
     }
   }
 

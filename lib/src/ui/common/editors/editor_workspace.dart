@@ -445,9 +445,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed &&
-        _ready &&
-        _phase != _Phase.closing) {
+    if (state != AppLifecycleState.resumed && _interactive) {
       _draft.flushPending();
     }
   }
@@ -494,6 +492,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     _draft.cancelPending();
     setState(() => _phase = _Phase.leaving);
     try {
+      _syncSnapshot(scheduleAutosave: false);
       _materializeSnapshot(notifyUi: false);
       if (_dirty) {
         final choice = await _promptLeaveChoice();
@@ -596,7 +595,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     _snapshotPrefix = _buildSnapshotPrefix();
     _recordSyncedInputs();
     final encoded = _encodeSnapshot(currentRowsJson);
-    _baseSnapshot = _buildBaselineSnapshot(currentRowsJson);
+    _baseSnapshot = encoded;
     _baseHash = _hashSnapshot(_baseSnapshot);
     _current = encoded;
     _itemsStale = false;

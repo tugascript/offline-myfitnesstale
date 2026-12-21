@@ -216,7 +216,13 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
     int limit,
     List<EditorRowNotifier<WorkoutPlanDayEditorData>> next,
   ) {
-    if (next.length > limit && next.length >= _movingRows.length) {
+    if (next.length > limit && next.length > _movingRows.length) {
+      final existingSet = _movingRows.rows.toSet();
+      for (final row in next) {
+        if (!existingSet.contains(row)) {
+          row.dispose();
+        }
+      }
       AppSnackBar.showError(context, 'Cycle is full.');
       return;
     }
