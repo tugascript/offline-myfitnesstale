@@ -757,9 +757,7 @@ void main() {
             body: Builder(
               builder: (context) => AppElevatedButton(
                 label: 'Show Undo',
-                onPressed: () => showUndoSkipSnackBar(
-                  context,
-                  cubit: cubit,
+                onPressed: () => captureUndoSkipSnackBar(context, cubit: cubit)(
                   message: 'Skipped workout',
                   planRecordId: planRecordId,
                   week: 1,

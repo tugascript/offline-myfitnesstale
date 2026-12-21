@@ -334,7 +334,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       if (!mounted) return;
       setState(() => _phase = _Phase.idle);
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _phase != _Phase.closing && _dirty) {
+        if (mounted && _interactive && _dirty) {
           _draft.flush(_materializePayload());
         }
       });
@@ -373,7 +373,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       if (!restoredFromDraft &&
           raw == null &&
           widget.startsDirty &&
-          _phase != _Phase.closing &&
+          _interactive &&
           _dirty) {
         _draft.scheduleLazy(_materializePayload);
       }
@@ -404,10 +404,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       final answer = await _promptDraftRecovery(matches);
       if (!mounted) return _RestoreOutcome.failed;
       if (answer == _DraftRecoveryChoice.resume) {
+        widget.restore(rows);
         if (details != null) {
           widget.restoreMetadata?.call(details);
         }
-        widget.restore(rows);
         if (!matches) {
           _baseHash = savedBase;
           _baseSnapshot = '';
