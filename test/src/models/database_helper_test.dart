@@ -171,7 +171,7 @@ void main() {
       ]) {
         expect(migrationIndexes.map((row) => row['name']), contains(name));
         final info = await db.rawQuery('PRAGMA index_info($name)');
-        expect(info.single['name'], column);
+        expect(info.first['name'], column);
       }
 
       final migrations = await databaseHelper.getMigrations();
@@ -192,7 +192,7 @@ void main() {
       ]) {
         expect(backupIndexes.map((row) => row['name']), contains(name));
         final info = await db.rawQuery('PRAGMA index_info($name)');
-        expect(info.single['name'], column);
+        expect(info.first['name'], column);
       }
       final passkeyIndexes = await db.rawQuery(
         'PRAGMA index_list(backup_passkeys)',
@@ -465,7 +465,10 @@ void main() {
         'PRAGMA index_list(${CardioGoal.table})',
       );
       for (final (name, column) in [
-        ('idx_cardio_goal_exercise_id', CardioGoalColumns.exerciseId.value),
+        (
+          'idx_cardio_goals_exercise_status_start',
+          CardioGoalColumns.exerciseId.value,
+        ),
         ('idx_cardio_goal_mode', CardioGoalColumns.mode.value),
         ('idx_cardio_goal_status', CardioGoalColumns.status.value),
         ('idx_cardio_goal_start_date', CardioGoalColumns.startDate.value),
@@ -473,7 +476,7 @@ void main() {
       ]) {
         expect(cardioGoalIndexes.map((row) => row['name']), contains(name));
         final info = await db.rawQuery('PRAGMA index_info($name)');
-        expect(info.single['name'], column);
+        expect(info.first['name'], column);
       }
 
       final exerciseDao = Dao<Exercise>(

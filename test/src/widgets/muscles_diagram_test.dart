@@ -80,70 +80,75 @@ void main() {
       }
     });
 
-    test('paints primary muscles dark and secondary muscles light with primary precedence on both SVGs', () {
-      const muscles = TargetMuscles(
-        primary: {Muscle.upperChest, Muscle.lats},
-        secondary: {Muscle.chest, Muscle.triceps, Muscle.frontDelts},
+    test('ColorMapper substitutes primary, secondary with precedence, and ignores non-fill/unmapped attributes', () {
+      final loader = MusclesSvgLoader(
+        muscles: const TargetMuscles(
+          primary: {Muscle.upperChest, Muscle.lats},
+          secondary: {Muscle.chest, Muscle.triceps, Muscle.frontDelts},
+        ),
+        packageName: 'my_pkg',
       );
+      expect(loader.packageName, 'my_pkg');
+      final mapper = loader.colorMapper!;
+      const base = Color(0xFF616161);
 
-      final painted = MusclesSvgLoader.paintSvg(rawSvg, muscles: muscles);
-      final paintedFrontBack = MusclesSvgLoader.paintSvg(
-        rawFrontBackSvg,
-        muscles: muscles,
-      );
-      final primaryHex = MusclesSvgLoader.colorToHex(
+      expect(
+        mapper.substitute('chest', 'path', 'fill', base),
         MusclesDiagram.defaultPrimaryColor,
       );
-      final secondaryHex = MusclesSvgLoader.colorToHex(
+      expect(
+        mapper.substitute('lats', 'path', 'fill', base),
+        MusclesDiagram.defaultPrimaryColor,
+      );
+      expect(
+        mapper.substitute('triceps', 'path', 'fill', base),
         MusclesDiagram.defaultSecondaryColor,
       );
-
-      expect(painted, contains('id="chest" fill="$primaryHex"'));
-      expect(painted, contains('id="lats" fill="$primaryHex"'));
-      expect(painted, contains('id="triceps" fill="$secondaryHex"'));
-      expect(painted, contains('id="front_delts" fill="$secondaryHex"'));
-      expect(painted, contains('id="biceps" fill="#616161"'));
-
-      expect(paintedFrontBack, contains('id="chest" fill="$primaryHex"'));
-      expect(paintedFrontBack, contains('id="lats" fill="$primaryHex"'));
-      expect(paintedFrontBack, contains('id="triceps" fill="$secondaryHex"'));
       expect(
-        paintedFrontBack,
-        contains('id="front_delts" fill="$secondaryHex"'),
+        mapper.substitute('front_delts', 'path', 'fill', base),
+        MusclesDiagram.defaultSecondaryColor,
       );
-      expect(paintedFrontBack, contains('id="biceps" fill="#454545"'));
+      expect(mapper.substitute('biceps', 'path', 'fill', base), base);
+      expect(mapper.substitute(null, 'path', 'fill', base), base);
+      expect(mapper.substitute('chest', 'path', 'stroke', base), base);
+      expect(mapper.substitute('unknown_region', 'path', 'fill', base), base);
     });
 
-    test(
-      'produces distinct cacheKeys and compiled bytes when switching exercises',
-      () async {
-        const chestLoader = MusclesSvgLoader(
-          muscles: TargetMuscles(
-            primary: {Muscle.chest},
-            secondary: {Muscle.triceps},
-          ),
-        );
-        const legsLoader = MusclesSvgLoader(
-          muscles: TargetMuscles(
-            primary: {Muscle.quadriceps},
-            secondary: {Muscle.calves},
-          ),
-        );
+    test('canonicalizes equivalent muscle regions and differentiates distinct ones', () async {
+      final chestLoader = MusclesSvgLoader(
+        muscles: const TargetMuscles(
+          primary: {Muscle.chest},
+          secondary: {Muscle.triceps},
+        ),
+      );
+      final upperChestLoader = MusclesSvgLoader(
+        muscles: const TargetMuscles(
+          primary: {Muscle.upperChest},
+          secondary: {Muscle.triceps},
+        ),
+      );
+      final legsLoader = MusclesSvgLoader(
+        muscles: const TargetMuscles(
+          primary: {Muscle.quadriceps},
+          secondary: {Muscle.calves},
+        ),
+      );
 
-        expect(
-          chestLoader.cacheKey(null),
-          isNot(equals(legsLoader.cacheKey(null))),
-        );
+      expect(chestLoader, equals(upperChestLoader));
+      expect(chestLoader.cacheKey(null), upperChestLoader.cacheKey(null));
+      expect(
+        chestLoader.cacheKey(null),
+        isNot(equals(legsLoader.cacheKey(null))),
+      );
 
-        final chestBytes = await chestLoader.loadBytes(null);
-        final legsBytes = await legsLoader.loadBytes(null);
+      final chestBytes = await chestLoader.loadBytes(null);
+      final legsBytes = await legsLoader.loadBytes(null);
 
-        expect(
-          chestBytes.buffer.asUint8List(),
-          isNot(equals(legsBytes.buffer.asUint8List())),
-        );
-      },
-    );
+      expect(
+        chestBytes.buffer.asUint8List(),
+        isNot(equals(legsBytes.buffer.asUint8List())),
+      );
+    });
   });
 
   group('MusclesDiagram & ExerciseDetailScreen widget tests', () {

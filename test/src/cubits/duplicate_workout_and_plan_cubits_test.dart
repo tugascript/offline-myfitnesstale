@@ -80,7 +80,7 @@ void main() {
     addTearDown(sub.cancel);
 
     await cubit.getWorkout(okOutcome.value!.id);
-    expect(emitted.any((s) => s.isDetailLoading), isFalse);
+    expect(emitted.any((s) => s.isDetailLoading), isTrue);
     expect(cubit.state.selectedWorkout?.id, okOutcome.value!.id);
 
     // Subsequent refresh hits DB normally
@@ -172,7 +172,7 @@ void main() {
     addTearDown(sub.cancel);
 
     await cubit.getWorkoutPlan(okOutcome.value!.id);
-    expect(emitted.any((s) => s.isDetailLoading), isFalse);
+    expect(emitted.any((s) => s.isDetailLoading), isTrue);
     expect(cubit.state.selectedWorkoutPlan?.id, okOutcome.value!.id);
 
     final errOutcome = await cubit.duplicateWorkoutPlan(
@@ -218,7 +218,7 @@ void main() {
     expect(cubit.state.plansRequestId, reqIdBefore);
   });
 
-  test('WorkoutCubit silent background refresh preserves list on error, clears prefetch on invalidation, and refreshes on LIKE wildcards', () async {
+  test('WorkoutCubit silent background refresh preserves list on error and refreshes on LIKE wildcards', () async {
     final db = await testDatabase.db;
     final sourceId = await db.insert(
       Workout.table,
@@ -234,25 +234,14 @@ void main() {
     await cubit.getWorkouts();
     expect(cubit.state.workouts, hasLength(1));
 
-    // clearPrefetchedWorkout forces next getWorkout to emit isDetailLoading (DB read)
+    // Duplicate returns an unhydrated summary DTO, so getWorkout fetches from DB (isDetailLoading)
     final dup1 = await cubit.duplicateWorkout(sourceId);
     expect(dup1.value, isNotNull);
-    cubit.clearPrefetchedWorkout();
-    final emittedAfterClear = <WorkoutState>[];
-    final sub1 = cubit.stream.listen(emittedAfterClear.add);
+    final emittedAfterDup = <WorkoutState>[];
+    final sub1 = cubit.stream.listen(emittedAfterDup.add);
     addTearDown(sub1.cancel);
     await cubit.getWorkout(dup1.value!.id);
-    expect(emittedAfterClear.any((s) => s.isDetailLoading), isTrue);
-
-    // User-initiated getWorkouts clears unconsumed prefetch
-    final dup2 = await cubit.duplicateWorkout(sourceId);
-    expect(dup2.value, isNotNull);
-    await cubit.getWorkouts();
-    final emittedAfterReload = <WorkoutState>[];
-    final sub2 = cubit.stream.listen(emittedAfterReload.add);
-    addTearDown(sub2.cancel);
-    await cubit.getWorkout(dup2.value!.id);
-    expect(emittedAfterReload.any((s) => s.isDetailLoading), isTrue);
+    expect(emittedAfterDup.any((s) => s.isDetailLoading), isTrue);
 
     // LIKE wildcard in query.name must not skip background refresh
     await cubit.getWorkouts(name: 'Push%Day');
@@ -281,7 +270,7 @@ void main() {
     expect(cubit.state.pendingWorkoutsQuery, isNull);
   });
 
-  test('WorkoutPlanCubit silent background refresh preserves list on error, clears prefetch on invalidation, and refreshes on LIKE wildcards', () async {
+  test('WorkoutPlanCubit silent background refresh preserves list on error and refreshes on LIKE wildcards', () async {
     final db = await testDatabase.db;
     final sourceId = await db.insert(
       WorkoutPlan.table,
@@ -301,21 +290,11 @@ void main() {
 
     final dup1 = await cubit.duplicateWorkoutPlan(sourceId);
     expect(dup1.value, isNotNull);
-    cubit.clearPrefetchedWorkoutPlan();
-    final emittedAfterClear = <WorkoutPlanState>[];
-    final sub1 = cubit.stream.listen(emittedAfterClear.add);
+    final emittedAfterDup = <WorkoutPlanState>[];
+    final sub1 = cubit.stream.listen(emittedAfterDup.add);
     addTearDown(sub1.cancel);
     await cubit.getWorkoutPlan(dup1.value!.id);
-    expect(emittedAfterClear.any((s) => s.isDetailLoading), isTrue);
-
-    final dup2 = await cubit.duplicateWorkoutPlan(sourceId);
-    expect(dup2.value, isNotNull);
-    await cubit.getWorkoutPlans();
-    final emittedAfterReload = <WorkoutPlanState>[];
-    final sub2 = cubit.stream.listen(emittedAfterReload.add);
-    addTearDown(sub2.cancel);
-    await cubit.getWorkoutPlan(dup2.value!.id);
-    expect(emittedAfterReload.any((s) => s.isDetailLoading), isTrue);
+    expect(emittedAfterDup.any((s) => s.isDetailLoading), isTrue);
 
     await cubit.getWorkoutPlans(name: 'Push%Plan');
     final reqIdBeforeWildcard = cubit.state.plansRequestId;

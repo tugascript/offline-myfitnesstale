@@ -589,8 +589,23 @@ void main() {
           workoutCubit.requestedTargetsAsOf,
           contains(DateUtilities.getDateUnix(startedAt)),
         );
+        await tester.scrollUntilVisible(
+          find.text('Target: 10 reps'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(find.text('Target: 10 reps'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('Target: 20 kg × 10'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(find.text('Target: 20 kg × 10'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('Target: 80 kg × 10'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(find.text('Target: 80 kg × 10'), findsOneWidget);
         // 2 hits (option reps-only + assisted dip), 1 below (bench press 8 < 10)
         expect(find.byIcon(Icons.check_circle_outline), findsNWidgets(2));
@@ -731,6 +746,11 @@ void main() {
         // Complete historical workout -> displays historical target hit (80 kg x 10).
         workoutCompleter.complete(historicalWorkout);
         await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Target: 80 kg × 10'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(find.text('Target: 80 kg × 10'), findsOneWidget);
         expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
 
@@ -1256,17 +1276,26 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.textContaining('Target:'), findsNothing);
+        await tester.scrollUntilVisible(
+          find.byType(AppCallout),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(find.byType(AppCallout), findsOneWidget);
         expect(find.text('Historical read failed'), findsOneWidget);
         expect(find.text('RETRY'), findsOneWidget);
 
         // Tap Retry -> succeeds and renders historical 80 kg target hit.
-        await tester.ensureVisible(find.text('RETRY'));
         await tester.tap(find.text('RETRY'));
         await tester.pumpAndSettle();
 
         expect(workoutCubit.requestedTargetsAsOf, hasLength(2));
         expect(find.byType(AppCallout), findsNothing);
+        await tester.scrollUntilVisible(
+          find.text('Target: 80 kg × 10'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(find.text('Target: 80 kg × 10'), findsOneWidget);
         expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
       },
@@ -1554,13 +1583,22 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.textContaining('Target:'), findsNothing);
+        await tester.scrollUntilVisible(
+          find.text('RETRY'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(find.text('RETRY'), findsOneWidget);
 
         // Tapping Retry issues a fresh dated read and hydrates historical comparisons.
-        await tester.ensureVisible(find.text('RETRY'));
         await tester.tap(find.text('RETRY'));
         await tester.pumpAndSettle();
 
+        await tester.scrollUntilVisible(
+          find.text('Target: 80 kg × 10'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(find.text('Target: 80 kg × 10'), findsOneWidget);
       },
     );

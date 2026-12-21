@@ -94,4 +94,69 @@ void main() {
     );
     expect(await dao.count(), 0);
   });
+
+  test(
+    'insertManyReturningIds returns exact IDs across multiple chunks',
+    () async {
+      final models = [
+        for (int i = 0; i < 250; i++) Equipment.create(name: 'Eq $i'),
+      ];
+      final ids = await dao.startTransaction(
+        (txn) => dao.insertManyReturningIds(models, txn),
+      );
+      expect(ids, hasLength(250));
+      expect(ids.toSet(), hasLength(250));
+      expect(ids.every((id) => id > 0), isTrue);
+      expect(await dao.count(), 250);
+      for (int i = 0; i < ids.length; i++) {
+        expect((await dao.selectOne(ids[i]))?.name, 'Eq $i');
+      }
+    },
+  );
+
+  test(
+    'enqueueMultiRowInsert rejects heterogeneous row keys at runtime',
+    () async {
+      final db = await database.db;
+      expect(
+        () => Dao.enqueueMultiRowInsert(
+          db.batch(),
+          tableName: Equipment.table,
+          rows: [
+            {'name': 'A'},
+            {'name': 'B', 'rarity': 'common'},
+          ],
+        ),
+        throwsA(isA<ArgumentError>()),
+      );
+    },
+  );
+
+  test(
+    'insertManyReturningIds fallback works when RETURNING is disabled',
+    () async {
+      DatabaseHelper().disableInsertReturningForTesting();
+      final models = [
+        for (int i = 0; i < 5; i++) Equipment.create(name: 'Fallback $i'),
+      ];
+      final ids = await dao.startTransaction(
+        (txn) => dao.insertManyReturningIds(models, txn),
+      );
+      expect(ids, hasLength(5));
+      expect(ids.toSet(), hasLength(5));
+      expect((await dao.selectOne(ids.first))?.name, 'Fallback 0');
+      expect((await dao.selectOne(ids.last))?.name, 'Fallback 4');
+
+      await expectLater(
+        dao.startTransaction<List<int>>((txn) async {
+          return await dao.insertManyReturningIds([
+            Equipment.create(name: 'DupFallback'),
+            Equipment.create(name: 'DupFallback'),
+          ], txn);
+        }),
+        throwsA(isA<StateError>()),
+      );
+      expect(await dao.count(), 5);
+    },
+  );
 }

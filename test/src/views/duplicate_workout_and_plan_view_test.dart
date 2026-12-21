@@ -396,12 +396,18 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.textContaining('SYSTEM PUSH'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('DUPLICATE'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(find.text('DUPLICATE'), findsOneWidget);
         expect(find.text('EDIT'), findsNothing);
         expect(find.text('DELETE'), findsNothing);
 
         // Open and cancel modal via Close button -> stays on /workouts/1 with no snackbar
         await tester.ensureVisible(find.text('DUPLICATE'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('DUPLICATE'));
         await tester.pumpAndSettle();
         await tester.tap(find.byIcon(Icons.close));
@@ -462,6 +468,11 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        await tester.scrollUntilVisible(
+          find.text('DUPLICATE'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(find.text('DUPLICATE'), findsOneWidget);
         expect(find.text('EDIT'), findsOneWidget);
         expect(find.text('DELETE'), findsOneWidget);
@@ -510,7 +521,13 @@ void main() {
         expect(find.text('EDIT'), findsNothing);
         expect(find.text('DELETE'), findsNothing);
 
+        await tester.scrollUntilVisible(
+          find.text('DUPLICATE'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
         await tester.ensureVisible(find.text('DUPLICATE'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('DUPLICATE'));
         await tester.pumpAndSettle();
 
@@ -644,7 +661,13 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        await tester.scrollUntilVisible(
+          find.text('DUPLICATE'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
         await tester.ensureVisible(find.text('DUPLICATE'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('DUPLICATE'));
         await tester.pumpAndSettle();
 
@@ -700,12 +723,16 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        await tester.scrollUntilVisible(
+          find.text('DUPLICATE'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(find.text('DUPLICATE'), findsOneWidget);
         expect(find.text('EDIT'), findsOneWidget);
         expect(find.text('DELETE'), findsOneWidget);
 
         // Cancel leaves current plan detail intact
-        await tester.ensureVisible(find.text('DUPLICATE'));
         await tester.tap(find.text('DUPLICATE'));
         await tester.pumpAndSettle();
         await tester.tap(find.byIcon(Icons.close));

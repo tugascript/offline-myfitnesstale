@@ -1561,7 +1561,12 @@ void main() {
         expect(find.text('EDIT'), findsOneWidget);
         expect(find.text('DELETE'), findsOneWidget);
 
-        await tester.ensureVisible(find.text('START'));
+        await tester.scrollUntilVisible(
+          find.text('START'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
         await tester.tap(find.text('START'));
         await tester.pumpAndSettle();
         expect(find.text('Active 55'), findsOneWidget);
