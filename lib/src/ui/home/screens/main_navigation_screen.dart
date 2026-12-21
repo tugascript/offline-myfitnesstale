@@ -141,6 +141,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
       // Widget tests without BackupCubit in scope can skip background backup checks.
     }
   }
+
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
