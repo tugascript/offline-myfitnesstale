@@ -72,7 +72,7 @@ void main() {
       );
       await harness.pumpUntilFound(
         tester,
-        find.text('Standard Upper/Lower Workout Plan'),
+        find.text('PHUL — Power Hypertrophy Upper/Lower'),
       );
       await harness.pageBack(tester, find.text('No Active Workout Plan'));
 
