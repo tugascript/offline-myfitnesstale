@@ -54,13 +54,13 @@ class WeightRecordsChart extends StatelessWidget {
     return AppLineChart<WeightRecordDto>(
       points: points,
       defaultXAxisTitle: 'Date',
-      emptyMessage: records.isEmpty ? 'No data available' : 'No weight logs',
+      emptyMessage: records.isEmpty ? 'No data available' : 'No weight records',
       yAxisLabel: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(Icons.monitor_weight, size: sizes.iconSm),
           Text(
-            ' Weight (${isMetric ? 'kg' : 'lbs'})',
+            ' Weight (${isMetric ? 'KG' : 'LBS'})',
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
               fontWeight: FontWeight.w600,

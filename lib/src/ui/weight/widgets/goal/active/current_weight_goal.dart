@@ -22,22 +22,23 @@ import '../../../../../data/repositories/weight/dtos/weight_goal_dto.dart';
 import '../../../../../data/utils/enums.dart';
 import '../../../../common/common.dart';
 import '../../../../core/design_system/design_system.dart';
-import '../../../../core/utils/converters.dart';
+import '../../../../core/utils/formatters.dart';
 import '../../../../home/view_models/profile_cubit.dart';
 import '../../../../home/view_models/states/profile_state.dart';
 import '../../../view_models/weight_record_cubit.dart';
 import '../goal_date.dart';
-import '../goal_status_badge.dart';
 
 class CurrentWeightGoal extends StatelessWidget {
   final WeightGoalDto? weightGoal;
   final bool isLoading;
+  final bool isMutating;
   final VoidCallback onEdit;
 
   const CurrentWeightGoal({
     super.key,
     required this.weightGoal,
     required this.isLoading,
+    this.isMutating = false,
     required this.onEdit,
   });
 
@@ -48,28 +49,12 @@ class CurrentWeightGoal extends StatelessWidget {
     return BlocBuilder<ProfileCubit, ProfileState>(
       builder: (context, state) {
         final units = state.system?.units ?? Units.metric;
-
-        String displayWeight() {
-          switch (state.system?.units) {
-            case Units.imperial:
-              return '${Converters.gramsToLbs(weightGoal?.targetWeight ?? 0).toStringAsFixed(2)} LBS';
-            case Units.metric:
-            case null:
-              return '${Converters.gramsToKg(weightGoal?.targetWeight ?? 0).toStringAsFixed(2)} KG';
-          }
-        }
-
-        String displayBodyFatPercentage() {
-          if (weightGoal?.targetFatPercentage == null) {
-            return '';
-          }
-
-          return ' - ${Converters.intPercentToDouble(weightGoal!.targetFatPercentage!).toStringAsFixed(2)}%';
-        }
+        final bodyFat = weightGoal?.targetFatPercentage;
 
         return ActiveGoalCard(
           title: 'Current Weight Goal',
           isLoading: isLoading || weightGoal == null,
+          isActionLoading: isMutating,
           editButtonKey: const ValueKey('active-weight-goal-edit'),
           onEdit: onEdit,
           deleteButtonKey: const ValueKey('active-weight-goal-delete'),
@@ -80,6 +65,7 @@ class CurrentWeightGoal extends StatelessWidget {
               context: context,
               title: 'Delete Weight Goal',
               icon: Icons.delete,
+              confirmLabel: 'Delete',
               isDestructive: true,
               content: 'Are you sure you want to delete this weight goal? This action cannot be undone.',
               onConfirm: () {
@@ -91,29 +77,67 @@ class CurrentWeightGoal extends StatelessWidget {
           },
           child: Column(
             children: [
-              Text(
-                displayWeight() + displayBodyFatPercentage(),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: sizes.subtitleFontSize,
-                  fontWeight: FontWeight.w600,
-                ),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: sizes.doubleSpacing,
+                runSpacing: sizes.halfSpacing,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.monitor_weight, size: sizes.subtitleIconSize),
+                      SizedBox(width: sizes.quarterSpacing),
+                      Text(
+                        Formatters.formatWeightGrams(
+                          units,
+                          weightGoal?.targetWeight ?? 0,
+                        ),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: sizes.subtitleFontSize,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (bodyFat != null)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.water_drop_outlined,
+                          size: sizes.subtitleIconSize,
+                        ),
+                        SizedBox(width: sizes.quarterSpacing),
+                        Text(
+                          Formatters.formatBodyFatPercent(bodyFat),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: sizes.subtitleFontSize,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
               ),
               SizedBox(height: sizes.spacing),
-              Row(
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: sizes.halfSpacing,
+                runSpacing: sizes.halfSpacing,
                 children: [
-                  Expanded(
-                    child: GoalPhaseBadge(
-                      phase: weightGoal?.phase,
-                      fontWeight: FontWeight.bold,
-                    ),
+                  GoalPhaseBadge(
+                    phase: weightGoal?.phase,
+                    isCompact: false,
+                    fontWeight: FontWeight.bold,
                   ),
-                  SizedBox(width: sizes.spacing),
-                  Expanded(
-                    child: GoalStatusBadge(
-                      status: weightGoal?.status,
-                      fontWeight: FontWeight.bold,
-                    ),
+                  ProgressStatusBadge(
+                    status: weightGoal?.status ?? ProgressStatus.inProgress,
+                    isCompact: false,
+                    fontWeight: FontWeight.bold,
                   ),
                 ],
               ),

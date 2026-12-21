@@ -22,55 +22,114 @@ import '../../../../../data/repositories/weight/dtos/weight_goal_dto.dart';
 import '../../../../../data/utils/enums.dart';
 import '../../../../common/common.dart';
 import '../../../../core/design_system/design_system.dart';
-import '../../../../core/utils/converters.dart';
+import '../../../../core/utils/formatters.dart';
 import '../../../view_models/weight_record_cubit.dart';
 import '../goal_date.dart';
-import '../goal_status_badge.dart';
 
 class WeightGoalCard extends StatelessWidget {
   final Units units;
   final WeightGoalDto weightGoal;
+  final bool isMutating;
 
   const WeightGoalCard({
     super.key,
     required this.units,
     required this.weightGoal,
+    this.isMutating = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
+    final bodyFat = weightGoal.targetFatPercentage;
 
     return AppCard(
       fullWidth: true,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
               Expanded(
-                child: Text(
-                  _displayWeight(),
-                  style: TextStyle(
-                    fontSize: sizes.subtitleFontSize,
-                    fontWeight: FontWeight.bold,
-                  ),
-                  softWrap: true,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
+                child: Wrap(
+                  spacing: sizes.spacing,
+                  runSpacing: sizes.quarterSpacing,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.monitor_weight, size: sizes.iconSm),
+                        SizedBox(width: sizes.quarterSpacing),
+                        Text(
+                          Formatters.formatWeightGrams(
+                            units,
+                            weightGoal.targetWeight,
+                          ),
+                          style: TextStyle(
+                            fontSize: sizes.subtitleFontSize,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (bodyFat != null)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.water_drop_outlined, size: sizes.iconSm),
+                          SizedBox(width: sizes.quarterSpacing),
+                          Text(
+                            Formatters.formatBodyFatPercent(bodyFat),
+                            style: TextStyle(
+                              fontSize: sizes.subtitleFontSize,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
                 ),
               ),
-              SizedBox(width: sizes.spacing),
-              Expanded(
-                child: GoalPhaseBadge(
-                  phase: weightGoal.phase,
-                  fontWeight: FontWeight.bold,
-                ),
+              AppDeleteIconButton(
+                isLoading: isMutating,
+                onDelete: () {
+                  final cubit = context.read<WeightRecordCubit>();
+                  showAppConfirmationDialog(
+                    context: context,
+                    title: 'Delete Weight Goal',
+                    icon: Icons.delete,
+                    confirmLabel: 'Delete',
+                    isDestructive: true,
+                    content: 'Are you sure you want to delete this weight goal? This action cannot be undone.',
+                    onConfirm: () {
+                      cubit.deleteWeightGoal(weightGoal.id);
+                    },
+                  );
+                },
+              ),
+            ],
+          ),
+          SizedBox(height: sizes.halfSpacing),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: sizes.halfSpacing,
+            runSpacing: sizes.halfSpacing,
+            children: [
+              GoalPhaseBadge(
+                phase: weightGoal.phase,
+                isCompact: false,
+                fontWeight: FontWeight.bold,
+              ),
+              ProgressStatusBadge(
+                status: weightGoal.status,
+                isCompact: false,
+                fontWeight: FontWeight.bold,
               ),
             ],
           ),
           SizedBox(height: sizes.spacing),
           Wrap(
-            alignment: WrapAlignment.spaceEvenly,
             spacing: sizes.spacing,
             runSpacing: sizes.halfSpacing,
             children: [
@@ -87,44 +146,8 @@ class WeightGoalCard extends StatelessWidget {
                 ),
             ],
           ),
-          SizedBox(height: sizes.spacing),
-          Row(
-            children: [
-              Expanded(
-                child: GoalStatusBadge(
-                  status: weightGoal.status,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              SizedBox(width: sizes.spacing),
-              AppDeleteIconButton(
-                onDelete: () {
-                  final cubit = context.read<WeightRecordCubit>();
-                  showAppConfirmationDialog(
-                    context: context,
-                    title: 'Delete Weight Goal',
-                    icon: Icons.delete,
-                    isDestructive: true,
-                    content: 'Are you sure you want to delete this weight goal? This action cannot be undone.',
-                    onConfirm: () {
-                      cubit.deleteWeightGoal(weightGoal.id);
-                    },
-                  );
-                },
-              ),
-            ],
-          ),
         ],
       ),
     );
-  }
-
-  String _displayWeight() {
-    switch (units) {
-      case Units.metric:
-        return '${Converters.gramsToKg(weightGoal.targetWeight).toStringAsFixed(2)}KG';
-      case Units.imperial:
-        return '${Converters.gramsToLbs(weightGoal.targetWeight).toStringAsFixed(2)}LBS';
-    }
   }
 }

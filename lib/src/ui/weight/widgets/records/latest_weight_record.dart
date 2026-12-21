@@ -47,23 +47,20 @@ class _LatestWeightRecordState extends State<LatestWeightRecord> {
     return BlocBuilder<WeightRecordCubit, WeightRecordState>(
       builder: (context, state) {
         if (!state.isLoadingLatest && state.latestError != null) {
-          return AppEmptyState(
-            emoji: '⚠️',
-            title: state.latestError!.description,
-            actions: [
-              AppTextButton(
-                key: const ValueKey('latest-weight-record-retry'),
-                isLoading: false,
-                isDense: true,
-                label: 'Retry',
-                icon: Icons.refresh,
-                onPressed: () {
-                  context
-                      .read<WeightRecordCubit>()
-                      .getLatestRecordedWeightRecord();
-                },
-              ),
-            ],
+          return AppCard(
+            fullWidth: true,
+            child: AppErrorState(
+              title: 'Could not load latest weight record',
+              description: state.latestError!.description,
+              actionLabel: 'Retry',
+              actionIcon: Icons.refresh,
+              actionButtonKey: const ValueKey('latest-weight-record-retry'),
+              onAction: () {
+                context
+                    .read<WeightRecordCubit>()
+                    .getLatestRecordedWeightRecord();
+              },
+            ),
           );
         }
 
@@ -74,6 +71,7 @@ class _LatestWeightRecordState extends State<LatestWeightRecord> {
         return LatestWeightRecordCard(
           units: widget.units,
           isLoading: state.isLoadingLatest,
+          isMutating: state.isMutating,
           weightRecord: state.latestWeightRecord,
           onEdit: () {
             if (state.latestWeightRecord != null) {

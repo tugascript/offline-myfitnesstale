@@ -116,7 +116,7 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
         '${Formatters.formatDate(widget.units, _dateRange.start)} - ${Formatters.formatDate(widget.units, _dateRange.end)}';
 
     return RecordHistorySection(
-      title: 'Weight Logs History',
+      title: 'Weight Records History',
       showChart: _showChart,
       onShowChartChanged: (value) {
         setState(() {
@@ -134,25 +134,22 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
       child: BlocBuilder<WeightRecordCubit, WeightRecordState>(
         builder: (context, state) {
           if (!state.isLoadingRecords && state.recordsError != null) {
-            return AppEmptyState(
-              emoji: '⚠️',
-              title: state.recordsError!.description,
-              actions: [
-                AppTextButton(
-                  key: const ValueKey('weight-records-history-retry'),
-                  isLoading: false,
-                  isDense: true,
-                  label: 'Retry',
-                  icon: Icons.refresh,
-                  onPressed: () {
-                    context.read<WeightRecordCubit>().getWeightRecords(
-                      dateRange: (_dateRange.start, _dateRange.end),
-                      limit: 1000,
-                      offset: 0,
-                    );
-                  },
-                ),
-              ],
+            return AppCard(
+              fullWidth: true,
+              child: AppErrorState(
+                title: 'Could not load weight records history',
+                description: state.recordsError!.description,
+                actionLabel: 'Retry',
+                actionIcon: Icons.refresh,
+                actionButtonKey: const ValueKey('weight-records-history-retry'),
+                onAction: () {
+                  context.read<WeightRecordCubit>().getWeightRecords(
+                    dateRange: (_dateRange.start, _dateRange.end),
+                    limit: 1000,
+                    offset: 0,
+                  );
+                },
+              ),
             );
           }
 
@@ -164,33 +161,36 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
             );
           }
 
-          return SizedBox(
-            height: breakPoint.height / 2.35,
-            width: double.infinity,
-            child: _showChart
-                ? AppCard(
-                    fullWidth: true,
-                    padding: EdgeInsets.symmetric(
-                      horizontal: sizes.padding,
-                      vertical: sizes.doublePadding,
-                    ),
-                    child: AppSkeleton(
-                      enabled: state.isLoadingRecords,
-                      child: state.isLoadingRecords
-                          ? SizedBox.expand(
-                              child: ColoredBox(color: colors.surfaceVariant),
-                            )
-                          : WeightRecordsChart(
-                              records: state.weightRecords.reversed.toList(),
-                              units: widget.units,
-                            ),
-                    ),
-                  )
-                : WeightRecordsList(
-                    units: widget.units,
-                    records: state.weightRecords,
-                    isLoading: state.isLoadingRecords,
-                  ),
+          if (_showChart) {
+            return SizedBox(
+              height: (breakPoint.height / 2.5).clamp(240.0, 380.0),
+              width: double.infinity,
+              child: AppCard(
+                fullWidth: true,
+                padding: EdgeInsets.symmetric(
+                  horizontal: sizes.padding,
+                  vertical: sizes.doublePadding,
+                ),
+                child: AppSkeleton(
+                  enabled: state.isLoadingRecords,
+                  child: state.isLoadingRecords
+                      ? SizedBox.expand(
+                          child: ColoredBox(color: colors.surfaceVariant),
+                        )
+                      : WeightRecordsChart(
+                          records: state.weightRecords.reversed.toList(),
+                          units: widget.units,
+                        ),
+                ),
+              ),
+            );
+          }
+
+          return WeightRecordsList(
+            units: widget.units,
+            records: state.weightRecords,
+            isLoading: state.isLoadingRecords,
+            isMutating: state.isMutating,
           );
         },
       ),

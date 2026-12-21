@@ -19,6 +19,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
 import '../../../core/design_system/design_system.dart';
+import '../../../core/utils/formatters.dart';
 
 class GoalDate extends StatelessWidget {
   final Units units;
@@ -62,15 +63,6 @@ class GoalDate extends StatelessWidget {
       return 'Unknown';
     }
 
-    final month = date.month.toString().padLeft(2, '0');
-    final day = date.day.toString().padLeft(2, '0');
-    final year = date.year;
-    final hour = date.hour.toString().padLeft(2, '0');
-    final minute = date.minute.toString().padLeft(2, '0');
-
-    final calendarDate = units == Units.imperial
-        ? '$month/$day/$year'
-        : '$day/$month/$year';
-    return '$calendarDate $hour:$minute';
+    return Formatters.formatDateTime(units, date);
   }
 }

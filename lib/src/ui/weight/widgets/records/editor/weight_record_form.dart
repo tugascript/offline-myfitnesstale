@@ -15,12 +15,12 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../data/utils/enums.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/utils/converters.dart';
+import '../../../../core/utils/formatters.dart';
 
 class WeightRecordForm extends StatefulWidget {
   final Units units;
@@ -30,7 +30,7 @@ class WeightRecordForm extends StatefulWidget {
   final IconData? submitIcon;
 
   final DateTime initialDate;
-  final int initialWeight;
+  final int? initialWeight;
   final int? initialBodyFatPercentage;
 
   final void Function({
@@ -47,7 +47,7 @@ class WeightRecordForm extends StatefulWidget {
     required this.submitLabel,
     this.submitIcon,
     required this.initialDate,
-    required this.initialWeight,
+    this.initialWeight,
     this.initialBodyFatPercentage,
     required this.onSubmit,
   });
@@ -66,9 +66,12 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
   @override
   void initState() {
     super.initState();
-    final double weight = widget.units == Units.imperial
-        ? Converters.gramsToLbs(widget.initialWeight)
-        : Converters.gramsToKg(widget.initialWeight);
+    final initialWeight = widget.initialWeight;
+    final double? weight = (initialWeight != null && initialWeight > 0)
+        ? (widget.units == Units.imperial
+              ? Converters.gramsToLbs(initialWeight)
+              : Converters.gramsToKg(initialWeight))
+        : null;
     final double? bodyFatPercentage = widget.initialBodyFatPercentage != null
         ? Converters.intPercentToDouble(widget.initialBodyFatPercentage!)
         : null;
@@ -77,9 +80,12 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
       weight: weight,
       bodyFatPercentage: bodyFatPercentage,
     );
-    _weightController.text = weight.toStringAsFixed(2);
+    _weightController.text = weight?.toStringAsFixed(2) ?? '';
     _bodyFatController.text = bodyFatPercentage?.toStringAsFixed(2) ?? '';
-    _dateController.text = _formatDate(widget.units, widget.initialDate);
+    _dateController.text = Formatters.formatDate(
+      widget.units,
+      widget.initialDate,
+    );
   }
 
   @override
@@ -110,12 +116,14 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
             suffixText: widget.units == Units.imperial ? 'LBS' : 'KG',
             prefixIcon: Icon(Icons.monitor_weight, size: sizes.iconSm),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [Formatters.weightDecimalInputFormatter],
             validator: (value) {
-              if (value == null || value.isEmpty) {
+              final trimmed = value?.trim() ?? '';
+              if (trimmed.isEmpty) {
                 return 'Please enter the weight';
               }
 
-              final weight = double.tryParse(value);
+              final weight = double.tryParse(trimmed);
               if (weight == null) {
                 return 'Please enter a valid weight';
               }
@@ -135,45 +143,9 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
 
               return null;
             },
-            onChanged: (value) {
-              if (value.isEmpty) {
-                _weightController.text = '';
-                setState(() {
-                  _data.weight = 0;
-                });
-                return;
-              }
-
-              final parsed = double.tryParse(value);
-              if (parsed == null) {
-                _weightController.text = _data.weight.toString();
-                return;
-              }
-
-              setState(() {
-                _data.weight = parsed;
-              });
-            },
             onSaved: (value) {
-              if (value == null) {
-                return;
-              }
-              if (value.isEmpty) {
-                _weightController.text = '';
-                setState(() {
-                  _data.weight = 0;
-                });
-                return;
-              }
-
-              final parsed = double.tryParse(value);
-              if (parsed == null) {
-                return;
-              }
-
-              setState(() {
-                _data.weight = parsed;
-              });
+              final trimmed = value?.trim() ?? '';
+              _data.weight = trimmed.isEmpty ? null : double.tryParse(trimmed);
             },
           ),
           SizedBox(height: sizes.inputSpacing),
@@ -187,12 +159,14 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
             prefixIcon: Icon(Icons.water_drop_outlined, size: sizes.iconSm),
             suffixIcon: Icon(Icons.percent, size: sizes.iconSm),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [Formatters.weightDecimalInputFormatter],
             validator: (value) {
-              if (value == null || value.isEmpty) {
+              final trimmed = value?.trim() ?? '';
+              if (trimmed.isEmpty) {
                 return null;
               }
 
-              final bodyFatPercentage = double.tryParse(value);
+              final bodyFatPercentage = double.tryParse(trimmed);
               if (bodyFatPercentage == null) {
                 return 'Please enter a valid body fat percentage';
               }
@@ -203,53 +177,18 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
 
               return null;
             },
-            onChanged: (value) {
-              if (value.isEmpty) {
-                _bodyFatController.text = '';
-                setState(() {
-                  _data.bodyFatPercentage = null;
-                });
-                return;
-              }
-
-              final parsed = double.tryParse(value);
-              if (parsed == null) {
-                _bodyFatController.text =
-                    _data.bodyFatPercentage?.toString() ?? '';
-                return;
-              }
-
-              setState(() {
-                _data.bodyFatPercentage = parsed;
-              });
-            },
             onSaved: (value) {
-              if (value == null) {
-                return;
-              }
-              if (value.isEmpty) {
-                _bodyFatController.text = '';
-                setState(() {
-                  _data.bodyFatPercentage = null;
-                });
-                return;
-              }
-
-              final parsed = double.tryParse(value);
-              if (parsed == null) {
-                return;
-              }
-
-              setState(() {
-                _data.bodyFatPercentage = parsed;
-              });
+              final trimmed = value?.trim() ?? '';
+              _data.bodyFatPercentage = trimmed.isEmpty
+                  ? null
+                  : double.tryParse(trimmed);
             },
           ),
           SizedBox(height: sizes.inputSpacing),
           AppDatePickerField(
             controller: _dateController,
             labelText: 'Date',
-            displayValue: _formatDate(widget.units, _data.date),
+            displayValue: Formatters.formatDate(widget.units, _data.date),
             initialDate: _data.date,
             firstDate: _data.date.isBefore(oneYearAgo)
                 ? _data.date
@@ -262,7 +201,10 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
               setState(() {
                 _data.date = pickedDate;
               });
-              _dateController.text = _formatDate(widget.units, pickedDate);
+              _dateController.text = Formatters.formatDate(
+                widget.units,
+                pickedDate,
+              );
             },
           ),
           SizedBox(height: sizes.inputSpacing),
@@ -272,10 +214,12 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
             onPressed: () {
               if (_formKey.currentState!.validate()) {
                 _formKey.currentState!.save();
+                final weight = _data.weight;
+                if (weight == null) return;
                 widget.onSubmit(
                   weight: widget.units == Units.imperial
-                      ? Converters.lbsToGrams(_data.weight)
-                      : Converters.kgToGrams(_data.weight),
+                      ? Converters.lbsToGrams(weight)
+                      : Converters.kgToGrams(weight),
                   bodyFat: _data.bodyFatPercentage == null
                       ? null
                       : Converters.doublePercentToInt(_data.bodyFatPercentage!),
@@ -290,21 +234,12 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
       ),
     );
   }
-
-  String _formatDate(Units unit, DateTime date) {
-    switch (unit) {
-      case Units.metric:
-        return DateFormat('dd/MM/yyyy').format(date);
-      case Units.imperial:
-        return DateFormat('MM/dd/yyyy').format(date);
-    }
-  }
 }
 
 final class _FormData {
   DateTime date;
-  double weight;
+  double? weight;
   double? bodyFatPercentage;
 
-  _FormData({required this.date, required this.weight, this.bodyFatPercentage});
+  _FormData({required this.date, this.weight, this.bodyFatPercentage});
 }

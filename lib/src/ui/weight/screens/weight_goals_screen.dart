@@ -25,10 +25,48 @@ import '../widgets/goal/active/active_weight_goal.dart';
 import '../widgets/goal/editor/create_weight_goal_modal.dart';
 import '../widgets/goal/history/weight_goal_history.dart';
 
-class WeightGoalScreen extends StatelessWidget {
+class WeightGoalScreen extends StatefulWidget {
   static const name = 'weight-goal';
 
   const WeightGoalScreen({super.key});
+
+  @override
+  State<WeightGoalScreen> createState() => _WeightGoalScreenState();
+}
+
+class _WeightGoalScreenState extends State<WeightGoalScreen> {
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final maxScroll = _scrollController.position.maxScrollExtent;
+    final currentScroll = _scrollController.offset;
+    if (currentScroll < maxScroll * 0.9) return;
+
+    final cubit = context.read<WeightRecordCubit>();
+    final state = cubit.state;
+    if (!state.isLoadingGoals &&
+        state.goalsError == null &&
+        state.goalPagination.total > state.weightGoals.length) {
+      cubit.getWeightGoals(
+        skipInProgress: true,
+        offset: state.weightGoals.length,
+        limit: state.goalPagination.limit,
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -38,21 +76,35 @@ class WeightGoalScreen extends StatelessWidget {
       title: 'Weight Goals',
       body: BlocListener<WeightRecordCubit, WeightRecordState>(
         listenWhen: (previous, current) =>
-            current.error != null && current.error != previous.error,
+            (ModalRoute.of(context)?.isCurrent ?? true) &&
+            current.error != null &&
+            current.error != previous.error,
         listener: (context, state) {
           if (state.error != null) {
             AppSnackBar.showError(context, state.error!.description);
           }
         },
-        child: Padding(
-          padding: EdgeInsets.all(sizes.viewPadding),
-          child: Column(
-            children: [
-              const ActiveWeightGoal(),
-              SizedBox(height: sizes.doubleSpacing),
-              const Expanded(child: WeightGoalHistory()),
-            ],
-          ),
+        child: CustomScrollView(
+          controller: _scrollController,
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.all(sizes.viewPadding),
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.only(bottom: sizes.betweenSpacing),
+                      child: const ActiveWeightGoal(),
+                    ),
+                  ),
+                  const WeightGoalHistory(),
+                  SliverToBoxAdapter(
+                    child: SizedBox(height: sizes.buttonSize * 1.5),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
       floatingActionButton: AppFab(

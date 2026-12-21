@@ -27,12 +27,12 @@ class EmptyWeightRecord extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppEmptyState(
       emoji: '⚖️',
-      title: 'No weight logs',
+      title: 'No weight records',
       actions: [
         AppTextButton(
           isLoading: false,
           isDense: true,
-          label: 'Add your first weight log',
+          label: 'Add your first weight record',
           icon: Icons.add,
           onPressed: () {
             showAppModal(
