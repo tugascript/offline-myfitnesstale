@@ -400,6 +400,38 @@ sealed class BackupBinaryCodec {
     });
   }
 
+  static Future<({Uint8List header, Uint8List cipherTextWithTag})>
+  _encryptCompressedPayload({
+    required Uint8List compressed,
+    required String password,
+    required BackupCryptoParams params,
+    required int maxFileBytes,
+  }) async {
+    final maxPayloadBytes =
+        maxFileBytes - encryptedHeaderLength - params.authTagBytes;
+    if (compressed.length > maxPayloadBytes) {
+      throw const BackupImportValidationException(
+        'Compressed backup exceeds maximum supported file size',
+      );
+    }
+
+    final sodium = await SodiumSumoInit.init();
+    final salt = sodium.randombytes.buf(params.saltBytes);
+    final nonce = sodium.randombytes.buf(params.nonceBytes);
+    final header = _buildEncryptedHeader(params, salt, nonce);
+
+    final cipherTextWithTag = BackupCrypto.encryptAeadSync(
+      sodium: sodium,
+      plaintext: compressed,
+      password: password,
+      salt: salt,
+      nonce: nonce,
+      additionalData: header,
+      params: params,
+    );
+    return (header: header, cipherTextWithTag: cipherTextWithTag);
+  }
+
   /// Streams [snapshot] to GZIP L3, derives an Argon2id key, and encrypts
   /// directly to [outputFilePath] inside a single worker isolate.
   static Future<
@@ -414,33 +446,17 @@ sealed class BackupBinaryCodec {
     int maxUncompressedBytes = maxDecompressedPayloadBytes,
   }) {
     final params = cryptoParamsOverride ?? BackupCryptoParams.v1;
-    final maxPayloadBytes =
-        maxFileBytes - encryptedHeaderLength - params.authTagBytes;
 
     return Isolate.run(() async {
       final compressedMeta = _encodeRawCompressedSnapshot(
         snapshot,
         maxUncompressedBytes: maxUncompressedBytes,
       );
-      if (compressedMeta.compressed.length > maxPayloadBytes) {
-        throw const BackupImportValidationException(
-          'Compressed backup exceeds maximum supported file size',
-        );
-      }
-
-      final sodium = await SodiumSumoInit.init();
-      final salt = sodium.randombytes.buf(params.saltBytes);
-      final nonce = sodium.randombytes.buf(params.nonceBytes);
-      final header = _buildEncryptedHeader(params, salt, nonce);
-
-      final cipherTextWithTag = BackupCrypto.encryptAeadSync(
-        sodium: sodium,
-        plaintext: compressedMeta.compressed,
+      final (:header, :cipherTextWithTag) = await _encryptCompressedPayload(
+        compressed: compressedMeta.compressed,
         password: password,
-        salt: salt,
-        nonce: nonce,
-        additionalData: header,
         params: params,
+        maxFileBytes: maxFileBytes,
       );
       final file = File(outputFilePath);
       final raf = file.openSync(mode: FileMode.write);
@@ -486,28 +502,11 @@ sealed class BackupBinaryCodec {
         maxUncompressedBytes: maxUncompressedBytes,
       );
       final params = cryptoParamsOverride ?? BackupCryptoParams.v1;
-      final maxPayloadBytes =
-          maxFileBytes - encryptedHeaderLength - params.authTagBytes;
-      if (compressed.length > maxPayloadBytes) {
-        throw const BackupImportValidationException(
-          'Compressed backup exceeds maximum supported file size',
-        );
-      }
-
-      final sodium = await SodiumSumoInit.init();
-      final salt = sodium.randombytes.buf(params.saltBytes);
-      final nonce = sodium.randombytes.buf(params.nonceBytes);
-
-      final header = _buildEncryptedHeader(params, salt, nonce);
-
-      final cipherTextWithTag = BackupCrypto.encryptAeadSync(
-        sodium: sodium,
-        plaintext: compressed,
+      final (:header, :cipherTextWithTag) = await _encryptCompressedPayload(
+        compressed: compressed,
         password: password,
-        salt: salt,
-        nonce: nonce,
-        additionalData: header,
         params: params,
+        maxFileBytes: maxFileBytes,
       );
 
       final output = Uint8List(header.length + cipherTextWithTag.length)

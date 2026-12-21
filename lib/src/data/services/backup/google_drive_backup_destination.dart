@@ -266,35 +266,8 @@ final class GoogleDriveBackupDestination implements BackupDestination {
         final decoded = await _requestJson('GET', uri, token);
         final rawFiles = decoded['files'] as List<dynamic>? ?? const [];
         for (final item in rawFiles) {
-          if (item is! Map<String, dynamic>) continue;
-          final id = item['id'] as String?;
-          final name = item['name'] as String?;
-          if (!_isValidDriveId(id) ||
-              name == null ||
-              !isManagedBackupFileName(name)) {
-            continue;
-          }
-          final sizeRaw = item['size'];
-          final sizeBytes = sizeRaw is int
-              ? sizeRaw
-              : int.tryParse(sizeRaw?.toString() ?? '0') ?? 0;
-          final timeRaw =
-              (item['modifiedTime'] ?? item['createdTime']) as String?;
-          final modifiedAt =
-              DateTime.tryParse(timeRaw ?? '')?.toUtc() ??
-              parseManagedBackupTimestampOrEpoch(name);
-          final appProps = item['appProperties'] as Map<String, dynamic>?;
-          result.add(
-            RemoteBackupFileDto(
-              id: id!,
-              fileName: name,
-              sizeBytes: sizeBytes,
-              modifiedAt: modifiedAt,
-              isEncrypted:
-                  appProps?[encryptedPropertyKey] == 'true' ||
-                  name.endsWith('.emftbackup'),
-            ),
-          );
+          final parsed = _parseDriveFileEntry(item);
+          if (parsed != null) result.add(parsed);
         }
         pageToken = decoded['nextPageToken'] as String?;
         if (pageToken == null || pageToken.isEmpty) break;
@@ -302,6 +275,35 @@ final class GoogleDriveBackupDestination implements BackupDestination {
       return result;
     },
   );
+
+  static RemoteBackupFileDto? _parseDriveFileEntry(Object? item) {
+    if (item is! Map<String, dynamic>) return null;
+    final id = item['id'] as String?;
+    final name = item['name'] as String?;
+    if (!_isValidDriveId(id) ||
+        name == null ||
+        !isManagedBackupFileName(name)) {
+      return null;
+    }
+    final sizeRaw = item['size'];
+    final sizeBytes = sizeRaw is int
+        ? sizeRaw
+        : int.tryParse(sizeRaw?.toString() ?? '0') ?? 0;
+    final timeRaw = (item['modifiedTime'] ?? item['createdTime']) as String?;
+    final modifiedAt =
+        DateTime.tryParse(timeRaw ?? '')?.toUtc() ??
+        parseManagedBackupTimestampOrEpoch(name);
+    final appProps = item['appProperties'] as Map<String, dynamic>?;
+    return RemoteBackupFileDto(
+      id: id!,
+      fileName: name,
+      sizeBytes: sizeBytes,
+      modifiedAt: modifiedAt,
+      isEncrypted:
+          appProps?[encryptedPropertyKey] == 'true' ||
+          name.endsWith('.emftbackup'),
+    );
+  }
 
   @override
   Future<void> downloadBackup({
@@ -526,41 +528,14 @@ final class GoogleDriveBackupDestination implements BackupDestination {
     required int schemaVersion,
   }) async {
     final fileLength = await stagedFile.length();
-    final metadata = jsonEncode({
-      'name': fileName,
-      'parents': [folderId],
-      'appProperties': {
-        filePropertyKey: 'true',
-        encryptedPropertyKey: encrypted ? 'true' : 'false',
-        schemaVersionPropertyKey: '$schemaVersion',
-      },
-    });
-
-    final initResponse = await _send(
-      () => _httpClient.post(
-        Uri.parse(_driveResumableUploadUrl),
-        headers: {
-          ..._authHeaders(token),
-          'Content-Type': 'application/json; charset=UTF-8',
-          'X-Upload-Content-Type': 'application/octet-stream',
-          'X-Upload-Content-Length': '$fileLength',
-        },
-        body: metadata,
-      ),
+    final sessionUri = await _initiateResumableSession(
+      token: token,
+      folderId: folderId,
+      fileName: fileName,
+      fileLength: fileLength,
+      encrypted: encrypted,
+      schemaVersion: schemaVersion,
     );
-    if (initResponse.statusCode == 404) throw const _FolderNotFoundException();
-    _throwIfHttpError(initResponse);
-
-    final sessionUriRaw = initResponse.headers['location'];
-    final sessionUri = sessionUriRaw == null
-        ? null
-        : Uri.tryParse(sessionUriRaw);
-    if (sessionUri == null) {
-      throw const BackupDestinationException(
-        BackupErrorCode.networkError,
-        'Google Drive resumable upload did not return a session URI.',
-      );
-    }
 
     if (fileLength == 0) {
       final resp = await _send(
@@ -597,7 +572,7 @@ final class GoogleDriveBackupDestination implements BackupDestination {
           );
         }
         final endByte = offset + chunk.length - 1;
-        http.Response resp;
+        http.Response? resp;
         try {
           resp = await _send(
             () => _httpClient.put(
@@ -614,6 +589,9 @@ final class GoogleDriveBackupDestination implements BackupDestination {
           if (e.code != BackupErrorCode.networkError || retriedCurrentChunk) {
             rethrow;
           }
+        }
+
+        if (resp == null || (resp.statusCode >= 500 && !retriedCurrentChunk)) {
           retriedCurrentChunk = true;
           final status = await _queryResumableOffset(
             sessionUri: sessionUri,
@@ -649,19 +627,6 @@ final class GoogleDriveBackupDestination implements BackupDestination {
         if (resp.statusCode >= 200 && resp.statusCode < 300) {
           return _parseUploadedFile(resp.body, folderId, fileName, fileLength);
         }
-        if (resp.statusCode >= 500 && !retriedCurrentChunk) {
-          retriedCurrentChunk = true;
-          final status = await _queryResumableOffset(
-            sessionUri: sessionUri,
-            token: token,
-            folderId: folderId,
-            fileName: fileName,
-            totalLength: fileLength,
-          );
-          if (status.completed != null) return status.completed!;
-          if (status.nextOffset != null) offset = status.nextOffset!;
-          continue;
-        }
         _throwHttpStatusError(resp.statusCode, resp.body);
       }
       throw const BackupDestinationException(
@@ -671,6 +636,51 @@ final class GoogleDriveBackupDestination implements BackupDestination {
     } finally {
       await raf.close();
     }
+  }
+
+  Future<Uri> _initiateResumableSession({
+    required String token,
+    required String folderId,
+    required String fileName,
+    required int fileLength,
+    required bool encrypted,
+    required int schemaVersion,
+  }) async {
+    final metadata = jsonEncode({
+      'name': fileName,
+      'parents': [folderId],
+      'appProperties': {
+        filePropertyKey: 'true',
+        encryptedPropertyKey: encrypted ? 'true' : 'false',
+        schemaVersionPropertyKey: '$schemaVersion',
+      },
+    });
+    final initResponse = await _send(
+      () => _httpClient.post(
+        Uri.parse(_driveResumableUploadUrl),
+        headers: {
+          ..._authHeaders(token),
+          'Content-Type': 'application/json; charset=UTF-8',
+          'X-Upload-Content-Type': 'application/octet-stream',
+          'X-Upload-Content-Length': '$fileLength',
+        },
+        body: metadata,
+      ),
+    );
+    if (initResponse.statusCode == 404) throw const _FolderNotFoundException();
+    _throwIfHttpError(initResponse);
+
+    final sessionUriRaw = initResponse.headers['location'];
+    final sessionUri = sessionUriRaw == null
+        ? null
+        : Uri.tryParse(sessionUriRaw);
+    if (sessionUri == null) {
+      throw const BackupDestinationException(
+        BackupErrorCode.networkError,
+        'Google Drive resumable upload did not return a session URI.',
+      );
+    }
+    return sessionUri;
   }
 
   Future<({int? nextOffset, UploadedBackupFile? completed})>

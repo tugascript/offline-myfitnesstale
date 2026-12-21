@@ -108,9 +108,10 @@ class BackupPlatformChannels(
     result: MethodChannel.Result,
     fallbackCode: String,
     fallbackMessage: String,
+    dispatcher: CoroutineDispatcher = Dispatchers.IO,
     block: () -> Any?,
   ) {
-    scope.launch {
+    scope.launch(dispatcher) {
       try {
         val value = block()
         withContext(Dispatchers.Main) { result.success(value) }
@@ -370,31 +371,11 @@ class BackupPlatformChannels(
       val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId)
 
       val partialName = ".$fileName.partial"
-      var targetUri = try {
-        DocumentsContract.createDocument(
-          appContext.contentResolver,
-          parentDocUri,
-          "application/octet-stream",
-          partialName,
-        )
-      } catch (_: SecurityException) {
-        throw ChannelError("FOLDER_ACCESS_LOST", "Backup folder is no longer accessible.")
-      } ?: throw IllegalStateException("Failed to create backup file in selected folder.")
+      var targetUri = createSafDocument(parentDocUri, partialName)
 
       var resolvedName = fileName
       try {
-        val out = appContext.contentResolver.openOutputStream(targetUri)
-          ?: throw IllegalStateException("Failed to open output stream for selected folder.")
-        out.use { outputStream ->
-          sourceFile.inputStream().use { inputStream ->
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-              FileUtils.copy(inputStream, outputStream)
-            } else {
-              inputStream.copyTo(outputStream, COPY_BUFFER_BYTES)
-            }
-          }
-          outputStream.flush()
-        }
+        copySourceToDocument(sourceFile, targetUri)
 
         val renamed = try {
           DocumentsContract.renameDocument(appContext.contentResolver, targetUri, fileName)
@@ -419,31 +400,11 @@ class BackupPlatformChannels(
           }
         } else {
           // Provider does not support rename: fall back to direct final filename write.
-          val directUri = try {
-            DocumentsContract.createDocument(
-              appContext.contentResolver,
-              parentDocUri,
-              "application/octet-stream",
-              fileName,
-            )
-          } catch (_: SecurityException) {
-            throw ChannelError("FOLDER_ACCESS_LOST", "Backup folder is no longer accessible.")
-          } ?: throw IllegalStateException("Failed to create backup file in selected folder.")
+          val directUri = createSafDocument(parentDocUri, fileName)
           val previousTemp = targetUri
           targetUri = directUri
           runCatching { DocumentsContract.deleteDocument(appContext.contentResolver, previousTemp) }
-          val directOut = appContext.contentResolver.openOutputStream(targetUri)
-            ?: throw IllegalStateException("Failed to open output stream for selected folder.")
-          directOut.use { outputStream ->
-            sourceFile.inputStream().use { inputStream ->
-              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                FileUtils.copy(inputStream, outputStream)
-              } else {
-                inputStream.copyTo(outputStream, COPY_BUFFER_BYTES)
-              }
-            }
-            outputStream.flush()
-          }
+          copySourceToDocument(sourceFile, targetUri)
           resolvedName = queryDisplayName(targetUri) ?: fileName
         }
       } catch (e: SecurityException) {
@@ -459,6 +420,33 @@ class BackupPlatformChannels(
         "fileName" to resolvedName,
         "sizeBytes" to sourceFile.length(),
       )
+    }
+  }
+
+  private fun createSafDocument(parentDocUri: Uri, displayName: String): Uri =
+    try {
+      DocumentsContract.createDocument(
+        appContext.contentResolver,
+        parentDocUri,
+        "application/octet-stream",
+        displayName,
+      )
+    } catch (_: SecurityException) {
+      throw ChannelError("FOLDER_ACCESS_LOST", "Backup folder is no longer accessible.")
+    } ?: throw IllegalStateException("Failed to create backup file in selected folder.")
+
+  private fun copySourceToDocument(sourceFile: File, targetUri: Uri) {
+    val out = appContext.contentResolver.openOutputStream(targetUri)
+      ?: throw IllegalStateException("Failed to open output stream for selected folder.")
+    out.use { outputStream ->
+      sourceFile.inputStream().use { inputStream ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+          FileUtils.copy(inputStream, outputStream)
+        } else {
+          inputStream.copyTo(outputStream, COPY_BUFFER_BYTES)
+        }
+      }
+      outputStream.flush()
     }
   }
 
@@ -525,19 +513,11 @@ class BackupPlatformChannels(
       result.success(null)
       return
     }
-    deleteTreeFileUris(treeUriStr, fileUris, result)
-  }
-
-  private fun deleteTreeFileUris(
-    treeUriStr: String,
-    fileUriStrs: List<String>,
-    result: MethodChannel.Result,
-  ) {
     runIo(result, "FOLDER_ACCESS_LOST", "Failed to delete backup files.") {
       val treeUri = resolveAccessibleTreeUri(treeUriStr, requireWrite = true) ?: return@runIo null
       val expectedAuthority = treeUri.authority
       val expectedTreeId = DocumentsContract.getTreeDocumentId(treeUri)
-      for (uriStr in fileUriStrs) {
+      for (uriStr in fileUris) {
         runCatching {
           val fileUri = Uri.parse(uriStr)
           if (fileUri.authority != expectedAuthority ||
@@ -559,19 +539,9 @@ class BackupPlatformChannels(
     result: MethodChannel.Result,
     fallbackMessage: String,
     block: () -> Unit,
-  ) {
-    scope.launch(schedulerDispatcher) {
-      try {
-        block()
-        withContext(Dispatchers.Main) { result.success(null) }
-      } catch (e: CancellationException) {
-        throw e
-      } catch (e: Exception) {
-        withContext(Dispatchers.Main) {
-          result.error("SCHEDULE_FAILED", e.localizedMessage ?: fallbackMessage, null)
-        }
-      }
-    }
+  ) = runIo(result, "SCHEDULE_FAILED", fallbackMessage, schedulerDispatcher) {
+    block()
+    null
   }
 
   private fun releaseLocalFolder(call: MethodCall, result: MethodChannel.Result) {
