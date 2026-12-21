@@ -2958,6 +2958,75 @@ void main() {
     });
   });
 
+  test(
+    'importDataFromJson imports legacy v1 JSON backup omitting seed_packs',
+    () async {
+      final db = await database.db;
+      const now = 1764840000;
+      final profileId = await db.insert(
+        Profile.table,
+        const Profile(
+          name: 'Legacy User',
+          height: 175,
+          gender: Gender.other,
+          birthdate: 19950101,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+      await db.insert(
+        System.table,
+        System(
+          theme: ThemeType.dark,
+          units: Units.metric,
+          initialSetup: SetUpStatus.completed,
+          notificationsOn: false,
+          profileId: profileId,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+
+      final exportResult = await repository.exportDataToJson();
+      expect(exportResult.isOk(), isTrue);
+
+      final exportFile = File(exportResult.value!.filePath!);
+      final payload =
+          jsonDecode(await exportFile.readAsString()) as Map<String, dynamic>;
+      final tables = Map<String, dynamic>.from(
+        payload['tables_data'] as Map<String, dynamic>,
+      );
+      tables.remove(SeedPackRecord.table);
+      payload['tables_data'] = tables;
+      final legacyJson = jsonEncode(payload);
+
+      final importingRepo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: LocalFileStorageService.create(
+          directoryProvider: () async => tempDir,
+          backupFileImportHandler: (dest) async {
+            await dest.writeAsString(legacyJson, flush: true);
+            return 'legacy_v1.json';
+          },
+        ),
+      );
+
+      final stagedResult = await importingRepo.pickImportBackup();
+      expect(stagedResult.isOk(), isTrue);
+      final importResult = await importingRepo.importBackupFromStagedFile(
+        staged: stagedResult.value!,
+      );
+      expect(importResult.isOk(), isTrue);
+      expect(await db.query(Profile.table), hasLength(1));
+      expect(
+        (await db.query(Profile.table)).single[ProfileColumns.name.value],
+        'Legacy User',
+      );
+      expect(await db.query(System.table), hasLength(1));
+      expect(await db.query(SeedPackRecord.table), isEmpty);
+    },
+  );
+
   group('Scheduled backups & cloud restore', () {
     const fastCrypto = BackupCrypto(
       params: BackupCryptoParams(
@@ -4772,73 +4841,4 @@ class _CleanupObservingBackupDestination extends FakeBackupDestination {
       destinationUri: destinationUri,
     );
   }
-
-  test(
-    'importDataFromJson imports legacy v1 JSON backup omitting seed_packs',
-    () async {
-      final db = await database.db;
-      const now = 1764840000;
-      final profileId = await db.insert(
-        Profile.table,
-        const Profile(
-          name: 'Legacy User',
-          height: 175,
-          gender: Gender.other,
-          birthdate: 19950101,
-          createdAt: now,
-          updatedAt: now,
-        ).toMap(),
-      );
-      await db.insert(
-        System.table,
-        System(
-          theme: ThemeType.dark,
-          units: Units.metric,
-          initialSetup: SetUpStatus.completed,
-          notificationsOn: false,
-          profileId: profileId,
-          createdAt: now,
-          updatedAt: now,
-        ).toMap(),
-      );
-
-      final exportResult = await repository.exportDataToJson();
-      expect(exportResult.isOk(), isTrue);
-
-      final exportFile = File(exportResult.value!.filePath!);
-      final payload =
-          jsonDecode(await exportFile.readAsString()) as Map<String, dynamic>;
-      final tables = Map<String, dynamic>.from(
-        payload['tables_data'] as Map<String, dynamic>,
-      );
-      tables.remove(SeedPackRecord.table);
-      payload['tables_data'] = tables;
-      final legacyJson = jsonEncode(payload);
-
-      final importingRepo = BackupRepository.create(
-        databaseHelper: DatabaseHelper(),
-        fileStorageService: LocalFileStorageService.create(
-          directoryProvider: () async => tempDir,
-          backupFileImportHandler: (dest) async {
-            await dest.writeAsString(legacyJson, flush: true);
-            return 'legacy_v1.json';
-          },
-        ),
-      );
-
-      final stagedResult = await importingRepo.pickImportBackup();
-      expect(stagedResult.isOk(), isTrue);
-      final importResult = await importingRepo.importBackupFromStagedFile(
-        staged: stagedResult.value!,
-      );
-      expect(importResult.isOk(), isTrue);
-      expect(await db.query(Profile.table), hasLength(1));
-      expect(
-        (await db.query(Profile.table)).single[ProfileColumns.name.value],
-        'Legacy User',
-      );
-      expect(await db.query(System.table), hasLength(1));
-      expect(await db.query(SeedPackRecord.table), isEmpty);
-    },
-  );
 }
