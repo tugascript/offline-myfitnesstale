@@ -22,6 +22,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/editor_draft_model.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_day_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_week_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_workout_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/workout_plan_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/editor_draft_dao.dart';
@@ -46,6 +47,7 @@ void main() {
   tearDown(() async {
     final db = await testDatabase.db;
     await db.delete(EditorDraft.table);
+    await testDatabase.clearWorkoutPlanTables();
   });
 
   tearDownAll(() async {
@@ -71,8 +73,9 @@ void main() {
     }
   }
 
-  Future<void> pumpWeeksEditor(
+  Future<WorkoutPlanCubit> pumpWeeksEditor(
     WidgetTester tester, {
+    int workoutPlanId = 1,
     required List<WorkoutPlanWeekDto> initialWeeks,
     ValueChanged<bool>? onRequiresAdvancedChanged,
   }) async {
@@ -95,7 +98,7 @@ void main() {
         ],
         child: MaterialApp(
           home: WorkoutPlanWeeksEditor(
-            workoutPlanId: 1,
+            workoutPlanId: workoutPlanId,
             currentVersion: 1,
             scheduleType: WorkoutPlanScheduleType.fixed,
             onRequiresAdvancedChanged: onRequiresAdvancedChanged,
@@ -106,6 +109,7 @@ void main() {
       ),
     );
     await pumpUntilFound(tester, find.text('SAVE'));
+    return planCubit;
   }
 
   WorkoutPlanWeekDto weekDto(
@@ -438,4 +442,66 @@ void main() {
       throwsFormatException,
     );
   });
+
+  testWidgets(
+    'WorkoutPlanWeeksEditor refreshes baseline fingerprint after saving so A->B->A persists A',
+    (tester) async {
+      final repo = WorkoutPlanRepository.create();
+      final created = (await tester.runAsync(
+        () => repo.createWorkoutPlan(
+          const WorkoutPlanInput(
+            name: 'Fingerprint Round Trip',
+            difficulty: Difficulty.beginner,
+            scheduleType: WorkoutPlanScheduleType.fixed,
+          ),
+        ),
+      ))!;
+      final planId = created.value.id;
+
+      final planCubit = await pumpWeeksEditor(
+        tester,
+        workoutPlanId: planId,
+        initialWeeks: [weekDto(1)],
+      );
+
+      Future<int?> saveAndReadEndWeek(int expected) async {
+        await tester.tap(find.text('SAVE'));
+        for (int i = 0; i < 40; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 25)),
+          );
+          await tester.pump();
+          if (i > 0 && !planCubit.state.isLoading) break;
+        }
+        await tester.pumpAndSettle();
+        final res = await tester.runAsync(() => repo.getWorkoutPlan(planId));
+        expect(res?.isOk(), isTrue);
+        return res?.value.weeks?.singleOrNull?.endWeek;
+      }
+
+      // Save A (1 week) -> B (2 weeks)
+      await tester.tap(find.text('Week 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('1 week'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('2 weeks').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('DONE'));
+      await tester.pumpAndSettle();
+      expect(await saveAndReadEndWeek(2), 2);
+
+      // Save B (2 weeks) -> A (1 week) while editor remains mounted as root route
+      await tester.ensureVisible(find.text('Weeks 1–2'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Weeks 1–2'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('2 weeks'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('1 week').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('DONE'));
+      await tester.pumpAndSettle();
+      expect(await saveAndReadEndWeek(1), 1);
+    },
+  );
 }

@@ -147,7 +147,8 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
     }
 
     final cubit = context.read<WorkoutPlanCubit>();
-    if (fingerprintOfPlanWeeks(currentWeeks) == _resolvedBaselineFingerprint) {
+    final currentFingerprint = fingerprintOfPlanWeeks(currentWeeks);
+    if (currentFingerprint == _resolvedBaselineFingerprint) {
       if (widget.creation == null) return true;
       if (widget.workoutPlanId != 0) {
         await cubit.updateWorkoutPlan(widget.workoutPlanId, widget.creation!);
@@ -164,6 +165,9 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
         scheduleType: widget.scheduleType,
       ),
     );
+    if (success) {
+      _baselineFingerprint = currentFingerprint;
+    }
     if (widget.workoutPlanId == 0) {
       if (success) {
         final id = cubit.state.selectedWorkoutPlan?.id;
