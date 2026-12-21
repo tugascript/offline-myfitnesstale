@@ -554,7 +554,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
     emit(state.copyWith(selectedExerciseIds: Map.unmodifiable(updated)));
   }
 
-  Future<void> logExerciseSet({
+  Future<bool> logExerciseSet({
     required int position,
     required int reps,
     required int weight,
@@ -562,18 +562,18 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
     required WorkoutSetExerciseDifficulty difficulty,
     int? restSecs,
   }) async {
-    if (state.isLoading) return;
+    if (state.isLoading) return false;
     final currentSet = state.currentSet;
     final currentExercise = state.currentExercise;
 
     if (currentSet == null || currentExercise == null) {
       _logger.warning("No current set or exercise found");
-      return;
+      return false;
     }
 
     if ((currentSet.maxSets ?? currentSet.minSets) < setNumber) {
       _logger.warning("Set number $setNumber exceeds the number of sets");
-      return;
+      return false;
     }
 
     emit(state.copyWith(isLoading: true, isCompleted: false));
@@ -599,7 +599,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
           ),
         ),
       );
-      return;
+      return false;
     }
 
     final setRecord = setRecordResult.value;
@@ -619,7 +619,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
             difficulty: difficulty,
           ),
         );
-    if (isClosed) return;
+    if (isClosed) return false;
 
     if (exerciseRecordResult.isErr()) {
       final error = exerciseRecordResult.error;
@@ -632,7 +632,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
           ),
         ),
       );
-      return;
+      return false;
     }
 
     // Refresh workout record to get updated sets
@@ -640,7 +640,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
       state.workoutRecord!.id,
       isCardio: false,
     );
-    if (isClosed) return;
+    if (isClosed) return false;
     if (updatedRecordResult.isErr()) {
       final error = updatedRecordResult.error;
       _logger.warning("Failed to refresh workout record");
@@ -652,7 +652,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
           ),
         ),
       );
-      return;
+      return false;
     }
 
     emit(
@@ -662,6 +662,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
         error: const Nullable(null),
       ),
     );
+    return true;
   }
 
   Future<void> logCardioExerciseSet({

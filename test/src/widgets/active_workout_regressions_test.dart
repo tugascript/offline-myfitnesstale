@@ -17,9 +17,15 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_exercise_dto.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
+import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/ui/common/common.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
+import 'package:myfitnesstale/src/ui/workouts/screens/active_workout_screen.dart';
+import 'package:myfitnesstale/src/ui/workouts/view_models/states/active_workout_state.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_cardio_clock_controller.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_effort_sheet_row.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_numeric_field.dart';
@@ -286,4 +292,109 @@ void main() {
       expect(find.textContaining('02:00'), findsOneWidget);
     },
   );
+
+  test('isImmediatePredecessorOfCursor validates strength rollover and setNumber bounds', () {
+    final workout = WorkoutDto(
+      id: 1,
+      name: 'Upper',
+      muscleGroups: const {},
+      muscles: const TargetMuscles(primary: {}, secondary: {}),
+      difficulty: Difficulty.beginner,
+      version: 1,
+      isFavorite: false,
+      totalSets: 2,
+      totalReps: 20,
+      editorType: EditorType.basic,
+      createdBy: CreatedBy.user,
+      sets: [
+        WorkoutSetDto(
+          id: 10,
+          setType: WorkoutSetType.standard,
+          minSets: 2,
+          recommendedRestSecs: 90,
+          position: 1,
+          totalExercises: 1,
+          totalReps: 20,
+          exercises: const [
+            WorkoutSetExerciseDto(
+              id: 100,
+              exerciseId: 1,
+              position: 1,
+              minReps: 10,
+              toMaxReps: false,
+            ),
+          ],
+        ),
+        WorkoutSetDto(
+          id: 11,
+          setType: WorkoutSetType.standard,
+          minSets: 1,
+          recommendedRestSecs: 60,
+          position: 2,
+          totalExercises: 1,
+          totalReps: 10,
+          exercises: const [
+            WorkoutSetExerciseDto(
+              id: 101,
+              exerciseId: 1,
+              position: 1,
+              minReps: 10,
+              toMaxReps: false,
+            ),
+          ],
+        ),
+      ],
+    );
+
+    final now = DateTime.utc(2026, 1, 1);
+    final atBlock2 = ActiveWorkoutState(
+      workout: workout,
+      isLoading: false,
+      isCompleted: false,
+      isResting: false,
+      currentSetStartedAt: now,
+      currentSetPosition: 1,
+      currentSetNumber: 1,
+      currentExercisePosition: 0,
+    );
+    expect(
+      isImmediatePredecessorOfCursor(
+        atBlock2,
+        setPosition: 0,
+        setNumber: 2,
+        exercisePosition: 0,
+      ),
+      isTrue,
+    );
+    // Stale step 2 steps back must not match.
+    expect(
+      isImmediatePredecessorOfCursor(
+        atBlock2,
+        setPosition: 0,
+        setNumber: 1,
+        exercisePosition: 0,
+      ),
+      isFalse,
+    );
+    // Out-of-bounds setNumber 0 must not roll into set 1 and match.
+    final atSet1 = ActiveWorkoutState(
+      workout: workout,
+      isLoading: false,
+      isCompleted: false,
+      isResting: false,
+      currentSetStartedAt: now,
+      currentSetPosition: 0,
+      currentSetNumber: 1,
+      currentExercisePosition: 0,
+    );
+    expect(
+      isImmediatePredecessorOfCursor(
+        atSet1,
+        setPosition: 0,
+        setNumber: 0,
+        exercisePosition: 0,
+      ),
+      isFalse,
+    );
+  });
 }
