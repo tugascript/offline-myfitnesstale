@@ -4454,9 +4454,106 @@ void main() {
       expect(runRes.isOk(), isTrue);
       expect(runRes.value.outcome, ScheduledBackupRunOutcome.completed);
       expect(schedulerClient.lastRecordedCompletedAt, isNull);
+      expect(driveDest.deletedIds, isEmpty);
       final cfg = (await repo.getBackupConfig()).value;
       expect(cfg.provider, BackupProvider.localFile);
       expect(cfg.destinationLabel, 'New Local Folder');
+    });
+
+    test('decodeImportFileInIsolate throws BackupImportValidationException when plain JSON exceeds maxFileBytes', () async {
+      final jsonPath =
+          '${tempDir.path}${Platform.pathSeparator}oversized_import.json';
+      await File(jsonPath).writeAsString('{"a":"${'x' * 200}"}');
+
+      await expectLater(
+        () => BackupJsonCodec.decodeImportFileInIsolate(
+          jsonPath,
+          1,
+          maxFileBytes: 64,
+        ),
+        throwsA(isA<BackupImportValidationException>()),
+      );
+    });
+
+    test('reaping an orphaned in_progress backup refreshes config so completed run clears error and records timestamp', () async {
+      final db = await DatabaseHelper().db;
+      const now = 1764840000;
+      await db.insert(
+        Profile.table,
+        const Profile(
+          id: 1,
+          name: 'Orphan Reap User',
+          height: 175,
+          gender: Gender.other,
+          birthdate: 19950101,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+      await db.insert(
+        System.table,
+        const System(
+          id: 1,
+          theme: ThemeType.light,
+          units: Units.metric,
+          initialSetup: SetUpStatus.completed,
+          notificationsOn: false,
+          profileId: 1,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+
+      final schedulerClient = FakeBackupSchedulerClient();
+      final repo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: storage,
+        secureStorageService: SecureStorageService(
+          storage: InMemoryFlutterSecureStorage(),
+        ),
+        schedulerService: BackupSchedulerService(client: schedulerClient),
+        connectivityService: NetworkConnectivityService(
+          client: FakeNetworkConnectivityClient(),
+        ),
+        destinations: {
+          BackupProvider.googleDrive: FakeBackupDestination(
+            BackupProvider.googleDrive,
+          ),
+        },
+        nowProvider: () => DateTime.utc(2026, 12, 18, 12, 0, 0),
+      );
+      await repo.saveBackupConfig(
+        const BackupConfigInput(
+          provider: BackupProvider.googleDrive,
+          schedule: BackupSchedule.daily,
+          backupsOn: true,
+          encrypted: false,
+        ),
+      );
+      await db.insert(
+        Backup.table,
+        Backup(
+          provider: BackupProvider.googleDrive,
+          status: BackupRunStatus.inProgress,
+          startedAt: now - 3600,
+          path: 'orphan.umftbackup',
+          encrypted: false,
+          schemaVersion: 1,
+          createdAt: now - 3600,
+          updatedAt: now - 3600,
+        ).toMap(),
+      );
+      schedulerClient.lastRecordedCompletedAt = null;
+
+      final runRes = await repo.runScheduledBackupIfDue(
+        isBackground: true,
+        nativeLockAlreadyHeld: true,
+      );
+      expect(runRes.isOk(), isTrue);
+      expect(runRes.value.outcome, ScheduledBackupRunOutcome.completed);
+      expect(schedulerClient.lastRecordedCompletedAt, isNotNull);
+      final cfg = (await repo.getBackupConfig()).value;
+      expect(cfg.lastError, isNull);
     });
 
     test('encodeRawUnencryptedToFileInIsolate throws BackupImportValidationException and deletes file on size limit', () async {

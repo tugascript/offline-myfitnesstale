@@ -34,7 +34,7 @@ Repository facts at this review:
 - database schema version 1;
 - 89 seeded exercises and 25 seeded equipment entries;
 - 16 optional starter workouts and one 16-week starter plan;
-- 92 host test files and 11 device journey files (plus the shared integration harness);
+- 92 host test files and 12 device journey files (plus the shared integration harness);
 - no repository CI configuration;
 - no backend implementation in the current working tree.
 
@@ -740,9 +740,11 @@ instances. Production uses `AppRouter.router`. Used fonts are bundled under
   `backup_passkey_id` references use `ON DELETE SET NULL`, preserving history
   when configuration or passkey rows are deleted. Provider, start time, and both
   references are indexed.
-- `BackupProvider` and `BackupSchedule` live in `data/utils/enums.dart`. Their values
-  describe future configuration options; no storage-provider integration or
-  scheduling engine exists.
+- `BackupProvider` and `BackupSchedule` live in `data/utils/enums.dart`. Google Drive
+  (Android), iCloud Drive (iOS), and Local Folder (Android SAF / iOS security-scoped
+  bookmarks) are implemented behind `BackupDestination`, with scheduling via Android
+  WorkManager / iOS `BGProcessingTask`. `oneDrive` and `myFitnessTale` remain reserved
+  enum values with no active provider integration.
 - `BackupRepository` (`data/repositories/backup/backup_repository.dart`) exports
   the latest applied `up` migration and all 42 user/app data tables inside one
   SQLite transaction to `.emftbackup` (`exportEncryptedBackup()`), `.umftbackup`
@@ -766,9 +768,9 @@ instances. Production uses `AppRouter.router`. Used fonts are bundled under
   restoring a backup clears `backup_configs`, `backups`, and `backup_passkeys`
   and disables scheduled backups).
 
-The [README entity diagram](README.md#local-data-model) summarizes the 46
-domain/backup/draft tables in the create schema (`migrations` is created
-separately before schema setup, for 47 total tables).
+The [README entity diagram](README.md#local-data-model) summarizes the 45
+domain/backup create-schema tables (`migrations` and `editor_drafts` are standalone
+utility tables excluded from the diagram, for 47 total tables).
 It shows domain relationships; for example, `strength_goals.exercise_id` is indexed
 but has no declared SQLite foreign-key constraint.
 
@@ -1156,10 +1158,19 @@ PR #36 review follow-up:
   passed on both iOS Simulator (`DFDFA3A2-277F-486A-BB74-E8007BA9CBE6`, iOS 26.5)
   and Android Emulator (`emulator-5554`, Android 15 / API 35), verifying
   `OnboardingScreen` button placement, `ImportDataModal` platform-specific
-  enabled Drive button (`FROM ICLOUD` / `FROM GOOGLE DRIVE`), native
+  disabled Drive button (`FROM ICLOUD` / `FROM GOOGLE DRIVE` as of 5 December
+  2026; enabled on PR #80 once scheduled cloud backup landed), native
   `myfitnesstale/file_import` channel validation, iOS document picker
   presentation, real-device JSON export -> wipe -> atomic FK-safe import
   round-trip, and `ProfileCubit.loadInitialData()` transition to `HomeScreen`.
+
+#### Scheduled cloud & local folder backup verification (21 December 2026, PR #80)
+
+- Added `integration_test/scheduled_cloud_backup_journey_test.dart` (native
+  platform channel lock/schedule/confinement smoke checks in Phase A and
+  in-memory scheduled encrypted backup, pruning, and restore journey in Phase B)
+  and updated `integration_test/json_import_journey_test.dart` to expect the
+  enabled cloud import button.
 
 ## Design system & UI architecture
 
@@ -1172,10 +1183,14 @@ UI code is organized into three enforced layers documented in [DESIGN_SYSTEM.md]
 
 ## Known gaps and release blockers
 
-- No SQLite snapshot import/restore or cloud/scheduled backup/restore
-  (password-encrypted `.emftbackup`, GZIP-compressed `.umftbackup`, plain `.json`
-  export/import, and SQLite snapshot export are implemented); no cloud sync or
-  account system.
+- No SQLite snapshot import/restore (password-encrypted `.emftbackup`,
+  GZIP-compressed `.umftbackup`, plain `.json` export/import, SQLite snapshot
+  export, and scheduled cloud/local folder backups are implemented); no cloud
+  sync or account system.
+- Google Drive OAuth (`applicationId` + SHA-1 registration in Google Cloud
+  Console), Apple iCloud Documents / `BGProcessingTask` signing entitlements,
+  and physical-device release verification remain pre-release prerequisites for
+  scheduled cloud backups.
 - Food, recipe, macro-goal, and daily nutrition tracking flows are fully implemented offline. No local AI
   trainer.
 - No Apple Watch or Wear OS app.
@@ -1273,7 +1288,8 @@ Host microbenchmarks (`sqflite_common_ffi`, 1 warm-up + 5 measured runs, median)
 The core mobile fitness feature set, including offline meal and macro tracking, is
 implemented. The immediate priority is device-level nutrition verification,
 consolidating duplicated plan date/progress and nutrition calculations, and
-device validation of encrypted backup flows. Scheduled and cloud backup/restore
-remain P2 work after the version 1 schema is stabilized. Reminder delivery,
-physical-device testing, and release configuration follow, ahead of advanced AI
-and ecosystem components. See [project.md](project.md) for the ordered plan.
+physical-device validation of scheduled cloud/local folder and encrypted backup
+flows (plus final Google Drive OAuth and iCloud signing configuration). Reminder
+delivery, physical-device testing, and release configuration follow, ahead of
+advanced AI and ecosystem components. See [project.md](project.md) for the
+ordered plan.

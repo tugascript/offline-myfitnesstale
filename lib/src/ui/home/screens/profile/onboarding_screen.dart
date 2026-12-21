@@ -16,6 +16,9 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter/foundation.dart';
+
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -75,13 +78,16 @@ class OnboardingScreen extends StatelessWidget {
     String fileName,
     String? errorMessage,
   ) async {
+    final cubit = context.read<BackupCubit>();
     final password = await showAppModal<String>(
       context: context,
       builder: (_) =>
           ImportPasswordModal(fileName: fileName, errorMessage: errorMessage),
     );
-    if (!context.mounted) return;
-    final cubit = context.read<BackupCubit>();
+    if (!context.mounted) {
+      unawaited(cubit.cancelPendingImport());
+      return;
+    }
     if (password == null || password.isEmpty) {
       await cubit.cancelPendingImport();
       return;

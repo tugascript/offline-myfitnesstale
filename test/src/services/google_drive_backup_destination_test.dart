@@ -1096,4 +1096,131 @@ void main() {
     expect(cancelledSetup.cancelled, isTrue);
     expect(cancelAuth.clearTokenCalls, 1);
   });
+
+  test(
+    'uploadBackup terminates instead of looping on repeated 500 + 308 rewind',
+    () async {
+      final auth = _FakeGoogleDriveAuthClient([
+        const GoogleDriveAuthResult(accessToken: 'token-1'),
+      ]);
+      var putCalls = 0;
+      final client = MockClient((request) async {
+        if (request.method == 'POST' &&
+            request.url.path == '/upload/drive/v3/files') {
+          return http.Response(
+            '',
+            200,
+            headers: const {
+              'location':
+                  'https://www.googleapis.com/upload/session/rewind-loop',
+            },
+          );
+        }
+        if (request.method == 'PUT' &&
+            request.url.path == '/upload/session/rewind-loop') {
+          putCalls++;
+          final range = request.headers['Content-Range']!;
+          if (range == 'bytes */8') {
+            return http.Response('', 308);
+          }
+          if (range == 'bytes 0-3/8') {
+            return http.Response(
+              '',
+              308,
+              headers: const {'range': 'bytes=0-3'},
+            );
+          }
+          return http.Response('server error', 500);
+        }
+        return http.Response('unexpected', 500);
+      });
+
+      final staged = File(p.join(tempDir.path, 'rewind_loop.emftbackup'));
+      await staged.writeAsBytes([0, 1, 2, 3, 4, 5, 6, 7]);
+      final dest = GoogleDriveBackupDestination(
+        authClient: auth,
+        httpClient: client,
+        uploadChunkBytes: 4,
+      );
+
+      await expectLater(
+        () => dest.uploadBackup(
+          stagedFile: staged,
+          fileName: 'my_fitness_tale_backup_20261216_020000.emftbackup',
+          encrypted: true,
+          schemaVersion: 1,
+          destinationUri: 'folder-1',
+        ),
+        throwsA(
+          isA<BackupDestinationException>().having(
+            (e) => e.code,
+            'code',
+            BackupErrorCode.networkError,
+          ),
+        ),
+      );
+      expect(putCalls, lessThan(20));
+    },
+  );
+
+  test(
+    '_queryResumableOffset 401 triggers token clear and auth retry',
+    () async {
+      final auth = _FakeGoogleDriveAuthClient([
+        const GoogleDriveAuthResult(accessToken: 'stale-token'),
+        const GoogleDriveAuthResult(accessToken: 'new-token'),
+      ]);
+      var statusCalls = 0;
+      final client = MockClient((request) async {
+        if (request.method == 'POST' &&
+            request.url.path == '/upload/drive/v3/files') {
+          return http.Response(
+            '',
+            200,
+            headers: const {
+              'location': 'https://www.googleapis.com/upload/session/auth-401',
+            },
+          );
+        }
+        if (request.method == 'PUT' &&
+            request.url.path == '/upload/session/auth-401') {
+          if (request.headers['Authorization'] == 'Bearer stale-token') {
+            if (request.headers['Content-Range'] == 'bytes */4') {
+              statusCalls++;
+              return http.Response('unauthorized', 401);
+            }
+            return http.Response('upstream error', 503);
+          }
+          return http.Response(
+            jsonEncode({
+              'id': 'after-401-id',
+              'name': 'my_fitness_tale_backup_20261216_020000.emftbackup',
+              'size': '4',
+            }),
+            200,
+          );
+        }
+        return http.Response('unexpected', 500);
+      });
+
+      final staged = File(p.join(tempDir.path, 'auth_401.emftbackup'));
+      await staged.writeAsBytes([1, 2, 3, 4]);
+      final dest = GoogleDriveBackupDestination(
+        authClient: auth,
+        httpClient: client,
+        uploadChunkBytes: 4,
+      );
+
+      final uploaded = await dest.uploadBackup(
+        stagedFile: staged,
+        fileName: 'my_fitness_tale_backup_20261216_020000.emftbackup',
+        encrypted: true,
+        schemaVersion: 1,
+        destinationUri: 'folder-1',
+      );
+      expect(uploaded.remoteFileId, 'after-401-id');
+      expect(statusCalls, 1);
+      expect(auth.clearTokenCalls, 1);
+    },
+  );
 }

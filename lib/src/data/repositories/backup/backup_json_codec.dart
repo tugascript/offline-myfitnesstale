@@ -480,10 +480,28 @@ sealed class BackupJsonCodec {
 
   static Future<BackupDecodedImport> decodeImportFileInIsolate(
     String filePath,
-    int expectedMigrationVersion,
-  ) {
+    int expectedMigrationVersion, {
+    int maxFileBytes = 50 * 1024 * 1024,
+  }) {
     return Isolate.run(() {
-      final bytes = File(filePath).readAsBytesSync();
+      final file = File(filePath);
+      if (!file.existsSync()) {
+        throw const BackupImportValidationException(
+          'Selected backup file does not exist',
+        );
+      }
+      final length = file.lengthSync();
+      if (length <= 0) {
+        throw const BackupImportValidationException(
+          'Selected backup file is empty',
+        );
+      }
+      if (length > maxFileBytes) {
+        throw const BackupImportValidationException(
+          'Backup file exceeds maximum supported size',
+        );
+      }
+      final bytes = file.readAsBytesSync();
       return decodeImportUtf8Bytes(
         bytes,
         expectedMigrationVersion,

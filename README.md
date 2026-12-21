@@ -6,9 +6,11 @@ an on-device SQLite database which acts as the main source of truth.
 > **Project status:** active development. The Flutter mobile app is the only
 > client currently implemented and is suitable for continued development and
 > simulator testing. It is not ready for release or for storing irreplaceable
-> data because scheduled/cloud backup/restore and SQLite snapshot restore are
-> not available yet (local encrypted `.emftbackup`, compressed `.umftbackup`,
-> plain `.json` export/import, and SQLite snapshot export are implemented).
+> data because SQLite snapshot restore is not available yet, and final Google
+> Drive OAuth / iCloud container signing and physical-device release checks
+> are still pending (local encrypted `.emftbackup`, compressed `.umftbackup`,
+> plain `.json` export/import, SQLite snapshot export, and scheduled cloud /
+> local folder backups are implemented).
 
 ## What works today
 
@@ -25,7 +27,7 @@ an on-device SQLite database which acts as the main source of truth.
 - Flat and calorie-cycling macro goals;
 - Daily nutrition tracking with food, recipe, and quick-add entries, water intake,
   and day/week/month summaries;
-- Local data export (`.emftbackup` encrypted, `.umftbackup` GZIP-compressed, plain `.json`, and SQLite `.db` snapshots from Profile) and local file restore from Onboarding.
+- Local data export (`.emftbackup` encrypted, `.umftbackup` GZIP-compressed, plain `.json`, and SQLite `.db` snapshots from Profile), scheduled cloud/local folder backups (Google Drive, iCloud Drive, Local Folder), and local/cloud restore from Onboarding.
 
 All offline features are completely free and unlocked. Reminder switches currently save preferences
 only; they do not schedule notifications yet.
@@ -120,10 +122,10 @@ SQLite Model -> DAO -> Repository -> Cubit/ViewModel -> Screen/Widget
   the domain-agnostic design system in `lib/src/ui/core/design_system` and shared fitness-domain widgets in
   `lib/src/ui/common` (see [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)).
 - **Services** include SQLite persistence, sandboxed file/export storage (`data/services/storage`),
-  backup crypto helpers (`data/services/backup`), notification permissions (`data/services/permissions`),
-  and platform key storage (`data/services/secure_storage`). Local encrypted/compressed/JSON
-  backups and SQLite snapshot exports run through `BackupRepository` and `BackupCubit`;
-  scheduled/cloud backup services remain foundations.
+  backup crypto, scheduler, background entrypoint, and provider destinations (`data/services/backup`),
+  network connectivity checks (`data/services/network`), notification permissions (`data/services/permissions`),
+  and platform key storage (`data/services/secure_storage`). Local exports, restores, and
+  scheduled cloud/local folder backups run through `BackupRepository` and `BackupCubit`.
 - **GoRouter** (`lib/src/routing`) connects the four main areas: Home, Plans, Tracker, and Profile.
 
 ```text
@@ -143,7 +145,8 @@ SQLite Model -> DAO -> Repository -> Cubit/ViewModel -> Screen/Widget
 │       │   ├── repositories/    # Feature repositories, DTOs, inputs
 │       │   ├── services/
 │       │   │   ├── sqlite/      # Dao, JoinDao, DatabaseHelper
-│       │   │   ├── backup/      # BackupCrypto key/hash helpers
+│       │   │   ├── backup/      # BackupCrypto, destinations, scheduler, background entrypoint
+│       │   │   ├── network/     # Connectivity checks for scheduled cloud backups
 │       │   │   ├── permissions/ # Platform permission requests
 │       │   │   ├── secure_storage/ # Platform key storage wrapper
 │       │   │   └── storage/     # Local file & export staging/presentation
@@ -177,14 +180,14 @@ and goal tables (`workout_cardio_sets`, `workout_cardio_set_exercises`, `workout
 `workout_cardio_set_exercise_records`, `cardio_goals`), a local-only `editor_drafts` recovery table
 (storing unfinished workout/plan drafts and local plan-editor mode preferences, excluded from data exports), and three backup foundation tables:
 
-- `backup_configs`: provider, schedule, enabled flag, and encryption preference;
+- `backup_configs`: provider, schedule, enabled flag, encryption preference, `wifi_only`, `destination_uri`, `destination_label`, and last error metadata (`last_error`, `last_error_code`, `last_error_at`);
 - `backup_passkeys`: Argon2id PHC passkey verification hashes (`sodium` `SodiumSumo`) and optional last-used timestamps (never plaintext passwords or derived encryption keys);
 - `backups`: provider/path, start/finish timestamps, encryption flag, schema version, and optional
   configuration/passkey references. Both references use `ON DELETE SET NULL` to retain history.
 
 `BackupRepository` and `BackupCubit` wire Profile's `DataExport` actions and Onboarding's
 `"Import data"` flow: `"Export data"` opens `ExportDataModal` to export all 42 user/app domain
-tables plus `latest_migration_data` in one transaction to `.emftbackup` (GZIP level 6 + Argon2id
+tables plus `latest_migration_data` in one transaction to `.emftbackup` (GZIP level 3 + Argon2id
 64 MiB / ops 3 + XChaCha20-Poly1305 IETF AEAD with 46-byte AAD in a worker isolate), `.umftbackup`
 (GZIP level 3), or plain `.json`, while `"Database snapshot"` creates a standalone SQLite `.db`
 copy via `VACUUM INTO` (with a WAL checkpoint fallback). Exports stage files under
@@ -206,8 +209,8 @@ logged nutrition retains immutable snapshots.
 The diagram below intentionally shows domain relationships across the 45 domain/backup create-schema tables
 rather than every column (`migrations` and `editor_drafts` are standalone utility tables without foreign keys); the model files under
 `lib/src/data/models/sqlite` are the authoritative schema definition. The strength-goal exercise
-link is a domain association without a declared SQLite foreign key. Backup provider enum values do
-not imply implemented provider integrations.
+link is a domain association without a declared SQLite foreign key. `BackupProvider.oneDrive`
+and `BackupProvider.myFitnessTale` remain reserved enum values with no active provider integration.
 
 <details>
 <summary>Show the entity-relationship diagram</summary>

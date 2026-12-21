@@ -201,7 +201,12 @@ void main() {
         );
 
         final setup = await dest.connect();
-        expect(setup.destinationUri, 'ios_bookmark');
+        expect(
+          LocalFolderBackupDestination.isStagedIosBookmarkUri(
+            setup.destinationUri,
+          ),
+          isTrue,
+        );
         expect(setup.destinationLabel, 'Fitness Backups');
         // Staged bookmark must not overwrite Keychain before commit.
         expect(
@@ -209,10 +214,22 @@ void main() {
           isNull,
         );
         expect(dest.hasStagedBookmark, isTrue);
-        expect(await dest.isAvailable(), isTrue);
+        // Unrelated committed URI does not see the staged bookmark.
+        expect(
+          await dest.isAvailable(
+            destinationUri: LocalFolderBackupDestination.iosBookmarkUri,
+          ),
+          isFalse,
+        );
+        expect(
+          await dest.isAvailable(destinationUri: setup.destinationUri),
+          isTrue,
+        );
         expect(client.lastFolderRef, 'base64-bookmark-data');
 
-        final commit = await dest.commitStagedBookmark();
+        final commit = await dest.commitStagedBookmark(
+          expectedToken: setup.destinationUri,
+        );
         expect(commit.committed, isTrue);
         expect(commit.previousBookmark, isNull);
         expect(

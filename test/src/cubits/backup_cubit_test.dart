@@ -1285,5 +1285,70 @@ void main() {
       expect(cubit.state.pendingEncryptedImport, isNull);
       expect(cubit.state.error, isNull);
     });
+
+    test('refreshBackupConfigIfIdle updates stale config without toggling isLoadingConfig', () async {
+      final db = await DatabaseHelper().db;
+      final now =
+          DateTime.utc(2026, 12, 20, 12, 0).millisecondsSinceEpoch ~/ 1000;
+      await db.insert(Profile.table, {
+        ProfileColumns.id.value: 1,
+        ProfileColumns.name.value: 'Idle Refresh User',
+        ProfileColumns.height.value: 175,
+        ProfileColumns.gender.value: Gender.female.value,
+        ProfileColumns.birthdate.value: 19950101,
+        ProfileColumns.createdAt.value: now,
+        ProfileColumns.updatedAt.value: now,
+      });
+      await db.insert(System.table, {
+        SystemColumns.id.value: 1,
+        SystemColumns.profileId.value: 1,
+        SystemColumns.units.value: Units.metric.value,
+        SystemColumns.theme.value: ThemeType.system.value,
+        SystemColumns.initialSetup.value: SetUpStatus.completed.value,
+        SystemColumns.notificationsOn.value: 0,
+        SystemColumns.createdAt.value: now,
+        SystemColumns.updatedAt.value: now,
+      });
+
+      final repo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: storage,
+        backupCrypto: fastCrypto,
+        secureStorageService: SecureStorageService(
+          storage: InMemoryFlutterSecureStorage(),
+        ),
+        schedulerService: BackupSchedulerService(
+          client: FakeBackupSchedulerClient(),
+        ),
+        connectivityService: NetworkConnectivityService(
+          client: FakeNetworkConnectivityClient(),
+        ),
+        destinations: {
+          BackupProvider.googleDrive: FakeBackupDestination(
+            BackupProvider.googleDrive,
+          ),
+        },
+        nowProvider: () => DateTime.utc(2026, 12, 20, 12, 0),
+        isIos: false,
+      );
+
+      final cubit = BackupCubit(backupRepository: repo);
+      addTearDown(cubit.close);
+
+      await cubit.loadBackupConfig();
+      await cubit.toggleBackupsOn(true);
+      expect(cubit.state.config?.lastCompletedBackup, isNull);
+
+      final bgResult = await repo.runScheduledBackupIfDue(
+        isBackground: true,
+        nativeLockAlreadyHeld: true,
+      );
+      expect(bgResult.isOk(), isTrue);
+      expect(cubit.state.config?.lastCompletedBackup, isNull);
+
+      await cubit.refreshBackupConfigIfIdle();
+      expect(cubit.state.isLoadingConfig, isFalse);
+      expect(cubit.state.config?.lastCompletedBackup, isNotNull);
+    });
   });
 }

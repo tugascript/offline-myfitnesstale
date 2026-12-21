@@ -128,15 +128,14 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
 
   void _triggerBackupReconcileIfNeeded({bool isStartup = false}) {
     if (isStartup && _backupCheckTriggered) return;
-    if (isStartup) {
-      _backupCheckTriggered = true;
-    }
     try {
       final backupCubit = context.read<BackupCubit>();
       if (backupCubit.state.isBusy) return;
       if (isStartup) {
+        _backupCheckTriggered = true;
         backupCubit.initializeAndCheckDueBackup();
       } else {
+        backupCubit.refreshBackupConfigIfIdle();
         backupCubit.checkDueBackupIfNeeded();
       }
     } on ProviderNotFoundException {

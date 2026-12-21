@@ -68,21 +68,25 @@ preservation and release readiness:
 
 #### P2 — Complete local backup and restore
 
-The version 1 database registers 45 tables (`migrations` plus 44 domain/backup
+The version 1 database registers 47 tables (`migrations` plus 46 domain/backup/draft
 tables in the create schema), including `backup_configs`, `backup_passkeys`, and
 `backups` (with `ON DELETE SET NULL` references to preserve history).
-`data/services/backup/backup_crypto.dart` supplies passkey hashing/verification
-and key derivation, `data/services/secure_storage/secure_storage_service.dart`
-wraps platform key storage, and `data/services/storage/local_file_storage_service.dart`
-handles sandboxed export staging, OS backup exclusion, and native save/share.
+`data/services/backup/` provides `BackupCrypto` (passkey hashing/verification and key
+derivation), destination adapters (`GoogleDriveBackupDestination`, `ICloudBackupDestination`,
+`LocalFolderBackupDestination`), `BackupSchedulerService`, and `backup_background_entrypoint.dart`.
+`data/services/secure_storage/secure_storage_service.dart` wraps platform key storage, and
+`data/services/storage/local_file_storage_service.dart` handles sandboxed export staging,
+OS backup exclusion, and native save/share.
 
-Unencrypted local **JSON data export** and **SQLite database snapshot export**
-are implemented end to end through `BackupRepository` and `BackupCubit`, wired
-to `"Export data"` and `"Database snapshot"` in Profile's `DataExport` widget:
+Local **encrypted `.emftbackup`**, **compressed `.umftbackup`**, **plain `.json`**, and
+**SQLite `.db` snapshot export**, plus **scheduled cloud/local folder backups** and
+**Onboarding local/cloud restore**, are implemented end to end through `BackupRepository`
+and `BackupCubit`:
 
 - all SQLite models and `JsonData` helpers implement `toJson()` / `fromJson()`;
-- `exportDataToJson()` reads `latest_migration_data` and all 41 user/app domain
-  tables atomically inside one SQLite transaction and encodes JSON in an isolate;
+- exports read `latest_migration_data` and all 42 user/app domain tables atomically inside
+  one SQLite transaction and encode in a worker isolate (GZIP level 3 for `.emftbackup` and
+  `.umftbackup`);
 - `exportDatabaseSnapshot()` produces a standalone `.db` snapshot via
   `VACUUM INTO` (with a WAL checkpoint copy fallback).
 
@@ -167,9 +171,8 @@ Keep date/enumeration/SQL helpers in `data/utils/`, presentation helpers in
 `ui/core/utils/`, and `Result`, `Nullable`, and service errors in `lib/src/utils/`.
 Reuse shared widgets and the size classes under `ui/core/`. Extend the existing
 workout-plan scheduling helper under `repositories/workout_plans/utils/` where
-appropriate. `BackupRepository` and `BackupCubit` own local JSON and SQLite
-snapshot exports; encrypted/scheduled backup services remain foundations until
-restore and settings persistence are implemented.
+appropriate. `BackupRepository` and `BackupCubit` own local exports, restores,
+and scheduled cloud/local folder backup orchestration.
 
 ### Onboarding must remain atomic
 
