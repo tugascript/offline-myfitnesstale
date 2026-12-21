@@ -101,6 +101,7 @@ final class BackupRepository implements Repository {
   final Dao<Migration> _migrationDao;
   final BackupSnapshotStore _snapshotStore;
   final BackupSchedulerService _schedulerService;
+  final DateTime Function() _nowProvider;
   late final BackupConfigStore _configStore;
   late final ScheduledBackupCoordinator _scheduledCoordinator;
 
@@ -122,7 +123,8 @@ final class BackupRepository implements Repository {
     Map<BackupProvider, BackupDestination>? destinations,
     DateTime Function()? nowProvider,
     bool? isIos,
-  }) : _schedulerService = schedulerService ?? BackupSchedulerService.create() {
+  }) : _schedulerService = schedulerService ?? BackupSchedulerService.create(),
+       _nowProvider = nowProvider ?? (() => DateTime.now().toUtc()) {
     final resolvedBackupDao =
         backupDao ??
         Dao<Backup>(
@@ -132,7 +134,6 @@ final class BackupRepository implements Repository {
         );
     final resolvedSecureStorage =
         secureStorageService ?? SecureStorageService.create();
-    final resolvedNowProvider = nowProvider ?? (() => DateTime.now().toUtc());
     final resolvedIsIos = isIos ?? Platform.isIOS;
     final resolvedDestinations = Map<BackupProvider, BackupDestination>.of(
       destinations ?? const {},
@@ -153,7 +154,7 @@ final class BackupRepository implements Repository {
       schedulerService: _schedulerService,
       requireDestination: (provider) =>
           _scheduledCoordinator.requireDestination(provider),
-      nowProvider: resolvedNowProvider,
+      nowProvider: _nowProvider,
       isIos: resolvedIsIos,
       validateNewPasskey: _validateNewPasskey,
     );
@@ -176,7 +177,7 @@ final class BackupRepository implements Repository {
           connectivityService ?? NetworkConnectivityService.create(),
       destinations: resolvedDestinations,
       configStore: _configStore,
-      nowProvider: resolvedNowProvider,
+      nowProvider: _nowProvider,
       isIos: resolvedIsIos,
       captureRawExportSnapshot: _captureRawExportSnapshot,
       selectLatestAppliedMigration: _selectLatestAppliedMigration,
@@ -220,7 +221,14 @@ final class BackupRepository implements Repository {
     );
   }
 
+  DateTime nowUtc() => _nowProvider();
+
   void dispose() => _scheduledCoordinator.dispose();
+
+  Future<void> discardConnectedDestination(
+    BackupProvider provider,
+    BackupDestinationSetupResult setup,
+  ) => _configStore.discardConnectedDestination(provider, setup);
 
   Future<Result<BackupConfigDto, ServiceError<OperationErrorTypes>>>
   getBackupConfig() => _configStore.getBackupConfig();

@@ -37,6 +37,7 @@ enum BackupColumns with Columns {
   schemaVersion("schema_version"),
   sizeBytes("size_bytes"),
   remoteFileId("remote_file_id"),
+  destinationUri("destination_uri"),
   errorMessage("error_message"),
   backupConfigId("backup_config_id"),
   backupPasskeyId("backup_passkey_id"),
@@ -61,6 +62,7 @@ final class Backup extends Equatable implements Model {
   final int schemaVersion;
   final int? sizeBytes;
   final String? remoteFileId;
+  final String? destinationUri;
   final String? errorMessage;
   final int? backupConfigId;
   final int? backupPasskeyId;
@@ -80,6 +82,7 @@ final class Backup extends Equatable implements Model {
     required this.schemaVersion,
     this.sizeBytes,
     this.remoteFileId,
+    this.destinationUri,
     this.errorMessage,
     this.backupConfigId,
     this.backupPasskeyId,
@@ -101,6 +104,7 @@ final class Backup extends Equatable implements Model {
       ${BackupColumns.schemaVersion.value} INTEGER NOT NULL,
       ${BackupColumns.sizeBytes.value} INTEGER,
       ${BackupColumns.remoteFileId.value} TEXT,
+      ${BackupColumns.destinationUri.value} TEXT,
       ${BackupColumns.errorMessage.value} TEXT,
       ${BackupColumns.backupConfigId.value} INTEGER,
       ${BackupColumns.backupPasskeyId.value} INTEGER,
@@ -113,6 +117,7 @@ final class Backup extends Equatable implements Model {
     );
 
     CREATE INDEX IF NOT EXISTS idx_backups_provider_status_finished_at ON $_table (${BackupColumns.provider.value}, ${BackupColumns.status.value}, ${BackupColumns.finishedAt.value} DESC, ${BackupColumns.id.value} DESC);
+    CREATE INDEX IF NOT EXISTS idx_backups_provider_dest_status_finished_at ON $_table (${BackupColumns.provider.value}, ${BackupColumns.destinationUri.value}, ${BackupColumns.status.value}, ${BackupColumns.finishedAt.value} DESC, ${BackupColumns.id.value} DESC);
     CREATE INDEX IF NOT EXISTS idx_backups_in_progress_started_at ON $_table (${BackupColumns.startedAt.value} DESC) WHERE ${BackupColumns.status.value} = 'in_progress';
     CREATE INDEX IF NOT EXISTS idx_backups_started_at ON $_table (${BackupColumns.startedAt.value});
     CREATE INDEX IF NOT EXISTS idx_backups_backup_config_id ON $_table (${BackupColumns.backupConfigId.value});
@@ -137,6 +142,7 @@ final class Backup extends Equatable implements Model {
     BackupColumns.schemaVersion.value: schemaVersion,
     BackupColumns.sizeBytes.value: sizeBytes,
     BackupColumns.remoteFileId.value: remoteFileId,
+    BackupColumns.destinationUri.value: destinationUri,
     BackupColumns.errorMessage.value: errorMessage,
     BackupColumns.backupConfigId.value: backupConfigId,
     BackupColumns.backupPasskeyId.value: backupPasskeyId,
@@ -164,6 +170,7 @@ final class Backup extends Equatable implements Model {
       schemaVersion: map[BackupColumns.schemaVersion.value]! as int,
       sizeBytes: map[BackupColumns.sizeBytes.value] as int?,
       remoteFileId: map[BackupColumns.remoteFileId.value] as String?,
+      destinationUri: map[BackupColumns.destinationUri.value] as String?,
       errorMessage: map[BackupColumns.errorMessage.value] as String?,
       backupConfigId: map[BackupColumns.backupConfigId.value] as int?,
       backupPasskeyId: map[BackupColumns.backupPasskeyId.value] as int?,
@@ -186,6 +193,7 @@ final class Backup extends Equatable implements Model {
     int? startedAt,
     int? sizeBytes,
     String? remoteFileId,
+    String? destinationUri,
     String? errorMessage,
     int? backupConfigId,
     int? backupPasskeyId,
@@ -200,6 +208,7 @@ final class Backup extends Equatable implements Model {
       schemaVersion: schemaVersion,
       sizeBytes: sizeBytes,
       remoteFileId: remoteFileId,
+      destinationUri: destinationUri,
       errorMessage: errorMessage,
       backupConfigId: backupConfigId,
       backupPasskeyId: backupPasskeyId,
@@ -220,6 +229,7 @@ final class Backup extends Equatable implements Model {
     int? schemaVersion,
     Nullable<int?>? sizeBytes,
     Nullable<String?>? remoteFileId,
+    Nullable<String?>? destinationUri,
     Nullable<String?>? errorMessage,
     Nullable<int?>? backupConfigId,
     Nullable<int?>? backupPasskeyId,
@@ -239,6 +249,9 @@ final class Backup extends Equatable implements Model {
       remoteFileId: remoteFileId != null
           ? remoteFileId.value
           : this.remoteFileId,
+      destinationUri: destinationUri != null
+          ? destinationUri.value
+          : this.destinationUri,
       errorMessage: errorMessage != null
           ? errorMessage.value
           : this.errorMessage,
@@ -265,6 +278,7 @@ final class Backup extends Equatable implements Model {
     schemaVersion,
     sizeBytes,
     remoteFileId,
+    destinationUri,
     errorMessage,
     backupConfigId,
     backupPasskeyId,

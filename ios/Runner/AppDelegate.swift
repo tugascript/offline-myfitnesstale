@@ -40,15 +40,17 @@ import UserNotifications
   private func handleScheduledBackupTask(_ task: BGProcessingTask) {
     // Fast native short-circuit before spinning up a headless FlutterEngine.
     if !BackupPlatformChannels.isScheduledBackupDueFromDefaults() {
-      BackupPlatformChannels.rescheduleBackgroundTaskFromDefaultsIfEnabled()
-      task.setTaskCompleted(success: true)
+      BackupPlatformChannels.rescheduleBackgroundTaskFromDefaultsIfEnabled {
+        task.setTaskCompleted(success: true)
+      }
       return
     }
 
     let lockOwner = NSObject()
     guard BackupExecutionLock.shared.tryAcquire(owner: lockOwner) else {
-      BackupPlatformChannels.rescheduleBackgroundTaskFromDefaultsIfEnabled()
-      task.setTaskCompleted(success: true)
+      BackupPlatformChannels.rescheduleBackgroundTaskFromDefaultsIfEnabled {
+        task.setTaskCompleted(success: true)
+      }
       return
     }
 
@@ -69,9 +71,12 @@ import UserNotifications
       engineToDestroy?.destroyContext()
       BackupExecutionLock.shared.release(owner: lockOwner)
       if rescheduleFromDefaults {
-        BackupPlatformChannels.rescheduleBackgroundTaskFromDefaultsIfEnabled()
+        BackupPlatformChannels.rescheduleBackgroundTaskFromDefaultsIfEnabled {
+          task.setTaskCompleted(success: success)
+        }
+      } else {
+        task.setTaskCompleted(success: success)
       }
-      task.setTaskCompleted(success: success)
     }
 
     task.expirationHandler = {

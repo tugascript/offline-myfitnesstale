@@ -1280,5 +1280,64 @@ void main() {
       expect(cubit.state.config?.lastCompletedBackup, isNotNull);
       expect(schedulerClient.lockAcquireCalls, 0);
     });
+
+    test(
+      'handleAppResumed uses repository clock rather than host wall clock',
+      () async {
+        final db = await DatabaseHelper().db;
+        await seedProfile(db, name: 'Repo Clock User');
+        final pastClock = DateTime.utc(2020, 1, 1, 12, 0);
+        final schedulerClient = FakeBackupSchedulerClient();
+        final repo = createScheduledRepo(
+          schedulerClient: schedulerClient,
+          nowProvider: () => pastClock,
+        );
+
+        final cubit = BackupCubit(backupRepository: repo);
+        addTearDown(cubit.close);
+
+        await cubit.loadBackupConfig();
+        await cubit.toggleBackupsOn(true);
+        final bgResult = await repo.runScheduledBackupIfDue(
+          isBackground: true,
+          nativeLockAlreadyHeld: true,
+        );
+        expect(bgResult.isOk(), isTrue);
+
+        schedulerClient.lockAcquireCalls = 0;
+        await cubit.handleAppResumed();
+        expect(cubit.state.config?.lastCompletedBackup, isNotNull);
+        expect(schedulerClient.lockAcquireCalls, 0);
+      },
+    );
+
+    test('cancelPendingImport is safe after close and submitImportPassword cleans up staged file on close', () async {
+      final db = await DatabaseHelper().db;
+      await seedProfile(db, name: 'Close Cleanup User');
+      final repo = createScheduledRepo();
+      final cubit = BackupCubit(backupRepository: repo);
+
+      await cubit.loadBackupConfig();
+      await cubit.toggleBackupsOn(true);
+      await cubit.toggleBackupEncryption(
+        encrypted: true,
+        passkey: 'close-pass-123',
+      );
+      await cubit.runBackupNow();
+      await cubit.loadCloudBackupsForRestore(BackupProvider.googleDrive);
+      await cubit.restoreFromCloudBackup(
+        provider: BackupProvider.googleDrive,
+        file: cubit.state.cloudBackups.first,
+      );
+      final stagedPath = cubit.state.pendingEncryptedImport!.filePath;
+      expect(File(stagedPath).existsSync(), isTrue);
+
+      final submitFuture = cubit.submitImportPassword('wrong-password');
+      await cubit.close();
+      await submitFuture;
+      expect(File(stagedPath).existsSync(), isFalse);
+
+      await expectLater(cubit.cancelPendingImport(), completes);
+    });
   });
 }

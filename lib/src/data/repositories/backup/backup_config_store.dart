@@ -94,12 +94,21 @@ final class BackupConfigStore {
 
   Future<Backup?> selectLatestCompletedBackupModel({
     BackupProvider? provider,
+    String? destinationUri,
+    bool matchDestinationUri = false,
     Transaction? trx,
   }) async {
     final where = WhereBuilder()
       ..and(BackupColumns.status.equal, BackupRunStatus.completed.value);
     if (provider != null) {
       where.and(BackupColumns.provider.equal, provider.value);
+    }
+    if (matchDestinationUri) {
+      if (destinationUri != null && destinationUri.isNotEmpty) {
+        where.and(BackupColumns.destinationUri.equal, destinationUri);
+      } else {
+        where.and('${BackupColumns.destinationUri.value} IS NULL');
+      }
     }
     final rows = await _backupDao.selectMany(
       where: where.where,
@@ -161,6 +170,29 @@ final class BackupConfigStore {
     ),
   );
 
+  Future<void> discardConnectedDestination(
+    BackupProvider provider,
+    BackupDestinationSetupResult setup,
+  ) async {
+    if (provider != BackupProvider.localFile) return;
+    if (LocalFolderBackupDestination.isStagedIosBookmarkUri(
+      setup.destinationUri,
+    )) {
+      _tryGetLocalFolderDestination()?.discardStagedBookmark();
+      return;
+    }
+    if (!_isIos &&
+        setup.destinationUri != null &&
+        setup.destinationUri!.isNotEmpty) {
+      await bestEffort(
+        'Failed to release uncommitted Android SAF folder grant',
+        () =>
+            _requireDestination(provider)
+                .disconnect(destinationUri: setup.destinationUri),
+      );
+    }
+  }
+
   Future<void> cleanupScheduledBackupStateAfterRestore({
     String? previousLocalFolderUri,
   }) {
@@ -200,6 +232,8 @@ final class BackupConfigStore {
     }
     final lastCompleted = await selectLatestCompletedBackupModel(
       provider: config.provider,
+      destinationUri: config.destinationUri,
+      matchDestinationUri: true,
       trx: trx,
     );
     final effectiveLastCompletedAt = lastCompleted?.finishedAt;
@@ -224,7 +258,11 @@ final class BackupConfigStore {
   Future<BackupConfigDto> _buildConfigDto(BackupConfig? model) async {
     final provider = model?.provider ?? BackupProvider.defaultForIos(_isIos);
     final (lastBackup, passkeyRead) = await (
-      selectLatestCompletedBackupModel(provider: provider),
+      selectLatestCompletedBackupModel(
+        provider: provider,
+        destinationUri: model?.destinationUri,
+        matchDestinationUri: model != null,
+      ),
       (model != null && model.encrypted)
           ? readStoredPasskeySafe()
           : Future<({String? passkey, bool readFailed})>.value((
@@ -310,16 +348,26 @@ final class BackupConfigStore {
   Future<Result<BackupConfigDto, ServiceError<BackupErrorCode>>>
   saveBackupConfig(BackupConfigInput input) async {
     final localDest = _tryGetLocalFolderDestination();
-    var discardStagedInFinally = false;
+    final hasStagedIosUri = LocalFolderBackupDestination.isStagedIosBookmarkUri(
+      input.destinationUri,
+    );
+    var discardStagedInFinally = hasStagedIosUri;
+    var saveCommitted = false;
+    String? previousLocalUri;
     try {
+      final existingBeforeSave = await selectConfigModel();
+      previousLocalUri = existingBeforeSave?.destinationUri;
+
       final passkeyRead = await readStoredPasskeySafe();
       final previousPasskey = passkeyRead.passkey;
       final canRestorePasskey = !passkeyRead.readFailed;
+      final willMutatePasskey =
+          !input.backupsOn ||
+          !input.encrypted ||
+          (input.passkey != null && input.passkey!.isNotEmpty);
 
       if (passkeyRead.readFailed &&
-          input.backupsOn &&
-          input.encrypted &&
-          (input.passkey == null || input.passkey!.isEmpty)) {
+          (willMutatePasskey || (input.backupsOn && input.encrypted))) {
         return err(
           const ServiceError(
             type: BackupErrorCode.unknown,
@@ -342,11 +390,10 @@ final class BackupConfigStore {
         }
       }
 
-      final normalizedDestinationUri =
-          LocalFolderBackupDestination.isStagedIosBookmarkUri(
-            input.destinationUri,
-          )
-          ? LocalFolderBackupDestination.iosBookmarkUri
+      final normalizedDestinationUri = hasStagedIosUri
+          ? LocalFolderBackupDestination.committedIosBookmarkUri(
+              input.destinationUri!,
+            )
           : input.destinationUri;
 
       final now = _nowUnix();
@@ -357,6 +404,7 @@ final class BackupConfigStore {
       late BackupConfig savedModel;
       BackupConfig? txExisting;
       var externalStateMutated = false;
+      var passkeyMutated = false;
       ({bool committed, String? previousBookmark}) bookmarkCommit = (
         committed: false,
         previousBookmark: null,
@@ -365,6 +413,7 @@ final class BackupConfigStore {
       try {
         await _backupConfigDao.startTransaction<void>((txn) async {
           txExisting = await selectConfigModel(trx: txn);
+          previousLocalUri = txExisting?.destinationUri ?? previousLocalUri;
           if (hashedPasskey != null) {
             await _backupPasskeysDao.insert(
               BackupPasskeys(
@@ -411,8 +460,10 @@ final class BackupConfigStore {
           // COMMIT failure reverts external state.
           externalStateMutated = true;
           if (!input.backupsOn || !input.encrypted) {
+            passkeyMutated = true;
             await _secureStorageService.deleteScheduledBackupPasskey();
           } else if (passkeyToPersist != null) {
+            passkeyMutated = true;
             await _secureStorageService.writeScheduledBackupPasskey(
               passkeyToPersist,
             );
@@ -423,12 +474,19 @@ final class BackupConfigStore {
             bookmarkCommit = await localDest.commitStagedBookmark(
               expectedToken: input.destinationUri,
             );
+            if (hasStagedIosUri && !bookmarkCommit.committed) {
+              throw StateError(
+                'Staged iOS folder bookmark could not be committed',
+              );
+            }
           }
           await syncScheduleForConfig(savedModel, trx: txn);
         });
+        saveCommitted = true;
       } catch (postCommitError, st) {
         if (externalStateMutated) {
           await _rollbackExternalState(
+            passkeyMutated: passkeyMutated,
             canRestorePasskey: canRestorePasskey,
             previousPasskey: previousPasskey,
             bookmarkCommit: bookmarkCommit,
@@ -472,17 +530,31 @@ final class BackupConfigStore {
       if (discardStagedInFinally) {
         localDest?.discardStagedBookmark();
       }
+      if (!saveCommitted &&
+          !_isIos &&
+          input.provider == BackupProvider.localFile &&
+          input.destinationUri != null &&
+          input.destinationUri!.isNotEmpty &&
+          input.destinationUri != previousLocalUri) {
+        await bestEffort(
+          'Failed to release uncommitted Android SAF folder grant',
+          () =>
+              _requireDestination(input.provider)
+                  .disconnect(destinationUri: input.destinationUri),
+        );
+      }
     }
   }
 
   Future<void> _rollbackExternalState({
+    required bool passkeyMutated,
     required bool canRestorePasskey,
     required String? previousPasskey,
     required ({bool committed, String? previousBookmark}) bookmarkCommit,
     required LocalFolderBackupDestination? localDest,
     required BackupConfig? previousConfig,
   }) async {
-    if (canRestorePasskey) {
+    if (passkeyMutated && canRestorePasskey) {
       await _restorePreviousPasskeyBestEffort(previousPasskey);
     }
     if (bookmarkCommit.committed && localDest != null) {
@@ -548,6 +620,15 @@ final class BackupConfigStore {
         selectConfigModel(),
         readStoredPasskeySafe(),
       ).wait;
+      if (passkeyRead.readFailed) {
+        return err(
+          const ServiceError(
+            type: OperationErrorTypes.operationFailure,
+            description:
+                'Failed to read scheduled backup passkey from secure storage.',
+          ),
+        );
+      }
       if (existing == null || !existing.backupsOn || !existing.encrypted) {
         return err(
           const ServiceError(

@@ -586,16 +586,6 @@ class BackupPlatformChannels(
             clearScheduleAndCancelWork(intervalSeconds = intervalSeconds)
             return@runSchedulerIo
           }
-          val prefs = appContext.getSharedPreferences(SCHEDULE_PREFS_NAME, Context.MODE_PRIVATE)
-          prefs.edit().apply {
-            putBoolean(PREF_ENABLED, true)
-            putLong(PREF_INTERVAL_SECONDS, intervalSeconds)
-            if (lastCompletedAt != null && lastCompletedAt > 0L) {
-              putLong(PREF_LAST_COMPLETED_AT, lastCompletedAt)
-            } else {
-              remove(PREF_LAST_COMPLETED_AT)
-            }
-          }.apply()
           val workManager = WorkManager.getInstance(appContext)
           val networkType = when {
             !requiresNetwork -> NetworkType.NOT_REQUIRED
@@ -619,7 +609,17 @@ class BackupPlatformChannels(
             UNIQUE_WORK_NAME,
             ExistingPeriodicWorkPolicy.UPDATE,
             request,
-          )
+          ).result.get()
+          val prefs = appContext.getSharedPreferences(SCHEDULE_PREFS_NAME, Context.MODE_PRIVATE)
+          prefs.edit().apply {
+            putBoolean(PREF_ENABLED, true)
+            putLong(PREF_INTERVAL_SECONDS, intervalSeconds)
+            if (lastCompletedAt != null && lastCompletedAt > 0L) {
+              putLong(PREF_LAST_COMPLETED_AT, lastCompletedAt)
+            } else {
+              remove(PREF_LAST_COMPLETED_AT)
+            }
+          }.apply()
         }
       }
       "recordLastCompletedAt" -> {
@@ -643,6 +643,7 @@ class BackupPlatformChannels(
   }
 
   private fun clearScheduleAndCancelWork(intervalSeconds: Long? = null) {
+    WorkManager.getInstance(appContext).cancelUniqueWork(UNIQUE_WORK_NAME).result.get()
     val prefs = appContext.getSharedPreferences(SCHEDULE_PREFS_NAME, Context.MODE_PRIVATE)
     prefs.edit().apply {
       putBoolean(PREF_ENABLED, false)
@@ -651,7 +652,6 @@ class BackupPlatformChannels(
       }
       remove(PREF_LAST_COMPLETED_AT)
     }.apply()
-    WorkManager.getInstance(appContext).cancelUniqueWork(UNIQUE_WORK_NAME)
   }
 
   private fun Cursor.str(column: String): String? {

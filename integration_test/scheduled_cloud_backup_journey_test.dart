@@ -114,9 +114,9 @@ final class _InMemoryCloudBackupDestination implements BackupDestination {
     required int schemaVersion,
     String? destinationUri,
   }) async {
-    uploadCount++;
     final bytes = await stagedFile.readAsBytes();
-    final id = 'cloud-file-$uploadCount-$fileName';
+    final nextCount = uploadCount + 1;
+    final id = 'cloud-file-$nextCount-$fileName';
     files[id] = _StoredCloudFile(
       meta: RemoteBackupFileDto(
         id: id,
@@ -127,6 +127,7 @@ final class _InMemoryCloudBackupDestination implements BackupDestination {
       ),
       bytes: bytes,
     );
+    uploadCount = nextCount;
     return UploadedBackupFile(
       remoteFileId: id,
       fileName: fileName,
@@ -280,15 +281,24 @@ void main() {
       expect(reacquired, isTrue);
       await scheduler.releaseExecutionLock();
 
-      await scheduler.syncSchedule(
-        BackupConfig.create(
-          provider: cloudProvider,
-          schedule: BackupSchedule.daily,
-          backupsOn: true,
-          encrypted: true,
-        ),
-      );
-      await scheduler.cancelSchedule();
+      final acquiredForScheduleCheck = await scheduler
+          .tryAcquireExecutionLock();
+      expect(acquiredForScheduleCheck, isTrue);
+      try {
+        await scheduler.syncSchedule(
+          BackupConfig.create(
+            provider: cloudProvider,
+            schedule: BackupSchedule.daily,
+            backupsOn: true,
+            encrypted: true,
+          ),
+          lastCompletedAt:
+              DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000,
+        );
+        await scheduler.cancelSchedule();
+      } finally {
+        await scheduler.releaseExecutionLock();
+      }
 
       final outsideFile = File(
         p.join(Directory.systemTemp.path, 'outside_exports_test.emftbackup'),
@@ -566,7 +576,8 @@ void main() {
 
       await _scrollAndTap(tester, nowButtonFinder);
       final deadline = DateTime.now().add(const Duration(minutes: 1));
-      while (destination.uploadCount < 2 && DateTime.now().isBefore(deadline)) {
+      while (destination.files.containsKey('seed-2') &&
+          DateTime.now().isBefore(deadline)) {
         await tester.pump(const Duration(milliseconds: 100));
       }
       expect(destination.uploadCount, 2);

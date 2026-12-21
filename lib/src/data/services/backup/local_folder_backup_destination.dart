@@ -122,9 +122,14 @@ final class LocalFolderBackupDestination implements BackupDestination {
            client ??
            MethodChannelLocalFolderBackupClient(isIos: isIos ?? Platform.isIOS);
 
-  bool get hasStagedBookmark => _isIos && _stagedIosBookmark != null;
+  static String committedIosBookmarkUri(String stagedUri) {
+    final suffix = stagedUri.startsWith(_stagedIosBookmarkPrefix)
+        ? stagedUri.substring(_stagedIosBookmarkPrefix.length)
+        : stagedUri;
+    return '$iosBookmarkUri:${DateTime.now().microsecondsSinceEpoch}_$suffix';
+  }
 
-  String? get stagedBookmarkToken => _stagedIosBookmarkToken;
+  bool get hasStagedBookmark => _isIos && _stagedIosBookmark != null;
 
   void discardStagedBookmark() {
     _stagedIosBookmark = null;
@@ -243,12 +248,16 @@ final class LocalFolderBackupDestination implements BackupDestination {
 
   @override
   Future<bool> isAvailable({String? destinationUri}) async {
-    final ref =
-        (_isIos &&
-            _stagedIosBookmark != null &&
-            destinationUri == _stagedIosBookmarkToken)
-        ? _stagedIosBookmark
-        : await _resolveFolderRef(destinationUri);
+    final String? ref;
+    if (_isIos && isStagedIosBookmarkUri(destinationUri)) {
+      if (_stagedIosBookmark == null ||
+          destinationUri != _stagedIosBookmarkToken) {
+        return false;
+      }
+      ref = _stagedIosBookmark;
+    } else {
+      ref = await _resolveFolderRef(destinationUri);
+    }
     if (ref == null || ref.isEmpty) return false;
     try {
       return await _client.isFolderAccessible(folderRef: ref);

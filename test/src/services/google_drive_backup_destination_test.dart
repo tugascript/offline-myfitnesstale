@@ -1155,4 +1155,135 @@ void main() {
       expect(auth.clearTokenCalls, 1);
     },
   );
+
+  test(
+    'uploadBackup translates second 404 to BackupDestinationException',
+    () async {
+      final staged = File(p.join(tempDir.path, 'second_404.emftbackup'));
+      await staged.writeAsBytes(const [1, 2, 3, 4], flush: true);
+
+      final auth = _FakeGoogleDriveAuthClient([
+        const GoogleDriveAuthResult(accessToken: 'token-1'),
+      ]);
+      var initAttempts = 0;
+      final client = MockClient((request) async {
+        if (request.method == 'POST' &&
+            request.url.path == '/upload/drive/v3/files') {
+          initAttempts++;
+          return http.Response('Folder not found', 404);
+        }
+        if (request.method == 'GET' && request.url.path == '/drive/v3/files') {
+          return http.Response(jsonEncode({'files': []}), 200);
+        }
+        if (request.method == 'POST' && request.url.path == '/drive/v3/files') {
+          return http.Response(jsonEncode({'id': 'folder-recreated'}), 200);
+        }
+        return http.Response('Not Found', 404);
+      });
+
+      final dest = GoogleDriveBackupDestination(
+        authClient: auth,
+        httpClient: client,
+      );
+
+      await expectLater(
+        () => dest.uploadBackup(
+          stagedFile: staged,
+          fileName: 'my_fitness_tale_backup_20261216_030000.emftbackup',
+          encrypted: true,
+          schemaVersion: 1,
+          destinationUri: 'folder-1',
+        ),
+        _throwsDriveError(BackupErrorCode.networkError),
+      );
+      expect(initAttempts, 2);
+    },
+  );
+
+  test('uploadBackup resets chunk retry budget after status recovery advances offset', () async {
+    final staged = File(p.join(tempDir.path, 'multi_chunk_recover.emftbackup'));
+    await staged.writeAsBytes(List<int>.filled(8, 7), flush: true);
+
+    final auth = _FakeGoogleDriveAuthClient([
+      const GoogleDriveAuthResult(accessToken: 'token-1'),
+    ]);
+    final sessionUrl =
+        'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=multi-1';
+    var chunk0Calls = 0;
+    var chunk1Calls = 0;
+    var statusCalls = 0;
+    final client = MockClient((request) async {
+      if (request.method == 'POST' &&
+          request.url.path == '/upload/drive/v3/files') {
+        return http.Response('', 200, headers: {'location': sessionUrl});
+      }
+      if (request.method == 'PUT') {
+        final contentRange = request.headers['Content-Range'];
+        if (contentRange == 'bytes */8') {
+          statusCalls++;
+          if (statusCalls == 1) {
+            return http.Response('', 308, headers: {'range': 'bytes=0-3'});
+          }
+          return http.Response(jsonEncode({'id': 'recovered-multi-id'}), 200);
+        }
+        if (contentRange == 'bytes 0-3/8') {
+          chunk0Calls++;
+          return http.Response('Transient 503', 503);
+        }
+        if (contentRange == 'bytes 4-7/8') {
+          chunk1Calls++;
+          return http.Response('Transient 503', 503);
+        }
+      }
+      return http.Response('Unexpected', 500);
+    });
+
+    final dest = GoogleDriveBackupDestination(
+      authClient: auth,
+      httpClient: client,
+      uploadChunkBytes: 4,
+    );
+
+    final uploaded = await dest.uploadBackup(
+      stagedFile: staged,
+      fileName: 'my_fitness_tale_backup_20261216_040000.emftbackup',
+      encrypted: true,
+      schemaVersion: 1,
+      destinationUri: 'folder-1',
+    );
+    expect(uploaded.remoteFileId, 'recovered-multi-id');
+    expect(chunk0Calls, 1);
+    expect(chunk1Calls, 1);
+    expect(statusCalls, 2);
+  });
+
+  test('downloadBackup bounds oversized non-2xx error response body', () async {
+    final out = File(p.join(tempDir.path, 'err_download.emftbackup'));
+    final auth = _FakeGoogleDriveAuthClient([
+      const GoogleDriveAuthResult(accessToken: 'token-1'),
+    ]);
+    final client = MockClient.streaming((request, bodyStream) async {
+      final largeError = List<int>.filled(256 * 1024, 65);
+      return http.StreamedResponse(Stream<List<int>>.value(largeError), 500);
+    });
+
+    final dest = GoogleDriveBackupDestination(
+      authClient: auth,
+      httpClient: client,
+    );
+
+    await expectLater(
+      () => dest.downloadBackup(
+        file: RemoteBackupFileDto(
+          id: 'file-1',
+          fileName: 'my_fitness_tale_backup_20261216_050000.emftbackup',
+          sizeBytes: 10,
+          modifiedAt: DateTime.utc(2026, 12, 16),
+          isEncrypted: true,
+        ),
+        destinationFile: out,
+      ),
+      _throwsDriveError(BackupErrorCode.networkError),
+    );
+  });
 }
