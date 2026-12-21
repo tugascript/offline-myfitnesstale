@@ -4588,6 +4588,47 @@ void main() {
       );
       expect(File(outPath).existsSync(), isFalse);
     });
+
+    test('encodeRawEncryptedToFileInIsolate throws BackupImportValidationException when compressed payload exceeds limit', () async {
+      final outPath =
+          '${tempDir.path}${Platform.pathSeparator}oversized_stream.emftbackup';
+      final snapshot = BackupRawSnapshot(
+        latestMigration: const Migration(
+          id: 1,
+          version: 1,
+          name: 'initial',
+          status: MigrationStatus.applied,
+          direction: MigrationDirection.up,
+          appliedAt: 1764840000,
+          createdAt: 1764840000,
+          updatedAt: 1764840000,
+        ),
+        tables: [
+          BackupRawTableRows(Profile.table, [
+            for (var i = 0; i < 200; i++)
+              {'id': i, 'name': 'User $i with extra repeating payload $i'},
+          ]),
+        ],
+      );
+
+      await expectLater(
+        () => BackupBinaryCodec.encodeRawEncryptedToFileInIsolate(
+          snapshot,
+          'passkey-123',
+          outPath,
+          maxFileBytes: 64,
+          cryptoParamsOverride: fastCrypto.params,
+        ),
+        throwsA(
+          isA<BackupImportValidationException>().having(
+            (e) => e.message,
+            'message',
+            contains('maximum supported file size'),
+          ),
+        ),
+      );
+      expect(File(outPath).existsSync(), isFalse);
+    });
   });
 }
 

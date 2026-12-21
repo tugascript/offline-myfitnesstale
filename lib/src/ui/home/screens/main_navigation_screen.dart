@@ -135,8 +135,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
         _backupCheckTriggered = true;
         backupCubit.initializeAndCheckDueBackup();
       } else {
-        backupCubit.refreshBackupConfigIfIdle();
-        backupCubit.checkDueBackupIfNeeded();
+        backupCubit.handleAppResumed();
       }
     } on ProviderNotFoundException {
       // Widget tests without BackupCubit in scope can skip background backup checks.

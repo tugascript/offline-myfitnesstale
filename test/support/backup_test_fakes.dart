@@ -90,6 +90,7 @@ class InMemoryFlutterSecureStorage extends FlutterSecureStorage {
 class FakeBackupSchedulerClient implements BackupSchedulerClient {
   int syncCalls = 0;
   int cancelCalls = 0;
+  int lockAcquireCalls = 0;
   bool throwOnSync = false;
   bool throwOnCancel = false;
   bool lockAcquired = true;
@@ -129,7 +130,10 @@ class FakeBackupSchedulerClient implements BackupSchedulerClient {
   }
 
   @override
-  Future<bool> tryAcquireExecutionLock() async => lockAcquired;
+  Future<bool> tryAcquireExecutionLock() async {
+    lockAcquireCalls++;
+    return lockAcquired;
+  }
 }
 
 class FakeNetworkConnectivityClient implements NetworkConnectivityClient {

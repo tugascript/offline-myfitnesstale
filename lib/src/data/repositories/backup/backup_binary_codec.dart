@@ -45,16 +45,19 @@ final class BackupBinaryEncodedExport {
 
 final class _BoundedBytesSink implements Sink<List<int>> {
   final int maxBytes;
+  final String errorMessage;
   final BytesBuilder _builder = BytesBuilder(copy: false);
 
-  _BoundedBytesSink(this.maxBytes);
+  _BoundedBytesSink(
+    this.maxBytes, {
+    this.errorMessage =
+        'Backup payload exceeds maximum allowed decompressed size',
+  });
 
   @override
   void add(List<int> data) {
     if (_builder.length + data.length > maxBytes) {
-      throw const BackupImportValidationException(
-        'Backup payload exceeds maximum allowed decompressed size',
-      );
+      throw BackupImportValidationException(errorMessage);
     }
     _builder.add(data);
   }
@@ -320,12 +323,20 @@ sealed class BackupBinaryCodec {
   _encodeRawCompressedSnapshot(
     BackupRawSnapshot snapshot, {
     int maxUncompressedBytes = maxDecompressedPayloadBytes,
+    int? maxCompressedBytes,
   }) {
-    final builder = BytesBuilder(copy: false);
-    final gzipSink = ZLibEncoder(
-      gzip: true,
-      level: gzipCompressionLevel,
-    ).startChunkedConversion(ByteConversionSink.withCallback(builder.add));
+    final boundedSink = maxCompressedBytes != null
+        ? _BoundedBytesSink(
+            maxCompressedBytes,
+            errorMessage:
+                'Compressed backup exceeds maximum supported file size',
+          )
+        : null;
+    final builder = boundedSink == null ? BytesBuilder(copy: false) : null;
+    final gzipSink = ZLibEncoder(gzip: true, level: gzipCompressionLevel)
+        .startChunkedConversion(
+          boundedSink ?? ByteConversionSink.withCallback(builder!.add),
+        );
     final ({int migrationVersion, int totalRows, Map<String, int> tableCounts})
     meta;
     try {
@@ -342,7 +353,7 @@ sealed class BackupBinaryCodec {
       migrationVersion: meta.migrationVersion,
       totalRows: meta.totalRows,
       tableCounts: meta.tableCounts,
-      compressed: builder.takeBytes(),
+      compressed: boundedSink?.takeBytes() ?? builder!.takeBytes(),
     );
   }
 
@@ -448,9 +459,17 @@ sealed class BackupBinaryCodec {
     final params = cryptoParamsOverride ?? BackupCryptoParams.v1;
 
     return Isolate.run(() async {
+      final maxPayloadBytes =
+          maxFileBytes - encryptedHeaderLength - params.authTagBytes;
+      if (maxPayloadBytes < 0) {
+        throw const BackupImportValidationException(
+          'Compressed backup exceeds maximum supported file size',
+        );
+      }
       final compressedMeta = _encodeRawCompressedSnapshot(
         snapshot,
         maxUncompressedBytes: maxUncompressedBytes,
+        maxCompressedBytes: maxPayloadBytes,
       );
       final (:header, :cipherTextWithTag) = await _encryptCompressedPayload(
         compressed: compressedMeta.compressed,
