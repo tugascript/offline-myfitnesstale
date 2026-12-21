@@ -510,18 +510,22 @@ private final class ImportDocumentPickerDelegate: NSObject,
             maxBytes: maxImportBytes
           )
         }
-      } catch {
+      } catch BackupChannelError.sizeLimitExceeded {
         try? FileManager.default.removeItem(at: destinationURL)
-        let isSizeLimit = error.localizedDescription.contains("maximum supported size")
-        let code = isSizeLimit ? "IMPORT_FILE_TOO_LARGE" : "PICK_IMPORT_FAILED"
-        let message =
-          isSizeLimit
-          ? "Import file exceeds maximum supported size."
-          : error.localizedDescription
         finish(
           FlutterError(
-            code: code,
-            message: message,
+            code: "IMPORT_FILE_TOO_LARGE",
+            message: "Import file exceeds maximum supported size.",
+            details: nil
+          )
+        )
+        return
+      } catch {
+        try? FileManager.default.removeItem(at: destinationURL)
+        finish(
+          FlutterError(
+            code: "PICK_IMPORT_FAILED",
+            message: error.localizedDescription,
             details: nil
           )
         )

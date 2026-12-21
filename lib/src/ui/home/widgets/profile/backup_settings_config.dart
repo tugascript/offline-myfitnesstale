@@ -92,6 +92,44 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
     }
   }
 
+  Widget _buildManagedDropdown<T>({
+    required Key subtreeKey,
+    required T value,
+    required List<T> items,
+    required String Function(T) labelBuilder,
+    required IconData icon,
+    required bool isLoading,
+    required bool enabled,
+    required bool isSaving,
+    required Future<void> Function(T) onSelected,
+    required T? Function(BackupConfigDto?) readPersisted,
+  }) {
+    final sizes = context.appSizes;
+    final cubit = context.read<BackupCubit>();
+    return KeyedSubtree(
+      key: subtreeKey,
+      child: AppDropdown<T>(
+        key: ValueKey((value, isSaving, _dropdownRevision)),
+        filled: true,
+        value: value,
+        emptyLabel: '',
+        showEmptyValue: false,
+        items: items,
+        labelBuilder: labelBuilder,
+        isLoading: isLoading,
+        enabled: enabled,
+        prefixIcon: Icon(icon, size: sizes.bodyIconSize),
+        onChanged: (selected) async {
+          if (selected == null) return;
+          await onSelected(selected);
+          if (mounted && readPersisted(cubit.state.config) != selected) {
+            setState(() => _dropdownRevision++);
+          }
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
@@ -174,36 +212,17 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
                     padding: EdgeInsets.all(sizes.halfSpacing),
                   ),
                   trailing: Expanded(
-                    child: KeyedSubtree(
-                      key: const ValueKey('backup-schedule'),
-                      child: AppDropdown<BackupSchedule>(
-                        key: ValueKey((
-                          config.schedule,
-                          state.isSavingConfig,
-                          _dropdownRevision,
-                        )),
-                        filled: true,
-                        value: config.schedule,
-                        emptyLabel: '',
-                        showEmptyValue: false,
-                        items: BackupSchedule.values,
-                        labelBuilder: (s) => s.displayName,
-                        isLoading: isLoadingField,
-                        enabled: controlsEnabled,
-                        prefixIcon: Icon(
-                          Icons.schedule,
-                          size: sizes.bodyIconSize,
-                        ),
-                        onChanged: (schedule) async {
-                          if (schedule != null) {
-                            await cubit.updateBackupSchedule(schedule);
-                            if (mounted &&
-                                cubit.state.config?.schedule != schedule) {
-                              setState(() => _dropdownRevision++);
-                            }
-                          }
-                        },
-                      ),
+                    child: _buildManagedDropdown<BackupSchedule>(
+                      subtreeKey: const ValueKey('backup-schedule'),
+                      value: config.schedule,
+                      items: BackupSchedule.values,
+                      labelBuilder: (s) => s.displayName,
+                      icon: Icons.schedule,
+                      isLoading: isLoadingField,
+                      enabled: controlsEnabled,
+                      isSaving: state.isSavingConfig,
+                      onSelected: cubit.updateBackupSchedule,
+                      readPersisted: (c) => c?.schedule,
                     ),
                   ),
                 ),
@@ -212,36 +231,17 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
                   label: 'Provider',
                   stackControls: stackControls,
                   leading: Expanded(
-                    child: KeyedSubtree(
-                      key: const ValueKey('backup-provider'),
-                      child: AppDropdown<BackupProvider>(
-                        key: ValueKey((
-                          resolvedProvider,
-                          state.isSavingConfig,
-                          _dropdownRevision,
-                        )),
-                        filled: true,
-                        value: resolvedProvider,
-                        emptyLabel: '',
-                        showEmptyValue: false,
-                        items: supportedProviders,
-                        labelBuilder: (p) => p.displayName,
-                        isLoading: isLoadingField,
-                        enabled: !isBusy,
-                        prefixIcon: Icon(
-                          Icons.cloud_outlined,
-                          size: sizes.bodyIconSize,
-                        ),
-                        onChanged: (provider) async {
-                          if (provider != null) {
-                            await cubit.updateBackupProvider(provider);
-                            if (mounted &&
-                                cubit.state.config?.provider != provider) {
-                              setState(() => _dropdownRevision++);
-                            }
-                          }
-                        },
-                      ),
+                    child: _buildManagedDropdown<BackupProvider>(
+                      subtreeKey: const ValueKey('backup-provider'),
+                      value: resolvedProvider,
+                      items: supportedProviders,
+                      labelBuilder: (p) => p.displayName,
+                      icon: Icons.cloud_outlined,
+                      isLoading: isLoadingField,
+                      enabled: !isBusy,
+                      isSaving: state.isSavingConfig,
+                      onSelected: cubit.updateBackupProvider,
+                      readPersisted: (c) => c?.provider,
                     ),
                   ),
                   trailing: Tooltip(
@@ -273,118 +273,162 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
                 ),
                 if (config.backupsOn) ...[
                   SizedBox(height: sizes.spacing),
-                  if (!resolvedProvider.isCloudProvider)
-                    Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: sizes.halfSpacing,
-                      runSpacing: sizes.quarterSpacing,
-                      children: [
-                        Text(
-                          config.destinationLabel ?? 'No folder selected',
-                          style: TextStyle(
-                            fontSize: sizes.smallFontSize,
-                            color: colors.textSubtle,
-                          ),
-                        ),
-                        AppTextButton(
-                          key: const ValueKey('backup-choose-folder'),
-                          isDense: true,
-                          uppercase: false,
-                          icon: Icons.folder_open_outlined,
-                          label: 'Choose folder',
-                          onPressed: isBusy
-                              ? null
-                              : cubit.pickLocalBackupFolder,
-                        ),
-                      ],
-                    )
-                  else
-                    _BackupSettingRow(
-                      label: 'Wi-Fi only',
-                      stackControls: stackControls,
-                      leading: AppSwitch(
-                        key: const ValueKey('backup-wifi-only'),
-                        value: config.wifiOnly,
-                        enabled: controlsEnabled,
-                        onChanged: cubit.toggleWifiOnly,
-                        thumbSize: sizes.subtitleFontSize,
-                        padding: EdgeInsets.all(sizes.halfSpacing),
-                      ),
-                      trailing: Expanded(
-                        child: Text(
-                          _formatDestinationSummary(resolvedProvider, config),
-                          overflow: TextOverflow.ellipsis,
-                          maxLines: 2,
-                          style: TextStyle(
-                            fontSize: sizes.smallFontSize,
-                            color: colors.textSubtle,
-                          ),
-                        ),
-                      ),
-                    ),
-                  if (config.encrypted) ...[
-                    SizedBox(height: sizes.halfSpacing),
-                    AppTextButton(
-                      key: const ValueKey('backup-change-passkey'),
-                      isDense: true,
-                      uppercase: false,
-                      icon: Icons.key,
-                      label: 'Change passkey',
-                      onPressed: isBusy ? null : _onChangePasskeyPressed,
-                    ),
-                  ],
-                  SizedBox(height: sizes.halfSpacing),
-                  if (config.lastError != null) ...[
-                    AppCallout(
-                      key: const ValueKey('backup-error-callout'),
-                      tone: AppCalloutTone.danger,
-                      icon: Icons.error_outline,
-                      message: config.lastError!,
-                      action: AppTextButton(
-                        key: const ValueKey('backup-error-action'),
-                        isDense: true,
-                        uppercase: false,
-                        label: _errorActionLabel(config.lastErrorCode),
-                        onPressed: isBusy
-                            ? null
-                            : () => _handleErrorAction(
-                                cubit,
-                                config.lastErrorCode,
-                              ),
-                      ),
-                    ),
-                    SizedBox(height: sizes.halfSpacing),
-                  ] else ...[
-                    Text(
-                      key: const ValueKey('backup-status-summary'),
-                      _formatLastBackupSummary(config),
-                      style: TextStyle(
-                        fontSize: sizes.smallFontSize,
-                        color: colors.textSubtle,
-                      ),
-                    ),
-                    SizedBox(height: sizes.halfSpacing),
-                  ],
-                  AppOutlinedButton(
-                    key: const ValueKey('backup-now-button'),
-                    isLoading: isBusy,
-                    icon: Icons.backup_outlined,
-                    label: 'Back up now',
-                    onPressed: isBusy ? null : cubit.runBackupNow,
+                  _ActiveBackupSection(
+                    config: config,
+                    resolvedProvider: resolvedProvider,
+                    stackControls: stackControls,
+                    controlsEnabled: controlsEnabled,
+                    isBusy: isBusy,
+                    isRunningScheduledBackup: state.isRunningScheduledBackup,
+                    onChangePasskeyPressed: _onChangePasskeyPressed,
+                    onPromptEnableEncryption: () =>
+                        _promptAndEnableEncryption(cubit),
+                    lastBackupDateFormat: _lastBackupDateFormat,
                   ),
-                  if (state.isRunningScheduledBackup) ...[
-                    SizedBox(height: sizes.halfSpacing),
-                    const AppLinearProgressBar(
-                      key: ValueKey('backup-now-progress'),
-                      value: null,
-                    ),
-                  ],
                 ],
               ],
             );
           },
         );
       },
+    );
+  }
+}
+
+class _ActiveBackupSection extends StatelessWidget {
+  final BackupConfigDto config;
+  final BackupProvider resolvedProvider;
+  final bool stackControls;
+  final bool controlsEnabled;
+  final bool isBusy;
+  final bool isRunningScheduledBackup;
+  final VoidCallback onChangePasskeyPressed;
+  final VoidCallback onPromptEnableEncryption;
+  final DateFormat lastBackupDateFormat;
+
+  const _ActiveBackupSection({
+    required this.config,
+    required this.resolvedProvider,
+    required this.stackControls,
+    required this.controlsEnabled,
+    required this.isBusy,
+    required this.isRunningScheduledBackup,
+    required this.onChangePasskeyPressed,
+    required this.onPromptEnableEncryption,
+    required this.lastBackupDateFormat,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+    final cubit = context.read<BackupCubit>();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!resolvedProvider.isCloudProvider)
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: sizes.halfSpacing,
+            runSpacing: sizes.quarterSpacing,
+            children: [
+              Text(
+                config.destinationLabel ?? 'No folder selected',
+                style: TextStyle(
+                  fontSize: sizes.smallFontSize,
+                  color: colors.textSubtle,
+                ),
+              ),
+              AppTextButton(
+                key: const ValueKey('backup-choose-folder'),
+                isDense: true,
+                uppercase: false,
+                icon: Icons.folder_open_outlined,
+                label: 'Choose folder',
+                onPressed: isBusy ? null : cubit.pickLocalBackupFolder,
+              ),
+            ],
+          )
+        else
+          _BackupSettingRow(
+            label: 'Wi-Fi only',
+            stackControls: stackControls,
+            leading: AppSwitch(
+              key: const ValueKey('backup-wifi-only'),
+              value: config.wifiOnly,
+              enabled: controlsEnabled,
+              onChanged: cubit.toggleWifiOnly,
+              thumbSize: sizes.subtitleFontSize,
+              padding: EdgeInsets.all(sizes.halfSpacing),
+            ),
+            trailing: Expanded(
+              child: Text(
+                _formatDestinationSummary(resolvedProvider, config),
+                overflow: TextOverflow.ellipsis,
+                maxLines: 2,
+                style: TextStyle(
+                  fontSize: sizes.smallFontSize,
+                  color: colors.textSubtle,
+                ),
+              ),
+            ),
+          ),
+        if (config.encrypted) ...[
+          SizedBox(height: sizes.halfSpacing),
+          AppTextButton(
+            key: const ValueKey('backup-change-passkey'),
+            isDense: true,
+            uppercase: false,
+            icon: Icons.key,
+            label: 'Change passkey',
+            onPressed: isBusy ? null : onChangePasskeyPressed,
+          ),
+        ],
+        SizedBox(height: sizes.halfSpacing),
+        if (config.lastError != null) ...[
+          AppCallout(
+            key: const ValueKey('backup-error-callout'),
+            tone: AppCalloutTone.danger,
+            icon: Icons.error_outline,
+            message: config.lastError!,
+            action: AppTextButton(
+              key: const ValueKey('backup-error-action'),
+              isDense: true,
+              uppercase: false,
+              label: _errorActionLabel(config.lastErrorCode),
+              onPressed: isBusy
+                  ? null
+                  : () => _handleErrorAction(cubit, config.lastErrorCode),
+            ),
+          ),
+          SizedBox(height: sizes.halfSpacing),
+        ] else ...[
+          Text(
+            key: const ValueKey('backup-status-summary'),
+            _formatLastBackupSummary(config),
+            style: TextStyle(
+              fontSize: sizes.smallFontSize,
+              color: colors.textSubtle,
+            ),
+          ),
+          SizedBox(height: sizes.halfSpacing),
+        ],
+        AppOutlinedButton(
+          key: const ValueKey('backup-now-button'),
+          isLoading: isBusy,
+          icon: Icons.backup_outlined,
+          label: 'Back up now',
+          onPressed: isBusy ? null : cubit.runBackupNow,
+        ),
+        if (isRunningScheduledBackup) ...[
+          SizedBox(height: sizes.halfSpacing),
+          const AppLinearProgressBar(
+            key: ValueKey('backup-now-progress'),
+            value: null,
+          ),
+        ],
+      ],
     );
   }
 
@@ -402,7 +446,7 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
       case BackupErrorCode.folderAccessLost:
         cubit.pickLocalBackupFolder();
       case BackupErrorCode.passkeyMissing:
-        _promptAndEnableEncryption(cubit);
+        onPromptEnableEncryption();
       default:
         cubit.runBackupNow();
     }
@@ -422,7 +466,7 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
   String _formatLastBackupSummary(BackupConfigDto config) {
     final last = config.lastCompletedBackup;
     if (last == null || last.finishedAt == null) return 'No backups yet';
-    final formatted = _lastBackupDateFormat.format(last.finishedAt!.toLocal());
+    final formatted = lastBackupDateFormat.format(last.finishedAt!.toLocal());
     final mode = last.encrypted ? 'Encrypted' : 'Compressed';
     return 'Last backup: $formatted • $mode';
   }

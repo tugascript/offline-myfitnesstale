@@ -28,7 +28,7 @@ final class BackupExecutionLock {
   }
 }
 
-private enum ChannelError: LocalizedError {
+enum BackupChannelError: LocalizedError {
   case flutter(String, String)
   case sizeLimitExceeded
   case folderAccessLost
@@ -43,7 +43,7 @@ private enum ChannelError: LocalizedError {
     }
   }
 
-  func toFlutterError(fallbackCode: String) -> FlutterError {
+  var flutterError: FlutterError {
     switch self {
     case .flutter(let code, let message):
       return FlutterError(code: code, message: message, details: nil)
@@ -185,14 +185,14 @@ final class BackupPlatformChannels {
 
   private static func resolveSandboxPath(_ path: String, insideSubdir subdir: String) throws -> URL {
     guard let docsDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
-      throw ChannelError.flutter("OPERATION_FAILED", "Documents directory unavailable.")
+      throw BackupChannelError.flutter("OPERATION_FAILED", "Documents directory unavailable.")
     }
     let allowedDir = docsDir.appendingPathComponent(subdir, isDirectory: true)
       .standardizedFileURL.resolvingSymlinksInPath()
     let target = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath()
     let prefix = allowedDir.path.hasSuffix("/") ? allowedDir.path : allowedDir.path + "/"
     guard target.path.hasPrefix(prefix) else {
-      throw ChannelError.flutter("INVALID_ARGS", "Path is outside allowed \(subdir) directory.")
+      throw BackupChannelError.flutter("INVALID_ARGS", "Path is outside allowed \(subdir) directory.")
     }
     return target
   }
@@ -213,8 +213,8 @@ final class BackupPlatformChannels {
     DispatchQueue.global(qos: .userInitiated).async {
       do {
         completeOnMain(result, try work())
-      } catch let channelErr as ChannelError {
-        completeOnMain(result, channelErr.toFlutterError(fallbackCode: fallbackCode))
+      } catch let channelErr as BackupChannelError {
+        completeOnMain(result, channelErr.flutterError)
       } catch {
         completeOnMain(result, FlutterError(code: fallbackCode, message: error.localizedDescription, details: nil))
       }
@@ -361,10 +361,10 @@ final class BackupPlatformChannels {
       Self.runAsync(result, fallbackCode: "ICLOUD_UPLOAD_FAILED") {
         let sourceURL = try Self.resolveSandboxPath(sourcePath, insideSubdir: "exports")
         guard let backupsDir = Self.backupsDirectoryURL() else {
-          throw ChannelError.flutter("ICLOUD_UNAVAILABLE", "iCloud Drive is unavailable on this device.")
+          throw BackupChannelError.flutter("ICLOUD_UNAVAILABLE", "iCloud Drive is unavailable on this device.")
         }
         guard FileManager.default.fileExists(atPath: sourceURL.path) else {
-          throw ChannelError.flutter("FILE_NOT_FOUND", "Source backup file not found.")
+          throw BackupChannelError.flutter("FILE_NOT_FOUND", "Source backup file not found.")
         }
         guard let destURL = Self.safeChildURL(in: backupsDir, fileName: fileName) else {
           throw ChannelError.invalidName
@@ -384,26 +384,20 @@ final class BackupPlatformChannels {
         result(FlutterError(code: "INVALID_ARGS", message: "Valid remoteId and destinationPath are required.", details: nil))
         return
       }
-      DispatchQueue.global(qos: .userInitiated).async {
-        do {
-          let destinationURL = try Self.resolveSandboxPath(destinationPath, insideSubdir: "imports")
-          guard let backupsDir = Self.backupsDirectoryURL(),
-                let sourceURL = Self.safeChildURL(in: backupsDir, fileName: remoteId) else {
-            throw ChannelError.flutter("ICLOUD_UNAVAILABLE", "iCloud Drive is unavailable.")
-          }
-          try? FileManager.default.startDownloadingUbiquitousItem(at: sourceURL)
-          self.awaitDownloadAndCopy(
-            sourceURL: sourceURL,
-            destinationURL: destinationURL,
-            deadline: Date().addingTimeInterval(30.0),
-            backoffSeconds: 0.05,
-            result: result
-          )
-        } catch let channelErr as ChannelError {
-          Self.completeOnMain(result, channelErr.toFlutterError(fallbackCode: "ICLOUD_DOWNLOAD_FAILED"))
-        } catch {
-          Self.completeOnMain(result, FlutterError(code: "ICLOUD_DOWNLOAD_FAILED", message: error.localizedDescription, details: nil))
+      Self.runAsync(result, fallbackCode: "ICLOUD_DOWNLOAD_FAILED") {
+        let destinationURL = try Self.resolveSandboxPath(destinationPath, insideSubdir: "imports")
+        guard let backupsDir = Self.backupsDirectoryURL(),
+              let sourceURL = Self.safeChildURL(in: backupsDir, fileName: remoteId) else {
+          throw BackupChannelError.flutter("ICLOUD_UNAVAILABLE", "iCloud Drive is unavailable.")
         }
+        try? FileManager.default.startDownloadingUbiquitousItem(at: sourceURL)
+        try Self.awaitDownloadAndCopy(
+          sourceURL: sourceURL,
+          destinationURL: destinationURL,
+          deadline: Date().addingTimeInterval(30.0),
+          backoffSeconds: 0.05
+        )
+        return true
       }
     case "deleteFiles":
       deleteICloudFiles(remoteIds: args?["remoteIds"] as? [String] ?? [], result: result)
@@ -516,13 +510,12 @@ final class BackupPlatformChannels {
     }
   }
 
-  private func awaitDownloadAndCopy(
+  private static func awaitDownloadAndCopy(
     sourceURL: URL,
     destinationURL: URL,
     deadline: Date,
-    backoffSeconds: TimeInterval,
-    result: @escaping FlutterResult
-  ) {
+    backoffSeconds: TimeInterval
+  ) throws {
     let placeholderURL = sourceURL.deletingLastPathComponent()
       .appendingPathComponent(".\(sourceURL.lastPathComponent).icloud", isDirectory: false)
     var currentDelay = backoffSeconds
@@ -534,8 +527,7 @@ final class BackupPlatformChannels {
         forKeys: [.ubiquitousItemDownloadingStatusKey, .ubiquitousItemDownloadingErrorKey]
       )
       if let downloadError = values?.ubiquitousItemDownloadingError {
-        Self.completeOnMain(result, FlutterError(code: "ICLOUD_DOWNLOAD_FAILED", message: downloadError.localizedDescription, details: nil))
-        return
+        throw BackupChannelError.flutter("ICLOUD_DOWNLOAD_FAILED", downloadError.localizedDescription)
       }
       let status = values?.ubiquitousItemDownloadingStatus
       let sourceExists = FileManager.default.fileExists(atPath: mutableSourceURL.path)
@@ -543,28 +535,22 @@ final class BackupPlatformChannels {
 
       if status == .current || (status == nil && sourceExists) {
         do {
-          try Self.coordinateReading(at: mutableSourceURL) { coordinatedURL in
-            try Self.copyFileWithLimit(from: coordinatedURL, to: destinationURL, maxBytes: Self.maxDownloadBytes)
+          try coordinateReading(at: mutableSourceURL) { coordinatedURL in
+            try copyFileWithLimit(from: coordinatedURL, to: destinationURL, maxBytes: maxDownloadBytes)
           }
-          Self.completeOnMain(result, true)
-        } catch let channelErr as ChannelError {
-          try? FileManager.default.removeItem(at: destinationURL)
-          Self.completeOnMain(result, channelErr.toFlutterError(fallbackCode: "ICLOUD_DOWNLOAD_FAILED"))
+          return
         } catch {
           try? FileManager.default.removeItem(at: destinationURL)
-          Self.completeOnMain(result, FlutterError(code: "ICLOUD_DOWNLOAD_FAILED", message: error.localizedDescription, details: nil))
+          throw error
         }
-        return
       }
 
       if status == nil && !sourceExists && !placeholderExists {
-        Self.completeOnMain(result, FlutterError(code: "FILE_NOT_FOUND", message: "Selected iCloud backup no longer exists.", details: nil))
-        return
+        throw BackupChannelError.flutter("FILE_NOT_FOUND", "Selected iCloud backup no longer exists.")
       }
 
       if Date() >= deadline {
-        Self.completeOnMain(result, FlutterError(code: "ICLOUD_DOWNLOAD_FAILED", message: "Timed out waiting for iCloud download.", details: nil))
-        return
+        throw BackupChannelError.flutter("ICLOUD_DOWNLOAD_FAILED", "Timed out waiting for iCloud download.")
       }
 
       let sleepInterval = min(currentDelay, max(0.05, deadline.timeIntervalSinceNow))
@@ -628,20 +614,20 @@ final class BackupPlatformChannels {
         do {
           return try Self.withSecurityScopedFolder(bookmarkBase64: bookmark) { folderURL, refreshedBookmark in
             guard let destURL = Self.safeChildURL(in: folderURL, fileName: fileName) else {
-              throw ChannelError.invalidName
+              throw BackupChannelError.invalidName
             }
             let sizeBytes = try Self.coordinatedCopyReplacing(from: sourceURL, to: destURL)
             var payload: [String: Any] = ["id": fileName, "sizeBytes": sizeBytes]
             if let refreshedBookmark { payload["refreshedBookmark"] = refreshedBookmark }
             return payload
           }
-        } catch let err as ChannelError {
+        } catch let err as BackupChannelError {
           throw err
         } catch {
           let nsErr = error as NSError
           if nsErr.domain == NSCocoaErrorDomain &&
               (nsErr.code == NSFileWriteNoPermissionError || nsErr.code == NSFileReadNoPermissionError) {
-            throw ChannelError.folderAccessLost
+            throw BackupChannelError.folderAccessLost
           }
           throw error
         }
@@ -715,12 +701,28 @@ final class BackupPlatformChannels {
 
   // MARK: - Scheduler
 
+  private func cancelScheduledTask(defaults: UserDefaults, result: @escaping FlutterResult) {
+    Self.schedulerQueue.async { [weak self] in
+      defaults.set(false, forKey: Self.scheduleEnabledKey)
+      defaults.removeObject(forKey: Self.scheduleLastCompletedKey)
+      BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.scheduledBackupTaskId)
+      DispatchQueue.main.async {
+        self?.didUpdateSchedule = true
+        result(nil)
+      }
+    }
+  }
+
   private func handleSchedulerCall(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     let defaults = UserDefaults.standard
     switch call.method {
     case "syncSchedule":
       let args = call.arguments as? [String: Any]
       let enabled = args?["enabled"] as? Bool ?? false
+      if !enabled {
+        cancelScheduledTask(defaults: defaults, result: result)
+        return
+      }
       let intervalSeconds = Double(
         args?["intervalSeconds"] as? Int ?? ((args?["intervalHours"] as? Int ?? 24) * 3600)
       )
@@ -728,16 +730,7 @@ final class BackupPlatformChannels {
       let requiresNetwork = args?["requiresNetwork"] as? Bool ?? true
       let lastCompletedAt = (args?["lastCompletedAt"] as? NSNumber)?.doubleValue
       Self.schedulerQueue.async { [weak self] in
-        defaults.set(enabled, forKey: Self.scheduleEnabledKey)
-        if !enabled {
-          defaults.removeObject(forKey: Self.scheduleLastCompletedKey)
-          BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.scheduledBackupTaskId)
-          DispatchQueue.main.async {
-            self?.didUpdateSchedule = true
-            result(nil)
-          }
-          return
-        }
+        defaults.set(true, forKey: Self.scheduleEnabledKey)
         defaults.set(max(60, intervalSeconds), forKey: Self.scheduleIntervalKey)
         defaults.set(requiresNetwork, forKey: Self.scheduleNetworkKey)
         if let lastCompletedAt, lastCompletedAt > 0 {
@@ -762,15 +755,7 @@ final class BackupPlatformChannels {
         result(nil)
       }
     case "cancelSchedule":
-      Self.schedulerQueue.async { [weak self] in
-        defaults.set(false, forKey: Self.scheduleEnabledKey)
-        defaults.removeObject(forKey: Self.scheduleLastCompletedKey)
-        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.scheduledBackupTaskId)
-        DispatchQueue.main.async {
-          self?.didUpdateSchedule = true
-          result(nil)
-        }
-      }
+      cancelScheduledTask(defaults: defaults, result: result)
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -780,7 +765,7 @@ final class BackupPlatformChannels {
     if let attrs = try? FileManager.default.attributesOfItem(atPath: sourceURL.path),
        let fileSize = attrs[.size] as? NSNumber {
       if fileSize.int64Value > maxBytes {
-        throw ChannelError.sizeLimitExceeded
+        throw BackupChannelError.sizeLimitExceeded
       }
       if (attrs[.type] as? FileAttributeType) == .typeRegular {
         if FileManager.default.fileExists(atPath: destinationURL.path) {

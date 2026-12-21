@@ -246,10 +246,15 @@ final class ScheduledBackupCoordinator {
         isBackground: isBackground,
         forceImmediate: forceImmediate,
       );
-      if (eligibility.earlyResult != null) return eligibility.earlyResult!;
-
-      final config = eligibility.config!;
-      final now = eligibility.now!;
+      final BackupConfig config;
+      final int now;
+      switch (eligibility) {
+        case _EligibilityStop(:final result):
+          return result;
+        case _EligibilityProceed(config: final c, now: final n):
+          config = c;
+          now = n;
+      }
       resolvedConfig = config;
       resolvedNow = now;
 
@@ -257,42 +262,23 @@ final class ScheduledBackupCoordinator {
       if (config.encrypted) {
         final passkeyRead = await _configStore.readStoredPasskeySafe();
         if (passkeyRead.readFailed) {
-          const message =
-              'Failed to read scheduled backup passkey from secure storage.';
-          await _configStore.bestEffort(
-            'Failed to record passkey read error',
-            () => _configStore.recordConfigError(
-              config: config,
-              code: BackupErrorCode.unknown,
-              message: message,
-              now: now,
-            ),
-          );
-          return err(
-            const ServiceError(
-              type: BackupErrorCode.unknown,
-              description: message,
-            ),
+          return await _failWithConfigError(
+            config: config,
+            now: now,
+            code: BackupErrorCode.unknown,
+            message:
+                'Failed to read scheduled backup passkey from secure storage.',
+            warningMessage: 'Failed to record passkey read error',
           );
         }
         passkey = passkeyRead.passkey;
         if (passkey == null || passkey.isEmpty) {
-          const message =
-              'Scheduled backup passkey is missing. Re-enable encryption in Backup Settings.';
-          await _configStore.bestEffort(
-            'Failed to record missing passkey error',
-            () => _configStore.recordConfigError(
-              config: config,
-              code: BackupErrorCode.passkeyMissing,
-              message: message,
-              now: now,
-            ),
-          );
-          return err(
-            const ServiceError(
-              type: BackupErrorCode.passkeyMissing,
-              description: message,
-            ),
+          return await _failWithConfigError(
+            config: config,
+            now: now,
+            code: BackupErrorCode.passkeyMissing,
+            message: 'Scheduled backup passkey is missing. Re-enable encryption in Backup Settings.',
+            warningMessage: 'Failed to record missing passkey error',
           );
         }
       }
@@ -301,18 +287,12 @@ final class ScheduledBackupCoordinator {
         failureDescription: 'Failed to capture database snapshot for backup',
       );
       if (snapshotResult.isErr()) {
-        final message = snapshotResult.error.description;
-        await _configStore.bestEffort(
-          'Failed to record snapshot error',
-          () => _configStore.recordConfigError(
-            config: config,
-            code: BackupErrorCode.unknown,
-            message: message,
-            now: now,
-          ),
-        );
-        return err(
-          ServiceError(type: BackupErrorCode.unknown, description: message),
+        return await _failWithConfigError(
+          config: config,
+          now: now,
+          code: BackupErrorCode.unknown,
+          message: snapshotResult.error.description,
+          warningMessage: 'Failed to record snapshot error',
         );
       }
 
@@ -340,36 +320,21 @@ final class ScheduledBackupCoordinator {
       }
     } on BackupImportValidationException catch (e, st) {
       _logger.warning('Scheduled backup staging validation failed', e, st);
-      if (resolvedConfig != null && resolvedNow != null) {
-        await _configStore.bestEffort(
-          'Failed to record staging validation error',
-          () => _configStore.recordConfigError(
-            config: resolvedConfig!,
-            code: BackupErrorCode.unknown,
-            message: e.message,
-            now: resolvedNow!,
-          ),
-        );
-      }
-      return err(
-        ServiceError(type: BackupErrorCode.unknown, description: e.message),
+      return _failWithConfigError(
+        config: resolvedConfig,
+        now: resolvedNow,
+        code: BackupErrorCode.unknown,
+        message: e.message,
+        warningMessage: 'Failed to record staging validation error',
       );
     } catch (e, st) {
       _logger.severe('Scheduled backup execution failed', e, st);
-      const message = 'Failed to execute scheduled backup';
-      if (resolvedConfig != null && resolvedNow != null) {
-        await _configStore.bestEffort(
-          'Failed to record execution error',
-          () => _configStore.recordConfigError(
-            config: resolvedConfig!,
-            code: BackupErrorCode.unknown,
-            message: message,
-            now: resolvedNow!,
-          ),
-        );
-      }
-      return err(
-        const ServiceError(type: BackupErrorCode.unknown, description: message),
+      return _failWithConfigError(
+        config: resolvedConfig,
+        now: resolvedNow,
+        code: BackupErrorCode.unknown,
+        message: 'Failed to execute scheduled backup',
+        warningMessage: 'Failed to record execution error',
       );
     } finally {
       if (isBackground && _isIos) {
@@ -389,46 +354,47 @@ final class ScheduledBackupCoordinator {
     }
   }
 
-  Future<
-    ({
-      BackupConfig? config,
-      int? now,
-      Result<ScheduledBackupRunResult, ServiceError<BackupErrorCode>>?
-      earlyResult,
-    })
-  >
-  _checkEligibility({
+  Future<Result<ScheduledBackupRunResult, ServiceError<BackupErrorCode>>>
+  _failWithConfigError({
+    required BackupConfig? config,
+    required int? now,
+    required BackupErrorCode code,
+    required String message,
+    required String warningMessage,
+  }) async {
+    if (config != null && now != null) {
+      await _configStore.bestEffort(
+        warningMessage,
+        () => _configStore.recordConfigError(
+          config: config,
+          code: code,
+          message: message,
+          now: now,
+        ),
+      );
+    }
+    return err(ServiceError(type: code, description: message));
+  }
+
+  Future<_EligibilityCheck> _checkEligibility({
     required bool isBackground,
     required bool forceImmediate,
   }) async {
-    Result<ScheduledBackupRunResult, ServiceError<BackupErrorCode>> earlyOk(
-      ScheduledBackupRunOutcome outcome,
-    ) => ok(ScheduledBackupRunResult(outcome: outcome));
+    _EligibilityStop stopOk(ScheduledBackupRunOutcome outcome) =>
+        _EligibilityStop(ok(ScheduledBackupRunResult(outcome: outcome)));
 
     if (await _profileDao.count() == 0) {
-      return (
-        config: null,
-        now: null,
-        earlyResult: earlyOk(ScheduledBackupRunOutcome.disabled),
-      );
+      return stopOk(ScheduledBackupRunOutcome.disabled);
     }
 
     final config = await _configStore.selectConfigModel();
     if (config == null || !config.backupsOn) {
-      return (
-        config: null,
-        now: null,
-        earlyResult: earlyOk(ScheduledBackupRunOutcome.disabled),
-      );
+      return stopOk(ScheduledBackupRunOutcome.disabled);
     }
 
     final now = _nowUnix();
     if (await _hasActiveInProgressRun(now, config)) {
-      return (
-        config: null,
-        now: null,
-        earlyResult: earlyOk(ScheduledBackupRunOutcome.alreadyRunning),
-      );
+      return stopOk(ScheduledBackupRunOutcome.alreadyRunning);
     }
 
     if (!forceImmediate) {
@@ -438,11 +404,7 @@ final class ScheduledBackupCoordinator {
       if (lastCompleted?.finishedAt != null) {
         final elapsed = now - lastCompleted!.finishedAt!;
         if (elapsed >= 0 && elapsed < config.schedule.intervalSeconds) {
-          return (
-            config: null,
-            now: null,
-            earlyResult: earlyOk(ScheduledBackupRunOutcome.notDue),
-          );
+          return stopOk(ScheduledBackupRunOutcome.notDue);
         }
       }
       if (!isBackground &&
@@ -450,46 +412,38 @@ final class ScheduledBackupCoordinator {
           now >= config.lastErrorAt! &&
           (now - config.lastErrorAt!) <
               foregroundErrorRetryCooldown.inSeconds) {
-        return (
-          config: null,
-          now: null,
-          earlyResult: earlyOk(ScheduledBackupRunOutcome.cooldownActive),
-        );
+        return stopOk(ScheduledBackupRunOutcome.cooldownActive);
       }
     }
 
     if (config.provider.isCloudProvider) {
       if (config.wifiOnly && !await _connectivityService.isOnWifi()) {
-        return (
-          config: null,
-          now: null,
-          earlyResult: forceImmediate
-              ? err<ScheduledBackupRunResult, ServiceError<BackupErrorCode>>(
+        return forceImmediate
+            ? _EligibilityStop(
+                err(
                   const ServiceError(
                     type: BackupErrorCode.wifiRequired,
                     description: 'Wi-Fi is required by your backup settings. Connect to Wi-Fi or turn off Wi-Fi only.',
                   ),
-                )
-              : earlyOk(ScheduledBackupRunOutcome.deferredWifi),
-        );
+                ),
+              )
+            : stopOk(ScheduledBackupRunOutcome.deferredWifi);
       }
       if (!config.wifiOnly && !await _connectivityService.isConnected()) {
-        return (
-          config: null,
-          now: null,
-          earlyResult: forceImmediate
-              ? err<ScheduledBackupRunResult, ServiceError<BackupErrorCode>>(
+        return forceImmediate
+            ? _EligibilityStop(
+                err(
                   const ServiceError(
                     type: BackupErrorCode.networkError,
                     description: 'No internet connection. Connect to a network and try again.',
                   ),
-                )
-              : earlyOk(ScheduledBackupRunOutcome.deferredOffline),
-        );
+                ),
+              )
+            : stopOk(ScheduledBackupRunOutcome.deferredOffline);
       }
     }
 
-    return (config: config, now: now, earlyResult: null);
+    return _EligibilityProceed(config, now);
   }
 
   Future<({File file, String fileName, int migrationVersion, int sizeBytes})>
@@ -842,4 +796,21 @@ final class ScheduledBackupCoordinator {
       }
     }
   }
+}
+
+sealed class _EligibilityCheck {
+  const _EligibilityCheck();
+}
+
+final class _EligibilityProceed extends _EligibilityCheck {
+  final BackupConfig config;
+  final int now;
+
+  const _EligibilityProceed(this.config, this.now);
+}
+
+final class _EligibilityStop extends _EligibilityCheck {
+  final Result<ScheduledBackupRunResult, ServiceError<BackupErrorCode>> result;
+
+  const _EligibilityStop(this.result);
 }

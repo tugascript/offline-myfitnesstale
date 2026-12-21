@@ -487,26 +487,39 @@ class BackupCubit extends Cubit<BackupState> {
     await checkDueBackupIfNeeded(force: true);
   }
 
+  static bool _isWithinDuration(
+    DateTime? since,
+    Duration window,
+    DateTime nowUtc,
+  ) {
+    if (since == null) return false;
+    final elapsed = nowUtc.difference(since);
+    return !elapsed.isNegative && elapsed < window;
+  }
+
+  Future<BackupConfigDto?> _reloadConfigOr(BackupConfigDto? fallback) async {
+    final configResult = await _backupRepository.getBackupConfig();
+    return configResult.isOk() ? configResult.value : fallback;
+  }
+
   Future<void> checkDueBackupIfNeeded({bool force = false}) async {
     if (isClosed || state.isBusy) return;
     final currentConfig = state.config;
     final now = DateTime.now();
     if (currentConfig != null) {
       if (!currentConfig.backupsOn) return;
-      final lastFinished = currentConfig.lastCompletedBackup?.finishedAt;
-      if (lastFinished != null) {
-        final elapsed = now.toUtc().difference(lastFinished);
-        if (!elapsed.isNegative && elapsed < currentConfig.schedule.interval) {
-          return;
-        }
-      }
-      final lastErrorAt = currentConfig.lastErrorAt;
-      if (lastErrorAt != null) {
-        final elapsed = now.toUtc().difference(lastErrorAt);
-        if (!elapsed.isNegative &&
-            elapsed < BackupRepository.foregroundErrorRetryCooldown) {
-          return;
-        }
+      final nowUtc = now.toUtc();
+      if (_isWithinDuration(
+            currentConfig.lastCompletedBackup?.finishedAt,
+            currentConfig.schedule.interval,
+            nowUtc,
+          ) ||
+          _isWithinDuration(
+            currentConfig.lastErrorAt,
+            BackupRepository.foregroundErrorRetryCooldown,
+            nowUtc,
+          )) {
+        return;
       }
     }
     if (!force &&
@@ -537,26 +550,17 @@ class BackupCubit extends Cubit<BackupState> {
             ScheduledBackupRunOutcome.deferredWifi ||
             ScheduledBackupRunOutcome.deferredOffline => false,
           };
-      if (shouldReloadConfig) {
-        final configResult = await _backupRepository.getBackupConfig();
-        if (isClosed) return;
-        emit(
-          state.copyWith(
-            isRunningScheduledBackup: false,
-            config: Nullable(
-              configResult.isOk() ? configResult.value : state.config,
-            ),
-            lastScheduledBackup: const Nullable(null),
-          ),
-        );
-      } else {
-        emit(
-          state.copyWith(
-            isRunningScheduledBackup: false,
-            lastScheduledBackup: const Nullable(null),
-          ),
-        );
-      }
+      final nextConfig = shouldReloadConfig
+          ? await _reloadConfigOr(state.config)
+          : state.config;
+      if (isClosed) return;
+      emit(
+        state.copyWith(
+          isRunningScheduledBackup: false,
+          config: shouldReloadConfig ? Nullable(nextConfig) : null,
+          lastScheduledBackup: const Nullable(null),
+        ),
+      );
     } catch (_) {
       if (!isClosed) {
         emit(
@@ -760,14 +764,12 @@ class BackupCubit extends Cubit<BackupState> {
     if (isClosed) return;
 
     if (result.isErr()) {
-      final configResult = await _backupRepository.getBackupConfig();
+      final nextConfig = await _reloadConfigOr(state.config);
       if (isClosed) return;
       emit(
         state.copyWith(
           isRunningScheduledBackup: false,
-          config: Nullable(
-            configResult.isOk() ? configResult.value : state.config,
-          ),
+          config: Nullable(nextConfig),
           error: Nullable(_toErrorState(result.error)),
         ),
       );
@@ -793,18 +795,17 @@ class BackupCubit extends Cubit<BackupState> {
     final completedRecord = result.value.record;
     // Reload from SQLite so any self-healed destinationUri/destinationLabel
     // written during upload is reflected in state.
-    final configResult = await _backupRepository.getBackupConfig();
+    final updatedConfig = await _reloadConfigOr(
+      state.config?.copyWith(
+        lastCompletedBackup: completedRecord != null
+            ? Nullable(completedRecord)
+            : null,
+        lastError: const Nullable(null),
+        lastErrorCode: const Nullable(null),
+        lastErrorAt: const Nullable(null),
+      ),
+    );
     if (isClosed) return;
-    final updatedConfig = configResult.isOk()
-        ? configResult.value
-        : state.config?.copyWith(
-            lastCompletedBackup: completedRecord != null
-                ? Nullable(completedRecord)
-                : null,
-            lastError: const Nullable(null),
-            lastErrorCode: const Nullable(null),
-            lastErrorAt: const Nullable(null),
-          );
 
     emit(
       state.copyWith(
