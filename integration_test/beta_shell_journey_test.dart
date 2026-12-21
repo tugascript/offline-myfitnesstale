@@ -137,7 +137,7 @@ Future<void> _visitQuickActions(
     'workout-plans': ('training', 'Workout Plans'),
     'workout-history': ('training', 'Workouts'),
     'workout-plan-history': ('training', 'Workout Plans'),
-    'weight-records': ('weight', 'Weight Logs'),
+    'weight-records': ('weight', 'Weight Records'),
     'weight-goal': ('weight', 'Weight Goals'),
     'exercises': ('exercises', 'Exercises'),
     'exercise-progress': ('exercises', 'Exercise Progress'),

@@ -122,21 +122,21 @@ void main() {
         tester,
         category: 'weight',
         destination: 'weight-records',
-        page: find.textContaining('Weight Logs'),
+        page: find.textContaining('Weight Records'),
       );
       await tester.tap(find.byKey(const ValueKey('weight-record-add')));
       await harness.pumpUntilFound(tester, find.text('LOG WEIGHT'));
       await _enterField(tester, 'Weight', '82.50');
       await _enterField(tester, 'Body Fat Percentage', '18.50');
       await tester.tap(find.text('LOG WEIGHT'));
-      await harness.pumpUntilFound(tester, find.textContaining('82.50KG'));
+      await harness.pumpUntilFound(tester, find.textContaining('82.50 KG'));
 
       await tester.tap(find.byKey(const ValueKey('latest-weight-record-edit')));
-      await harness.pumpUntilFound(tester, find.text('UPDATE WEIGHT LOG'));
+      await harness.pumpUntilFound(tester, find.text('UPDATE WEIGHT RECORD'));
       await _enterField(tester, 'Weight', '81.25');
       await _enterField(tester, 'Body Fat Percentage', '17.50');
-      await tester.tap(find.text('UPDATE WEIGHT LOG'));
-      await harness.pumpUntilFound(tester, find.textContaining('81.25KG'));
+      await tester.tap(find.text('UPDATE WEIGHT RECORD'));
+      await harness.pumpUntilFound(tester, find.textContaining('81.25 KG'));
 
       await harness.pageBack(
         tester,
@@ -156,9 +156,9 @@ void main() {
       await harness.pumpUntilFound(tester, find.textContaining('75.00 KG'));
 
       await tester.tap(find.byKey(const ValueKey('active-weight-goal-edit')));
-      await harness.pumpUntilFound(tester, find.text('UPDATE'));
+      await harness.pumpUntilFound(tester, find.text('UPDATE WEIGHT GOAL'));
       await _enterField(tester, 'Weight', '76.00');
-      await tester.tap(find.text('UPDATE'));
+      await tester.tap(find.text('UPDATE WEIGHT GOAL'));
       await harness.pumpUntilFound(tester, find.textContaining('76.00 KG'));
 
       await harness.restartPreservingData(tester);
@@ -174,15 +174,15 @@ void main() {
         tester,
         category: 'weight',
         destination: 'weight-records',
-        page: find.textContaining('Weight Logs'),
+        page: find.textContaining('Weight Records'),
       );
-      await harness.pumpUntilFound(tester, find.textContaining('81.25KG'));
+      await harness.pumpUntilFound(tester, find.textContaining('81.25 KG'));
       await tester.tap(
         find.byKey(const ValueKey('latest-weight-record-delete')),
       );
-      await harness.pumpUntilFound(tester, find.text('DELETE WEIGHT LOG'));
-      await tester.tap(find.text('CONFIRM'));
-      await harness.pumpUntilFound(tester, find.text('No weight logs'));
+      await harness.pumpUntilFound(tester, find.text('DELETE WEIGHT RECORD'));
+      await tester.tap(find.text('DELETE'));
+      await harness.pumpUntilFound(tester, find.text('No weight records'));
 
       await harness.pageBack(
         tester,
@@ -198,7 +198,7 @@ void main() {
       await harness.pumpUntilFound(tester, find.textContaining('76.00 KG'));
       await tester.tap(find.byKey(const ValueKey('active-weight-goal-delete')));
       await harness.pumpUntilFound(tester, find.text('DELETE WEIGHT GOAL'));
-      await tester.tap(find.text('CONFIRM'));
+      await tester.tap(find.text('DELETE'));
       await harness.pumpUntilFound(tester, find.text('No weight goals'));
       expect(await _count(db, WeightRecord.table), 0);
       expect(await _count(db, WeightGoal.table), 0);
