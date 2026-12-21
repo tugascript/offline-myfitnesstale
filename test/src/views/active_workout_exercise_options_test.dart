@@ -89,7 +89,7 @@ class _TestActiveWorkoutCubit extends ActiveWorkoutCubit {
   }) async {}
 
   @override
-  Future<void> logExerciseSet({
+  Future<bool> logExerciseSet({
     required int position,
     required int reps,
     required int weight,
@@ -103,6 +103,7 @@ class _TestActiveWorkoutCubit extends ActiveWorkoutCubit {
         state.currentSelectedExerciseId ?? currentExercise.exerciseId,
       );
     }
+    return true;
   }
 }
 
