@@ -108,7 +108,7 @@ void main() {
           isEmpty,
         );
         await tap(find.text('SAVE'));
-        await harness.pumpUntilFound(tester, find.text('START WORKOUT'));
+        await harness.pumpUntilFound(tester, find.text('START'));
         expect(
           await db.query(Workout.table, where: 'name = ?', whereArgs: [name]),
           hasLength(1),

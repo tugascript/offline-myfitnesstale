@@ -1433,4 +1433,348 @@ void main() {
       expect(find.text('Resume unfinished changes?'), findsNothing);
     },
   );
+
+  testWidgets(
+    'EditorWorkspace retries failed autosave on lifecycle pause instead of leaving stale draft',
+    (tester) async {
+      final dao = EditorDraftDao();
+      const scope = 'test:failed-autosave-retry';
+      final dataVersion = ValueNotifier<int>(0);
+      addTearDown(dataVersion.dispose);
+      var currentId = 1;
+      final db = await testDatabase.db;
+      addTearDown(() async {
+        await db.execute('DROP TRIGGER IF EXISTS fail_draft_update_test');
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EditorWorkspace(
+            scope: scope,
+            title: 'Test Editor',
+            header: const Text('Header'),
+            dataVersion: dataVersion,
+            buildItems: () => [
+              {'id': currentId},
+            ],
+            restore: (_) {},
+            add: () {},
+            addLabel: 'Add item',
+            save: () async => true,
+            busy: false,
+            sliver: const SliverToBoxAdapter(child: Text('Body')),
+          ),
+        ),
+      );
+      await pumpUntilFound(tester, find.text('Body'));
+
+      // Save Draft v1.
+      currentId = 2;
+      dataVersion.value++;
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.runAsync(() async {
+        final raw = await dao.read(scope);
+        expect(raw, contains('"id":2'));
+      });
+      await tester.pump();
+      expect(
+        find.text('Unsaved changes · Draft saved locally'),
+        findsOneWidget,
+      );
+
+      // Fail UPDATE for Edit v2.
+      await tester.runAsync(() async {
+        await db.execute('''
+          CREATE TRIGGER fail_draft_update_test BEFORE UPDATE ON ${EditorDraft.table}
+          BEGIN
+            SELECT RAISE(ABORT, 'simulated update failure');
+          END;
+        ''');
+      });
+      currentId = 3;
+      dataVersion.value++;
+      await tester.pump(const Duration(milliseconds: 450));
+      await pumpUntilFound(
+        tester,
+        find.text('Unsaved changes · Local draft failed to save'),
+      );
+      expect(
+        find.text('Unsaved changes · Local draft failed to save'),
+        findsOneWidget,
+      );
+      expect(await tester.runAsync(() => dao.read(scope)), contains('"id":2'));
+
+      // Clear trigger and pause app — failed autosave must retry v2.
+      await tester.runAsync(
+        () => db.execute('DROP TRIGGER IF EXISTS fail_draft_update_test'),
+      );
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await pumpUntilFound(
+        tester,
+        find.text('Unsaved changes · Draft saved locally'),
+      );
+      expect(await tester.runAsync(() => dao.read(scope)), contains('"id":3'));
+    },
+  );
+
+  testWidgets(
+    'EditorWorkspace reschedules autosave on Continue editing after failed autosave',
+    (tester) async {
+      final dao = EditorDraftDao();
+      const scope = 'test:failed-autosave-continue';
+      final dataVersion = ValueNotifier<int>(0);
+      addTearDown(dataVersion.dispose);
+      var currentId = 1;
+      final db = await testDatabase.db;
+      addTearDown(() async {
+        await db.execute('DROP TRIGGER IF EXISTS fail_draft_update_continue');
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EditorWorkspace(
+            scope: scope,
+            title: 'Test Editor',
+            header: const Text('Header'),
+            dataVersion: dataVersion,
+            buildItems: () => [
+              {'id': currentId},
+            ],
+            restore: (_) {},
+            add: () {},
+            addLabel: 'Add item',
+            save: () async => true,
+            busy: false,
+            sliver: const SliverToBoxAdapter(child: Text('Body')),
+          ),
+        ),
+      );
+      await pumpUntilFound(tester, find.text('Body'));
+
+      // Save Draft v1.
+      currentId = 2;
+      dataVersion.value++;
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.runAsync(() async {
+        expect(await dao.read(scope), contains('"id":2'));
+      });
+
+      // Fail UPDATE for Edit v2.
+      await tester.runAsync(() async {
+        await db.execute('''
+          CREATE TRIGGER fail_draft_update_continue BEFORE UPDATE ON ${EditorDraft.table}
+          BEGIN
+            SELECT RAISE(ABORT, 'simulated update failure');
+          END;
+        ''');
+      });
+      currentId = 3;
+      dataVersion.value++;
+      await tester.pump(const Duration(milliseconds: 450));
+      await pumpUntilFound(
+        tester,
+        find.text('Unsaved changes · Local draft failed to save'),
+      );
+      expect(
+        find.text('Unsaved changes · Local draft failed to save'),
+        findsOneWidget,
+      );
+
+      // Clear trigger, tap Back -> Continue editing, and verify rescheduled autosave persists v2.
+      await tester.runAsync(
+        () => db.execute('DROP TRIGGER IF EXISTS fail_draft_update_continue'),
+      );
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('CONTINUE EDITING'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 450));
+      await pumpUntilFound(
+        tester,
+        find.text('Unsaved changes · Draft saved locally'),
+      );
+      expect(await tester.runAsync(() => dao.read(scope)), contains('"id":3'));
+    },
+  );
+
+  testWidgets(
+    'EditorWorkspace blocks exit when reverting to clean fails to delete draft',
+    (tester) async {
+      final dao = EditorDraftDao();
+      const scope = 'test:failed-delete-exit';
+      final dataVersion = ValueNotifier<int>(0);
+      addTearDown(dataVersion.dispose);
+      var currentId = 1;
+      final db = await testDatabase.db;
+      addTearDown(() async {
+        await db.execute('DROP TRIGGER IF EXISTS fail_draft_delete_exit');
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => AppElevatedButton(
+                label: 'Open Editor',
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => EditorWorkspace(
+                        scope: scope,
+                        title: 'Test Editor',
+                        header: const Text('Header'),
+                        dataVersion: dataVersion,
+                        buildItems: () => [
+                          {'id': currentId},
+                        ],
+                        restore: (_) {},
+                        add: () {},
+                        addLabel: 'Add item',
+                        save: () async => true,
+                        busy: false,
+                        sliver: const SliverToBoxAdapter(child: Text('Body')),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('OPEN EDITOR'));
+      await pumpUntilFound(tester, find.text('Body'));
+
+      // Save Draft v1.
+      currentId = 2;
+      dataVersion.value++;
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.runAsync(() async {
+        expect(await dao.read(scope), contains('"id":2'));
+      });
+
+      // Block DELETE and revert back to clean.
+      await tester.runAsync(() async {
+        await db.execute('''
+          CREATE TRIGGER fail_draft_delete_exit BEFORE DELETE ON ${EditorDraft.table}
+          BEGIN
+            SELECT RAISE(ABORT, 'simulated delete failure');
+          END;
+        ''');
+      });
+      currentId = 1;
+      dataVersion.value++;
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+      expect(await tester.runAsync(() => dao.read(scope)), contains('"id":2'));
+
+      // Back must show error and stay in the editor.
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Could not update draft.'), findsOneWidget);
+      expect(find.text('Local draft could not be removed'), findsOneWidget);
+      expect(find.text('Body'), findsOneWidget);
+
+      // Clear trigger and exit cleanly.
+      await tester.runAsync(
+        () => db.execute('DROP TRIGGER IF EXISTS fail_draft_delete_exit'),
+      );
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await pumpUntilFound(tester, find.text('OPEN EDITOR'));
+      expect(find.text('OPEN EDITOR'), findsOneWidget);
+      expect(await tester.runAsync(() => dao.read(scope)), isNull);
+    },
+  );
+
+  testWidgets(
+    'EditorWorkspace does not silently delete draft on pause after aborted Discard',
+    (tester) async {
+      final dao = EditorDraftDao();
+      const scope = 'test:aborted-discard-delete';
+      final dataVersion = ValueNotifier<int>(0);
+      addTearDown(dataVersion.dispose);
+      var currentId = 1;
+      final db = await testDatabase.db;
+      addTearDown(() async {
+        await db.execute('DROP TRIGGER IF EXISTS fail_draft_delete_discard');
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EditorWorkspace(
+            scope: scope,
+            title: 'Test Editor',
+            header: const Text('Header'),
+            dataVersion: dataVersion,
+            buildItems: () => [
+              {'id': currentId},
+            ],
+            restore: (_) {},
+            add: () {},
+            addLabel: 'Add item',
+            save: () async => true,
+            busy: false,
+            sliver: const SliverToBoxAdapter(child: Text('Body')),
+          ),
+        ),
+      );
+      await pumpUntilFound(tester, find.text('Body'));
+
+      // Save Draft v1.
+      currentId = 2;
+      dataVersion.value++;
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.runAsync(() async {
+        expect(await dao.read(scope), contains('"id":2'));
+      });
+
+      // Block DELETE, attempt Discard via Back, and verify it fails cleanly.
+      await tester.runAsync(() async {
+        await db.execute('''
+          CREATE TRIGGER fail_draft_delete_discard BEFORE DELETE ON ${EditorDraft.table}
+          BEGIN
+            SELECT RAISE(ABORT, 'simulated delete failure');
+          END;
+        ''');
+      });
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('DISCARD'));
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Could not update draft.'), findsOneWidget);
+
+      // Clear trigger and pause app — aborted Discard must NOT wipe the draft.
+      await tester.runAsync(
+        () => db.execute('DROP TRIGGER IF EXISTS fail_draft_delete_discard'),
+      );
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+      expect(await tester.runAsync(() => dao.read(scope)), contains('"id":2'));
+    },
+  );
 }

@@ -49,8 +49,10 @@ import 'package:myfitnesstale/src/utils/nullable.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/view_models/states/workout_plan_record_state.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/view_models/workout_plan_record_cubit.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/widgets/active/active_plan_actions.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/active/active_plan_app_bar_menu.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/active/active_plan_progress_summary.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/widgets/active/active_workout_plan_content.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/active/active_workout_plan_schedule_card.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/workout_plan_weeks_strip.dart';
 
@@ -680,4 +682,335 @@ void main() {
       expect(tester.getSize(notesToggle).height, greaterThanOrEqualTo(48.0));
     },
   );
+
+  group('undoSkipPlanSlots during in-flight operations', () {
+    final testDatabase = TestDatabase();
+
+    setUpAll(() async {
+      await testDatabase.initialize();
+    });
+
+    tearDown(() async {
+      await testDatabase.clearWorkoutPlanTables();
+      await testDatabase.clearWorkoutTables();
+    });
+
+    tearDownAll(() async {
+      await testDatabase.destroy();
+    });
+
+    Future<
+      ({
+        WorkoutPlanRecordDto skippedRecord,
+        List<UndoSkipPlanSlotInput> undoSlots,
+        _TestablePlanRecordCubit cubit,
+      })
+    >
+    seedSkippedPlanRecord() async {
+      final db = await testDatabase.db;
+      final workoutId = await db.insert(
+        Workout.table,
+        Workout.create(
+          name: 'Undo Queue Workout',
+          difficulty: Difficulty.beginner,
+        ).toMap(),
+      );
+      final planId = await db.insert(
+        WorkoutPlan.table,
+        WorkoutPlan.create(
+          name: 'Undo Queue Plan',
+          difficulty: Difficulty.beginner,
+          totalWeeks: 1,
+          totalWorkouts: 1,
+          createdBy: CreatedBy.user,
+        ).toMap(),
+      );
+      final weekId = await db.insert(
+        WorkoutPlanWeek.table,
+        WorkoutPlanWeek.create(
+          workoutPlanId: planId,
+          planVersion: 1,
+          phase: WorkoutPhase.hypertrophy,
+          startWeek: 1,
+          endWeek: 1,
+          totalDays: 1,
+          totalWorkouts: 1,
+          scheduleMode: WorkoutPlanWeekScheduleMode.manual,
+        ).toMap(),
+      );
+      final day1Id = await db.insert(
+        WorkoutPlanDay.table,
+        WorkoutPlanDay.create(
+          workoutPlanId: planId,
+          workoutPlanWeekId: weekId,
+          planVersion: 1,
+          day: 1,
+          totalWorkouts: 1,
+          isRestDay: false,
+        ).toMap(),
+      );
+      await db.insert(
+        WorkoutPlanWorkout.table,
+        WorkoutPlanWorkout.create(
+          workoutPlanId: planId,
+          workoutPlanWeekId: weekId,
+          workoutPlanDayId: day1Id,
+          planVersion: 1,
+          position: 1,
+          workoutId: workoutId,
+        ).toMap(),
+      );
+
+      final repo = WorkoutPlanRecordRepository.create();
+      final planRepo = WorkoutPlanRepository.create();
+      final createdPlanRecord = (await repo.createWorkoutPlanRecord(
+        WorkoutPlanRecordInput(workoutPlanId: planId),
+      )).value;
+      final planDto = (await planRepo.getWorkoutPlan(planId)).value;
+      final afterSkip = (await repo.skipPlanWorkout(
+        workoutPlanRecordId: createdPlanRecord.id,
+        week: 1,
+        day: 1,
+        workoutPosition: 1,
+        workoutId: workoutId,
+      )).value;
+      final undoSlots = UndoSkipPlanSlotInput.diffSkippedSlots(
+        before: createdPlanRecord,
+        after: afterSkip,
+        week: 1,
+      );
+
+      final cubit = _TestablePlanRecordCubit(
+        workoutPlanRecordRepository: repo,
+        workoutPlanRepository: planRepo,
+      );
+      cubit.seedState(
+        WorkoutPlanRecordState.initial().copyWith(
+          hasLoadedActivePlan: true,
+          currentPlanRecord: CurrentWorkoutPlanRecordState(
+            workoutPlan: planDto,
+            currentPlanRecord: afterSkip,
+            completedWorkouts: 0,
+            totalWorkouts: 1,
+            currentWeek: 1,
+            currentDay: 1,
+            workoutIndex: 0,
+            todaysWorkouts: const [],
+          ),
+        ),
+      );
+      return (skippedRecord: afterSkip, undoSlots: undoSlots, cubit: cubit);
+    }
+
+    testWidgets(
+      'queues undo behind in-flight loading state and restores skipped slot',
+      (tester) async {
+        final seeded = (await tester.runAsync(seedSkippedPlanRecord))!;
+        final cubit = seeded.cubit;
+        addTearDown(cubit.close);
+
+        // Simulate an in-flight operation.
+        cubit.seedState(cubit.state.copyWith(isLoading: true));
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => AppElevatedButton(
+                  label: 'Show Undo',
+                  onPressed: () {
+                    showUndoSkipSnackBar(
+                      context,
+                      cubit: cubit,
+                      message: 'Skipped workout',
+                      planRecordId: seeded.skippedRecord.id,
+                      week: 1,
+                      slots: seeded.undoSlots,
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('SHOW UNDO'));
+        await tester.pumpAndSettle();
+
+        // Tap Undo while cubit is still busy — must remain queued, not applied yet.
+        await tester.tap(find.text('Undo'));
+        await tester.pump();
+        expect(
+          cubit.state.currentPlanRecord.currentPlanRecord?.status,
+          ProgressStatus.skipped,
+        );
+
+        // Release the in-flight operation; Undo should execute automatically.
+        cubit.seedState(cubit.state.copyWith(isLoading: false));
+        for (var i = 0; i < 40; i++) {
+          if (cubit.state.currentPlanRecord.currentPlanRecord?.status ==
+                  ProgressStatus.inProgress &&
+              !cubit.state.isLoading) {
+            break;
+          }
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 25)),
+          );
+          await tester.pump();
+        }
+
+        expect(
+          cubit.state.currentPlanRecord.currentPlanRecord?.status,
+          ProgressStatus.inProgress,
+        );
+        expect(cubit.state.error, isNull);
+        expect(
+          find.text(
+            'Could not undo skip because this plan is no longer active.',
+          ),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets(
+      'surfaces explicit error snackbar when plan is deleted during in-flight operation',
+      (tester) async {
+        final seeded = (await tester.runAsync(seedSkippedPlanRecord))!;
+        final cubit = seeded.cubit;
+        addTearDown(cubit.close);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => AppElevatedButton(
+                  label: 'Show Undo',
+                  onPressed: () {
+                    showUndoSkipSnackBar(
+                      context,
+                      cubit: cubit,
+                      message: 'Skipped workout',
+                      planRecordId: seeded.skippedRecord.id,
+                      week: 1,
+                      slots: seeded.undoSlots,
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('SHOW UNDO'));
+        await tester.pumpAndSettle();
+
+        // Start deletion and tap Undo while deletion is in flight.
+        final deleteFuture = cubit.deleteWorkoutPlanRecord(
+          seeded.skippedRecord.id,
+        );
+        await tester.tap(find.text('Undo'));
+        await tester.pump();
+        final expectedError = find.text(
+          'Could not undo skip because this plan is no longer active.',
+        );
+        var deleteDone = false;
+        deleteFuture.whenComplete(() => deleteDone = true);
+        for (var i = 0; i < 80; i++) {
+          if (deleteDone && expectedError.evaluate().isNotEmpty) {
+            break;
+          }
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 25)),
+          );
+          await tester.pump();
+        }
+
+        expect(deleteDone, isTrue);
+        for (var i = 0; i < 20; i++) {
+          if (expectedError.evaluate().isNotEmpty) break;
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 25)),
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(
+          cubit.state.error?.description,
+          'Could not undo skip because this plan is no longer active.',
+        );
+        expect(expectedError, findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'ActiveWorkoutPlanContent still shows Undo snackbar after Skip Workout toggles AppSkeleton',
+      (tester) async {
+        final seeded = (await tester.runAsync(seedSkippedPlanRecord))!;
+        final cubit = seeded.cubit;
+        addTearDown(cubit.close);
+
+        // Start from the unskipped record so Skip Workout runs through AppSkeleton.
+        await tester.runAsync(() async {
+          await cubit.undoSkipPlanSlots(
+            workoutPlanRecordId: seeded.skippedRecord.id,
+            week: 1,
+            slots: seeded.undoSlots,
+          );
+        });
+
+        await tester.pumpWidget(
+          BlocProvider<WorkoutPlanRecordCubit>.value(
+            value: cubit,
+            child: MaterialApp(
+              home: Scaffold(
+                body:
+                    BlocBuilder<WorkoutPlanRecordCubit, WorkoutPlanRecordState>(
+                      builder: (context, state) => ActiveWorkoutPlanContent(
+                        state: state.currentPlanRecord,
+                        isLoading: state.isLoading,
+                      ),
+                    ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final actions = find.byKey(
+          const ValueKey('active-plan-workout-actions-1'),
+        );
+        await tester.ensureVisible(actions);
+        await tester.tap(actions);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Skip Workout').last);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AppConfirmationDialog),
+            matching: find.widgetWithText(AppTextButton, 'SKIP WORKOUT'),
+          ),
+        );
+
+        final undoFinder = find.text('Undo');
+        for (var i = 0; i < 40; i++) {
+          if (undoFinder.evaluate().isNotEmpty) break;
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 25)),
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+
+        expect(undoFinder, findsOneWidget);
+      },
+    );
+  });
+}
+
+class _TestablePlanRecordCubit extends WorkoutPlanRecordCubit {
+  _TestablePlanRecordCubit({
+    required super.workoutPlanRecordRepository,
+    required super.workoutPlanRepository,
+  });
+
+  void seedState(WorkoutPlanRecordState next) => emit(next);
 }
