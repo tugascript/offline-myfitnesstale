@@ -695,22 +695,28 @@ final class WorkoutPlanSkipStore {
         workoutRecordId,
         txn,
       );
-      if (existingRecord != null) {
-        if (existingRecord.status == ProgressStatus.completed) {
-          return err(
-            const ServiceError(
-              type: SingleErrorTypes.invalidInput,
-              description: 'Completed workouts cannot be skipped',
-            ),
-          );
-        }
-        final updatedWorkoutRecord = existingRecord.copyWith(
-          status: ProgressStatus.skipped,
-          droppedAt: Nullable(existingRecord.droppedAt ?? now),
-          updatedAt: now,
+      if (existingRecord == null) {
+        return err(
+          ServiceError(
+            type: SingleErrorTypes.notFound,
+            description: 'Workout record with id: $workoutRecordId not found',
+          ),
         );
-        await _workoutRecordDao.update(updatedWorkoutRecord, txn);
       }
+      if (existingRecord.status == ProgressStatus.completed) {
+        return err(
+          const ServiceError(
+            type: SingleErrorTypes.invalidInput,
+            description: 'Completed workouts cannot be skipped',
+          ),
+        );
+      }
+      final updatedWorkoutRecord = existingRecord.copyWith(
+        status: ProgressStatus.skipped,
+        droppedAt: Nullable(existingRecord.droppedAt ?? now),
+        updatedAt: now,
+      );
+      await _workoutRecordDao.update(updatedWorkoutRecord, txn);
     } else {
       final workout = await _workoutDao.selectOne(workoutId, txn);
       if (workout == null) {

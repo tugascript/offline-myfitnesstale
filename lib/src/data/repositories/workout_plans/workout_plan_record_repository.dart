@@ -1506,6 +1506,15 @@ final class WorkoutPlanRecordRepository implements Repository {
         id: Nullable(workoutRecordId),
       );
     } else {
+      if (existingWorkoutRecord.status == ProgressStatus.completed &&
+          status == ProgressStatus.skipped) {
+        return err(
+          const ServiceError(
+            type: SingleErrorTypes.invalidInput,
+            description: 'Completed workouts cannot be skipped',
+          ),
+        );
+      }
       updatedWorkoutRecord = existingWorkoutRecord.copyWith(
         workoutRecordId: input.workoutRecordId,
         startedAt: input.startedAt != null

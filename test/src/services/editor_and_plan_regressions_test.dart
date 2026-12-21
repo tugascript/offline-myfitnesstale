@@ -39,6 +39,8 @@ import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/workout
 import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/workout_plan_week_batch_create_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_cardio_set_exercise_upsert_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_cardio_set_upsert_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_exercise_upsert_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_upsert_input.dart';
@@ -686,6 +688,68 @@ void main() {
           row[WorkoutRecordColumns.status.value],
           ProgressStatus.completed.value,
         );
+
+        // Nonexistent existingWorkoutRecordId must return notFound.
+        final missingRes = await planRecordRepository.skipPlanWorkout(
+          workoutPlanRecordId: planRecordId,
+          week: 1,
+          day: 1,
+          workoutPosition: 1,
+          workoutId: workoutId,
+          existingWorkoutRecordId: 999999,
+        );
+        expect(missingRes.isErr(), isTrue);
+        expect(missingRes.error.type, SingleErrorTypes.notFound);
+
+        // Completed plan slot must reject skip even when existingWorkoutRecordId is null.
+        final weekRecId = await db.insert(
+          WorkoutPlanWeekRecord.table,
+          WorkoutPlanWeekRecord.create(
+            workoutPlanRecordId: planRecordId,
+            workoutPlanWeekId: planWeekId,
+            week: 1,
+            status: ProgressStatus.completed,
+          ).toMap(),
+        );
+        final dayRecId = await db.insert(
+          WorkoutPlanDayRecord.table,
+          WorkoutPlanDayRecord.create(
+            workoutPlanRecordId: planRecordId,
+            workoutPlanWeekRecordId: weekRecId,
+            workoutPlanDayId: planDayId,
+            day: 1,
+            week: 1,
+            status: ProgressStatus.completed,
+          ).toMap(),
+        );
+        final pwwId =
+            (await db.query(
+                  WorkoutPlanWorkout.table,
+                  where: WorkoutPlanWorkoutColumns.workoutPlanDayId.equal,
+                  whereArgs: [planDayId],
+                )).single[WorkoutPlanWorkoutColumns.id.value]!
+                as int;
+        await db.insert(
+          WorkoutPlanWorkoutRecord.table,
+          WorkoutPlanWorkoutRecord.create(
+            workoutPlanRecordId: planRecordId,
+            workoutPlanWeekRecordId: weekRecId,
+            workoutPlanDayRecordId: dayRecId,
+            workoutPlanWorkoutId: pwwId,
+            workoutRecordId: workoutRecordId,
+            position: 1,
+            status: ProgressStatus.completed,
+          ).toMap(),
+        );
+        final nullIdRes = await planRecordRepository.skipPlanWorkout(
+          workoutPlanRecordId: planRecordId,
+          week: 1,
+          day: 1,
+          workoutPosition: 1,
+          workoutId: workoutId,
+        );
+        expect(nullIdRes.isErr(), isTrue);
+        expect(nullIdRes.error.type, SingleErrorTypes.invalidInput);
       },
     );
 
@@ -769,5 +833,73 @@ void main() {
       expect(foreignResult.isErr(), isTrue);
       expect(foreignResult.error.type, SingleErrorTypes.invalidInput);
     });
+
+    test(
+      'batchUpsertCardioWorkoutSets rejects duplicate cardio set IDs',
+      () async {
+        final db = await testDatabase.db;
+        final cardioExId = await insertExerciseWithDetails(
+          db,
+          exercise: Exercise.create(
+            name: 'Dup Cardio Ex',
+            type: ExerciseType.cardio,
+          ),
+          details: const CardioExerciseDetails(
+            defaultMode: CardioBaseMode.time,
+            unitType: CardioUnitType.distance,
+            unit: 'm',
+          ),
+        );
+        final created = await workoutRepository.batchUpsertCardioWorkoutSets(
+          workoutId: 0,
+          creation: const WorkoutInput(
+            name: 'Dup Cardio Workout',
+            difficulty: Difficulty.beginner,
+            editorType: EditorType.cardio,
+          ),
+          inputs: [
+            WorkoutCardioSetUpsertInput(
+              setType: CardioSetType.constant,
+              rounds: 1,
+              restSecs: 30,
+              position: 1,
+              exercises: [
+                WorkoutCardioSetExerciseUpsertInput(
+                  exerciseId: cardioExId,
+                  position: 1,
+                  mode: CardioBaseMode.time,
+                  quantity: 60,
+                  restSecs: 0,
+                ),
+              ],
+            ),
+          ],
+        );
+        expect(created.isOk(), isTrue);
+        final cardioSetId = created.value.cardioSets!.single.id;
+        final dupInput = WorkoutCardioSetUpsertInput(
+          id: cardioSetId,
+          setType: CardioSetType.constant,
+          rounds: 1,
+          restSecs: 30,
+          position: 1,
+          exercises: [
+            WorkoutCardioSetExerciseUpsertInput(
+              exerciseId: cardioExId,
+              position: 1,
+              mode: CardioBaseMode.time,
+              quantity: 60,
+              restSecs: 0,
+            ),
+          ],
+        );
+        final dupResult = await workoutRepository.batchUpsertCardioWorkoutSets(
+          workoutId: created.value.id,
+          inputs: [dupInput, dupInput],
+        );
+        expect(dupResult.isErr(), isTrue);
+        expect(dupResult.error.type, SingleErrorTypes.invalidInput);
+      },
+    );
   });
 }
