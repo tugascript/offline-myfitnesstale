@@ -53,7 +53,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
   /// preserving active type, search, and filter state.
   Future<void> refreshAfterSeedInstall() async {
     if (isClosed) return;
-    final pagination = state.pagination;
+    final pagination = state.pendingWorkoutsQuery ?? state.pagination;
     await getWorkouts(
       name: pagination.name,
       difficulty: pagination.difficulty,

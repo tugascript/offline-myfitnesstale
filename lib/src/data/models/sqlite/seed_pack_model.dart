@@ -69,13 +69,11 @@ final class SeedPackRecord extends Equatable implements Model {
     ${SeedPackColumns.id.value} INTEGER PRIMARY KEY AUTOINCREMENT,
     ${SeedPackColumns.packKey.value} TEXT NOT NULL UNIQUE,
     ${SeedPackColumns.version.value} INTEGER NOT NULL CHECK (${SeedPackColumns.version.value} >= 1),
-    ${SeedPackColumns.source.value} TEXT NOT NULL DEFAULT '${SeedSource.localJson.value}',
+    ${SeedPackColumns.source.value} TEXT NOT NULL DEFAULT '${SeedSource.localJson.value}' CHECK (${SeedPackColumns.source.value} IN ('${SeedSource.localJson.value}')),
     ${SeedPackColumns.installedAt.value} INTEGER NOT NULL,
     ${SeedPackColumns.createdAt.value} INTEGER NOT NULL,
     ${SeedPackColumns.updatedAt.value} INTEGER NOT NULL
   );
-
-  CREATE UNIQUE INDEX IF NOT EXISTS uidx_seed_packs_pack_key ON $_table (${SeedPackColumns.packKey.value});
   """;
 
   @override
@@ -103,16 +101,24 @@ final class SeedPackRecord extends Equatable implements Model {
         'Seed pack version must be >= 1',
       );
     }
+    final hasSourceKey = map.containsKey(SeedPackColumns.source.value);
     final rawSource = map[SeedPackColumns.source.value];
+    if (hasSourceKey && rawSource is! String) {
+      throw ArgumentError.value(
+        rawSource,
+        'source',
+        'Seed pack source must be a non-null string',
+      );
+    }
     return SeedPackRecord(
       id: map[SeedPackColumns.id.value] as int?,
       packKey: SeedPack.fromValue(
         map[SeedPackColumns.packKey.value]! as String,
       ),
       version: version,
-      source: rawSource == null
-          ? SeedSource.localJson
-          : SeedSource.fromValue(rawSource as String),
+      source: hasSourceKey
+          ? SeedSource.fromValue(rawSource as String)
+          : SeedSource.localJson,
       installedAt: map[SeedPackColumns.installedAt.value]! as int,
       createdAt: map[SeedPackColumns.createdAt.value]! as int,
       updatedAt: map[SeedPackColumns.updatedAt.value]! as int,

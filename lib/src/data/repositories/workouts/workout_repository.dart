@@ -408,7 +408,7 @@ class WorkoutRepository implements Repository {
         dao: _workoutDao,
         column: WorkoutColumns.name,
         values: names,
-        orderBy: [WorkoutColumns.version.orderAsc],
+        orderBy: [WorkoutColumns.version.orderAsc, WorkoutColumns.id.orderAsc],
         trx: transaction,
       );
       if (result.isErr()) return err(result.error);

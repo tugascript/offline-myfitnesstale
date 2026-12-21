@@ -221,7 +221,9 @@ final class BundleSeedAssetLoader extends _CachedSeedAssetLoader {
 
   @override
   Future<String> readSeedFile(String fileName) {
-    return _bundle.loadString('$_basePath/$fileName');
+    return _bundle.loadString(
+      _basePath.isEmpty ? fileName : '$_basePath/$fileName',
+    );
   }
 
   @override

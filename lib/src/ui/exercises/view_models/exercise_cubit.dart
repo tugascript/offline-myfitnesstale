@@ -972,7 +972,7 @@ class ExerciseCubit extends Cubit<ExerciseState>
   /// races on this Cubit.
   Future<void> refreshAfterSeedInstall() async {
     if (isClosed) return;
-    final pagination = state.exercisePagination;
+    final pagination = state.pendingExercisesQuery ?? state.exercisePagination;
     await getExercises(
       name: pagination.name,
       type: pagination.type,
@@ -987,12 +987,18 @@ class ExerciseCubit extends Cubit<ExerciseState>
       createdBy: pagination.createdBy,
     );
     if (isClosed) return;
-    await getEquipments(limit: state.equipmentPagination.limit, offset: 0);
+    final eqPagination = state.equipmentPagination;
+    await getEquipments(
+      name: eqPagination.name,
+      rarity: eqPagination.rarity,
+      isFavorite: eqPagination.isFavorite,
+      createdBy: eqPagination.createdBy,
+      limit: eqPagination.limit,
+      offset: 0,
+    );
     if (isClosed) return;
-    await getSelectionEquipments();
-    if (isClosed) return;
-    if (state.exerciseSelection.isNotEmpty) {
-      await getSelectionExercises();
+    if (state.equipmentSelection.isNotEmpty) {
+      await getSelectionEquipments();
     }
   }
 

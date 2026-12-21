@@ -36,6 +36,19 @@ class RecipeCubit extends Cubit<RecipeState> with FavoriteRequestSerializer {
     : _recipeService = recipeRepository,
       super(RecipeState.initial());
 
+  /// Refreshes recipes after a starter pack install or update while preserving
+  /// active search, favorite, and page-size state.
+  Future<void> refreshAfterSeedInstall() async {
+    if (isClosed) return;
+    final query = state.pendingRecipesQuery ?? state.recipePagination;
+    await getRecipes(
+      search: query.search,
+      isFavorite: query.isFavorite,
+      limit: query.limit,
+      offset: 0,
+    );
+  }
+
   Future<void> getRecipes({
     String? search,
     bool isFavorite = false,

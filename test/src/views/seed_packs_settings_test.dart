@@ -29,6 +29,7 @@ import 'package:myfitnesstale/src/data/repositories/profile/profile_repository.d
 import 'package:myfitnesstale/src/data/repositories/recipes/recipe_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/seeds/dtos/seed_pack_status_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_repository.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_cubit.dart';
@@ -38,6 +39,7 @@ import 'package:myfitnesstale/src/ui/home/view_models/states/profile_state.dart'
 import 'package:myfitnesstale/src/ui/home/widgets/profile/onboarding_form.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/profile/seed_packs_settings_config.dart';
 import 'package:myfitnesstale/src/ui/recipes/view_models/recipe_cubit.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/view_models/workout_plan_cubit.dart';
 import 'package:myfitnesstale/src/ui/workouts/view_models/workout_cubit.dart';
 
 import '../../support/test_database.dart';
@@ -471,23 +473,56 @@ void main() {
     },
   );
 
-  test('refreshAfterSeedInstall preserves cardio filter on ExerciseCubit and WorkoutCubit', () async {
-    final exerciseCubit = ExerciseCubit(
-      exerciseRepository: ExerciseRepository.create(),
-    );
-    final workoutCubit = WorkoutCubit(
-      workoutRepository: WorkoutRepository.create(),
-    );
-    addTearDown(exerciseCubit.close);
-    addTearDown(workoutCubit.close);
+  test(
+    'refreshAfterSeedInstall preserves active filters across affected cubits',
+    () async {
+      final exerciseCubit = ExerciseCubit(
+        exerciseRepository: ExerciseRepository.create(),
+      );
+      final workoutCubit = WorkoutCubit(
+        workoutRepository: WorkoutRepository.create(),
+      );
+      final workoutPlanCubit = WorkoutPlanCubit(
+        workoutPlanRepository: WorkoutPlanRepository.create(),
+      );
+      final foodCubit = FoodCubit(foodRepository: FoodRepository.create());
+      final recipeCubit = RecipeCubit(
+        recipeRepository: RecipeRepository.create(),
+      );
+      addTearDown(exerciseCubit.close);
+      addTearDown(workoutCubit.close);
+      addTearDown(workoutPlanCubit.close);
+      addTearDown(foodCubit.close);
+      addTearDown(recipeCubit.close);
 
-    await exerciseCubit.getExercises(type: ExerciseType.cardio);
-    await workoutCubit.getWorkouts(type: ExerciseType.cardio);
+      await exerciseCubit.getExercises(type: ExerciseType.cardio);
+      await workoutCubit.getWorkouts(type: ExerciseType.cardio);
+      await workoutPlanCubit.getWorkoutPlans(name: 'PHUL', isFavorite: true);
+      await foodCubit.getFoods(
+        search: 'Oats',
+        category: FoodCategory.grainsAndCereals,
+        isFavorite: true,
+      );
+      await recipeCubit.getRecipes(search: 'Toast', isFavorite: true);
 
-    await exerciseCubit.refreshAfterSeedInstall();
-    await workoutCubit.refreshAfterSeedInstall();
+      await exerciseCubit.refreshAfterSeedInstall();
+      await workoutCubit.refreshAfterSeedInstall();
+      await workoutPlanCubit.refreshAfterSeedInstall();
+      await foodCubit.refreshAfterSeedInstall();
+      await recipeCubit.refreshAfterSeedInstall();
 
-    expect(exerciseCubit.state.exercisePagination.type, ExerciseType.cardio);
-    expect(workoutCubit.state.pagination.type, ExerciseType.cardio);
-  });
+      expect(exerciseCubit.state.exercisePagination.type, ExerciseType.cardio);
+      expect(workoutCubit.state.pagination.type, ExerciseType.cardio);
+      expect(workoutPlanCubit.state.pagination.name, 'PHUL');
+      expect(workoutPlanCubit.state.pagination.isFavorite, isTrue);
+      expect(foodCubit.state.foodPagination.name, 'Oats');
+      expect(
+        foodCubit.state.foodPagination.category,
+        FoodCategory.grainsAndCereals,
+      );
+      expect(foodCubit.state.foodPagination.isFavorite, isTrue);
+      expect(recipeCubit.state.recipePagination.search, 'Toast');
+      expect(recipeCubit.state.recipePagination.isFavorite, isTrue);
+    },
+  );
 }

@@ -140,22 +140,38 @@ runInTransactionOrSavepoint<T, E extends ErrorTypes>({
   try {
     result = await action(transaction);
   } catch (_) {
+    var rolledBack = false;
     try {
       await transaction.execute('ROLLBACK TO SAVEPOINT $sp');
+      rolledBack = true;
     } catch (_) {
       // Preserve the original exception if the transaction is already aborted.
     }
-    try {
-      await transaction.execute('RELEASE SAVEPOINT $sp');
-    } catch (_) {
-      // Preserve the original exception if the savepoint no longer exists.
+    if (rolledBack) {
+      try {
+        await transaction.execute('RELEASE SAVEPOINT $sp');
+      } catch (_) {
+        // Preserve the original exception if the savepoint no longer exists.
+      }
     }
     rethrow;
   }
+  var rolledBack = false;
   if (result.isErr()) {
-    await transaction.execute('ROLLBACK TO SAVEPOINT $sp');
+    try {
+      await transaction.execute('ROLLBACK TO SAVEPOINT $sp');
+      rolledBack = true;
+    } catch (_) {
+      // Preserve the original ServiceError if the outer transaction is aborted.
+    }
   }
-  await transaction.execute('RELEASE SAVEPOINT $sp');
+  if (!result.isErr() || rolledBack) {
+    try {
+      await transaction.execute('RELEASE SAVEPOINT $sp');
+    } catch (_) {
+      // Preserve the original Result if the savepoint no longer exists.
+    }
+  }
   return result;
 }
 

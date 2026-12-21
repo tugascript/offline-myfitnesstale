@@ -185,7 +185,6 @@ final class SeedRepository implements Repository {
     SeedPackCallback? afterPack,
   }) async {
     final packsToInstall = SeedPack.expandDependencies(requestedPacks);
-    var loadedLocally = false;
     _activeInstalls++;
 
     try {
@@ -217,8 +216,9 @@ final class SeedRepository implements Repository {
       if (preloadedBundles != null) {
         bundles = preloadedBundles;
       } else {
-        bundles = await preloadBundles(pendingPacks);
-        loadedLocally = true;
+        final preloadResult = await preloadBundles(pendingPacks);
+        if (preloadResult.isErr()) return err(preloadResult.error);
+        bundles = preloadResult.value;
       }
 
       Future<Result<List<SeedPackStatusDto>, ServiceError<OperationErrorTypes>>>
@@ -235,6 +235,11 @@ final class SeedRepository implements Repository {
           // exercises and foods (with portions) immediately after inserting them.
           Map<String, ExerciseDto>? cachedExercisesByName;
           Map<String, FoodDto>? cachedFoodsByName;
+          var cardioSeedByName = <String, CardioExerciseSeedData>{
+            if (bundles.exercises != null)
+              for (final ex in bundles.exercises!.items)
+                if (ex is CardioExerciseSeedData) ex.name: ex,
+          };
 
           for (final pack in SeedPack.installOrder) {
             if (!packsToInstall.contains(pack)) continue;
@@ -252,39 +257,78 @@ final class SeedRepository implements Repository {
             }
 
             final Result<void, ServiceError<OperationErrorTypes>> installResult;
+            final int installedVersion;
             switch (pack) {
               case SeedPack.fitnessLibrary:
+                final equipmentBundle =
+                    bundles.equipment ?? await _assetLoader.loadEquipment();
+                final exerciseBundle =
+                    bundles.exercises ?? await _assetLoader.loadExercises();
+                cardioSeedByName = {
+                  for (final ex in exerciseBundle.items)
+                    if (ex is CardioExerciseSeedData) ex.name: ex,
+                };
+                installedVersion =
+                    equipmentBundle.version > exerciseBundle.version
+                    ? equipmentBundle.version
+                    : exerciseBundle.version;
                 final res = await _installFitnessLibrary(
                   txn,
                   units: units,
                   assumeEmpty: assumeEmpty,
-                  equipmentBundle: bundles.equipment!,
-                  exerciseBundle: bundles.exercises!,
+                  equipmentBundle: equipmentBundle,
+                  exerciseBundle: exerciseBundle,
                 );
                 if (res.isOk()) cachedExercisesByName = res.value;
                 installResult = res.isErr() ? err(res.error) : ok(null);
               case SeedPack.workoutsAndPlans:
+                final workoutBundle =
+                    bundles.workouts ?? await _assetLoader.loadWorkouts();
+                final planBundle =
+                    bundles.workoutPlans ??
+                    await _assetLoader.loadWorkoutPlans();
+                if (cardioSeedByName.isEmpty &&
+                    workoutBundle.items.any(
+                      (w) => w is CardioWorkoutSeedData,
+                    )) {
+                  final exerciseBundle =
+                      bundles.exercises ?? await _assetLoader.loadExercises();
+                  cardioSeedByName = {
+                    for (final ex in exerciseBundle.items)
+                      if (ex is CardioExerciseSeedData) ex.name: ex,
+                  };
+                }
+                installedVersion = workoutBundle.version > planBundle.version
+                    ? workoutBundle.version
+                    : planBundle.version;
                 installResult = await _installWorkoutsAndPlans(
                   txn,
                   units: units,
                   assumeEmpty: assumeEmpty,
-                  workoutBundle: bundles.workouts!,
-                  planBundle: bundles.workoutPlans!,
+                  workoutBundle: workoutBundle,
+                  planBundle: planBundle,
                   preloadedExercises: cachedExercisesByName,
+                  cardioSeedByName: cardioSeedByName,
                 );
               case SeedPack.foods:
+                final foodBundle =
+                    bundles.foods ?? await _assetLoader.loadFoods();
+                installedVersion = foodBundle.version;
                 final res = await _installFoods(
                   txn,
                   assumeEmpty: assumeEmpty,
-                  foodBundle: bundles.foods!,
+                  foodBundle: foodBundle,
                 );
                 if (res.isOk()) cachedFoodsByName = res.value;
                 installResult = res.isErr() ? err(res.error) : ok(null);
               case SeedPack.recipes:
+                final recipeBundle =
+                    bundles.recipes ?? await _assetLoader.loadRecipes();
+                installedVersion = recipeBundle.version;
                 installResult = await _installRecipes(
                   txn,
                   assumeEmpty: assumeEmpty,
-                  recipeBundle: bundles.recipes!,
+                  recipeBundle: recipeBundle,
                   preloadedFoods: cachedFoodsByName,
                 );
             }
@@ -293,7 +337,7 @@ final class SeedRepository implements Repository {
             if (existing == null) {
               final record = SeedPackRecord.create(
                 packKey: pack,
-                version: latestVersion,
+                version: installedVersion,
                 source: source,
               );
               final insertedId = await _seedPackDao.insert(record, txn);
@@ -310,7 +354,7 @@ final class SeedRepository implements Repository {
             } else {
               final now = DateUtilities.getNowUtcUnix();
               final updated = existing.copyWith(
-                version: latestVersion,
+                version: installedVersion,
                 source: source,
                 installedAt: now,
                 updatedAt: now,
@@ -368,7 +412,7 @@ final class SeedRepository implements Repository {
       );
     } finally {
       _activeInstalls--;
-      if (loadedLocally && _activeInstalls == 0) {
+      if (_activeInstalls == 0) {
         _assetLoader.clearCache();
       }
     }
@@ -377,45 +421,62 @@ final class SeedRepository implements Repository {
   /// Preloads the JSON bundles required for [requestedPacks] (including
   /// transitive dependencies) so callers opening their own SQLite transaction
   /// can avoid holding write locks during asset I/O and decoding.
-  Future<SeedPreloadedBundles> preloadBundles(
-    Set<SeedPack> requestedPacks,
-  ) async {
-    final packs = SeedPack.expandDependencies(requestedPacks);
-    EquipmentSeedBundle? equipment;
-    ExerciseSeedBundle? exercises;
-    WorkoutSeedBundle? workouts;
-    WorkoutPlanSeedBundle? workoutPlans;
-    FoodSeedBundle? foods;
-    RecipeSeedBundle? recipes;
+  Future<Result<SeedPreloadedBundles, ServiceError<OperationErrorTypes>>>
+  preloadBundles(Set<SeedPack> requestedPacks) async {
+    try {
+      final packs = SeedPack.expandDependencies(requestedPacks);
+      EquipmentSeedBundle? equipment;
+      ExerciseSeedBundle? exercises;
+      WorkoutSeedBundle? workouts;
+      WorkoutPlanSeedBundle? workoutPlans;
+      FoodSeedBundle? foods;
+      RecipeSeedBundle? recipes;
 
-    final futures = <Future<void>>[];
-    if (packs.contains(SeedPack.fitnessLibrary)) {
-      futures.add(_assetLoader.loadEquipment().then((b) => equipment = b));
-      futures.add(_assetLoader.loadExercises().then((b) => exercises = b));
-    }
-    if (packs.contains(SeedPack.workoutsAndPlans)) {
-      futures.add(_assetLoader.loadWorkouts().then((b) => workouts = b));
-      futures.add(
-        _assetLoader.loadWorkoutPlans().then((b) => workoutPlans = b),
+      final futures = <Future<void>>[];
+      if (packs.contains(SeedPack.fitnessLibrary)) {
+        futures.add(_assetLoader.loadEquipment().then((b) => equipment = b));
+        futures.add(_assetLoader.loadExercises().then((b) => exercises = b));
+      }
+      if (packs.contains(SeedPack.workoutsAndPlans)) {
+        futures.add(_assetLoader.loadWorkouts().then((b) => workouts = b));
+        futures.add(
+          _assetLoader.loadWorkoutPlans().then((b) => workoutPlans = b),
+        );
+        if (!packs.contains(SeedPack.fitnessLibrary)) {
+          futures.add(_assetLoader.loadExercises().then((b) => exercises = b));
+        }
+      }
+      if (packs.contains(SeedPack.foods)) {
+        futures.add(_assetLoader.loadFoods().then((b) => foods = b));
+      }
+      if (packs.contains(SeedPack.recipes)) {
+        futures.add(_assetLoader.loadRecipes().then((b) => recipes = b));
+      }
+      if (futures.isNotEmpty) {
+        await Future.wait(futures);
+      }
+      return ok(
+        SeedPreloadedBundles(
+          equipment: equipment,
+          exercises: exercises,
+          workouts: workouts,
+          workoutPlans: workoutPlans,
+          foods: foods,
+          recipes: recipes,
+        ),
+      );
+    } catch (error, stackTrace) {
+      _logger.severe('Failed to preload seed bundles', error, stackTrace);
+      if (_activeInstalls == 0) {
+        _assetLoader.clearCache();
+      }
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to load starter data pack.',
+        ),
       );
     }
-    if (packs.contains(SeedPack.foods)) {
-      futures.add(_assetLoader.loadFoods().then((b) => foods = b));
-    }
-    if (packs.contains(SeedPack.recipes)) {
-      futures.add(_assetLoader.loadRecipes().then((b) => recipes = b));
-    }
-    if (futures.isNotEmpty) {
-      await Future.wait(futures);
-    }
-    return SeedPreloadedBundles(
-      equipment: equipment,
-      exercises: exercises,
-      workouts: workouts,
-      workoutPlans: workoutPlans,
-      foods: foods,
-      recipes: recipes,
-    );
   }
 
   Future<List<SeedPackStatusDto>> _buildStatuses(
@@ -543,6 +604,7 @@ final class SeedRepository implements Repository {
     required WorkoutSeedBundle workoutBundle,
     required WorkoutPlanSeedBundle planBundle,
     Map<String, ExerciseDto>? preloadedExercises,
+    Map<String, CardioExerciseSeedData> cardioSeedByName = const {},
   }) async {
     final neededExerciseNames = <String>{};
     for (final workout in workoutBundle.items) {
@@ -667,7 +729,12 @@ final class SeedRepository implements Repository {
                   exercise: exerciseDto,
                   restSecs: ex.restSecs,
                   mode: ex.mode,
-                  quantity: _resolveCardioQuantity(ex, exerciseDto, units),
+                  quantity: _resolveCardioQuantity(
+                    ex,
+                    exerciseDto,
+                    units,
+                    seedCardio: cardioSeedByName[ex.exerciseName],
+                  ),
                 ),
               );
             }
@@ -956,25 +1023,49 @@ final class SeedRepository implements Repository {
     return ok(null);
   }
 
+  static const Map<String, double> _distanceUnitToMeters = {
+    'm': 1.0,
+    'km': 1000.0,
+    'mi': 1609.344,
+    'yd': 0.9144,
+    'ft': 0.3048,
+  };
+
   int _resolveCardioQuantity(
     WorkoutCardioSetExerciseSeedData seedExercise,
     ExerciseDto persistedExercise,
-    Units fallbackUnits,
-  ) {
+    Units fallbackUnits, {
+    CardioExerciseSeedData? seedCardio,
+  }) {
     if (seedExercise.mode == CardioBaseMode.units) {
       final storedUnit = persistedExercise
           .getDetails<CardioExerciseDetails>()
           ?.unit
           .trim()
           .toLowerCase();
-      switch (storedUnit) {
-        case 'km':
-        case 'm':
+      if (storedUnit != null && seedCardio != null) {
+        final metricUnit = seedCardio.unitMetric.trim().toLowerCase();
+        final imperialUnit = seedCardio.unitImperial.trim().toLowerCase();
+        if (storedUnit == metricUnit) {
           return seedExercise.quantityMetric;
-        case 'mi':
-        case 'yd':
-        case 'ft':
+        }
+        if (storedUnit == imperialUnit) {
           return seedExercise.quantityImperial ?? seedExercise.quantityMetric;
+        }
+        final sourceMeters = _distanceUnitToMeters[metricUnit];
+        final targetMeters = _distanceUnitToMeters[storedUnit];
+        if (sourceMeters != null && targetMeters != null) {
+          final converted =
+              (seedExercise.quantityMetric * sourceMeters / targetMeters)
+                  .round();
+          return converted > 0 ? converted : 1;
+        }
+      }
+      if (storedUnit == 'km' || storedUnit == 'm') {
+        return seedExercise.quantityMetric;
+      }
+      if (storedUnit == 'mi' || storedUnit == 'yd' || storedUnit == 'ft') {
+        return seedExercise.quantityImperial ?? seedExercise.quantityMetric;
       }
     }
     return seedExercise.quantityFor(fallbackUnits);
