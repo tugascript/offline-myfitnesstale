@@ -852,4 +852,121 @@ void main() {
       ),
     );
   });
+
+  test(
+    'uploadBackup resumes from offset 0 when 308 omits Range header',
+    () async {
+      final auth = _FakeGoogleDriveAuthClient([
+        const GoogleDriveAuthResult(accessToken: 'token-1'),
+      ]);
+      final receivedRanges = <String>[];
+      var putCalls = 0;
+      final client = MockClient((request) async {
+        if (request.method == 'POST' &&
+            request.url.path == '/upload/drive/v3/files') {
+          return http.Response(
+            '',
+            200,
+            headers: const {
+              'location': 'https://www.googleapis.com/upload/session/no-range',
+            },
+          );
+        }
+        if (request.method == 'PUT' &&
+            request.url.path == '/upload/session/no-range') {
+          putCalls++;
+          receivedRanges.add(request.headers['Content-Range']!);
+          if (putCalls == 1) {
+            return http.Response('', 308);
+          }
+          if (putCalls == 2) {
+            return http.Response(
+              '',
+              308,
+              headers: const {'range': 'bytes=0-3'},
+            );
+          }
+          return http.Response(
+            jsonEncode({
+              'id': 'resumed-zero-1',
+              'name': 'my_fitness_tale_backup_20261216_020000.emftbackup',
+              'size': '6',
+            }),
+            200,
+          );
+        }
+        return http.Response('unexpected', 500);
+      });
+
+      final staged = File(p.join(tempDir.path, 'no_range_upload.emftbackup'));
+      await staged.writeAsBytes([0, 1, 2, 3, 4, 5]);
+
+      final dest = GoogleDriveBackupDestination(
+        authClient: auth,
+        httpClient: client,
+        uploadChunkBytes: 4,
+      );
+      final uploaded = await dest.uploadBackup(
+        stagedFile: staged,
+        fileName: 'my_fitness_tale_backup_20261216_020000.emftbackup',
+        encrypted: true,
+        schemaVersion: 1,
+        destinationUri: 'folder-1',
+      );
+      expect(uploaded.remoteFileId, 'resumed-zero-1');
+      expect(receivedRanges, ['bytes 0-3/6', 'bytes 0-3/6', 'bytes 4-5/6']);
+    },
+  );
+
+  test('uploadBackup fails with networkError when 308 repeatedly omits Range header', () async {
+    final auth = _FakeGoogleDriveAuthClient([
+      const GoogleDriveAuthResult(accessToken: 'token-1'),
+    ]);
+    var putCalls = 0;
+    final client = MockClient((request) async {
+      if (request.method == 'POST' &&
+          request.url.path == '/upload/drive/v3/files') {
+        return http.Response(
+          '',
+          200,
+          headers: const {
+            'location': 'https://www.googleapis.com/upload/session/stuck-308',
+          },
+        );
+      }
+      if (request.method == 'PUT' &&
+          request.url.path == '/upload/session/stuck-308') {
+        putCalls++;
+        return http.Response('', 308);
+      }
+      return http.Response('unexpected', 500);
+    });
+
+    final staged = File(p.join(tempDir.path, 'stuck_308.emftbackup'));
+    await staged.writeAsBytes([0, 1, 2, 3]);
+
+    final dest = GoogleDriveBackupDestination(
+      authClient: auth,
+      httpClient: client,
+      uploadChunkBytes: 4,
+    );
+
+    await expectLater(
+      () => dest.uploadBackup(
+        stagedFile: staged,
+        fileName: 'my_fitness_tale_backup_20261216_020000.emftbackup',
+        encrypted: true,
+        schemaVersion: 1,
+        destinationUri: 'folder-1',
+      ),
+      throwsA(
+        isA<BackupDestinationException>().having(
+          (e) => e.code,
+          'code',
+          BackupErrorCode.networkError,
+        ),
+      ),
+    );
+    expect(putCalls, 2);
+  });
 }
