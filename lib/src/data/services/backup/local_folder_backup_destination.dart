@@ -103,6 +103,7 @@ final class LocalFolderBackupDestination implements BackupDestination {
   final LocalFolderBackupClient _client;
   final SecureStorageService secureStorageService;
   final bool _isIos;
+  String? _stagedIosBookmark;
 
   LocalFolderBackupDestination({
     LocalFolderBackupClient? client,
@@ -112,6 +113,31 @@ final class LocalFolderBackupDestination implements BackupDestination {
        _client =
            client ??
            MethodChannelLocalFolderBackupClient(isIos: isIos ?? Platform.isIOS);
+
+  bool get hasStagedBookmark => _isIos && _stagedIosBookmark != null;
+
+  void discardStagedBookmark() {
+    _stagedIosBookmark = null;
+  }
+
+  Future<({bool committed, String? previousBookmark})>
+  commitStagedBookmark() async {
+    if (!hasStagedBookmark) {
+      return (committed: false, previousBookmark: null);
+    }
+    final previous = await secureStorageService.readLocalFolderBookmark();
+    await secureStorageService.writeLocalFolderBookmark(_stagedIosBookmark!);
+    _stagedIosBookmark = null;
+    return (committed: true, previousBookmark: previous);
+  }
+
+  Future<void> restoreBookmark(String? previousBookmark) async {
+    if (previousBookmark != null && previousBookmark.isNotEmpty) {
+      await secureStorageService.writeLocalFolderBookmark(previousBookmark);
+    } else {
+      await secureStorageService.deleteLocalFolderBookmark();
+    }
+  }
 
   @override
   BackupProvider get provider => BackupProvider.localFile;
@@ -152,7 +178,7 @@ final class LocalFolderBackupDestination implements BackupDestination {
           'Could not save access to the selected folder.',
         );
       }
-      await secureStorageService.writeLocalFolderBookmark(bookmark);
+      _stagedIosBookmark = bookmark;
       return BackupDestinationSetupResult(
         destinationUri: 'ios_bookmark',
         destinationLabel: displayName,
@@ -170,6 +196,7 @@ final class LocalFolderBackupDestination implements BackupDestination {
 
   @override
   Future<void> disconnect({String? destinationUri}) async {
+    _stagedIosBookmark = null;
     if (_isIos) {
       await secureStorageService.deleteLocalFolderBookmark();
       return;
@@ -200,7 +227,9 @@ final class LocalFolderBackupDestination implements BackupDestination {
 
   @override
   Future<bool> isAvailable({String? destinationUri}) async {
-    final ref = await _resolveFolderRef(destinationUri);
+    final ref = (_isIos && _stagedIosBookmark != null)
+        ? _stagedIosBookmark
+        : await _resolveFolderRef(destinationUri);
     if (ref == null || ref.isEmpty) return false;
     try {
       return await _client.isFolderAccessible(folderRef: ref);

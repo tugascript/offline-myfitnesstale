@@ -755,9 +755,22 @@ final class BackupRepository implements Repository {
     final acquiredLock = await _schedulerService.tryAcquireExecutionLock();
     if (!acquiredLock) {
       shouldCleanup = false;
+      final keepForPasswordRetry =
+          staged.format == BackupFileFormat.encryptedBackup &&
+          !cleanupOnDecryptionError;
+      if (!keepForPasswordRetry) {
+        try {
+          final stagedFile = File(staged.filePath);
+          if (await stagedFile.exists()) {
+            await stagedFile.delete();
+          }
+        } catch (e, st) {
+          _logger.warning('Failed to delete staged import file', e, st);
+        }
+      }
       return err(
         const ServiceError(
-          type: BackupImportErrorTypes.operationFailure,
+          type: BackupImportErrorTypes.backupInProgress,
           description: 'A backup is currently in progress. Please try again in a moment.',
         ),
       );

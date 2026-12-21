@@ -199,6 +199,38 @@ Future<void> _scrollAndTap(WidgetTester tester, Finder finder) async {
   await tester.pump();
 }
 
+class _InMemoryBackupSchedulerClient implements BackupSchedulerClient {
+  bool _locked = false;
+
+  @override
+  Future<void> syncSchedule({
+    required bool enabled,
+    required int intervalHours,
+    required int earliestBeginSeconds,
+    required bool requiresNetwork,
+    required bool requiresUnmetered,
+    int? lastCompletedAt,
+  }) async {}
+
+  @override
+  Future<void> cancelSchedule() async {}
+
+  @override
+  Future<void> recordLastCompletedAt(int unixSeconds) async {}
+
+  @override
+  Future<bool> tryAcquireExecutionLock() async {
+    if (_locked) return false;
+    _locked = true;
+    return true;
+  }
+
+  @override
+  Future<void> releaseExecutionLock() async {
+    _locked = false;
+  }
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -214,6 +246,9 @@ void main() {
       final storage = LocalFileStorageService.create();
       final secureStorage = _createIsolatedSecureStorage();
       final scheduler = BackupSchedulerService.create();
+      final inMemoryScheduler = BackupSchedulerService(
+        client: _InMemoryBackupSchedulerClient(),
+      );
       final connectivity = NetworkConnectivityService(
         client: const _FakeWifiConnectivityClient(),
       );
@@ -313,7 +348,7 @@ void main() {
         fileStorageService: storage,
         backupCrypto: BackupCrypto.create(),
         secureStorageService: secureStorage,
-        schedulerService: scheduler,
+        schedulerService: inMemoryScheduler,
         connectivityService: connectivity,
         destinations: {cloudProvider: destination},
         nowProvider: () => currentUtc,

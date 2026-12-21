@@ -369,7 +369,8 @@ class BackupCubit extends Cubit<BackupState> {
       final canRetryPassword =
           allowPasswordRetry &&
           (error.type == BackupImportErrorTypes.incorrectPassword ||
-              error.type == BackupImportErrorTypes.invalidInput);
+              error.type == BackupImportErrorTypes.invalidInput ||
+              error.type == BackupImportErrorTypes.backupInProgress);
       _logger.warning(failureLogMessage, error);
       emit(
         state.copyWith(

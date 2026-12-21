@@ -27,6 +27,7 @@ import '../../models/sqlite/backup_passkeys_model.dart';
 import '../../services/backup/backup_crypto.dart';
 import '../../services/backup/backup_destination.dart';
 import '../../services/backup/backup_scheduler_service.dart';
+import '../../services/backup/local_folder_backup_destination.dart';
 import '../../services/secure_storage/secure_storage_service.dart';
 import '../../services/sqlite/dao.dart';
 import '../../utils/dates.dart';
@@ -120,19 +121,25 @@ final class BackupConfigStore {
     }
   }
 
-  Future<void> updateConfigIfMatching(
+  Future<bool> updateConfigIfMatching(
     BackupConfig config,
-    BackupConfig Function(BackupConfig latest) transform,
-  ) async {
-    final latest = await selectConfigModel();
+    BackupConfig Function(BackupConfig latest) transform, {
+    Future<void> Function(Transaction txn, BackupConfig updated)? onUpdated,
+  }) => _backupConfigDao.startTransaction<bool>((txn) async {
+    final latest = await selectConfigModel(trx: txn);
     if (latest == null ||
         latest.id != config.id ||
         latest.provider != config.provider ||
         latest.updatedAt != config.updatedAt) {
-      return;
+      return false;
     }
-    await _backupConfigDao.update(transform(latest));
-  }
+    final updated = transform(latest);
+    await _backupConfigDao.update(updated, txn);
+    if (onUpdated != null) {
+      await onUpdated(txn, updated);
+    }
+    return true;
+  });
 
   Future<void> recordConfigError({
     required BackupConfig config,
@@ -167,7 +174,6 @@ final class BackupConfigStore {
   Future<void> syncScheduleForConfig(
     BackupConfig config, {
     Transaction? trx,
-    int? lastCompletedAt,
   }) async {
     if (!config.backupsOn) {
       await _schedulerService.cancelSchedule();
@@ -177,8 +183,7 @@ final class BackupConfigStore {
       provider: config.provider,
       trx: trx,
     );
-    final effectiveLastCompletedAt =
-        lastCompletedAt ?? lastCompleted?.finishedAt;
+    final effectiveLastCompletedAt = lastCompleted?.finishedAt;
     int? earliestOverride;
     if (_isIos) {
       if (effectiveLastCompletedAt == null) {
@@ -197,28 +202,21 @@ final class BackupConfigStore {
     );
   }
 
-  Future<BackupConfigDto> _buildConfigDto(
-    BackupConfig? model, {
-    BackupRecordDto? knownLastCompleted,
-  }) async {
+  Future<BackupConfigDto> _buildConfigDto(BackupConfig? model) async {
     final provider = model?.provider ?? BackupProvider.defaultForIos(_isIos);
-    final lastBackupFuture = knownLastCompleted != null
-        ? Future<Backup?>.value(null)
-        : selectLatestCompletedBackupModel(provider: provider);
-    final passkeyFuture = (model != null && model.encrypted)
-        ? readStoredPasskeySafe()
-        : Future<({String? passkey, bool readFailed})>.value((
-            passkey: null,
-            readFailed: false,
-          ));
-
-    final results = await Future.wait([lastBackupFuture, passkeyFuture]);
-    final lastBackup = results[0] as Backup?;
-    final storedPasskey =
-        (results[1] as ({String? passkey, bool readFailed})).passkey;
-    final lastDto =
-        knownLastCompleted ??
-        (lastBackup != null ? BackupRecordDto.fromModel(lastBackup) : null);
+    final (lastBackup, passkeyRead) = await (
+      selectLatestCompletedBackupModel(provider: provider),
+      (model != null && model.encrypted)
+          ? readStoredPasskeySafe()
+          : Future<({String? passkey, bool readFailed})>.value((
+              passkey: null,
+              readFailed: false,
+            )),
+    ).wait;
+    final lastDto = lastBackup != null
+        ? BackupRecordDto.fromModel(lastBackup)
+        : null;
+    final storedPasskey = passkeyRead.passkey;
     final hasPasskey = storedPasskey != null && storedPasskey.isNotEmpty;
 
     if (model == null) {
@@ -281,16 +279,24 @@ final class BackupConfigStore {
     return ok(null);
   }
 
+  LocalFolderBackupDestination? _tryGetLocalFolderDestination() {
+    try {
+      final dest = _requireDestination(BackupProvider.localFile);
+      return dest is LocalFolderBackupDestination ? dest : null;
+    } on BackupDestinationException {
+      return null;
+    }
+  }
+
   Future<Result<BackupConfigDto, ServiceError<BackupErrorCode>>>
   saveBackupConfig(BackupConfigInput input) async {
+    final localDest = _tryGetLocalFolderDestination();
     try {
-      final preflight = await Future.wait([
+      final (existing, passkeyRead) = await (
         selectConfigModel(),
         readStoredPasskeySafe(),
-      ]);
-      final existing = preflight[0] as BackupConfig?;
-      final previousPasskey =
-          (preflight[1] as ({String? passkey, bool readFailed})).passkey;
+      ).wait;
+      final previousPasskey = passkeyRead.passkey;
 
       final passkeyResult = _resolvePasskeyForSave(input, previousPasskey);
       if (passkeyResult.isErr()) return err(passkeyResult.error);
@@ -353,8 +359,12 @@ final class BackupConfigStore {
             savedModel = target;
           }
 
-          // Perform secure storage and scheduler sync inside the transaction
-          // so any failure rolls back SQLite atomically.
+          // Perform secure storage, bookmark commit, and scheduler sync inside
+          // the transaction so any failure rolls back SQLite atomically.
+          ({bool committed, String? previousBookmark}) bookmarkCommit = (
+            committed: false,
+            previousBookmark: null,
+          );
           try {
             if (!input.backupsOn || !input.encrypted) {
               await _secureStorageService.deleteScheduledBackupPasskey();
@@ -363,9 +373,21 @@ final class BackupConfigStore {
                 passkeyToPersist,
               );
             }
+            if (input.backupsOn &&
+                input.provider == BackupProvider.localFile &&
+                localDest != null) {
+              bookmarkCommit = await localDest.commitStagedBookmark();
+            }
             await syncScheduleForConfig(savedModel, trx: txn);
           } catch (_) {
             await _restorePreviousPasskeyBestEffort(previousPasskey);
+            if (bookmarkCommit.committed && localDest != null) {
+              await bestEffort(
+                'Failed to restore previous folder bookmark on rollback',
+                () =>
+                    localDest.restoreBookmark(bookmarkCommit.previousBookmark),
+              );
+            }
             if (existing != null) {
               await bestEffort(
                 'Failed to restore previous backup schedule on rollback',
@@ -411,6 +433,8 @@ final class BackupConfigStore {
           description: 'Failed to save backup configuration',
         ),
       );
+    } finally {
+      localDest?.discardStagedBookmark();
     }
   }
 
