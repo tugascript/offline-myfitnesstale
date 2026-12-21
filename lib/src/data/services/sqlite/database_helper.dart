@@ -89,7 +89,6 @@ final class DatabaseHelper {
   String _databaseName = _productionDatabaseName;
   int _targetVersion = _databaseVersion;
   bool _supportsWindowFunctions = false;
-  bool _supportsLargeVariableLimit = false;
   bool _supportsInsertReturning = false;
   List<DatabaseMigration> _registeredMigrations = _defaultMigrations;
   MigrationStepCallback? _onCreateExtraStepForTesting;
@@ -97,7 +96,6 @@ final class DatabaseHelper {
   DatabaseHelper._();
 
   bool get supportsWindowFunctions => _supportsWindowFunctions;
-  bool get supportsLargeVariableLimit => _supportsLargeVariableLimit;
   bool get supportsInsertReturning => _supportsInsertReturning;
 
   void disableInsertReturning() {
@@ -121,7 +119,6 @@ final class DatabaseHelper {
 
   void _resetCapabilities() {
     _supportsWindowFunctions = false;
-    _supportsLargeVariableLimit = false;
     _supportsInsertReturning = false;
   }
 
@@ -414,6 +411,7 @@ final class DatabaseHelper {
       Logger('Database').info('Database opened successfully');
       return db;
     } catch (e) {
+      _resetCapabilities();
       Logger('Database').severe('Failed to open database: $e');
       rethrow;
     }
@@ -431,7 +429,15 @@ final class DatabaseHelper {
       }
     }
 
-    await runOptionalPragma('PRAGMA busy_timeout = 5000');
+    try {
+      await db.rawQuery('PRAGMA busy_timeout = 5000');
+    } catch (e, st) {
+      logger.warning(
+        'Optional SQLite pragma failed: PRAGMA busy_timeout = 5000',
+        e,
+        st,
+      );
+    }
     try {
       final modeRows = await db.rawQuery('PRAGMA journal_mode = WAL');
       final mode = _scalarString(modeRows)?.toLowerCase();
@@ -448,7 +454,6 @@ final class DatabaseHelper {
       final versionRows = await db.rawQuery('SELECT sqlite_version()');
       final versionStr = _scalarString(versionRows);
       _supportsWindowFunctions = _isSqliteAtLeast(versionStr, 3, 25);
-      _supportsLargeVariableLimit = _isSqliteAtLeast(versionStr, 3, 32);
       _supportsInsertReturning = _isSqliteAtLeast(versionStr, 3, 35);
     } catch (e, st) {
       logger.warning('Failed to probe SQLite version capabilities', e, st);

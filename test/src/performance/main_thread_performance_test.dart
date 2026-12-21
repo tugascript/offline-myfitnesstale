@@ -43,11 +43,13 @@ import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_record_batch_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
+import 'package:myfitnesstale/src/data/services/notifications/local_notifications_service.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/utils/dates.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
+import 'package:myfitnesstale/src/ui/core/utils/formatters.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../../support/test_database.dart';
@@ -109,10 +111,47 @@ void main() {
         5000,
       );
       expect(helper.supportsWindowFunctions, isTrue);
-      expect(helper.supportsLargeVariableLimit, isTrue);
       expect(helper.supportsInsertReturning, isTrue);
     },
   );
+
+  test('Formatters formats negative years, single digits, and midnight identically to intl', () {
+    expect(
+      Formatters.formatDate(Units.metric, DateTime.utc(-5, 3, 7)),
+      '07/03/0005',
+    );
+    expect(
+      Formatters.formatDate(Units.imperial, DateTime.utc(-44, 3, 15)),
+      '03/15/0044',
+    );
+    expect(
+      Formatters.formatDate(Units.metric, DateTime.utc(2026, 1, 5)),
+      '05/01/2026',
+    );
+    expect(Formatters.formatTime(DateTime.utc(2026, 1, 5, 0, 0)), '00:00');
+    expect(Formatters.formatTime(DateTime.utc(2026, 1, 5, 23, 59)), '23:59');
+    expect(
+      Formatters.formatDateTime(Units.metric, DateTime.utc(2026, 1, 5, 8, 4)),
+      '05/01/2026 08:04',
+    );
+  });
+
+  test('LocalNotificationsService.initialize does not let strict caller poison permissive caller', () async {
+    var shouldFailTz = true;
+    final service = LocalNotificationsService(
+      timezoneNameResolver: () async {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        if (shouldFailTz) throw Exception('tz unavailable');
+        return 'UTC';
+      },
+    );
+    final strictFuture = service.initialize(requireLocalTimezone: true);
+    final permissiveFuture = service.initialize(requireLocalTimezone: false);
+    await expectLater(strictFuture, throwsException);
+    await permissiveFuture;
+    shouldFailTz = false;
+    await service.initialize(requireLocalTimezone: true);
+  });
 
   test(
     'EXPLAIN QUERY PLAN uses composite and COLLATE NOCASE indexes',

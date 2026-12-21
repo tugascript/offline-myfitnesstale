@@ -53,6 +53,7 @@ import 'package:myfitnesstale/src/ui/home/screens/home_screen.dart';
 import 'package:myfitnesstale/src/ui/home/screens/main_navigation_screen.dart';
 import 'package:myfitnesstale/src/ui/home/screens/profile/profile_screen.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
+import 'package:myfitnesstale/src/ui/macros/widgets/goals/macro_goal_card.dart';
 import 'package:myfitnesstale/src/ui/macros/screens/macro_goals_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/screens/macro_tracker_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/utils/tacker_scope.dart';
@@ -3369,7 +3370,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Current Macro Goal'), findsOneWidget);
-        expect(find.text('Cut'), findsWidgets);
+        expect(find.text('Cut'), findsOneWidget);
         await tester.scrollUntilVisible(
           find.text('Macro Goals History'),
           300,
@@ -3378,6 +3379,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Macro Goals History'), findsOneWidget);
         expect(tester.takeException(), isNull);
+        final seenGoals = <int>{};
         for (final label in ['Bulk', 'Maintain']) {
           await tester.scrollUntilVisible(
             find.text(label),
@@ -3386,8 +3388,15 @@ void main() {
           );
           await tester.pumpAndSettle();
           expect(find.text(label), findsOneWidget);
+          for (final card in tester.widgetList<MacroGoalCard>(
+            find.byType(MacroGoalCard),
+          )) {
+            seenGoals.add(card.macroGoal.id);
+          }
           expect(tester.takeException(), isNull);
         }
+        expect(seenGoals, hasLength(2));
+        expect(seenGoals, isNot(contains(activeCycling.id)));
       },
     );
 

@@ -1268,6 +1268,12 @@ void main() {
         );
         await tester.pump();
 
+        // Scroll record sets into view so negative target assertions are non-vacuous.
+        await tester.scrollUntilVisible(
+          find.byType(WorkoutRecordSetGroup),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
         // While dated read is pending, cached 100 kg target is NOT rendered.
         expect(find.textContaining('Target:'), findsNothing);
 
@@ -1278,7 +1284,7 @@ void main() {
         expect(find.textContaining('Target:'), findsNothing);
         await tester.scrollUntilVisible(
           find.byType(AppCallout),
-          300,
+          -300,
           scrollable: find.byType(Scrollable).first,
         );
         expect(find.byType(AppCallout), findsOneWidget);
@@ -1578,14 +1584,19 @@ void main() {
         );
         await tester.pump();
 
-        // Complete the superseded dated read; comparisons must remain hidden.
+        // Complete the superseded dated read; scroll into view and assert hidden.
         completer.complete(historicalWorkout);
         await tester.pumpAndSettle();
 
+        await tester.scrollUntilVisible(
+          find.byType(WorkoutRecordSetGroup),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(find.textContaining('Target:'), findsNothing);
         await tester.scrollUntilVisible(
           find.text('RETRY'),
-          300,
+          -300,
           scrollable: find.byType(Scrollable).first,
         );
         expect(find.text('RETRY'), findsOneWidget);

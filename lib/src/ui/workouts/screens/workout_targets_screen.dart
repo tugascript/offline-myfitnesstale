@@ -492,6 +492,7 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
                           bottom: setIdx < sets.length - 1 ? sizes.spacing : 0,
                         ),
                         child: _SetTargetsCard(
+                          key: ValueKey(sets[setIdx].id),
                           set: sets[setIdx],
                           setNumber: setIdx + 1,
                           roundsText: _formatSetRounds(sets[setIdx]),
@@ -579,7 +580,7 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
   }
 }
 
-class _SetTargetsCard extends StatelessWidget {
+class _SetTargetsCard extends StatefulWidget {
   final WorkoutSetDto set;
   final int setNumber;
   final String roundsText;
@@ -592,6 +593,7 @@ class _SetTargetsCard extends StatelessWidget {
   final ValueChanged<WorkoutSetExerciseDto> onOpenHistory;
 
   const _SetTargetsCard({
+    super.key,
     required this.set,
     required this.setNumber,
     required this.roundsText,
@@ -604,9 +606,28 @@ class _SetTargetsCard extends StatelessWidget {
   });
 
   @override
+  State<_SetTargetsCard> createState() => _SetTargetsCardState();
+}
+
+class _SetTargetsCardState extends State<_SetTargetsCard>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
   Widget build(BuildContext context) {
+    super.build(context);
     final sizes = context.appSizes;
     final colors = context.appColors;
+    final set = widget.set;
+    final setNumber = widget.setNumber;
+    final roundsText = widget.roundsText;
+    final restText = widget.restText;
+    final draftsBySetExerciseId = widget.draftsBySetExerciseId;
+    final units = widget.units;
+    final isLoading = widget.isLoading;
+    final onDraftChanged = widget.onDraftChanged;
+    final onOpenHistory = widget.onOpenHistory;
     final exercises = set.exercises ?? const <WorkoutSetExerciseDto>[];
     final maxAllowed = effectiveMaxSets(set.minSets, set.maxSets);
 

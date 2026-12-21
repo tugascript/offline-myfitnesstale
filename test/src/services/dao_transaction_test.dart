@@ -115,6 +115,36 @@ void main() {
   );
 
   test(
+    'insertManyReturningIds rolls back atomically when trx is null on conflict',
+    () async {
+      await expectLater(
+        dao.insertManyReturningIds([
+          Equipment.create(name: 'UniqueBeforeDup'),
+          Equipment.create(name: 'UniqueBeforeDup'),
+        ]),
+        throwsA(isA<StateError>()),
+      );
+      expect(await dao.count(), 0);
+    },
+  );
+
+  test(
+    'insertManyReturningIds cold start opens DB and uses RETURNING',
+    () async {
+      await database.destroy();
+      await DatabaseHelper().resetForTesting();
+      final ids = await dao.insertManyReturningIds([
+        Equipment.create(name: 'Cold 0'),
+        Equipment.create(name: 'Cold 1'),
+      ]);
+      expect(ids, hasLength(2));
+      expect(DatabaseHelper().supportsInsertReturning, isTrue);
+      expect((await dao.selectOne(ids[0]))?.name, 'Cold 0');
+      expect((await dao.selectOne(ids[1]))?.name, 'Cold 1');
+    },
+  );
+
+  test(
     'enqueueMultiRowInsert rejects heterogeneous row keys at runtime',
     () async {
       final db = await database.db;

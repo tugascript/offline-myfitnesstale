@@ -83,43 +83,14 @@ class MusclesSvgLoader extends SvgAssetLoader {
     'lower_back': 1 << 18,
   };
 
-  static const Map<Muscle, int> _muscleRegionMask = {
-    Muscle.chest: 1 << 0,
-    Muscle.upperChest: 1 << 0,
-    Muscle.lowerChest: 1 << 0,
-    Muscle.innerChest: 1 << 0,
-    Muscle.shoulders: (1 << 1) | (1 << 2),
-    Muscle.frontDelts: 1 << 1,
-    Muscle.sideDelts: 1 << 1,
-    Muscle.rearDelts: 1 << 2,
-    Muscle.triceps: 1 << 3,
-    Muscle.neck: 1 << 4,
-    Muscle.trapezius: 1 << 5,
-    Muscle.upperTrapezius: 1 << 5,
-    Muscle.middleTrapezius: 1 << 5,
-    Muscle.lowerTrapezius: 1 << 5,
-    Muscle.rhomboids: 1 << 5,
-    Muscle.lats: 1 << 6,
-    Muscle.biceps: 1 << 7,
-    Muscle.brachialis: 1 << 7,
-    Muscle.forearms: 1 << 8,
-    Muscle.quadriceps: 1 << 9,
-    Muscle.hamstrings: 1 << 10,
-    Muscle.glutes: 1 << 11,
-    Muscle.calves: 1 << 12,
-    Muscle.tibialis: 1 << 13,
-    Muscle.adductors: 1 << 14,
-    Muscle.abdominals: (1 << 15) | (1 << 16),
-    Muscle.upperAbs: 1 << 15,
-    Muscle.lowerAbs: 1 << 16,
-    Muscle.obliques: 1 << 17,
-    Muscle.lowerBack: 1 << 18,
-  };
-
   static int _maskFor(Set<Muscle> muscles) {
     var mask = 0;
     for (final muscle in muscles) {
-      mask |= _muscleRegionMask[muscle] ?? 0;
+      final regions = muscleToSvgRegionIds[muscle];
+      if (regions == null) continue;
+      for (final regionId in regions) {
+        mask |= _regionBitById[regionId] ?? 0;
+      }
     }
     return mask;
   }

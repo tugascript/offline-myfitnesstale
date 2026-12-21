@@ -67,15 +67,39 @@ class WorkoutRecordSets extends StatelessWidget {
         ),
         SliverList.builder(
           itemCount: data.length,
-          itemBuilder: (_, i) => WorkoutRecordSetGroup(
-            units: units,
-            showTargets: showTargets,
-            workoutSet: data[i].workoutSet,
-            setRecords: data[i].setRecords,
-            initiallyExpanded: i == 0,
+          itemBuilder: (_, i) => _KeepAliveRecordGroup(
+            key: ValueKey(data[i].workoutSet.id),
+            child: WorkoutRecordSetGroup(
+              units: units,
+              showTargets: showTargets,
+              workoutSet: data[i].workoutSet,
+              setRecords: data[i].setRecords,
+              initiallyExpanded: i == 0,
+            ),
           ),
         ),
       ],
     );
+  }
+}
+
+class _KeepAliveRecordGroup extends StatefulWidget {
+  final Widget child;
+
+  const _KeepAliveRecordGroup({super.key, required this.child});
+
+  @override
+  State<_KeepAliveRecordGroup> createState() => _KeepAliveRecordGroupState();
+}
+
+class _KeepAliveRecordGroupState extends State<_KeepAliveRecordGroup>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }

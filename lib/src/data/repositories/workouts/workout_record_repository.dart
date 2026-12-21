@@ -2623,26 +2623,23 @@ final class WorkoutRecordRepository implements Repository {
               WorkoutCardioSetRecord.table,
               where: WorkoutCardioSetRecordColumns.workoutRecordId.equal,
               whereArgs: [workoutRecordId],
+            )
+            ..delete(
+              WorkoutSetExerciseRecord.table,
+              where: WorkoutSetExerciseRecordColumns.workoutRecordId.equal,
+              whereArgs: [workoutRecordId],
+            )
+            ..delete(
+              WorkoutSetRecord.table,
+              where: WorkoutSetRecordColumns.workoutRecordId.equal,
+              whereArgs: [workoutRecordId],
+            )
+            ..update(
+              WorkoutRecord.table,
+              updatedRecord.toMap(),
+              where: WorkoutRecordColumns.id.equal,
+              whereArgs: [updatedRecord.id],
             );
-          if (record.workoutId != input.workoutId) {
-            clearBatch
-              ..delete(
-                WorkoutSetExerciseRecord.table,
-                where: WorkoutSetExerciseRecordColumns.workoutRecordId.equal,
-                whereArgs: [workoutRecordId],
-              )
-              ..delete(
-                WorkoutSetRecord.table,
-                where: WorkoutSetRecordColumns.workoutRecordId.equal,
-                whereArgs: [workoutRecordId],
-              );
-          }
-          clearBatch.update(
-            WorkoutRecord.table,
-            updatedRecord.toMap(),
-            where: WorkoutRecordColumns.id.equal,
-            whereArgs: [updatedRecord.id],
-          );
           await clearBatch.commit(noResult: true);
 
           final savedChildren = await _insertBatchCardioSetsAndExercises(
@@ -2707,27 +2704,23 @@ final class WorkoutRecordRepository implements Repository {
             WorkoutSetRecord.table,
             where: WorkoutSetRecordColumns.workoutRecordId.equal,
             whereArgs: [workoutRecordId],
+          )
+          ..delete(
+            WorkoutCardioSetExerciseRecord.table,
+            where: WorkoutCardioSetExerciseRecordColumns.workoutRecordId.equal,
+            whereArgs: [workoutRecordId],
+          )
+          ..delete(
+            WorkoutCardioSetRecord.table,
+            where: WorkoutCardioSetRecordColumns.workoutRecordId.equal,
+            whereArgs: [workoutRecordId],
+          )
+          ..update(
+            WorkoutRecord.table,
+            updatedRecord.toMap(),
+            where: WorkoutRecordColumns.id.equal,
+            whereArgs: [updatedRecord.id],
           );
-        if (record.workoutId != input.workoutId) {
-          clearBatch
-            ..delete(
-              WorkoutCardioSetExerciseRecord.table,
-              where:
-                  WorkoutCardioSetExerciseRecordColumns.workoutRecordId.equal,
-              whereArgs: [workoutRecordId],
-            )
-            ..delete(
-              WorkoutCardioSetRecord.table,
-              where: WorkoutCardioSetRecordColumns.workoutRecordId.equal,
-              whereArgs: [workoutRecordId],
-            );
-        }
-        clearBatch.update(
-          WorkoutRecord.table,
-          updatedRecord.toMap(),
-          where: WorkoutRecordColumns.id.equal,
-          whereArgs: [updatedRecord.id],
-        );
         await clearBatch.commit(noResult: true);
 
         final savedChildren = await _insertBatchSetsAndExercises(

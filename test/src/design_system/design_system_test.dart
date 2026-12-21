@@ -1560,6 +1560,31 @@ void main() {
         }
       },
     );
+
+    testWidgets('AppSkeleton.sliver enforces square textBoneBorderRadius', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CustomScrollView(
+              slivers: [
+                AppSkeleton.sliver(
+                  enabled: true,
+                  sliver: const SliverToBoxAdapter(child: Text('Loading')),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(CustomScrollView), findsOneWidget);
+      final dynamic widget = tester.allWidgets.firstWhere(
+        (w) => w.runtimeType.toString() == 'SliverSkeletonizer',
+      );
+      expect(widget.textBoneBorderRadius.borderRadius, BorderRadius.zero);
+    });
   });
 }
 
