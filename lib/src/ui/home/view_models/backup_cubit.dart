@@ -525,9 +525,18 @@ class BackupCubit extends Cubit<BackupState> {
         isBackground: false,
       );
       if (isClosed) return;
-      if ((runResult.isOk() &&
-              runResult.value.outcome == ScheduledBackupRunOutcome.completed) ||
-          runResult.isErr()) {
+      final shouldReloadConfig =
+          runResult.isErr() ||
+          switch (runResult.value.outcome) {
+            ScheduledBackupRunOutcome.completed ||
+            ScheduledBackupRunOutcome.notDue ||
+            ScheduledBackupRunOutcome.cooldownActive ||
+            ScheduledBackupRunOutcome.disabled => true,
+            ScheduledBackupRunOutcome.alreadyRunning ||
+            ScheduledBackupRunOutcome.deferredWifi ||
+            ScheduledBackupRunOutcome.deferredOffline => false,
+          };
+      if (shouldReloadConfig) {
         final configResult = await _backupRepository.getBackupConfig();
         if (isClosed) return;
         emit(

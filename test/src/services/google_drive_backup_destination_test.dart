@@ -969,4 +969,80 @@ void main() {
     );
     expect(putCalls, 2);
   });
+
+  test('uploadBackup finalizes without extra PUT when recovery status query returns 200 or 201', () async {
+    Future<void> verifyStatusCode({
+      required int statusCode,
+      required bool throwClientError,
+      required String expectedId,
+    }) async {
+      final auth = _FakeGoogleDriveAuthClient([
+        const GoogleDriveAuthResult(accessToken: 'token-1'),
+      ]);
+      var putCalls = 0;
+      final client = MockClient((request) async {
+        if (request.method == 'POST' &&
+            request.url.path == '/upload/drive/v3/files') {
+          return http.Response(
+            '',
+            200,
+            headers: {
+              'location':
+                  'https://www.googleapis.com/upload/session/$expectedId',
+            },
+          );
+        }
+        if (request.method == 'PUT' &&
+            request.url.path == '/upload/session/$expectedId') {
+          putCalls++;
+          if (putCalls == 1) {
+            if (throwClientError) {
+              throw http.ClientException('lost final chunk response');
+            }
+            return http.Response('upstream error', 503);
+          }
+          expect(request.headers['Content-Range'], 'bytes */4');
+          return http.Response(
+            jsonEncode({
+              'id': expectedId,
+              'name': 'my_fitness_tale_backup_20261216_020000.emftbackup',
+              'size': '4',
+            }),
+            statusCode,
+          );
+        }
+        return http.Response('unexpected', 500);
+      });
+
+      final staged = File(p.join(tempDir.path, '$expectedId.emftbackup'));
+      await staged.writeAsBytes([1, 2, 3, 4]);
+
+      final dest = GoogleDriveBackupDestination(
+        authClient: auth,
+        httpClient: client,
+        uploadChunkBytes: 4,
+      );
+      final uploaded = await dest.uploadBackup(
+        stagedFile: staged,
+        fileName: 'my_fitness_tale_backup_20261216_020000.emftbackup',
+        encrypted: true,
+        schemaVersion: 1,
+        destinationUri: 'folder-1',
+      );
+      expect(uploaded.remoteFileId, expectedId);
+      expect(uploaded.sizeBytes, 4);
+      expect(putCalls, 2);
+    }
+
+    await verifyStatusCode(
+      statusCode: 200,
+      throwClientError: false,
+      expectedId: 'recovered-200',
+    );
+    await verifyStatusCode(
+      statusCode: 201,
+      throwClientError: true,
+      expectedId: 'recovered-201',
+    );
+  });
 }
