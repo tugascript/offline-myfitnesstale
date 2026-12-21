@@ -56,6 +56,8 @@ class ProfileScreen extends StatelessWidget {
           return previous.profile != current.profile ||
               previous.system != current.system ||
               previous.remindersConfig != current.remindersConfig ||
+              previous.seedPackStatuses != current.seedPackStatuses ||
+              previous.installingSeedPack != current.installingSeedPack ||
               previous.isLoading != current.isLoading ||
               previous.error != current.error;
         },
@@ -104,6 +106,8 @@ class ProfileScreen extends StatelessWidget {
                   isLoading: state.isLoading,
                   system: system,
                   remindersConfig: remindersConfig,
+                  seedPackStatuses: state.seedPackStatuses,
+                  installingSeedPack: state.installingSeedPack,
                 ),
               ],
             ),

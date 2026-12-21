@@ -28,6 +28,7 @@ import 'src/data/repositories/macros/macro_tracking_repository.dart';
 import 'src/data/repositories/onboarding/onboarding_repository.dart';
 import 'src/data/repositories/profile/profile_repository.dart';
 import 'src/data/repositories/recipes/recipe_repository.dart';
+import 'src/data/repositories/seeds/seed_repository.dart';
 import 'src/data/repositories/weight/weight_record_repository.dart';
 import 'src/data/repositories/workout_plans/workout_plan_record_repository.dart';
 import 'src/data/repositories/workout_plans/workout_plan_repository.dart';
@@ -88,11 +89,16 @@ class MyApp extends StatelessWidget {
     final recipeRepository = RecipeRepository.create();
     final macroTrackingRepository = MacroTrackingRepository.create();
     final editorDraftRepository = EditorDraftRepository();
+    final seedRepository = SeedRepository.create(
+      exerciseRepository: exerciseRepository,
+      workoutRepository: workoutRepository,
+      workoutPlanRepository: workoutPlanRepository,
+      foodRepository: foodRepository,
+      recipeRepository: recipeRepository,
+    );
     final onboardingRepository = OnboardingRepository.create(
       profileService: profileRepository,
-      exerciseService: exerciseRepository,
-      workoutService: workoutRepository,
-      workoutPlanService: workoutPlanRepository,
+      seedRepository: seedRepository,
     );
 
     return MultiBlocProvider(
@@ -101,6 +107,7 @@ class MyApp extends StatelessWidget {
           create: (BuildContext context) => ProfileCubit(
             profileRepository: profileRepository,
             onboardingService: onboardingRepository,
+            seedRepository: seedRepository,
           )..loadInitialData(),
           lazy: false,
         ),

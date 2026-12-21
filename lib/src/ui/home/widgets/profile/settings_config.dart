@@ -19,16 +19,21 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/profile/dtos/reminders_config_dto.dart';
 import '../../../../data/repositories/profile/dtos/system_dto.dart';
+import '../../../../data/repositories/seeds/dtos/seed_pack_status_dto.dart';
+import '../../../../data/utils/enums.dart';
 import '../../../core/design_system/design_system.dart';
 import 'app_settings_config.dart';
 import 'backup_settings_config.dart';
 import 'data_export.dart';
 import 'reminders_settings_config.dart';
+import 'seed_packs_settings_config.dart';
 
 class SettingsConfig extends StatelessWidget {
   final int profileId;
   final SystemDto system;
   final RemindersConfigDto remindersConfig;
+  final List<SeedPackStatusDto> seedPackStatuses;
+  final SeedPack? installingSeedPack;
   final bool isLoading;
 
   const SettingsConfig({
@@ -36,6 +41,8 @@ class SettingsConfig extends StatelessWidget {
     required this.profileId,
     required this.system,
     required this.remindersConfig,
+    this.seedPackStatuses = const [],
+    this.installingSeedPack,
     required this.isLoading,
   });
 
@@ -54,6 +61,12 @@ class SettingsConfig extends StatelessWidget {
             isLoading: isLoading,
             profileId: profileId,
             remindersConfig: remindersConfig,
+          ),
+          SizedBox(height: sizes.spacing),
+          SeedPacksSettingsConfig(
+            isLoading: isLoading,
+            seedPackStatuses: seedPackStatuses,
+            installingSeedPack: installingSeedPack,
           ),
           SizedBox(height: sizes.spacing),
           BackupSettingsConfig(isLoading: isLoading),
