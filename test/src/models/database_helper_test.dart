@@ -171,7 +171,7 @@ void main() {
       ]) {
         expect(migrationIndexes.map((row) => row['name']), contains(name));
         final info = await db.rawQuery('PRAGMA index_info($name)');
-        expect(info.first['name'], column);
+        expect(info.single['name'], column);
       }
 
       final migrations = await databaseHelper.getMigrations();
@@ -192,7 +192,7 @@ void main() {
       ]) {
         expect(backupIndexes.map((row) => row['name']), contains(name));
         final info = await db.rawQuery('PRAGMA index_info($name)');
-        expect(info.first['name'], column);
+        expect(info.single['name'], column);
       }
       final passkeyIndexes = await db.rawQuery(
         'PRAGMA index_list(backup_passkeys)',
@@ -464,11 +464,21 @@ void main() {
       final cardioGoalIndexes = await db.rawQuery(
         'PRAGMA index_list(${CardioGoal.table})',
       );
+      expect(
+        cardioGoalIndexes.map((row) => row['name']),
+        contains('idx_cardio_goals_exercise_status_start'),
+      );
+      final cardioCompositeInfo = await db.rawQuery(
+        'PRAGMA index_info(idx_cardio_goals_exercise_status_start)',
+      );
+      expect(cardioCompositeInfo.map((r) => r['name']).toList(), [
+        CardioGoalColumns.exerciseId.value,
+        CardioGoalColumns.status.value,
+        CardioGoalColumns.startDate.value,
+        CardioGoalColumns.createdAt.value,
+        CardioGoalColumns.id.value,
+      ]);
       for (final (name, column) in [
-        (
-          'idx_cardio_goals_exercise_status_start',
-          CardioGoalColumns.exerciseId.value,
-        ),
         ('idx_cardio_goal_mode', CardioGoalColumns.mode.value),
         ('idx_cardio_goal_status', CardioGoalColumns.status.value),
         ('idx_cardio_goal_start_date', CardioGoalColumns.startDate.value),
@@ -476,7 +486,7 @@ void main() {
       ]) {
         expect(cardioGoalIndexes.map((row) => row['name']), contains(name));
         final info = await db.rawQuery('PRAGMA index_info($name)');
-        expect(info.first['name'], column);
+        expect(info.single['name'], column);
       }
 
       final exerciseDao = Dao<Exercise>(

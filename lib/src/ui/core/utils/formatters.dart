@@ -22,7 +22,7 @@ import '../../../data/utils/time_of_day_value.dart';
 
 sealed class Formatters {
   static String _pad2(int value) => value < 10 ? '0$value' : '$value';
-  static String _pad4(int value) => value.toString().padLeft(4, '0');
+  static String _pad4(int value) => value.abs().toString().padLeft(4, '0');
 
   static String formatDate(Units unit, DateTime date) {
     final day = _pad2(date.day);

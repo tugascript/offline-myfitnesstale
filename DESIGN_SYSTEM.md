@@ -21,7 +21,7 @@ This document is the single source of truth for **both humans and AI agents** bu
 | **Typography** | `Roboto Mono` across body/labels; `Major Mono Display` for `displayLarge` (36), `titleLarge` (22), and `AppBar` titles. Bundled locally (`GoogleFonts.config.allowRuntimeFetching = false`). |
 | **Responsiveness** | Portrait mode enforced at runtime. Every screen, modal, and bottom sheet must render cleanly at **320px width** and **200% OS text scaling** with zero `RenderFlex` overflows. |
 | **Accessibility** | Minimum **48×48dp** interactive tap targets (`sizes.minTapTarget`), explicit `tooltip` on every icon button, semantic state on toggles (`AppSwitch` / `AppSwitchTile`), and readable light/dark contrast via `context.appColors`. |
-| **Loading States** | Use `AppSkeleton` (`Skeletonizer`) wrapping the target layout or `AppSkeleton.listPlaceholder()` / `AppSkeleton.detailPlaceholder()` — never bare centered `CircularProgressIndicator` placeholders. |
+| **Loading States** | Use `AppSkeleton` / `AppSkeleton.sliver` (`Skeletonizer`) wrapping the target layout or `AppSkeleton.listPlaceholder()` / `AppSkeleton.detailPlaceholder()` — never bare centered `CircularProgressIndicator` placeholders or raw `Skeletonizer`/`SliverSkeletonizer`. |
 
 ---
 
@@ -146,7 +146,7 @@ BreakPoint ratios: `xs` (<600dp: `0.8`), `sm` (≥600dp: `0.9`), `md` (≥900dp:
 | Horizontal paged carousel | `AppCarousel` | `design_system.dart` |
 | Infinite-scroll list / grid | `AppPaginatedList<T>` / `AppPaginatedGrid<T>` | `design_system.dart` |
 | Time-series line chart (`fl_chart`) | `AppLineChart<T>` | `design_system.dart` |
-| Loading state (`CircularProgressIndicator`) | `AppSkeleton` / `AppSkeleton.listPlaceholder()` / `detailPlaceholder()` | `design_system.dart` |
+| Loading state (`CircularProgressIndicator` / `Skeletonizer`) | `AppSkeleton` / `AppSkeleton.sliver` / `AppSkeleton.listPlaceholder()` / `detailPlaceholder()` | `design_system.dart` |
 | Empty state / error state / detail error screen | `AppEmptyState` / `AppErrorState` / `AppEntityErrorScreen` / `AppNotFoundScreen` | `design_system.dart` |
 | Latest record / Active goal / History / Search / Duplicate modal | `LatestRecordCard` / `ActiveGoalCard` / `RecordHistorySection` / `EntitySearchModal` / `ChartPointDetailsModal` / `EntityHeaderEditCard` / `DuplicateEntityModal` | `common.dart` |
 | Domain badges, muscles, favorite/created-by, media | `DifficultyBadge`, `SetTypeBadge`, `CardioSetTypeBadge`, `GoalPhaseBadge`, `ProgressStatusBadge`, `OptionalBadge`, `MuscleBadge`, `MuscleGroupBadge`, `MusclesCarousel`, `FavoriteIconButton`, `FavoriteCheckbox`, `CreatedByCheckbox`, `CardioDurationInput`, `AppPicture`, `AppVideoPlayer` | `common.dart` |
@@ -208,7 +208,7 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 - `AppSnackBar` — `showInfo`, `showSuccess`, `showError` (clears current toast before showing the next).
 - `AppEmptyState` & `AppEmptyState.list` — card or inline scrollable empty state.
 - `AppErrorState`, `AppEntityErrorScreen`, `AppNotFoundScreen` — standardized error blocks and full-screen fallbacks.
-- `AppSkeleton` — `Skeletonizer` wrapper + `listPlaceholder()` and `detailPlaceholder()`.
+- `AppSkeleton` — `Skeletonizer` wrapper + `sliver()` (square `TextBoneBorderRadius(BorderRadius.zero)`), `listPlaceholder()`, and `detailPlaceholder()`.
 
 ---
 

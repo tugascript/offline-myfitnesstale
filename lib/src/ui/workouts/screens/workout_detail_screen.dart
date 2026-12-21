@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:math' as math;
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -220,7 +222,6 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
   Future<void> _jumpToBlock(int index, List<WorkoutSetDto> sets) async {
     if (sets.isEmpty || index < 0 || index >= sets.length) return;
     final generation = ++_jumpGeneration;
-    setState(() => _selectedBlockIndex = index);
     final targetKey = _getBlockKey(sets[index].id);
     var blockContext = targetKey.currentContext;
 
@@ -233,7 +234,12 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
       if (!mounted || generation != _jumpGeneration) return;
       blockContext = targetKey.currentContext;
 
-      for (var attempt = 0; attempt < 10 && blockContext == null; attempt++) {
+      final maxAttempts = math.min(40, math.max(10, sets.length * 2));
+      for (
+        var attempt = 0;
+        attempt < maxAttempts && blockContext == null;
+        attempt++
+      ) {
         if (!_scrollController.hasClients) return;
         final pos = _scrollController.position;
         final mountedIdx = sets.indexWhere(
@@ -254,6 +260,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
     if (blockContext != null &&
         blockContext.mounted &&
         generation == _jumpGeneration) {
+      setState(() => _selectedBlockIndex = index);
       await Scrollable.ensureVisible(
         blockContext,
         duration: const Duration(milliseconds: 250),
@@ -265,6 +272,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
 
   @override
   void dispose() {
+    _jumpGeneration++;
     _scrollController.dispose();
     super.dispose();
   }
@@ -279,6 +287,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
   void didUpdateWidget(covariant WorkoutDetailScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.workoutId != oldWidget.workoutId) {
+      _jumpGeneration++;
       _blockKeys.clear();
       _selectedBlockIndex = null;
       context.read<WorkoutCubit>().getWorkout(widget.workoutId);
@@ -294,25 +303,34 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
 
     return BlocConsumer<WorkoutCubit, WorkoutState>(
       listenWhen: (previous, current) =>
-          (route?.isCurrent ?? true) &&
-          ((previous.selectedWorkout != current.selectedWorkout &&
-                  previous.isDetailLoading != current.isDetailLoading) ||
-              (previous.error != current.error && current.error != null)),
+          (previous.selectedWorkout?.sets != current.selectedWorkout?.sets) ||
+          ((route?.isCurrent ?? true) &&
+              previous.error != current.error &&
+              current.error != null),
       listener: (context, workoutState) {
+        if (!workoutState.isDetailLoading) {
+          final currentSets = workoutState.selectedWorkout?.sets ?? const [];
+          if (_blockKeys.isNotEmpty) {
+            final activeIds = <int>{for (final s in currentSets) s.id};
+            _blockKeys.removeWhere((id, _) => !activeIds.contains(id));
+          }
+          if (_selectedBlockIndex != null &&
+              _selectedBlockIndex! >= currentSets.length) {
+            setState(() {
+              _selectedBlockIndex = currentSets.isEmpty
+                  ? null
+                  : currentSets.length - 1;
+            });
+          }
+        }
+
         if (workoutState.isDetailLoading) {
           return;
         }
 
-        if (workoutState.error != null) {
+        if ((route?.isCurrent ?? true) && workoutState.error != null) {
           AppSnackBar.showError(context, workoutState.error!.description);
           return;
-        }
-        if (_blockKeys.isNotEmpty) {
-          final activeIds = <int>{
-            for (final s in workoutState.selectedWorkout?.sets ?? const [])
-              s.id,
-          };
-          _blockKeys.removeWhere((id, _) => !activeIds.contains(id));
         }
       },
       buildWhen: (previous, current) {

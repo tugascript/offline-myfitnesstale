@@ -718,14 +718,21 @@ final class ExerciseRepository implements Repository {
           final exercise = exerciseModels[index];
           final id = exerciseIds[index];
 
-          if (details is StrengthExerciseDetails) {
-            strengthModels.add(
-              StrengthExercise.fromDetails(exerciseId: id, details: details),
-            );
-          } else if (details is CardioExerciseDetails) {
-            cardioModels.add(
-              CardioExercise.fromDetails(exerciseId: id, details: details),
-            );
+          switch (details) {
+            case final StrengthExerciseDetails strengthDetails:
+              strengthModels.add(
+                StrengthExercise.fromDetails(
+                  exerciseId: id,
+                  details: strengthDetails,
+                ),
+              );
+            case final CardioExerciseDetails cardioDetails:
+              cardioModels.add(
+                CardioExercise.fromDetails(
+                  exerciseId: id,
+                  details: cardioDetails,
+                ),
+              );
           }
 
           if (exerciseInput.equipmentIds.isEmpty) {
@@ -777,9 +784,23 @@ final class ExerciseRepository implements Repository {
         return ok(exercises);
       }
 
-      return transaction != null
-          ? await create(transaction)
-          : await _exerciseDao.startTransaction(create);
+      if (transaction == null) {
+        return await _exerciseDao.startTransaction(create);
+      }
+      const savepoint = 'mft_create_exercises';
+      await transaction.execute('SAVEPOINT $savepoint');
+      try {
+        final result = await create(transaction);
+        if (result.isErr()) {
+          await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
+        }
+        await transaction.execute('RELEASE SAVEPOINT $savepoint');
+        return result;
+      } catch (_) {
+        await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
+        await transaction.execute('RELEASE SAVEPOINT $savepoint');
+        rethrow;
+      }
     } catch (e) {
       _logger.severe("Failed to creates exercises", e);
       return err(
@@ -1272,16 +1293,36 @@ final class ExerciseRepository implements Repository {
         Transaction txn,
       ) async {
         try {
+          if (names.isEmpty) return ok(const []);
           final models = [
             for (final name in names)
               Equipment.create(name: name, createdBy: createdBy),
           ];
-          final ids = await _equipmentDao.insertManyReturningIds(models, txn);
-          final equipments = [
-            for (int i = 0; i < models.length; i++)
-              models[i].copyWith(id: Nullable(ids[i])),
-          ];
+          if (names.toSet().length == names.length) {
+            const sp = 'mft_eq_fast';
+            await txn.execute('SAVEPOINT $sp');
+            try {
+              final ids = await _equipmentDao.insertManyReturningIds(
+                models,
+                txn,
+              );
+              await txn.execute('RELEASE SAVEPOINT $sp');
+              return ok([
+                for (int i = 0; i < models.length; i++)
+                  models[i].copyWith(id: Nullable(ids[i])),
+              ]);
+            } on StateError {
+              // Duplicate name existed in DB: roll back and fall back to ignore semantics.
+              await txn.execute('ROLLBACK TO SAVEPOINT $sp');
+              await txn.execute('RELEASE SAVEPOINT $sp');
+            }
+          }
 
+          final equipments = <Equipment>[];
+          for (final model in models) {
+            final id = await _equipmentDao.insert(model, txn);
+            equipments.add(model.copyWith(id: Nullable(id)));
+          }
           return ok(equipments);
         } catch (e) {
           _logger.severe("Failed to create equipments", e);
@@ -1295,7 +1336,22 @@ final class ExerciseRepository implements Repository {
       }
 
       final result = transaction != null
-          ? await create(transaction)
+          ? await () async {
+              const savepoint = 'mft_create_equipments';
+              await transaction.execute('SAVEPOINT $savepoint');
+              try {
+                final res = await create(transaction);
+                if (res.isErr()) {
+                  await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
+                }
+                await transaction.execute('RELEASE SAVEPOINT $savepoint');
+                return res;
+              } catch (_) {
+                await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
+                await transaction.execute('RELEASE SAVEPOINT $savepoint');
+                rethrow;
+              }
+            }()
           : await _exerciseDao.startTransaction((txn) async {
               final result = await create(txn);
               // A partial batch must roll back before returning its error.

@@ -230,31 +230,35 @@ final class LocalNotificationsService {
   }
 
   Future<void> initialize({bool requireLocalTimezone = false}) async {
-    final inFlight = _initFuture;
-    if (inFlight != null) {
-      await inFlight;
-      if (requireLocalTimezone) {
-        await _configureLocalTimezone(throwOnError: true);
+    Future<void> ensureBaseInitialized() async {
+      final inFlight = _initFuture;
+      if (inFlight != null) {
+        await inFlight;
+        return;
       }
-      return;
+
+      Future<void> run() async {
+        _ensureTimeZonesLoaded();
+        await _configureLocalTimezone(throwOnError: false);
+        if (_isInitialized) return;
+        await _client.initialize(_initializationSettings);
+        _isInitialized = true;
+      }
+
+      final future = run();
+      _initFuture = future;
+      try {
+        await future;
+      } finally {
+        if (identical(_initFuture, future)) {
+          _initFuture = null;
+        }
+      }
     }
 
-    Future<void> run() async {
-      _ensureTimeZonesLoaded();
-      await _configureLocalTimezone(throwOnError: requireLocalTimezone);
-      if (_isInitialized) return;
-      await _client.initialize(_initializationSettings);
-      _isInitialized = true;
-    }
-
-    final future = run();
-    _initFuture = future;
-    try {
-      await future;
-    } finally {
-      if (identical(_initFuture, future)) {
-        _initFuture = null;
-      }
+    await ensureBaseInitialized();
+    if (requireLocalTimezone) {
+      await _configureLocalTimezone(throwOnError: true);
     }
   }
 

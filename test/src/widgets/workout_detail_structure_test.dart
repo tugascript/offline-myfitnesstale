@@ -526,18 +526,20 @@ void main() {
 
         expect(tester.takeException(), isNull);
         expect(find.byType(WorkoutBlockStrip), findsOneWidget);
-        // Lazy SliverList builds visible blocks on demand as the user scrolls.
+        // Lazy SliverList builds all 5 distinct block cards on demand as the user scrolls.
         final scrollable = find.byType(Scrollable).first;
-        var sawCard = false;
-        for (var i = 0; i < 6; i++) {
-          if (find.byType(WorkoutSetCard).evaluate().isNotEmpty) {
-            sawCard = true;
+        final seenSetNumbers = <int>{};
+        for (var i = 0; i < 10; i++) {
+          for (final card in tester.widgetList<WorkoutSetCard>(
+            find.byType(WorkoutSetCard),
+          )) {
+            seenSetNumbers.add(card.setNumber);
           }
           await tester.drag(scrollable, const Offset(0, -400));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
         }
-        expect(sawCard, isTrue);
+        expect(seenSetNumbers, {1, 2, 3, 4, 5});
       },
     );
 
@@ -608,20 +610,21 @@ void main() {
         final cubit = _FakeWorkoutCubit(workout);
         addTearDown(cubit.close);
 
+        final router = GoRouter(
+          initialLocation: '/workouts/99',
+          routes: [
+            GoRoute(
+              path: '/workouts/:id',
+              builder: (_, _) => const WorkoutDetailScreen(workoutId: 99),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
         await tester.pumpWidget(
           BlocProvider<WorkoutCubit>.value(
             value: cubit,
-            child: MaterialApp.router(
-              routerConfig: GoRouter(
-                initialLocation: '/workouts/99',
-                routes: [
-                  GoRoute(
-                    path: '/workouts/:id',
-                    builder: (_, _) => const WorkoutDetailScreen(workoutId: 99),
-                  ),
-                ],
-              ),
-            ),
+            child: MaterialApp.router(routerConfig: router),
           ),
         );
         await tester.pumpAndSettle();

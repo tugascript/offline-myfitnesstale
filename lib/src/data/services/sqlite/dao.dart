@@ -172,17 +172,13 @@ final class Dao<T extends Model> {
   }
 
   static const int maxSqlVariables = 900;
-  static const int largeMaxSqlVariables = 30000;
   static const int maxRowsPerChunk = 500;
 
-  static int get effectiveMaxSqlVariables =>
-      DatabaseHelper().supportsLargeVariableLimit
-      ? largeMaxSqlVariables
-      : maxSqlVariables;
-
   static String _quoteIdentifier(String identifier) {
-    if (identifier.isEmpty) {
-      throw ArgumentError('SQL identifier must not be empty');
+    if (identifier.isEmpty || identifier.contains('\u0000')) {
+      throw ArgumentError(
+        'SQL identifier must be non-empty and contain no NUL',
+      );
     }
     return '"${identifier.replaceAll('"', '""')}"';
   }
@@ -218,9 +214,15 @@ final class Dao<T extends Model> {
     final quotedTable = _quoteIdentifier(tableName);
     final colList = columns.map(_quoteIdentifier).join(', ');
     final rowPlaceholder = '(${List.filled(columns.length, '?').join(', ')})';
+    if (columns.length > maxSqlVariables) {
+      throw ArgumentError(
+        'Multi-row insert into $tableName has ${columns.length} columns, '
+        'exceeding maxSqlVariables ($maxSqlVariables)',
+      );
+    }
     final maxRowsPerInsert = math.min(
       maxRowsPerChunk,
-      math.max(1, effectiveMaxSqlVariables ~/ columns.length),
+      math.max(1, maxSqlVariables ~/ columns.length),
     );
     final verb = ignoreConflicts ? 'INSERT OR IGNORE' : 'INSERT';
 
@@ -337,19 +339,20 @@ final class Dao<T extends Model> {
     _logger.info(() => "insertManyReturningIds: ${models.length}");
 
     final rows = [for (final model in models) model.toMap()];
-    final chunks = _databaseHelper.supportsInsertReturning
-        ? _buildMultiRowInsertChunks(
-            tableName: _tableName,
-            rows: rows,
-            ignoreConflicts: true,
-          )
-        : null;
 
     Future<List<int>> execute(DatabaseExecutor executor) async {
+      // Check capability flags only after the DB is guaranteed open.
       // Multi-row VALUES ... RETURNING id relies on SQLite emitting rows in
       // VALUES order; callers map ids[i] positionally to models[i].
+      final chunks = _databaseHelper.supportsInsertReturning
+          ? _buildMultiRowInsertChunks(
+              tableName: _tableName,
+              rows: rows,
+              ignoreConflicts: true,
+            )
+          : null;
       final ids =
-          (chunks != null && _databaseHelper.supportsInsertReturning
+          (chunks != null
               ? await _tryInsertManyReturningIds(executor, chunks)
               : null) ??
           await _insertManyReturningIdsBatch(executor, rows);
@@ -364,10 +367,7 @@ final class Dao<T extends Model> {
     if (trx != null) {
       return execute(trx);
     }
-    if (chunks != null && chunks.length > 1) {
-      return startTransaction((innerTxn) => execute(innerTxn));
-    }
-    return execute(await _databaseHelper.db);
+    return startTransaction((innerTxn) => execute(innerTxn));
   }
 
   Future<bool> update(T model, [Transaction? trx]) async {

@@ -110,6 +110,7 @@ final class WorkoutSetExercise extends Equatable implements Model {
   
   CREATE INDEX IF NOT EXISTS idx_set_exercise_set_id ON $_table (${WorkoutSetExerciseColumns.workoutSetId.value});
   CREATE INDEX IF NOT EXISTS idx_set_exercise_exercise_id ON $_table (${WorkoutSetExerciseColumns.exerciseId.value});
+  CREATE INDEX IF NOT EXISTS idx_set_exercise_position_set_id ON $_table (${WorkoutSetExerciseColumns.position.value}, ${WorkoutSetExerciseColumns.workoutSetId.value});
   CREATE INDEX IF NOT EXISTS idx_set_exercise_workout_version_set_pos ON $_table (${WorkoutSetExerciseColumns.workoutId.value}, ${WorkoutSetExerciseColumns.workoutVersion.value}, ${WorkoutSetExerciseColumns.workoutSetId.value}, ${WorkoutSetExerciseColumns.position.value});
   ''';
 

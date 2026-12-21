@@ -843,13 +843,21 @@ class WorkoutRepository implements Repository {
         );
         if (source.editorType == EditorType.cardio) {
           if (!hydrateDetails && DatabaseHelper().supportsWindowFunctions) {
-            await _duplicateCardioSetsSql(
+            final sqlResult = await _duplicateCardioSetsSql(
               sourceWorkoutId: id,
               sourceVersion: source.version,
               targetWorkoutId: newWorkoutId,
+              workout: createdWorkoutModel,
               txn: txn,
             );
-            return ok(WorkoutDto.fromModel(createdWorkoutModel));
+            if (sqlResult.isErr()) return err(sqlResult.error);
+            final persistResult = await _persistSummaryIfChanged(
+              createdWorkoutModel,
+              sqlResult.value,
+              txn,
+            );
+            if (persistResult.isErr()) return err(persistResult.error);
+            return ok(WorkoutDto.fromModel(persistResult.value));
           }
 
           final cloneResult = await _duplicateCardioSets(
@@ -867,13 +875,13 @@ class WorkoutRepository implements Repository {
               createdWorkoutModel,
               cloned.sets.fold<int>(0, (total, set) => total + set.rounds),
             );
-            final persistErr = await _persistSummaryIfChanged(
+            final persistResult = await _persistSummaryIfChanged(
               createdWorkoutModel,
               summarizedWorkout,
               txn,
             );
-            if (persistErr != null) return err(persistErr);
-            return ok(WorkoutDto.fromModel(summarizedWorkout));
+            if (persistResult.isErr()) return err(persistResult.error);
+            return ok(WorkoutDto.fromModel(persistResult.value));
           }
 
           final cardioSetDtosResult = await _batchUpsertStore
@@ -892,26 +900,34 @@ class WorkoutRepository implements Repository {
             createdWorkoutModel,
             cardioSets,
           );
-          final persistErr = await _persistSummaryIfChanged(
+          final persistResult = await _persistSummaryIfChanged(
             createdWorkoutModel,
             summarizedWorkout,
             txn,
           );
-          if (persistErr != null) return err(persistErr);
+          if (persistResult.isErr()) return err(persistResult.error);
 
           return ok(
-            WorkoutDto.fromModel(summarizedWorkout, cardioSets: cardioSets),
+            WorkoutDto.fromModel(persistResult.value, cardioSets: cardioSets),
           );
         }
 
         if (!hydrateDetails && DatabaseHelper().supportsWindowFunctions) {
-          await _duplicateStrengthSetsSql(
+          final sqlResult = await _duplicateStrengthSetsSql(
             sourceWorkoutId: id,
             sourceVersion: source.version,
             targetWorkoutId: newWorkoutId,
+            workout: createdWorkoutModel,
             txn: txn,
           );
-          return ok(WorkoutDto.fromModel(createdWorkoutModel));
+          if (sqlResult.isErr()) return err(sqlResult.error);
+          final persistResult = await _persistSummaryIfChanged(
+            createdWorkoutModel,
+            sqlResult.value,
+            txn,
+          );
+          if (persistResult.isErr()) return err(persistResult.error);
+          return ok(WorkoutDto.fromModel(persistResult.value));
         }
 
         final cloneResult = await _duplicateStrengthSets(
@@ -932,14 +948,13 @@ class WorkoutRepository implements Repository {
             txn: txn,
           );
           if (summaryResult.isErr()) return err(summaryResult.error);
-          final summarizedWorkout = summaryResult.value;
-          final persistErr = await _persistSummaryIfChanged(
+          final persistResult = await _persistSummaryIfChanged(
             createdWorkoutModel,
-            summarizedWorkout,
+            summaryResult.value,
             txn,
           );
-          if (persistErr != null) return err(persistErr);
-          return ok(WorkoutDto.fromModel(summarizedWorkout));
+          if (persistResult.isErr()) return err(persistResult.error);
+          return ok(WorkoutDto.fromModel(persistResult.value));
         }
 
         final setDtosResult = await _buildWorkoutSetDtos(
@@ -957,14 +972,14 @@ class WorkoutRepository implements Repository {
           createdWorkoutModel,
           sets,
         );
-        final persistErr = await _persistSummaryIfChanged(
+        final persistResult = await _persistSummaryIfChanged(
           createdWorkoutModel,
           summarizedWorkout,
           txn,
         );
-        if (persistErr != null) return err(persistErr);
+        if (persistResult.isErr()) return err(persistResult.error);
 
-        return ok(WorkoutDto.fromModel(summarizedWorkout, sets: sets));
+        return ok(WorkoutDto.fromModel(persistResult.value, sets: sets));
       });
     } catch (e, stackTrace) {
       _logger.severe('Failed to duplicate workout with id $id', e, stackTrace);
@@ -972,209 +987,404 @@ class WorkoutRepository implements Repository {
     }
   }
 
-  Future<ServiceError<SingleErrorTypes>?> _persistSummaryIfChanged(
+  Future<Result<Workout, ServiceError<SingleErrorTypes>>>
+  _persistSummaryIfChanged(
     Workout original,
     Workout summarized,
     Transaction txn,
   ) async {
-    if (summarized == original) return null;
-    final updated = await _workoutDao.update(summarized, txn);
-    return updated ? null : _duplicateWorkoutFailure;
+    if (summarized == original) return ok(summarized);
+    try {
+      final updated = await _workoutDao.update(summarized, txn);
+      return updated ? ok(summarized) : err(_duplicateWorkoutFailure);
+    } catch (e, stackTrace) {
+      _logger.severe(_duplicateWorkoutFailure.description, e, stackTrace);
+      return err(_duplicateWorkoutFailure);
+    }
   }
 
-  Future<void> _duplicateCardioSetsSql({
+  Future<int> _queryCount(
+    Transaction txn,
+    String sql,
+    List<Object?> args,
+  ) async {
+    final rows = await txn.rawQuery(sql, args);
+    return (rows.first['c'] as num?)?.toInt() ?? 0;
+  }
+
+  Future<Result<Workout, ServiceError<SingleErrorTypes>>>
+  _duplicateCardioSetsSql({
     required int sourceWorkoutId,
     required int sourceVersion,
     required int targetWorkoutId,
+    required Workout workout,
     required Transaction txn,
   }) async {
-    final now = DateUtilities.getNowUtcUnix();
-    final byUser = CreatedBy.user.value;
-    const s = WorkoutCardioSet.table;
-    const e = WorkoutCardioSetExercise.table;
+    try {
+      final now = DateUtilities.getNowUtcUnix();
+      final byUser = CreatedBy.user.value;
+      const s = WorkoutCardioSet.table;
+      const e = WorkoutCardioSetExercise.table;
+      const c = CardioExercise.table;
+      final sId = WorkoutCardioSetColumns.id.value;
+      final eId = WorkoutCardioSetExerciseColumns.id.value;
 
-    await txn.rawInsert(
-      'INSERT INTO $s ('
-      '${WorkoutCardioSetColumns.position.value}, ${WorkoutCardioSetColumns.workoutId.value}, '
-      '${WorkoutCardioSetColumns.workoutVersion.value}, ${WorkoutCardioSetColumns.setType.value}, '
-      '${WorkoutCardioSetColumns.restSecs.value}, ${WorkoutCardioSetColumns.rounds.value}, '
-      '${WorkoutCardioSetColumns.createdBy.value}, ${WorkoutCardioSetColumns.createdAt.value}, '
-      '${WorkoutCardioSetColumns.updatedAt.value}) '
-      'SELECT ${WorkoutCardioSetColumns.position.value}, ?, 1, '
-      '${WorkoutCardioSetColumns.setType.value}, ${WorkoutCardioSetColumns.restSecs.value}, '
-      '${WorkoutCardioSetColumns.rounds.value}, ?, ?, ? FROM $s '
-      'WHERE ${WorkoutCardioSetColumns.workoutId.value} = ? '
-      'AND ${WorkoutCardioSetColumns.workoutVersion.value} = ? ORDER BY id ASC',
-      [targetWorkoutId, byUser, now, now, sourceWorkoutId, sourceVersion],
-    );
+      await txn.rawInsert(
+        'INSERT INTO $s ('
+        '${WorkoutCardioSetColumns.position.value}, ${WorkoutCardioSetColumns.workoutId.value}, '
+        '${WorkoutCardioSetColumns.workoutVersion.value}, ${WorkoutCardioSetColumns.setType.value}, '
+        '${WorkoutCardioSetColumns.restSecs.value}, ${WorkoutCardioSetColumns.rounds.value}, '
+        '${WorkoutCardioSetColumns.createdBy.value}, ${WorkoutCardioSetColumns.createdAt.value}, '
+        '${WorkoutCardioSetColumns.updatedAt.value}) '
+        'SELECT ${WorkoutCardioSetColumns.position.value}, ?, 1, '
+        '${WorkoutCardioSetColumns.setType.value}, ${WorkoutCardioSetColumns.restSecs.value}, '
+        '${WorkoutCardioSetColumns.rounds.value}, ?, ?, ? FROM $s '
+        'WHERE ${WorkoutCardioSetColumns.workoutId.value} = ? '
+        'AND ${WorkoutCardioSetColumns.workoutVersion.value} = ? ORDER BY $sId ASC',
+        [targetWorkoutId, byUser, now, now, sourceWorkoutId, sourceVersion],
+      );
 
-    await txn.rawInsert(
-      'WITH old_s AS (SELECT id, ROW_NUMBER() OVER (ORDER BY id ASC) AS rn FROM $s '
-      'WHERE ${WorkoutCardioSetColumns.workoutId.value} = ? AND ${WorkoutCardioSetColumns.workoutVersion.value} = ?), '
-      'new_s AS (SELECT id, ROW_NUMBER() OVER (ORDER BY id ASC) AS rn FROM $s '
-      'WHERE ${WorkoutCardioSetColumns.workoutId.value} = ? AND ${WorkoutCardioSetColumns.workoutVersion.value} = 1) '
-      'INSERT INTO $e ('
-      '${WorkoutCardioSetExerciseColumns.position.value}, ${WorkoutCardioSetExerciseColumns.workoutId.value}, '
-      '${WorkoutCardioSetExerciseColumns.workoutVersion.value}, ${WorkoutCardioSetExerciseColumns.workoutCardioSetId.value}, '
-      '${WorkoutCardioSetExerciseColumns.exerciseId.value}, ${WorkoutCardioSetExerciseColumns.restSecs.value}, '
-      '${WorkoutCardioSetExerciseColumns.mode.value}, ${WorkoutCardioSetExerciseColumns.quantity.value}, '
-      '${WorkoutCardioSetExerciseColumns.createdBy.value}, ${WorkoutCardioSetExerciseColumns.createdAt.value}, '
-      '${WorkoutCardioSetExerciseColumns.updatedAt.value}) '
-      'SELECT e.${WorkoutCardioSetExerciseColumns.position.value}, ?, 1, new_s.id, '
-      'e.${WorkoutCardioSetExerciseColumns.exerciseId.value}, e.${WorkoutCardioSetExerciseColumns.restSecs.value}, '
-      'e.${WorkoutCardioSetExerciseColumns.mode.value}, e.${WorkoutCardioSetExerciseColumns.quantity.value}, ?, ?, ? '
-      'FROM $e e JOIN old_s ON old_s.id = e.${WorkoutCardioSetExerciseColumns.workoutCardioSetId.value} '
-      'JOIN new_s ON new_s.rn = old_s.rn '
-      'WHERE e.${WorkoutCardioSetExerciseColumns.workoutId.value} = ? '
-      'AND e.${WorkoutCardioSetExerciseColumns.workoutVersion.value} = ? ORDER BY e.id ASC',
-      [
-        sourceWorkoutId,
-        sourceVersion,
-        targetWorkoutId,
-        targetWorkoutId,
-        byUser,
-        now,
-        now,
-        sourceWorkoutId,
-        sourceVersion,
-      ],
-    );
+      final srcExCount = await _queryCount(
+        txn,
+        'SELECT COUNT(*) AS c FROM $e '
+        'WHERE ${WorkoutCardioSetExerciseColumns.workoutId.value} = ? '
+        'AND ${WorkoutCardioSetExerciseColumns.workoutVersion.value} = ?',
+        [sourceWorkoutId, sourceVersion],
+      );
+
+      if (srcExCount > 0) {
+        final insertedEx = await txn.rawInsert(
+          'WITH old_s AS (SELECT $sId, ROW_NUMBER() OVER (ORDER BY $sId ASC) AS rn FROM $s '
+          'WHERE ${WorkoutCardioSetColumns.workoutId.value} = ? AND ${WorkoutCardioSetColumns.workoutVersion.value} = ?), '
+          'new_s AS (SELECT $sId, ROW_NUMBER() OVER (ORDER BY $sId ASC) AS rn FROM $s '
+          'WHERE ${WorkoutCardioSetColumns.workoutId.value} = ? AND ${WorkoutCardioSetColumns.workoutVersion.value} = 1) '
+          'INSERT INTO $e ('
+          '${WorkoutCardioSetExerciseColumns.position.value}, ${WorkoutCardioSetExerciseColumns.workoutId.value}, '
+          '${WorkoutCardioSetExerciseColumns.workoutVersion.value}, ${WorkoutCardioSetExerciseColumns.workoutCardioSetId.value}, '
+          '${WorkoutCardioSetExerciseColumns.exerciseId.value}, ${WorkoutCardioSetExerciseColumns.restSecs.value}, '
+          '${WorkoutCardioSetExerciseColumns.mode.value}, ${WorkoutCardioSetExerciseColumns.quantity.value}, '
+          '${WorkoutCardioSetExerciseColumns.createdBy.value}, ${WorkoutCardioSetExerciseColumns.createdAt.value}, '
+          '${WorkoutCardioSetExerciseColumns.updatedAt.value}) '
+          'SELECT e.${WorkoutCardioSetExerciseColumns.position.value}, ?, 1, new_s.$sId, '
+          'e.${WorkoutCardioSetExerciseColumns.exerciseId.value}, e.${WorkoutCardioSetExerciseColumns.restSecs.value}, '
+          'e.${WorkoutCardioSetExerciseColumns.mode.value}, e.${WorkoutCardioSetExerciseColumns.quantity.value}, ?, ?, ? '
+          'FROM $e e JOIN old_s ON old_s.$sId = e.${WorkoutCardioSetExerciseColumns.workoutCardioSetId.value} '
+          'JOIN new_s ON new_s.rn = old_s.rn '
+          'WHERE e.${WorkoutCardioSetExerciseColumns.workoutId.value} = ? '
+          'AND e.${WorkoutCardioSetExerciseColumns.workoutVersion.value} = ? ORDER BY e.$eId ASC',
+          [
+            sourceWorkoutId,
+            sourceVersion,
+            targetWorkoutId,
+            targetWorkoutId,
+            byUser,
+            now,
+            now,
+            sourceWorkoutId,
+            sourceVersion,
+          ],
+        );
+        final dstExCount = await _queryCount(
+          txn,
+          'SELECT COUNT(*) AS c FROM $e '
+          'WHERE ${WorkoutCardioSetExerciseColumns.workoutId.value} = ? '
+          'AND ${WorkoutCardioSetExerciseColumns.workoutVersion.value} = 1',
+          [targetWorkoutId],
+        );
+        if (dstExCount != srcExCount || insertedEx < 0) {
+          return err(_duplicateWorkoutFailure);
+        }
+
+        // Verify all referenced cardio exercises have cardio detail rows.
+        final missingSubtype = await _queryCount(
+          txn,
+          'SELECT COUNT(DISTINCT e.${WorkoutCardioSetExerciseColumns.exerciseId.value}) AS c '
+          'FROM $e e LEFT JOIN $c ce ON ce.${CardioExerciseColumns.exerciseId.value} = e.${WorkoutCardioSetExerciseColumns.exerciseId.value} '
+          'WHERE e.${WorkoutCardioSetExerciseColumns.workoutId.value} = ? '
+          'AND e.${WorkoutCardioSetExerciseColumns.workoutVersion.value} = 1 '
+          'AND ce.${CardioExerciseColumns.exerciseId.value} IS NULL',
+          [targetWorkoutId],
+        );
+        if (missingSubtype > 0) return err(_duplicateWorkoutFailure);
+      }
+
+      final roundsRows = await txn.rawQuery(
+        'SELECT COALESCE(SUM(${WorkoutCardioSetColumns.rounds.value}), 0) AS total_rounds '
+        'FROM $s WHERE ${WorkoutCardioSetColumns.workoutId.value} = ? '
+        'AND ${WorkoutCardioSetColumns.workoutVersion.value} = 1',
+        [targetWorkoutId],
+      );
+      final totalRounds =
+          (roundsRows.first['total_rounds'] as num?)?.toInt() ?? 0;
+      return ok(_applyCardioSummaryFromRounds(workout, totalRounds));
+    } catch (e, stackTrace) {
+      _logger.severe(_duplicateWorkoutFailure.description, e, stackTrace);
+      return err(_duplicateWorkoutFailure);
+    }
   }
 
-  Future<void> _duplicateStrengthSetsSql({
+  Future<Result<Workout, ServiceError<SingleErrorTypes>>>
+  _duplicateStrengthSetsSql({
     required int sourceWorkoutId,
     required int sourceVersion,
     required int targetWorkoutId,
+    required Workout workout,
     required Transaction txn,
   }) async {
-    final now = DateUtilities.getNowUtcUnix();
-    final byUser = CreatedBy.user.value;
-    const s = WorkoutSet.table;
-    const e = WorkoutSetExercise.table;
-    const o = WorkoutSetExerciseOption.table;
-    const t = WorkoutSetExerciseTarget.table;
+    try {
+      final now = DateUtilities.getNowUtcUnix();
+      final byUser = CreatedBy.user.value;
+      const s = WorkoutSet.table;
+      const e = WorkoutSetExercise.table;
+      const o = WorkoutSetExerciseOption.table;
+      const t = WorkoutSetExerciseTarget.table;
+      const st = StrengthExercise.table;
+      final sId = WorkoutSetColumns.id.value;
+      final eId = WorkoutSetExerciseColumns.id.value;
+      final oId = WorkoutSetExerciseOptionColumns.id.value;
+      final tId = WorkoutSetExerciseTargetColumns.id.value;
 
-    await txn.rawInsert(
-      'INSERT INTO $s ('
-      '${WorkoutSetColumns.position.value}, ${WorkoutSetColumns.workoutId.value}, '
-      '${WorkoutSetColumns.setType.value}, ${WorkoutSetColumns.minSets.value}, '
-      '${WorkoutSetColumns.maxSets.value}, ${WorkoutSetColumns.recommendedRestSecs.value}, '
-      '${WorkoutSetColumns.maxRestSecs.value}, ${WorkoutSetColumns.totalExercises.value}, '
-      '${WorkoutSetColumns.totalReps.value}, ${WorkoutSetColumns.workoutVersion.value}, '
-      '${WorkoutSetColumns.createdBy.value}, ${WorkoutSetColumns.createdAt.value}, '
-      '${WorkoutSetColumns.updatedAt.value}) '
-      'SELECT ${WorkoutSetColumns.position.value}, ?, ${WorkoutSetColumns.setType.value}, '
-      '${WorkoutSetColumns.minSets.value}, ${WorkoutSetColumns.maxSets.value}, '
-      '${WorkoutSetColumns.recommendedRestSecs.value}, ${WorkoutSetColumns.maxRestSecs.value}, '
-      '${WorkoutSetColumns.totalExercises.value}, ${WorkoutSetColumns.totalReps.value}, 1, ?, ?, ? '
-      'FROM $s WHERE ${WorkoutSetColumns.workoutId.value} = ? '
-      'AND ${WorkoutSetColumns.workoutVersion.value} = ? ORDER BY id ASC',
-      [targetWorkoutId, byUser, now, now, sourceWorkoutId, sourceVersion],
-    );
+      await txn.rawInsert(
+        'INSERT INTO $s ('
+        '${WorkoutSetColumns.position.value}, ${WorkoutSetColumns.workoutId.value}, '
+        '${WorkoutSetColumns.setType.value}, ${WorkoutSetColumns.minSets.value}, '
+        '${WorkoutSetColumns.maxSets.value}, ${WorkoutSetColumns.recommendedRestSecs.value}, '
+        '${WorkoutSetColumns.maxRestSecs.value}, ${WorkoutSetColumns.totalExercises.value}, '
+        '${WorkoutSetColumns.totalReps.value}, ${WorkoutSetColumns.workoutVersion.value}, '
+        '${WorkoutSetColumns.createdBy.value}, ${WorkoutSetColumns.createdAt.value}, '
+        '${WorkoutSetColumns.updatedAt.value}) '
+        'SELECT ${WorkoutSetColumns.position.value}, ?, ${WorkoutSetColumns.setType.value}, '
+        '${WorkoutSetColumns.minSets.value}, ${WorkoutSetColumns.maxSets.value}, '
+        '${WorkoutSetColumns.recommendedRestSecs.value}, ${WorkoutSetColumns.maxRestSecs.value}, '
+        '${WorkoutSetColumns.totalExercises.value}, ${WorkoutSetColumns.totalReps.value}, 1, ?, ?, ? '
+        'FROM $s WHERE ${WorkoutSetColumns.workoutId.value} = ? '
+        'AND ${WorkoutSetColumns.workoutVersion.value} = ? ORDER BY $sId ASC',
+        [targetWorkoutId, byUser, now, now, sourceWorkoutId, sourceVersion],
+      );
 
-    await txn.rawInsert(
-      'WITH old_s AS (SELECT id, ROW_NUMBER() OVER (ORDER BY id ASC) AS rn FROM $s '
-      'WHERE ${WorkoutSetColumns.workoutId.value} = ? AND ${WorkoutSetColumns.workoutVersion.value} = ?), '
-      'new_s AS (SELECT id, ROW_NUMBER() OVER (ORDER BY id ASC) AS rn FROM $s '
-      'WHERE ${WorkoutSetColumns.workoutId.value} = ? AND ${WorkoutSetColumns.workoutVersion.value} = 1) '
-      'INSERT INTO $e ('
-      '${WorkoutSetExerciseColumns.workoutId.value}, ${WorkoutSetExerciseColumns.workoutVersion.value}, '
-      '${WorkoutSetExerciseColumns.workoutSetId.value}, ${WorkoutSetExerciseColumns.exerciseId.value}, '
-      '${WorkoutSetExerciseColumns.position.value}, ${WorkoutSetExerciseColumns.minReps.value}, '
-      '${WorkoutSetExerciseColumns.maxReps.value}, ${WorkoutSetExerciseColumns.toMaxReps.value}, '
-      '${WorkoutSetExerciseColumns.difficulty.value}, ${WorkoutSetExerciseColumns.createdBy.value}, '
-      '${WorkoutSetExerciseColumns.createdAt.value}, ${WorkoutSetExerciseColumns.updatedAt.value}) '
-      'SELECT ?, 1, new_s.id, e.${WorkoutSetExerciseColumns.exerciseId.value}, '
-      'e.${WorkoutSetExerciseColumns.position.value}, e.${WorkoutSetExerciseColumns.minReps.value}, '
-      'e.${WorkoutSetExerciseColumns.maxReps.value}, e.${WorkoutSetExerciseColumns.toMaxReps.value}, '
-      'e.${WorkoutSetExerciseColumns.difficulty.value}, ?, ?, ? '
-      'FROM $e e JOIN old_s ON old_s.id = e.${WorkoutSetExerciseColumns.workoutSetId.value} '
-      'JOIN new_s ON new_s.rn = old_s.rn '
-      'WHERE e.${WorkoutSetExerciseColumns.workoutId.value} = ? '
-      'AND e.${WorkoutSetExerciseColumns.workoutVersion.value} = ? ORDER BY e.id ASC',
-      [
-        sourceWorkoutId,
-        sourceVersion,
-        targetWorkoutId,
-        targetWorkoutId,
-        byUser,
-        now,
-        now,
-        sourceWorkoutId,
-        sourceVersion,
-      ],
-    );
+      final srcExCount = await _queryCount(
+        txn,
+        'SELECT COUNT(*) AS c FROM $e '
+        'WHERE ${WorkoutSetExerciseColumns.workoutId.value} = ? '
+        'AND ${WorkoutSetExerciseColumns.workoutVersion.value} = ?',
+        [sourceWorkoutId, sourceVersion],
+      );
 
-    await txn.rawInsert(
-      'WITH old_e AS (SELECT id, ROW_NUMBER() OVER (ORDER BY id ASC) AS rn FROM $e '
-      'WHERE ${WorkoutSetExerciseColumns.workoutId.value} = ? AND ${WorkoutSetExerciseColumns.workoutVersion.value} = ?), '
-      'new_e AS (SELECT id, ${WorkoutSetExerciseColumns.workoutSetId.value}, ROW_NUMBER() OVER (ORDER BY id ASC) AS rn FROM $e '
-      'WHERE ${WorkoutSetExerciseColumns.workoutId.value} = ? AND ${WorkoutSetExerciseColumns.workoutVersion.value} = 1) '
-      'INSERT INTO $o ('
-      '${WorkoutSetExerciseOptionColumns.workoutId.value}, ${WorkoutSetExerciseOptionColumns.workoutSetId.value}, '
-      '${WorkoutSetExerciseOptionColumns.workoutSetExerciseId.value}, ${WorkoutSetExerciseOptionColumns.workoutVersion.value}, '
-      '${WorkoutSetExerciseOptionColumns.exerciseId.value}, ${WorkoutSetExerciseOptionColumns.position.value}, '
-      '${WorkoutSetExerciseOptionColumns.createdBy.value}, ${WorkoutSetExerciseOptionColumns.createdAt.value}, '
-      '${WorkoutSetExerciseOptionColumns.updatedAt.value}) '
-      'SELECT ?, new_e.${WorkoutSetExerciseColumns.workoutSetId.value}, new_e.id, 1, '
-      'o.${WorkoutSetExerciseOptionColumns.exerciseId.value}, o.${WorkoutSetExerciseOptionColumns.position.value}, ?, ?, ? '
-      'FROM $o o JOIN old_e ON old_e.id = o.${WorkoutSetExerciseOptionColumns.workoutSetExerciseId.value} '
-      'JOIN new_e ON new_e.rn = old_e.rn '
-      'WHERE o.${WorkoutSetExerciseOptionColumns.workoutId.value} = ? '
-      'AND o.${WorkoutSetExerciseOptionColumns.workoutVersion.value} = ? ORDER BY o.id ASC',
-      [
-        sourceWorkoutId,
-        sourceVersion,
-        targetWorkoutId,
-        targetWorkoutId,
-        byUser,
-        now,
-        now,
-        sourceWorkoutId,
-        sourceVersion,
-      ],
-    );
+      if (srcExCount > 0) {
+        await txn.rawInsert(
+          'WITH old_s AS (SELECT $sId, ROW_NUMBER() OVER (ORDER BY $sId ASC) AS rn FROM $s '
+          'WHERE ${WorkoutSetColumns.workoutId.value} = ? AND ${WorkoutSetColumns.workoutVersion.value} = ?), '
+          'new_s AS (SELECT $sId, ROW_NUMBER() OVER (ORDER BY $sId ASC) AS rn FROM $s '
+          'WHERE ${WorkoutSetColumns.workoutId.value} = ? AND ${WorkoutSetColumns.workoutVersion.value} = 1) '
+          'INSERT INTO $e ('
+          '${WorkoutSetExerciseColumns.workoutId.value}, ${WorkoutSetExerciseColumns.workoutVersion.value}, '
+          '${WorkoutSetExerciseColumns.workoutSetId.value}, ${WorkoutSetExerciseColumns.exerciseId.value}, '
+          '${WorkoutSetExerciseColumns.position.value}, ${WorkoutSetExerciseColumns.minReps.value}, '
+          '${WorkoutSetExerciseColumns.maxReps.value}, ${WorkoutSetExerciseColumns.toMaxReps.value}, '
+          '${WorkoutSetExerciseColumns.difficulty.value}, ${WorkoutSetExerciseColumns.createdBy.value}, '
+          '${WorkoutSetExerciseColumns.createdAt.value}, ${WorkoutSetExerciseColumns.updatedAt.value}) '
+          'SELECT ?, 1, new_s.$sId, e.${WorkoutSetExerciseColumns.exerciseId.value}, '
+          'e.${WorkoutSetExerciseColumns.position.value}, e.${WorkoutSetExerciseColumns.minReps.value}, '
+          'e.${WorkoutSetExerciseColumns.maxReps.value}, e.${WorkoutSetExerciseColumns.toMaxReps.value}, '
+          'e.${WorkoutSetExerciseColumns.difficulty.value}, ?, ?, ? '
+          'FROM $e e JOIN old_s ON old_s.$sId = e.${WorkoutSetExerciseColumns.workoutSetId.value} '
+          'JOIN new_s ON new_s.rn = old_s.rn '
+          'WHERE e.${WorkoutSetExerciseColumns.workoutId.value} = ? '
+          'AND e.${WorkoutSetExerciseColumns.workoutVersion.value} = ? ORDER BY e.$eId ASC',
+          [
+            sourceWorkoutId,
+            sourceVersion,
+            targetWorkoutId,
+            targetWorkoutId,
+            byUser,
+            now,
+            now,
+            sourceWorkoutId,
+            sourceVersion,
+          ],
+        );
+        final dstExCount = await _queryCount(
+          txn,
+          'SELECT COUNT(*) AS c FROM $e '
+          'WHERE ${WorkoutSetExerciseColumns.workoutId.value} = ? '
+          'AND ${WorkoutSetExerciseColumns.workoutVersion.value} = 1',
+          [targetWorkoutId],
+        );
+        if (dstExCount != srcExCount) return err(_duplicateWorkoutFailure);
 
-    final tSeId = WorkoutSetExerciseTargetColumns.workoutSetExerciseId.value;
-    final tExId = WorkoutSetExerciseTargetColumns.exerciseId.value;
-    final tSetNum = WorkoutSetExerciseTargetColumns.setNumber.value;
-    final tReps = WorkoutSetExerciseTargetColumns.targetReps.value;
-    final tWeight = WorkoutSetExerciseTargetColumns.targetWeight.value;
-    final tEff = WorkoutSetExerciseTargetColumns.effectiveFrom.value;
-    final tWId = WorkoutSetExerciseTargetColumns.workoutId.value;
-    final tVer = WorkoutSetExerciseTargetColumns.workoutVersion.value;
+        final srcOptCount = await _queryCount(
+          txn,
+          'SELECT COUNT(*) AS c FROM $o '
+          'WHERE ${WorkoutSetExerciseOptionColumns.workoutId.value} = ? '
+          'AND ${WorkoutSetExerciseOptionColumns.workoutVersion.value} = ?',
+          [sourceWorkoutId, sourceVersion],
+        );
+        if (srcOptCount > 0) {
+          await txn.rawInsert(
+            'WITH old_e AS (SELECT $eId, ROW_NUMBER() OVER (ORDER BY $eId ASC) AS rn FROM $e '
+            'WHERE ${WorkoutSetExerciseColumns.workoutId.value} = ? AND ${WorkoutSetExerciseColumns.workoutVersion.value} = ?), '
+            'new_e AS (SELECT $eId, ${WorkoutSetExerciseColumns.workoutSetId.value}, ROW_NUMBER() OVER (ORDER BY $eId ASC) AS rn FROM $e '
+            'WHERE ${WorkoutSetExerciseColumns.workoutId.value} = ? AND ${WorkoutSetExerciseColumns.workoutVersion.value} = 1) '
+            'INSERT INTO $o ('
+            '${WorkoutSetExerciseOptionColumns.workoutId.value}, ${WorkoutSetExerciseOptionColumns.workoutSetId.value}, '
+            '${WorkoutSetExerciseOptionColumns.workoutSetExerciseId.value}, ${WorkoutSetExerciseOptionColumns.workoutVersion.value}, '
+            '${WorkoutSetExerciseOptionColumns.exerciseId.value}, ${WorkoutSetExerciseOptionColumns.position.value}, '
+            '${WorkoutSetExerciseOptionColumns.createdBy.value}, ${WorkoutSetExerciseOptionColumns.createdAt.value}, '
+            '${WorkoutSetExerciseOptionColumns.updatedAt.value}) '
+            'SELECT ?, new_e.${WorkoutSetExerciseColumns.workoutSetId.value}, new_e.$eId, 1, '
+            'o.${WorkoutSetExerciseOptionColumns.exerciseId.value}, o.${WorkoutSetExerciseOptionColumns.position.value}, ?, ?, ? '
+            'FROM $o o JOIN old_e ON old_e.$eId = o.${WorkoutSetExerciseOptionColumns.workoutSetExerciseId.value} '
+            'JOIN new_e ON new_e.rn = old_e.rn '
+            'WHERE o.${WorkoutSetExerciseOptionColumns.workoutId.value} = ? '
+            'AND o.${WorkoutSetExerciseOptionColumns.workoutVersion.value} = ? ORDER BY o.$oId ASC',
+            [
+              sourceWorkoutId,
+              sourceVersion,
+              targetWorkoutId,
+              targetWorkoutId,
+              byUser,
+              now,
+              now,
+              sourceWorkoutId,
+              sourceVersion,
+            ],
+          );
+          final dstOptCount = await _queryCount(
+            txn,
+            'SELECT COUNT(*) AS c FROM $o '
+            'WHERE ${WorkoutSetExerciseOptionColumns.workoutId.value} = ? '
+            'AND ${WorkoutSetExerciseOptionColumns.workoutVersion.value} = 1',
+            [targetWorkoutId],
+          );
+          if (dstOptCount != srcOptCount) return err(_duplicateWorkoutFailure);
+        }
 
-    await txn.rawInsert(
-      'WITH old_e AS (SELECT id, ROW_NUMBER() OVER (ORDER BY id ASC) AS rn FROM $e '
-      'WHERE ${WorkoutSetExerciseColumns.workoutId.value} = ? AND ${WorkoutSetExerciseColumns.workoutVersion.value} = ?), '
-      'new_e AS (SELECT id, ${WorkoutSetExerciseColumns.workoutSetId.value}, ROW_NUMBER() OVER (ORDER BY id ASC) AS rn FROM $e '
-      'WHERE ${WorkoutSetExerciseColumns.workoutId.value} = ? AND ${WorkoutSetExerciseColumns.workoutVersion.value} = 1), '
-      'active_t AS (SELECT $tSeId, $tExId, $tSetNum, $tReps, $tWeight, $tEff, '
-      'ROW_NUMBER() OVER (PARTITION BY $tSeId, $tExId, $tSetNum ORDER BY $tEff DESC, id DESC) AS prn '
-      'FROM $t WHERE $tWId = ? AND $tVer = ? AND $tEff <= ?), '
-      'src_t AS (SELECT $tSeId, $tExId, $tSetNum, $tReps, $tWeight, $tEff FROM active_t WHERE prn = 1 AND $tReps IS NOT NULL '
-      'UNION ALL SELECT $tSeId, $tExId, $tSetNum, $tReps, $tWeight, $tEff FROM $t WHERE $tWId = ? AND $tVer = ? AND $tEff > ?) '
-      'INSERT INTO $t ($tWId, $tVer, ${WorkoutSetExerciseTargetColumns.workoutSetId.value}, $tSeId, $tExId, $tSetNum, $tReps, $tWeight, $tEff, '
-      '${WorkoutSetExerciseTargetColumns.createdBy.value}, ${WorkoutSetExerciseTargetColumns.createdAt.value}, '
-      '${WorkoutSetExerciseTargetColumns.updatedAt.value}) '
-      'SELECT ?, 1, new_e.${WorkoutSetExerciseColumns.workoutSetId.value}, new_e.id, t.$tExId, t.$tSetNum, t.$tReps, t.$tWeight, t.$tEff, ?, ?, ? '
-      'FROM src_t t JOIN old_e ON old_e.id = t.$tSeId JOIN new_e ON new_e.rn = old_e.rn',
-      [
-        sourceWorkoutId,
-        sourceVersion,
-        targetWorkoutId,
-        sourceWorkoutId,
-        sourceVersion,
-        now,
-        sourceWorkoutId,
-        sourceVersion,
-        now,
-        targetWorkoutId,
-        byUser,
-        now,
-        now,
-      ],
-    );
+        final tSeId =
+            WorkoutSetExerciseTargetColumns.workoutSetExerciseId.value;
+        final tExId = WorkoutSetExerciseTargetColumns.exerciseId.value;
+        final tSetNum = WorkoutSetExerciseTargetColumns.setNumber.value;
+        final tReps = WorkoutSetExerciseTargetColumns.targetReps.value;
+        final tWeight = WorkoutSetExerciseTargetColumns.targetWeight.value;
+        final tEff = WorkoutSetExerciseTargetColumns.effectiveFrom.value;
+        final tWId = WorkoutSetExerciseTargetColumns.workoutId.value;
+        final tVer = WorkoutSetExerciseTargetColumns.workoutVersion.value;
+
+        final srcTargetCount = await _queryCount(
+          txn,
+          'WITH active_t AS (SELECT $tSeId, $tExId, $tSetNum, $tReps, '
+          'ROW_NUMBER() OVER (PARTITION BY $tSeId, $tExId, $tSetNum ORDER BY $tEff DESC, $tId DESC) AS prn '
+          'FROM $t WHERE $tWId = ? AND $tVer = ? AND $tEff <= ?) '
+          'SELECT (SELECT COUNT(*) FROM active_t WHERE prn = 1 AND $tReps IS NOT NULL) + '
+          '(SELECT COUNT(*) FROM $t WHERE $tWId = ? AND $tVer = ? AND $tEff > ?) AS c',
+          [
+            sourceWorkoutId,
+            sourceVersion,
+            now,
+            sourceWorkoutId,
+            sourceVersion,
+            now,
+          ],
+        );
+        if (srcTargetCount > 0) {
+          await txn.rawInsert(
+            'WITH old_e AS (SELECT $eId, ROW_NUMBER() OVER (ORDER BY $eId ASC) AS rn FROM $e '
+            'WHERE ${WorkoutSetExerciseColumns.workoutId.value} = ? AND ${WorkoutSetExerciseColumns.workoutVersion.value} = ?), '
+            'new_e AS (SELECT $eId, ${WorkoutSetExerciseColumns.workoutSetId.value}, ROW_NUMBER() OVER (ORDER BY $eId ASC) AS rn FROM $e '
+            'WHERE ${WorkoutSetExerciseColumns.workoutId.value} = ? AND ${WorkoutSetExerciseColumns.workoutVersion.value} = 1), '
+            'active_t AS (SELECT $tSeId, $tExId, $tSetNum, $tReps, $tWeight, $tEff, '
+            'ROW_NUMBER() OVER (PARTITION BY $tSeId, $tExId, $tSetNum ORDER BY $tEff DESC, $tId DESC) AS prn '
+            'FROM $t WHERE $tWId = ? AND $tVer = ? AND $tEff <= ?), '
+            'src_t AS (SELECT $tSeId, $tExId, $tSetNum, $tReps, $tWeight, $tEff FROM active_t WHERE prn = 1 AND $tReps IS NOT NULL '
+            'UNION ALL SELECT $tSeId, $tExId, $tSetNum, $tReps, $tWeight, $tEff FROM $t WHERE $tWId = ? AND $tVer = ? AND $tEff > ?) '
+            'INSERT INTO $t ($tWId, $tVer, ${WorkoutSetExerciseTargetColumns.workoutSetId.value}, $tSeId, $tExId, $tSetNum, $tReps, $tWeight, $tEff, '
+            '${WorkoutSetExerciseTargetColumns.createdBy.value}, ${WorkoutSetExerciseTargetColumns.createdAt.value}, '
+            '${WorkoutSetExerciseTargetColumns.updatedAt.value}) '
+            'SELECT ?, 1, new_e.${WorkoutSetExerciseColumns.workoutSetId.value}, new_e.$eId, t.$tExId, t.$tSetNum, t.$tReps, t.$tWeight, t.$tEff, ?, ?, ? '
+            'FROM src_t t JOIN old_e ON old_e.$eId = t.$tSeId JOIN new_e ON new_e.rn = old_e.rn',
+            [
+              sourceWorkoutId,
+              sourceVersion,
+              targetWorkoutId,
+              sourceWorkoutId,
+              sourceVersion,
+              now,
+              sourceWorkoutId,
+              sourceVersion,
+              now,
+              targetWorkoutId,
+              byUser,
+              now,
+              now,
+            ],
+          );
+          final dstTargetCount = await _queryCount(
+            txn,
+            'SELECT COUNT(*) AS c FROM $t WHERE $tWId = ? AND $tVer = 1',
+            [targetWorkoutId],
+          );
+          if (dstTargetCount != srcTargetCount) {
+            return err(_duplicateWorkoutFailure);
+          }
+        }
+
+        // Verify all referenced exercises & options have strength detail rows.
+        final missingSubtype = await _queryCount(
+          txn,
+          'SELECT COUNT(*) AS c FROM ('
+          'SELECT ${WorkoutSetExerciseColumns.exerciseId.value} AS ex_id FROM $e '
+          'WHERE ${WorkoutSetExerciseColumns.workoutId.value} = ? AND ${WorkoutSetExerciseColumns.workoutVersion.value} = 1 '
+          'UNION '
+          'SELECT ${WorkoutSetExerciseOptionColumns.exerciseId.value} AS ex_id FROM $o '
+          'WHERE ${WorkoutSetExerciseOptionColumns.workoutId.value} = ? AND ${WorkoutSetExerciseOptionColumns.workoutVersion.value} = 1'
+          ') refs LEFT JOIN $st se ON se.${StrengthExerciseColumns.exerciseId.value} = refs.ex_id '
+          'WHERE se.${StrengthExerciseColumns.exerciseId.value} IS NULL',
+          [targetWorkoutId, targetWorkoutId],
+        );
+        if (missingSubtype > 0) return err(_duplicateWorkoutFailure);
+      }
+
+      // Compute exact summary (matching hydrated _buildWorkoutSetDtos backfill when total_reps == 0).
+      final totals = await txn.rawQuery(
+        'SELECT '
+        'COALESCE(SUM(COALESCE(s.${WorkoutSetColumns.maxSets.value}, s.${WorkoutSetColumns.minSets.value})), 0) AS total_sets, '
+        'COALESCE(SUM(CASE WHEN s.${WorkoutSetColumns.totalReps.value} > 0 '
+        'THEN s.${WorkoutSetColumns.totalReps.value} '
+        'ELSE COALESCE(s.${WorkoutSetColumns.maxSets.value}, s.${WorkoutSetColumns.minSets.value}) * COALESCE(er.sum_reps, 0) END), 0) AS total_reps '
+        'FROM $s s '
+        'LEFT JOIN ('
+        'SELECT ${WorkoutSetExerciseColumns.workoutSetId.value} AS set_id, '
+        'SUM(COALESCE(${WorkoutSetExerciseColumns.maxReps.value}, ${WorkoutSetExerciseColumns.minReps.value})) AS sum_reps '
+        'FROM $e WHERE ${WorkoutSetExerciseColumns.workoutId.value} = ? '
+        'AND ${WorkoutSetExerciseColumns.workoutVersion.value} = 1 '
+        'GROUP BY ${WorkoutSetExerciseColumns.workoutSetId.value}'
+        ') er ON er.set_id = s.$sId '
+        'WHERE s.${WorkoutSetColumns.workoutId.value} = ? '
+        'AND s.${WorkoutSetColumns.workoutVersion.value} = 1',
+        [targetWorkoutId, targetWorkoutId],
+      );
+      final totalSets = (totals.first['total_sets'] as num?)?.toInt() ?? 0;
+      final totalReps = (totals.first['total_reps'] as num?)?.toInt() ?? 0;
+
+      final exRows = await txn.rawQuery(
+        'SELECT DISTINCT ${WorkoutSetExerciseColumns.exerciseId.value} AS ex_id '
+        'FROM $e WHERE ${WorkoutSetExerciseColumns.workoutId.value} = ? '
+        'AND ${WorkoutSetExerciseColumns.workoutVersion.value} = 1',
+        [targetWorkoutId],
+      );
+      final exerciseIds = <int>{
+        for (final row in exRows) (row['ex_id'] as num).toInt(),
+      };
+      return await _applyStrengthSummaryFromExerciseIds(
+        workout,
+        totalSets: totalSets,
+        totalReps: totalReps,
+        exerciseIds: exerciseIds,
+        txn: txn,
+      );
+    } catch (e, stackTrace) {
+      _logger.severe(_duplicateWorkoutFailure.description, e, stackTrace);
+      return err(_duplicateWorkoutFailure);
+    }
   }
 
   Future<Result<Workout, ServiceError<SingleErrorTypes>>>
@@ -1216,13 +1426,24 @@ class WorkoutRepository implements Repository {
     required List<WorkoutSetExercise> setExercises,
     required Transaction txn,
   }) {
+    final repsBySetId = <int, int>{};
+    for (final se in setExercises) {
+      repsBySetId[se.workoutSetId] =
+          (repsBySetId[se.workoutSetId] ?? 0) + (se.maxReps ?? se.minReps);
+    }
+    var totalSets = 0;
+    var totalReps = 0;
+    for (final set in sets) {
+      final rounds = set.maxSets ?? set.minSets;
+      totalSets += rounds;
+      totalReps += set.totalReps > 0
+          ? set.totalReps
+          : rounds * (repsBySetId[set.id] ?? 0);
+    }
     return _applyStrengthSummaryFromExerciseIds(
       workout,
-      totalSets: sets.fold<int>(
-        0,
-        (total, set) => total + (set.maxSets ?? set.minSets),
-      ),
-      totalReps: sets.fold<int>(0, (total, set) => total + set.totalReps),
+      totalSets: totalSets,
+      totalReps: totalReps,
       exerciseIds: <int>{for (final se in setExercises) se.exerciseId},
       txn: txn,
     );

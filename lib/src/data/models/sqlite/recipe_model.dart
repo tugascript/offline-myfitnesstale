@@ -100,6 +100,7 @@ final class Recipe extends Equatable implements Model {
     ${RecipeColumns.updatedAt.value} INTEGER NOT NULL
   );
 
+  CREATE INDEX IF NOT EXISTS idx_recipes_name ON $_table (${RecipeColumns.name.value});
   CREATE INDEX IF NOT EXISTS idx_recipes_name_nocase ON $_table (${RecipeColumns.name.value} COLLATE NOCASE);
   ''';
 

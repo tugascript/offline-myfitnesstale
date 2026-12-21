@@ -58,13 +58,39 @@ class WorkoutCardioRecordSets extends StatelessWidget {
         ),
         SliverList.builder(
           itemCount: data.length,
-          itemBuilder: (_, i) => WorkoutCardioRecordSetGroup(
-            workoutCardioSet: data[i].workoutCardioSet,
-            cardioSetRecords: data[i].cardioSetRecords,
-            initiallyExpanded: i == 0,
+          itemBuilder: (_, i) => _KeepAliveCardioRecordGroup(
+            key: ValueKey(data[i].workoutCardioSet.id),
+            child: WorkoutCardioRecordSetGroup(
+              workoutCardioSet: data[i].workoutCardioSet,
+              cardioSetRecords: data[i].cardioSetRecords,
+              initiallyExpanded: i == 0,
+            ),
           ),
         ),
       ],
     );
+  }
+}
+
+class _KeepAliveCardioRecordGroup extends StatefulWidget {
+  final Widget child;
+
+  const _KeepAliveCardioRecordGroup({super.key, required this.child});
+
+  @override
+  State<_KeepAliveCardioRecordGroup> createState() =>
+      _KeepAliveCardioRecordGroupState();
+}
+
+class _KeepAliveCardioRecordGroupState
+    extends State<_KeepAliveCardioRecordGroup>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }

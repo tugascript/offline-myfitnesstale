@@ -114,6 +114,59 @@ void main() {
       expect(mapper.substitute('unknown_region', 'path', 'fill', base), base);
     });
 
+    test('every Muscle enum highlights its exact mapped regions via ColorMapper and respects cacheKey dimensions', () async {
+      const base = Color(0xFF616161);
+      for (final muscle in Muscle.values) {
+        final expectedRegions = MusclesSvgLoader.muscleToSvgRegionIds[muscle]!;
+        final loader = MusclesSvgLoader(
+          muscles: TargetMuscles(primary: {muscle}, secondary: const {}),
+        );
+        final mapper = loader.colorMapper!;
+        for (final regionId in expectedRegions) {
+          expect(
+            mapper.substitute(regionId, 'path', 'fill', base),
+            MusclesDiagram.defaultPrimaryColor,
+            reason: '${muscle.name} should highlight $regionId',
+          );
+        }
+        expect(
+          mapper.substitute('nonexistent', 'path', 'fill', base),
+          base,
+          reason: '${muscle.name} should ignore unknown regions',
+        );
+      }
+
+      const muscles = TargetMuscles(
+        primary: {Muscle.chest},
+        secondary: {Muscle.triceps},
+      );
+      final baseLoader = MusclesSvgLoader(muscles: muscles);
+      final frontBackLoader = MusclesSvgLoader(
+        muscles: muscles,
+        assetName: MusclesSvgLoader.frontBackAssetPath,
+      );
+      final pkgLoader = MusclesSvgLoader(muscles: muscles, packageName: 'pkg');
+      final primaryColorLoader = MusclesSvgLoader(
+        muscles: muscles,
+        primaryColor: const Color(0xFF112233),
+      );
+      final secondaryColorLoader = MusclesSvgLoader(
+        muscles: muscles,
+        secondaryColor: const Color(0xFF445566),
+      );
+
+      expect(baseLoader.cacheKey(null), isNot(frontBackLoader.cacheKey(null)));
+      expect(baseLoader.cacheKey(null), isNot(pkgLoader.cacheKey(null)));
+      expect(
+        baseLoader.cacheKey(null),
+        isNot(primaryColorLoader.cacheKey(null)),
+      );
+      expect(
+        baseLoader.cacheKey(null),
+        isNot(secondaryColorLoader.cacheKey(null)),
+      );
+    });
+
     test('canonicalizes equivalent muscle regions and differentiates distinct ones', () async {
       final chestLoader = MusclesSvgLoader(
         muscles: const TargetMuscles(

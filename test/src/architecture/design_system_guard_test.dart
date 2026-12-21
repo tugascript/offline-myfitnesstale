@@ -76,7 +76,7 @@ final Map<RegExp, String> _bannedPrimitives = {
   RegExp(r'(?<![\w.])showDatePicker\s*\('): 'AppDatePickerField',
   RegExp(r'(?<![\w.])showTimePicker\s*\('): 'AppTimePickerField',
   RegExp(r'(?<![\w.])showDateRangePicker\s*\('): 'AppDateRangeFilterBar',
-  RegExp(r'(?<![\w.])(?:Sliver)?Skeletonizer\s*\('):
+  RegExp(r'(?<![\w.])(?:Sliver)?Skeletonizer(?:\.\w+)?\s*\('):
       'AppSkeleton / AppSkeleton.sliver',
 };
 
