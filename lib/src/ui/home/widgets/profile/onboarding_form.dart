@@ -30,7 +30,7 @@ final class _FormData {
   int height;
   Gender gender;
   DateTime birthday;
-  bool preLoadWorkouts;
+  Set<SeedPack> seedPacks;
   bool notificationsOn;
 
   _FormData({
@@ -40,7 +40,7 @@ final class _FormData {
     required this.height,
     required this.gender,
     required this.birthday,
-    required this.preLoadWorkouts,
+    required this.seedPacks,
     required this.notificationsOn,
   });
 }
@@ -52,7 +52,7 @@ class OnboardingForm extends StatefulWidget {
   final int initialHeight;
   final Gender initialGender;
   final DateTime initialBirthday;
-  final bool initialPreLoadWorkouts;
+  final Set<SeedPack> initialSeedPacks;
   final bool initialNotificationsOn;
   final void Function({
     required Units units,
@@ -61,7 +61,7 @@ class OnboardingForm extends StatefulWidget {
     required int height,
     required Gender gender,
     required DateTime birthday,
-    required bool preLoadWorkouts,
+    required Set<SeedPack> seedPacks,
     required bool notificationsOn,
   })
   onSubmit;
@@ -76,7 +76,7 @@ class OnboardingForm extends StatefulWidget {
     required this.initialHeight,
     required this.initialGender,
     required this.initialBirthday,
-    required this.initialPreLoadWorkouts,
+    this.initialSeedPacks = SeedPack.all,
     required this.initialNotificationsOn,
     required this.onSubmit,
     required this.submitButtonLabel,
@@ -104,12 +104,27 @@ class _OnboardingFormState extends State<OnboardingForm> {
       height: widget.initialHeight,
       gender: widget.initialGender,
       birthday: widget.initialBirthday,
-      preLoadWorkouts: widget.initialPreLoadWorkouts,
+      seedPacks: SeedPack.expandDependencies(widget.initialSeedPacks),
       notificationsOn: widget.initialNotificationsOn,
     );
     _nameController.text = _data.name;
     _birthdayController.text =
         "${_data.birthday.day}/${_data.birthday.month}/${_data.birthday.year}";
+  }
+
+  void _toggleSeedPack(SeedPack pack, bool enabled) {
+    setState(() {
+      if (enabled) {
+        _data.seedPacks = SeedPack.expandDependencies({
+          ..._data.seedPacks,
+          pack,
+        });
+      } else {
+        _data.seedPacks = {..._data.seedPacks}
+          ..remove(pack)
+          ..removeAll(pack.dependents);
+      }
+    });
   }
 
   @override
@@ -348,20 +363,70 @@ class _OnboardingFormState extends State<OnboardingForm> {
           SizedBox(height: sizes.betweenSpacing),
           AppSection(
             title: 'Initial Data',
-            icon: Icons.fitness_center,
-            child: AppSwitchTile(
-              key: const ValueKey('onboarding-preload-workouts'),
-              contentPadding: EdgeInsets.zero,
-              title: 'Pre-built Workout & Plans',
-              titleStyle: TextStyle(fontSize: sizes.subtitleFontSize),
-              value: _data.preLoadWorkouts,
-              thumbSize: sizes.subtitleFontSize,
-              enabled: !widget.isLoading,
-              onChanged: (checked) {
-                setState(() {
-                  _data.preLoadWorkouts = checked;
-                });
-              },
+            icon: Icons.dataset_outlined,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppSwitchTile(
+                  key: const ValueKey('onboarding-seed-fitness-library'),
+                  contentPadding: EdgeInsets.zero,
+                  title: 'Fitness Library',
+                  subtitle: 'Equipment, strength & cardio exercises',
+                  titleStyle: TextStyle(fontSize: sizes.subtitleFontSize),
+                  value: _data.seedPacks.contains(SeedPack.fitnessLibrary),
+                  thumbSize: sizes.subtitleFontSize,
+                  enabled: !widget.isLoading,
+                  onChanged: (checked) =>
+                      _toggleSeedPack(SeedPack.fitnessLibrary, checked),
+                ),
+                SizedBox(height: sizes.halfSpacing),
+                AppSwitchTile(
+                  key: const ValueKey('onboarding-seed-workouts-and-plans'),
+                  contentPadding: EdgeInsets.zero,
+                  title: 'Workouts & Plans',
+                  subtitle: 'Starter strength & cardio workouts and plans (requires Fitness Library)',
+                  titleStyle: TextStyle(fontSize: sizes.subtitleFontSize),
+                  value: _data.seedPacks.contains(SeedPack.workoutsAndPlans),
+                  thumbSize: sizes.subtitleFontSize,
+                  enabled: !widget.isLoading,
+                  onChanged: (checked) =>
+                      _toggleSeedPack(SeedPack.workoutsAndPlans, checked),
+                ),
+                SizedBox(height: sizes.halfSpacing),
+                AppSwitchTile(
+                  key: const ValueKey('onboarding-seed-foods'),
+                  contentPadding: EdgeInsets.zero,
+                  title: 'Foods',
+                  subtitle: 'Offline whole foods & AU/NZ/English staples',
+                  titleStyle: TextStyle(fontSize: sizes.subtitleFontSize),
+                  value: _data.seedPacks.contains(SeedPack.foods),
+                  thumbSize: sizes.subtitleFontSize,
+                  enabled: !widget.isLoading,
+                  onChanged: (checked) =>
+                      _toggleSeedPack(SeedPack.foods, checked),
+                ),
+                SizedBox(height: sizes.halfSpacing),
+                AppSwitchTile(
+                  key: const ValueKey('onboarding-seed-recipes'),
+                  contentPadding: EdgeInsets.zero,
+                  title: 'Meals & Recipes',
+                  subtitle: 'Starter meals built from Foods (requires Foods)',
+                  titleStyle: TextStyle(fontSize: sizes.subtitleFontSize),
+                  value: _data.seedPacks.contains(SeedPack.recipes),
+                  thumbSize: sizes.subtitleFontSize,
+                  enabled: !widget.isLoading,
+                  onChanged: (checked) =>
+                      _toggleSeedPack(SeedPack.recipes, checked),
+                ),
+                SizedBox(height: sizes.halfSpacing),
+                Text(
+                  'You can install any skipped packs later in Profile → Settings.',
+                  style: TextStyle(
+                    fontSize: sizes.smallFontSize,
+                    color: context.appColors.textSubtle,
+                  ),
+                ),
+              ],
             ),
           ),
           SizedBox(height: sizes.betweenSpacing),
@@ -380,7 +445,7 @@ class _OnboardingFormState extends State<OnboardingForm> {
                   gender: _data.gender,
                   height: _data.height,
                   birthday: _data.birthday,
-                  preLoadWorkouts: _data.preLoadWorkouts,
+                  seedPacks: Set<SeedPack>.unmodifiable(_data.seedPacks),
                   notificationsOn: _data.notificationsOn,
                 );
               }

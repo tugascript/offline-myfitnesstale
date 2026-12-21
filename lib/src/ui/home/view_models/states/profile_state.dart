@@ -21,6 +21,8 @@ import '../../../../data/repositories/onboarding/inputs/onboarding_input.dart';
 import '../../../../data/repositories/profile/dtos/profile_dto.dart';
 import '../../../../data/repositories/profile/dtos/reminders_config_dto.dart';
 import '../../../../data/repositories/profile/dtos/system_dto.dart';
+import '../../../../data/repositories/seeds/dtos/seed_pack_status_dto.dart';
+import '../../../../data/utils/enums.dart';
 import '../../../../utils/nullable.dart';
 import '../../../core/view_models/states/common_state.dart';
 
@@ -29,6 +31,8 @@ final class ProfileState extends Equatable {
   final SystemDto? system;
   final RemindersConfigDto? remindersConfig;
   final OnboardingInput? onboardingDraft;
+  final List<SeedPackStatusDto> seedPackStatuses;
+  final SeedPack? installingSeedPack;
   final bool isLoading;
   final bool isInitiated;
   final ErrorState? error;
@@ -38,6 +42,8 @@ final class ProfileState extends Equatable {
     this.system,
     this.remindersConfig,
     this.onboardingDraft,
+    this.seedPackStatuses = const [],
+    this.installingSeedPack,
     required this.isLoading,
     required this.isInitiated,
     this.error,
@@ -52,6 +58,8 @@ final class ProfileState extends Equatable {
     Nullable<SystemDto?>? system,
     Nullable<RemindersConfigDto?>? remindersConfig,
     Nullable<OnboardingInput?>? onboardingDraft,
+    List<SeedPackStatusDto>? seedPackStatuses,
+    Nullable<SeedPack?>? installingSeedPack,
     bool? isLoading,
     bool? isInitiated,
     Nullable<ErrorState?>? error,
@@ -65,6 +73,10 @@ final class ProfileState extends Equatable {
       onboardingDraft: onboardingDraft != null
           ? onboardingDraft.value
           : this.onboardingDraft,
+      seedPackStatuses: seedPackStatuses ?? this.seedPackStatuses,
+      installingSeedPack: installingSeedPack != null
+          ? installingSeedPack.value
+          : this.installingSeedPack,
       isLoading: isLoading ?? this.isLoading,
       isInitiated: isInitiated ?? this.isInitiated,
       error: error != null ? error.value : this.error,
@@ -79,6 +91,8 @@ final class ProfileState extends Equatable {
     system,
     remindersConfig,
     onboardingDraft,
+    seedPackStatuses,
+    installingSeedPack,
     isInitiated,
   ];
 }

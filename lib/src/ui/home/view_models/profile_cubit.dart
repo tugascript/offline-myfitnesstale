@@ -25,6 +25,7 @@ import '../../../data/repositories/profile/inputs/profile_input.dart';
 import '../../../data/repositories/profile/inputs/reminders_config_input.dart';
 import '../../../data/repositories/profile/inputs/system_input.dart';
 import '../../../data/repositories/profile/profile_repository.dart';
+import '../../../data/repositories/seeds/seed_repository.dart';
 import '../../../data/utils/enums.dart';
 import '../../../data/utils/time_of_day_value.dart';
 import '../../../data/utils/weekday_time_of_day_value.dart';
@@ -36,16 +37,32 @@ import './states/profile_state.dart';
 class ProfileCubit extends Cubit<ProfileState> {
   final ProfileRepository _profileService;
   final OnboardingRepository _onboardingService;
+  final SeedRepository _seedRepository;
 
   final Logger _logger = Logger("Profile Cubit");
 
   ProfileCubit({
     required ProfileRepository profileRepository,
     OnboardingRepository? onboardingService,
+    SeedRepository? seedRepository,
+  }) : this._internal(
+         profileRepository: profileRepository,
+         seedRepository: seedRepository ?? SeedRepository.create(),
+         onboardingService: onboardingService,
+       );
+
+  ProfileCubit._internal({
+    required ProfileRepository profileRepository,
+    required SeedRepository seedRepository,
+    OnboardingRepository? onboardingService,
   }) : _profileService = profileRepository,
+       _seedRepository = seedRepository,
        _onboardingService =
            onboardingService ??
-           OnboardingRepository.create(profileService: profileRepository),
+           OnboardingRepository.create(
+             profileService: profileRepository,
+             seedRepository: seedRepository,
+           ),
        super(ProfileState.initial());
 
   Future<void> loadInitialData() async {
@@ -200,12 +217,23 @@ class ProfileCubit extends Cubit<ProfileState> {
       );
     }
 
+    final seedPackStatusesResult = await _seedRepository.getSeedPackStatuses();
+    if (seedPackStatusesResult.isErr()) {
+      _logger.warning(
+        'Failed to load seed pack statuses on startup',
+        seedPackStatusesResult.error,
+      );
+    }
+
     _logger.info("Loading initial data completed");
     emit(
       state.copyWith(
         profile: Nullable(profileResult.value),
         system: Nullable(systemResult.value),
         remindersConfig: Nullable(remindersConfigResult.value),
+        seedPackStatuses: seedPackStatusesResult.isOk()
+            ? seedPackStatusesResult.value
+            : const [],
         isInitiated: true,
         isLoading: false,
         error: const Nullable(null),
@@ -467,7 +495,7 @@ class ProfileCubit extends Cubit<ProfileState> {
     required int height,
     required Gender gender,
     required DateTime birthday,
-    required bool createWorkouts,
+    Set<SeedPack> seedPacks = SeedPack.all,
     required bool notificationsOn,
   }) async {
     _logger.info("Onboarding profile");
@@ -483,7 +511,7 @@ class ProfileCubit extends Cubit<ProfileState> {
       height: height,
       gender: gender,
       birthday: birthday,
-      createWorkouts: createWorkouts,
+      seedPacks: seedPacks,
       notificationsOn: notificationsOn,
     );
 
@@ -519,12 +547,61 @@ class ProfileCubit extends Cubit<ProfileState> {
         profile: Nullable(onboarding.profile),
         system: Nullable(onboarding.system),
         remindersConfig: Nullable(onboarding.remindersConfig),
+        seedPackStatuses: onboarding.seedPackStatuses,
         onboardingDraft: const Nullable(null),
         isLoading: false,
         isInitiated: true,
         error: const Nullable(null),
       ),
     );
+  }
+
+  Future<bool> installSeedPack(SeedPack pack) async {
+    final system = state.system;
+    if (isClosed ||
+        state.isLoading ||
+        state.installingSeedPack != null ||
+        system == null) {
+      return false;
+    }
+
+    emit(
+      state.copyWith(
+        installingSeedPack: Nullable(pack),
+        error: const Nullable(null),
+      ),
+    );
+
+    final result = await _seedRepository.installSeedPacks({
+      pack,
+    }, units: system.units);
+
+    if (isClosed) return false;
+
+    if (result.isErr()) {
+      _logger.severe('Failed to install seed pack ${pack.value}', result.error);
+      emit(
+        state.copyWith(
+          installingSeedPack: const Nullable(null),
+          error: Nullable(
+            ErrorState(
+              type: result.error.type.name,
+              description: result.error.description,
+            ),
+          ),
+        ),
+      );
+      return false;
+    }
+
+    emit(
+      state.copyWith(
+        seedPackStatuses: result.value,
+        installingSeedPack: const Nullable(null),
+        error: const Nullable(null),
+      ),
+    );
+    return true;
   }
 
   Future<void> loadSystem() async {

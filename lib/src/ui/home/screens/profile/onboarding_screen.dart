@@ -219,7 +219,7 @@ class OnboardingScreen extends StatelessWidget {
                                     required int height,
                                     required Gender gender,
                                     required DateTime birthday,
-                                    required bool preLoadWorkouts,
+                                    required Set<SeedPack> seedPacks,
                                     required bool notificationsOn,
                                   }) {
                                     context.read<ProfileCubit>().onboardProfile(
@@ -229,12 +229,12 @@ class OnboardingScreen extends StatelessWidget {
                                       height: height,
                                       gender: gender,
                                       birthday: birthday,
-                                      createWorkouts: preLoadWorkouts,
+                                      seedPacks: seedPacks,
                                       notificationsOn: notificationsOn,
                                     );
                                   },
-                              initialPreLoadWorkouts:
-                                  draft?.createWorkouts ?? true,
+                              initialSeedPacks:
+                                  draft?.seedPacks ?? SeedPack.all,
                               initialNotificationsOn:
                                   draft?.notificationsOn ?? false,
                             ),
