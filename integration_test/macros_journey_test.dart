@@ -17,13 +17,11 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/daily_nutrition_log_model.dart';
-import 'package:myfitnesstale/src/data/repositories/macros/inputs/quick_food_log_input.dart';
-import 'package:myfitnesstale/src/data/repositories/macros/inputs/week_macro_goal_input.dart';
-import 'package:myfitnesstale/src/data/repositories/macros/macro_tracking_repository.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
-import 'package:myfitnesstale/src/utils/nullable.dart';
 
+import '../test/support/e2e_domain_fixtures.dart';
 import 'support/device_test_harness.dart';
 
 void main() {
@@ -42,34 +40,38 @@ void main() {
       preloadWorkouts: false,
     );
 
-    final macroRepo = MacroTrackingRepository.create();
-    final goalResult = await macroRepo.createMacroGoal(
-      const WeekMacroGoalInput(
-        name: 'Journey Maintenance',
-        targetCalories: 2200,
-        targetProtein: 160,
-        targetCarbs: 240,
-        targetFat: 65,
-        targetWaterIntakeMl: Nullable(2500),
-      ),
+    await seedMacroGoalAndQuickLog(
+      goalName: 'Journey Maintenance',
+      targetCalories: 2200,
+      targetProtein: 160,
+      targetCarbs: 240,
+      targetFat: 65,
+      targetWaterMl: 2500,
+      quickFoodName: 'Journey Shake',
+      logCalories: 320,
+      logProtein: 32,
+      logCarbs: 28,
+      logFat: 8,
     );
-    expect(goalResult.isOk(), isTrue);
-
-    final logResult = await macroRepo.logQuickFood(
-      const QuickFoodLogInput(
-        name: 'Journey Shake',
-        calories: 320,
-        protein: 32,
-        carbs: 28,
-        fat: 8,
-      ),
-      logTime: DateTime.now(),
-    );
-    expect(logResult.isOk(), isTrue);
 
     await harness.selectBottomNavigation(tester, 'Macros');
     await harness.pumpUntilFound(tester, find.textContaining('2200 kcal'));
     await harness.pumpUntilFound(tester, find.textContaining('Journey Shake'));
+
+    final scopeSelector = find.byKey(
+      const ValueKey('macro-tracker-scope-selector'),
+    );
+    await harness.tapAndWait(
+      tester,
+      control: find.descendant(of: scopeSelector, matching: find.text('Week')),
+      destination: find.textContaining('320 / 2200 kcal'),
+    );
+    await harness.tapAndWait(
+      tester,
+      control: find.descendant(of: scopeSelector, matching: find.text('Month')),
+      destination: find.text('Target: 2200 kcal'),
+    );
+    await harness.pumpUntilFound(tester, find.text('320 kcal'));
 
     await harness.restartPreservingData(tester);
     final db = await DatabaseHelper().db;

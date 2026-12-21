@@ -15,21 +15,17 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/daily_nutrition_log_model.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/day_macro_goal_model.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/equipment_model.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/exercise_equipment_model.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/meal_log_item_model.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/meal_log_model.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/week_macro_goal_model.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/workout_model.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_model.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/workout_set_model.dart';
+import 'package:myfitnesstale/src/data/repositories/exercises/exercise_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/exercises/inputs/exercise_input.dart';
 import 'package:myfitnesstale/src/data/repositories/macros/inputs/week_macro_goal_input.dart';
 import 'package:myfitnesstale/src/data/repositories/macros/macro_tracking_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_registration_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_exercise_registration_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_registration_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
@@ -37,125 +33,99 @@ import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/equipment_details_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/screens/macro_tracker_screen.dart';
 import 'package:myfitnesstale/src/ui/workouts/screens/workout_detail_screen.dart';
-import 'package:myfitnesstale/src/ui/workouts/screens/workout_targets_screen.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/workout_set_card.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
 
 import '../../support/full_app_e2e_harness.dart';
-import '../../support/test_database.dart';
 
 void main() {
-  final testDatabase = TestDatabase();
-  late FullAppE2eHarness harness;
-
-  setUpAll(() async {
-    await testDatabase.initialize();
-    harness = FullAppE2eHarness(testDatabase);
-  });
-
-  tearDown(() async {
-    final db = await testDatabase.db;
-    await db.transaction((txn) async {
-      await txn.delete(MealLogItem.table);
-      await txn.delete(MealLog.table);
-      await txn.delete(DailyNutritionLog.table);
-      await txn.delete(DayMacroGoal.table);
-      await txn.delete(WeekMacroGoal.table);
-    });
-    await testDatabase.clearWorkoutPlanTables();
-    await testDatabase.clearOnboardingTables();
-  });
-
-  tearDownAll(() async {
-    await testDatabase.destroy();
-  });
-
   Future<({int equipmentId, int workoutId})> seedStressData() async {
-    final db = await testDatabase.db;
-    final equipmentId = await db.insert(
-      Equipment.table,
-      Equipment.create(name: 'Stress Rack').toMap(),
-    );
+    final exerciseRepo = ExerciseRepository.create();
+    final eqResult = await exerciseRepo.createEquipments(['Stress Rack']);
+    expect(eqResult.isOk(), isTrue);
+    final equipmentId = eqResult.value.first.id;
 
-    final exerciseIds = <int>[];
-    for (var i = 0; i < 40; i++) {
-      final exId = await insertExerciseWithDetails(
-        db,
-        exercise: Exercise.create(name: 'Stress Lift $i'),
-        details: const StrengthExerciseDetails(
-          muscleGroup: MuscleGroup.push,
-          muscles: TargetMuscles(
-            primary: {Muscle.chest},
-            secondary: {Muscle.triceps},
+    final exercisesResult = await exerciseRepo.createExercises([
+      for (var i = 0; i < 40; i++)
+        ExerciseInput(
+          name: 'Stress Lift $i',
+          difficulty: const Nullable(Difficulty.intermediate),
+          equipmentIds: {equipmentId},
+          details: const StrengthExerciseDetails(
+            muscleGroup: MuscleGroup.push,
+            muscles: TargetMuscles(
+              primary: {Muscle.chest},
+              secondary: {Muscle.triceps},
+            ),
+            weightProgress: ExerciseWeightProgress.positive,
           ),
-          weightProgress: ExerciseWeightProgress.positive,
         ),
-      );
-      exerciseIds.add(exId);
-      await db.insert(
-        ExerciseEquipment.table,
-        ExerciseEquipment.create(
-          equipmentId: equipmentId,
-          exerciseId: exId,
-        ).toMap(),
-      );
-    }
+    ]);
+    expect(exercisesResult.isOk(), isTrue);
+    final exercises = exercisesResult.value;
 
-    final workoutId = await db.insert(
-      Workout.table,
-      Workout.create(
+    final workoutResult = await WorkoutRepository.create().createWorkouts([
+      WorkoutRegistrationInput(
         name: 'Stress 40-Set Workout',
+        description: '40-set stress workload',
         difficulty: Difficulty.advanced,
-        totalSets: 120,
-        totalReps: 1200,
-      ).toMap(),
-    );
-
-    for (var i = 0; i < 40; i++) {
-      final setId = await db.insert(
-        WorkoutSet.table,
-        WorkoutSet.create(
-          position: i + 1,
-          workoutId: workoutId,
-          workoutVersion: 1,
-          setType: WorkoutSetType.standard,
-          minSets: 3,
-          maxSets: 3,
-          recommendedRestSecs: 90,
-          totalExercises: 1,
-          totalReps: 30,
-        ).toMap(),
-      );
-      await db.insert(
-        WorkoutSetExercise.table,
-        WorkoutSetExercise.create(
-          position: 1,
-          workoutId: workoutId,
-          workoutVersion: 1,
-          workoutSetId: setId,
-          exerciseId: exerciseIds[i],
-          minReps: 10,
-          maxReps: 10,
-        ).toMap(),
-      );
-    }
-
-    return (equipmentId: equipmentId, workoutId: workoutId);
+        sets: [
+          for (final ex in exercises)
+            WorkoutSetRegistrationInput(
+              setType: WorkoutSetType.standard,
+              minSets: 3,
+              maxSets: 3,
+              recommendedRestSecs: 90,
+              exercises: [
+                WorkoutSetExerciseRegistrationInput(
+                  exercise: ex,
+                  minReps: 10,
+                  maxReps: 10,
+                ),
+              ],
+            ),
+        ],
+      ),
+    ]);
+    expect(workoutResult.isOk(), isTrue);
+    return (equipmentId: equipmentId, workoutId: workoutResult.value.first.id);
   }
 
   testWidgets(
     'stress workout duplication and large detail/target/equipment screens',
-    (tester) async {
+    (tester) => runIsolatedHostE2e(tester, (harness, _) async {
       final seeded = (await tester.runAsync(() async {
         await harness.seedOnboardedUser(name: 'Perf E2E');
         final data = await seedStressData();
 
+        var lastTick = DateTime.now();
+        var maxHeartbeatGapMs = 0;
+        final heartbeat = Timer.periodic(const Duration(milliseconds: 10), (_) {
+          final now = DateTime.now();
+          final gap = now.difference(lastTick).inMilliseconds;
+          if (gap > maxHeartbeatGapMs) {
+            maxHeartbeatGapMs = gap;
+          }
+          lastTick = now;
+        });
+
         final sw = Stopwatch()..start();
-        final dup = await WorkoutRepository.create().duplicateWorkout(
-          data.workoutId,
-        );
-        sw.stop();
-        expect(dup.isOk(), isTrue);
+        try {
+          final dup = await WorkoutRepository.create().duplicateWorkout(
+            data.workoutId,
+          );
+          sw.stop();
+          expect(dup.isOk(), isTrue);
+          expect(dup.value.totalSets, 120);
+          expect(dup.value.totalReps, 1200);
+        } finally {
+          heartbeat.cancel();
+        }
+        final finalGap = DateTime.now().difference(lastTick).inMilliseconds;
+        if (finalGap > maxHeartbeatGapMs) {
+          maxHeartbeatGapMs = finalGap;
+        }
+        expect(maxHeartbeatGapMs, lessThan(2000));
         expect(sw.elapsedMilliseconds, lessThan(10000));
 
         final macroRepo = MacroTrackingRepository.create();
@@ -174,8 +144,6 @@ void main() {
         );
         return data;
       }))!;
-      final equipmentId = seeded.equipmentId;
-      final workoutId = seeded.workoutId;
 
       await harness.launch(tester);
       await harness.pumpUntilFound(
@@ -183,33 +151,33 @@ void main() {
         find.byKey(const ValueKey('main-bottom-navigation')),
       );
 
-      await harness.goTo(
+      await harness.goAndWait(
         tester,
-        '/workouts/$workoutId',
-        expected: find.byType(WorkoutDetailScreen),
+        location: '/workouts/${seeded.workoutId}',
+        destination: find.byType(WorkoutDetailScreen),
       );
       await harness.pumpUntilFound(tester, find.byType(WorkoutSetCard));
 
-      await harness.goTo(
+      await harness.goAndWait(
         tester,
-        '/workouts/$workoutId/targets',
-        expected: find.byType(WorkoutTargetsScreen),
-      );
-
-      await harness.goTo(
-        tester,
-        '/equipments/$equipmentId',
-        expected: find.byType(EquipmentDetailsScreen),
+        location: '/workouts/${seeded.workoutId}/targets',
+        destination: find.textContaining('STRESS 40-SET WORKOUT TARGETS'),
       );
       await harness.pumpUntilFound(tester, find.text('Stress Lift 0'));
 
-      await harness.goTo(
+      await harness.goAndWait(
         tester,
-        '/macro-tracker',
-        expected: find.byType(MacroTrackerScreen),
+        location: '/equipments/${seeded.equipmentId}',
+        destination: find.byType(EquipmentDetailsScreen),
+      );
+      await harness.pumpUntilFound(tester, find.text('Stress Lift 0'));
+
+      await harness.goAndWait(
+        tester,
+        location: '/macro-tracker',
+        destination: find.byType(MacroTrackerScreen),
       );
       await harness.pumpUntilFound(tester, find.textContaining('2200 kcal'));
-      await harness.disposeWidgetTree(tester);
-    },
+    }),
   );
 }

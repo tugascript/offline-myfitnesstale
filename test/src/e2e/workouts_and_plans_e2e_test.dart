@@ -17,105 +17,59 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/workout_model.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_model.dart';
-import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_repository.dart';
-import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/screens/workout_plan_detail_screen.dart';
 import 'package:myfitnesstale/src/ui/workouts/screens/workout_detail_screen.dart';
-import 'package:myfitnesstale/src/ui/workouts/screens/workout_targets_screen.dart';
 
+import '../../support/e2e_domain_fixtures.dart';
 import '../../support/full_app_e2e_harness.dart';
-import '../../support/test_database.dart';
 
 void main() {
-  final testDatabase = TestDatabase();
-  late FullAppE2eHarness harness;
+  testWidgets(
+    'navigates duplicated workout, targets, and duplicated plan details',
+    (tester) => runIsolatedHostE2e(tester, (harness, _) async {
+      final ids = (await tester.runAsync(() async {
+        await harness.seedOnboardedUser(
+          name: 'Training E2E',
+          createWorkouts: true,
+        );
+        return duplicateStarterWorkoutAndPlan();
+      }))!;
 
-  setUpAll(() async {
-    await testDatabase.initialize();
-    harness = FullAppE2eHarness(testDatabase);
-  });
-
-  tearDown(() async {
-    await testDatabase.clearWorkoutPlanTables();
-    await testDatabase.clearOnboardingTables();
-  });
-
-  tearDownAll(() async {
-    await testDatabase.destroy();
-  });
-
-  testWidgets('duplicates workout and plan via modal and opens targets', (
-    tester,
-  ) async {
-    final ids = (await tester.runAsync(() async {
-      await harness.seedOnboardedUser(
-        name: 'Training E2E',
-        createWorkouts: true,
+      await harness.launch(tester);
+      await harness.pumpUntilFound(
+        tester,
+        find.byKey(const ValueKey('main-bottom-navigation')),
       );
 
-      final db = await testDatabase.db;
-      final workouts = await db.query(Workout.table, limit: 1);
-      expect(workouts, isNotEmpty);
-      final sourceWorkoutId = workouts.first['id'] as int;
-
-      final plans = await db.query(WorkoutPlan.table, limit: 1);
-      expect(plans, isNotEmpty);
-      final sourcePlanId = plans.first['id'] as int;
-
-      final workoutRepo = WorkoutRepository.create();
-      final dupWorkout = await workoutRepo.duplicateWorkout(sourceWorkoutId);
-      expect(dupWorkout.isOk(), isTrue);
-
-      final planRepo = WorkoutPlanRepository.create();
-      final dupPlan = await planRepo.duplicateWorkoutPlan(sourcePlanId);
-      expect(dupPlan.isOk(), isTrue);
-
-      return (
-        sourceWorkoutId: sourceWorkoutId,
-        dupWorkoutId: dupWorkout.value.id,
-        dupPlanId: dupPlan.value.id,
+      await harness.goAndWait(
+        tester,
+        location: '/workouts/${ids.sourceWorkoutId}',
+        destination: find.byType(WorkoutDetailScreen),
       );
-    }))!;
+      await harness.pumpUntilFound(tester, find.text('Workout Structure'));
 
-    await harness.launch(tester);
-    await harness.pumpUntilFound(
-      tester,
-      find.byKey(const ValueKey('main-bottom-navigation')),
-    );
+      await harness.goAndWait(
+        tester,
+        location: '/workouts/${ids.sourceWorkoutId}/targets',
+        destination: find.textContaining(
+          '${ids.sourceWorkoutName.toUpperCase()} TARGETS',
+        ),
+      );
+      await harness.pumpUntilFound(tester, find.text(ids.firstExerciseName));
 
-    await harness.goTo(
-      tester,
-      '/workouts/${ids.sourceWorkoutId}',
-      expected: find.byType(WorkoutDetailScreen),
-    );
-    await harness.pumpUntilFound(tester, find.text('Workout Structure'));
+      await harness.goAndWait(
+        tester,
+        location: '/workouts/${ids.duplicatedWorkoutId}',
+        destination: find.byType(WorkoutDetailScreen),
+      );
+      await harness.pumpUntilFound(tester, find.text('Workout Structure'));
 
-    await harness.goTo(
-      tester,
-      '/workouts/${ids.sourceWorkoutId}/targets',
-      expected: find.byType(WorkoutTargetsScreen),
-    );
-
-    await harness.goTo(
-      tester,
-      '/workouts/${ids.dupWorkoutId}',
-      expected: find.byType(WorkoutDetailScreen),
-    );
-    await harness.pumpUntilFound(tester, find.text('Workout Structure'));
-
-    await harness.goTo(
-      tester,
-      '/workout-plans/${ids.dupPlanId}',
-      expected: find.byType(WorkoutPlanDetailScreen),
-    );
-    await harness.pumpUntilFound(tester, find.text('Weekly Breakdown'));
-    // Allow any trailing in-flight SQLite hydration queries to settle before teardown.
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 100)),
-    );
-    await tester.pump(const Duration(seconds: 1));
-    await harness.disposeWidgetTree(tester);
-  });
+      await harness.goAndWait(
+        tester,
+        location: '/workout-plans/${ids.duplicatedPlanId}',
+        destination: find.byType(WorkoutPlanDetailScreen),
+      );
+      await harness.pumpUntilFound(tester, find.text('Weekly Breakdown'));
+    }),
+  );
 }

@@ -20,15 +20,10 @@ import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/food_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/recipe_model.dart';
-import 'package:myfitnesstale/src/data/repositories/foods/food_repository.dart';
-import 'package:myfitnesstale/src/data/repositories/foods/inputs/food_input.dart';
-import 'package:myfitnesstale/src/data/repositories/foods/inputs/food_portion_input.dart';
-import 'package:myfitnesstale/src/data/repositories/recipes/inputs/recipe_input.dart';
-import 'package:myfitnesstale/src/data/repositories/recipes/inputs/recipe_item_input.dart';
-import 'package:myfitnesstale/src/data/repositories/recipes/recipe_repository.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 
+import '../test/support/e2e_domain_fixtures.dart';
 import 'support/device_test_harness.dart';
 
 void main() {
@@ -47,36 +42,19 @@ void main() {
       preloadWorkouts: false,
     );
 
-    final foodResult = await FoodRepository.create().createFood(
-      const FoodInput(
-        name: 'Journey Chicken',
-        category: FoodCategory.meatAndPoultry,
-        servingSizeBaseGrams: 100,
-        caloriesBase: 165,
-        proteinBase: 31,
-        carbsBase: 0,
-        fatBase: 4,
-        portions: [FoodPortionInput(portionName: '1 breast', gramWeight: 150)],
-      ),
+    final created = await createFoodAndRecipe(
+      foodName: 'Journey Chicken',
+      category: FoodCategory.meatAndPoultry,
+      caloriesBase: 165,
+      proteinBase: 31,
+      carbsBase: 0,
+      fatBase: 4,
+      portionName: '1 breast',
+      portionGrams: 150,
+      recipeName: 'Journey Grill Bowl',
     );
-    expect(foodResult.isOk(), isTrue);
-    final food = foodResult.value;
-
-    final recipeResult = await RecipeRepository.create().createRecipe(
-      RecipeInput(
-        name: 'Journey Grill Bowl',
-        servingsYield: 1,
-        items: [
-          RecipeItemInput(
-            foodId: food.id,
-            portionId: food.portions.first.id,
-            amount: 1,
-          ),
-        ],
-      ),
-    );
-    expect(recipeResult.isOk(), isTrue);
-    final recipe = recipeResult.value;
+    final food = created.food;
+    final recipe = created.recipe;
 
     await harness.openQuickAction(
       tester,
@@ -101,6 +79,7 @@ void main() {
       location: '/recipes/${recipe.id}',
       destination: find.textContaining('JOURNEY GRILL BOWL'),
     );
-    expect(find.byIcon(Icons.restaurant_menu), findsWidgets);
+    await harness.pumpUntilFound(tester, find.text('Journey Chicken'));
+    expect(find.byIcon(Icons.restaurant), findsWidgets);
   });
 }

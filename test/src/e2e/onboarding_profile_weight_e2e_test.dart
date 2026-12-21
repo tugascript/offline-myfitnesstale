@@ -18,8 +18,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/profile_model.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/weight_goal_model.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/weight_record_model.dart';
 import 'package:myfitnesstale/src/data/repositories/weight/inputs/weight_goal_input.dart';
 import 'package:myfitnesstale/src/data/repositories/weight/inputs/weight_record_input.dart';
 import 'package:myfitnesstale/src/data/repositories/weight/weight_record_repository.dart';
@@ -29,92 +27,70 @@ import 'package:myfitnesstale/src/ui/weight/screens/weight_goals_screen.dart';
 import 'package:myfitnesstale/src/ui/weight/screens/weight_records_screen.dart';
 
 import '../../support/full_app_e2e_harness.dart';
-import '../../support/test_database.dart';
 
 void main() {
-  final testDatabase = TestDatabase();
-  late FullAppE2eHarness harness;
-
-  setUpAll(() async {
-    await testDatabase.initialize();
-    harness = FullAppE2eHarness(testDatabase);
-  });
-
-  tearDown(() async {
-    final db = await testDatabase.db;
-    await db.transaction((txn) async {
-      await txn.delete(WeightRecord.table);
-      await txn.delete(WeightGoal.table);
-    });
-    await testDatabase.clearOnboardingTables();
-  });
-
-  tearDownAll(() async {
-    await testDatabase.destroy();
-  });
-
-  testWidgets('onboards user, switches to Profile, and opens weight screens', (
-    tester,
-  ) async {
-    await tester.runAsync(
-      () => harness.seedOnboardedUser(name: 'Taylor Swift'),
-    );
-    await harness.launch(tester);
-    await harness.pumpUntilFound(
-      tester,
-      find.byKey(const ValueKey('main-bottom-navigation')),
-    );
-
-    final profiles = await tester.runAsync(() async {
-      final db = await testDatabase.db;
-      return db.query(Profile.table);
-    });
-    expect(profiles, hasLength(1));
-    expect(profiles!.first['name'], 'Taylor Swift');
-
-    await harness.switchTab(tester, 'Profile');
-    await harness.pumpUntilFound(tester, find.byType(ProfileScreen));
-    expect(find.textContaining('Taylor Swift'), findsWidgets);
-
-    await harness.switchTab(tester, 'Home');
-    await harness.pumpUntilFound(
-      tester,
-      find.textContaining('Welcome back Taylor Swift!'),
-    );
-    await harness.openQuickAction(
-      tester,
-      category: 'weight',
-      destination: 'weight-records',
-      expectedDestination: find.byType(WeightRecordsScreen),
-    );
-
-    await tester.runAsync(() async {
-      final now = DateTime.now();
-      final weightRepo = WeightRecordRepository.create();
-      final goalResult = await weightRepo.createWeightGoal(
-        WeightGoalInput(
-          targetWeight: 75000,
-          startDate: now.subtract(const Duration(days: 20)),
-          phase: WeightGoalPhase.cut,
-        ),
+  testWidgets(
+    'onboards user, switches to Profile, and opens weight screens',
+    (tester) => runIsolatedHostE2e(tester, (harness, testDatabase) async {
+      await tester.runAsync(
+        () => harness.seedOnboardedUser(name: 'Taylor Swift'),
       );
-      expect(goalResult.isOk(), isTrue);
-
-      final recordResult = await weightRepo.createWeightRecord(
-        WeightRecordInput(
-          weight: 78500,
-          recordDate: now.subtract(const Duration(days: 1)),
-        ),
+      await harness.launch(tester);
+      await harness.pumpUntilFound(
+        tester,
+        find.byKey(const ValueKey('main-bottom-navigation')),
       );
-      expect(recordResult.isOk(), isTrue);
-    });
 
-    await harness.goTo(
-      tester,
-      '/weight-goal',
-      expected: find.byType(WeightGoalScreen),
-    );
-    await harness.pumpUntilFound(tester, find.textContaining('75'));
-    await harness.disposeWidgetTree(tester);
-  });
+      final profiles = await tester.runAsync(() async {
+        final db = await testDatabase.db;
+        return db.query(Profile.table);
+      });
+      expect(profiles, hasLength(1));
+      expect(profiles!.first['name'], 'Taylor Swift');
+
+      await harness.selectBottomNavigation(tester, 'Profile');
+      await harness.pumpUntilFound(tester, find.byType(ProfileScreen));
+      expect(find.textContaining('Taylor Swift'), findsWidgets);
+
+      await harness.selectBottomNavigation(tester, 'Home');
+      await harness.pumpUntilFound(
+        tester,
+        find.textContaining('Welcome back Taylor Swift!'),
+      );
+      await harness.openQuickAction(
+        tester,
+        category: 'weight',
+        destination: 'weight-records',
+        page: find.byType(WeightRecordsScreen),
+      );
+
+      await tester.runAsync(() async {
+        final now = DateTime.now();
+        final weightRepo = WeightRecordRepository.create();
+        final goalResult = await weightRepo.createWeightGoal(
+          WeightGoalInput(
+            targetWeight: 75000,
+            startDate: now.subtract(const Duration(days: 20)),
+            phase: WeightGoalPhase.cut,
+          ),
+        );
+        expect(goalResult.isOk(), isTrue);
+
+        final recordResult = await weightRepo.createWeightRecord(
+          WeightRecordInput(
+            weight: 78500,
+            recordDate: now.subtract(const Duration(days: 1)),
+          ),
+        );
+        expect(recordResult.isOk(), isTrue);
+      });
+
+      await harness.goAndWait(
+        tester,
+        location: '/weight-goal',
+        destination: find.byType(WeightGoalScreen),
+      );
+      await harness.pumpUntilFound(tester, find.textContaining('75'));
+    }),
+  );
 }

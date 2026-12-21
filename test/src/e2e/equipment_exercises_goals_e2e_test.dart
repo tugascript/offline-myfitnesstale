@@ -16,191 +16,91 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/cardio_goal_model.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/exercise_record_model.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/strength_goal_model.dart';
-import 'package:myfitnesstale/src/data/repositories/exercises/exercise_record_repository.dart';
-import 'package:myfitnesstale/src/data/repositories/exercises/exercise_repository.dart';
-import 'package:myfitnesstale/src/data/repositories/exercises/inputs/cardio_goal_input.dart';
-import 'package:myfitnesstale/src/data/repositories/exercises/inputs/exercise_input.dart';
-import 'package:myfitnesstale/src/data/repositories/exercises/inputs/exercise_record_input.dart';
-import 'package:myfitnesstale/src/data/repositories/exercises/inputs/strength_goal_input.dart';
-import 'package:myfitnesstale/src/data/utils/enums.dart';
-import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
-import 'package:myfitnesstale/src/data/utils/json_data.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/equipment_details_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/equipments_list_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercise_goals_list_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercise_progress_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercises_list_screen.dart';
-import 'package:myfitnesstale/src/utils/nullable.dart';
 
+import '../../support/e2e_domain_fixtures.dart';
 import '../../support/full_app_e2e_harness.dart';
-import '../../support/test_database.dart';
 
 void main() {
-  final testDatabase = TestDatabase();
-  late FullAppE2eHarness harness;
+  testWidgets(
+    'navigates equipment, exercises, goals, and progress flows',
+    (tester) => runIsolatedHostE2e(tester, (harness, _) async {
+      final seeded = (await tester.runAsync(() async {
+        await harness.seedOnboardedUser(name: 'Gym E2E');
+        return seedExerciseGoals(
+          equipmentName: 'E2E Kettlebell',
+          strengthExerciseName: 'E2E Kettlebell Press',
+          cardioExerciseName: 'E2E Assault Bike',
+          strengthGoalName: 'KB Press Goal',
+          cardioGoalName: 'Bike Goal',
+          targetWeightGrams: 32000,
+          targetReps: 8,
+          targetMaxStrengthGrams: 40000,
+          targetDurationSecs: 600,
+          cardioUnit: 'km',
+          recordedWeightGrams: 32000,
+          recordedReps: 8,
+        );
+      }))!;
 
-  setUpAll(() async {
-    await testDatabase.initialize();
-    harness = FullAppE2eHarness(testDatabase);
-  });
-
-  tearDown(() async {
-    final db = await testDatabase.db;
-    await db.transaction((txn) async {
-      await txn.delete(ExerciseRecord.table);
-      await txn.delete(StrengthGoal.table);
-      await txn.delete(CardioGoal.table);
-    });
-    await testDatabase.clearOnboardingTables();
-  });
-
-  tearDownAll(() async {
-    await testDatabase.destroy();
-  });
-
-  testWidgets('navigates equipment, exercises, goals, and progress flows', (
-    tester,
-  ) async {
-    final seeded = (await tester.runAsync(() async {
-      await harness.seedOnboardedUser(name: 'Gym E2E');
-
-      final exerciseRepo = ExerciseRepository.create();
-      final recordRepo = ExerciseRecordRepository.create();
-
-      final eqResult = await exerciseRepo.createEquipments(['E2E Kettlebell']);
-      expect(eqResult.isOk(), isTrue);
-      final eqId = eqResult.value.first.id;
-
-      final strengthResult = await exerciseRepo.createExercises([
-        ExerciseInput(
-          name: 'E2E Kettlebell Press',
-          difficulty: const Nullable(Difficulty.intermediate),
-          equipmentIds: {eqId},
-          details: const StrengthExerciseDetails(
-            muscleGroup: MuscleGroup.push,
-            muscles: TargetMuscles(
-              primary: {Muscle.frontDelts},
-              secondary: {Muscle.triceps},
-            ),
-            weightProgress: ExerciseWeightProgress.positive,
-          ),
-        ),
-      ]);
-      expect(strengthResult.isOk(), isTrue);
-      final strengthId = strengthResult.value.first.id;
-
-      final cardioResult = await exerciseRepo.createExercises([
-        const ExerciseInput(
-          name: 'E2E Assault Bike',
-          difficulty: Nullable(Difficulty.intermediate),
-          details: CardioExerciseDetails(
-            defaultMode: CardioBaseMode.time,
-            unitType: CardioUnitType.distance,
-            unit: 'km',
-          ),
-        ),
-      ]);
-      expect(cardioResult.isOk(), isTrue);
-      final cardioId = cardioResult.value.first.id;
-
-      final now = DateTime.now();
-      final startDate = now.subtract(const Duration(days: 20));
-      final recordDate = now.subtract(const Duration(days: 1));
-
-      expect(
-        (await recordRepo.createStrengthGoal(
-          StrengthGoalInput(
-            exerciseId: strengthId,
-            targetWeight: 32000,
-            targetReps: 8,
-            targetMaxStrength: 40000,
-            startDate: startDate,
-            name: const Nullable('Press 32kg'),
-          ),
-        )).isOk(),
-        isTrue,
+      await harness.launch(tester);
+      await harness.pumpUntilFound(
+        tester,
+        find.byKey(const ValueKey('main-bottom-navigation')),
       );
-      expect(
-        (await recordRepo.createCardioGoal(
-          CardioGoalInput(
-            exerciseId: cardioId,
-            mode: CardioBaseMode.time,
-            targetQuantity: 0,
-            targetDurationSecs: 600,
-            startDate: startDate,
-            name: const Nullable('Bike 10 min'),
-          ),
-        )).isOk(),
-        isTrue,
+
+      await harness.goAndWait(
+        tester,
+        location: '/equipments',
+        destination: find.byType(EquipmentsListScreen),
       );
-      expect(
-        (await recordRepo.createExerciseRecord(
-          ExerciseRecordInput(
-            exerciseId: strengthId,
-            weight: 28000,
-            reps: 8,
-            recordDate: recordDate,
-          ),
-        )).isOk(),
-        isTrue,
+      await harness.pumpUntilFound(tester, find.text('E2E Kettlebell'));
+
+      await harness.goAndWait(
+        tester,
+        location: '/equipments/${seeded.equipmentId}',
+        destination: find.byType(EquipmentDetailsScreen),
       );
-      return eqId;
-    }))!;
-    final eqId = seeded;
+      await harness.pumpUntilFound(tester, find.text('E2E Kettlebell Press'));
 
-    await harness.launch(tester);
-    await harness.pumpUntilFound(
-      tester,
-      find.textContaining('Welcome back Gym E2E!'),
-    );
+      await harness.goAndWait(
+        tester,
+        location: '/exercises',
+        destination: find.byType(ExercisesListScreen),
+      );
+      await harness.pumpUntilFound(tester, find.text('E2E Kettlebell Press'));
 
-    await harness.openQuickAction(
-      tester,
-      category: 'exercises',
-      destination: 'equipments',
-      expectedDestination: find.byType(EquipmentsListScreen),
-    );
-    await harness.goTo(
-      tester,
-      '/equipments/$eqId',
-      expected: find.byType(EquipmentDetailsScreen),
-    );
-    await harness.pumpUntilFound(
-      tester,
-      find.textContaining('E2E Kettlebell Press'),
-    );
+      await harness.goAndWait(
+        tester,
+        location: '/exercise-goals',
+        destination: find.byType(ExerciseGoalsListScreen),
+      );
+      await harness.pumpUntilFound(
+        tester,
+        find.textContaining('KB Press Goal'),
+      );
 
-    await harness.goTo(
-      tester,
-      '/exercises',
-      expected: find.byType(ExercisesListScreen),
-    );
-    await harness.goTo(
-      tester,
-      '/exercise-goals',
-      expected: find.byType(ExerciseGoalsListScreen),
-    );
-    await harness.pumpUntilFound(tester, find.text('Press 32kg'));
+      await harness.goAndWait(
+        tester,
+        location: '/exercise-goals?type=cardio',
+        destination: find.byType(ExerciseGoalsListScreen),
+      );
+      await harness.pumpUntilFound(tester, find.textContaining('Bike Goal'));
 
-    await harness.goTo(
-      tester,
-      '/exercise-goals?type=cardio',
-      expected: find.byType(ExerciseGoalsListScreen),
-    );
-    await harness.pumpUntilFound(tester, find.text('Bike 10 min'));
-
-    await harness.goTo(
-      tester,
-      '/exercises/progress',
-      expected: find.byType(ExerciseProgressScreen),
-    );
-    await harness.pumpUntilFound(
-      tester,
-      find.textContaining('E2E Kettlebell Press'),
-    );
-    await harness.disposeWidgetTree(tester);
-  });
+      await harness.goAndWait(
+        tester,
+        location: '/exercises/progress',
+        destination: find.byType(ExerciseProgressScreen),
+      );
+      await harness.pumpUntilFound(
+        tester,
+        find.textContaining('E2E Kettlebell Press'),
+      );
+    }),
+  );
 }
