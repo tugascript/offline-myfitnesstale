@@ -7,21 +7,23 @@ import UniformTypeIdentifiers
 final class BackupExecutionLock {
   static let shared = BackupExecutionLock()
   private let lock = NSLock()
-  private var isLocked = false
+  private var owner: ObjectIdentifier?
 
   private init() {}
 
-  func tryAcquire() -> Bool {
+  func tryAcquire(owner: AnyObject) -> Bool {
     lock.lock()
     defer { lock.unlock() }
-    guard !isLocked else { return false }
-    isLocked = true
+    guard self.owner == nil else { return false }
+    self.owner = ObjectIdentifier(owner)
     return true
   }
 
-  func release() {
+  func release(owner: AnyObject) {
     lock.lock()
-    isLocked = false
+    if self.owner == ObjectIdentifier(owner) {
+      self.owner = nil
+    }
     lock.unlock()
   }
 }
@@ -86,12 +88,17 @@ final class BackupPlatformChannels {
     self.presenterProvider = presenterProvider
   }
 
+  deinit {
+    BackupExecutionLock.shared.release(owner: self)
+  }
+
   func register(messenger: FlutterBinaryMessenger) {
-    bind(messenger, Self.executionLockChannel) { call, result in
+    bind(messenger, Self.executionLockChannel) { [weak self] call, result in
+      guard let self else { result(false); return }
       switch call.method {
-      case "tryAcquire": result(BackupExecutionLock.shared.tryAcquire())
+      case "tryAcquire": result(BackupExecutionLock.shared.tryAcquire(owner: self))
       case "release":
-        BackupExecutionLock.shared.release()
+        BackupExecutionLock.shared.release(owner: self)
         result(nil)
       default: result(FlutterMethodNotImplemented)
       }
@@ -456,26 +463,34 @@ final class BackupPlatformChannels {
           query.disableUpdates()
           query.stop()
 
-          for item in query.results {
+          let snapshot = query.results.compactMap { item -> (URL, String, Int64, Date, Bool)? in
             guard let m = item as? NSMetadataItem,
                   let url = m.value(forAttribute: NSMetadataItemURLKey) as? URL,
-                  url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL == expectedBackupsDir,
                   let rawName = m.value(forAttribute: NSMetadataItemFSNameKey) as? String
-            else { continue }
-            let normalized = Self.normalizeICloudPlaceholderName(rawName)
-            guard Self.isSafeManagedBackupFileName(normalized) else { continue }
+            else { return nil }
             let size = (m.value(forAttribute: NSMetadataItemFSSizeKey) as? NSNumber)?.int64Value ?? 0
             let modDate = (m.value(forAttribute: NSMetadataItemFSContentChangeDateKey) as? Date) ?? Date(timeIntervalSince1970: 0)
             let status = m.value(forAttribute: NSMetadataUbiquitousItemDownloadingStatusKey) as? String
             let isDownloaded = status == nil || status == NSMetadataUbiquitousItemDownloadingStatusCurrent
-            entriesByName[normalized] = Self.makeEntryDict(
-              fileName: normalized,
-              sizeBytes: size,
-              modifiedDate: modDate,
-              isDownloaded: isDownloaded
-            )
+            return (url, rawName, size, modDate, isDownloaded)
           }
-          Self.completeOnMain(result, Self.sortBackupEntries(entriesByName.values))
+
+          DispatchQueue.global(qos: .userInitiated).async {
+            for (url, rawName, size, modDate, isDownloaded) in snapshot {
+              guard url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL == expectedBackupsDir else {
+                continue
+              }
+              let normalized = Self.normalizeICloudPlaceholderName(rawName)
+              guard Self.isSafeManagedBackupFileName(normalized) else { continue }
+              entriesByName[normalized] = Self.makeEntryDict(
+                fileName: normalized,
+                sizeBytes: size,
+                modifiedDate: modDate,
+                isDownloaded: isDownloaded
+              )
+            }
+            Self.completeOnMain(result, Self.sortBackupEntries(entriesByName.values))
+          }
         }
 
         observer = NotificationCenter.default.addObserver(
@@ -798,6 +813,7 @@ final class BackupPlatformChannels {
       }
       if !shouldContinue { break }
     }
+    try outputHandle.synchronize()
   }
 }
 

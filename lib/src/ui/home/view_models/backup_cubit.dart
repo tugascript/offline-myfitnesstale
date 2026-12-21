@@ -39,7 +39,6 @@ class BackupCubit extends Cubit<BackupState> {
   final BackupRepository _backupRepository;
   final Logger _logger = Logger('Backup Cubit');
   DateTime? _lastDueCheckAt;
-  bool _isForegroundDueCheckInFlight = false;
 
   BackupCubit({required this._backupRepository}) : super(BackupState.initial());
 
@@ -247,7 +246,15 @@ class BackupCubit extends Cubit<BackupState> {
     final stageResult = await stage();
     if (isClosed) {
       if (stageResult.isOk() && stageResult.value != null) {
-        await _backupRepository.cancelStagedImport(stageResult.value!);
+        final cleanupRes = await _backupRepository.cancelStagedImport(
+          stageResult.value!,
+        );
+        if (cleanupRes.isErr()) {
+          _logger.warning(
+            'Failed to clean up staged import after cubit closed',
+            cleanupRes.error,
+          );
+        }
       }
       return;
     }
@@ -469,7 +476,7 @@ class BackupCubit extends Cubit<BackupState> {
   }
 
   Future<void> initializeAndCheckDueBackup() async {
-    if (state.isBusy || _isForegroundDueCheckInFlight) return;
+    if (state.isBusy) return;
     if (state.config == null && !state.isLoadingConfig) {
       await loadBackupConfig();
     }
@@ -480,7 +487,7 @@ class BackupCubit extends Cubit<BackupState> {
   }
 
   Future<void> checkDueBackupIfNeeded({bool force = false}) async {
-    if (isClosed || state.isBusy || _isForegroundDueCheckInFlight) return;
+    if (isClosed || state.isBusy) return;
     final currentConfig = state.config;
     final now = DateTime.now();
     if (currentConfig != null) {
@@ -507,7 +514,12 @@ class BackupCubit extends Cubit<BackupState> {
       return;
     }
     _lastDueCheckAt = now;
-    _isForegroundDueCheckInFlight = true;
+    emit(
+      state.copyWith(
+        isRunningScheduledBackup: true,
+        lastScheduledBackup: const Nullable(null),
+      ),
+    );
     try {
       final runResult = await _backupRepository.runScheduledBackupIfDue(
         isBackground: false,
@@ -516,10 +528,35 @@ class BackupCubit extends Cubit<BackupState> {
       if ((runResult.isOk() &&
               runResult.value.outcome == ScheduledBackupRunOutcome.completed) ||
           runResult.isErr()) {
-        await loadBackupConfig();
+        final configResult = await _backupRepository.getBackupConfig();
+        if (isClosed) return;
+        emit(
+          state.copyWith(
+            isRunningScheduledBackup: false,
+            config: Nullable(
+              configResult.isOk() ? configResult.value : state.config,
+            ),
+            lastScheduledBackup: const Nullable(null),
+          ),
+        );
+      } else {
+        emit(
+          state.copyWith(
+            isRunningScheduledBackup: false,
+            lastScheduledBackup: const Nullable(null),
+          ),
+        );
       }
-    } finally {
-      _isForegroundDueCheckInFlight = false;
+    } catch (_) {
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            isRunningScheduledBackup: false,
+            lastScheduledBackup: const Nullable(null),
+          ),
+        );
+      }
+      rethrow;
     }
   }
 

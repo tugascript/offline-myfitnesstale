@@ -81,18 +81,21 @@ final class GoogleDriveBackupDestination implements BackupDestination {
   static const String schemaVersionPropertyKey = 'mft_schema_version';
   static const String _driveFilesBase =
       'https://www.googleapis.com/drive/v3/files';
-  static const String _driveUploadUrl =
-      'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,size,modifiedTime';
+  static const String _driveResumableUploadUrl =
+      'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,size,modifiedTime';
+  static const int _defaultUploadChunkBytes = 8 * 1024 * 1024;
   static const Duration _defaultRequestTimeout = Duration(seconds: 60);
   static const Duration _tokenCacheTtl = Duration(minutes: 45);
   static const int _maxListPages = 20;
   static final RegExp _validDriveIdPattern = RegExp(r'^[A-Za-z0-9_-]+$');
+  static final RegExp _rangeHeaderPattern = RegExp(r'bytes=0-(\d+)');
   static final Logger _logger = Logger('GoogleDriveBackupDestination');
 
   final GoogleDriveAuthClient _authClient;
   final http.Client _httpClient;
   final bool _ownsHttpClient;
   final Duration _requestTimeout;
+  final int _uploadChunkBytes;
   bool _disposed = false;
 
   String? _cachedToken;
@@ -102,6 +105,7 @@ final class GoogleDriveBackupDestination implements BackupDestination {
     GoogleDriveAuthClient? authClient,
     http.Client? httpClient,
     this._requestTimeout = _defaultRequestTimeout,
+    this._uploadChunkBytes = _defaultUploadChunkBytes,
   }) : _authClient = authClient ?? const MethodChannelGoogleDriveAuthClient(),
        _httpClient = httpClient ?? http.Client(),
        _ownsHttpClient = httpClient == null;
@@ -149,7 +153,7 @@ final class GoogleDriveBackupDestination implements BackupDestination {
   }
 
   @override
-  Future<void> disconnect() async {
+  Future<void> disconnect({String? destinationUri}) async {
     var token = _cachedToken;
     _invalidateTokenCache();
     try {
@@ -208,7 +212,7 @@ final class GoogleDriveBackupDestination implements BackupDestination {
           ? destinationUri!
           : await _resolveOrCreateFolder(token: token);
       try {
-        return await _multipartUpload(
+        return await _resumableUpload(
           token: token,
           folderId: folderId,
           stagedFile: stagedFile,
@@ -218,7 +222,7 @@ final class GoogleDriveBackupDestination implements BackupDestination {
         );
       } on _FolderNotFoundException {
         final recreated = await _resolveOrCreateFolder(token: token);
-        return _multipartUpload(
+        return _resumableUpload(
           token: token,
           folderId: recreated,
           stagedFile: stagedFile,
@@ -511,7 +515,7 @@ final class GoogleDriveBackupDestination implements BackupDestination {
     return id!;
   }
 
-  Future<UploadedBackupFile> _multipartUpload({
+  Future<UploadedBackupFile> _resumableUpload({
     required String token,
     required String folderId,
     required File stagedFile,
@@ -519,8 +523,7 @@ final class GoogleDriveBackupDestination implements BackupDestination {
     required bool encrypted,
     required int schemaVersion,
   }) async {
-    final boundary =
-        'mft_drive_backup_${DateTime.now().microsecondsSinceEpoch}';
+    final fileLength = await stagedFile.length();
     final metadata = jsonEncode({
       'name': fileName,
       'parents': [folderId],
@@ -530,127 +533,158 @@ final class GoogleDriveBackupDestination implements BackupDestination {
         schemaVersionPropertyKey: '$schemaVersion',
       },
     });
-    final prefixBytes = utf8.encode(
-      '--$boundary\r\n'
-      'Content-Type: application/json; charset=UTF-8\r\n\r\n'
-      '$metadata\r\n'
-      '--$boundary\r\n'
-      'Content-Type: application/octet-stream\r\n\r\n',
+
+    final initResponse = await _send(
+      () => _httpClient.post(
+        Uri.parse(_driveResumableUploadUrl),
+        headers: {
+          ..._authHeaders(token),
+          'Content-Type': 'application/json; charset=UTF-8',
+          'X-Upload-Content-Type': 'application/octet-stream',
+          'X-Upload-Content-Length': '$fileLength',
+        },
+        body: metadata,
+      ),
     );
-    final suffixBytes = utf8.encode('\r\n--$boundary--\r\n');
-    final fileLength = await stagedFile.length();
+    if (initResponse.statusCode == 404) throw const _FolderNotFoundException();
+    _throwIfHttpError(initResponse);
 
-    final abortCompleter = Completer<void>();
-    final fileCancelCompleter = Completer<void>();
-    void abortRequest() {
-      if (!abortCompleter.isCompleted) {
-        abortCompleter.complete();
-      }
-      if (!fileCancelCompleter.isCompleted) {
-        fileCancelCompleter.complete();
-      }
-    }
-
-    void cancelFileStream() {
-      if (!fileCancelCompleter.isCompleted) {
-        fileCancelCompleter.complete();
-      }
-    }
-
-    final request =
-        http.AbortableStreamedRequest(
-            'POST',
-            Uri.parse(_driveUploadUrl),
-            abortTrigger: abortCompleter.future,
-          )
-          ..headers.addAll({
-            ..._authHeaders(token),
-            'Content-Type': 'multipart/related; boundary=$boundary',
-          })
-          ..contentLength =
-              prefixBytes.length + fileLength + suffixBytes.length;
-
-    void closeSinkSafely() {
-      try {
-        unawaited(request.sink.close().catchError((_) {}));
-      } catch (_) {}
-    }
-
-    Object? sendError;
-    StackTrace? sendStackTrace;
-    final responseFuture = _httpClient
-        .send(request)
-        .then<http.StreamedResponse?>(
-          (resp) => resp,
-          onError: (Object error, StackTrace st) {
-            sendError = error;
-            sendStackTrace = st;
-            abortRequest();
-            return null;
-          },
-        );
-
-    Object? bodyError;
-    StackTrace? bodyStackTrace;
-    unawaited(() async {
-      try {
-        request.sink.add(prefixBytes);
-        await request.sink.addStream(
-          _cancelableFileStream(stagedFile, fileCancelCompleter.future),
-        );
-        if (!fileCancelCompleter.isCompleted) {
-          request.sink.add(suffixBytes);
-        }
-        closeSinkSafely();
-      } catch (e, st) {
-        bodyError = e;
-        bodyStackTrace = st;
-        abortRequest();
-        closeSinkSafely();
-      }
-    }());
-
-    final http.StreamedResponse? streamed;
-    try {
-      streamed = await responseFuture.timeout(_requestTimeout);
-    } on TimeoutException {
-      abortRequest();
-      unawaited(
-        responseFuture.then(
-          (r) => r?.stream.drain<void>().catchError((_) {}),
-          onError: (_) {},
-        ),
-      );
-      closeSinkSafely();
+    final sessionUriRaw = initResponse.headers['location'];
+    final sessionUri = sessionUriRaw == null
+        ? null
+        : Uri.tryParse(sessionUriRaw);
+    if (sessionUri == null) {
       throw const BackupDestinationException(
         BackupErrorCode.networkError,
-        'Google Drive upload timed out.',
+        'Google Drive resumable upload did not return a session URI.',
       );
     }
 
-    if (streamed == null) {
-      abortRequest();
-      closeSinkSafely();
-      _throwUploadError(
-        bodyError ?? sendError!,
-        bodyError != null ? bodyStackTrace! : sendStackTrace!,
+    if (fileLength == 0) {
+      final resp = await _send(
+        () => _httpClient.put(
+          sessionUri,
+          headers: {
+            ..._authHeaders(token),
+            'Content-Type': 'application/octet-stream',
+            'Content-Range': 'bytes */0',
+          },
+        ),
       );
-    }
-    final response = streamed;
-    // Cancel the file stream without completing abortCompleter because
-    // IOClient re-binds abortTrigger to abort the response body stream.
-    cancelFileStream();
-    if (bodyError != null) {
-      unawaited(response.stream.drain<void>().catchError((_) {}));
-      _throwUploadError(bodyError!, bodyStackTrace!);
+      if (resp.statusCode == 404) throw const _FolderNotFoundException();
+      _throwIfHttpError(resp);
+      return _parseUploadedFile(resp.body, folderId, fileName, 0);
     }
 
-    final body = await _send(() => response.stream.bytesToString());
-    if (response.statusCode == 404) throw const _FolderNotFoundException();
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      _throwHttpStatusError(response.statusCode, body);
-    }
+    final raf = await stagedFile.open();
+    try {
+      var offset = 0;
+      var retriedCurrentChunk = false;
+      while (offset < fileLength) {
+        final remaining = fileLength - offset;
+        final chunkSize = remaining < _uploadChunkBytes
+            ? remaining
+            : _uploadChunkBytes;
+        await raf.setPosition(offset);
+        final chunk = await raf.read(chunkSize);
+        if (chunk.isEmpty) {
+          throw const BackupDestinationException(
+            BackupErrorCode.unknown,
+            'Unexpected end of staged backup file while uploading.',
+          );
+        }
+        final endByte = offset + chunk.length - 1;
+        http.Response resp;
+        try {
+          resp = await _send(
+            () => _httpClient.put(
+              sessionUri,
+              headers: {
+                ..._authHeaders(token),
+                'Content-Type': 'application/octet-stream',
+                'Content-Range': 'bytes $offset-$endByte/$fileLength',
+              },
+              body: chunk,
+            ),
+          );
+        } on BackupDestinationException catch (e) {
+          if (e.code != BackupErrorCode.networkError || retriedCurrentChunk) {
+            rethrow;
+          }
+          retriedCurrentChunk = true;
+          final committed = await _queryResumableOffset(
+            sessionUri: sessionUri,
+            token: token,
+            totalLength: fileLength,
+          );
+          if (committed != null) offset = committed;
+          continue;
+        }
 
+        if (resp.statusCode == 308) {
+          offset = _parseNextOffset(resp.headers['range']) ?? endByte + 1;
+          retriedCurrentChunk = false;
+          continue;
+        }
+        if (resp.statusCode == 404) throw const _FolderNotFoundException();
+        if (resp.statusCode >= 200 && resp.statusCode < 300) {
+          return _parseUploadedFile(resp.body, folderId, fileName, fileLength);
+        }
+        if (resp.statusCode >= 500 && !retriedCurrentChunk) {
+          retriedCurrentChunk = true;
+          final committed = await _queryResumableOffset(
+            sessionUri: sessionUri,
+            token: token,
+            totalLength: fileLength,
+          );
+          if (committed != null) offset = committed;
+          continue;
+        }
+        _throwHttpStatusError(resp.statusCode, resp.body);
+      }
+      throw const BackupDestinationException(
+        BackupErrorCode.networkError,
+        'Google Drive resumable upload ended without completion response.',
+      );
+    } finally {
+      await raf.close();
+    }
+  }
+
+  Future<int?> _queryResumableOffset({
+    required Uri sessionUri,
+    required String token,
+    required int totalLength,
+  }) async {
+    final statusResp = await _send(
+      () => _httpClient.put(
+        sessionUri,
+        headers: {
+          ..._authHeaders(token),
+          'Content-Range': 'bytes */$totalLength',
+        },
+      ),
+    );
+    if (statusResp.statusCode == 308) {
+      return _parseNextOffset(statusResp.headers['range']) ?? 0;
+    }
+    if (statusResp.statusCode == 404) throw const _FolderNotFoundException();
+    return null;
+  }
+
+  int? _parseNextOffset(String? rangeHeader) {
+    if (rangeHeader == null) return null;
+    final match = _rangeHeaderPattern.firstMatch(rangeHeader);
+    final lastByte = match == null ? null : int.tryParse(match.group(1)!);
+    return lastByte == null ? null : lastByte + 1;
+  }
+
+  UploadedBackupFile _parseUploadedFile(
+    String body,
+    String folderId,
+    String fileName,
+    int fallbackSizeBytes,
+  ) {
     final decoded = _decodeJsonMap(body);
     final remoteId = decoded['id'] as String?;
     if (remoteId == null || remoteId.isEmpty) {
@@ -662,78 +696,11 @@ final class GoogleDriveBackupDestination implements BackupDestination {
     return UploadedBackupFile(
       remoteFileId: remoteId,
       fileName: (decoded['name'] as String?) ?? fileName,
-      sizeBytes: int.tryParse(decoded['size']?.toString() ?? '') ?? fileLength,
+      sizeBytes:
+          int.tryParse(decoded['size']?.toString() ?? '') ?? fallbackSizeBytes,
       destinationUri: folderId,
       destinationLabel: backupFolderName,
     );
-  }
-
-  Stream<List<int>> _cancelableFileStream(
-    File file,
-    Future<void> cancelSignal,
-  ) {
-    late final StreamController<List<int>> controller;
-    StreamSubscription<List<int>>? subscription;
-    var cancelled = false;
-
-    void cancelUnderlying() {
-      if (cancelled) return;
-      cancelled = true;
-      unawaited(subscription?.cancel());
-      if (!controller.isClosed) {
-        unawaited(controller.close());
-      }
-    }
-
-    controller = StreamController<List<int>>(
-      onListen: () {
-        if (cancelled) {
-          unawaited(controller.close());
-          return;
-        }
-        subscription = file.openRead().listen(
-          controller.add,
-          onError: controller.addError,
-          onDone: () {
-            cancelled = true;
-            if (!controller.isClosed) {
-              unawaited(controller.close());
-            }
-          },
-          cancelOnError: true,
-        );
-      },
-      onPause: () => subscription?.pause(),
-      onResume: () => subscription?.resume(),
-      onCancel: () {
-        cancelled = true;
-        return subscription?.cancel();
-      },
-    );
-
-    unawaited(cancelSignal.whenComplete(cancelUnderlying));
-    return controller.stream;
-  }
-
-  Never _throwUploadError(Object error, StackTrace stackTrace) {
-    if (error is BackupDestinationException) {
-      Error.throwWithStackTrace(error, stackTrace);
-    }
-    if (error is TimeoutException) {
-      throw const BackupDestinationException(
-        BackupErrorCode.networkError,
-        'Google Drive upload timed out.',
-      );
-    }
-    if (error is FileSystemException ||
-        error is SocketException ||
-        error is http.ClientException) {
-      throw const BackupDestinationException(
-        BackupErrorCode.networkError,
-        'Network error while uploading backup to Google Drive.',
-      );
-    }
-    Error.throwWithStackTrace(error, stackTrace);
   }
 
   Future<Map<String, dynamic>> _requestJson(
@@ -811,6 +778,13 @@ final class GoogleDriveBackupDestination implements BackupDestination {
         throw const BackupDestinationException(
           BackupErrorCode.networkError,
           'Google Drive rate limit exceeded. Please try again later.',
+        );
+      }
+      if (lower.contains('insufficientfilepermissions') ||
+          lower.contains('insufficientpermissions')) {
+        throw const BackupDestinationException(
+          BackupErrorCode.authRequired,
+          'Google Drive permissions expired. Please reconnect.',
         );
       }
     }

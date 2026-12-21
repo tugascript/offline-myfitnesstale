@@ -440,15 +440,34 @@ sealed class BackupJsonCodec {
   >
   encodeRawExportToFileInIsolate(
     BackupRawSnapshot snapshot,
-    String outputFilePath,
-  ) {
+    String outputFilePath, {
+    int maxUtf8Bytes = 50 * 1024 * 1024,
+  }) {
     return Isolate.run(() {
       final raf = File(outputFilePath).openSync(mode: FileMode.write);
+      var success = false;
       try {
         final sink = _RafByteSink(raf);
-        return writeRawSnapshotToSink(snapshot, sink);
+        final meta = writeRawSnapshotToSink(
+          snapshot,
+          sink,
+          maxUtf8Bytes: maxUtf8Bytes,
+        );
+        success = true;
+        return meta;
+      } on FormatException catch (e) {
+        if (e.message.contains('maximum')) {
+          throw const BackupImportValidationException(
+            'Exported JSON exceeds maximum supported file size',
+          );
+        }
+        rethrow;
       } finally {
         raf.closeSync();
+        if (!success) {
+          final file = File(outputFilePath);
+          if (file.existsSync()) file.deleteSync();
+        }
       }
     });
   }

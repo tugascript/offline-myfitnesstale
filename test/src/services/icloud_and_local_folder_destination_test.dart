@@ -107,6 +107,9 @@ class _FakeLocalFolderClient implements LocalFolderBackupClient {
   }) async {
     deletedRefs.addAll(fileRefs);
   }
+
+  @override
+  Future<void> releaseFolder({required String folderRef}) async {}
 }
 
 void main() {

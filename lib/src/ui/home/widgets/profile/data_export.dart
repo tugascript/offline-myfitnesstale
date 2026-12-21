@@ -87,9 +87,7 @@ class DataExport extends StatelessWidget {
     final sizes = context.appSizes;
 
     return BlocConsumer<BackupCubit, BackupState>(
-      buildWhen: (previous, current) =>
-          previous.isBusy != current.isBusy ||
-          previous.isExporting != current.isExporting,
+      buildWhen: (previous, current) => previous.isBusy != current.isBusy,
       listenWhen: (previous, current) =>
           previous.isExporting && !current.isExporting,
       listener: (context, state) {

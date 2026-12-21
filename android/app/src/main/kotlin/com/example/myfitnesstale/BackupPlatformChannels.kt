@@ -26,7 +26,7 @@ import io.flutter.plugin.common.MethodChannel
 import io.flutter.util.PathUtils
 import java.io.File
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,12 +36,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 object BackupExecutionLock {
-  private val locked = AtomicBoolean(false)
+  private val holder = AtomicReference<Any?>(null)
 
-  fun tryAcquire(): Boolean = locked.compareAndSet(false, true)
+  fun tryAcquire(owner: Any): Boolean = holder.compareAndSet(null, owner)
 
-  fun release() {
-    locked.set(false)
+  fun release(owner: Any) {
+    holder.compareAndSet(owner, null)
   }
 }
 
@@ -61,9 +61,9 @@ class BackupPlatformChannels(
   fun register(messenger: BinaryMessenger) {
     bind(messenger, EXECUTION_LOCK_CHANNEL) { call, result ->
       when (call.method) {
-        "tryAcquire" -> result.success(BackupExecutionLock.tryAcquire())
+        "tryAcquire" -> result.success(BackupExecutionLock.tryAcquire(this))
         "release" -> {
-          BackupExecutionLock.release()
+          BackupExecutionLock.release(this)
           result.success(null)
         }
         else -> result.notImplemented()
@@ -83,6 +83,7 @@ class BackupPlatformChannels(
         "writeFile" -> writeLocalFolderFile(call, result)
         "listFiles" -> listLocalFolderFiles(call, result)
         "deleteFiles" -> deleteLocalFolderFiles(call, result)
+        "releaseFolder" -> releaseLocalFolder(call, result)
         else -> result.notImplemented()
       }
     }
@@ -97,6 +98,7 @@ class BackupPlatformChannels(
 
   fun dispose() {
     scope.cancel()
+    BackupExecutionLock.release(this)
   }
 
   private fun activeActivity(): Activity? =
@@ -282,14 +284,7 @@ class BackupPlatformChannels(
       return
     }
     pendingFolderPickResult = result
-    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
-      addFlags(
-        Intent.FLAG_GRANT_READ_URI_PERMISSION or
-          Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
-          Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
-          Intent.FLAG_GRANT_PREFIX_URI_PERMISSION,
-      )
-    }
+    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
     try {
       @Suppress("DEPRECATION")
       activity.startActivityForResult(intent, PICK_FOLDER_REQUEST_CODE)
@@ -374,34 +369,20 @@ class BackupPlatformChannels(
       val parentDocId = DocumentsContract.getTreeDocumentId(treeUri)
       val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId)
 
+      val partialName = ".$fileName.partial"
       var targetUri = try {
         DocumentsContract.createDocument(
           appContext.contentResolver,
           parentDocUri,
           "application/octet-stream",
-          fileName,
+          partialName,
         )
-      } catch (e: SecurityException) {
+      } catch (_: SecurityException) {
         throw ChannelError("FOLDER_ACCESS_LOST", "Backup folder is no longer accessible.")
       } ?: throw IllegalStateException("Failed to create backup file in selected folder.")
 
       var resolvedName = fileName
       try {
-        val createdName = queryDisplayName(targetUri)
-        if (createdName == "$fileName.bin") {
-          val renamed = runCatching {
-            DocumentsContract.renameDocument(appContext.contentResolver, targetUri, fileName)
-          }.getOrNull()
-          if (renamed != null) {
-            targetUri = renamed
-            resolvedName = queryDisplayName(targetUri) ?: fileName
-          } else {
-            resolvedName = createdName
-          }
-        } else if (createdName != null) {
-          resolvedName = createdName
-        }
-
         val out = appContext.contentResolver.openOutputStream(targetUri)
           ?: throw IllegalStateException("Failed to open output stream for selected folder.")
         out.use { outputStream ->
@@ -413,6 +394,57 @@ class BackupPlatformChannels(
             }
           }
           outputStream.flush()
+        }
+
+        val renamed = try {
+          DocumentsContract.renameDocument(appContext.contentResolver, targetUri, fileName)
+        } catch (_: UnsupportedOperationException) {
+          null
+        }
+        if (renamed != null) {
+          targetUri = renamed
+          val finalName = queryDisplayName(targetUri)
+          if (finalName == "$fileName.bin") {
+            val fixed = runCatching {
+              DocumentsContract.renameDocument(appContext.contentResolver, targetUri, fileName)
+            }.getOrNull()
+            if (fixed != null) {
+              targetUri = fixed
+              resolvedName = queryDisplayName(targetUri) ?: fileName
+            } else {
+              resolvedName = finalName
+            }
+          } else if (finalName != null) {
+            resolvedName = finalName
+          }
+        } else {
+          // Provider does not support rename: fall back to direct final filename write.
+          val directUri = try {
+            DocumentsContract.createDocument(
+              appContext.contentResolver,
+              parentDocUri,
+              "application/octet-stream",
+              fileName,
+            )
+          } catch (_: SecurityException) {
+            throw ChannelError("FOLDER_ACCESS_LOST", "Backup folder is no longer accessible.")
+          } ?: throw IllegalStateException("Failed to create backup file in selected folder.")
+          val previousTemp = targetUri
+          targetUri = directUri
+          runCatching { DocumentsContract.deleteDocument(appContext.contentResolver, previousTemp) }
+          val directOut = appContext.contentResolver.openOutputStream(targetUri)
+            ?: throw IllegalStateException("Failed to open output stream for selected folder.")
+          directOut.use { outputStream ->
+            sourceFile.inputStream().use { inputStream ->
+              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                FileUtils.copy(inputStream, outputStream)
+              } else {
+                inputStream.copyTo(outputStream, COPY_BUFFER_BYTES)
+              }
+            }
+            outputStream.flush()
+          }
+          resolvedName = queryDisplayName(targetUri) ?: fileName
         }
       } catch (e: SecurityException) {
         runCatching { DocumentsContract.deleteDocument(appContext.contentResolver, targetUri) }
@@ -542,6 +574,23 @@ class BackupPlatformChannels(
     }
   }
 
+  private fun releaseLocalFolder(call: MethodCall, result: MethodChannel.Result) {
+    val treeUriStr = call.argument<String>("treeUri")?.trim()
+    if (treeUriStr.isNullOrEmpty()) {
+      result.success(null)
+      return
+    }
+    runIo(result, "RELEASE_FAILED", "Failed to release folder access.") {
+      runCatching {
+        appContext.contentResolver.releasePersistableUriPermission(
+          Uri.parse(treeUriStr),
+          Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+        )
+      }
+      null
+    }
+  }
+
   private fun handleSchedulerCall(call: MethodCall, result: MethodChannel.Result) {
     when (call.method) {
       "syncSchedule" -> {
@@ -579,9 +628,10 @@ class BackupPlatformChannels(
             .setRequiresBatteryNotLow(true)
             .setRequiresStorageNotLow(true)
             .build()
+          val periodMinutes = maxOf(15L, (intervalSeconds / 6L) / 60L)
           val request = PeriodicWorkRequestBuilder<ScheduledBackupWorker>(
-            intervalHours.toLong(),
-            TimeUnit.HOURS,
+            periodMinutes,
+            TimeUnit.MINUTES,
           )
             .setConstraints(constraints)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)

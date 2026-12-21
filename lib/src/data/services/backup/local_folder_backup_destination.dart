@@ -40,6 +40,8 @@ abstract interface class LocalFolderBackupClient {
     required String folderRef,
     required List<String> fileRefs,
   });
+
+  Future<void> releaseFolder({required String folderRef});
 }
 
 final class MethodChannelLocalFolderBackupClient
@@ -90,6 +92,11 @@ final class MethodChannelLocalFolderBackupClient
         ? {'bookmark': folderRef, 'fileNames': fileRefs}
         : {'treeUri': folderRef, 'fileUris': fileRefs},
   );
+
+  @override
+  Future<void> releaseFolder({required String folderRef}) => isIos
+      ? Future<void>.value()
+      : _channel.invokeMethod<void>('releaseFolder', {'treeUri': folderRef});
 }
 
 final class LocalFolderBackupDestination implements BackupDestination {
@@ -162,9 +169,17 @@ final class LocalFolderBackupDestination implements BackupDestination {
   }
 
   @override
-  Future<void> disconnect() async {
+  Future<void> disconnect({String? destinationUri}) async {
     if (_isIos) {
       await secureStorageService.deleteLocalFolderBookmark();
+      return;
+    }
+    if (destinationUri != null && destinationUri.isNotEmpty) {
+      try {
+        await _client.releaseFolder(folderRef: destinationUri);
+      } catch (_) {
+        // Best-effort SAF grant release.
+      }
     }
   }
 

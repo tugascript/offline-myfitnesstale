@@ -110,12 +110,13 @@ final class BackupConfigStore {
     return rows.isEmpty ? null : rows.first;
   }
 
-  Future<String?> readStoredPasskeySafe() async {
+  Future<({String? passkey, bool readFailed})> readStoredPasskeySafe() async {
     try {
-      return await _secureStorageService.readScheduledBackupPasskey();
+      final passkey = await _secureStorageService.readScheduledBackupPasskey();
+      return (passkey: passkey, readFailed: false);
     } catch (e, st) {
       _logger.warning('Failed to read scheduled backup passkey', e, st);
-      return null;
+      return (passkey: null, readFailed: true);
     }
   }
 
@@ -206,11 +207,15 @@ final class BackupConfigStore {
         : selectLatestCompletedBackupModel(provider: provider);
     final passkeyFuture = (model != null && model.encrypted)
         ? readStoredPasskeySafe()
-        : Future<String?>.value(null);
+        : Future<({String? passkey, bool readFailed})>.value((
+            passkey: null,
+            readFailed: false,
+          ));
 
     final results = await Future.wait([lastBackupFuture, passkeyFuture]);
     final lastBackup = results[0] as Backup?;
-    final storedPasskey = results[1] as String?;
+    final storedPasskey =
+        (results[1] as ({String? passkey, bool readFailed})).passkey;
     final lastDto =
         knownLastCompleted ??
         (lastBackup != null ? BackupRecordDto.fromModel(lastBackup) : null);
@@ -284,7 +289,8 @@ final class BackupConfigStore {
         readStoredPasskeySafe(),
       ]);
       final existing = preflight[0] as BackupConfig?;
-      final previousPasskey = preflight[1] as String?;
+      final previousPasskey =
+          (preflight[1] as ({String? passkey, bool readFailed})).passkey;
 
       final passkeyResult = _resolvePasskeyForSave(input, previousPasskey);
       if (passkeyResult.isErr()) return err(passkeyResult.error);
@@ -388,7 +394,9 @@ final class BackupConfigStore {
           (existing.provider != input.provider || !input.backupsOn)) {
         await bestEffort(
           'Best-effort disconnect failed for ${existing.provider.value}',
-          () => _requireDestination(existing.provider).disconnect(),
+          () =>
+              _requireDestination(existing.provider)
+                  .disconnect(destinationUri: existing.destinationUri),
         );
       }
 

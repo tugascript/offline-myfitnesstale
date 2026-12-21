@@ -117,7 +117,7 @@ final class ICloudBackupDestination implements BackupDestination {
   }
 
   @override
-  Future<void> disconnect() async {}
+  Future<void> disconnect({String? destinationUri}) async {}
 
   @override
   Future<bool> isAvailable({String? destinationUri}) async {
