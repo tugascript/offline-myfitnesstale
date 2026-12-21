@@ -370,8 +370,8 @@ class _OnboardingFormState extends State<OnboardingForm> {
                 AppSwitchTile(
                   key: const ValueKey('onboarding-seed-fitness-library'),
                   contentPadding: EdgeInsets.zero,
-                  title: 'Fitness Library',
-                  subtitle: 'Equipments & exercises',
+                  title: SeedPack.fitnessLibrary.displayTitle,
+                  subtitle: SeedPack.fitnessLibrary.displayDescription,
                   titleStyle: TextStyle(fontSize: sizes.subtitleFontSize),
                   value: _data.seedPacks.contains(SeedPack.fitnessLibrary),
                   thumbSize: sizes.subtitleFontSize,
@@ -383,8 +383,8 @@ class _OnboardingFormState extends State<OnboardingForm> {
                 AppSwitchTile(
                   key: const ValueKey('onboarding-seed-workouts-and-plans'),
                   contentPadding: EdgeInsets.zero,
-                  title: 'Workouts & Plans',
-                  subtitle: 'Workout & workout plans',
+                  title: SeedPack.workoutsAndPlans.displayTitle,
+                  subtitle: SeedPack.workoutsAndPlans.displayDescription,
                   titleStyle: TextStyle(fontSize: sizes.subtitleFontSize),
                   value: _data.seedPacks.contains(SeedPack.workoutsAndPlans),
                   thumbSize: sizes.subtitleFontSize,
@@ -396,8 +396,8 @@ class _OnboardingFormState extends State<OnboardingForm> {
                 AppSwitchTile(
                   key: const ValueKey('onboarding-seed-foods'),
                   contentPadding: EdgeInsets.zero,
-                  title: 'Foods',
-                  subtitle: 'Whole offline foods',
+                  title: SeedPack.foods.displayTitle,
+                  subtitle: SeedPack.foods.displayDescription,
                   titleStyle: TextStyle(fontSize: sizes.subtitleFontSize),
                   value: _data.seedPacks.contains(SeedPack.foods),
                   thumbSize: sizes.subtitleFontSize,
@@ -409,8 +409,8 @@ class _OnboardingFormState extends State<OnboardingForm> {
                 AppSwitchTile(
                   key: const ValueKey('onboarding-seed-recipes'),
                   contentPadding: EdgeInsets.zero,
-                  title: 'Meals & Recipes',
-                  subtitle: 'Offline meals',
+                  title: SeedPack.recipes.displayTitle,
+                  subtitle: SeedPack.recipes.displayDescription,
                   titleStyle: TextStyle(fontSize: sizes.subtitleFontSize),
                   value: _data.seedPacks.contains(SeedPack.recipes),
                   thumbSize: sizes.subtitleFontSize,

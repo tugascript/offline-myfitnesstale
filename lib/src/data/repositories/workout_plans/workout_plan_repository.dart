@@ -626,29 +626,12 @@ final class WorkoutPlanRepository implements Repository {
         }
       }
 
-      final result = transaction != null
-          ? await () async {
-              const savepoint = 'mft_create_workout_plans';
-              await transaction.execute('SAVEPOINT $savepoint');
-              try {
-                final res = await create(transaction);
-                if (res.isErr()) {
-                  await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
-                }
-                await transaction.execute('RELEASE SAVEPOINT $savepoint');
-                return res;
-              } catch (_) {
-                await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
-                await transaction.execute('RELEASE SAVEPOINT $savepoint');
-                rethrow;
-              }
-            }()
-          : await _workoutPlanDao.startTransaction((txn) async {
-              final result = await create(txn);
-              // A partial batch must roll back before returning its error.
-              if (result.isErr()) throw result.error;
-              return result;
-            });
+      final result = await runInTransactionOrSavepoint(
+        dao: _workoutPlanDao,
+        savepoint: 'mft_create_workout_plans',
+        transaction: transaction,
+        action: create,
+      );
       if (result.isErr()) return err(result.error);
       final createdPlans = result.value;
 

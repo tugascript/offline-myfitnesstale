@@ -41,6 +41,17 @@ import './dtos/recipe_dto.dart';
 import './inputs/recipe_input.dart';
 import './inputs/recipe_item_input.dart';
 
+typedef _PreparedRecipeData = ({
+  List<RecipeItem> calculatedItems,
+  int servingCalories,
+  int servingProtein,
+  int servingCarbs,
+  int servingFat,
+  Micronutrients? servingMicros,
+  Map<int, String> foodNames,
+  Map<int, String> portionNames,
+});
+
 final class RecipeRepository implements Repository {
   final Dao<Recipe> _recipeDao;
   final Dao<RecipeItem> _itemDao;
@@ -148,19 +159,7 @@ final class RecipeRepository implements Repository {
           };
 
           final recipeModels = <Recipe>[];
-          final preparedList =
-              <
-                ({
-                  List<RecipeItem> calculatedItems,
-                  int servingCalories,
-                  int servingProtein,
-                  int servingCarbs,
-                  int servingFat,
-                  Micronutrients? servingMicros,
-                  Map<int, String> foodNames,
-                  Map<int, String> portionNames,
-                })
-              >[];
+          final preparedList = <_PreparedRecipeData>[];
 
           for (final input in inputs) {
             final actualYield = input.servingsYield < 1
@@ -173,17 +172,7 @@ final class RecipeRepository implements Repository {
               portionById: portionById,
             );
             if (preparedResult.isErr()) {
-              return err(
-                ServiceError(
-                  type:
-                      preparedResult.error.type ==
-                              SingleErrorTypes.invalidInput ||
-                          preparedResult.error.type == SingleErrorTypes.notFound
-                      ? OperationErrorTypes.invalidInput
-                      : OperationErrorTypes.operationFailure,
-                  description: preparedResult.error.description,
-                ),
-              );
+              return err(_toOperationError(preparedResult.error));
             }
             final prepared = preparedResult.value;
             preparedList.add(prepared);
@@ -259,27 +248,12 @@ final class RecipeRepository implements Repository {
         }
       }
 
-      if (transaction == null) {
-        return await _recipeDao.startTransaction((txn) async {
-          final res = await create(txn);
-          if (res.isErr()) throw res.error;
-          return res;
-        });
-      }
-      const savepoint = 'mft_create_recipes';
-      await transaction.execute('SAVEPOINT $savepoint');
-      try {
-        final res = await create(transaction);
-        if (res.isErr()) {
-          await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
-        }
-        await transaction.execute('RELEASE SAVEPOINT $savepoint');
-        return res;
-      } catch (_) {
-        await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
-        await transaction.execute('RELEASE SAVEPOINT $savepoint');
-        rethrow;
-      }
+      return await runInTransactionOrSavepoint(
+        dao: _recipeDao,
+        savepoint: 'mft_create_recipes',
+        transaction: transaction,
+        action: create,
+      );
     } on ServiceError<OperationErrorTypes> catch (error) {
       return err(error);
     } catch (e, st) {
@@ -633,21 +607,18 @@ final class RecipeRepository implements Repository {
     }
   }
 
-  Future<
-    Result<
-      ({
-        List<RecipeItem> calculatedItems,
-        int servingCalories,
-        int servingProtein,
-        int servingCarbs,
-        int servingFat,
-        Micronutrients? servingMicros,
-        Map<int, String> foodNames,
-        Map<int, String> portionNames,
-      }),
-      ServiceError<SingleErrorTypes>
-    >
-  >
+  ServiceError<OperationErrorTypes> _toOperationError(
+    ServiceError<SingleErrorTypes> error,
+  ) => ServiceError(
+    type:
+        error.type == SingleErrorTypes.invalidInput ||
+            error.type == SingleErrorTypes.notFound
+        ? OperationErrorTypes.invalidInput
+        : OperationErrorTypes.operationFailure,
+    description: error.description,
+  );
+
+  Future<Result<_PreparedRecipeData, ServiceError<SingleErrorTypes>>>
   _prepareRecipeData({
     required List<RecipeItemInput> items,
     required int actualYield,
@@ -692,19 +663,7 @@ final class RecipeRepository implements Repository {
     );
   }
 
-  Result<
-    ({
-      List<RecipeItem> calculatedItems,
-      int servingCalories,
-      int servingProtein,
-      int servingCarbs,
-      int servingFat,
-      Micronutrients? servingMicros,
-      Map<int, String> foodNames,
-      Map<int, String> portionNames,
-    }),
-    ServiceError<SingleErrorTypes>
-  >
+  Result<_PreparedRecipeData, ServiceError<SingleErrorTypes>>
   _computeRecipeData({
     required List<RecipeItemInput> items,
     required int actualYield,
