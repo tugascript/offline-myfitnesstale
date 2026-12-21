@@ -139,14 +139,32 @@ final class LocalFileStorageService {
     return picturesDir;
   }
 
-  Future<Directory> getExportsDirectory() async {
+  Future<Directory> getExportsDirectory({String? subDirectory}) async {
     final baseDir = await _directoryProvider();
     final exportsDir = Directory(p.join(baseDir.path, exportsFolderName));
     if (!await exportsDir.exists()) {
       await exportsDir.create(recursive: true);
     }
     await _excludeEntityFromBackup(exportsDir);
-    return exportsDir;
+    if (subDirectory == null) {
+      return exportsDir;
+    }
+    if (subDirectory.isEmpty ||
+        subDirectory.contains('/') ||
+        subDirectory.contains('\\') ||
+        subDirectory.contains('..')) {
+      throw ArgumentError.value(
+        subDirectory,
+        'subDirectory',
+        'Must be a non-empty single path segment without path separators or ".."',
+      );
+    }
+    final targetDir = Directory(p.join(exportsDir.path, subDirectory));
+    if (!await targetDir.exists()) {
+      await targetDir.create(recursive: true);
+    }
+    await _excludeEntityFromBackup(targetDir);
+    return targetDir;
   }
 
   Future<Directory> getImportsDirectory() async {
@@ -198,6 +216,7 @@ final class LocalFileStorageService {
     required String extension,
     String fallbackExtension = '',
     required String cleanupLabel,
+    String? subDirectory,
     required Future<void> Function(File file, String fileName) writeFile,
   }) async {
     final fileName = _buildUniqueFileName(
@@ -207,7 +226,7 @@ final class LocalFileStorageService {
       fallbackExtension: fallbackExtension,
     );
 
-    final exportsDir = await getExportsDirectory();
+    final exportsDir = await getExportsDirectory(subDirectory: subDirectory);
     final file = File(p.join(exportsDir.path, fileName));
     try {
       await writeFile(file, fileName);
@@ -333,12 +352,14 @@ final class LocalFileStorageService {
     Future<void> Function(String outputPath) writer, {
     required String extension,
     String prefix = 'my_fitness_tale_backup',
+    String? subDirectory,
   }) => _stageExportFile(
     prefix: prefix,
     fallbackPrefix: 'my_fitness_tale_backup',
     extension: extension,
     fallbackExtension: 'umftbackup',
     cleanupLabel: 'staged export file',
+    subDirectory: subDirectory,
     writeFile: (file, _) => writer(file.path),
   );
 

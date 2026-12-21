@@ -723,6 +723,8 @@ final class BackupPlatformChannels {
         defaults.set(requiresNetwork, forKey: Self.scheduleNetworkKey)
         if let lastCompletedAt, lastCompletedAt > 0 {
           defaults.set(lastCompletedAt, forKey: Self.scheduleLastCompletedKey)
+        } else {
+          defaults.removeObject(forKey: Self.scheduleLastCompletedKey)
         }
         Self.registerBackgroundTaskRequest(earliestBeginSeconds: earliestSeconds, requiresNetwork: requiresNetwork)
         DispatchQueue.main.async {
@@ -739,6 +741,7 @@ final class BackupPlatformChannels {
     case "cancelSchedule":
       DispatchQueue.global(qos: .utility).async { [weak self] in
         defaults.set(false, forKey: Self.scheduleEnabledKey)
+        defaults.removeObject(forKey: Self.scheduleLastCompletedKey)
         BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.scheduledBackupTaskId)
         DispatchQueue.main.async {
           self?.didUpdateSchedule = true
