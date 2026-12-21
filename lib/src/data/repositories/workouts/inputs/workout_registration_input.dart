@@ -20,6 +20,7 @@ import 'package:equatable/equatable.dart';
 import '../../../utils/enums.dart';
 import '../../../utils/json_data.dart';
 import '../../core/inputs/input.dart';
+import 'workout_cardio_set_registration_input.dart';
 import 'workout_set_registration_input.dart';
 
 final class WorkoutRegistrationInput extends Equatable implements Input {
@@ -29,7 +30,9 @@ final class WorkoutRegistrationInput extends Equatable implements Input {
   final VideoData? video;
   final Difficulty difficulty;
   final WorkoutPhase? phase;
+  final EditorType editorType;
   final List<WorkoutSetRegistrationInput> sets;
+  final List<WorkoutCardioSetRegistrationInput> cardioSets;
 
   const WorkoutRegistrationInput({
     required this.name,
@@ -38,7 +41,9 @@ final class WorkoutRegistrationInput extends Equatable implements Input {
     this.video,
     required this.difficulty,
     this.phase,
-    required this.sets,
+    this.editorType = EditorType.basic,
+    this.sets = const [],
+    this.cardioSets = const [],
   });
 
   @override
@@ -49,6 +54,8 @@ final class WorkoutRegistrationInput extends Equatable implements Input {
     video,
     difficulty,
     phase,
+    editorType,
     sets,
+    cardioSets,
   ];
 }

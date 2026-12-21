@@ -46,6 +46,7 @@ import '../core/repository_helpers.dart';
 import '../exercises/dtos/exercise_dto.dart';
 import '../exercises/exercise_details_loader.dart';
 import './dtos/workout_cardio_set_dto.dart';
+import './dtos/workout_cardio_set_exercise_dto.dart';
 import './dtos/workout_dto.dart';
 import './dtos/workout_set_dto.dart';
 import './dtos/workout_set_exercise_dto.dart';
@@ -398,6 +399,23 @@ class WorkoutRepository implements Repository {
     }
   }
 
+  Future<Result<Map<String, WorkoutDto>, ServiceError<OperationErrorTypes>>>
+  getWorkoutsByNames(Set<String> names, {Transaction? transaction}) async {
+    if (names.isEmpty) return ok(const {});
+    final result = await selectManyInChunks(
+      failureType: OperationErrorTypes.operationFailure,
+      dao: _workoutDao,
+      column: WorkoutColumns.name,
+      values: names,
+      trx: transaction,
+    );
+    if (result.isErr()) return err(result.error);
+    return ok({
+      for (final workout in result.value)
+        workout.name: WorkoutDto.fromModel(workout),
+    });
+  }
+
   Future<Result<List<WorkoutDto>, ServiceError<OperationErrorTypes>>>
   createWorkouts(
     List<WorkoutRegistrationInput> workouts, {
@@ -432,6 +450,90 @@ class WorkoutRepository implements Repository {
           final List<WorkoutDto> createdWorkouts = [];
 
           for (final workoutInput in workouts) {
+            if (workoutInput.editorType == EditorType.cardio) {
+              final totalSets = workoutInput.cardioSets.fold<int>(
+                0,
+                (acc, s) => acc + s.rounds,
+              );
+              final workout = Workout.create(
+                name: workoutInput.name,
+                description: workoutInput.description,
+                picture: workoutInput.picture,
+                video: workoutInput.video,
+                difficulty: workoutInput.difficulty,
+                phase: workoutInput.phase,
+                muscleGroups: const {},
+                muscles: const TargetMuscles(primary: {}, secondary: {}),
+                editorType: EditorType.cardio,
+                createdBy: createdBy,
+                totalSets: totalSets,
+                totalReps: 0,
+              );
+              final int workoutId = await _workoutDao.insert(workout, txn);
+              final List<WorkoutCardioSetDto> createdCardioSets = [];
+
+              for (int i = 0; i < workoutInput.cardioSets.length; i++) {
+                final setInput = workoutInput.cardioSets[i];
+                final cardioSet = WorkoutCardioSet.create(
+                  position: i + 1,
+                  workoutId: workoutId,
+                  workoutVersion: workout.version,
+                  setType: setInput.setType,
+                  restSecs: setInput.restSecs,
+                  rounds: setInput.rounds,
+                  createdBy: createdBy,
+                );
+                final int cardioSetId = await _cardioSetDao.insert(
+                  cardioSet,
+                  txn,
+                );
+                final List<WorkoutCardioSetExerciseDto> createdCardioExercises =
+                    [];
+
+                for (int j = 0; j < setInput.exercises.length; j++) {
+                  final exInput = setInput.exercises[j];
+                  final cardioEx = WorkoutCardioSetExercise.create(
+                    position: j + 1,
+                    workoutId: workoutId,
+                    workoutVersion: workout.version,
+                    workoutCardioSetId: cardioSetId,
+                    exerciseId: exInput.exercise.id,
+                    mode: exInput.mode,
+                    quantity: exInput.quantity,
+                    restSecs: setInput.setType == CardioSetType.constant
+                        ? 0
+                        : exInput.restSecs,
+                    createdBy: createdBy,
+                  );
+                  final int cardioExId = await _cardioSetExerciseDao.insert(
+                    cardioEx,
+                    txn,
+                  );
+                  createdCardioExercises.add(
+                    WorkoutCardioSetExerciseDto.fromModel(
+                      cardioEx.copyWith(id: Nullable(cardioExId)),
+                      exercise: exInput.exercise,
+                    ),
+                  );
+                }
+
+                createdCardioSets.add(
+                  WorkoutCardioSetDto.fromModel(
+                    cardioSet.copyWith(id: Nullable(cardioSetId)),
+                    exercises: createdCardioExercises,
+                  ),
+                );
+              }
+
+              createdWorkouts.add(
+                WorkoutDto.fromModel(
+                  workout.copyWith(id: Nullable(workoutId)),
+                  cardioSets: createdCardioSets,
+                ),
+              );
+              continue;
+            }
+
             int totalSets = 0;
             int totalReps = 0;
             final Set<MuscleGroup> muscleGroups = {};
@@ -472,6 +574,7 @@ class WorkoutRepository implements Repository {
               phase: workoutInput.phase,
               muscleGroups: muscleGroups,
               muscles: muscles,
+              editorType: workoutInput.editorType,
               createdBy: createdBy,
               totalSets: totalSets,
               totalReps: totalReps,

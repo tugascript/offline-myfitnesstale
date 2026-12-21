@@ -1282,23 +1282,29 @@ final class ExerciseRepository implements Repository {
   }
 
   Future<Result<List<EquipmentDto>, ServiceError<OperationErrorTypes>>>
-  createEquipments(
-    List<String> names, {
+  createEquipmentItems(
+    List<EquipmentInput> inputs, {
     CreatedBy createdBy = CreatedBy.user,
     Transaction? transaction,
   }) async {
-    _logger.info('Creating ${names.length} equipments...');
+    _logger.info(() => 'Creating ${inputs.length} equipments...');
     try {
       Future<Result<List<Equipment>, ServiceError<OperationErrorTypes>>> create(
         Transaction txn,
       ) async {
         try {
-          if (names.isEmpty) return ok(const []);
+          if (inputs.isEmpty) return ok(const []);
           final models = [
-            for (final name in names)
-              Equipment.create(name: name, createdBy: createdBy),
+            for (final input in inputs)
+              Equipment.create(
+                name: input.name,
+                picture: input.picture.value,
+                isFavorite: input.isFavorite,
+                rarity: input.rarity,
+                createdBy: createdBy,
+              ),
           ];
-          if (names.toSet().length == names.length) {
+          if (inputs.map((e) => e.name).toSet().length == inputs.length) {
             const sp = 'mft_eq_fast';
             await txn.execute('SAVEPOINT $sp');
             try {
@@ -1374,6 +1380,58 @@ final class ExerciseRepository implements Repository {
         ),
       );
     }
+  }
+
+  Future<Result<List<EquipmentDto>, ServiceError<OperationErrorTypes>>>
+  createEquipments(
+    List<String> names, {
+    CreatedBy createdBy = CreatedBy.user,
+    Transaction? transaction,
+  }) => createEquipmentItems(
+    [for (final name in names) EquipmentInput(name: name)],
+    createdBy: createdBy,
+    transaction: transaction,
+  );
+
+  Future<Result<Map<String, EquipmentDto>, ServiceError<OperationErrorTypes>>>
+  getEquipmentsByNames(Set<String> names, {Transaction? transaction}) async {
+    if (names.isEmpty) return ok(const {});
+    final result = await selectManyInChunks(
+      failureType: OperationErrorTypes.operationFailure,
+      dao: _equipmentDao,
+      column: EquipmentColumns.name,
+      values: names,
+      trx: transaction,
+    );
+    if (result.isErr()) return err(result.error);
+    return ok({
+      for (final equipment in result.value)
+        equipment.name: EquipmentDto.fromModel(equipment),
+    });
+  }
+
+  Future<Result<Map<String, ExerciseDto>, ServiceError<OperationErrorTypes>>>
+  getExercisesByNames(Set<String> names, {Transaction? transaction}) async {
+    if (names.isEmpty) return ok(const {});
+    final result = await selectManyInChunks(
+      failureType: OperationErrorTypes.operationFailure,
+      dao: _exerciseDao,
+      column: ExerciseColumns.name,
+      values: names,
+      trx: transaction,
+    );
+    if (result.isErr()) return err(result.error);
+    final hydrated = await hydrateExerciseDtoMap(
+      failureType: OperationErrorTypes.operationFailure,
+      exercises: result.value,
+      strengthExerciseDao: _strengthExerciseDao,
+      cardioExerciseDao: _cardioExerciseDao,
+      trx: transaction,
+    );
+    if (hydrated.isErr()) return err(hydrated.error);
+    return ok({
+      for (final exercise in hydrated.value.values) exercise.name: exercise,
+    });
   }
 
   Future<Result<void, ServiceError<SingleErrorTypes>>> deleteEquipment(

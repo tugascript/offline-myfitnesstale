@@ -21,15 +21,14 @@ import 'package:logging/logging.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../../../utils/errors.dart';
-import '../../../utils/nullable.dart';
 import '../../../utils/result.dart';
-import '../../models/constants/equipment_constants.dart';
-import '../../models/constants/exercise_constants.dart';
-import '../../models/constants/workout_constants.dart';
-import '../../models/constants/workout_plan_constants.dart';
+import '../../models/seeds/seed_asset_loader.dart';
 import '../../models/sqlite/cardio_exercise_model.dart';
 import '../../models/sqlite/equipment_model.dart';
 import '../../models/sqlite/exercise_model.dart';
+import '../../models/sqlite/food_model.dart';
+import '../../models/sqlite/recipe_model.dart';
+import '../../models/sqlite/seed_pack_model.dart';
 import '../../models/sqlite/strength_exercise_model.dart';
 import '../../models/sqlite/system_model.dart';
 import '../../models/sqlite/workout_model.dart';
@@ -38,38 +37,28 @@ import '../../services/permissions/permissions_service.dart';
 import '../../services/sqlite/dao.dart';
 import '../../services/sqlite/database_helper.dart';
 import '../../utils/enums.dart';
-import '../../utils/exercise_details.dart';
 import '../core/repository.dart';
-import '../exercises/dtos/equipment_dto.dart';
-import '../exercises/dtos/exercise_dto.dart';
 import '../exercises/exercise_repository.dart';
-import '../exercises/inputs/exercise_input.dart';
+import '../foods/food_repository.dart';
 import '../profile/inputs/profile_input.dart';
 import '../profile/inputs/reminders_config_input.dart';
 import '../profile/inputs/system_input.dart';
 import '../profile/profile_repository.dart';
-import '../workout_plans/dtos/workout_plan_dto.dart';
-import '../workout_plans/inputs/workout_plan_day_registration_input.dart';
-import '../workout_plans/inputs/workout_plan_registration_input.dart';
-import '../workout_plans/inputs/workout_plan_week_registration_input.dart';
-import '../workout_plans/inputs/workout_plan_workout_registration_input.dart';
+import '../recipes/recipe_repository.dart';
+import '../seeds/seed_repository.dart';
 import '../workout_plans/workout_plan_repository.dart';
-import '../workouts/dtos/workout_dto.dart';
-import '../workouts/inputs/workout_registration_input.dart';
-import '../workouts/inputs/workout_set_exercise_registration_input.dart';
-import '../workouts/inputs/workout_set_registration_input.dart';
 import '../workouts/workout_repository.dart';
 import './dtos/onboarding_dto.dart';
 import './inputs/onboarding_input.dart';
 
 enum OnboardingStage {
-  equipments,
-  exercises,
   profile,
   system,
   reminders,
-  workouts,
-  workoutPlan,
+  fitnessLibrary,
+  workoutsAndPlans,
+  foods,
+  recipes,
   completion,
 }
 
@@ -80,18 +69,14 @@ typedef OnboardingStageCallback = FutureOr<void> Function(
 final class OnboardingRepository implements Repository {
   final Dao<System> _systemDao;
   final PermissionsService _permissionsService;
-  final ExerciseRepository _exerciseService;
   final ProfileRepository _profileService;
-  final WorkoutRepository _workoutService;
-  final WorkoutPlanRepository _workoutPlanService;
+  final SeedRepository _seedRepository;
   final OnboardingStageCallback? _afterStage;
   final Logger _logger = Logger('OnboardingRepository');
 
   OnboardingRepository({
-    required this._exerciseService,
     required this._profileService,
-    required this._workoutService,
-    required this._workoutPlanService,
+    required this._seedRepository,
     required this._systemDao,
     required this._permissionsService,
     this._afterStage,
@@ -100,20 +85,31 @@ final class OnboardingRepository implements Repository {
   factory OnboardingRepository.create({
     DatabaseHelper? databaseHelper,
     PermissionsService? permissionsService,
+    SeedAssetLoader? seedAssetLoader,
+    SeedRepository? seedRepository,
     ExerciseRepository? exerciseService,
     ProfileRepository? profileService,
     WorkoutRepository? workoutService,
     WorkoutPlanRepository? workoutPlanService,
+    FoodRepository? foodService,
+    RecipeRepository? recipeService,
     OnboardingStageCallback? afterStage,
   }) {
     final helper = databaseHelper ?? DatabaseHelper();
     return OnboardingRepository(
       permissionsService: permissionsService ?? PermissionsService.create(),
-      exerciseService: exerciseService ?? ExerciseRepository.create(helper),
       profileService: profileService ?? ProfileRepository.create(helper),
-      workoutService: workoutService ?? WorkoutRepository.create(helper),
-      workoutPlanService:
-          workoutPlanService ?? WorkoutPlanRepository.create(helper),
+      seedRepository:
+          seedRepository ??
+          SeedRepository.create(
+            databaseHelper: helper,
+            assetLoader: seedAssetLoader,
+            exerciseRepository: exerciseService,
+            workoutRepository: workoutService,
+            workoutPlanRepository: workoutPlanService,
+            foodRepository: foodService,
+            recipeRepository: recipeService,
+          ),
       systemDao: Dao<System>(
         databaseHelper: helper,
         tableName: System.table,
@@ -174,11 +170,7 @@ final class OnboardingRepository implements Repository {
             final resetResult = await _profileService.disableRemindersLocally();
             if (resetResult.isOk()) {
               return ok(
-                OnboardingDto(
-                  profile: onboarding.profile,
-                  system: onboarding.system,
-                  remindersConfig: resetResult.value,
-                ),
+                onboarding.copyWith(remindersConfig: resetResult.value),
               );
             }
           }
@@ -210,41 +202,6 @@ final class OnboardingRepository implements Repository {
         onReusedExisting();
         return ok(existingDto);
       }
-
-      final equipmentResult = await _exerciseService.createEquipments(
-        kEquipmentNames.toList(),
-        createdBy: CreatedBy.system,
-        transaction: transaction,
-      );
-      final equipments = _require(equipmentResult, OnboardingStage.equipments);
-      await _stageCompleted(OnboardingStage.equipments);
-
-      final equipmentByName = <String, EquipmentDto>{
-        for (final equipment in equipments) equipment.name: equipment,
-      };
-      final exerciseResult = await _exerciseService.createExercises(
-        kInitialExercises
-            .map(
-              (exercise) => ExerciseInput(
-                name: exercise.name,
-                details: StrengthExerciseDetails(
-                  muscleGroup: exercise.muscleGroup,
-                  muscles: exercise.muscles,
-                  weightProgress: exercise.weightProgress,
-                ),
-                equipmentIds: exercise.equipments
-                    .map((name) => equipmentByName[name]?.id)
-                    .nonNulls
-                    .toSet(),
-                difficulty: Nullable(exercise.difficulty),
-              ),
-            )
-            .toList(),
-        createdBy: CreatedBy.system,
-        transaction: transaction,
-      );
-      final exercises = _require(exerciseResult, OnboardingStage.exercises);
-      await _stageCompleted(OnboardingStage.exercises);
 
       final profileResult = await _profileService.upsertProfile(
         ProfileInput(
@@ -282,18 +239,18 @@ final class OnboardingRepository implements Repository {
       final reminders = _require(remindersResult, OnboardingStage.reminders);
       await _stageCompleted(OnboardingStage.reminders);
 
-      if (input.createWorkouts) {
-        final workouts = _require(
-          await _createWorkouts(transaction, exercises),
-          OnboardingStage.workouts,
-        );
-        await _stageCompleted(OnboardingStage.workouts);
-        _require(
-          await _createWorkoutPlan(transaction, workouts),
-          OnboardingStage.workoutPlan,
-        );
-        await _stageCompleted(OnboardingStage.workoutPlan);
-      }
+      var activeSeedStage = OnboardingStage.fitnessLibrary;
+      final seedStatusesResult = await _seedRepository.installSeedPacks(
+        input.seedPacks,
+        units: input.units,
+        source: SeedSource.localJson,
+        transaction: transaction,
+        beforePack: (pack) {
+          activeSeedStage = _stageForPack(pack);
+        },
+        afterPack: (pack) => _stageCompleted(_stageForPack(pack)),
+      );
+      final seedStatuses = _require(seedStatusesResult, activeSeedStage);
 
       final completionResult = await _profileService.upgradeSystem(
         initialSetup: SetUpStatus.completed,
@@ -310,6 +267,7 @@ final class OnboardingRepository implements Repository {
           profile: profile,
           system: completedSystem,
           remindersConfig: reminders,
+          seedPackStatuses: seedStatuses,
         ),
       );
     } on _OnboardingFailure catch (error, stackTrace) {
@@ -323,97 +281,6 @@ final class OnboardingRepository implements Repository {
         ),
       );
     }
-  }
-
-  Future<Result<List<WorkoutDto>, ServiceError<OperationErrorTypes>>>
-  _createWorkouts(Transaction transaction, List<ExerciseDto> exercises) async {
-    final exerciseByName = <String, ExerciseDto>{
-      for (final exercise in exercises) exercise.name: exercise,
-    };
-    final result = await _workoutService.createWorkouts(
-      kStandardWorkouts
-          .map(
-            (workout) => WorkoutRegistrationInput(
-              name: workout.name,
-              description: workout.description,
-              difficulty: workout.difficulty,
-              phase: workout.phase,
-              sets: workout.sets
-                  .map(
-                    (set) => WorkoutSetRegistrationInput(
-                      setType: set.setType,
-                      minSets: set.minSets,
-                      maxSets: set.maxSets,
-                      recommendedRestSecs: set.recommendedRestSecs,
-                      maxRestSecs: set.maxRestSecs,
-                      exercises: set.exercises
-                          .map(
-                            (exercise) => WorkoutSetExerciseRegistrationInput(
-                              exercise: exerciseByName[exercise.exerciseName]!,
-                              minReps: exercise.minReps,
-                              maxReps: exercise.maxReps,
-                              difficulty: exercise.difficulty,
-                              alternativeExercises: exercise
-                                  .exerciseOptionsNames
-                                  .map((name) => exerciseByName[name]!)
-                                  .toList(),
-                            ),
-                          )
-                          .toList(),
-                    ),
-                  )
-                  .toList(),
-            ),
-          )
-          .toList(),
-      createdBy: CreatedBy.system,
-      transaction: transaction,
-    );
-    return result;
-  }
-
-  Future<Result<List<WorkoutPlanDto>, ServiceError<OperationErrorTypes>>>
-  _createWorkoutPlan(Transaction transaction, List<WorkoutDto> workouts) async {
-    final workoutByName = <String, WorkoutDto>{
-      for (final workout in workouts) workout.name: workout,
-    };
-    final result = await _workoutPlanService.createWorkoutPlans(
-      [
-        WorkoutPlanRegistrationInput(
-          name: kWorkoutPlanData.name,
-          description: kWorkoutPlanData.description,
-          difficulty: kWorkoutPlanData.difficulty,
-          weeks: kWorkoutPlanData.weeks
-              .map(
-                (week) => WorkoutPlanWeekRegistrationInput(
-                  startWeek: week.startWeek,
-                  endWeek: week.endWeek,
-                  phase: week.phase,
-                  days: week.days
-                      .map(
-                        (day) => WorkoutPlanDayRegistrationInput(
-                          workouts: day.workouts
-                              .map(
-                                (workout) =>
-                                    WorkoutPlanWorkoutRegistrationInput(
-                                      workout:
-                                          workoutByName[workout.workoutName]!,
-                                      timeOfDay: workout.timeOfDay,
-                                    ),
-                              )
-                              .toList(),
-                        ),
-                      )
-                      .toList(),
-                ),
-              )
-              .toList(),
-        ),
-      ],
-      createdBy: CreatedBy.system,
-      transaction: transaction,
-    );
-    return result;
   }
 
   Future<Result<OnboardingDto?, ServiceError<OperationErrorTypes>>>
@@ -441,11 +308,17 @@ final class OnboardingRepository implements Repository {
           );
         }
 
+        final statusesResult = await _seedRepository.getSeedPackStatuses(
+          transaction,
+        );
         return ok(
           OnboardingDto(
             profile: profileResult.value,
             system: systemResult.value,
             remindersConfig: remindersResult.value,
+            seedPackStatuses: statusesResult.isOk()
+                ? statusesResult.value
+                : const [],
           ),
         );
       }
@@ -469,6 +342,9 @@ final class OnboardingRepository implements Repository {
         CardioExercise.table,
         Workout.table,
         WorkoutPlan.table,
+        Food.table,
+        Recipe.table,
+        SeedPackRecord.table,
       ]);
 
       if (seedData.isErr()) return err(seedData.error);
@@ -551,15 +427,22 @@ final class OnboardingRepository implements Repository {
     }
   }
 
+  OnboardingStage _stageForPack(SeedPack pack) => switch (pack) {
+    SeedPack.fitnessLibrary => OnboardingStage.fitnessLibrary,
+    SeedPack.workoutsAndPlans => OnboardingStage.workoutsAndPlans,
+    SeedPack.foods => OnboardingStage.foods,
+    SeedPack.recipes => OnboardingStage.recipes,
+  };
+
   String _stageLabel(OnboardingStage stage) {
     return switch (stage) {
-      OnboardingStage.equipments => 'equipment setup',
-      OnboardingStage.exercises => 'exercise setup',
       OnboardingStage.profile => 'profile creation',
       OnboardingStage.system => 'settings creation',
       OnboardingStage.reminders => 'reminder setup',
-      OnboardingStage.workouts => 'workout setup',
-      OnboardingStage.workoutPlan => 'workout-plan setup',
+      OnboardingStage.fitnessLibrary => 'fitness library setup',
+      OnboardingStage.workoutsAndPlans => 'workout and plan setup',
+      OnboardingStage.foods => 'foods setup',
+      OnboardingStage.recipes => 'recipes setup',
       OnboardingStage.completion => 'setup completion',
     };
   }

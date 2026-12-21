@@ -349,6 +349,20 @@ final class WorkoutPlanRepository implements Repository {
     weeks: weeks,
   );
 
+  Future<Result<Set<String>, ServiceError<OperationErrorTypes>>>
+  getWorkoutPlanNames(Set<String> names, {Transaction? transaction}) async {
+    if (names.isEmpty) return ok(const {});
+    final result = await selectManyInChunks(
+      failureType: OperationErrorTypes.operationFailure,
+      dao: _workoutPlanDao,
+      column: WorkoutPlanColumns.name,
+      values: names,
+      trx: transaction,
+    );
+    if (result.isErr()) return err(result.error);
+    return ok({for (final plan in result.value) plan.name});
+  }
+
   Future<Result<List<WorkoutPlanDto>, ServiceError<OperationErrorTypes>>>
   createWorkoutPlans(
     List<WorkoutPlanRegistrationInput> plans, {
