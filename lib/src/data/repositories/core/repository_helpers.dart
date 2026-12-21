@@ -120,6 +120,7 @@ selectManyInChunks<T extends Model, E extends ErrorTypes>({
 }
 
 int _savepointCounter = 0;
+final RegExp _validSavepointPattern = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
 
 /// Runs [action] inside a `SAVEPOINT` when [transaction] is provided, or
 /// inside a new transaction on [dao] otherwise. Rolls back on either an `err`
@@ -131,6 +132,13 @@ runInTransactionOrSavepoint<T, E extends ErrorTypes>({
   required Future<Result<T, ServiceError<E>>> Function(Transaction txn) action,
   Transaction? transaction,
 }) async {
+  if (!_validSavepointPattern.hasMatch(savepoint)) {
+    throw ArgumentError.value(
+      savepoint,
+      'savepoint',
+      'Invalid SQLite savepoint identifier',
+    );
+  }
   if (transaction == null) {
     return dao.startTransaction(action);
   }
@@ -156,22 +164,24 @@ runInTransactionOrSavepoint<T, E extends ErrorTypes>({
     }
     rethrow;
   }
-  var rolledBack = false;
   if (result.isErr()) {
+    var rolledBack = false;
     try {
       await transaction.execute('ROLLBACK TO SAVEPOINT $sp');
       rolledBack = true;
     } catch (_) {
       // Preserve the original ServiceError if the outer transaction is aborted.
     }
-  }
-  if (!result.isErr() || rolledBack) {
-    try {
-      await transaction.execute('RELEASE SAVEPOINT $sp');
-    } catch (_) {
-      // Preserve the original Result if the savepoint no longer exists.
+    if (rolledBack) {
+      try {
+        await transaction.execute('RELEASE SAVEPOINT $sp');
+      } catch (_) {
+        // Preserve the original ServiceError if the savepoint no longer exists.
+      }
     }
+    return result;
   }
+  await transaction.execute('RELEASE SAVEPOINT $sp');
   return result;
 }
 

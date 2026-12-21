@@ -255,6 +255,20 @@ void main() {
     expect(oatsRows, hasLength(1));
     expect(Food.fromMap(oatsRows.single).createdBy, CreatedBy.user);
 
+    final oatsId = oatsRows.single[FoodColumns.id.value]! as int;
+    final oatsRecipeItems = await db.query(
+      'recipe_items',
+      where: 'food_id = ?',
+      whereArgs: [oatsId],
+    );
+    expect(
+      oatsRecipeItems.any(
+        (row) => row['portion_id'] == null && row['amount'] == 45,
+      ),
+      isTrue,
+      reason: 'Expected colliding Rolled Oats recipe item to fall back to 45g',
+    );
+
     // Re-installing is idempotent.
     final workoutCountBefore = await count(Workout.table);
     final planCountBefore = await count(WorkoutPlan.table);

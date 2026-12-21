@@ -620,7 +620,6 @@ final class RecipeRepository implements Repository {
   _prepareRecipeData({
     required List<RecipeItemInput> items,
     required int actualYield,
-    Transaction? trx,
   }) async {
     final foodIds = items.map((item) => item.foodId).toSet();
     final portionIds = items
@@ -634,14 +633,12 @@ final class RecipeRepository implements Repository {
         dao: _foodDao,
         column: FoodColumns.id,
         values: foodIds,
-        trx: trx,
       ),
       selectManyInChunks(
         failureType: SingleErrorTypes.operationFailure,
         dao: _portionDao,
         column: FoodPortionColumns.id,
         values: portionIds,
-        trx: trx,
       ),
     ).wait;
     if (foods.isErr()) return err(foods.error);

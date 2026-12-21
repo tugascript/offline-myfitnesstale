@@ -159,9 +159,9 @@ exports still never persist passkeys.
 - Creates a single local profile, system settings, reminder preferences, and
   seed data in one transaction.
 - Optionally installs 4 starter data packs (`fitness_library`, `workouts_and_plans`,
-  `foods`, `recipes`), all enabled by default, with an install-only
+  `foods`, `recipes`), all enabled by default, with an additive-by-name
   **Starter Data Packs** section in **Profile → Settings** for installing
-  skipped packs later.
+  skipped packs or applying pack updates without overwriting user-edited items.
 - Marks setup complete only after every other write succeeds.
 - Preserves the form after failure and supports a clean retry.
 - Saves profile, theme, units, and both reminder switches.
@@ -773,23 +773,23 @@ instances. Production uses `AppRouter.router`. Used fonts are bundled under
   and disables scheduled backups).
 
 The [README entity diagram](README.md#local-data-model) summarizes the 45
-domain/backup create-schema tables (`migrations` and `editor_drafts` are standalone
-utility tables excluded from the diagram, for 47 total tables).
+domain/backup create-schema tables (`migrations`, `editor_drafts`, and
+`seed_packs` are standalone utility/tracking tables excluded from the diagram,
+for 48 total tables).
 It shows domain relationships; for example, `strength_goals.exercise_id` is indexed
 but has no declared SQLite foreign-key constraint.
 
 ### Onboarding invariants
 
-`OnboardingRepository` performs these stages in one SQLite transaction:
+`OnboardingRepository` checks whether onboarding is already completed, preloads
+selected starter data pack JSON bundles before opening the SQLite write
+transaction, and then performs these stages in one SQLite transaction:
 
-1. equipment;
-2. exercises and equipment links;
-3. profile;
-4. system settings;
-5. reminder preferences;
-6. optional workouts;
-7. optional standard plan;
-8. setup completion.
+1. profile;
+2. system settings;
+3. reminder preferences;
+4. selected starter data packs in dependency order (`fitness_library`, `workouts_and_plans`, `foods`, `recipes`);
+5. setup completion.
 
 A failed result or injected failure rolls back the attempt. Completed
 onboarding is idempotent and returns the existing snapshot. Partial data from
