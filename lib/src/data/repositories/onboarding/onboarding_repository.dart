@@ -166,14 +166,21 @@ final class OnboardingRepository implements Repository {
         preloadedBundles = preloadResult.value;
       }
       var reusedExisting = false;
-      final result = await _systemDao.startTransaction((transaction) async {
-        return _onboard(
-          transaction,
-          input,
-          preloadedBundles: preloadedBundles,
-          onReusedExisting: () => reusedExisting = true,
-        );
-      });
+      final Result<OnboardingDto, ServiceError<OperationErrorTypes>> result;
+      try {
+        result = await _systemDao.startTransaction((transaction) async {
+          return _onboard(
+            transaction,
+            input,
+            preloadedBundles: preloadedBundles,
+            onReusedExisting: () => reusedExisting = true,
+          );
+        });
+      } finally {
+        if (preloadedBundles != null) {
+          _seedRepository.clearAssetCacheIfIdle();
+        }
+      }
       if (result.isOk()) {
         final onboarding = result.value;
         final reminders = onboarding.remindersConfig;

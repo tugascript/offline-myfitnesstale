@@ -468,6 +468,14 @@ final class SeedRepository implements Repository {
     }
   }
 
+  /// Clears the underlying asset loader cache when no seed pack installation
+  /// is currently in flight.
+  void clearAssetCacheIfIdle() {
+    if (_activeInstalls == 0) {
+      _assetLoader.clearCache();
+    }
+  }
+
   Future<List<SeedPackStatusDto>> _buildStatuses(
     Map<SeedPack, SeedPackRecord> byPack,
   ) async {
