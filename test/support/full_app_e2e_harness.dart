@@ -21,6 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/my_app.dart';
+import 'package:myfitnesstale/src/data/repositories/backup/backup_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/onboarding/inputs/onboarding_input.dart';
 import 'package:myfitnesstale/src/data/repositories/onboarding/onboarding_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/profile_repository.dart';
@@ -81,6 +82,7 @@ final class FullAppE2eHarness with AppJourneyActions {
   Future<void> launch(
     WidgetTester tester, {
     Size surfaceSize = const Size(412, 915),
+    BackupRepository? backupRepository,
   }) async {
     await disposeWidgetTree(tester);
     tester.view.physicalSize = surfaceSize;
@@ -90,7 +92,11 @@ final class FullAppE2eHarness with AppJourneyActions {
     final service = notificationsService;
     _router = AppRouter.createRouter();
     await tester.pumpWidget(
-      MyApp(routerConfig: _router, localNotificationsService: service),
+      MyApp(
+        routerConfig: _router,
+        localNotificationsService: service,
+        backupRepository: backupRepository,
+      ),
     );
     await tester.pump();
   }
