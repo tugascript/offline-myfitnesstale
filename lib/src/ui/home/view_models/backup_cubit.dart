@@ -493,6 +493,14 @@ class BackupCubit extends Cubit<BackupState> {
     }
   }
 
+  Future<void> handleAppResumed() async {
+    if (isClosed || state.isBusy) return;
+    if (state.config != null && !state.config!.backupsOn) return;
+    await refreshBackupConfigIfIdle();
+    if (isClosed || state.isBusy) return;
+    await checkDueBackupIfNeeded();
+  }
+
   Future<void> initializeAndCheckDueBackup() async {
     if (state.isBusy) return;
     if (state.config == null && !state.isLoadingConfig) {
@@ -559,7 +567,8 @@ class BackupCubit extends Cubit<BackupState> {
       if (isClosed) return;
       final shouldReloadConfig =
           runResult.isErr() ||
-          runResult.value.outcome != ScheduledBackupRunOutcome.alreadyRunning;
+          runResult.value.outcome == ScheduledBackupRunOutcome.completed ||
+          runResult.value.outcome == ScheduledBackupRunOutcome.notDue;
       final nextConfig = shouldReloadConfig
           ? await _reloadConfigOr(state.config)
           : state.config;

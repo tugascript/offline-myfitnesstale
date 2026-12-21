@@ -37,7 +37,6 @@ class BackupSettingsConfig extends StatefulWidget {
 }
 
 class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
-  static final DateFormat _lastBackupDateFormat = DateFormat.yMMMd().add_jm();
   int _dropdownRevision = 0;
 
   @override
@@ -100,7 +99,6 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
     required IconData icon,
     required bool isLoading,
     required bool enabled,
-    required bool isSaving,
     required Future<void> Function(T) onSelected,
     required T? Function(BackupConfigDto?) readPersisted,
   }) {
@@ -109,7 +107,7 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
     return KeyedSubtree(
       key: subtreeKey,
       child: AppDropdown<T>(
-        key: ValueKey((value, isSaving, _dropdownRevision)),
+        key: ValueKey((value, _dropdownRevision)),
         filled: true,
         value: value,
         emptyLabel: '',
@@ -220,7 +218,6 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
                       icon: Icons.schedule,
                       isLoading: isLoadingField,
                       enabled: controlsEnabled,
-                      isSaving: state.isSavingConfig,
                       onSelected: cubit.updateBackupSchedule,
                       readPersisted: (c) => c?.schedule,
                     ),
@@ -239,7 +236,6 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
                       icon: Icons.cloud_outlined,
                       isLoading: isLoadingField,
                       enabled: !isBusy,
-                      isSaving: state.isSavingConfig,
                       onSelected: cubit.updateBackupProvider,
                       readPersisted: (c) => c?.provider,
                     ),
@@ -284,7 +280,6 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
                     onPromptEnableEncryption: () => config.encrypted
                         ? _onChangePasskeyPressed()
                         : _promptAndEnableEncryption(cubit),
-                    lastBackupDateFormat: _lastBackupDateFormat,
                   ),
                 ],
               ],
@@ -297,6 +292,8 @@ class _BackupSettingsConfigState extends State<BackupSettingsConfig> {
 }
 
 class _ActiveBackupSection extends StatelessWidget {
+  static final DateFormat lastBackupDateFormat = DateFormat.yMMMd().add_jm();
+
   final BackupConfigDto config;
   final BackupProvider resolvedProvider;
   final bool stackControls;
@@ -305,7 +302,6 @@ class _ActiveBackupSection extends StatelessWidget {
   final bool isRunningScheduledBackup;
   final VoidCallback onChangePasskeyPressed;
   final VoidCallback onPromptEnableEncryption;
-  final DateFormat lastBackupDateFormat;
 
   const _ActiveBackupSection({
     required this.config,
@@ -316,7 +312,6 @@ class _ActiveBackupSection extends StatelessWidget {
     required this.isRunningScheduledBackup,
     required this.onChangePasskeyPressed,
     required this.onPromptEnableEncryption,
-    required this.lastBackupDateFormat,
   });
 
   @override
