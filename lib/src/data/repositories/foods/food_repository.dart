@@ -18,6 +18,7 @@
 import 'dart:math';
 
 import 'package:logging/logging.dart';
+import 'package:sqflite/sqflite.dart';
 
 import '../../../utils/errors.dart';
 import '../../../utils/nullable.dart';
@@ -167,9 +168,130 @@ final class FoodRepository implements Repository {
     }
   }
 
+  Future<Result<List<FoodDto>, ServiceError<OperationErrorTypes>>> createFoods(
+    List<FoodInput> inputs, {
+    CreatedBy createdBy = CreatedBy.user,
+    Transaction? transaction,
+  }) async {
+    if (inputs.isEmpty) return ok(const []);
+    _logger.info('Creating ${inputs.length} foods...');
+    try {
+      Future<Result<List<FoodDto>, ServiceError<OperationErrorTypes>>> create(
+        Transaction txn,
+      ) async {
+        try {
+          final created = <FoodDto>[];
+          for (final input in inputs) {
+            final food = Food.create(
+              name: input.name,
+              category: input.category,
+              brand: input.brand.value,
+              barcode: input.barcode.value,
+              servingSizeBaseGrams: input.servingSizeBaseGrams,
+              caloriesBase: input.caloriesBase,
+              proteinBase: input.proteinBase,
+              carbsBase: input.carbsBase,
+              fatBase: input.fatBase,
+              fiberBase: input.fiberBase.value,
+              sodiumBase: input.sodiumBase.value,
+              micros: input.micros.value?.nonEmptyOrNull,
+              isFavorite: input.isFavorite,
+              createdBy: createdBy,
+            );
+            final int foodId = await _foodDao.insert(food, txn);
+            final portionDtos = <FoodPortionDto>[];
+            for (final portionInput in input.portions) {
+              final portion = FoodPortion.create(
+                foodId: foodId,
+                portionName: portionInput.portionName,
+                gramWeight: portionInput.gramWeight,
+              );
+              final int portionId = await _portionDao.insert(portion, txn);
+              portionDtos.add(
+                FoodPortionDto.fromModel(
+                  portion.copyWith(id: Nullable(portionId)),
+                ),
+              );
+            }
+            created.add(
+              FoodDto.fromModel(
+                food.copyWith(id: Nullable(foodId)),
+                portions: portionDtos,
+              ),
+            );
+          }
+          return ok(created);
+        } catch (e, st) {
+          _logger.severe('Failed to create foods', e, st);
+          return err(
+            const ServiceError(
+              type: OperationErrorTypes.operationFailure,
+              description: 'Failed to create foods',
+            ),
+          );
+        }
+      }
+
+      final result = transaction != null
+          ? await create(transaction)
+          : await _foodDao.startTransaction((txn) async {
+              final res = await create(txn);
+              if (res.isErr()) throw res.error;
+              return res;
+            });
+      return result;
+    } on ServiceError<OperationErrorTypes> catch (error) {
+      return err(error);
+    } catch (e, st) {
+      _logger.severe('Failed to create foods', e, st);
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to create foods',
+        ),
+      );
+    }
+  }
+
+  Future<Result<Map<String, FoodDto>, ServiceError<OperationErrorTypes>>>
+  getFoodsByNames(Set<String> names, {Transaction? transaction}) async {
+    if (names.isEmpty) return ok(const {});
+    try {
+      final result = await selectManyInChunks(
+        failureType: OperationErrorTypes.operationFailure,
+        dao: _foodDao,
+        column: FoodColumns.name,
+        values: names,
+        trx: transaction,
+      );
+      if (result.isErr()) return err(result.error);
+      final foods = result.value;
+      final portionsByFoodId = await _loadPortionsByFoodIds([
+        for (final f in foods)
+          if (f.id != null) f.id!,
+      ], trx: transaction);
+      return ok({
+        for (final food in foods)
+          food.name: FoodDto.fromModel(
+            food,
+            portions: portionsByFoodId[food.id] ?? const [],
+          ),
+      });
+    } catch (e, st) {
+      _logger.severe('Failed to load foods by names', e, st);
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to load foods',
+        ),
+      );
+    }
+  }
+
   Future<Map<int, List<FoodPortionDto>>> _loadPortionsByFoodIds(
-    List<int> foodIds,
-  ) async {
+    List<int> foodIds, {
+    Transaction? trx,
+  }) async {
     final uniqueIds = foodIds.toSet().toList();
     if (uniqueIds.isEmpty) return const {};
 
@@ -181,6 +303,7 @@ final class FoodRepository implements Repository {
         where: FoodPortionColumns.foodId.inList(chunk.length),
         whereArgs: chunk,
         orderBy: [FoodPortionColumns.portionName.orderAsc],
+        trx: trx,
       );
       for (final portion in portions) {
         grouped

@@ -82,6 +82,125 @@ final class RecipeRepository implements Repository {
     );
   }
 
+  Future<Result<Set<String>, ServiceError<OperationErrorTypes>>> getRecipeNames(
+    Set<String> names, {
+    Transaction? transaction,
+  }) async {
+    if (names.isEmpty) return ok(const {});
+    final result = await selectManyInChunks(
+      failureType: OperationErrorTypes.operationFailure,
+      dao: _recipeDao,
+      column: RecipeColumns.name,
+      values: names,
+      trx: transaction,
+    );
+    if (result.isErr()) return err(result.error);
+    return ok({for (final recipe in result.value) recipe.name});
+  }
+
+  Future<Result<List<RecipeDto>, ServiceError<OperationErrorTypes>>>
+  createRecipes(
+    List<RecipeInput> inputs, {
+    CreatedBy createdBy = CreatedBy.user,
+    Transaction? transaction,
+  }) async {
+    if (inputs.isEmpty) return ok(const []);
+    _logger.info('Creating ${inputs.length} recipes...');
+    try {
+      Future<Result<List<RecipeDto>, ServiceError<OperationErrorTypes>>> create(
+        Transaction txn,
+      ) async {
+        try {
+          final created = <RecipeDto>[];
+          for (final input in inputs) {
+            final actualYield = input.servingsYield < 1
+                ? 1
+                : input.servingsYield;
+            final preparedResult = await _prepareRecipeData(
+              items: input.items,
+              actualYield: actualYield,
+              trx: txn,
+            );
+            if (preparedResult.isErr()) {
+              return err(
+                ServiceError(
+                  type:
+                      preparedResult.error.type ==
+                              SingleErrorTypes.invalidInput ||
+                          preparedResult.error.type == SingleErrorTypes.notFound
+                      ? OperationErrorTypes.invalidInput
+                      : OperationErrorTypes.operationFailure,
+                  description: preparedResult.error.description,
+                ),
+              );
+            }
+            final prepared = preparedResult.value;
+            final recipe = Recipe.create(
+              name: input.name,
+              description: input.description.value,
+              servingsYield: actualYield,
+              servingCalories: prepared.servingCalories,
+              servingProtein: prepared.servingProtein,
+              servingCarbs: prepared.servingCarbs,
+              servingFat: prepared.servingFat,
+              servingMicros: prepared.servingMicros,
+              createdBy: createdBy,
+            );
+            final int recipeId = await _recipeDao.insert(recipe, txn);
+            final savedChildren = await _insertRecipeItems(
+              recipeId: recipeId,
+              items: prepared.calculatedItems,
+              foodNames: prepared.foodNames,
+              portionNames: prepared.portionNames,
+              txn: txn,
+            );
+            if (savedChildren.isErr()) {
+              return err(
+                ServiceError(
+                  type: OperationErrorTypes.operationFailure,
+                  description: savedChildren.error.description,
+                ),
+              );
+            }
+            created.add(
+              RecipeDto.fromModel(
+                recipe.copyWith(id: Nullable(recipeId)),
+                items: savedChildren.value,
+              ),
+            );
+          }
+          return ok(created);
+        } catch (e, st) {
+          _logger.severe('Failed to create recipes', e, st);
+          return err(
+            const ServiceError(
+              type: OperationErrorTypes.operationFailure,
+              description: 'Failed to create recipes',
+            ),
+          );
+        }
+      }
+
+      return transaction != null
+          ? await create(transaction)
+          : await _recipeDao.startTransaction((txn) async {
+              final res = await create(txn);
+              if (res.isErr()) throw res.error;
+              return res;
+            });
+    } on ServiceError<OperationErrorTypes> catch (error) {
+      return err(error);
+    } catch (e, st) {
+      _logger.severe('Failed to create recipes', e, st);
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to create recipes',
+        ),
+      );
+    }
+  }
+
   Future<Result<RecipeDto, ServiceError<SingleErrorTypes>>> createRecipe(
     RecipeInput input, [
     CreatedBy createdBy = CreatedBy.user,
@@ -440,6 +559,7 @@ final class RecipeRepository implements Repository {
   _prepareRecipeData({
     required List<RecipeItemInput> items,
     required int actualYield,
+    Transaction? trx,
   }) async {
     final foodIds = items.map((item) => item.foodId).toSet();
     final portionIds = items
@@ -453,12 +573,14 @@ final class RecipeRepository implements Repository {
         dao: _foodDao,
         column: FoodColumns.id,
         values: foodIds,
+        trx: trx,
       ),
       selectManyInChunks(
         failureType: SingleErrorTypes.operationFailure,
         dao: _portionDao,
         column: FoodPortionColumns.id,
         values: portionIds,
+        trx: trx,
       ),
     ).wait;
     if (foods.isErr()) return err(foods.error);
