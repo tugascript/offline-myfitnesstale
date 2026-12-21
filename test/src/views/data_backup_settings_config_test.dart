@@ -553,6 +553,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Weekly'), findsNothing);
 
+      await tester.ensureVisible(find.byKey(const ValueKey('backup-provider')));
       await tester.tap(
         find.byKey(const ValueKey('backup-provider')),
         warnIfMissed: false,
@@ -562,6 +563,9 @@ void main() {
       await tester.tap(find.text('Google Drive').last);
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('backup-encrypted')),
+      );
       await tester.tap(find.byKey(const ValueKey('backup-encrypted')));
       await tester.pumpAndSettle();
       expect(find.byType(BackupPasskeyModal), findsNothing);
@@ -627,6 +631,9 @@ void main() {
       expect(find.byKey(const ValueKey('backup-wifi-only')), findsOneWidget);
       expect(find.byKey(const ValueKey('backup-now-button')), findsOneWidget);
 
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('backup-encrypted')),
+      );
       await tester.tap(find.byKey(const ValueKey('backup-encrypted')));
       await tester.pumpAndSettle();
       expect(find.byType(BackupPasskeyModal), findsOneWidget);

@@ -124,6 +124,7 @@ final class FullAppE2eHarness with AppJourneyActions {
   Future<void> seedOnboardedUser({
     String name = 'E2E Athlete',
     bool createWorkouts = false,
+    Set<SeedPack>? seedPacks,
   }) async {
     final profileRepo = ProfileRepository.create(null, notificationsService);
     final onboardingRepo = OnboardingRepository.create(
@@ -137,7 +138,11 @@ final class FullAppE2eHarness with AppJourneyActions {
         birthday: DateTime(1994, 4, 12),
         units: Units.metric,
         theme: ThemeType.system,
-        createWorkouts: createWorkouts,
+        seedPacks:
+            seedPacks ??
+            (createWorkouts
+                ? const {SeedPack.fitnessLibrary, SeedPack.workoutsAndPlans}
+                : const {SeedPack.fitnessLibrary}),
         notificationsOn: false,
       ),
     );
