@@ -52,6 +52,10 @@ class _FakeGoogleDriveAuthClient implements GoogleDriveAuthClient {
   }
 }
 
+Matcher _throwsDriveError(BackupErrorCode code) => throwsA(
+  isA<BackupDestinationException>().having((e) => e.code, 'code', code),
+);
+
 void main() {
   late Directory tempDir;
 
@@ -252,13 +256,7 @@ void main() {
 
     await expectLater(
       () => dest.downloadBackup(file: file, destinationFile: target),
-      throwsA(
-        isA<BackupDestinationException>().having(
-          (e) => e.code,
-          'code',
-          BackupErrorCode.unknown,
-        ),
-      ),
+      _throwsDriveError(BackupErrorCode.unknown),
     );
     expect(await target.exists(), isFalse);
   });
@@ -443,13 +441,7 @@ void main() {
 
     await expectLater(
       () => dest.deleteBackups(remoteFileIds: const ['..']),
-      throwsA(
-        isA<BackupDestinationException>().having(
-          (e) => e.code,
-          'code',
-          BackupErrorCode.unknown,
-        ),
-      ),
+      _throwsDriveError(BackupErrorCode.unknown),
     );
     await expectLater(
       () => dest.downloadBackup(
@@ -462,13 +454,7 @@ void main() {
         ),
         destinationFile: File(p.join(tempDir.path, 'out.umftbackup')),
       ),
-      throwsA(
-        isA<BackupDestinationException>().having(
-          (e) => e.code,
-          'code',
-          BackupErrorCode.unknown,
-        ),
-      ),
+      _throwsDriveError(BackupErrorCode.unknown),
     );
   });
 
@@ -505,33 +491,15 @@ void main() {
 
       await expectLater(
         () => dest.deleteBackups(remoteFileIds: const ['file1']),
-        throwsA(
-          isA<BackupDestinationException>().having(
-            (e) => e.code,
-            'code',
-            BackupErrorCode.unknown,
-          ),
-        ),
+        _throwsDriveError(BackupErrorCode.unknown),
       );
       await expectLater(
         () => dest.deleteBackups(remoteFileIds: const ['file2']),
-        throwsA(
-          isA<BackupDestinationException>().having(
-            (e) => e.code,
-            'code',
-            BackupErrorCode.networkError,
-          ),
-        ),
+        _throwsDriveError(BackupErrorCode.networkError),
       );
       await expectLater(
         () => dest.deleteBackups(remoteFileIds: const ['file3']),
-        throwsA(
-          isA<BackupDestinationException>().having(
-            (e) => e.code,
-            'code',
-            BackupErrorCode.storageFull,
-          ),
-        ),
+        _throwsDriveError(BackupErrorCode.storageFull),
       );
     },
   );
@@ -622,13 +590,7 @@ void main() {
 
       await expectLater(
         () => dest.downloadBackup(file: file, destinationFile: target),
-        throwsA(
-          isA<BackupDestinationException>().having(
-            (e) => e.code,
-            'code',
-            BackupErrorCode.networkError,
-          ),
-        ),
+        _throwsDriveError(BackupErrorCode.networkError),
       );
       expect(await target.exists(), isFalse);
       expect(cancelled, isTrue);
@@ -668,13 +630,7 @@ void main() {
 
     await expectLater(
       () => dest.downloadBackup(file: file, destinationFile: target),
-      throwsA(
-        isA<BackupDestinationException>().having(
-          (e) => e.code,
-          'code',
-          BackupErrorCode.networkError,
-        ),
-      ),
+      _throwsDriveError(BackupErrorCode.networkError),
     );
     expect(await target.exists(), isFalse);
     expect(cancelled, isTrue);
@@ -816,13 +772,7 @@ void main() {
         schemaVersion: 1,
         destinationUri: 'folder-1',
       ),
-      throwsA(
-        isA<BackupDestinationException>().having(
-          (e) => e.code,
-          'code',
-          BackupErrorCode.networkError,
-        ),
-      ),
+      _throwsDriveError(BackupErrorCode.networkError),
     );
   });
 
@@ -843,13 +793,7 @@ void main() {
 
     await expectLater(
       () => dest.deleteBackups(remoteFileIds: const ['file1']),
-      throwsA(
-        isA<BackupDestinationException>().having(
-          (e) => e.code,
-          'code',
-          BackupErrorCode.authRequired,
-        ),
-      ),
+      _throwsDriveError(BackupErrorCode.authRequired),
     );
   });
 
@@ -959,13 +903,7 @@ void main() {
         schemaVersion: 1,
         destinationUri: 'folder-1',
       ),
-      throwsA(
-        isA<BackupDestinationException>().having(
-          (e) => e.code,
-          'code',
-          BackupErrorCode.networkError,
-        ),
-      ),
+      _throwsDriveError(BackupErrorCode.networkError),
     );
     expect(putCalls, 2);
   });
@@ -1151,13 +1089,7 @@ void main() {
           schemaVersion: 1,
           destinationUri: 'folder-1',
         ),
-        throwsA(
-          isA<BackupDestinationException>().having(
-            (e) => e.code,
-            'code',
-            BackupErrorCode.networkError,
-          ),
-        ),
+        _throwsDriveError(BackupErrorCode.networkError),
       );
       expect(putCalls, lessThan(20));
     },

@@ -320,7 +320,7 @@ final class GoogleDriveBackupDestination implements BackupDestination {
       final request = http.Request('GET', uri)
         ..headers.addAll(_authHeaders(token));
       final streamed = await _send(() => _httpClient.send(request));
-      if (streamed.statusCode < 200 || streamed.statusCode >= 300) {
+      if (!_is2xx(streamed.statusCode)) {
         _throwHttpStatusError(
           streamed.statusCode,
           await _send(() => streamed.stream.bytesToString()),
@@ -573,44 +573,20 @@ final class GoogleDriveBackupDestination implements BackupDestination {
             'Google Drive resumable upload exceeded retry limit.',
           );
         }
-        final remaining = fileLength - offset;
-        final chunkSize = remaining < _uploadChunkBytes
-            ? remaining
-            : _uploadChunkBytes;
-        await raf.setPosition(offset);
-        final chunk = await raf.read(chunkSize);
-        if (chunk.isEmpty) {
-          throw const BackupDestinationException(
-            BackupErrorCode.unknown,
-            'Unexpected end of staged backup file while uploading.',
-          );
-        }
-        final endByte = offset + chunk.length - 1;
-        http.Response? resp;
-        BackupDestinationException? networkError;
-        try {
-          resp = await _send(
-            () => _httpClient.put(
-              sessionUri,
-              headers: {
-                ..._authHeaders(token),
-                'Content-Type': 'application/octet-stream',
-                'Content-Range': 'bytes $offset-$endByte/$fileLength',
-              },
-              body: chunk,
-            ),
-          );
-        } on BackupDestinationException catch (e) {
-          if (e.code != BackupErrorCode.networkError || retriedCurrentChunk) {
-            rethrow;
-          }
-          networkError = e;
-        }
+        final (:response, :networkError) = await _uploadChunk(
+          raf: raf,
+          sessionUri: sessionUri,
+          token: token,
+          offset: offset,
+          fileLength: fileLength,
+          retriedCurrentChunk: retriedCurrentChunk,
+        );
 
-        if (resp == null || (resp.statusCode >= 500 && !retriedCurrentChunk)) {
+        if (response == null ||
+            (response.statusCode >= 500 && !retriedCurrentChunk)) {
           if (recoveryRetries >= maxRecoveryRetries) {
             if (networkError != null) throw networkError;
-            _throwHttpStatusError(resp!.statusCode, resp.body);
+            _throwHttpStatusError(response!.statusCode, response.body);
           }
           recoveryRetries++;
           retriedCurrentChunk = true;
@@ -626,8 +602,8 @@ final class GoogleDriveBackupDestination implements BackupDestination {
           continue;
         }
 
-        if (resp.statusCode == 308) {
-          final nextOffset = _parseNextOffset(resp.headers['range']) ?? 0;
+        if (response.statusCode == 308) {
+          final nextOffset = _parseNextOffset(response.headers['range']) ?? 0;
           if (nextOffset > offset) {
             offset = nextOffset;
             retriedCurrentChunk = false;
@@ -644,11 +620,16 @@ final class GoogleDriveBackupDestination implements BackupDestination {
           retriedCurrentChunk = true;
           continue;
         }
-        if (resp.statusCode == 404) throw const _FolderNotFoundException();
-        if (resp.statusCode >= 200 && resp.statusCode < 300) {
-          return _parseUploadedFile(resp.body, folderId, fileName, fileLength);
+        if (response.statusCode == 404) throw const _FolderNotFoundException();
+        if (_is2xx(response.statusCode)) {
+          return _parseUploadedFile(
+            response.body,
+            folderId,
+            fileName,
+            fileLength,
+          );
         }
-        _throwHttpStatusError(resp.statusCode, resp.body);
+        _throwHttpStatusError(response.statusCode, response.body);
       }
       throw const BackupDestinationException(
         BackupErrorCode.networkError,
@@ -656,6 +637,49 @@ final class GoogleDriveBackupDestination implements BackupDestination {
       );
     } finally {
       await raf.close();
+    }
+  }
+
+  Future<({http.Response? response, BackupDestinationException? networkError})>
+  _uploadChunk({
+    required RandomAccessFile raf,
+    required Uri sessionUri,
+    required String token,
+    required int offset,
+    required int fileLength,
+    required bool retriedCurrentChunk,
+  }) async {
+    final remaining = fileLength - offset;
+    final chunkSize = remaining < _uploadChunkBytes
+        ? remaining
+        : _uploadChunkBytes;
+    await raf.setPosition(offset);
+    final chunk = await raf.read(chunkSize);
+    if (chunk.isEmpty) {
+      throw const BackupDestinationException(
+        BackupErrorCode.unknown,
+        'Unexpected end of staged backup file while uploading.',
+      );
+    }
+    final endByte = offset + chunk.length - 1;
+    try {
+      final response = await _send(
+        () => _httpClient.put(
+          sessionUri,
+          headers: {
+            ..._authHeaders(token),
+            'Content-Type': 'application/octet-stream',
+            'Content-Range': 'bytes $offset-$endByte/$fileLength',
+          },
+          body: chunk,
+        ),
+      );
+      return (response: response, networkError: null);
+    } on BackupDestinationException catch (e) {
+      if (e.code != BackupErrorCode.networkError || retriedCurrentChunk) {
+        rethrow;
+      }
+      return (response: null, networkError: e);
     }
   }
 
@@ -730,7 +754,7 @@ final class GoogleDriveBackupDestination implements BackupDestination {
         completed: null,
       );
     }
-    if (statusResp.statusCode >= 200 && statusResp.statusCode < 300) {
+    if (_is2xx(statusResp.statusCode)) {
       return (
         nextOffset: null,
         completed: _parseUploadedFile(
@@ -831,8 +855,10 @@ final class GoogleDriveBackupDestination implements BackupDestination {
     }
   }
 
+  static bool _is2xx(int statusCode) => statusCode >= 200 && statusCode < 300;
+
   void _throwIfHttpError(http.Response response) {
-    if (response.statusCode >= 200 && response.statusCode < 300) return;
+    if (_is2xx(response.statusCode)) return;
     _throwHttpStatusError(response.statusCode, response.body);
   }
 

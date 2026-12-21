@@ -143,35 +143,43 @@ final class BackupPlatformChannels {
     }
   }
 
+  private struct ScheduleDefaults {
+    let interval: TimeInterval
+    let requiresNetwork: Bool
+    let lastCompleted: TimeInterval
+
+    static func loadEnabled() -> ScheduleDefaults? {
+      let defaults = UserDefaults.standard
+      guard defaults.bool(forKey: scheduleEnabledKey) else { return nil }
+      let storedInterval = defaults.double(forKey: scheduleIntervalKey)
+      return ScheduleDefaults(
+        interval: storedInterval > 0 ? storedInterval : 86400,
+        requiresNetwork: defaults.object(forKey: scheduleNetworkKey) as? Bool ?? true,
+        lastCompleted: defaults.double(forKey: scheduleLastCompletedKey)
+      )
+    }
+  }
+
   static func isScheduledBackupDueFromDefaults() -> Bool {
-    let defaults = UserDefaults.standard
-    guard defaults.bool(forKey: scheduleEnabledKey) else { return false }
-    let interval = defaults.double(forKey: scheduleIntervalKey)
-    let effectiveInterval = interval > 0 ? interval : 86400
-    let lastCompleted = defaults.double(forKey: scheduleLastCompletedKey)
-    guard lastCompleted > 0 else { return true }
-    let elapsed = Date().timeIntervalSince1970 - lastCompleted
-    return elapsed < 0 || elapsed >= effectiveInterval
+    guard let schedule = ScheduleDefaults.loadEnabled() else { return false }
+    guard schedule.lastCompleted > 0 else { return true }
+    let elapsed = Date().timeIntervalSince1970 - schedule.lastCompleted
+    return elapsed < 0 || elapsed >= schedule.interval
   }
 
   static func rescheduleBackgroundTaskFromDefaultsIfEnabled() {
     schedulerQueue.async {
-      let defaults = UserDefaults.standard
-      guard defaults.bool(forKey: scheduleEnabledKey) else { return }
-      let interval = defaults.double(forKey: scheduleIntervalKey)
-      let effectiveInterval = interval > 0 ? interval : 86400
-      let requiresNetwork = defaults.object(forKey: scheduleNetworkKey) as? Bool ?? true
-      let lastCompleted = defaults.double(forKey: scheduleLastCompletedKey)
+      guard let schedule = ScheduleDefaults.loadEnabled() else { return }
       let earliest: TimeInterval
-      if lastCompleted > 0 {
-        let remaining = (lastCompleted + effectiveInterval) - Date().timeIntervalSince1970
-        earliest = min(max(60, remaining), effectiveInterval)
+      if schedule.lastCompleted > 0 {
+        let remaining = (schedule.lastCompleted + schedule.interval) - Date().timeIntervalSince1970
+        earliest = min(max(60, remaining), schedule.interval)
       } else {
-        earliest = effectiveInterval
+        earliest = schedule.interval
       }
       registerBackgroundTaskRequest(
         earliestBeginSeconds: earliest,
-        requiresNetwork: requiresNetwork
+        requiresNetwork: schedule.requiresNetwork
       )
     }
   }
@@ -189,13 +197,17 @@ final class BackupPlatformChannels {
       (name.hasSuffix(".emftbackup") || name.hasSuffix(".umftbackup"))
   }
 
+  private static func isPath(_ candidate: URL, inside baseDir: URL) -> Bool {
+    let prefix = baseDir.path.hasSuffix("/") ? baseDir.path : baseDir.path + "/"
+    return candidate.path.hasPrefix(prefix)
+  }
+
   private static func safeChildURL(in baseDir: URL, fileName: String) -> URL? {
     guard isSafeManagedBackupFileName(fileName) else { return nil }
     let resolvedBase = baseDir.standardizedFileURL.resolvingSymlinksInPath()
-    let candidate = resolvedBase.appendingPathComponent(fileName, isDirectory: false)
-    let resolvedCandidate = candidate.standardizedFileURL.resolvingSymlinksInPath()
-    let prefix = resolvedBase.path.hasSuffix("/") ? resolvedBase.path : resolvedBase.path + "/"
-    guard resolvedCandidate.path.hasPrefix(prefix),
+    let resolvedCandidate = resolvedBase.appendingPathComponent(fileName, isDirectory: false)
+      .standardizedFileURL.resolvingSymlinksInPath()
+    guard isPath(resolvedCandidate, inside: resolvedBase),
           resolvedCandidate.deletingLastPathComponent() == resolvedBase
     else {
       return nil
@@ -210,8 +222,7 @@ final class BackupPlatformChannels {
     let allowedDir = docsDir.appendingPathComponent(subdir, isDirectory: true)
       .standardizedFileURL.resolvingSymlinksInPath()
     let target = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath()
-    let prefix = allowedDir.path.hasSuffix("/") ? allowedDir.path : allowedDir.path + "/"
-    guard target.path.hasPrefix(prefix) else {
+    guard isPath(target, inside: allowedDir) else {
       throw BackupChannelError.flutter("INVALID_ARGS", "Path is outside allowed \(subdir) directory.")
     }
     return target
@@ -252,10 +263,21 @@ final class BackupPlatformChannels {
     return output!
   }
 
-  private static func coordinatedCopyReplacing(from sourceURL: URL, to destinationURL: URL) throws -> Int64 {
+  private static func coordinateWriting(
+    at url: URL,
+    options: NSFileCoordinator.WritingOptions,
+    _ body: (URL) throws -> Void
+  ) throws {
     var coordErr: NSError?
-    var writeErr: Error?
-    NSFileCoordinator().coordinate(writingItemAt: destinationURL, options: .forReplacing, error: &coordErr) { coordinatedURL in
+    var innerErr: Error?
+    NSFileCoordinator().coordinate(writingItemAt: url, options: options, error: &coordErr) { coordinatedURL in
+      do { try body(coordinatedURL) } catch { innerErr = error }
+    }
+    if let err = innerErr ?? coordErr { throw err }
+  }
+
+  private static func coordinatedCopyReplacing(from sourceURL: URL, to destinationURL: URL) throws -> Int64 {
+    try coordinateWriting(at: destinationURL, options: .forReplacing) { coordinatedURL in
       let tempURL = coordinatedURL.deletingLastPathComponent()
         .appendingPathComponent(".\(coordinatedURL.lastPathComponent).tmp-\(UUID().uuidString)")
       do {
@@ -267,10 +289,9 @@ final class BackupPlatformChannels {
         }
       } catch {
         try? FileManager.default.removeItem(at: tempURL)
-        writeErr = error
+        throw error
       }
     }
-    if let err = writeErr ?? coordErr { throw err }
     let attrs = try? FileManager.default.attributesOfItem(atPath: sourceURL.path)
     return (attrs?[.size] as? NSNumber)?.int64Value ?? 0
   }
@@ -458,66 +479,79 @@ final class BackupPlatformChannels {
       }
 
       let expectedBackupsDir = backupsDir.resolvingSymlinksInPath().standardizedFileURL
-      DispatchQueue.main.async {
-        let query = NSMetadataQuery()
-        query.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope]
-        query.predicate = NSPredicate(format: "%K LIKE 'my_fitness_tale_backup_*'", NSMetadataItemFSNameKey)
+      self.discoverCloudMetadataEntries(
+        in: expectedBackupsDir,
+        existing: entriesByName,
+        result: result
+      )
+    }
+  }
 
-        var observer: NSObjectProtocol?
-        var timeoutWorkItem: DispatchWorkItem?
-        var completed = false
+  private func discoverCloudMetadataEntries(
+    in expectedBackupsDir: URL,
+    existing: [String: [String: Any]],
+    result: @escaping FlutterResult
+  ) {
+    var entriesByName = existing
+    DispatchQueue.main.async {
+      let query = NSMetadataQuery()
+      query.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope]
+      query.predicate = NSPredicate(format: "%K LIKE 'my_fitness_tale_backup_*'", NSMetadataItemFSNameKey)
 
-        let finishQuery: () -> Void = {
-          guard !completed else { return }
-          completed = true
-          timeoutWorkItem?.cancel()
-          timeoutWorkItem = nil
-          if let obs = observer { NotificationCenter.default.removeObserver(obs) }
-          observer = nil
-          query.disableUpdates()
-          query.stop()
+      var observer: NSObjectProtocol?
+      var timeoutWorkItem: DispatchWorkItem?
+      var completed = false
 
-          let snapshot = query.results.compactMap { item -> (URL, String, Int64, Date, Bool)? in
-            guard let m = item as? NSMetadataItem,
-                  let url = m.value(forAttribute: NSMetadataItemURLKey) as? URL,
-                  let rawName = m.value(forAttribute: NSMetadataItemFSNameKey) as? String
-            else { return nil }
-            let size = (m.value(forAttribute: NSMetadataItemFSSizeKey) as? NSNumber)?.int64Value ?? 0
-            let modDate = (m.value(forAttribute: NSMetadataItemFSContentChangeDateKey) as? Date) ?? Date(timeIntervalSince1970: 0)
-            let status = m.value(forAttribute: NSMetadataUbiquitousItemDownloadingStatusKey) as? String
-            let isDownloaded = status == nil || status == NSMetadataUbiquitousItemDownloadingStatusCurrent
-            return (url, rawName, size, modDate, isDownloaded)
-          }
+      let finishQuery: () -> Void = {
+        guard !completed else { return }
+        completed = true
+        timeoutWorkItem?.cancel()
+        timeoutWorkItem = nil
+        if let obs = observer { NotificationCenter.default.removeObserver(obs) }
+        observer = nil
+        query.disableUpdates()
+        query.stop()
 
-          DispatchQueue.global(qos: .userInitiated).async {
-            for (url, rawName, size, modDate, isDownloaded) in snapshot {
-              guard url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL == expectedBackupsDir else {
-                continue
-              }
-              let normalized = Self.normalizeICloudPlaceholderName(rawName)
-              guard Self.isSafeManagedBackupFileName(normalized) else { continue }
-              entriesByName[normalized] = Self.makeEntryDict(
-                fileName: normalized,
-                sizeBytes: size,
-                modifiedDate: modDate,
-                isDownloaded: isDownloaded
-              )
-            }
-            Self.completeOnMain(result, Self.sortBackupEntries(entriesByName.values))
-          }
+        let snapshot = query.results.compactMap { item -> (URL, String, Int64, Date, Bool)? in
+          guard let m = item as? NSMetadataItem,
+                let url = m.value(forAttribute: NSMetadataItemURLKey) as? URL,
+                let rawName = m.value(forAttribute: NSMetadataItemFSNameKey) as? String
+          else { return nil }
+          let size = (m.value(forAttribute: NSMetadataItemFSSizeKey) as? NSNumber)?.int64Value ?? 0
+          let modDate = (m.value(forAttribute: NSMetadataItemFSContentChangeDateKey) as? Date) ?? Date(timeIntervalSince1970: 0)
+          let status = m.value(forAttribute: NSMetadataUbiquitousItemDownloadingStatusKey) as? String
+          let isDownloaded = status == nil || status == NSMetadataUbiquitousItemDownloadingStatusCurrent
+          return (url, rawName, size, modDate, isDownloaded)
         }
 
-        observer = NotificationCenter.default.addObserver(
-          forName: .NSMetadataQueryDidFinishGathering,
-          object: query,
-          queue: .main
-        ) { _ in finishQuery() }
-
-        let workItem = DispatchWorkItem { finishQuery() }
-        timeoutWorkItem = workItem
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4.0, execute: workItem)
-        if !query.start() { finishQuery() }
+        DispatchQueue.global(qos: .userInitiated).async {
+          for (url, rawName, size, modDate, isDownloaded) in snapshot {
+            guard url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL == expectedBackupsDir else {
+              continue
+            }
+            let normalized = Self.normalizeICloudPlaceholderName(rawName)
+            guard Self.isSafeManagedBackupFileName(normalized) else { continue }
+            entriesByName[normalized] = Self.makeEntryDict(
+              fileName: normalized,
+              sizeBytes: size,
+              modifiedDate: modDate,
+              isDownloaded: isDownloaded
+            )
+          }
+          Self.completeOnMain(result, Self.sortBackupEntries(entriesByName.values))
+        }
       }
+
+      observer = NotificationCenter.default.addObserver(
+        forName: .NSMetadataQueryDidFinishGathering,
+        object: query,
+        queue: .main
+      ) { _ in finishQuery() }
+
+      let workItem = DispatchWorkItem { finishQuery() }
+      timeoutWorkItem = workItem
+      DispatchQueue.main.asyncAfter(deadline: .now() + 4.0, execute: workItem)
+      if !query.start() { finishQuery() }
     }
   }
 

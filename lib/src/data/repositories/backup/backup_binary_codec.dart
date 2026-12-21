@@ -369,10 +369,7 @@ sealed class BackupBinaryCodec {
     int maxUncompressedBytes = maxDecompressedPayloadBytes,
   }) {
     return Isolate.run(() {
-      final file = File(outputFilePath);
-      final raf = file.openSync(mode: FileMode.write);
-      var success = false;
-      try {
+      return BackupJsonCodec.writeFileWithCleanupSync(outputFilePath, (raf) {
         raf.writeFromSync(<int>[
           ...magicBytes,
           currentFormatVersion,
@@ -400,14 +397,8 @@ sealed class BackupBinaryCodec {
           throw BackupImportValidationException(e.message);
         }
         gzipSink.close();
-        success = true;
         return meta;
-      } finally {
-        raf.closeSync();
-        if (!success && file.existsSync()) {
-          file.deleteSync();
-        }
-      }
+      });
     });
   }
 
@@ -477,19 +468,10 @@ sealed class BackupBinaryCodec {
         params: params,
         maxFileBytes: maxFileBytes,
       );
-      final file = File(outputFilePath);
-      final raf = file.openSync(mode: FileMode.write);
-      var success = false;
-      try {
+      BackupJsonCodec.writeFileWithCleanupSync(outputFilePath, (raf) {
         raf.writeFromSync(header);
         raf.writeFromSync(cipherTextWithTag);
-        success = true;
-      } finally {
-        raf.closeSync();
-        if (!success && file.existsSync()) {
-          file.deleteSync();
-        }
-      }
+      });
 
       return (
         migrationVersion: compressedMeta.migrationVersion,
@@ -749,7 +731,7 @@ sealed class BackupBinaryCodec {
     required BackupFileFormat expectedFormat,
     required String mismatchMessage,
   }) {
-    final bytes = _readFileWithLimitSync(filePath, maxFileBytes);
+    final bytes = BackupJsonCodec.readFileWithLimitSync(filePath, maxFileBytes);
     final format = validateFormatAndHeader(
       extensionWithDot: p.extension(originalFileName),
       prefixBytes: Uint8List.sublistView(
@@ -765,27 +747,6 @@ sealed class BackupBinaryCodec {
       throw BackupImportValidationException(mismatchMessage);
     }
     return bytes;
-  }
-
-  static Uint8List _readFileWithLimitSync(String filePath, int maxFileBytes) {
-    final file = File(filePath);
-    if (!file.existsSync()) {
-      throw const BackupImportValidationException(
-        'Selected backup file does not exist',
-      );
-    }
-    final length = file.lengthSync();
-    if (length <= 0) {
-      throw const BackupImportValidationException(
-        'Selected backup file is empty',
-      );
-    }
-    if (length > maxFileBytes) {
-      throw const BackupImportValidationException(
-        'Backup file exceeds maximum supported size',
-      );
-    }
-    return file.readAsBytesSync();
   }
 }
 

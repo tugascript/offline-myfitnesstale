@@ -428,26 +428,13 @@ final class BackupConfigStore {
         });
       } catch (postCommitError, st) {
         if (externalStateMutated) {
-          if (canRestorePasskey) {
-            await _restorePreviousPasskeyBestEffort(previousPasskey);
-          }
-          if (bookmarkCommit.committed && localDest != null) {
-            await bestEffort(
-              'Failed to restore previous folder bookmark on rollback',
-              () => localDest.restoreBookmark(bookmarkCommit.previousBookmark),
-            );
-          }
-          if (txExisting != null) {
-            await bestEffort(
-              'Failed to restore previous backup schedule on rollback',
-              () => syncScheduleForConfig(txExisting!),
-            );
-          } else {
-            await bestEffort(
-              'Failed to cancel partial backup schedule on rollback',
-              _schedulerService.cancelSchedule,
-            );
-          }
+          await _rollbackExternalState(
+            canRestorePasskey: canRestorePasskey,
+            previousPasskey: previousPasskey,
+            bookmarkCommit: bookmarkCommit,
+            localDest: localDest,
+            previousConfig: txExisting,
+          );
         }
         _logger.warning(
           'Backup config save or schedule sync failed; rolled back',
@@ -462,24 +449,12 @@ final class BackupConfigStore {
         );
       }
 
-      if (txExisting != null && txExisting!.backupsOn) {
-        final switchedProvider = txExisting!.provider != input.provider;
-        final disabledBackups = !input.backupsOn;
-        final switchedLocalFolder =
-            !_isIos &&
-            txExisting!.provider == BackupProvider.localFile &&
-            input.provider == BackupProvider.localFile &&
-            txExisting!.destinationUri != normalizedDestinationUri &&
-            txExisting!.destinationUri != null &&
-            txExisting!.destinationUri!.isNotEmpty;
-        if (switchedProvider || disabledBackups || switchedLocalFolder) {
-          await bestEffort(
-            'Best-effort disconnect failed for ${txExisting!.provider.value}',
-            () =>
-                _requireDestination(txExisting!.provider)
-                    .disconnect(destinationUri: txExisting!.destinationUri),
-          );
-        }
+      if (txExisting != null) {
+        await _disconnectPreviousDestinationIfNeeded(
+          previous: txExisting!,
+          input: input,
+          normalizedDestinationUri: normalizedDestinationUri,
+        );
       }
 
       return ok(await _buildConfigDto(savedModel));
@@ -498,6 +473,59 @@ final class BackupConfigStore {
         localDest?.discardStagedBookmark();
       }
     }
+  }
+
+  Future<void> _rollbackExternalState({
+    required bool canRestorePasskey,
+    required String? previousPasskey,
+    required ({bool committed, String? previousBookmark}) bookmarkCommit,
+    required LocalFolderBackupDestination? localDest,
+    required BackupConfig? previousConfig,
+  }) async {
+    if (canRestorePasskey) {
+      await _restorePreviousPasskeyBestEffort(previousPasskey);
+    }
+    if (bookmarkCommit.committed && localDest != null) {
+      await bestEffort(
+        'Failed to restore previous folder bookmark on rollback',
+        () => localDest.restoreBookmark(bookmarkCommit.previousBookmark),
+      );
+    }
+    if (previousConfig != null) {
+      await bestEffort(
+        'Failed to restore previous backup schedule on rollback',
+        () => syncScheduleForConfig(previousConfig),
+      );
+    } else {
+      await bestEffort(
+        'Failed to cancel partial backup schedule on rollback',
+        _schedulerService.cancelSchedule,
+      );
+    }
+  }
+
+  Future<void> _disconnectPreviousDestinationIfNeeded({
+    required BackupConfig previous,
+    required BackupConfigInput input,
+    required String? normalizedDestinationUri,
+  }) async {
+    if (!previous.backupsOn) return;
+    final switchedProvider = previous.provider != input.provider;
+    final disabledBackups = !input.backupsOn;
+    final switchedLocalFolder =
+        !_isIos &&
+        previous.provider == BackupProvider.localFile &&
+        input.provider == BackupProvider.localFile &&
+        previous.destinationUri != normalizedDestinationUri &&
+        previous.destinationUri != null &&
+        previous.destinationUri!.isNotEmpty;
+    if (!switchedProvider && !disabledBackups && !switchedLocalFolder) return;
+    await bestEffort(
+      'Best-effort disconnect failed for ${previous.provider.value}',
+      () =>
+          _requireDestination(previous.provider)
+              .disconnect(destinationUri: previous.destinationUri),
+    );
   }
 
   Future<void> _restorePreviousPasskeyBestEffort(String? previousPasskey) =>

@@ -2937,11 +2937,14 @@ void main() {
       ),
     );
 
-    Future<void> seedProfile(Database db) async {
+    Future<void> seedProfile(
+      Database db, {
+      String name = 'Cloud Tester',
+    }) async {
       final now = DateTime.utc(2026, 12, 1).millisecondsSinceEpoch ~/ 1000;
       await db.insert(Profile.table, {
         ProfileColumns.id.value: 1,
-        ProfileColumns.name.value: 'Cloud Tester',
+        ProfileColumns.name.value: name,
         ProfileColumns.height.value: 180,
         ProfileColumns.gender.value: Gender.male.value,
         ProfileColumns.birthdate.value: 19950101,
@@ -3319,30 +3322,7 @@ void main() {
 
     test('scheduled backup cleanup deletes only its staged file and preserves sibling export', () async {
       final db = await database.db;
-      const now = 1764840000;
-      await db.insert(
-        Profile.table,
-        const Profile(
-          name: 'Exporter',
-          height: 175,
-          gender: Gender.other,
-          birthdate: 19950101,
-          createdAt: now,
-          updatedAt: now,
-        ).toMap(),
-      );
-      await db.insert(
-        System.table,
-        const System(
-          theme: ThemeType.light,
-          units: Units.metric,
-          initialSetup: SetUpStatus.completed,
-          notificationsOn: false,
-          profileId: 1,
-          createdAt: now,
-          updatedAt: now,
-        ).toMap(),
-      );
+      await seedProfile(db, name: 'Exporter');
 
       final exportsDir = await storage.getExportsDirectory();
       final siblingExport = File('${exportsDir.path}/manual_export.json');
@@ -3477,32 +3457,7 @@ void main() {
       'importBackupFromStagedFile fails fast when BackupExecutionLock is held',
       () async {
         final db = await database.db;
-        const now = 1764840000;
-        await db.insert(
-          Profile.table,
-          const Profile(
-            id: 1,
-            name: 'Lock User',
-            height: 175,
-            gender: Gender.other,
-            birthdate: 19950515,
-            createdAt: now,
-            updatedAt: now,
-          ).toMap(),
-        );
-        await db.insert(
-          System.table,
-          const System(
-            id: 1,
-            theme: ThemeType.light,
-            units: Units.metric,
-            initialSetup: SetUpStatus.completed,
-            notificationsOn: false,
-            profileId: 1,
-            createdAt: now,
-            updatedAt: now,
-          ).toMap(),
-        );
+        await seedProfile(db, name: 'Lock User');
 
         final schedulerClient = FakeBackupSchedulerClient();
         final repo = BackupRepository.create(
@@ -3546,32 +3501,7 @@ void main() {
       'pruning prefers filename UTC timestamp over evicted iCloud modifiedAt',
       () async {
         final db = await database.db;
-        const now = 1764840000;
-        await db.insert(
-          Profile.table,
-          const Profile(
-            id: 1,
-            name: 'Prune Order User',
-            height: 175,
-            gender: Gender.other,
-            birthdate: 19950515,
-            createdAt: now,
-            updatedAt: now,
-          ).toMap(),
-        );
-        await db.insert(
-          System.table,
-          const System(
-            id: 1,
-            theme: ThemeType.light,
-            units: Units.metric,
-            initialSetup: SetUpStatus.completed,
-            notificationsOn: false,
-            profileId: 1,
-            createdAt: now,
-            updatedAt: now,
-          ).toMap(),
-        );
+        await seedProfile(db, name: 'Prune Order User');
 
         final dest = FakeBackupDestination(BackupProvider.iCloud);
         // Seed 7 existing backups: oldest filename has newest modifiedAt (simulating
@@ -3763,32 +3693,7 @@ void main() {
 
     test('staging failure returns Result.err, persists error, and activates foreground cooldown', () async {
       final db = await database.db;
-      const now = 1764840000;
-      await db.insert(
-        Profile.table,
-        const Profile(
-          id: 1,
-          name: 'Staging Error User',
-          height: 175,
-          gender: Gender.other,
-          birthdate: 19950515,
-          createdAt: now,
-          updatedAt: now,
-        ).toMap(),
-      );
-      await db.insert(
-        System.table,
-        const System(
-          id: 1,
-          theme: ThemeType.light,
-          units: Units.metric,
-          initialSetup: SetUpStatus.completed,
-          notificationsOn: false,
-          profileId: 1,
-          createdAt: now,
-          updatedAt: now,
-        ).toMap(),
-      );
+      await seedProfile(db, name: 'Staging Error User');
 
       final failingStorage = LocalFileStorageService.create(
         directoryProvider: () async =>
@@ -3838,32 +3743,7 @@ void main() {
 
     test('runScheduledBackupIfDue on iOS cancels schedule when disabled and syncs when enabled', () async {
       final db = await DatabaseHelper().db;
-      const now = 1764840000;
-      await db.insert(
-        Profile.table,
-        const Profile(
-          id: 1,
-          name: 'iOS User',
-          height: 175,
-          gender: Gender.other,
-          birthdate: 19950101,
-          createdAt: now,
-          updatedAt: now,
-        ).toMap(),
-      );
-      await db.insert(
-        System.table,
-        const System(
-          id: 1,
-          theme: ThemeType.light,
-          units: Units.metric,
-          initialSetup: SetUpStatus.completed,
-          notificationsOn: false,
-          profileId: 1,
-          createdAt: now,
-          updatedAt: now,
-        ).toMap(),
-      );
+      await seedProfile(db, name: 'iOS User');
 
       final scheduler = FakeBackupSchedulerClient();
       final repo = BackupRepository.create(
@@ -3917,32 +3797,7 @@ void main() {
 
     test('scheduled backup stages under exports/scheduled and survives manual cleanupExportFiles', () async {
       final db = await DatabaseHelper().db;
-      const now = 1764840000;
-      await db.insert(
-        Profile.table,
-        const Profile(
-          id: 1,
-          name: 'Scheduled Isolation User',
-          height: 175,
-          gender: Gender.other,
-          birthdate: 19950101,
-          createdAt: now,
-          updatedAt: now,
-        ).toMap(),
-      );
-      await db.insert(
-        System.table,
-        const System(
-          id: 1,
-          theme: ThemeType.light,
-          units: Units.metric,
-          initialSetup: SetUpStatus.completed,
-          notificationsOn: false,
-          profileId: 1,
-          createdAt: now,
-          updatedAt: now,
-        ).toMap(),
-      );
+      await seedProfile(db, name: 'Scheduled Isolation User');
 
       File? stagedDuringUpload;
       var stagedExistedAfterManualCleanup = false;
@@ -3996,32 +3851,7 @@ void main() {
 
     test('scheduled pruning ignores manual exports and removes only oldest scheduled backup', () async {
       final db = await DatabaseHelper().db;
-      const now = 1764840000;
-      await db.insert(
-        Profile.table,
-        const Profile(
-          id: 1,
-          name: 'Prune Safety User',
-          height: 175,
-          gender: Gender.other,
-          birthdate: 19950101,
-          createdAt: now,
-          updatedAt: now,
-        ).toMap(),
-      );
-      await db.insert(
-        System.table,
-        const System(
-          id: 1,
-          theme: ThemeType.light,
-          units: Units.metric,
-          initialSetup: SetUpStatus.completed,
-          notificationsOn: false,
-          profileId: 1,
-          createdAt: now,
-          updatedAt: now,
-        ).toMap(),
-      );
+      await seedProfile(db, name: 'Prune Safety User');
 
       final destination = FakeBackupDestination(BackupProvider.googleDrive);
       const manualFileId = 'manual-1';
@@ -4174,32 +4004,7 @@ void main() {
 
     test('transient secure storage read failure returns BackupErrorCode.unknown instead of passkeyMissing', () async {
       final db = await DatabaseHelper().db;
-      const now = 1764840000;
-      await db.insert(
-        Profile.table,
-        const Profile(
-          id: 1,
-          name: 'Keychain Error User',
-          height: 175,
-          gender: Gender.other,
-          birthdate: 19950101,
-          createdAt: now,
-          updatedAt: now,
-        ).toMap(),
-      );
-      await db.insert(
-        System.table,
-        const System(
-          id: 1,
-          theme: ThemeType.light,
-          units: Units.metric,
-          initialSetup: SetUpStatus.completed,
-          notificationsOn: false,
-          profileId: 1,
-          createdAt: now,
-          updatedAt: now,
-        ).toMap(),
-      );
+      await seedProfile(db, name: 'Keychain Error User');
 
       final secureStorage = InMemoryFlutterSecureStorage();
       final repo = BackupRepository.create(
@@ -4245,32 +4050,7 @@ void main() {
       'iOS local folder bookmark stays intact when replacement save fails',
       () async {
         final db = await DatabaseHelper().db;
-        const now = 1764840000;
-        await db.insert(
-          Profile.table,
-          const Profile(
-            id: 1,
-            name: 'Bookmark Rollback User',
-            height: 175,
-            gender: Gender.other,
-            birthdate: 19950101,
-            createdAt: now,
-            updatedAt: now,
-          ).toMap(),
-        );
-        await db.insert(
-          System.table,
-          const System(
-            id: 1,
-            theme: ThemeType.light,
-            units: Units.metric,
-            initialSetup: SetUpStatus.completed,
-            notificationsOn: false,
-            profileId: 1,
-            createdAt: now,
-            updatedAt: now,
-          ).toMap(),
-        );
+        await seedProfile(db, name: 'Bookmark Rollback User');
 
         final secureMap = InMemoryFlutterSecureStorage();
         final secure = SecureStorageService(storage: secureMap);
@@ -4376,32 +4156,7 @@ void main() {
 
     test('provider switch during upload prevents stale native completion timestamp publication', () async {
       final db = await DatabaseHelper().db;
-      const now = 1764840000;
-      await db.insert(
-        Profile.table,
-        const Profile(
-          id: 1,
-          name: 'Race Guard User',
-          height: 175,
-          gender: Gender.other,
-          birthdate: 19950101,
-          createdAt: now,
-          updatedAt: now,
-        ).toMap(),
-      );
-      await db.insert(
-        System.table,
-        const System(
-          id: 1,
-          theme: ThemeType.light,
-          units: Units.metric,
-          initialSetup: SetUpStatus.completed,
-          notificationsOn: false,
-          profileId: 1,
-          createdAt: now,
-          updatedAt: now,
-        ).toMap(),
-      );
+      await seedProfile(db, name: 'Race Guard User');
 
       final schedulerClient = FakeBackupSchedulerClient();
       late BackupRepository repo;
@@ -4477,32 +4232,7 @@ void main() {
 
     test('reaping an orphaned in_progress backup refreshes config so completed run clears error and records timestamp', () async {
       final db = await DatabaseHelper().db;
-      const now = 1764840000;
-      await db.insert(
-        Profile.table,
-        const Profile(
-          id: 1,
-          name: 'Orphan Reap User',
-          height: 175,
-          gender: Gender.other,
-          birthdate: 19950101,
-          createdAt: now,
-          updatedAt: now,
-        ).toMap(),
-      );
-      await db.insert(
-        System.table,
-        const System(
-          id: 1,
-          theme: ThemeType.light,
-          units: Units.metric,
-          initialSetup: SetUpStatus.completed,
-          notificationsOn: false,
-          profileId: 1,
-          createdAt: now,
-          updatedAt: now,
-        ).toMap(),
-      );
+      await seedProfile(db, name: 'Orphan Reap User');
 
       final schedulerClient = FakeBackupSchedulerClient();
       final repo = BackupRepository.create(
@@ -4530,6 +4260,7 @@ void main() {
           encrypted: false,
         ),
       );
+      const now = 1764840000;
       await db.insert(
         Backup.table,
         Backup(
