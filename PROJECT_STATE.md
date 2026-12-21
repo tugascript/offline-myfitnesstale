@@ -30,10 +30,10 @@ signing are unfinished, and physical-device checks remain.
 Repository facts at this review:
 
 - 578 Dart source files under `lib/`;
-- 47 SQLite tables (`migrations` created before transactional schema setup, plus 46 domain/backup/draft tables in the create schema, including `workout_set_exercise_targets` and `editor_drafts`);
+- 48 SQLite tables (`migrations` created before transactional schema setup, plus 47 domain/backup/draft/seed tables in the create schema, including `workout_set_exercise_targets`, `editor_drafts`, and `seed_packs`);
 - database schema version 1;
-- 89 seeded exercises and 25 seeded equipment entries;
-- 16 optional starter workouts and one 16-week starter plan;
+- bundled JSON seed assets under `assets/seeds/` (`equipment.json`, `exercises.json`, `workouts.json`, `workout_plans.json`, `foods.json`, `recipes.json`), loaded via `SeedAssetLoader` and tracked in `seed_packs` (including `source = local_json`);
+- 4 selectable, dependency-aware starter data packs during onboarding (`fitness_library`, `workouts_and_plans`, `foods`, `recipes`), all enabled by default, with an install-only **Starter Data Packs** section in **Profile → Settings** for installing skipped packs later;
 - 92 host test files and 12 device journey files (plus the shared integration harness);
 - no repository CI configuration;
 - no backend implementation in the current working tree.
@@ -49,8 +49,9 @@ manual encrypted exports never persist passkeys or derived keys. Scheduled
 encrypted backups store the passkey strictly on-device in hardware-backed
 `SecureStorageService` (see OS backup exclusions below).
 All SQLite models and `JsonData` helpers implement `toJson()` and `fromJson()`.
-`BackupRepository` supports exporting all 42 user/app data tables (omitting
-`migrations`, `backup_configs`, `backup_passkeys`, and `backups`) atomically
+`BackupRepository` supports exporting all 43 user/app data tables (omitting
+`migrations`, `backup_configs`, `backup_passkeys`, and `backups`, and now
+including `seed_packs`) atomically
 inside a SQLite transaction to:
 - `.emftbackup` (v1 binary `MFTB` header, flags `0x03`, GZIP level 3, random
   16-byte salt, random 24-byte nonce, Argon2id 64 MiB / ops 3 / 32-byte key,
@@ -64,7 +65,7 @@ SQLite `.db` snapshot (via `VACUUM INTO` with a WAL checkpoint fallback) that
 scrubs `backup_passkeys` (with `PRAGMA foreign_keys = ON` and
 `PRAGMA secure_delete = ON` so `backups.backup_passkey_id` is set to `NULL`
 and freed pages are zeroed without a second full-DB `VACUUM`) while
-retaining all 42 user/app tables plus `migrations`, `backup_configs`, and
+retaining all 43 user/app tables plus `migrations`, `backup_configs`, and
 `backups` metadata.
 Exports stage files under `<appDocs>/exports/` via `LocalFileStorageService`,
 invoke `presentExportFile` (Android SAF `ACTION_CREATE_DOCUMENT` / iOS
@@ -79,7 +80,7 @@ iOS `UIDocumentPickerViewController` returning `sourceURL.lastPathComponent`
 over `myfitnesstale/file_import`), enforce strict extension + `MFTB` header +
 GZIP magic (`0x1F 0x8B`) agreement, authenticate/decrypt and stream-decompress
 with 50 MiB compressed / 100 MiB decompressed limits in a worker isolate before
-touching SQLite, restore all 42 tables atomically in FK-safe order with
+touching SQLite, restore all 43 tables atomically in FK-safe order with
 `PRAGMA foreign_key_check`, and clean up `<appDocs>/imports/`.
 `OnboardingScreen` exposes `"Import data"` (`ImportDataModal` +
 `CloudBackupPickerModal` for Google Drive / iCloud Drive restore +
@@ -157,7 +158,10 @@ exports still never persist passkeys.
 
 - Creates a single local profile, system settings, reminder preferences, and
   seed data in one transaction.
-- Optionally installs starter workouts and a standard 16-week plan.
+- Optionally installs 4 starter data packs (`fitness_library`, `workouts_and_plans`,
+  `foods`, `recipes`), all enabled by default, with an install-only
+  **Starter Data Packs** section in **Profile → Settings** for installing
+  skipped packs later.
 - Marks setup complete only after every other write succeeds.
 - Preserves the form after failure and supports a clean retry.
 - Saves profile, theme, units, and both reminder switches.
@@ -654,8 +658,8 @@ Feature code is split under `lib/src/data` (models, DAOs, repositories) and
 in `lib/src/ui/core`. Profile and onboarding UI live under `ui/home/`, while
 their repositories live under `data/repositories/profile/` and `onboarding/`.
 SQLite table models live in
-`lib/src/data/models/sqlite`; seed/onboarding constants live in
-`lib/src/data/models/constants`. `DatabaseHelper` lives in
+`lib/src/data/models/sqlite`; bundled JSON seed data lives in `assets/seeds/`
+with typed parsers in `lib/src/data/models/seeds/`. `DatabaseHelper` lives in
 `lib/src/data/services/sqlite`.
 
 Additional source locations:
@@ -746,7 +750,7 @@ instances. Production uses `AppRouter.router`. Used fonts are bundled under
   WorkManager / iOS `BGProcessingTask`. `oneDrive` and `myFitnessTale` remain reserved
   enum values with no active provider integration.
 - `BackupRepository` (`data/repositories/backup/backup_repository.dart`) exports
-  the latest applied `up` migration and all 42 user/app data tables inside one
+  the latest applied `up` migration and all 43 user/app data tables inside one
   SQLite transaction to `.emftbackup` (`exportEncryptedBackup()`), `.umftbackup`
   (`exportCompressedBackup()`), or `.json` (`exportDataToJson()`) in worker
   isolates, and restores staged `.emftbackup`, `.umftbackup`, or `.json` files

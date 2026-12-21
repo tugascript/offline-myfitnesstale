@@ -16,7 +16,7 @@ Follow a strict MVVM flow aligned with the Flutter app architecture guide:
       immutable.
     - Uses `Nullable<T?>` wrappers (`lib/src/utils/nullable.dart`) in `copyWith` to differentiate between omitting an
       argument and deliberately setting a field to `null`.
-    - Seed/onboarding constants live in `lib/src/data/models/constants`.
+    - Seed data lives in `assets/seeds/` with typed parsers in `lib/src/data/models/seeds/`.
 - **DAO (`Dao` / `JoinDao` in `lib/src/data/services/sqlite/`)**:
     - Generic table-level persistence layer communicating with SQLite via `DatabaseHelper`.
     - Handles single-table CRUD queries (`insert`, `update`, `delete`, `selectOne`, `selectMany`, `selectPaginated`,
