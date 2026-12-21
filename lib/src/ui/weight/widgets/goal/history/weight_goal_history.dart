@@ -51,61 +51,10 @@ class _WeightGoalHistoryState extends State<WeightGoalHistory> {
 
     return BlocBuilder<WeightRecordCubit, WeightRecordState>(
       builder: (context, weightState) {
-        if (!weightState.isLoadingGoals &&
-            weightState.weightGoals.isEmpty &&
-            weightState.goalsError != null) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Weight Goals History',
-                style: TextStyle(
-                  fontSize: sizes.titleFontSize,
-                  fontWeight: FontWeight.bold,
-                ),
-                textAlign: TextAlign.start,
-              ),
-              SizedBox(height: sizes.spacing),
-              Expanded(
-                child: SingleChildScrollView(
-                  child: AppEmptyState(
-                    emoji: '⚠️',
-                    title: 'Could not load weight goals history',
-                    actions: [
-                      AppTextButton(
-                        key: const ValueKey('weight-goal-history-retry'),
-                        isLoading: false,
-                        isDense: true,
-                        label: 'Retry',
-                        icon: Icons.refresh,
-                        onPressed: () {
-                          context.read<WeightRecordCubit>().getWeightGoals(
-                            skipInProgress: true,
-                            offset: 0,
-                            limit: 20,
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          );
-        }
-
-        final showLoadMoreError =
-            !weightState.isLoadingGoals &&
-            weightState.weightGoals.isNotEmpty &&
-            weightState.goalsError != null;
-        final hasMore =
-            weightState.goalsError == null &&
-            weightState.goalPagination.total > weightState.weightGoals.length;
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
+        final headerSliver = SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.only(bottom: sizes.spacing),
+            child: Text(
               'Weight Goals History',
               style: TextStyle(
                 fontSize: sizes.titleFontSize,
@@ -113,87 +62,145 @@ class _WeightGoalHistoryState extends State<WeightGoalHistory> {
               ),
               textAlign: TextAlign.start,
             ),
-            SizedBox(height: sizes.spacing),
-            Expanded(
-              child: BlocBuilder<ProfileCubit, ProfileState>(
-                builder: (context, state) {
-                  final units = state.system?.units ?? Units.metric;
-                  return AppPaginatedList<WeightGoalDto>(
-                    items: weightState.weightGoals,
-                    isLoading:
-                        weightState.isLoadingGoals &&
-                        weightState.weightGoals.isEmpty,
-                    isLoadingMore:
-                        weightState.isLoadingGoals &&
-                        weightState.weightGoals.isNotEmpty,
-                    hasMore: hasMore,
-                    padding: EdgeInsets.zero,
-                    separatorSpacing: sizes.halfSpacing,
-                    onLoadMore: () {
-                      final pagination = weightState.goalPagination;
+          ),
+        );
+
+        if (!weightState.isLoadingGoals &&
+            weightState.weightGoals.isEmpty &&
+            weightState.goalsError != null) {
+          return SliverMainAxisGroup(
+            slivers: [
+              headerSliver,
+              SliverToBoxAdapter(
+                child: AppCard(
+                  fullWidth: true,
+                  child: AppErrorState(
+                    title: 'Could not load weight goals history',
+                    description: weightState.goalsError?.description,
+                    actionLabel: 'Retry',
+                    actionIcon: Icons.refresh,
+                    actionButtonKey: const ValueKey(
+                      'weight-goal-history-retry',
+                    ),
+                    onAction: () {
                       context.read<WeightRecordCubit>().getWeightGoals(
                         skipInProgress: true,
-                        offset: weightState.weightGoals.length,
-                        limit: pagination.limit,
+                        offset: 0,
+                        limit: 20,
                       );
                     },
-                    emptyState: AppEmptyState.list(
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
+
+        final isInitialLoading =
+            weightState.isLoadingGoals && weightState.weightGoals.isEmpty;
+        final isLoadingMore =
+            weightState.isLoadingGoals && weightState.weightGoals.isNotEmpty;
+        final showLoadMoreError =
+            !weightState.isLoadingGoals &&
+            weightState.weightGoals.isNotEmpty &&
+            weightState.goalsError != null;
+
+        return BlocBuilder<ProfileCubit, ProfileState>(
+          builder: (context, profileState) {
+            final units = profileState.system?.units ?? Units.metric;
+
+            if (isInitialLoading) {
+              return SliverMainAxisGroup(
+                slivers: [
+                  headerSliver,
+                  SliverToBoxAdapter(
+                    child: AppSkeleton(
+                      enabled: true,
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < 3; i++) ...[
+                            if (i > 0) SizedBox(height: sizes.halfSpacing),
+                            WeightGoalCard(
+                              units: units,
+                              weightGoal: WeightGoalDto.empty(),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            }
+
+            if (weightState.weightGoals.isEmpty) {
+              return SliverMainAxisGroup(
+                slivers: [
+                  headerSliver,
+                  SliverToBoxAdapter(
+                    child: AppEmptyState.list(
                       message: 'Empty history',
                       icon: Icons.history,
                     ),
-                    loadingPlaceholder: AppSkeleton(
-                      enabled: true,
-                      child: ListView.separated(
-                        padding: EdgeInsets.zero,
-                        physics: const NeverScrollableScrollPhysics(),
-                        itemCount: 3,
-                        separatorBuilder: (_, _) =>
-                            SizedBox(height: sizes.halfSpacing),
-                        itemBuilder: (_, _) => WeightGoalCard(
+                  ),
+                ],
+              );
+            }
+
+            return SliverMainAxisGroup(
+              slivers: [
+                headerSliver,
+                SliverList.separated(
+                  itemCount:
+                      weightState.weightGoals.length + (isLoadingMore ? 1 : 0),
+                  separatorBuilder: (_, _) =>
+                      SizedBox(height: sizes.halfSpacing),
+                  itemBuilder: (context, index) {
+                    if (index >= weightState.weightGoals.length) {
+                      return AppSkeleton(
+                        enabled: true,
+                        child: WeightGoalCard(
                           units: units,
                           weightGoal: WeightGoalDto.empty(),
                         ),
-                      ),
-                    ),
-                    itemBuilder: (context, weightGoal, index) =>
-                        WeightGoalCard(units: units, weightGoal: weightGoal),
-                  );
-                },
-              ),
-            ),
-            if (showLoadMoreError)
-              Padding(
-                padding: EdgeInsets.all(sizes.padding),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      weightState.goalsError!.description,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: sizes.fontSize),
-                    ),
-                    SizedBox(height: sizes.halfSpacing),
-                    AppTextButton(
-                      key: const ValueKey(
-                        'weight-goal-history-load-more-retry',
-                      ),
-                      isLoading: false,
-                      isDense: true,
-                      label: 'Retry',
-                      icon: Icons.refresh,
-                      onPressed: () {
-                        final pagination = weightState.goalPagination;
-                        context.read<WeightRecordCubit>().getWeightGoals(
-                          skipInProgress: true,
-                          offset: weightState.weightGoals.length,
-                          limit: pagination.limit,
-                        );
-                      },
-                    ),
-                  ],
+                      );
+                    }
+                    return WeightGoalCard(
+                      units: units,
+                      weightGoal: weightState.weightGoals[index],
+                      isMutating: weightState.isMutating,
+                    );
+                  },
                 ),
-              ),
-          ],
+                if (showLoadMoreError)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.only(top: sizes.spacing),
+                      child: AppCard(
+                        fullWidth: true,
+                        child: AppErrorState(
+                          title: 'Could not load more goals',
+                          description: weightState.goalsError!.description,
+                          actionLabel: 'Retry',
+                          actionIcon: Icons.refresh,
+                          actionButtonKey: const ValueKey(
+                            'weight-goal-history-load-more-retry',
+                          ),
+                          onAction: () {
+                            final pagination = weightState.goalPagination;
+                            context.read<WeightRecordCubit>().getWeightGoals(
+                              skipInProgress: true,
+                              offset: weightState.weightGoals.length,
+                              limit: pagination.limit,
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
         );
       },
     );

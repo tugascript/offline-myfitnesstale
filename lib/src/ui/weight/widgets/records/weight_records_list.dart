@@ -21,7 +21,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../data/repositories/weight/dtos/weight_record_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../core/design_system/design_system.dart';
-import '../../../core/utils/converters.dart';
 import '../../../core/utils/formatters.dart';
 import '../../view_models/weight_record_cubit.dart';
 import './editor/edit_weight_record_modal.dart';
@@ -30,40 +29,47 @@ class WeightRecordsList extends StatelessWidget {
   final Units units;
   final List<WeightRecordDto> records;
   final bool isLoading;
+  final bool isMutating;
 
   const WeightRecordsList({
     super.key,
     required this.units,
     required this.records,
     required this.isLoading,
+    this.isMutating = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
 
-    return AppSkeleton(
-      enabled: isLoading && records.isNotEmpty,
-      child: AppPaginatedList<WeightRecordDto>(
-        items: records,
-        isLoading: isLoading,
-        padding: EdgeInsets.zero,
-        separatorSpacing: sizes.halfSpacing,
-        loadingPlaceholder: AppSkeleton(
-          enabled: true,
-          child: ListView.separated(
-            padding: EdgeInsets.zero,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: 2,
-            separatorBuilder: (_, _) => SizedBox(height: sizes.halfSpacing),
-            itemBuilder: (_, _) => _WeightRecordCard(
-              record: WeightRecordDto.empty(),
-              units: units,
-            ),
-          ),
+    if (isLoading && records.isEmpty) {
+      return AppSkeleton(
+        enabled: true,
+        child: Column(
+          children: [
+            for (var i = 0; i < 3; i++) ...[
+              if (i > 0) SizedBox(height: sizes.halfSpacing),
+              _WeightRecordCard(record: WeightRecordDto.empty(), units: units),
+            ],
+          ],
         ),
-        itemBuilder: (context, record, index) =>
-            _WeightRecordCard(record: record, units: units),
+      );
+    }
+
+    return AppSkeleton(
+      enabled: isLoading,
+      child: Column(
+        children: [
+          for (var i = 0; i < records.length; i++) ...[
+            if (i > 0) SizedBox(height: sizes.halfSpacing),
+            _WeightRecordCard(
+              record: records[i],
+              units: units,
+              isMutating: isMutating,
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -72,8 +78,13 @@ class WeightRecordsList extends StatelessWidget {
 class _WeightRecordCard extends StatelessWidget {
   final Units units;
   final WeightRecordDto record;
+  final bool isMutating;
 
-  const _WeightRecordCard({required this.record, required this.units});
+  const _WeightRecordCard({
+    required this.record,
+    required this.units,
+    this.isMutating = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -95,7 +106,7 @@ class _WeightRecordCard extends StatelessWidget {
                     Icon(Icons.monitor_weight, size: sizes.iconSm),
                     SizedBox(width: sizes.quarterSpacing),
                     Text(
-                      '${_displayWeight()} ${units == Units.imperial ? 'LBS' : 'KG'}',
+                      Formatters.formatWeightGrams(units, record.weight),
                       style: TextStyle(
                         fontSize: sizes.fontSize,
                         fontWeight: FontWeight.bold,
@@ -110,7 +121,7 @@ class _WeightRecordCard extends StatelessWidget {
                       Icon(Icons.water_drop_outlined, size: sizes.iconSm),
                       SizedBox(width: sizes.quarterSpacing),
                       Text(
-                        _displayBodyFatPercentage(),
+                        Formatters.formatBodyFatPercent(record.fatPercentage!),
                         style: TextStyle(
                           fontSize: sizes.fontSize,
                           fontWeight: FontWeight.bold,
@@ -136,6 +147,7 @@ class _WeightRecordCard extends StatelessWidget {
             ),
           ),
           AppEditIconButton(
+            isLoading: isMutating,
             onEdit: () {
               showAppModal(
                 context: context,
@@ -144,14 +156,16 @@ class _WeightRecordCard extends StatelessWidget {
               );
             },
           ),
+          SizedBox(width: sizes.quarterSpacing),
           AppDeleteIconButton(
+            isLoading: isMutating,
             onDelete: () {
               final cubit = context.read<WeightRecordCubit>();
               showAppConfirmationDialog(
                 context: context,
                 title: 'Delete Weight Record',
                 icon: Icons.delete,
-                content: 'Are you sure you want to delete this weight record?',
+                content: 'Are you sure you want to delete this weight record? This action cannot be undone.',
                 confirmLabel: 'Delete',
                 isDestructive: true,
                 onConfirm: () {
@@ -163,21 +177,5 @@ class _WeightRecordCard extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  String _displayWeight() {
-    if (units == Units.imperial) {
-      return Converters.gramsToLbs(record.weight).toStringAsFixed(2);
-    }
-
-    return Converters.gramsToKg(record.weight).toStringAsFixed(2);
-  }
-
-  String _displayBodyFatPercentage() {
-    if (record.fatPercentage == null) {
-      return '';
-    }
-
-    return '${Converters.intPercentToDouble(record.fatPercentage!).toStringAsFixed(2)}%';
   }
 }

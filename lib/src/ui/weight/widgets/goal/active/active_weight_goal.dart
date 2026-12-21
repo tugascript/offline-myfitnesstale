@@ -18,12 +18,10 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../../data/repositories/weight/inputs/weight_goal_input.dart';
-import '../../../../../utils/nullable.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../view_models/states/weight_record_state.dart';
 import '../../../view_models/weight_record_cubit.dart';
-import '../editor/update_weight_goal_card.dart';
+import '../editor/edit_weight_goal_modal.dart';
 import './current_weight_goal.dart';
 import './empty_weight_goal.dart';
 
@@ -35,8 +33,6 @@ class ActiveWeightGoal extends StatefulWidget {
 }
 
 class _ActiveWeightGoalState extends State<ActiveWeightGoal> {
-  bool _isUpdating = false;
-
   @override
   void initState() {
     super.initState();
@@ -48,21 +44,18 @@ class _ActiveWeightGoalState extends State<ActiveWeightGoal> {
     return BlocBuilder<WeightRecordCubit, WeightRecordState>(
       builder: (context, state) {
         if (!state.isLoadingActiveGoal && state.activeGoalError != null) {
-          return AppEmptyState(
-            emoji: '⚠️',
-            title: 'Could not load active weight goal',
-            actions: [
-              AppTextButton(
-                key: const ValueKey('active-weight-goal-retry'),
-                isLoading: false,
-                isDense: true,
-                label: 'Retry',
-                icon: Icons.refresh,
-                onPressed: () {
-                  context.read<WeightRecordCubit>().getActiveWeightGoal();
-                },
-              ),
-            ],
+          return AppCard(
+            fullWidth: true,
+            child: AppErrorState(
+              title: 'Could not load active weight goal',
+              description: state.activeGoalError?.description,
+              actionLabel: 'Retry',
+              actionIcon: Icons.refresh,
+              actionButtonKey: const ValueKey('active-weight-goal-retry'),
+              onAction: () {
+                context.read<WeightRecordCubit>().getActiveWeightGoal();
+              },
+            ),
           );
         }
 
@@ -72,48 +65,17 @@ class _ActiveWeightGoalState extends State<ActiveWeightGoal> {
           return const EmptyWeightGoal();
         }
 
-        if (_isUpdating && state.activeWeightGoal != null) {
-          final activeGoal = state.activeWeightGoal!;
-          return UpdateWeightGoalCard(
-            weightGoal: activeGoal,
-            isLoading: state.isMutating,
-            submitLabel: 'Update',
-            initialWeight: activeGoal.targetWeight,
-            initialPhase: activeGoal.phase,
-            initialFatPercentage: activeGoal.targetFatPercentage,
-            onSubmit: ({required weight, required phase, fatPercentage}) {
-              context.read<WeightRecordCubit>().updateWeightGoal(
-                activeGoal.id,
-                WeightGoalInput(
-                  targetWeight: weight,
-                  phase: phase,
-                  targetFatPercentage: Nullable(fatPercentage),
-                  startDate: activeGoal.startDate,
-                  status: activeGoal.status,
-                  completedAt: Nullable(activeGoal.completedAt),
-                ),
-              );
-              setState(() {
-                _isUpdating = false;
-              });
-            },
-            onClose: () {
-              setState(() {
-                _isUpdating = false;
-              });
-            },
-          );
-        }
-
+        final activeGoal = state.activeWeightGoal;
         return CurrentWeightGoal(
-          weightGoal: state.activeWeightGoal,
-          isLoading:
-              state.isLoadingActiveGoal || state.activeWeightGoal == null,
+          weightGoal: activeGoal,
+          isLoading: state.isLoadingActiveGoal || activeGoal == null,
+          isMutating: state.isMutating,
           onEdit: () {
-            if (!state.isLoadingActiveGoal && state.activeWeightGoal != null) {
-              setState(() {
-                _isUpdating = true;
-              });
+            if (!state.isLoadingActiveGoal && activeGoal != null) {
+              showAppModal(
+                context: context,
+                builder: (_) => EditWeightGoalModal(weightGoal: activeGoal),
+              );
             }
           },
         );

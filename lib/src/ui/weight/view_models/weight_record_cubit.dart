@@ -112,13 +112,13 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
     );
   }
 
-  Future<void> createWeightGoal(WeightGoalInput input) async {
+  Future<bool> createWeightGoal(WeightGoalInput input) async {
     _logger.info("Creating weight goal");
     _startMutation();
     var finished = false;
     try {
       final result = await _weightRecordService.createWeightGoal(input);
-      if (isClosed) return;
+      if (isClosed) return false;
       if (result.isErr()) {
         final error = result.error;
         _logger.warning("Failed to create weight goal", error);
@@ -136,7 +136,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
                 isLoading: _finishMutation(),
               ),
             );
-            return;
+            return false;
           case OperationErrorTypes.operationFailure:
             finished = true;
             emit(
@@ -150,7 +150,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
                 isLoading: _finishMutation(),
               ),
             );
-            return;
+            return false;
         }
       }
 
@@ -161,7 +161,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
         limit: state.goalPagination.limit,
         offset: 0,
       );
-      if (isClosed) return;
+      if (isClosed) return true;
       if (weighGoalsResult.isErr()) {
         final error = weighGoalsResult.error;
         _logger.warning("Failed to get weight goals", error);
@@ -184,7 +184,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
             isLoading: _finishMutation(),
           ),
         );
-        return;
+        return true;
       }
       final weighGoals = weighGoalsResult.value;
 
@@ -210,6 +210,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
           error: const Nullable(null),
         ),
       );
+      return true;
     } finally {
       if (!finished) {
         _finishMutation();
@@ -217,12 +218,12 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
     }
   }
 
-  Future<void> updateWeightGoal(int id, WeightGoalInput input) async {
+  Future<bool> updateWeightGoal(int id, WeightGoalInput input) async {
     _startMutation();
     var finished = false;
     try {
       final result = await _weightRecordService.updateWeightGoal(id, input);
-      if (isClosed) return;
+      if (isClosed) return false;
       if (result.isErr()) {
         final error = result.error;
         _logger.warning("Failed to update weight goal", error);
@@ -241,7 +242,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
                 isLoading: _finishMutation(),
               ),
             );
-            return;
+            return false;
           case SingleErrorTypes.operationFailure:
             finished = true;
             emit(
@@ -255,7 +256,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
                 isLoading: _finishMutation(),
               ),
             );
-            return;
+            return false;
         }
       }
 
@@ -268,7 +269,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
         limit: state.goalPagination.limit,
         offset: 0,
       );
-      if (isClosed) return;
+      if (isClosed) return true;
       if (weighGoalsResult.isErr()) {
         final error = weighGoalsResult.error;
         _logger.warning("Failed to get weight goals", error);
@@ -295,7 +296,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
             isLoading: _finishMutation(),
           ),
         );
-        return;
+        return true;
       }
       final weighGoals = weighGoalsResult.value;
 
@@ -325,6 +326,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
           error: const Nullable(null),
         ),
       );
+      return true;
     } finally {
       if (!finished) {
         _finishMutation();
@@ -332,12 +334,12 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
     }
   }
 
-  Future<void> deleteWeightGoal(int id) async {
+  Future<bool> deleteWeightGoal(int id) async {
     _startMutation();
     var finished = false;
     try {
       final result = await _weightRecordService.deleteWeightGoal(id);
-      if (isClosed) return;
+      if (isClosed) return false;
       if (result.isErr()) {
         final error = result.error;
         switch (error.type) {
@@ -355,7 +357,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
                 isLoading: _finishMutation(),
               ),
             );
-            return;
+            return false;
           case SingleErrorTypes.operationFailure:
             finished = true;
             emit(
@@ -369,7 +371,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
                 isLoading: _finishMutation(),
               ),
             );
-            return;
+            return false;
         }
       }
 
@@ -402,6 +404,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
           error: const Nullable(null),
         ),
       );
+      return true;
     } finally {
       if (!finished) {
         _finishMutation();
@@ -606,12 +609,12 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
     );
   }
 
-  Future<void> createWeightRecord(WeightRecordInput input) async {
+  Future<bool> createWeightRecord(WeightRecordInput input) async {
     _startMutation();
     var finished = false;
     try {
       final result = await _weightRecordService.createWeightRecord(input);
-      if (isClosed) return;
+      if (isClosed) return false;
       if (result.isErr()) {
         final error = result.error;
         _logger.warning("Failed to create weight record", error);
@@ -630,7 +633,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
                 isLoading: _finishMutation(),
               ),
             );
-            return;
+            return false;
         }
       }
 
@@ -638,6 +641,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
       await _refreshWeightRecordState(
         selectedWeightRecord: Nullable(result.value),
       );
+      return true;
     } finally {
       if (!finished) {
         _finishMutation();
@@ -645,12 +649,12 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
     }
   }
 
-  Future<void> updateWeightRecord(int id, WeightRecordInput input) async {
+  Future<bool> updateWeightRecord(int id, WeightRecordInput input) async {
     _startMutation();
     var finished = false;
     try {
       final result = await _weightRecordService.updateWeightRecord(id, input);
-      if (isClosed) return;
+      if (isClosed) return false;
       if (result.isErr()) {
         final error = result.error;
         _logger.warning("Failed to update weight record", error);
@@ -669,7 +673,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
                 isLoading: _finishMutation(),
               ),
             );
-            return;
+            return false;
           case SingleErrorTypes.operationFailure:
             finished = true;
             emit(
@@ -683,7 +687,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
                 isLoading: _finishMutation(),
               ),
             );
-            return;
+            return false;
         }
       }
 
@@ -692,6 +696,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
       await _refreshWeightRecordState(
         selectedWeightRecord: Nullable(result.value),
       );
+      return true;
     } finally {
       if (!finished) {
         _finishMutation();
@@ -699,12 +704,12 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
     }
   }
 
-  Future<void> deleteWeightRecord(int id) async {
+  Future<bool> deleteWeightRecord(int id) async {
     _startMutation();
     var finished = false;
     try {
       final result = await _weightRecordService.deleteWeightRecord(id);
-      if (isClosed) return;
+      if (isClosed) return false;
       if (result.isErr()) {
         final error = result.error;
         switch (error.type) {
@@ -722,7 +727,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
                 isLoading: _finishMutation(),
               ),
             );
-            return;
+            return false;
           case SingleErrorTypes.operationFailure:
             finished = true;
             emit(
@@ -736,7 +741,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
                 isLoading: _finishMutation(),
               ),
             );
-            return;
+            return false;
         }
       }
 
@@ -746,6 +751,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
             ? const Nullable(null)
             : null,
       );
+      return true;
     } finally {
       if (!finished) {
         _finishMutation();

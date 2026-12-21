@@ -22,7 +22,6 @@ import '../../../../../data/repositories/weight/dtos/weight_record_dto.dart';
 import '../../../../../data/utils/enums.dart';
 import '../../../../common/common.dart';
 import '../../../../core/design_system/design_system.dart';
-import '../../../../core/utils/converters.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../view_models/weight_record_cubit.dart';
 import './edit_weight_record_modal.dart';
@@ -60,13 +59,8 @@ class WeightRecordPointDetailsModal extends StatelessWidget {
     final sizes = context.appSizes;
     final colors = context.appColors;
 
-    final weightValue = units == Units.metric
-        ? Converters.gramsToKg(record.weight).toStringAsFixed(2)
-        : Converters.gramsToLbs(record.weight).toStringAsFixed(1);
-    final weightUnit = units == Units.metric ? 'KG' : 'LBS';
-
     return ChartPointDetailsModal(
-      title: 'Weight Log',
+      title: 'Weight Record',
       icon: Icons.monitor_weight_outlined,
       details: [
         Wrap(
@@ -80,7 +74,7 @@ class WeightRecordPointDetailsModal extends StatelessWidget {
                 Icon(Icons.monitor_weight, size: sizes.subtitleIconSize),
                 SizedBox(width: sizes.quarterSpacing),
                 Text(
-                  '$weightValue $weightUnit',
+                  Formatters.formatWeightGrams(units, record.weight),
                   style: TextStyle(
                     fontSize: sizes.subtitleFontSize,
                     fontWeight: FontWeight.w600,
@@ -95,10 +89,10 @@ class WeightRecordPointDetailsModal extends StatelessWidget {
                   Icon(Icons.water_drop_outlined, size: sizes.subtitleIconSize),
                   SizedBox(width: sizes.quarterSpacing),
                   Text(
-                    '${Converters.intPercentToDouble(record.fatPercentage!).toStringAsFixed(2)} %',
+                    Formatters.formatBodyFatPercent(record.fatPercentage!),
                     style: TextStyle(
                       fontSize: sizes.subtitleFontSize,
-                      fontWeight: FontWeight.w400,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
@@ -135,7 +129,7 @@ class WeightRecordPointDetailsModal extends StatelessWidget {
           context: parentContext,
           title: 'Delete Weight Record',
           icon: Icons.delete,
-          content: 'Are you sure you want to delete this weight record?',
+          content: 'Are you sure you want to delete this weight record? This action cannot be undone.',
           confirmLabel: 'Delete',
           isDestructive: true,
           onConfirm: () {

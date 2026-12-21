@@ -22,6 +22,8 @@ import '../../../data/utils/enums.dart';
 import '../../core/design_system/design_system.dart';
 import '../../home/view_models/profile_cubit.dart';
 import '../../home/view_models/states/profile_state.dart';
+import '../view_models/states/weight_record_state.dart';
+import '../view_models/weight_record_cubit.dart';
 import '../widgets/records/editor/create_weight_record_modal.dart';
 import '../widgets/records/latest_weight_record.dart';
 import '../widgets/records/weight_records_history.dart';
@@ -36,18 +38,43 @@ class WeightRecordsScreen extends StatelessWidget {
     final sizes = context.appSizes;
 
     return AppScaffold(
-      title: 'Weight Logs',
-      scrollable: true,
-      body: Padding(
-        padding: EdgeInsets.all(sizes.viewPadding),
+      title: 'Weight Records',
+      body: BlocListener<WeightRecordCubit, WeightRecordState>(
+        listenWhen: (previous, current) =>
+            (ModalRoute.of(context)?.isCurrent ?? true) &&
+            current.error != null &&
+            current.error != previous.error,
+        listener: (context, state) {
+          if (state.error != null) {
+            AppSnackBar.showError(context, state.error!.description);
+          }
+        },
         child: BlocBuilder<ProfileCubit, ProfileState>(
           builder: (context, state) {
             final units = state.system?.units ?? Units.metric;
-            return Column(
-              children: [
-                LatestWeightRecord(units: units),
-                SizedBox(height: sizes.doubleSpacing),
-                WeightRecordsHistory(units: units),
+            return CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.all(sizes.viewPadding),
+                  sliver: SliverMainAxisGroup(
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            bottom: sizes.betweenSpacing,
+                          ),
+                          child: LatestWeightRecord(units: units),
+                        ),
+                      ),
+                      SliverToBoxAdapter(
+                        child: WeightRecordsHistory(units: units),
+                      ),
+                      SliverToBoxAdapter(
+                        child: SizedBox(height: sizes.buttonSize * 1.5),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             );
           },

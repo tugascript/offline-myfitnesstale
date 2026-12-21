@@ -21,6 +21,7 @@ import '../../../../../data/utils/enums.dart';
 import '../../../../common/common.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/utils/converters.dart';
+import '../../../../core/utils/formatters.dart';
 
 class WeightGoalForm extends StatefulWidget {
   final Units units;
@@ -29,7 +30,7 @@ class WeightGoalForm extends StatefulWidget {
   final IconData? submitIcon;
 
   final WeightGoalPhase initialPhase;
-  final int initialWeight;
+  final int? initialWeight;
   final int? initialFatPercentage;
 
   final void Function({
@@ -44,7 +45,7 @@ class WeightGoalForm extends StatefulWidget {
     required this.units,
     required this.isLoading,
     required this.submitLabel,
-    required this.initialWeight,
+    this.initialWeight,
     required this.initialPhase,
     required this.onSubmit,
     this.initialFatPercentage,
@@ -64,9 +65,12 @@ class _WeightGoalFormState extends State<WeightGoalForm> {
   @override
   void initState() {
     super.initState();
-    final double weight = widget.units == Units.imperial
-        ? Converters.gramsToLbs(widget.initialWeight)
-        : Converters.gramsToKg(widget.initialWeight);
+    final initialWeight = widget.initialWeight;
+    final double? weight = (initialWeight != null && initialWeight > 0)
+        ? (widget.units == Units.imperial
+              ? Converters.gramsToLbs(initialWeight)
+              : Converters.gramsToKg(initialWeight))
+        : null;
     final double? fatPercentage = widget.initialFatPercentage != null
         ? Converters.intPercentToDouble(widget.initialFatPercentage!)
         : null;
@@ -75,7 +79,7 @@ class _WeightGoalFormState extends State<WeightGoalForm> {
       phase: widget.initialPhase,
       fatPercentage: fatPercentage,
     );
-    _weightController.text = weight.toStringAsFixed(2);
+    _weightController.text = weight?.toStringAsFixed(2) ?? '';
     _fatPercentageController.text = fatPercentage?.toStringAsFixed(2) ?? '';
   }
 
@@ -122,9 +126,7 @@ class _WeightGoalFormState extends State<WeightGoalForm> {
               if (widget.isLoading || phase == null) {
                 return;
               }
-              setState(() {
-                _data.phase = phase;
-              });
+              _data.phase = phase;
             },
             filled: true,
           ),
@@ -139,12 +141,14 @@ class _WeightGoalFormState extends State<WeightGoalForm> {
             suffixText: widget.units == Units.imperial ? 'LBS' : 'KG',
             prefixIcon: Icon(Icons.monitor_weight, size: sizes.iconSm),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [Formatters.weightDecimalInputFormatter],
             validator: (value) {
-              if (value == null || value.isEmpty) {
+              final trimmed = value?.trim() ?? '';
+              if (trimmed.isEmpty) {
                 return 'Please enter the weight';
               }
 
-              final weight = double.tryParse(value);
+              final weight = double.tryParse(trimmed);
               if (weight == null) {
                 return 'Please enter a valid weight';
               }
@@ -164,46 +168,9 @@ class _WeightGoalFormState extends State<WeightGoalForm> {
 
               return null;
             },
-            onChanged: (value) {
-              if (value.isEmpty) {
-                _weightController.text = '';
-                setState(() {
-                  _data.weight = 0;
-                });
-                return;
-              }
-
-              final parsed = double.tryParse(value);
-              if (parsed == null) {
-                _weightController.text = _data.weight.toString();
-                return;
-              }
-
-              setState(() {
-                _data.weight = parsed;
-              });
-            },
             onSaved: (value) {
-              if (value == null) {
-                return;
-              }
-              if (value.isEmpty) {
-                _weightController.text = '';
-                setState(() {
-                  _data.weight = 0;
-                });
-                return;
-              }
-
-              final parsed = double.tryParse(value);
-              if (parsed == null) {
-                _weightController.text = _data.weight.toString();
-                return;
-              }
-
-              setState(() {
-                _data.weight = parsed;
-              });
+              final trimmed = value?.trim() ?? '';
+              _data.weight = trimmed.isEmpty ? null : double.tryParse(trimmed);
             },
           ),
           SizedBox(height: sizes.inputSpacing),
@@ -217,12 +184,14 @@ class _WeightGoalFormState extends State<WeightGoalForm> {
             prefixIcon: Icon(Icons.water_drop_outlined, size: sizes.iconSm),
             suffixIcon: Icon(Icons.percent, size: sizes.iconSm),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [Formatters.weightDecimalInputFormatter],
             validator: (value) {
-              if (value == null || value.isEmpty) {
+              final trimmed = value?.trim() ?? '';
+              if (trimmed.isEmpty) {
                 return null;
               }
 
-              final bodyFatPercentage = double.tryParse(value);
+              final bodyFatPercentage = double.tryParse(trimmed);
               if (bodyFatPercentage == null) {
                 return 'Please enter a valid body fat percentage';
               }
@@ -233,46 +202,11 @@ class _WeightGoalFormState extends State<WeightGoalForm> {
 
               return null;
             },
-            onChanged: (value) {
-              if (value.isEmpty) {
-                _fatPercentageController.text = '';
-                setState(() {
-                  _data.fatPercentage = null;
-                });
-                return;
-              }
-
-              final parsed = double.tryParse(value);
-              if (parsed == null) {
-                _fatPercentageController.text =
-                    _data.fatPercentage?.toString() ?? '';
-                return;
-              }
-
-              setState(() {
-                _data.fatPercentage = parsed;
-              });
-            },
             onSaved: (value) {
-              if (value == null) {
-                return;
-              }
-              if (value.isEmpty) {
-                _fatPercentageController.text = '';
-                setState(() {
-                  _data.fatPercentage = null;
-                });
-                return;
-              }
-
-              final parsed = double.tryParse(value);
-              if (parsed == null) {
-                return;
-              }
-
-              setState(() {
-                _data.fatPercentage = parsed;
-              });
+              final trimmed = value?.trim() ?? '';
+              _data.fatPercentage = trimmed.isEmpty
+                  ? null
+                  : double.tryParse(trimmed);
             },
           ),
           SizedBox(height: sizes.inputSpacing),
@@ -282,10 +216,12 @@ class _WeightGoalFormState extends State<WeightGoalForm> {
             onPressed: () {
               if (_formKey.currentState?.validate() ?? false) {
                 _formKey.currentState?.save();
+                final weight = _data.weight;
+                if (weight == null) return;
                 widget.onSubmit(
                   weight: widget.units == Units.imperial
-                      ? Converters.lbsToGrams(_data.weight)
-                      : Converters.kgToGrams(_data.weight),
+                      ? Converters.lbsToGrams(weight)
+                      : Converters.kgToGrams(weight),
                   phase: _data.phase,
                   fatPercentage: _data.fatPercentage != null
                       ? Converters.doublePercentToInt(_data.fatPercentage!)
@@ -304,8 +240,8 @@ class _WeightGoalFormState extends State<WeightGoalForm> {
 
 final class _FormData {
   WeightGoalPhase phase;
-  double weight;
+  double? weight;
   double? fatPercentage;
 
-  _FormData({required this.phase, required this.weight, this.fatPercentage});
+  _FormData({required this.phase, this.weight, this.fatPercentage});
 }
