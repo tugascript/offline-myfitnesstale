@@ -564,6 +564,7 @@ class ProfileCubit extends Cubit<ProfileState> {
       return;
     }
 
+    _seedPackRevision++;
     final onboarding = result.value;
     _logger.info("Onboarding profile completed");
     emit(
