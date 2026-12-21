@@ -118,9 +118,7 @@ class _BasicEditorState extends State<BasicEditor>
   }
 
   void _notifyDraftSetsChanged() {
-    widget.onDraftSetsChanged?.call(
-      List<SetEditorData>.unmodifiable(_rows.values),
-    );
+    widget.onDraftSetsChanged?.call(_rows.values);
   }
 
   @override

@@ -363,9 +363,12 @@ class ActiveCardioUnitsExerciseState extends State<ActiveCardioUnitsExercise>
                   onDecrement: () => _nudgeQuantity(-step),
                   onIncrement: () => _nudgeQuantity(step),
                   onChanged: (value) {
-                    setState(() {
-                      _quantity = int.tryParse(value.trim()) ?? 0;
-                    });
+                    final nextQuantity = int.tryParse(value.trim()) ?? 0;
+                    if (nextQuantity != _quantity) {
+                      setState(() {
+                        _quantity = nextQuantity;
+                      });
+                    }
                     _notifyState();
                   },
                   onFieldSubmitted: (_) => FocusScope.of(context).unfocus(),

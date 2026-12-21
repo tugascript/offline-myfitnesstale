@@ -94,6 +94,10 @@ class _ActiveWorkoutPlanScreenState extends State<ActiveWorkoutPlanScreen> {
     final sizes = context.appSizes;
 
     return BlocConsumer<WorkoutPlanRecordCubit, WorkoutPlanRecordState>(
+      buildWhen: (previous, current) =>
+          previous.isLoading != current.isLoading ||
+          previous.currentPlanRecord != current.currentPlanRecord ||
+          previous.error != current.error,
       listenWhen: (previous, current) =>
           (ModalRoute.of(context)?.isCurrent ?? true) &&
           current.error != null &&

@@ -367,12 +367,10 @@ class _AdvancedEditorState extends State<AdvancedEditor>
       duplicate: (row) => _rows.createRow(row.value.copy(clearIds: true)),
       confirmDelete: (_) => confirmDeleteWorkoutItem(context),
       onChanged: (items) {
-        final normalized = _normalizeSetPositions(
-          items.map((row) => row.value).toList(),
-        );
         for (int i = 0; i < items.length; i++) {
-          if (items[i].value.position != normalized[i].position) {
-            items[i].update(normalized[i]);
+          final nextPosition = i + 1;
+          if (items[i].value.position != nextPosition) {
+            items[i].value.position = nextPosition;
           }
         }
         mutateRows(() => _rows.replaceRows(items));

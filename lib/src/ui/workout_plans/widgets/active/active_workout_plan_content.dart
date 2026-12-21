@@ -37,7 +37,8 @@ class ActiveWorkoutPlanContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
-    final displayState = (isLoading && state.workoutPlan == null)
+    final showSkeleton = isLoading && state.workoutPlan == null;
+    final displayState = showSkeleton
         ? ActiveWorkoutPlanDummyData.dummyState
         : state;
 
@@ -69,39 +70,41 @@ class ActiveWorkoutPlanContent extends StatelessWidget {
         ? (displayState.completedWorkouts / displayState.totalWorkouts) * 100
         : 0;
 
-    return AppSkeleton(
-      enabled: isLoading,
-      child: CustomScrollView(
-        slivers: [
+    final scrollView = CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: ActivePlanProgressSummary(
+            planName: plan.name,
+            description: plan.description,
+            completedWorkouts: displayState.completedWorkouts,
+            totalWorkouts: displayState.totalWorkouts,
+            progressPercentage: progressPercentage,
+            completedWeeks: WorkoutPlanScheduleUtils.countFinishedWeeks(
+              weeks: plan.weeks ?? const [],
+              workoutPlanRecord: record,
+            ).clamp(0, plan.totalWeeks),
+            totalWeeks: plan.totalWeeks,
+          ),
+        ),
+        if (plan.weeks != null && plan.weeks!.isNotEmpty) ...[
+          SliverToBoxAdapter(child: SizedBox(height: sizes.spacing)),
           SliverToBoxAdapter(
-            child: ActivePlanProgressSummary(
-              planName: plan.name,
-              description: plan.description,
-              completedWorkouts: displayState.completedWorkouts,
-              totalWorkouts: displayState.totalWorkouts,
-              progressPercentage: progressPercentage,
-              completedWeeks: WorkoutPlanScheduleUtils.countFinishedWeeks(
-                weeks: plan.weeks ?? const [],
-                workoutPlanRecord: record,
-              ).clamp(0, plan.totalWeeks),
-              totalWeeks: plan.totalWeeks,
+            child: ActiveWorkoutPlanScheduleCard(
+              weeks: plan.weeks!,
+              currentWeekNum: effectiveProgress.currentWeekNum,
+              relativeDayIndex: effectiveProgress.relativeDayIndex,
+              workoutPlanRecord: record,
+              isLoading: isLoading,
+              effectiveProgressResolved: true,
             ),
           ),
-          if (plan.weeks != null && plan.weeks!.isNotEmpty) ...[
-            SliverToBoxAdapter(child: SizedBox(height: sizes.spacing)),
-            SliverToBoxAdapter(
-              child: ActiveWorkoutPlanScheduleCard(
-                weeks: plan.weeks!,
-                currentWeekNum: effectiveProgress.currentWeekNum,
-                relativeDayIndex: effectiveProgress.relativeDayIndex,
-                workoutPlanRecord: record,
-                isLoading: isLoading,
-              ),
-            ),
-          ],
-          SliverPadding(padding: EdgeInsets.only(bottom: sizes.doubleSpacing)),
         ],
-      ),
+        SliverPadding(padding: EdgeInsets.only(bottom: sizes.doubleSpacing)),
+      ],
     );
+
+    return showSkeleton
+        ? AppSkeleton(enabled: true, child: scrollView)
+        : scrollView;
   }
 }

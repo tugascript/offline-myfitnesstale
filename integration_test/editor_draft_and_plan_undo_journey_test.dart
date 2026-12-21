@@ -101,12 +101,7 @@ void main() {
       await _pumpUntilDraftContains(tester, db, 'Draft Recovery v1');
 
       // Block UPDATE on editor_drafts and make Edit v2.
-      await db.execute('''
-        CREATE TRIGGER fail_draft_update BEFORE UPDATE ON ${EditorDraft.table}
-        BEGIN
-          SELECT RAISE(ABORT, 'simulated draft update failure');
-        END;
-      ''');
+      await _setDraftTrigger(db, 'fail_draft_update', 'UPDATE');
       await _updateWorkoutNameInHeader(tester, harness, 'Draft Recovery v2');
       await tester.pump(const Duration(milliseconds: 500));
       await harness.pumpUntilFound(
@@ -157,12 +152,7 @@ void main() {
       await harness.pumpUntilFound(tester, find.text('Draft Recovery v2'));
 
       // Block DELETE on editor_drafts and revert header back to clean.
-      await db.execute('''
-        CREATE TRIGGER fail_draft_delete BEFORE DELETE ON ${EditorDraft.table}
-        BEGIN
-          SELECT RAISE(ABORT, 'simulated draft delete failure');
-        END;
-      ''');
+      await _setDraftTrigger(db, 'fail_draft_delete', 'DELETE');
       await _updateWorkoutNameInHeader(
         tester,
         harness,
@@ -225,24 +215,8 @@ void main() {
       await harness.pumpUntilFound(tester, find.text('Monday'));
       await tester.ensureVisible(find.text('Monday'));
       await tester.tap(find.text('Monday'));
-      await harness.pumpUntilFound(tester, find.text('Add Workout'));
-      await tester.ensureVisible(find.text('Add Workout'));
-      await tester.tap(find.text('Add Workout'));
-      await harness.pumpUntilFound(tester, find.text('Select Workout'));
-      await tester.ensureVisible(find.text('Select Workout').last);
-      await tester.tap(find.text('Select Workout').last);
-      await harness.pumpUntilFound(tester, find.text(workoutNames[0]));
-      await tester.tap(find.text(workoutNames[0]).last);
-      await harness.pumpUntilAbsent(tester, find.byType(Dialog));
-
-      await tester.ensureVisible(find.text('Add Workout'));
-      await tester.tap(find.text('Add Workout'));
-      await harness.pumpUntilFound(tester, find.text('Select Workout'));
-      await tester.ensureVisible(find.text('Select Workout').last);
-      await tester.tap(find.text('Select Workout').last);
-      await harness.pumpUntilFound(tester, find.text(workoutNames[1]));
-      await tester.tap(find.text(workoutNames[1]).last);
-      await harness.pumpUntilAbsent(tester, find.byType(Dialog));
+      await _pickWorkoutForDay(tester, harness, workoutNames[0]);
+      await _pickWorkoutForDay(tester, harness, workoutNames[1]);
 
       await tester.tap(find.text('DONE'));
       await tester.pumpAndSettle();
@@ -335,6 +309,28 @@ void main() {
       );
     },
   );
+}
+
+Future<void> _setDraftTrigger(Database db, String name, String event) =>
+    db.execute('''
+      CREATE TRIGGER $name BEFORE $event ON ${EditorDraft.table}
+      BEGIN SELECT RAISE(ABORT, 'simulated $event failure'); END;
+    ''');
+
+Future<void> _pickWorkoutForDay(
+  WidgetTester tester,
+  DeviceTestHarness harness,
+  String workoutName,
+) async {
+  await harness.pumpUntilFound(tester, find.text('Add Workout'));
+  await tester.ensureVisible(find.text('Add Workout'));
+  await tester.tap(find.text('Add Workout'));
+  await harness.pumpUntilFound(tester, find.text('Select Workout'));
+  await tester.ensureVisible(find.text('Select Workout').last);
+  await tester.tap(find.text('Select Workout').last);
+  await harness.pumpUntilFound(tester, find.text(workoutName));
+  await tester.tap(find.text(workoutName).last);
+  await harness.pumpUntilAbsent(tester, find.byType(Dialog));
 }
 
 Future<void> _updateWorkoutNameInHeader(

@@ -810,32 +810,26 @@ abstract final class WorkoutPlanScheduleUtils {
     required WorkoutPlanDayDto day,
     required int weekNum,
     required WorkoutPlanRecordDto? workoutPlanRecord,
+  }) => _isDayFinishedIndexed(
+    day: day,
+    weekNum: weekNum,
+    index: _RecordIndex.fromRecord(workoutPlanRecord),
+  );
+
+  static bool _isDayFinishedIndexed({
+    required WorkoutPlanDayDto day,
+    required int weekNum,
+    required _RecordIndex index,
   }) {
     if (!_hasScheduledWorkouts(day)) {
       return false;
     }
-
-    final dayRecords =
-        workoutPlanRecord?.weeks
-            .where((rw) => rw.week == weekNum)
-            .expand((rw) => rw.days)
-            .where((rd) => rd.day == day.day)
-            .toList() ??
-        const [];
-
-    if (dayRecords.any(
-      (rd) => rd.completedAt != null || isTerminalStatus(rd.status),
-    )) {
+    if (index.finishedDays.contains((weekNum, day.day))) {
       return true;
     }
-
-    final records = dayRecords.expand((rd) => rd.workouts).toList();
     final targetWorkouts = completionTargetWorkouts(day);
-
     return targetWorkouts.every(
-      (pw) => records.any(
-        (r) => r.position == pw.position && isTerminalStatus(r.status),
-      ),
+      (pw) => index.finishedSlots.contains((weekNum, day.day, pw.position)),
     );
   }
 
@@ -848,42 +842,43 @@ abstract final class WorkoutPlanScheduleUtils {
     required WorkoutPlanRecordDto? workoutPlanRecord,
     bool treatOptionalOnlyAsFinished = false,
   }) {
-    final hasFinishedRecord =
-        workoutPlanRecord?.weeks
-            .where((rw) => rw.week == weekNum)
-            .any(
-              (rw) => rw.completedAt != null || isTerminalStatus(rw.status),
-            ) ??
-        false;
-    if (hasFinishedRecord) {
-      return true;
-    }
+    final status = _classifyWeek(
+      weeks: weeks,
+      weekNum: weekNum,
+      index: _RecordIndex.fromRecord(workoutPlanRecord),
+    );
+    return status.explicit ||
+        (treatOptionalOnlyAsFinished && status.optionalOnly);
+  }
 
+  static ({bool explicit, bool optionalOnly}) _classifyWeek({
+    required List<WorkoutPlanWeekDto> weeks,
+    required int weekNum,
+    required _RecordIndex index,
+  }) {
+    if (index.finishedWeeks.contains(weekNum)) {
+      return (explicit: true, optionalOnly: false);
+    }
     final group = _blockFor(weeks, weekNum);
     if (group == null) {
-      return false;
+      return (explicit: false, optionalOnly: false);
     }
-
     final projectedDays = resolveDaysForWeek(week: group, weekNum: weekNum);
     final requiredDays = projectedDays.where(isDayRequired).toList();
-    if (requiredDays.isEmpty && treatOptionalOnlyAsFinished) {
-      return true;
+    if (requiredDays.isEmpty) {
+      final scheduledDays = projectedDays.where(_hasScheduledWorkouts).toList();
+      final allOptionalFinished =
+          scheduledDays.isNotEmpty &&
+          scheduledDays.every(
+            (day) =>
+                _isDayFinishedIndexed(day: day, weekNum: weekNum, index: index),
+          );
+      return (explicit: allOptionalFinished, optionalOnly: true);
     }
-    final targetDays = requiredOrAll(
-      requiredDays,
-      projectedDays.where(_hasScheduledWorkouts).toList(),
+    final allRequiredFinished = requiredDays.every(
+      (day) => _isDayFinishedIndexed(day: day, weekNum: weekNum, index: index),
     );
-    if (targetDays.isEmpty) {
-      return false;
-    }
-
-    return targetDays.every(
-      (day) => isDayFinished(
-        day: day,
-        weekNum: weekNum,
-        workoutPlanRecord: workoutPlanRecord,
-      ),
-    );
+    return (explicit: allRequiredFinished, optionalOnly: false);
   }
 
   /// Counts how many calendar weeks from week `1` through the last week in
@@ -897,19 +892,16 @@ abstract final class WorkoutPlanScheduleUtils {
     }
     final maxWeek = _lastWeek(weeks);
     final hasAnyRequiredDays = _hasAnyRequiredDays(weeks);
-    final explicitlyFinished = List<bool>.generate(
+    final index = _RecordIndex.fromRecord(workoutPlanRecord);
+    final statuses = List<({bool explicit, bool optionalOnly})>.generate(
       maxWeek + 1,
-      (w) =>
-          w > 0 &&
-          isWeekFinished(
-            weeks: weeks,
-            weekNum: w,
-            workoutPlanRecord: workoutPlanRecord,
-          ),
+      (w) => w > 0
+          ? _classifyWeek(weeks: weeks, weekNum: w, index: index)
+          : (explicit: false, optionalOnly: false),
     );
     int lastExplicitlyFinishedWeek = 0;
     for (int w = maxWeek; w >= 1; w--) {
-      if (explicitlyFinished[w]) {
+      if (statuses[w].explicit) {
         lastExplicitlyFinishedWeek = w;
         break;
       }
@@ -919,18 +911,13 @@ abstract final class WorkoutPlanScheduleUtils {
     var passedPrefix = true;
     var hasExplicitlyFinished = false;
     for (int w = 1; w <= maxWeek; w++) {
-      if (explicitlyFinished[w]) {
+      final status = statuses[w];
+      if (status.explicit) {
         finished++;
         hasExplicitlyFinished = true;
         continue;
       }
-      if (hasAnyRequiredDays &&
-          isWeekFinished(
-            weeks: weeks,
-            weekNum: w,
-            workoutPlanRecord: workoutPlanRecord,
-            treatOptionalOnlyAsFinished: true,
-          )) {
+      if (hasAnyRequiredDays && status.optionalOnly) {
         final isPassed =
             workoutPlanRecord.status.isFinished ||
             w < lastExplicitlyFinishedWeek ||
@@ -997,16 +984,15 @@ abstract final class WorkoutPlanScheduleUtils {
       );
     }
     final hasAnyRequiredDays = _hasAnyRequiredDays(weeks);
+    final index = _RecordIndex.fromRecord(workoutPlanRecord);
 
     int effectiveWeek = calendarWeekNum;
     bool foundUnfinishedWeek = false;
     for (int w = calendarWeekNum; w <= maxWeek; w++) {
-      if (!isWeekFinished(
-        weeks: weeks,
-        weekNum: w,
-        workoutPlanRecord: workoutPlanRecord,
-        treatOptionalOnlyAsFinished: hasAnyRequiredDays,
-      )) {
+      final status = _classifyWeek(weeks: weeks, weekNum: w, index: index);
+      final isFinished =
+          status.explicit || (hasAnyRequiredDays && status.optionalOnly);
+      if (!isFinished) {
         effectiveWeek = w;
         foundUnfinishedWeek = true;
         break;
@@ -1044,10 +1030,10 @@ abstract final class WorkoutPlanScheduleUtils {
     WorkoutPlanDayDto? findNextUnfinishedDay({int afterDay = 0}) {
       bool isCandidate(WorkoutPlanDayDto day) =>
           day.day > afterDay &&
-          !isDayFinished(
+          !_isDayFinishedIndexed(
             day: day,
             weekNum: effectiveWeek,
-            workoutPlanRecord: workoutPlanRecord,
+            index: index,
           );
       return sortedRequiredDays.where(isCandidate).firstOrNull ??
           sortedWorkoutDays.where(isCandidate).firstOrNull;
@@ -1067,10 +1053,10 @@ abstract final class WorkoutPlanScheduleUtils {
         .where((d) => d.day == calendarDayNum)
         .firstOrNull;
     if (todayPlanDay != null &&
-        isDayFinished(
+        _isDayFinishedIndexed(
           day: todayPlanDay,
           weekNum: effectiveWeek,
-          workoutPlanRecord: workoutPlanRecord,
+          index: index,
         )) {
       final nextDay = findNextUnfinishedDay(afterDay: calendarDayNum);
       if (nextDay != null) {
@@ -1079,5 +1065,52 @@ abstract final class WorkoutPlanScheduleUtils {
     }
 
     return (currentWeekNum: effectiveWeek, relativeDayIndex: calendarDayNum);
+  }
+}
+
+final class _RecordIndex {
+  final Set<int> finishedWeeks;
+  final Set<(int, int)> finishedDays;
+  final Set<(int, int, int)> finishedSlots;
+
+  const _RecordIndex._({
+    required this.finishedWeeks,
+    required this.finishedDays,
+    required this.finishedSlots,
+  });
+
+  factory _RecordIndex.fromRecord(WorkoutPlanRecordDto? record) {
+    if (record == null) {
+      return const _RecordIndex._(
+        finishedWeeks: {},
+        finishedDays: {},
+        finishedSlots: {},
+      );
+    }
+    final finishedWeeks = <int>{};
+    final finishedDays = <(int, int)>{};
+    final finishedSlots = <(int, int, int)>{};
+    for (final rw in record.weeks) {
+      if (rw.completedAt != null ||
+          WorkoutPlanScheduleUtils.isTerminalStatus(rw.status)) {
+        finishedWeeks.add(rw.week);
+      }
+      for (final rd in rw.days) {
+        if (rd.completedAt != null ||
+            WorkoutPlanScheduleUtils.isTerminalStatus(rd.status)) {
+          finishedDays.add((rw.week, rd.day));
+        }
+        for (final workout in rd.workouts) {
+          if (WorkoutPlanScheduleUtils.isTerminalStatus(workout.status)) {
+            finishedSlots.add((rw.week, rd.day, workout.position));
+          }
+        }
+      }
+    }
+    return _RecordIndex._(
+      finishedWeeks: finishedWeeks,
+      finishedDays: finishedDays,
+      finishedSlots: finishedSlots,
+    );
   }
 }

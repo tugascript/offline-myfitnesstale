@@ -508,37 +508,12 @@ void main() {
         ).toMap(),
       );
 
-      // Mismatched ownership ID should be ignored.
-      await planRecordRepository.undoSkipPlanSlots(
-        workoutPlanRecordId: activePlanRecordId,
-        week: 1,
-        slots: [
-          UndoSkipPlanSlotInput(
-            week: 1,
-            day: 1,
-            workoutPosition: 1,
-            planWorkoutRecordId: planWorkoutRecordId,
-            workoutRecordId: workoutRecordId + 999,
-            wasNewlyCreated: false,
-            previousStatus: ProgressStatus.abandoned,
-          ),
-        ],
-      );
-      final stillSkipped = (await db.query(
-        WorkoutRecord.table,
-        where: WorkoutRecordColumns.id.equal,
-        whereArgs: [workoutRecordId],
-      )).single;
-      expect(
-        stillSkipped[WorkoutRecordColumns.status.value],
-        ProgressStatus.skipped.value,
-      );
-
-      // Matching slot restores abandoned status and preserves droppedAt.
-      await planRecordRepository.undoSkipPlanSlots(
-        workoutPlanRecordId: activePlanRecordId,
-        week: 1,
-        slots: [
+      Future<Map<String, Object?>> queryById(
+        String table,
+        String idCol,
+        int id,
+      ) async => (await db.query(table, where: idCol, whereArgs: [id])).single;
+      UndoSkipPlanSlotInput undoSlot(int workoutRecordId) =>
           UndoSkipPlanSlotInput(
             week: 1,
             day: 1,
@@ -547,14 +522,33 @@ void main() {
             workoutRecordId: workoutRecordId,
             wasNewlyCreated: false,
             previousStatus: ProgressStatus.abandoned,
-          ),
-        ],
+          );
+      // Mismatched ownership ID should be ignored.
+      await planRecordRepository.undoSkipPlanSlots(
+        workoutPlanRecordId: activePlanRecordId,
+        week: 1,
+        slots: [undoSlot(workoutRecordId + 999)],
       );
-      final restored = (await db.query(
+      final stillSkipped = await queryById(
         WorkoutRecord.table,
-        where: WorkoutRecordColumns.id.equal,
-        whereArgs: [workoutRecordId],
-      )).single;
+        WorkoutRecordColumns.id.equal,
+        workoutRecordId,
+      );
+      expect(
+        stillSkipped[WorkoutRecordColumns.status.value],
+        ProgressStatus.skipped.value,
+      );
+      // Matching slot restores abandoned status and preserves droppedAt.
+      await planRecordRepository.undoSkipPlanSlots(
+        workoutPlanRecordId: activePlanRecordId,
+        week: 1,
+        slots: [undoSlot(workoutRecordId)],
+      );
+      final restored = await queryById(
+        WorkoutRecord.table,
+        WorkoutRecordColumns.id.equal,
+        workoutRecordId,
+      );
       expect(
         restored[WorkoutRecordColumns.status.value],
         ProgressStatus.abandoned.value,
