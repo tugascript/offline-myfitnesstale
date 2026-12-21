@@ -78,6 +78,7 @@ final class BackupPlatformChannels {
 
   private let presenterProvider: (() -> UIViewController?)?
   private var activeFolderPickerDelegate: FolderPickerDelegate?
+  private(set) var didUpdateSchedule = false
 
   init(presenterProvider: (() -> UIViewController?)?) {
     self.presenterProvider = presenterProvider
@@ -708,11 +709,14 @@ final class BackupPlatformChannels {
       let earliestSeconds = Double(args?["earliestBeginSeconds"] as? Int ?? Int(intervalSeconds))
       let requiresNetwork = args?["requiresNetwork"] as? Bool ?? true
       let lastCompletedAt = (args?["lastCompletedAt"] as? NSNumber)?.doubleValue
-      DispatchQueue.global(qos: .utility).async {
+      DispatchQueue.global(qos: .utility).async { [weak self] in
         defaults.set(enabled, forKey: Self.scheduleEnabledKey)
         if !enabled {
           BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.scheduledBackupTaskId)
-          Self.completeOnMain(result, nil)
+          DispatchQueue.main.async {
+            self?.didUpdateSchedule = true
+            result(nil)
+          }
           return
         }
         defaults.set(max(60, intervalSeconds), forKey: Self.scheduleIntervalKey)
@@ -721,7 +725,10 @@ final class BackupPlatformChannels {
           defaults.set(lastCompletedAt, forKey: Self.scheduleLastCompletedKey)
         }
         Self.registerBackgroundTaskRequest(earliestBeginSeconds: earliestSeconds, requiresNetwork: requiresNetwork)
-        Self.completeOnMain(result, nil)
+        DispatchQueue.main.async {
+          self?.didUpdateSchedule = true
+          result(nil)
+        }
       }
     case "recordLastCompletedAt":
       let args = call.arguments as? [String: Any]
@@ -730,10 +737,13 @@ final class BackupPlatformChannels {
       }
       result(nil)
     case "cancelSchedule":
-      DispatchQueue.global(qos: .utility).async {
+      DispatchQueue.global(qos: .utility).async { [weak self] in
         defaults.set(false, forKey: Self.scheduleEnabledKey)
         BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.scheduledBackupTaskId)
-        Self.completeOnMain(result, nil)
+        DispatchQueue.main.async {
+          self?.didUpdateSchedule = true
+          result(nil)
+        }
       }
     default:
       result(FlutterMethodNotImplemented)

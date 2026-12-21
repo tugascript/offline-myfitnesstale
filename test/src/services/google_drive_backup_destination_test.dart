@@ -688,4 +688,93 @@ void main() {
       expect(await target.readAsBytes(), [1, 2, 3, 4, 5, 6]);
     },
   );
+
+  test('uploadBackup times out and aborts request when connection stalls before reading body', () async {
+    final auth = _FakeGoogleDriveAuthClient([
+      const GoogleDriveAuthResult(accessToken: 'token-1'),
+    ]);
+    var aborted = false;
+    final client = MockClient.streaming((request, bodyStream) {
+      expect(request, isA<http.Abortable>());
+      final abortable = request as http.Abortable;
+      abortable.abortTrigger?.then((_) {
+        aborted = true;
+      });
+      return Completer<http.StreamedResponse>().future;
+    });
+    final staged = File(p.join(tempDir.path, 'stall_before_body.emftbackup'));
+    await staged.writeAsBytes(Uint8List.fromList([1, 2, 3, 4]));
+
+    final dest = GoogleDriveBackupDestination(
+      authClient: auth,
+      httpClient: client,
+      requestTimeout: const Duration(milliseconds: 50),
+    );
+
+    await expectLater(
+      () => dest.uploadBackup(
+        stagedFile: staged,
+        fileName: 'my_fitness_tale_backup_20261216_020000.emftbackup',
+        encrypted: true,
+        schemaVersion: 1,
+        destinationUri: 'folder-1',
+      ),
+      throwsA(
+        isA<BackupDestinationException>().having(
+          (e) => e.code,
+          'code',
+          BackupErrorCode.networkError,
+        ),
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(aborted, isTrue);
+  });
+
+  test('uploadBackup times out and aborts request when connection stalls mid-body streaming', () async {
+    final auth = _FakeGoogleDriveAuthClient([
+      const GoogleDriveAuthResult(accessToken: 'token-1'),
+    ]);
+    var aborted = false;
+    StreamSubscription<List<int>>? bodySubscription;
+    final client = MockClient.streaming((request, bodyStream) {
+      expect(request, isA<http.Abortable>());
+      final abortable = request as http.Abortable;
+      abortable.abortTrigger?.then((_) {
+        aborted = true;
+        unawaited(bodySubscription?.cancel());
+      });
+      bodySubscription = bodyStream.listen((_) {
+        bodySubscription?.pause();
+      });
+      return Completer<http.StreamedResponse>().future;
+    });
+    final staged = File(p.join(tempDir.path, 'stall_mid_body.emftbackup'));
+    await staged.writeAsBytes(Uint8List(256 * 1024));
+
+    final dest = GoogleDriveBackupDestination(
+      authClient: auth,
+      httpClient: client,
+      requestTimeout: const Duration(milliseconds: 50),
+    );
+
+    await expectLater(
+      () => dest.uploadBackup(
+        stagedFile: staged,
+        fileName: 'my_fitness_tale_backup_20261216_020000.emftbackup',
+        encrypted: true,
+        schemaVersion: 1,
+        destinationUri: 'folder-1',
+      ),
+      throwsA(
+        isA<BackupDestinationException>().having(
+          (e) => e.code,
+          'code',
+          BackupErrorCode.networkError,
+        ),
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(aborted, isTrue);
+  });
 }

@@ -584,12 +584,41 @@ final class GoogleDriveBackupDestination implements BackupDestination {
     final suffixBytes = utf8.encode('\r\n--$boundary--\r\n');
     final fileLength = await stagedFile.length();
 
-    final request = http.StreamedRequest('POST', Uri.parse(_driveUploadUrl))
-      ..headers.addAll({
-        ..._authHeaders(token),
-        'Content-Type': 'multipart/related; boundary=$boundary',
-      })
-      ..contentLength = prefixBytes.length + fileLength + suffixBytes.length;
+    final abortCompleter = Completer<void>();
+    final fileCancelCompleter = Completer<void>();
+    void abortRequest() {
+      if (!abortCompleter.isCompleted) {
+        abortCompleter.complete();
+      }
+      if (!fileCancelCompleter.isCompleted) {
+        fileCancelCompleter.complete();
+      }
+    }
+
+    void cancelFileStream() {
+      if (!fileCancelCompleter.isCompleted) {
+        fileCancelCompleter.complete();
+      }
+    }
+
+    final request =
+        http.AbortableStreamedRequest(
+            'POST',
+            Uri.parse(_driveUploadUrl),
+            abortTrigger: abortCompleter.future,
+          )
+          ..headers.addAll({
+            ..._authHeaders(token),
+            'Content-Type': 'multipart/related; boundary=$boundary',
+          })
+          ..contentLength =
+              prefixBytes.length + fileLength + suffixBytes.length;
+
+    void closeSinkSafely() {
+      try {
+        unawaited(request.sink.close().catchError((_) {}));
+      } catch (_) {}
+    }
 
     Object? sendError;
     StackTrace? sendStackTrace;
@@ -599,42 +628,67 @@ final class GoogleDriveBackupDestination implements BackupDestination {
           onError: (Object error, StackTrace st) {
             sendError = error;
             sendStackTrace = st;
+            abortRequest();
             return null;
           },
         );
 
+    Object? bodyError;
+    StackTrace? bodyStackTrace;
+    unawaited(() async {
+      try {
+        request.sink.add(prefixBytes);
+        await request.sink.addStream(
+          _cancelableFileStream(stagedFile, fileCancelCompleter.future),
+        );
+        if (!abortCompleter.isCompleted) {
+          request.sink.add(suffixBytes);
+        }
+        closeSinkSafely();
+      } catch (e, st) {
+        bodyError = e;
+        bodyStackTrace = st;
+        abortRequest();
+        closeSinkSafely();
+      }
+    }());
+
+    final http.StreamedResponse? streamed;
     try {
-      request.sink.add(prefixBytes);
-      await request.sink.addStream(stagedFile.openRead());
-      request.sink.add(suffixBytes);
-      await request.sink.close();
-    } catch (e) {
+      streamed = await responseFuture.timeout(_requestTimeout);
+    } on TimeoutException {
+      abortRequest();
       unawaited(
         responseFuture.then((r) => r?.stream.drain<void>(), onError: (_) {}),
       );
-      try {
-        await request.sink.close();
-      } catch (_) {}
-      if (e is BackupDestinationException) rethrow;
-      if (e is FileSystemException ||
-          e is SocketException ||
-          e is http.ClientException) {
-        throw const BackupDestinationException(
-          BackupErrorCode.networkError,
-          'Network error while uploading backup to Google Drive.',
-        );
-      }
-      rethrow;
+      closeSinkSafely();
+      throw const BackupDestinationException(
+        BackupErrorCode.networkError,
+        'Google Drive upload timed out.',
+      );
     }
 
-    final streamed = await responseFuture;
     if (streamed == null) {
-      Error.throwWithStackTrace(sendError!, sendStackTrace!);
+      abortRequest();
+      closeSinkSafely();
+      _throwUploadError(
+        bodyError ?? sendError!,
+        bodyError != null ? bodyStackTrace! : sendStackTrace!,
+      );
     }
-    final body = await _send(() => streamed.stream.bytesToString());
-    if (streamed.statusCode == 404) throw const _FolderNotFoundException();
-    if (streamed.statusCode < 200 || streamed.statusCode >= 300) {
-      _throwHttpStatusError(streamed.statusCode, body);
+    final response = streamed;
+    // Cancel the file stream without completing abortCompleter because
+    // IOClient re-binds abortTrigger to abort the response body stream.
+    cancelFileStream();
+    if (bodyError != null) {
+      unawaited(response.stream.drain<void>().catchError((_) {}));
+      _throwUploadError(bodyError!, bodyStackTrace!);
+    }
+
+    final body = await _send(() => response.stream.bytesToString());
+    if (response.statusCode == 404) throw const _FolderNotFoundException();
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      _throwHttpStatusError(response.statusCode, body);
     }
 
     final decoded = _decodeJsonMap(body);
@@ -652,6 +706,74 @@ final class GoogleDriveBackupDestination implements BackupDestination {
       destinationUri: folderId,
       destinationLabel: backupFolderName,
     );
+  }
+
+  Stream<List<int>> _cancelableFileStream(
+    File file,
+    Future<void> cancelSignal,
+  ) {
+    late final StreamController<List<int>> controller;
+    StreamSubscription<List<int>>? subscription;
+    var cancelled = false;
+
+    void cancelUnderlying() {
+      if (cancelled) return;
+      cancelled = true;
+      unawaited(subscription?.cancel());
+      if (!controller.isClosed) {
+        unawaited(controller.close());
+      }
+    }
+
+    controller = StreamController<List<int>>(
+      onListen: () {
+        if (cancelled) {
+          unawaited(controller.close());
+          return;
+        }
+        subscription = file.openRead().listen(
+          controller.add,
+          onError: controller.addError,
+          onDone: () {
+            cancelled = true;
+            if (!controller.isClosed) {
+              unawaited(controller.close());
+            }
+          },
+          cancelOnError: true,
+        );
+      },
+      onPause: () => subscription?.pause(),
+      onResume: () => subscription?.resume(),
+      onCancel: () {
+        cancelled = true;
+        return subscription?.cancel();
+      },
+    );
+
+    unawaited(cancelSignal.whenComplete(cancelUnderlying));
+    return controller.stream;
+  }
+
+  Never _throwUploadError(Object error, StackTrace stackTrace) {
+    if (error is BackupDestinationException) {
+      Error.throwWithStackTrace(error, stackTrace);
+    }
+    if (error is TimeoutException) {
+      throw const BackupDestinationException(
+        BackupErrorCode.networkError,
+        'Google Drive upload timed out.',
+      );
+    }
+    if (error is FileSystemException ||
+        error is SocketException ||
+        error is http.ClientException) {
+      throw const BackupDestinationException(
+        BackupErrorCode.networkError,
+        'Network error while uploading backup to Google Drive.',
+      );
+    }
+    Error.throwWithStackTrace(error, stackTrace);
   }
 
   Future<Map<String, dynamic>> _requestJson(
