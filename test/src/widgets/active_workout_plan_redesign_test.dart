@@ -81,9 +81,12 @@ class _UndoTrackingPlanRecordCubit extends WorkoutPlanRecordCubit {
     Map<int, List<WorkoutPlanWorkoutRecordDto>> existingRecordsByDay = const {},
   }) async {
     skipWeekCalls++;
+    emit(state.copyWith(isLoading: true));
+    await Future<void>.delayed(Duration.zero);
     if (skippedRecordToEmit != null) {
       emit(
         state.copyWith(
+          isLoading: false,
           currentPlanRecord: state.currentPlanRecord.copyWith(
             currentPlanRecord: Nullable(skippedRecordToEmit),
           ),
@@ -589,11 +592,12 @@ void main() {
                 builder: (context, state) => AppScaffold(
                   title: 'Undo Plan',
                   actions: [
-                    ActivePlanAppBarMenu(
-                      state: state.currentPlanRecord,
-                      isLoading: state.isLoading,
-                      onDelete: () {},
-                    ),
+                    if (!state.isLoading)
+                      ActivePlanAppBarMenu(
+                        state: state.currentPlanRecord,
+                        isLoading: false,
+                        onDelete: () {},
+                      ),
                   ],
                   body: const SizedBox.shrink(),
                 ),
