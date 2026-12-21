@@ -131,6 +131,7 @@ class ActivePlanAppBarMenu extends StatelessWidget {
     );
     if (confirmed != true || !context.mounted) return;
 
+    final showUndo = captureUndoSkipSnackBar(context, cubit: cubit);
     final beforeRecord = cubit.state.currentPlanRecord.currentPlanRecord;
     final ok = await cubit.skipPlanWeek(
       workoutPlanRecordId: record.id,
@@ -138,7 +139,7 @@ class ActivePlanAppBarMenu extends StatelessWidget {
       workoutsByDay: workoutsByDay,
       existingRecordsByDay: recordsByDay,
     );
-    if (!ok || !context.mounted) return;
+    if (!ok) return;
 
     final afterRecord = cubit.state.currentPlanRecord.currentPlanRecord;
     final undoSlots = UndoSkipPlanSlotInput.diffSkippedSlots(
@@ -148,9 +149,7 @@ class ActivePlanAppBarMenu extends StatelessWidget {
     );
     if (undoSlots.isEmpty) return;
 
-    showUndoSkipSnackBar(
-      context,
-      cubit: cubit,
+    showUndo(
       message: 'Skipped Week $weekNum',
       planRecordId: record.id,
       week: weekNum,
