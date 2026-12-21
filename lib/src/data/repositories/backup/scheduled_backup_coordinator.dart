@@ -229,7 +229,7 @@ final class ScheduledBackupCoordinator {
         now: now,
       );
       if (passkeyResult.isErr()) return err(passkeyResult.error);
-      final passkey = passkeyResult.value;
+      final (:passkey, :passkeyId) = passkeyResult.value;
 
       final snapshotResult = await _captureRawExportSnapshot(
         failureDescription: 'Failed to capture database snapshot for backup',
@@ -255,6 +255,7 @@ final class ScheduledBackupCoordinator {
           config: config,
           staged: staged,
           now: now,
+          passkeyId: passkeyId,
         );
       } finally {
         await _fileStorageService.deleteFileQuietly(
@@ -298,12 +299,14 @@ final class ScheduledBackupCoordinator {
     }
   }
 
-  Future<Result<String?, ServiceError<BackupErrorCode>>>
+  Future<
+    Result<({String? passkey, int? passkeyId}), ServiceError<BackupErrorCode>>
+  >
   _resolvePasskeyForBackup({
     required BackupConfig config,
     required int now,
   }) async {
-    if (!config.encrypted) return ok(null);
+    if (!config.encrypted) return ok((passkey: null, passkeyId: null));
     final passkeyRead = await _configStore.readStoredPasskeySafe();
     if (passkeyRead.readFailed) {
       final failure = await _failWithConfigError(
@@ -326,7 +329,8 @@ final class ScheduledBackupCoordinator {
       );
       return err(failure.error);
     }
-    return ok(passkey);
+    final passkeyId = await _selectLatestPasskeyId();
+    return ok((passkey: passkey, passkeyId: passkeyId));
   }
 
   Future<Result<ScheduledBackupRunResult, ServiceError<BackupErrorCode>>>
@@ -368,6 +372,7 @@ final class ScheduledBackupCoordinator {
     }
 
     final now = _nowUnix();
+    final priorLastErrorAt = loadedConfig.lastErrorAt;
     final activeCheck = await _hasActiveInProgressRun(now, loadedConfig);
     if (activeCheck.hasFresh) {
       return stopOk(ScheduledBackupRunOutcome.alreadyRunning);
@@ -377,6 +382,8 @@ final class ScheduledBackupCoordinator {
     if (!forceImmediate) {
       final lastCompleted = await _configStore.selectLatestCompletedBackupModel(
         provider: config.provider,
+        destinationUri: config.destinationUri,
+        matchDestinationUri: true,
       );
       if (lastCompleted?.finishedAt != null) {
         final elapsed = now - lastCompleted!.finishedAt!;
@@ -385,10 +392,9 @@ final class ScheduledBackupCoordinator {
         }
       }
       if (!isBackground &&
-          config.lastErrorAt != null &&
-          now >= config.lastErrorAt! &&
-          (now - config.lastErrorAt!) <
-              foregroundErrorRetryCooldown.inSeconds) {
+          priorLastErrorAt != null &&
+          now >= priorLastErrorAt &&
+          (now - priorLastErrorAt) < foregroundErrorRetryCooldown.inSeconds) {
         return stopOk(ScheduledBackupRunOutcome.cooldownActive);
       }
     }
@@ -468,12 +474,11 @@ final class ScheduledBackupCoordinator {
     required ({File file, String fileName, int migrationVersion, int sizeBytes})
     staged,
     required int now,
+    required int? passkeyId,
   }) async {
     Backup? insertedRun;
+    var completedPersisted = false;
     try {
-      final passkeyId = config.encrypted
-          ? await _selectLatestPasskeyId()
-          : null;
       final runModel = Backup(
         provider: config.provider,
         status: BackupRunStatus.inProgress,
@@ -482,6 +487,7 @@ final class ScheduledBackupCoordinator {
         encrypted: config.encrypted,
         schemaVersion: staged.migrationVersion,
         sizeBytes: staged.sizeBytes,
+        destinationUri: config.destinationUri,
         backupConfigId: config.id,
         backupPasskeyId: passkeyId,
         createdAt: now,
@@ -505,9 +511,13 @@ final class ScheduledBackupCoordinator {
         finishedAt: Nullable(finishedAt),
         sizeBytes: Nullable(uploaded.sizeBytes),
         remoteFileId: Nullable(uploaded.remoteFileId),
+        destinationUri: Nullable(
+          uploaded.destinationUri ?? config.destinationUri,
+        ),
         updatedAt: finishedAt,
       );
       await _backupDao.update(completedModel);
+      completedPersisted = true;
 
       final configMatched = await _configStore.updateConfigIfMatching(
         config,
@@ -545,24 +555,28 @@ final class ScheduledBackupCoordinator {
         ),
       );
     } on BackupDestinationException catch (e) {
-      await _markBackupRunFailed(
-        runModel: insertedRun,
-        config: config,
-        errorCode: e.code,
-        errorMessage: e.message,
-        now: _nowUnix(),
-      );
+      if (!completedPersisted) {
+        await _markBackupRunFailed(
+          runModel: insertedRun,
+          config: config,
+          errorCode: e.code,
+          errorMessage: e.message,
+          now: _nowUnix(),
+        );
+      }
       return err(ServiceError(type: e.code, description: e.message));
     } catch (e, st) {
       _logger.severe('Scheduled backup upload failed', e, st);
       const msg = 'Failed to upload scheduled backup';
-      await _markBackupRunFailed(
-        runModel: insertedRun,
-        config: config,
-        errorCode: BackupErrorCode.unknown,
-        errorMessage: msg,
-        now: _nowUnix(),
-      );
+      if (!completedPersisted) {
+        await _markBackupRunFailed(
+          runModel: insertedRun,
+          config: config,
+          errorCode: BackupErrorCode.unknown,
+          errorMessage: msg,
+          now: _nowUnix(),
+        );
+      }
       return err(
         const ServiceError(type: BackupErrorCode.unknown, description: msg),
       );
@@ -583,13 +597,15 @@ final class ScheduledBackupCoordinator {
     if (activeRows.isEmpty) return (hasFresh: false, config: config);
 
     var hasFresh = false;
-    var reapedOrphan = false;
+    var reapedOrphanForCurrentProvider = false;
     for (final row in activeRows) {
       if (now >= row.startedAt &&
           (now - row.startedAt) <= staleInProgressThreshold.inSeconds) {
         hasFresh = true;
       } else {
-        reapedOrphan = true;
+        if (row.provider == config.provider) {
+          reapedOrphanForCurrentProvider = true;
+        }
         await _backupDao.update(
           row.copyWith(
             status: BackupRunStatus.failed,
@@ -601,7 +617,7 @@ final class ScheduledBackupCoordinator {
       }
     }
     var updatedConfig = config;
-    if (reapedOrphan && !hasFresh) {
+    if (reapedOrphanForCurrentProvider && !hasFresh) {
       await _configStore.bestEffort(
         'Failed to record orphaned backup error',
         () => _configStore.recordConfigError(

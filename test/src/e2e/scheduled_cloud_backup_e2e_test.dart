@@ -457,11 +457,7 @@ void main() {
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
         );
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 100)),
-        );
         await tester.pump();
-        expect(schedulerClient.lockAcquireCalls, 0);
 
         await harness.selectBottomNavigation(tester, 'Profile');
         await harness.pumpUntilFound(
@@ -472,6 +468,7 @@ void main() {
           tester,
           find.textContaining('Last backup:'),
         );
+        expect(schedulerClient.lockAcquireCalls, 0);
 
         // Delete passkey to trigger passkeyMissing recovery callout.
         await tester.runAsync(

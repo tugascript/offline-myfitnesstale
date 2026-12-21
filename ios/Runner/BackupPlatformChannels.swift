@@ -129,7 +129,7 @@ final class BackupPlatformChannels {
     registeredChannels.append(channel)
   }
 
-  static func registerBackgroundTaskRequest(earliestBeginSeconds: TimeInterval, requiresNetwork: Bool) {
+  static func registerBackgroundTaskRequest(earliestBeginSeconds: TimeInterval, requiresNetwork: Bool) throws {
     let request = BGProcessingTaskRequest(identifier: scheduledBackupTaskId)
     request.requiresNetworkConnectivity = requiresNetwork
     request.requiresExternalPower = false
@@ -138,8 +138,6 @@ final class BackupPlatformChannels {
       try BGTaskScheduler.shared.submit(request)
     } catch let error as BGTaskScheduler.Error where error.code == .unavailable {
       // Expected on Simulator or when background app refresh is disabled.
-    } catch {
-      NSLog("[BackupScheduler] Failed to submit BGProcessingTaskRequest: \(error.localizedDescription)")
     }
   }
 
@@ -167,8 +165,13 @@ final class BackupPlatformChannels {
     return elapsed < 0 || elapsed >= schedule.interval
   }
 
-  static func rescheduleBackgroundTaskFromDefaultsIfEnabled() {
+  static func rescheduleBackgroundTaskFromDefaultsIfEnabled(completion: (() -> Void)? = nil) {
     schedulerQueue.async {
+      defer {
+        if let completion {
+          DispatchQueue.main.async { completion() }
+        }
+      }
       guard let schedule = ScheduleDefaults.loadEnabled() else { return }
       let earliest: TimeInterval
       if schedule.lastCompleted > 0 {
@@ -177,10 +180,14 @@ final class BackupPlatformChannels {
       } else {
         earliest = schedule.interval
       }
-      registerBackgroundTaskRequest(
-        earliestBeginSeconds: earliest,
-        requiresNetwork: schedule.requiresNetwork
-      )
+      do {
+        try registerBackgroundTaskRequest(
+          earliestBeginSeconds: earliest,
+          requiresNetwork: schedule.requiresNetwork
+        )
+      } catch {
+        NSLog("[BackupScheduler] Failed to reschedule BGProcessingTaskRequest: \(error.localizedDescription)")
+      }
     }
   }
 
@@ -790,6 +797,11 @@ final class BackupPlatformChannels {
       let requiresNetwork = args?["requiresNetwork"] as? Bool ?? true
       let lastCompletedAt = (args?["lastCompletedAt"] as? NSNumber)?.doubleValue
       Self.schedulerQueue.async { [weak self] in
+        let previousEnabled = defaults.object(forKey: Self.scheduleEnabledKey)
+        let previousInterval = defaults.object(forKey: Self.scheduleIntervalKey)
+        let previousNetwork = defaults.object(forKey: Self.scheduleNetworkKey)
+        let previousLastCompleted = defaults.object(forKey: Self.scheduleLastCompletedKey)
+
         defaults.set(true, forKey: Self.scheduleEnabledKey)
         defaults.set(max(60, intervalSeconds), forKey: Self.scheduleIntervalKey)
         defaults.set(requiresNetwork, forKey: Self.scheduleNetworkKey)
@@ -798,10 +810,27 @@ final class BackupPlatformChannels {
         } else {
           defaults.removeObject(forKey: Self.scheduleLastCompletedKey)
         }
-        Self.registerBackgroundTaskRequest(earliestBeginSeconds: earliestSeconds, requiresNetwork: requiresNetwork)
-        DispatchQueue.main.async {
-          self?.didUpdateSchedule = true
-          result(nil)
+        do {
+          try Self.registerBackgroundTaskRequest(earliestBeginSeconds: earliestSeconds, requiresNetwork: requiresNetwork)
+          DispatchQueue.main.async {
+            self?.didUpdateSchedule = true
+            result(nil)
+          }
+        } catch {
+          func restore(_ value: Any?, forKey key: String) {
+            if let value {
+              defaults.set(value, forKey: key)
+            } else {
+              defaults.removeObject(forKey: key)
+            }
+          }
+          restore(previousEnabled, forKey: Self.scheduleEnabledKey)
+          restore(previousInterval, forKey: Self.scheduleIntervalKey)
+          restore(previousNetwork, forKey: Self.scheduleNetworkKey)
+          restore(previousLastCompleted, forKey: Self.scheduleLastCompletedKey)
+          DispatchQueue.main.async {
+            result(FlutterError(code: "SCHEDULER_ERR", message: error.localizedDescription, details: nil))
+          }
         }
       }
     case "recordLastCompletedAt":

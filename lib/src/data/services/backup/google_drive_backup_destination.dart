@@ -18,6 +18,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -222,14 +223,21 @@ final class GoogleDriveBackupDestination implements BackupDestination {
         );
       } on _FolderNotFoundException {
         final recreated = await _resolveOrCreateFolder(token: token);
-        return _resumableUpload(
-          token: token,
-          folderId: recreated,
-          stagedFile: stagedFile,
-          fileName: fileName,
-          encrypted: encrypted,
-          schemaVersion: schemaVersion,
-        );
+        try {
+          return await _resumableUpload(
+            token: token,
+            folderId: recreated,
+            stagedFile: stagedFile,
+            fileName: fileName,
+            encrypted: encrypted,
+            schemaVersion: schemaVersion,
+          );
+        } on _FolderNotFoundException {
+          throw const BackupDestinationException(
+            BackupErrorCode.networkError,
+            'Google Drive backup folder was unavailable during upload.',
+          );
+        }
       }
     },
   );
@@ -323,7 +331,7 @@ final class GoogleDriveBackupDestination implements BackupDestination {
       if (!_is2xx(streamed.statusCode)) {
         _throwHttpStatusError(
           streamed.statusCode,
-          await _send(() => streamed.stream.bytesToString()),
+          await _send(() => _readBoundedErrorBody(streamed.stream)),
         );
       }
 
@@ -598,7 +606,12 @@ final class GoogleDriveBackupDestination implements BackupDestination {
             totalLength: fileLength,
           );
           if (status.completed != null) return status.completed!;
-          if (status.nextOffset != null) offset = status.nextOffset!;
+          if (status.nextOffset != null) {
+            if (status.nextOffset! > offset) {
+              retriedCurrentChunk = false;
+            }
+            offset = status.nextOffset!;
+          }
           continue;
         }
 
@@ -853,6 +866,24 @@ final class GoogleDriveBackupDestination implements BackupDestination {
       }
       rethrow;
     }
+  }
+
+  Future<String> _readBoundedErrorBody(
+    http.ByteStream stream, {
+    int maxBytes = 64 * 1024,
+  }) async {
+    final builder = BytesBuilder(copy: false);
+    await for (final chunk in stream) {
+      final remaining = maxBytes - builder.length;
+      if (remaining <= 0) break;
+      if (chunk.length <= remaining) {
+        builder.add(chunk);
+      } else {
+        builder.add(chunk.sublist(0, remaining));
+        break;
+      }
+    }
+    return utf8.decode(builder.takeBytes(), allowMalformed: true);
   }
 
   static bool _is2xx(int statusCode) => statusCode >= 200 && statusCode < 300;
