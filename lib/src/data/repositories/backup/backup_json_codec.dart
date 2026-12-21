@@ -81,16 +81,16 @@ final class BackupExportSnapshot {
 
 final class BackupExportTableRows {
   final String tableName;
-  final bool isJoinTable;
+  final bool isRawRows;
   final List<Model> models;
-  final List<JoinModel> joinModels;
+  final List<Map<String, Object?>> rawRows;
 
   const BackupExportTableRows.models(this.tableName, this.models)
-    : isJoinTable = false,
-      joinModels = const [];
+    : isRawRows = false,
+      rawRows = const [];
 
-  const BackupExportTableRows.joinModels(this.tableName, this.joinModels)
-    : isJoinTable = true,
+  const BackupExportTableRows.rawRows(this.tableName, this.rawRows)
+    : isRawRows = true,
       models = const [];
 }
 
@@ -135,11 +135,18 @@ final class BackupImportValidationException implements Exception {
   const BackupImportValidationException(this.message);
 }
 
-final class _ImportTableSpec {
+final class _BackupTableSpec {
   final String tableName;
+  final String orderBy;
   final Map<String, Object?> Function(Map<String, dynamic> json) parseRow;
+  final Map<String, dynamic> Function(Map<String, Object?> row) serializeRow;
 
-  const _ImportTableSpec(this.tableName, this.parseRow);
+  const _BackupTableSpec(
+    this.tableName,
+    this.orderBy,
+    this.parseRow,
+    this.serializeRow,
+  );
 }
 
 sealed class BackupJsonCodec {
@@ -156,8 +163,36 @@ sealed class BackupJsonCodec {
   };
 
   static final List<String> importTableNames = List<String>.unmodifiable(
-    _importTableSpecs.map((spec) => spec.tableName),
+    _tableSpecs.map((spec) => spec.tableName),
   );
+
+  // Import keeps weight_goals before weight_records (FK constraint), while
+  // export preserves the historical JSON key order (weight_records first).
+  static final List<({String tableName, String orderBy})> exportTableQueries =
+      List<({String tableName, String orderBy})>.unmodifiable(() {
+        final queries = [
+          for (final spec in _tableSpecs)
+            (tableName: spec.tableName, orderBy: spec.orderBy),
+        ];
+        final weightGoalIdx = queries.indexWhere(
+          (q) => q.tableName == WeightGoal.table,
+        );
+        final weightRecordIdx = queries.indexWhere(
+          (q) => q.tableName == WeightRecord.table,
+        );
+        if (weightGoalIdx >= 0 &&
+            weightRecordIdx >= 0 &&
+            weightGoalIdx < weightRecordIdx) {
+          final goal = queries[weightGoalIdx];
+          queries[weightGoalIdx] = queries[weightRecordIdx];
+          queries[weightRecordIdx] = goal;
+        }
+        return queries;
+      }());
+
+  static final Map<String, _BackupTableSpec> _specsByTable = {
+    for (final spec in _tableSpecs) spec.tableName: spec,
+  };
 
   static void _validateNumericDate(int value) {
     if (value < 10000101 || value > 99991231) {
@@ -248,9 +283,20 @@ sealed class BackupJsonCodec {
     var totalRows = 0;
 
     for (final entry in snapshot.tables) {
-      final rowsJson = entry.isJoinTable
-          ? [for (final model in entry.joinModels) model.toJson()]
-          : [for (final model in entry.models) model.toJson()];
+      final List<Map<String, dynamic>> rowsJson;
+      if (entry.isRawRows) {
+        final spec = _specsByTable[entry.tableName];
+        if (spec == null) {
+          throw ArgumentError.value(
+            entry.tableName,
+            'entry.tableName',
+            'Unknown backup export table',
+          );
+        }
+        rowsJson = [for (final row in entry.rawRows) spec.serializeRow(row)];
+      } else {
+        rowsJson = [for (final model in entry.models) model.toJson()];
+      }
       tablesData[entry.tableName] = rowsJson;
       tableCounts[entry.tableName] = rowsJson.length;
       totalRows += rowsJson.length;
@@ -362,7 +408,7 @@ sealed class BackupJsonCodec {
     final parsedTables = <BackupImportTableRows>[];
     var totalRows = 0;
 
-    for (final spec in _importTableSpecs) {
+    for (final spec in _tableSpecs) {
       final rawRows = rawTables[spec.tableName];
       if (rawRows == null) {
         tableCounts[spec.tableName] = 0;
@@ -457,129 +503,258 @@ sealed class BackupJsonCodec {
     );
   }
 
-  static final List<_ImportTableSpec> _importTableSpecs = <_ImportTableSpec>[
-    _ImportTableSpec(Profile.table, (j) => Profile.fromJson(j).toMap()),
-    _ImportTableSpec(System.table, (j) => System.fromJson(j).toMap()),
-    _ImportTableSpec(
+  static final List<_BackupTableSpec> _tableSpecs = <_BackupTableSpec>[
+    _BackupTableSpec(
+      Profile.table,
+      ProfileColumns.id.orderAsc,
+      (j) => Profile.fromJson(j).toMap(),
+      (r) => Profile.fromMap(r).toJson(),
+    ),
+    _BackupTableSpec(
+      System.table,
+      SystemColumns.id.orderAsc,
+      (j) => System.fromJson(j).toMap(),
+      (r) => System.fromMap(r).toJson(),
+    ),
+    _BackupTableSpec(
       RemindersConfig.table,
+      RemindersConfigColumns.id.orderAsc,
       (j) => RemindersConfig.fromJson(j).toMap(),
+      (r) => RemindersConfig.fromMap(r).toJson(),
     ),
-    _ImportTableSpec(WeightGoal.table, (j) => WeightGoal.fromJson(j).toMap()),
-    _ImportTableSpec(
+    _BackupTableSpec(
+      WeightGoal.table,
+      WeightGoalColumns.id.orderAsc,
+      (j) => WeightGoal.fromJson(j).toMap(),
+      (r) => WeightGoal.fromMap(r).toJson(),
+    ),
+    _BackupTableSpec(
       WeightRecord.table,
+      WeightRecordColumns.id.orderAsc,
       (j) => WeightRecord.fromJson(j).toMap(),
+      (r) => WeightRecord.fromMap(r).toJson(),
     ),
-    _ImportTableSpec(Equipment.table, (j) => Equipment.fromJson(j).toMap()),
-    _ImportTableSpec(Exercise.table, (j) => Exercise.fromJson(j).toMap()),
-    _ImportTableSpec(
+    _BackupTableSpec(
+      Equipment.table,
+      EquipmentColumns.id.orderAsc,
+      (j) => Equipment.fromJson(j).toMap(),
+      (r) => Equipment.fromMap(r).toJson(),
+    ),
+    _BackupTableSpec(
+      Exercise.table,
+      ExerciseColumns.id.orderAsc,
+      (j) => Exercise.fromJson(j).toMap(),
+      (r) => Exercise.fromMap(r).toJson(),
+    ),
+    _BackupTableSpec(
       StrengthExercise.table,
+      StrengthExerciseColumns.id.orderAsc,
       (j) => StrengthExercise.fromJson(j).toMap(),
+      (r) => StrengthExercise.fromMap(r).toJson(),
     ),
-    _ImportTableSpec(
+    _BackupTableSpec(
       CardioExercise.table,
+      CardioExerciseColumns.id.orderAsc,
       (j) => CardioExercise.fromJson(j).toMap(),
+      (r) => CardioExercise.fromMap(r).toJson(),
     ),
-    _ImportTableSpec(
+    _BackupTableSpec(
       ExerciseEquipment.table,
+      '${ExerciseEquipmentColumns.exerciseId.orderAsc}, ${ExerciseEquipmentColumns.equipmentId.orderAsc}',
       (j) => ExerciseEquipment.fromJson(j).toMap(),
+      (r) => ExerciseEquipment.fromMap(r).toJson(),
     ),
-    _ImportTableSpec(
+    _BackupTableSpec(
       ExerciseRecord.table,
+      ExerciseRecordColumns.id.orderAsc,
       (j) => ExerciseRecord.fromJson(j).toMap(),
+      (r) => ExerciseRecord.fromMap(r).toJson(),
     ),
-    _ImportTableSpec(
+    _BackupTableSpec(
       StrengthGoal.table,
+      StrengthGoalColumns.id.orderAsc,
       (j) => StrengthGoal.fromJson(j).toMap(),
+      (r) => StrengthGoal.fromMap(r).toJson(),
     ),
-    _ImportTableSpec(CardioGoal.table, (j) => CardioGoal.fromJson(j).toMap()),
-    _ImportTableSpec(Workout.table, (j) => Workout.fromJson(j).toMap()),
-    _ImportTableSpec(WorkoutSet.table, (j) => WorkoutSet.fromJson(j).toMap()),
-    _ImportTableSpec(
+    _BackupTableSpec(
+      CardioGoal.table,
+      CardioGoalColumns.id.orderAsc,
+      (j) => CardioGoal.fromJson(j).toMap(),
+      (r) => CardioGoal.fromMap(r).toJson(),
+    ),
+    _BackupTableSpec(
+      Workout.table,
+      WorkoutColumns.id.orderAsc,
+      (j) => Workout.fromJson(j).toMap(),
+      (r) => Workout.fromMap(r).toJson(),
+    ),
+    _BackupTableSpec(
+      WorkoutSet.table,
+      WorkoutSetColumns.id.orderAsc,
+      (j) => WorkoutSet.fromJson(j).toMap(),
+      (r) => WorkoutSet.fromMap(r).toJson(),
+    ),
+    _BackupTableSpec(
       WorkoutSetExercise.table,
+      WorkoutSetExerciseColumns.id.orderAsc,
       (j) => WorkoutSetExercise.fromJson(j).toMap(),
+      (r) => WorkoutSetExercise.fromMap(r).toJson(),
     ),
-    _ImportTableSpec(
+    _BackupTableSpec(
       WorkoutSetExerciseOption.table,
+      WorkoutSetExerciseOptionColumns.id.orderAsc,
       (j) => WorkoutSetExerciseOption.fromJson(j).toMap(),
+      (r) => WorkoutSetExerciseOption.fromMap(r).toJson(),
     ),
-    _ImportTableSpec(
+    _BackupTableSpec(
       WorkoutSetExerciseTarget.table,
+      WorkoutSetExerciseTargetColumns.id.orderAsc,
       (j) => WorkoutSetExerciseTarget.fromJson(j).toMap(),
+      (r) => WorkoutSetExerciseTarget.fromMap(r).toJson(),
     ),
-    _ImportTableSpec(
+    _BackupTableSpec(
       WorkoutCardioSet.table,
+      WorkoutCardioSetColumns.id.orderAsc,
       (j) => WorkoutCardioSet.fromJson(j).toMap(),
+      (r) => WorkoutCardioSet.fromMap(r).toJson(),
     ),
-    _ImportTableSpec(
+    _BackupTableSpec(
       WorkoutCardioSetExercise.table,
+      WorkoutCardioSetExerciseColumns.id.orderAsc,
       (j) => WorkoutCardioSetExercise.fromJson(j).toMap(),
+      (r) => WorkoutCardioSetExercise.fromMap(r).toJson(),
     ),
-    _ImportTableSpec(
+    _BackupTableSpec(
       WorkoutRecord.table,
+      WorkoutRecordColumns.id.orderAsc,
       (j) => WorkoutRecord.fromJson(j).toMap(),
+      (r) => WorkoutRecord.fromMap(r).toJson(),
     ),
-    _ImportTableSpec(
+    _BackupTableSpec(
       WorkoutSetRecord.table,
+      WorkoutSetRecordColumns.id.orderAsc,
       (j) => WorkoutSetRecord.fromJson(j).toMap(),
+      (r) => WorkoutSetRecord.fromMap(r).toJson(),
     ),
-    _ImportTableSpec(
+    _BackupTableSpec(
       WorkoutSetExerciseRecord.table,
+      WorkoutSetExerciseRecordColumns.id.orderAsc,
       (j) => WorkoutSetExerciseRecord.fromJson(j).toMap(),
+      (r) => WorkoutSetExerciseRecord.fromMap(r).toJson(),
     ),
-    _ImportTableSpec(
+    _BackupTableSpec(
       WorkoutCardioSetRecord.table,
+      WorkoutCardioSetRecordColumns.id.orderAsc,
       (j) => WorkoutCardioSetRecord.fromJson(j).toMap(),
+      (r) => WorkoutCardioSetRecord.fromMap(r).toJson(),
     ),
-    _ImportTableSpec(
+    _BackupTableSpec(
       WorkoutCardioSetExerciseRecord.table,
+      WorkoutCardioSetExerciseRecordColumns.id.orderAsc,
       (j) => WorkoutCardioSetExerciseRecord.fromJson(j).toMap(),
+      (r) => WorkoutCardioSetExerciseRecord.fromMap(r).toJson(),
     ),
-    _ImportTableSpec(WorkoutPlan.table, (j) => WorkoutPlan.fromJson(j).toMap()),
-    _ImportTableSpec(
+    _BackupTableSpec(
+      WorkoutPlan.table,
+      WorkoutPlanColumns.id.orderAsc,
+      (j) => WorkoutPlan.fromJson(j).toMap(),
+      (r) => WorkoutPlan.fromMap(r).toJson(),
+    ),
+    _BackupTableSpec(
       WorkoutPlanWeek.table,
+      WorkoutPlanWeekColumns.id.orderAsc,
       (j) => WorkoutPlanWeek.fromJson(j).toMap(),
+      (r) => WorkoutPlanWeek.fromMap(r).toJson(),
     ),
-    _ImportTableSpec(
+    _BackupTableSpec(
       WorkoutPlanDay.table,
+      WorkoutPlanDayColumns.id.orderAsc,
       (j) => WorkoutPlanDay.fromJson(j).toMap(),
+      (r) => WorkoutPlanDay.fromMap(r).toJson(),
     ),
-    _ImportTableSpec(
+    _BackupTableSpec(
       WorkoutPlanWorkout.table,
+      WorkoutPlanWorkoutColumns.id.orderAsc,
       (j) => WorkoutPlanWorkout.fromJson(j).toMap(),
+      (r) => WorkoutPlanWorkout.fromMap(r).toJson(),
     ),
-    _ImportTableSpec(
+    _BackupTableSpec(
       WorkoutPlanRecord.table,
+      WorkoutPlanRecordColumns.id.orderAsc,
       (j) => WorkoutPlanRecord.fromJson(j).toMap(),
+      (r) => WorkoutPlanRecord.fromMap(r).toJson(),
     ),
-    _ImportTableSpec(
+    _BackupTableSpec(
       WorkoutPlanWeekRecord.table,
+      WorkoutPlanWeekRecordColumns.id.orderAsc,
       (j) => WorkoutPlanWeekRecord.fromJson(j).toMap(),
+      (r) => WorkoutPlanWeekRecord.fromMap(r).toJson(),
     ),
-    _ImportTableSpec(
+    _BackupTableSpec(
       WorkoutPlanDayRecord.table,
+      WorkoutPlanDayRecordColumns.id.orderAsc,
       (j) => WorkoutPlanDayRecord.fromJson(j).toMap(),
+      (r) => WorkoutPlanDayRecord.fromMap(r).toJson(),
     ),
-    _ImportTableSpec(
+    _BackupTableSpec(
       WorkoutPlanWorkoutRecord.table,
+      WorkoutPlanWorkoutRecordColumns.id.orderAsc,
       (j) => WorkoutPlanWorkoutRecord.fromJson(j).toMap(),
+      (r) => WorkoutPlanWorkoutRecord.fromMap(r).toJson(),
     ),
-    _ImportTableSpec(Food.table, (j) => Food.fromJson(j).toMap()),
-    _ImportTableSpec(FoodPortion.table, (j) => FoodPortion.fromJson(j).toMap()),
-    _ImportTableSpec(Recipe.table, (j) => Recipe.fromJson(j).toMap()),
-    _ImportTableSpec(RecipeItem.table, (j) => RecipeItem.fromJson(j).toMap()),
-    _ImportTableSpec(
+    _BackupTableSpec(
+      Food.table,
+      FoodColumns.id.orderAsc,
+      (j) => Food.fromJson(j).toMap(),
+      (r) => Food.fromMap(r).toJson(),
+    ),
+    _BackupTableSpec(
+      FoodPortion.table,
+      FoodPortionColumns.id.orderAsc,
+      (j) => FoodPortion.fromJson(j).toMap(),
+      (r) => FoodPortion.fromMap(r).toJson(),
+    ),
+    _BackupTableSpec(
+      Recipe.table,
+      RecipeColumns.id.orderAsc,
+      (j) => Recipe.fromJson(j).toMap(),
+      (r) => Recipe.fromMap(r).toJson(),
+    ),
+    _BackupTableSpec(
+      RecipeItem.table,
+      RecipeItemColumns.id.orderAsc,
+      (j) => RecipeItem.fromJson(j).toMap(),
+      (r) => RecipeItem.fromMap(r).toJson(),
+    ),
+    _BackupTableSpec(
       WeekMacroGoal.table,
+      WeekMacroGoalColumns.id.orderAsc,
       (j) => WeekMacroGoal.fromJson(j).toMap(),
+      (r) => WeekMacroGoal.fromMap(r).toJson(),
     ),
-    _ImportTableSpec(
+    _BackupTableSpec(
       DayMacroGoal.table,
+      DayMacroGoalColumns.id.orderAsc,
       (j) => DayMacroGoal.fromJson(j).toMap(),
+      (r) => DayMacroGoal.fromMap(r).toJson(),
     ),
-    _ImportTableSpec(
+    _BackupTableSpec(
       DailyNutritionLog.table,
+      DailyNutritionLogColumns.id.orderAsc,
       (j) => DailyNutritionLog.fromJson(j).toMap(),
+      (r) => DailyNutritionLog.fromMap(r).toJson(),
     ),
-    _ImportTableSpec(MealLog.table, (j) => MealLog.fromJson(j).toMap()),
-    _ImportTableSpec(MealLogItem.table, (j) => MealLogItem.fromJson(j).toMap()),
+    _BackupTableSpec(
+      MealLog.table,
+      MealLogColumns.id.orderAsc,
+      (j) => MealLog.fromJson(j).toMap(),
+      (r) => MealLog.fromMap(r).toJson(),
+    ),
+    _BackupTableSpec(
+      MealLogItem.table,
+      MealLogItemColumns.id.orderAsc,
+      (j) => MealLogItem.fromJson(j).toMap(),
+      (r) => MealLogItem.fromMap(r).toJson(),
+    ),
   ];
 }

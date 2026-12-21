@@ -97,7 +97,7 @@ final class BackupRepository implements Repository {
         tableName: Migration.table,
         fromMap: Migration.fromMap,
       ),
-      snapshotStore: BackupSnapshotStore.create(databaseHelper: helper),
+      snapshotStore: BackupSnapshotStore(),
     );
   }
 
