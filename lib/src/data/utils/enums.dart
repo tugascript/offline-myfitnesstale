@@ -781,6 +781,20 @@ enum SeedPack {
     SeedPack.recipes => const {},
   };
 
+  String get displayTitle => switch (this) {
+    SeedPack.fitnessLibrary => 'Fitness Library',
+    SeedPack.workoutsAndPlans => 'Workouts & Plans',
+    SeedPack.foods => 'Foods',
+    SeedPack.recipes => 'Meals & Recipes',
+  };
+
+  String get displayDescription => switch (this) {
+    SeedPack.fitnessLibrary => 'Equipments & exercises',
+    SeedPack.workoutsAndPlans => 'Workout & workout plans',
+    SeedPack.foods => 'Whole offline foods',
+    SeedPack.recipes => 'Offline meals',
+  };
+
   static const Set<SeedPack> all = {
     SeedPack.fitnessLibrary,
     SeedPack.workoutsAndPlans,

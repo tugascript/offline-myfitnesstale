@@ -119,6 +119,38 @@ selectManyInChunks<T extends Model, E extends ErrorTypes>({
   }
 }
 
+/// Runs [action] inside a `SAVEPOINT` when [transaction] is provided, or
+/// inside a new transaction on [dao] otherwise. Rolls back on either an `err`
+/// result or a thrown exception.
+Future<Result<T, ServiceError<E>>>
+runInTransactionOrSavepoint<T, E extends ErrorTypes>({
+  required Dao<dynamic> dao,
+  required String savepoint,
+  required Future<Result<T, ServiceError<E>>> Function(Transaction txn) action,
+  Transaction? transaction,
+}) async {
+  if (transaction == null) {
+    return dao.startTransaction((txn) async {
+      final result = await action(txn);
+      if (result.isErr()) throw result.error;
+      return result;
+    });
+  }
+  await transaction.execute('SAVEPOINT $savepoint');
+  try {
+    final result = await action(transaction);
+    if (result.isErr()) {
+      await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
+    }
+    await transaction.execute('RELEASE SAVEPOINT $savepoint');
+    return result;
+  } catch (_) {
+    await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
+    await transaction.execute('RELEASE SAVEPOINT $savepoint');
+    rethrow;
+  }
+}
+
 /// Deletes rows matching [values] on [column] in chunks up to
 /// [kMaxSqlVariables], returning the total number of deleted rows.
 Future<Result<int, ServiceError<E>>>

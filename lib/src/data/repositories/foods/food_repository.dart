@@ -62,28 +62,30 @@ final class FoodRepository implements Repository {
     );
   }
 
+  Food _toFoodModel(FoodInput input, CreatedBy createdBy) => Food.create(
+    name: input.name,
+    category: input.category,
+    brand: input.brand.value,
+    barcode: input.barcode.value,
+    servingSizeBaseGrams: input.servingSizeBaseGrams,
+    caloriesBase: input.caloriesBase,
+    proteinBase: input.proteinBase,
+    carbsBase: input.carbsBase,
+    fatBase: input.fatBase,
+    fiberBase: input.fiberBase.value,
+    sodiumBase: input.sodiumBase.value,
+    micros: input.micros.value?.nonEmptyOrNull,
+    isFavorite: input.isFavorite,
+    createdBy: createdBy,
+  );
+
   Future<Result<FoodDto, ServiceError<SingleErrorTypes>>> createFood(
     FoodInput input, [
     CreatedBy createdBy = CreatedBy.user,
   ]) async {
     _logger.info('Creating food ${input.name}');
     try {
-      final food = Food.create(
-        name: input.name,
-        category: input.category,
-        brand: input.brand.value,
-        barcode: input.barcode.value,
-        servingSizeBaseGrams: input.servingSizeBaseGrams,
-        caloriesBase: input.caloriesBase,
-        proteinBase: input.proteinBase,
-        carbsBase: input.carbsBase,
-        fatBase: input.fatBase,
-        fiberBase: input.fiberBase.value,
-        sodiumBase: input.sodiumBase.value,
-        micros: input.micros.value?.nonEmptyOrNull,
-        isFavorite: input.isFavorite,
-        createdBy: createdBy,
-      );
+      final food = _toFoodModel(input, createdBy);
 
       if (input.portions.isEmpty) {
         _logger.info("No portions provided, creating food without portions");
@@ -181,23 +183,7 @@ final class FoodRepository implements Repository {
       ) async {
         try {
           final foodModels = [
-            for (final input in inputs)
-              Food.create(
-                name: input.name,
-                category: input.category,
-                brand: input.brand.value,
-                barcode: input.barcode.value,
-                servingSizeBaseGrams: input.servingSizeBaseGrams,
-                caloriesBase: input.caloriesBase,
-                proteinBase: input.proteinBase,
-                carbsBase: input.carbsBase,
-                fatBase: input.fatBase,
-                fiberBase: input.fiberBase.value,
-                sodiumBase: input.sodiumBase.value,
-                micros: input.micros.value?.nonEmptyOrNull,
-                isFavorite: input.isFavorite,
-                createdBy: createdBy,
-              ),
+            for (final input in inputs) _toFoodModel(input, createdBy),
           ];
           final foodIds = await _foodDao.insertManyReturningIds(
             foodModels,
@@ -256,27 +242,12 @@ final class FoodRepository implements Repository {
         }
       }
 
-      if (transaction == null) {
-        return await _foodDao.startTransaction((txn) async {
-          final res = await create(txn);
-          if (res.isErr()) throw res.error;
-          return res;
-        });
-      }
-      const savepoint = 'mft_create_foods';
-      await transaction.execute('SAVEPOINT $savepoint');
-      try {
-        final res = await create(transaction);
-        if (res.isErr()) {
-          await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
-        }
-        await transaction.execute('RELEASE SAVEPOINT $savepoint');
-        return res;
-      } catch (_) {
-        await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
-        await transaction.execute('RELEASE SAVEPOINT $savepoint');
-        rethrow;
-      }
+      return await runInTransactionOrSavepoint(
+        dao: _foodDao,
+        savepoint: 'mft_create_foods',
+        transaction: transaction,
+        action: create,
+      );
     } on ServiceError<OperationErrorTypes> catch (error) {
       return err(error);
     } catch (e, st) {
@@ -329,24 +300,22 @@ final class FoodRepository implements Repository {
     List<int> foodIds, {
     Transaction? trx,
   }) async {
-    final uniqueIds = foodIds.toSet().toList();
-    if (uniqueIds.isEmpty) return const {};
+    if (foodIds.isEmpty) return const {};
+    final portionsResult = await selectManyInChunks(
+      failureType: OperationErrorTypes.operationFailure,
+      dao: _portionDao,
+      column: FoodPortionColumns.foodId,
+      values: foodIds,
+      orderBy: [FoodPortionColumns.portionName.orderAsc],
+      trx: trx,
+    );
+    if (portionsResult.isErr()) throw portionsResult.error;
 
     final grouped = <int, List<FoodPortionDto>>{};
-    const chunkSize = kMaxSqlVariables;
-    for (var i = 0; i < uniqueIds.length; i += chunkSize) {
-      final chunk = uniqueIds.sublist(i, min(i + chunkSize, uniqueIds.length));
-      final portions = await _portionDao.selectMany(
-        where: FoodPortionColumns.foodId.inList(chunk.length),
-        whereArgs: chunk,
-        orderBy: [FoodPortionColumns.portionName.orderAsc],
-        trx: trx,
-      );
-      for (final portion in portions) {
-        grouped
-            .putIfAbsent(portion.foodId, () => [])
-            .add(FoodPortionDto.fromModel(portion));
-      }
+    for (final portion in portionsResult.value) {
+      grouped
+          .putIfAbsent(portion.foodId, () => [])
+          .add(FoodPortionDto.fromModel(portion));
     }
     return grouped;
   }

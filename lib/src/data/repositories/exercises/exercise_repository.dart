@@ -784,25 +784,16 @@ final class ExerciseRepository implements Repository {
         return ok(exercises);
       }
 
-      if (transaction == null) {
-        return await _exerciseDao.startTransaction(create);
-      }
-      const savepoint = 'mft_create_exercises';
-      await transaction.execute('SAVEPOINT $savepoint');
-      try {
-        final result = await create(transaction);
-        if (result.isErr()) {
-          await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
-        }
-        await transaction.execute('RELEASE SAVEPOINT $savepoint');
-        return result;
-      } catch (_) {
-        await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
-        await transaction.execute('RELEASE SAVEPOINT $savepoint');
-        rethrow;
-      }
+      return await runInTransactionOrSavepoint(
+        dao: _exerciseDao,
+        savepoint: 'mft_create_exercises',
+        transaction: transaction,
+        action: create,
+      );
+    } on ServiceError<OperationErrorTypes> catch (error) {
+      return err(error);
     } catch (e) {
-      _logger.severe("Failed to creates exercises", e);
+      _logger.severe("Failed to create exercises", e);
       return err(
         const ServiceError(
           type: OperationErrorTypes.operationFailure,
@@ -1341,29 +1332,12 @@ final class ExerciseRepository implements Repository {
         }
       }
 
-      final result = transaction != null
-          ? await () async {
-              const savepoint = 'mft_create_equipments';
-              await transaction.execute('SAVEPOINT $savepoint');
-              try {
-                final res = await create(transaction);
-                if (res.isErr()) {
-                  await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
-                }
-                await transaction.execute('RELEASE SAVEPOINT $savepoint');
-                return res;
-              } catch (_) {
-                await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
-                await transaction.execute('RELEASE SAVEPOINT $savepoint');
-                rethrow;
-              }
-            }()
-          : await _exerciseDao.startTransaction((txn) async {
-              final result = await create(txn);
-              // A partial batch must roll back before returning its error.
-              if (result.isErr()) throw result.error;
-              return result;
-            });
+      final result = await runInTransactionOrSavepoint(
+        dao: _exerciseDao,
+        savepoint: 'mft_create_equipments',
+        transaction: transaction,
+        action: create,
+      );
       if (result.isErr()) return err(result.error);
       final equipments = result.value;
 
