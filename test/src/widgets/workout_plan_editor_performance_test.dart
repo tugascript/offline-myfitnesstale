@@ -87,6 +87,26 @@ WorkoutPlanDto _buildSamplePlan(int id, int blockCount) {
   );
 }
 
+class _PreloadedWorkoutPlanCubit extends WorkoutPlanCubit {
+  final WorkoutPlanDto preloaded;
+
+  _PreloadedWorkoutPlanCubit({
+    required super.workoutPlanRepository,
+    required this.preloaded,
+  });
+
+  @override
+  Future<void> getWorkoutPlan(int id, {bool isRefresh = false}) async {
+    emit(
+      state.copyWith(
+        selectedWorkoutPlan: Nullable(preloaded),
+        isLoading: false,
+        error: const Nullable(null),
+      ),
+    );
+  }
+}
+
 void main() {
   final testDatabase = TestDatabase();
 
@@ -112,8 +132,10 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
 
-        final planCubit = WorkoutPlanCubit(
+        final plan = _buildSamplePlan(blockCount, blockCount);
+        final planCubit = _PreloadedWorkoutPlanCubit(
           workoutPlanRepository: WorkoutPlanRepository.create(),
+          preloaded: plan,
         );
         final workoutCubit = WorkoutCubit(
           workoutRepository: WorkoutRepository.create(),
@@ -123,7 +145,6 @@ void main() {
         addTearDown(workoutCubit.close);
         addTearDown(draftCubit.close);
 
-        final plan = _buildSamplePlan(blockCount, blockCount);
         planCubit.emit(
           planCubit.state.copyWith(
             selectedWorkoutPlan: Nullable(plan),
@@ -267,8 +288,9 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
 
-        final planCubit = WorkoutPlanCubit(
+        final planCubit = _PreloadedWorkoutPlanCubit(
           workoutPlanRepository: WorkoutPlanRepository.create(),
+          preloaded: _buildSamplePlan(blockCount + 100, blockCount),
         );
         final workoutCubit = WorkoutCubit(
           workoutRepository: WorkoutRepository.create(),
