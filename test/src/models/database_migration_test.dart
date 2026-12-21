@@ -18,8 +18,6 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:myfitnesstale/src/data/models/constants/equipment_constants.dart';
-import 'package:myfitnesstale/src/data/models/constants/exercise_constants.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/equipment_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_equipment_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
@@ -517,7 +515,7 @@ void main() {
       final exerciseId = await legacyDatabase.insert(
         Exercise.table,
         Exercise.create(
-          name: kBarbellChestPressName,
+          name: 'Barbell Chest Press',
           type: ExerciseType.strength,
           difficulty: Difficulty.beginner,
           createdBy: CreatedBy.system,
@@ -529,10 +527,7 @@ void main() {
       final migratedDatabase = await DatabaseHelper().db;
 
       expect(await migratedDatabase.getVersion(), 3);
-      expect(
-        (await migratedDatabase.query(Equipment.table)).length,
-        kEquipmentNames.length,
-      );
+      expect((await migratedDatabase.query(Equipment.table)).length, 25);
 
       final relations = await migratedDatabase.query(
         ExerciseEquipment.table,
@@ -547,7 +542,7 @@ void main() {
         Equipment.table,
         columns: [EquipmentColumns.id.value],
         where: '${EquipmentColumns.name.value} IN (?, ?)',
-        whereArgs: [kBarbellName, kBenchName],
+        whereArgs: ['Barbell', 'Bench'],
       );
       expect(
         relatedEquipmentIds,
@@ -564,10 +559,10 @@ void main() {
       final paginatedEquipment = await equipmentService.getEquipments();
       final equipmentSelection = await equipmentService.getAllEquipments();
       expect(paginatedEquipment.isOk(), isTrue);
-      expect(paginatedEquipment.value.total, kEquipmentNames.length);
-      expect(paginatedEquipment.value.data, hasLength(kEquipmentNames.length));
+      expect(paginatedEquipment.value.total, 25);
+      expect(paginatedEquipment.value.data, hasLength(25));
       expect(equipmentSelection.isOk(), isTrue);
-      expect(equipmentSelection.value, hasLength(kEquipmentNames.length));
+      expect(equipmentSelection.value, hasLength(25));
     },
     skip: 'Pre-release schema version is 1; migrations deferred until external beta.',
   );

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/my_app.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/backup_repository.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
+import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/routing/app_router.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 
@@ -55,27 +56,38 @@ final class DeviceTestHarness with AppJourneyActions {
     WidgetTester tester, {
     required String name,
     required bool preloadWorkouts,
+    Set<SeedPack>? seedPacks,
   }) async {
     await pumpUntilFound(tester, find.text('Welcome'));
     final nameField = find.widgetWithText(TextFormField, 'Name');
     await tester.ensureVisible(nameField);
     await tester.enterText(nameField, name);
 
-    final preloadFinder = find.byKey(
-      const ValueKey('onboarding-preload-workouts'),
-    );
-    final preloadWidget = tester.widget(preloadFinder);
-    final currentPreloadValue = switch (preloadWidget) {
-      AppSwitchTile(:final value) => value,
-      CheckboxListTile(:final value) => value ?? false,
-      _ => throw StateError(
-        'Unexpected preload toggle widget: ${preloadWidget.runtimeType}',
-      ),
+    final selectedPacks =
+        seedPacks ??
+        (preloadWorkouts ? SeedPack.all : const {SeedPack.fitnessLibrary});
+    const packKeys = <SeedPack, String>{
+      SeedPack.fitnessLibrary: 'onboarding-seed-fitness-library',
+      SeedPack.workoutsAndPlans: 'onboarding-seed-workouts-and-plans',
+      SeedPack.foods: 'onboarding-seed-foods',
+      SeedPack.recipes: 'onboarding-seed-recipes',
     };
-    if (currentPreloadValue != preloadWorkouts) {
-      await tester.ensureVisible(preloadFinder);
-      await tester.tap(preloadFinder);
-      await tester.pump();
+    for (final entry in packKeys.entries) {
+      if (selectedPacks.contains(entry.key)) continue;
+      final toggleFinder = find.byKey(ValueKey(entry.value));
+      final toggleWidget = tester.widget(toggleFinder);
+      final currentValue = switch (toggleWidget) {
+        AppSwitchTile(:final value) => value,
+        CheckboxListTile(:final value) => value ?? false,
+        _ => throw StateError(
+          'Unexpected seed pack toggle widget: ${toggleWidget.runtimeType}',
+        ),
+      };
+      if (currentValue) {
+        await tester.ensureVisible(toggleFinder);
+        await tester.tap(toggleFinder);
+        await tester.pump();
+      }
     }
 
     final submit = find.byKey(const ValueKey('onboarding-submit'));

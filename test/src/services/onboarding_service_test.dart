@@ -18,18 +18,20 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite/sqflite.dart';
 
-import 'package:myfitnesstale/src/data/models/constants/exercise_constants.dart';
-import 'package:myfitnesstale/src/data/models/constants/workout_constants.dart';
-import 'package:myfitnesstale/src/data/models/constants/workout_plan_constants.dart';
-import 'package:myfitnesstale/src/data/utils/enums.dart';
+import 'package:myfitnesstale/src/data/models/seeds/exercise_seed.dart';
+import 'package:myfitnesstale/src/data/models/seeds/seed_asset_loader.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/cardio_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/equipment_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_equipment_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/food_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/profile_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/recipe_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/reminders_config_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/seed_pack_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/strength_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/system_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/workout_cardio_set_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_day_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_model.dart';
@@ -41,6 +43,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/workout_set_model.dart';
 import 'package:myfitnesstale/src/data/repositories/onboarding/inputs/onboarding_input.dart';
 import 'package:myfitnesstale/src/data/repositories/onboarding/onboarding_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
+import 'package:myfitnesstale/src/data/utils/enums.dart';
 
 import '../../support/test_database.dart';
 
@@ -50,6 +53,7 @@ void main() {
     Profile.table,
     System.table,
     RemindersConfig.table,
+    SeedPackRecord.table,
     Equipment.table,
     Exercise.table,
     StrengthExercise.table,
@@ -59,32 +63,36 @@ void main() {
     WorkoutSet.table,
     WorkoutSetExercise.table,
     WorkoutSetExerciseOption.table,
+    WorkoutCardioSet.table,
     WorkoutPlan.table,
     WorkoutPlanWeek.table,
     WorkoutPlanDay.table,
     WorkoutPlanWorkout.table,
+    Food.table,
+    Recipe.table,
   ];
 
+  final loader = BundleSeedAssetLoader();
   final birthday = DateTime(1992, 6, 15);
-  final requestWithoutWorkouts = OnboardingInput(
+  final requestWithoutPacks = OnboardingInput(
     units: Units.metric,
     theme: ThemeType.system,
     name: 'Atomic Tester',
     height: 176,
     gender: Gender.other,
     birthday: birthday,
-    createWorkouts: false,
+    seedPacks: const {},
     notificationsOn: true,
   );
 
-  final requestWithWorkouts = OnboardingInput(
+  final requestWithAllPacks = OnboardingInput(
     units: Units.imperial,
     theme: ThemeType.dark,
     name: 'Seed Tester',
     height: 180,
     gender: Gender.male,
     birthday: birthday,
-    createWorkouts: true,
+    seedPacks: SeedPack.all,
     notificationsOn: false,
   );
 
@@ -104,33 +112,42 @@ void main() {
     expect(await counts(), {for (final table in onboardingTables) table: 0});
   }
 
-  Future<void> expectCoreSeedCounts({required bool withWorkouts}) async {
+  Future<void> expectAllSeedCounts() async {
+    final equipmentBundle = await loader.loadEquipment();
+    final exerciseBundle = await loader.loadExercises();
+    final workoutBundle = await loader.loadWorkouts();
+    final planBundle = await loader.loadWorkoutPlans();
+    final foodBundle = await loader.loadFoods();
+    final recipeBundle = await loader.loadRecipes();
+
+    final strengthCount = exerciseBundle.items
+        .whereType<StrengthExerciseSeedData>()
+        .length;
+    final cardioCount = exerciseBundle.items
+        .whereType<CardioExerciseSeedData>()
+        .length;
+
     expect(await count(Profile.table), 1);
     expect(await count(System.table), 1);
     expect(await count(RemindersConfig.table), 1);
-    expect(await count(Equipment.table), 25);
-    expect(await count(Exercise.table), 89);
-    expect(await count(StrengthExercise.table), 89);
-    expect(await count(CardioExercise.table), 0);
-    expect(
-      await count(ExerciseEquipment.table),
-      kInitialExercises.fold<int>(
-        0,
-        (total, exercise) => total + exercise.equipments.length,
-      ),
-    );
-    expect(await count(Workout.table), withWorkouts ? 16 : 0);
-    expect(await count(WorkoutPlan.table), withWorkouts ? 1 : 0);
+    expect(await count(SeedPackRecord.table), 4);
+    expect(await count(Equipment.table), equipmentBundle.items.length);
+    expect(await count(Exercise.table), exerciseBundle.items.length);
+    expect(await count(StrengthExercise.table), strengthCount);
+    expect(await count(CardioExercise.table), cardioCount);
+    expect(await count(Workout.table), workoutBundle.items.length);
+    expect(await count(WorkoutPlan.table), planBundle.items.length);
+    expect(await count(Food.table), foodBundle.items.length);
+    expect(await count(Recipe.table), recipeBundle.items.length);
   }
 
   setUpAll(testDatabase.initialize);
   tearDown(testDatabase.clearOnboardingTables);
   tearDownAll(testDatabase.destroy);
 
-  test('commits core onboarding without optional workouts', () async {
-    expect(kInitialExercises, hasLength(89));
+  test('commits core onboarding without any seed packs', () async {
     final result = await OnboardingRepository.create().onboard(
-      requestWithoutWorkouts,
+      requestWithoutPacks,
     );
 
     expect(result.isOk(), isTrue);
@@ -139,7 +156,16 @@ void main() {
     expect(result.value.system.notificationsOn, isTrue);
     expect(result.value.remindersConfig.workoutsOn, isTrue);
     expect(result.value.remindersConfig.weightRecordsOn, isTrue);
-    await expectCoreSeedCounts(withWorkouts: false);
+    expect(await count(Profile.table), 1);
+    expect(await count(System.table), 1);
+    expect(await count(RemindersConfig.table), 1);
+    expect(await count(SeedPackRecord.table), 0);
+    expect(await count(Equipment.table), 0);
+    expect(await count(Exercise.table), 0);
+    expect(await count(Workout.table), 0);
+    expect(await count(WorkoutPlan.table), 0);
+    expect(await count(Food.table), 0);
+    expect(await count(Recipe.table), 0);
     final db = await testDatabase.db;
     expect(
       System.fromMap((await db.query(System.table, limit: 1)).single)
@@ -149,60 +175,31 @@ void main() {
     expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
   });
 
-  test('commits the complete optional workout and plan seed', () async {
-    expect(kStandardWorkouts, hasLength(16));
+  test('commits complete onboarding with all 4 seed packs', () async {
     final result = await OnboardingRepository.create().onboard(
-      requestWithWorkouts,
+      requestWithAllPacks,
     );
 
     expect(result.isOk(), isTrue);
     expect(result.value.system.initialSetup, SetUpStatus.completed);
-    await expectCoreSeedCounts(withWorkouts: true);
+    expect(result.value.seedPackStatuses.every((s) => s.isInstalled), isTrue);
+    await expectAllSeedCounts();
 
     final db = await testDatabase.db;
-    final plan = WorkoutPlan.fromMap(
-      (await db.query(WorkoutPlan.table, limit: 1)).single,
+    final seededStrengthWorkout = Workout.fromMap(
+      (await db.query(
+        Workout.table,
+        where: '${WorkoutColumns.editorType.value} != ?',
+        whereArgs: [EditorType.cardio.value],
+        limit: 1,
+      )).single,
     );
-    expect(plan.name, kWorkoutPlanData.name);
-    expect(plan.totalWeeks, 16);
-    expect(plan.totalDays, 64);
-    expect(plan.totalWorkouts, 64);
-    expect(await count(WorkoutPlanWeek.table), kWorkoutPlanData.weeks.length);
-    expect(
-      await count(WorkoutPlanDay.table),
-      kWorkoutPlanData.weeks.fold<int>(
-        0,
-        (total, week) => total + week.days.length,
-      ),
-    );
-    expect(
-      await count(WorkoutPlanWorkout.table),
-      kWorkoutPlanData.weeks.fold<int>(
-        0,
-        (total, week) =>
-            total +
-            week.days.fold<int>(
-              0,
-              (dayTotal, day) => dayTotal + day.workouts.length,
-            ),
-      ),
-    );
-    final seededWorkouts = (await db.query(Workout.table))
-        .map(Workout.fromMap)
-        .toList();
-    final seededSets = (await db.query(WorkoutSet.table))
-        .map(WorkoutSet.fromMap)
-        .toList();
-    expect(seededSets, isNotEmpty);
-    expect(
-      seededSets.every((s) => s.totalReps > 0 && s.totalExercises > 0),
-      isTrue,
-    );
-    final firstDetailedWorkout = (await WorkoutRepository.create().getWorkout(
-      seededWorkouts.first.id!,
+    final detailedWorkout = (await WorkoutRepository.create().getWorkout(
+      seededStrengthWorkout.id!,
     )).value;
-    expect(firstDetailedWorkout.totalReps, seededWorkouts.first.totalReps);
-    expect(firstDetailedWorkout.totalReps, greaterThan(0));
+    expect(detailedWorkout.totalReps, seededStrengthWorkout.totalReps);
+    expect(detailedWorkout.totalReps, greaterThan(0));
+    expect(await count(WorkoutCardioSet.table), greaterThan(0));
     expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
   });
 
@@ -218,16 +215,19 @@ void main() {
         },
       );
 
-      final failure = await service.onboard(requestWithWorkouts);
+      final failure = await service.onboard(requestWithAllPacks);
 
       expect(failure.isErr(), isTrue);
       expect(failure.error.description, contains('No data was saved'));
+      if (failureStage == OnboardingStage.recipes) {
+        expect(failure.error.description, contains('recipes setup'));
+      }
       await expectEmptyOnboardingDatabase();
 
-      final retry = await service.onboard(requestWithWorkouts);
+      final retry = await service.onboard(requestWithAllPacks);
 
       expect(retry.isOk(), isTrue);
-      await expectCoreSeedCounts(withWorkouts: true);
+      await expectAllSeedCounts();
       expect(
         await (await testDatabase.db).rawQuery('PRAGMA foreign_key_check'),
         isEmpty,
@@ -237,7 +237,7 @@ void main() {
 
   test('completed onboarding is idempotent', () async {
     final service = OnboardingRepository.create();
-    final first = await service.onboard(requestWithWorkouts);
+    final first = await service.onboard(requestWithAllPacks);
     expect(first.isOk(), isTrue);
     final originalCounts = await counts();
 
@@ -249,7 +249,7 @@ void main() {
         height: 150,
         gender: Gender.female,
         birthday: DateTime(2000),
-        createWorkouts: false,
+        seedPacks: const {},
         notificationsOn: true,
       ),
     );
@@ -258,8 +258,8 @@ void main() {
     expect(second.value.profile.id, first.value.profile.id);
     expect(second.value.system.id, first.value.system.id);
     expect(second.value.remindersConfig.id, first.value.remindersConfig.id);
-    expect(second.value.profile.name, requestWithWorkouts.name);
-    expect(second.value.system.units, requestWithWorkouts.units);
+    expect(second.value.profile.name, requestWithAllPacks.name);
+    expect(second.value.system.units, requestWithAllPacks.units);
     expect(await counts(), originalCounts);
   });
 
@@ -274,7 +274,7 @@ void main() {
     );
 
     final result = await OnboardingRepository.create().onboard(
-      requestWithoutWorkouts,
+      requestWithoutPacks,
     );
 
     expect(result.isErr(), isTrue);

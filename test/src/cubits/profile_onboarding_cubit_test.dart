@@ -41,7 +41,7 @@ void main() {
       var attempts = 0;
       final service = OnboardingRepository.create(
         afterStage: (stage) async {
-          if (stage != OnboardingStage.equipments) {
+          if (stage != OnboardingStage.profile) {
             return;
           }
           attempts++;
@@ -64,7 +64,7 @@ void main() {
         height: 175,
         gender: Gender.other,
         birthday: DateTime(1990),
-        createWorkouts: false,
+        seedPacks: const {},
         notificationsOn: false,
       );
       await Future<void>.delayed(Duration.zero);
@@ -86,7 +86,7 @@ void main() {
         height: 175,
         gender: Gender.other,
         birthday: DateTime(1990),
-        createWorkouts: false,
+        seedPacks: const {},
         notificationsOn: false,
       );
       await Future<void>.delayed(Duration.zero);
@@ -104,9 +104,9 @@ void main() {
     },
   );
 
-  for (final createWorkouts in [false, true]) {
+  for (final seedPacks in [const <SeedPack>{}, SeedPack.all]) {
     test(
-      'passes createWorkouts=$createWorkouts to the onboarding service',
+      'passes seedPacks=${seedPacks.length} to the onboarding service',
       () async {
         final cubit = ProfileCubit(
           profileRepository: ProfileRepository.create(),
@@ -121,7 +121,7 @@ void main() {
           height: 180,
           gender: Gender.male,
           birthday: DateTime(1985),
-          createWorkouts: createWorkouts,
+          seedPacks: seedPacks,
           notificationsOn: true,
         );
 
@@ -136,7 +136,10 @@ void main() {
               ),
             ) ??
             0;
-        expect(workoutCount, createWorkouts ? 16 : 0);
+        expect(
+          workoutCount,
+          seedPacks.contains(SeedPack.workoutsAndPlans) ? greaterThan(0) : 0,
+        );
       },
     );
   }

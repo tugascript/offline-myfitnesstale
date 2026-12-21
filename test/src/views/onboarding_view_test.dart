@@ -702,7 +702,7 @@ final class _OnboardingProfileCubit extends ProfileCubit {
     required int height,
     required Gender gender,
     required DateTime birthday,
-    required bool createWorkouts,
+    Set<SeedPack> seedPacks = SeedPack.all,
     required bool notificationsOn,
   }) async {
     if (state.isLoading || state.profile != null) {
@@ -718,7 +718,7 @@ final class _OnboardingProfileCubit extends ProfileCubit {
       height: height,
       gender: gender,
       birthday: birthday,
-      createWorkouts: createWorkouts,
+      seedPacks: seedPacks,
       notificationsOn: notificationsOn,
     );
     emit(

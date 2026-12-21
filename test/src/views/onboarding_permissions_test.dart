@@ -85,7 +85,7 @@ void main() {
             initialHeight: 175,
             initialGender: Gender.other,
             initialBirthday: DateTime(1990),
-            initialPreLoadWorkouts: false,
+            initialSeedPacks: const {},
             initialNotificationsOn: false,
             onSubmit: ({
               required units,
@@ -94,7 +94,7 @@ void main() {
               required height,
               required gender,
               required birthday,
-              required preLoadWorkouts,
+              required seedPacks,
               required notificationsOn,
             }) {},
             submitButtonLabel: 'Submit',

@@ -38,6 +38,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/profile_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/recipe_item_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/recipe_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/seed_pack_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/reminders_config_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/strength_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/strength_goal_model.dart';
@@ -1061,6 +1062,39 @@ void main() {
         a.subtract(const Micronutrients(potassiumMg: 500)),
         const Micronutrients(ironMg: 3, vitaminCMg: 15),
       );
+    });
+  });
+
+  group('SeedPackRecord JSON & map serialization', () {
+    test('round-trips toMap/fromMap and toJson/fromJson including source', () {
+      const record = SeedPackRecord(
+        id: 7,
+        packKey: SeedPack.fitnessLibrary,
+        version: 2,
+        source: SeedSource.localJson,
+        installedAt: 1764840000,
+        createdAt: 1764840000,
+        updatedAt: 1764840000,
+      );
+
+      expect(SeedPackRecord.fromMap(record.toMap()), record);
+      final decoded =
+          jsonDecode(jsonEncode(record.toJson())) as Map<String, dynamic>;
+      expect(SeedPackRecord.fromJson(decoded), record);
+    });
+
+    test('defaults source to localJson when omitted from map or json', () {
+      final legacyMap = <String, Object?>{
+        SeedPackColumns.id.value: 3,
+        SeedPackColumns.packKey.value: SeedPack.foods.value,
+        SeedPackColumns.version.value: 1,
+        SeedPackColumns.installedAt.value: 1764840000,
+        SeedPackColumns.createdAt.value: 1764840000,
+        SeedPackColumns.updatedAt.value: 1764840000,
+      };
+      final fromMap = SeedPackRecord.fromMap(legacyMap);
+      expect(fromMap.source, SeedSource.localJson);
+      expect(fromMap.packKey, SeedPack.foods);
     });
   });
 }
