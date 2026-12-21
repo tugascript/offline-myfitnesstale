@@ -3913,5 +3913,111 @@ void main() {
       expect(scheduler.syncCalls, 1);
       expect(scheduler.cancelCalls, 0);
     });
+
+    test('scheduled backup stages under exports/scheduled and survives manual cleanupExportFiles', () async {
+      final db = await DatabaseHelper().db;
+      const now = 1764840000;
+      await db.insert(
+        Profile.table,
+        const Profile(
+          id: 1,
+          name: 'Scheduled Isolation User',
+          height: 175,
+          gender: Gender.other,
+          birthdate: 19950101,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+      await db.insert(
+        System.table,
+        const System(
+          id: 1,
+          theme: ThemeType.light,
+          units: Units.metric,
+          initialSetup: SetUpStatus.completed,
+          notificationsOn: false,
+          profileId: 1,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
+      );
+
+      File? stagedDuringUpload;
+      var stagedExistedAfterManualCleanup = false;
+      final destination = _CleanupObservingBackupDestination(
+        BackupProvider.googleDrive,
+        onBeforeUpload: (stagedFile) async {
+          stagedDuringUpload = stagedFile;
+          await storage.cleanupExportFiles();
+          stagedExistedAfterManualCleanup = await stagedFile.exists();
+        },
+      );
+
+      final repo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: storage,
+        secureStorageService: SecureStorageService(
+          storage: InMemoryFlutterSecureStorage(),
+        ),
+        schedulerService: BackupSchedulerService(
+          client: FakeBackupSchedulerClient(),
+        ),
+        connectivityService: NetworkConnectivityService(
+          client: FakeNetworkConnectivityClient(),
+        ),
+        destinations: {BackupProvider.googleDrive: destination},
+        nowProvider: () => DateTime.utc(2026, 12, 18, 12, 0, 0),
+      );
+
+      await repo.saveBackupConfig(
+        const BackupConfigInput(
+          provider: BackupProvider.googleDrive,
+          schedule: BackupSchedule.daily,
+          backupsOn: true,
+          encrypted: false,
+        ),
+      );
+
+      final runRes = await repo.runScheduledBackupIfDue(isBackground: false);
+      expect(runRes.isOk(), isTrue);
+      expect(runRes.value.outcome, ScheduledBackupRunOutcome.completed);
+      expect(stagedDuringUpload, isNotNull);
+      expect(
+        stagedDuringUpload!.parent.path,
+        endsWith(
+          '${Platform.pathSeparator}exports${Platform.pathSeparator}scheduled',
+        ),
+      );
+      expect(stagedExistedAfterManualCleanup, isTrue);
+      expect(await stagedDuringUpload!.exists(), isFalse);
+    });
   });
+}
+
+class _CleanupObservingBackupDestination extends FakeBackupDestination {
+  final Future<void> Function(File stagedFile) onBeforeUpload;
+
+  _CleanupObservingBackupDestination(
+    super.provider, {
+    required this.onBeforeUpload,
+  });
+
+  @override
+  Future<UploadedBackupFile> uploadBackup({
+    required File stagedFile,
+    required String fileName,
+    required bool encrypted,
+    required int schemaVersion,
+    String? destinationUri,
+  }) async {
+    await onBeforeUpload(stagedFile);
+    return super.uploadBackup(
+      stagedFile: stagedFile,
+      fileName: fileName,
+      encrypted: encrypted,
+      schemaVersion: schemaVersion,
+      destinationUri: destinationUri,
+    );
+  }
 }

@@ -493,6 +493,7 @@ final class ScheduledBackupCoordinator {
       },
       extension: extension,
       prefix: prefix,
+      subDirectory: 'scheduled',
     );
     return (
       file: stagedFile,

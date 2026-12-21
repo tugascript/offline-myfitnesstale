@@ -528,6 +528,8 @@ class BackupPlatformChannels(
             putLong(PREF_INTERVAL_SECONDS, intervalSeconds)
             if (lastCompletedAt != null && lastCompletedAt > 0L) {
               putLong(PREF_LAST_COMPLETED_AT, lastCompletedAt)
+            } else {
+              remove(PREF_LAST_COMPLETED_AT)
             }
           }.apply()
           val workManager = WorkManager.getInstance(appContext)
@@ -569,7 +571,10 @@ class BackupPlatformChannels(
       }
       "cancelSchedule" -> {
         runIo(result, "SCHEDULE_FAILED", "Failed to cancel backup schedule.") {
-          prefs.edit().putBoolean(PREF_ENABLED, false).apply()
+          prefs.edit()
+            .putBoolean(PREF_ENABLED, false)
+            .remove(PREF_LAST_COMPLETED_AT)
+            .apply()
           WorkManager.getInstance(appContext).cancelUniqueWork(UNIQUE_WORK_NAME)
           null
         }
