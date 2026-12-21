@@ -171,6 +171,7 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
     }
 
     final result = await _workoutPlanService.getWorkoutPlan(id);
+    if (isClosed) return;
     if (result.isErr()) {
       final error = result.error;
       _logger.warning("Failed to get workout plan $id", error);

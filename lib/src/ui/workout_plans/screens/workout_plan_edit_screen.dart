@@ -50,6 +50,9 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
   bool _hasDraftBlocks = false;
   bool _advanced = false;
   bool _requiresAdvanced = false;
+  bool _isRefreshingEntry = false;
+  bool _entryRefreshFailed = false;
+  int _entryRefreshToken = 0;
 
   bool get _effectiveAdvanced => _advanced || _requiresAdvanced;
 
@@ -89,7 +92,25 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
     final cubit = context.read<WorkoutPlanCubit>();
     final hasMatchingSelection =
         cubit.state.selectedWorkoutPlan?.id == widget.workoutPlanId;
-    cubit.getWorkoutPlan(widget.workoutPlanId, isRefresh: hasMatchingSelection);
+    final token = ++_entryRefreshToken;
+    _isRefreshingEntry = true;
+    _entryRefreshFailed = false;
+    final loadFuture = cubit.getWorkoutPlan(
+      widget.workoutPlanId,
+      isRefresh: hasMatchingSelection,
+    );
+    loadFuture.whenComplete(() {
+      if (!mounted || _entryRefreshToken != token) return;
+      final current = cubit.state.selectedWorkoutPlan;
+      final failed =
+          cubit.state.error != null ||
+          current == null ||
+          current.id != widget.workoutPlanId;
+      setState(() {
+        _isRefreshingEntry = false;
+        _entryRefreshFailed = failed;
+      });
+    });
   }
 
   WorkoutPlanInput _buildDetailsInput(
@@ -248,16 +269,32 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
         builder: (context, state) {
           final plan = state.selectedWorkoutPlan;
 
-          if (plan == null || plan.id != widget.workoutPlanId) {
-            if (!state.isDetailLoading && state.error != null) {
+          if (_isRefreshingEntry) {
+            return AppScaffold(
+              title: 'Edit Workout Plan',
+              showBackButton: true,
+              isEntity: true,
+              body: Padding(
+                padding: EdgeInsets.all(context.appSizes.viewPadding),
+                child: AppSkeleton.detailPlaceholder(),
+              ),
+            );
+          }
+
+          if (_entryRefreshFailed ||
+              plan == null ||
+              plan.id != widget.workoutPlanId) {
+            if (_entryRefreshFailed ||
+                (!state.isDetailLoading && state.error != null)) {
               return AppEntityErrorScreen(
                 entityName: 'Workout Plan',
                 title: 'Edit Workout Plan',
-                errorDescription: state.error!.description,
+                errorDescription:
+                    state.error?.description ?? 'Could not load workout plan.',
                 actionLabel: 'Retry',
-                onAction: () => context.read<WorkoutPlanCubit>().getWorkoutPlan(
-                  widget.workoutPlanId,
-                ),
+                onAction: () {
+                  setState(() => _loadIfNeeded());
+                },
               );
             }
             return AppScaffold(
