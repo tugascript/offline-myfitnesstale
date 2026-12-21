@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -558,4 +559,133 @@ void main() {
     expect(getCalls, 0);
     expect(postUploadCalls, 1);
   });
+
+  test(
+    'downloadBackup times out when response stream stalls after headers',
+    () async {
+      final auth = _FakeGoogleDriveAuthClient([
+        const GoogleDriveAuthResult(accessToken: 'token-1'),
+      ]);
+      var cancelled = false;
+      final controller = StreamController<List<int>>(
+        onCancel: () {
+          cancelled = true;
+        },
+      );
+      final client = MockClient.streaming((request, bodyStream) async {
+        return http.StreamedResponse(controller.stream, 200);
+      });
+
+      final dest = GoogleDriveBackupDestination(
+        authClient: auth,
+        httpClient: client,
+        requestTimeout: const Duration(milliseconds: 50),
+      );
+      final target = File(p.join(tempDir.path, 'stalled_headers.emftbackup'));
+      final file = RemoteBackupFileDto(
+        id: 'f-stall-headers',
+        fileName: 'my_fitness_tale_backup_20261216_020000.emftbackup',
+        sizeBytes: 128,
+        modifiedAt: DateTime.utc(2026, 12, 16),
+        isEncrypted: true,
+      );
+
+      await expectLater(
+        () => dest.downloadBackup(file: file, destinationFile: target),
+        throwsA(
+          isA<BackupDestinationException>().having(
+            (e) => e.code,
+            'code',
+            BackupErrorCode.networkError,
+          ),
+        ),
+      );
+      expect(await target.exists(), isFalse);
+      expect(cancelled, isTrue);
+    },
+  );
+
+  test('downloadBackup times out when response stream stalls mid-body and deletes partial file', () async {
+    final auth = _FakeGoogleDriveAuthClient([
+      const GoogleDriveAuthResult(accessToken: 'token-1'),
+    ]);
+    var cancelled = false;
+    final controller = StreamController<List<int>>(
+      onCancel: () {
+        cancelled = true;
+      },
+    );
+    final client = MockClient.streaming((request, bodyStream) async {
+      scheduleMicrotask(() {
+        controller.add([1, 2, 3, 4]);
+      });
+      return http.StreamedResponse(controller.stream, 200);
+    });
+
+    final dest = GoogleDriveBackupDestination(
+      authClient: auth,
+      httpClient: client,
+      requestTimeout: const Duration(milliseconds: 50),
+    );
+    final target = File(p.join(tempDir.path, 'stalled_body.emftbackup'));
+    final file = RemoteBackupFileDto(
+      id: 'f-stall-body',
+      fileName: 'my_fitness_tale_backup_20261216_020000.emftbackup',
+      sizeBytes: 128,
+      modifiedAt: DateTime.utc(2026, 12, 16),
+      isEncrypted: true,
+    );
+
+    await expectLater(
+      () => dest.downloadBackup(file: file, destinationFile: target),
+      throwsA(
+        isA<BackupDestinationException>().having(
+          (e) => e.code,
+          'code',
+          BackupErrorCode.networkError,
+        ),
+      ),
+    );
+    expect(await target.exists(), isFalse);
+    expect(cancelled, isTrue);
+  });
+
+  test(
+    'downloadBackup succeeds across multiple chunks within per-chunk timeout',
+    () async {
+      final auth = _FakeGoogleDriveAuthClient([
+        const GoogleDriveAuthResult(accessToken: 'token-1'),
+      ]);
+      final controller = StreamController<List<int>>();
+      final client = MockClient.streaming((request, bodyStream) async {
+        unawaited(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          controller.add([1, 2]);
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          controller.add([3, 4]);
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          controller.add([5, 6]);
+          await controller.close();
+        }());
+        return http.StreamedResponse(controller.stream, 200);
+      });
+
+      final dest = GoogleDriveBackupDestination(
+        authClient: auth,
+        httpClient: client,
+        requestTimeout: const Duration(milliseconds: 50),
+      );
+      final target = File(p.join(tempDir.path, 'chunked.emftbackup'));
+      final file = RemoteBackupFileDto(
+        id: 'f-chunked',
+        fileName: 'my_fitness_tale_backup_20261216_020000.emftbackup',
+        sizeBytes: 6,
+        modifiedAt: DateTime.utc(2026, 12, 16),
+        isEncrypted: true,
+      );
+
+      await dest.downloadBackup(file: file, destinationFile: target);
+      expect(await target.readAsBytes(), [1, 2, 3, 4, 5, 6]);
+    },
+  );
 }
