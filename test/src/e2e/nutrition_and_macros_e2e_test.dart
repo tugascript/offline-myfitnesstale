@@ -16,7 +16,6 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/ui/foods/screens/food_details_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/screens/macro_goals_screen.dart';
@@ -60,39 +59,57 @@ void main() {
       }))!;
 
       await harness.launch(tester);
-      await harness.pumpUntilFound(
-        tester,
-        find.byKey(const ValueKey('main-bottom-navigation')),
-      );
+      await harness.waitForHomeReady(tester, userName: 'Nutrition E2E');
 
       await harness.goAndWait(
         tester,
         location: '/foods/${seeded.foodId}',
-        destination: find.byType(FoodDetailsScreen),
+        destination: find.descendant(
+          of: find.byType(FoodDetailsScreen),
+          matching: find.textContaining('E2E OATS'),
+        ),
       );
-      await harness.pumpUntilFound(tester, find.textContaining('E2E OATS'));
 
       await harness.goAndWait(
         tester,
         location: '/recipes/${seeded.recipeId}',
-        destination: find.byType(RecipeDetailsScreen),
+        destination: find.descendant(
+          of: find.byType(RecipeDetailsScreen),
+          matching: find.textContaining('E2E OATMEAL'),
+        ),
       );
-      await harness.pumpUntilFound(tester, find.textContaining('E2E OATMEAL'));
-      await harness.pumpUntilFound(tester, find.text('E2E Oats'));
+      await harness.pumpUntilFound(
+        tester,
+        find.descendant(
+          of: find.byType(RecipeDetailsScreen),
+          matching: find.text('E2E Oats'),
+        ),
+      );
 
       await harness.goAndWait(
         tester,
         location: '/macro-goals',
-        destination: find.byType(MacroGoalsScreen),
+        destination: find.descendant(
+          of: find.byType(MacroGoalsScreen),
+          matching: find.text('E2E Lean Bulk'),
+        ),
       );
-      await harness.pumpUntilFound(tester, find.text('E2E Lean Bulk'));
 
       await harness.goAndWait(
         tester,
         location: '/macro-tracker',
-        destination: find.byType(MacroTrackerScreen),
+        destination: find.descendant(
+          of: find.byType(MacroTrackerScreen),
+          matching: find.textContaining('300 / 2400 kcal'),
+        ),
       );
-      await harness.pumpUntilFound(tester, find.textContaining('2400 kcal'));
+      await harness.pumpUntilFound(
+        tester,
+        find.descendant(
+          of: find.byType(MacroTrackerScreen),
+          matching: find.textContaining('E2E Shake'),
+        ),
+      );
     }),
   );
 }

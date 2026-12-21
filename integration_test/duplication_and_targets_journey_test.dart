@@ -17,6 +17,9 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/screens/workout_plan_detail_screen.dart';
+import 'package:myfitnesstale/src/ui/workouts/screens/workout_detail_screen.dart';
+import 'package:myfitnesstale/src/ui/workouts/screens/workout_targets_screen.dart';
 
 import '../test/support/e2e_domain_fixtures.dart';
 import 'support/device_test_harness.dart';
@@ -26,7 +29,7 @@ void main() {
 
   final harness = DeviceTestHarness();
 
-  testWidgets('duplicates starter workout and plan and opens targets screen', (
+  testWidgets('opens duplicated starter workout, targets, and plan details', (
     tester,
   ) async {
     addTearDown(() => harness.dispose(tester));
@@ -42,8 +45,18 @@ void main() {
     await harness.goAndWait(
       tester,
       location: '/workouts/${data.duplicatedWorkoutId}',
-      destination: find.text('Workout Structure'),
+      destination: find.textContaining(
+        data.duplicatedWorkoutName.toUpperCase(),
+      ),
     );
+    await harness.pumpUntilFound(
+      tester,
+      find.descendant(
+        of: find.byType(WorkoutDetailScreen),
+        matching: find.text(data.firstExerciseName),
+      ),
+    );
+
     await harness.goAndWait(
       tester,
       location: '/workouts/${data.duplicatedWorkoutId}/targets',
@@ -51,11 +64,25 @@ void main() {
         '${data.duplicatedWorkoutName.toUpperCase()} TARGETS',
       ),
     );
-    await harness.pumpUntilFound(tester, find.text(data.firstExerciseName));
+    await harness.pumpUntilFound(
+      tester,
+      find.descendant(
+        of: find.byType(WorkoutTargetsScreen),
+        matching: find.text(data.firstExerciseName),
+      ),
+    );
+
     await harness.goAndWait(
       tester,
       location: '/workout-plans/${data.duplicatedPlanId}',
-      destination: find.text('Weekly Breakdown'),
+      destination: find.textContaining(data.duplicatedPlanName.toUpperCase()),
+    );
+    await harness.pumpUntilFound(
+      tester,
+      find.descendant(
+        of: find.byType(WorkoutPlanDetailScreen),
+        matching: find.text('Weekly Breakdown'),
+      ),
     );
   });
 }

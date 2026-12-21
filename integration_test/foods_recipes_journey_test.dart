@@ -22,6 +22,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/food_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/recipe_model.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
+import 'package:myfitnesstale/src/ui/recipes/screens/recipe_details_screen.dart';
 
 import '../test/support/e2e_domain_fixtures.dart';
 import 'support/device_test_harness.dart';
@@ -31,55 +32,69 @@ void main() {
 
   final harness = DeviceTestHarness();
 
-  testWidgets('creates food and recipe, verifies persistence after restart', (
-    tester,
-  ) async {
-    addTearDown(() => harness.dispose(tester));
-    await harness.launchFresh(tester);
-    await harness.onboard(
-      tester,
-      name: 'Foods Recipes Journey',
-      preloadWorkouts: false,
-    );
+  testWidgets(
+    'persists seeded food and recipe across restart and renders details',
+    (tester) async {
+      addTearDown(() => harness.dispose(tester));
+      await harness.launchFresh(tester);
+      await harness.onboard(
+        tester,
+        name: 'Foods Recipes Journey',
+        preloadWorkouts: false,
+      );
 
-    final created = await createFoodAndRecipe(
-      foodName: 'Journey Chicken',
-      category: FoodCategory.meatAndPoultry,
-      caloriesBase: 165,
-      proteinBase: 31,
-      carbsBase: 0,
-      fatBase: 4,
-      portionName: '1 breast',
-      portionGrams: 150,
-      recipeName: 'Journey Grill Bowl',
-    );
-    final food = created.food;
-    final recipe = created.recipe;
+      final created = await createFoodAndRecipe(
+        foodName: 'Journey Chicken',
+        category: FoodCategory.meatAndPoultry,
+        caloriesBase: 165,
+        proteinBase: 31,
+        carbsBase: 0,
+        fatBase: 4,
+        portionName: '1 breast',
+        portionGrams: 150,
+        recipeName: 'Journey Grill Bowl',
+      );
+      final food = created.food;
+      final recipe = created.recipe;
 
-    await harness.openQuickAction(
-      tester,
-      category: 'nutrition',
-      destination: 'food',
-      page: find.textContaining('Foods'),
-    );
-    await harness.pumpUntilFound(tester, find.text('Journey Chicken'));
-    await harness.goAndWait(
-      tester,
-      location: '/foods/${food.id}',
-      destination: find.textContaining('JOURNEY CHICKEN'),
-    );
+      await harness.openQuickAction(
+        tester,
+        category: 'nutrition',
+        destination: 'food',
+        page: find.textContaining('Foods'),
+      );
+      await harness.pumpUntilFound(tester, find.text('Journey Chicken'));
+      await harness.goAndWait(
+        tester,
+        location: '/foods/${food.id}',
+        destination: find.textContaining('JOURNEY CHICKEN'),
+      );
 
-    await harness.restartPreservingData(tester);
-    final db = await DatabaseHelper().db;
-    expect(await db.query(Food.table), isNotEmpty);
-    expect(await db.query(Recipe.table), isNotEmpty);
+      await harness.restartPreservingData(tester);
+      await harness.waitForHomeReady(tester, userName: 'Foods Recipes Journey');
+      final db = await DatabaseHelper().db;
+      expect(await db.query(Food.table), isNotEmpty);
+      expect(await db.query(Recipe.table), isNotEmpty);
 
-    await harness.goAndWait(
-      tester,
-      location: '/recipes/${recipe.id}',
-      destination: find.textContaining('JOURNEY GRILL BOWL'),
-    );
-    await harness.pumpUntilFound(tester, find.text('Journey Chicken'));
-    expect(find.byIcon(Icons.restaurant), findsWidgets);
-  });
+      await harness.goAndWait(
+        tester,
+        location: '/recipes/${recipe.id}',
+        destination: find.textContaining('JOURNEY GRILL BOWL'),
+      );
+      await harness.pumpUntilFound(
+        tester,
+        find.descendant(
+          of: find.byType(RecipeDetailsScreen),
+          matching: find.text('Journey Chicken'),
+        ),
+      );
+      expect(
+        find.descendant(
+          of: find.byType(RecipeDetailsScreen),
+          matching: find.byIcon(Icons.restaurant),
+        ),
+        findsWidgets,
+      );
+    },
+  );
 }

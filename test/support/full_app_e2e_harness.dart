@@ -16,6 +16,7 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -66,6 +67,7 @@ LocalNotificationsService createNoopNotificationsService() {
 final class FullAppE2eHarness with AppJourneyActions {
   GoRouter? _router;
   LocalNotificationsService? _notificationsService;
+  bool _hasViewOverrides = false;
 
   @override
   GoRouter get router => _router!;
@@ -83,33 +85,36 @@ final class FullAppE2eHarness with AppJourneyActions {
     await disposeWidgetTree(tester);
     tester.view.physicalSize = surfaceSize;
     tester.view.devicePixelRatio = 1.0;
-    addTearDown(() {
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    });
+    _hasViewOverrides = true;
 
-    _notificationsService = createNoopNotificationsService();
+    final service = notificationsService;
     _router = AppRouter.createRouter();
     await tester.pumpWidget(
-      MyApp(
-        routerConfig: _router,
-        localNotificationsService: _notificationsService,
-      ),
+      MyApp(routerConfig: _router, localNotificationsService: service),
     );
     await tester.pump();
   }
 
   Future<void> disposeWidgetTree(WidgetTester tester) async {
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 50)),
-    );
-    await tester.pump(const Duration(milliseconds: 50));
+    // Unmount first so any MainNavigationScreen warm-up timers are cancelled
+    // before waiting for in-flight SQLite FFI futures to drain.
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
     _router?.dispose();
     _router = null;
+    _notificationsService = null;
+    svg.cache.clear();
+    if (_hasViewOverrides) {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      _hasViewOverrides = false;
+    }
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
   }
 
+  /// Must be called inside `tester.runAsync(...)` under `testWidgets`.
   Future<void> seedOnboardedUser({
     String name = 'E2E Athlete',
     bool createWorkouts = false,
@@ -130,7 +135,13 @@ final class FullAppE2eHarness with AppJourneyActions {
         notificationsOn: false,
       ),
     );
-    expect(result.isOk(), isTrue, reason: 'Onboarding seed should succeed');
+    expect(
+      result.isOk(),
+      isTrue,
+      reason: result.isErr()
+          ? 'Onboarding seed failed: ${result.error.description}'
+          : null,
+    );
   }
 }
 
@@ -142,11 +153,14 @@ Future<void> runIsolatedHostE2e(
 ) async {
   final database = TestDatabase();
   final harness = FullAppE2eHarness();
-  await tester.runAsync(database.initialize);
   try {
+    await tester.runAsync(database.initialize);
     await body(harness, database);
   } finally {
-    await harness.disposeWidgetTree(tester);
-    await tester.runAsync(database.destroy);
+    try {
+      await harness.disposeWidgetTree(tester);
+    } finally {
+      await tester.runAsync(database.destroy);
+    }
   }
 }
