@@ -105,21 +105,72 @@ final class RecipeRepository implements Repository {
     Transaction? transaction,
   }) async {
     if (inputs.isEmpty) return ok(const []);
-    _logger.info('Creating ${inputs.length} recipes...');
+    _logger.info(() => 'Creating ${inputs.length} recipes...');
     try {
       Future<Result<List<RecipeDto>, ServiceError<OperationErrorTypes>>> create(
         Transaction txn,
       ) async {
         try {
-          final created = <RecipeDto>[];
+          final allFoodIds = <int>{};
+          final allPortionIds = <int>{};
+          for (final input in inputs) {
+            for (final item in input.items) {
+              allFoodIds.add(item.foodId);
+              if (item.portionId != null) {
+                allPortionIds.add(item.portionId!);
+              }
+            }
+          }
+
+          final (foods, portions) = await (
+            selectManyInChunks(
+              failureType: OperationErrorTypes.operationFailure,
+              dao: _foodDao,
+              column: FoodColumns.id,
+              values: allFoodIds,
+              trx: txn,
+            ),
+            selectManyInChunks(
+              failureType: OperationErrorTypes.operationFailure,
+              dao: _portionDao,
+              column: FoodPortionColumns.id,
+              values: allPortionIds,
+              trx: txn,
+            ),
+          ).wait;
+          if (foods.isErr()) return err(foods.error);
+          if (portions.isErr()) return err(portions.error);
+          final foodById = <int, Food>{
+            for (final food in foods.value) food.id!: food,
+          };
+          final portionById = <int, FoodPortion>{
+            for (final portion in portions.value) portion.id!: portion,
+          };
+
+          final recipeModels = <Recipe>[];
+          final preparedList =
+              <
+                ({
+                  List<RecipeItem> calculatedItems,
+                  int servingCalories,
+                  int servingProtein,
+                  int servingCarbs,
+                  int servingFat,
+                  Micronutrients? servingMicros,
+                  Map<int, String> foodNames,
+                  Map<int, String> portionNames,
+                })
+              >[];
+
           for (final input in inputs) {
             final actualYield = input.servingsYield < 1
                 ? 1
                 : input.servingsYield;
-            final preparedResult = await _prepareRecipeData(
+            final preparedResult = _computeRecipeData(
               items: input.items,
               actualYield: actualYield,
-              trx: txn,
+              foodById: foodById,
+              portionById: portionById,
             );
             if (preparedResult.isErr()) {
               return err(
@@ -135,40 +186,67 @@ final class RecipeRepository implements Repository {
               );
             }
             final prepared = preparedResult.value;
-            final recipe = Recipe.create(
-              name: input.name,
-              description: input.description.value,
-              servingsYield: actualYield,
-              servingCalories: prepared.servingCalories,
-              servingProtein: prepared.servingProtein,
-              servingCarbs: prepared.servingCarbs,
-              servingFat: prepared.servingFat,
-              servingMicros: prepared.servingMicros,
-              createdBy: createdBy,
-            );
-            final int recipeId = await _recipeDao.insert(recipe, txn);
-            final savedChildren = await _insertRecipeItems(
-              recipeId: recipeId,
-              items: prepared.calculatedItems,
-              foodNames: prepared.foodNames,
-              portionNames: prepared.portionNames,
-              txn: txn,
-            );
-            if (savedChildren.isErr()) {
-              return err(
-                ServiceError(
-                  type: OperationErrorTypes.operationFailure,
-                  description: savedChildren.error.description,
-                ),
-              );
-            }
-            created.add(
-              RecipeDto.fromModel(
-                recipe.copyWith(id: Nullable(recipeId)),
-                items: savedChildren.value,
+            preparedList.add(prepared);
+            recipeModels.add(
+              Recipe.create(
+                name: input.name,
+                description: input.description.value,
+                servingsYield: actualYield,
+                servingCalories: prepared.servingCalories,
+                servingProtein: prepared.servingProtein,
+                servingCarbs: prepared.servingCarbs,
+                servingFat: prepared.servingFat,
+                servingMicros: prepared.servingMicros,
+                createdBy: createdBy,
               ),
             );
           }
+
+          final recipeIds = await _recipeDao.insertManyReturningIds(
+            recipeModels,
+            txn,
+          );
+
+          final allItemModels = <RecipeItem>[];
+          final itemRanges = <({int start, int length})>[];
+          for (var i = 0; i < recipeModels.length; i++) {
+            final start = allItemModels.length;
+            final recipeId = recipeIds[i];
+            for (final item in preparedList[i].calculatedItems) {
+              allItemModels.add(item.copyWith(recipeId: recipeId));
+            }
+            itemRanges.add((
+              start: start,
+              length: allItemModels.length - start,
+            ));
+          }
+
+          final itemIds = allItemModels.isNotEmpty
+              ? await _itemDao.insertManyReturningIds(allItemModels, txn)
+              : const <int>[];
+
+          final created = <RecipeDto>[
+            for (var i = 0; i < recipeModels.length; i++)
+              RecipeDto.fromModel(
+                recipeModels[i].copyWith(id: Nullable(recipeIds[i])),
+                items: [
+                  for (
+                    var j = itemRanges[i].start;
+                    j < itemRanges[i].start + itemRanges[i].length;
+                    j++
+                  )
+                    RecipeItemDto.fromModel(
+                      allItemModels[j].copyWith(id: Nullable(itemIds[j])),
+                      foodName:
+                          preparedList[i].foodNames[allItemModels[j].foodId],
+                      portionName: allItemModels[j].portionId != null
+                          ? preparedList[i].portionNames[allItemModels[j]
+                                .portionId]
+                          : null,
+                    ),
+                ],
+              ),
+          ];
           return ok(created);
         } catch (e, st) {
           _logger.severe('Failed to create recipes', e, st);
@@ -181,13 +259,27 @@ final class RecipeRepository implements Repository {
         }
       }
 
-      return transaction != null
-          ? await create(transaction)
-          : await _recipeDao.startTransaction((txn) async {
-              final res = await create(txn);
-              if (res.isErr()) throw res.error;
-              return res;
-            });
+      if (transaction == null) {
+        return await _recipeDao.startTransaction((txn) async {
+          final res = await create(txn);
+          if (res.isErr()) throw res.error;
+          return res;
+        });
+      }
+      const savepoint = 'mft_create_recipes';
+      await transaction.execute('SAVEPOINT $savepoint');
+      try {
+        final res = await create(transaction);
+        if (res.isErr()) {
+          await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
+        }
+        await transaction.execute('RELEASE SAVEPOINT $savepoint');
+        return res;
+      } catch (_) {
+        await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
+        await transaction.execute('RELEASE SAVEPOINT $savepoint');
+        rethrow;
+      }
     } on ServiceError<OperationErrorTypes> catch (error) {
       return err(error);
     } catch (e, st) {
@@ -592,6 +684,33 @@ final class RecipeRepository implements Repository {
       for (final portion in portions.value) portion.id!: portion,
     };
 
+    return _computeRecipeData(
+      items: items,
+      actualYield: actualYield,
+      foodById: foodById,
+      portionById: portionById,
+    );
+  }
+
+  Result<
+    ({
+      List<RecipeItem> calculatedItems,
+      int servingCalories,
+      int servingProtein,
+      int servingCarbs,
+      int servingFat,
+      Micronutrients? servingMicros,
+      Map<int, String> foodNames,
+      Map<int, String> portionNames,
+    }),
+    ServiceError<SingleErrorTypes>
+  >
+  _computeRecipeData({
+    required List<RecipeItemInput> items,
+    required int actualYield,
+    required Map<int, Food> foodById,
+    required Map<int, FoodPortion> portionById,
+  }) {
     int totalCals = 0;
     int totalProtein = 0;
     int totalCarbs = 0;

@@ -174,52 +174,76 @@ final class FoodRepository implements Repository {
     Transaction? transaction,
   }) async {
     if (inputs.isEmpty) return ok(const []);
-    _logger.info('Creating ${inputs.length} foods...');
+    _logger.info(() => 'Creating ${inputs.length} foods...');
     try {
       Future<Result<List<FoodDto>, ServiceError<OperationErrorTypes>>> create(
         Transaction txn,
       ) async {
         try {
-          final created = <FoodDto>[];
-          for (final input in inputs) {
-            final food = Food.create(
-              name: input.name,
-              category: input.category,
-              brand: input.brand.value,
-              barcode: input.barcode.value,
-              servingSizeBaseGrams: input.servingSizeBaseGrams,
-              caloriesBase: input.caloriesBase,
-              proteinBase: input.proteinBase,
-              carbsBase: input.carbsBase,
-              fatBase: input.fatBase,
-              fiberBase: input.fiberBase.value,
-              sodiumBase: input.sodiumBase.value,
-              micros: input.micros.value?.nonEmptyOrNull,
-              isFavorite: input.isFavorite,
-              createdBy: createdBy,
-            );
-            final int foodId = await _foodDao.insert(food, txn);
-            final portionDtos = <FoodPortionDto>[];
-            for (final portionInput in input.portions) {
-              final portion = FoodPortion.create(
-                foodId: foodId,
-                portionName: portionInput.portionName,
-                gramWeight: portionInput.gramWeight,
-              );
-              final int portionId = await _portionDao.insert(portion, txn);
-              portionDtos.add(
-                FoodPortionDto.fromModel(
-                  portion.copyWith(id: Nullable(portionId)),
+          final foodModels = [
+            for (final input in inputs)
+              Food.create(
+                name: input.name,
+                category: input.category,
+                brand: input.brand.value,
+                barcode: input.barcode.value,
+                servingSizeBaseGrams: input.servingSizeBaseGrams,
+                caloriesBase: input.caloriesBase,
+                proteinBase: input.proteinBase,
+                carbsBase: input.carbsBase,
+                fatBase: input.fatBase,
+                fiberBase: input.fiberBase.value,
+                sodiumBase: input.sodiumBase.value,
+                micros: input.micros.value?.nonEmptyOrNull,
+                isFavorite: input.isFavorite,
+                createdBy: createdBy,
+              ),
+          ];
+          final foodIds = await _foodDao.insertManyReturningIds(
+            foodModels,
+            txn,
+          );
+
+          final allPortions = <FoodPortion>[];
+          final portionRanges = <({int start, int length})>[];
+          for (var i = 0; i < inputs.length; i++) {
+            final start = allPortions.length;
+            final foodId = foodIds[i];
+            for (final portionInput in inputs[i].portions) {
+              allPortions.add(
+                FoodPortion.create(
+                  foodId: foodId,
+                  portionName: portionInput.portionName,
+                  gramWeight: portionInput.gramWeight,
                 ),
               );
             }
-            created.add(
-              FoodDto.fromModel(
-                food.copyWith(id: Nullable(foodId)),
-                portions: portionDtos,
-              ),
-            );
+            portionRanges.add((
+              start: start,
+              length: allPortions.length - start,
+            ));
           }
+
+          final portionIds = allPortions.isNotEmpty
+              ? await _portionDao.insertManyReturningIds(allPortions, txn)
+              : const <int>[];
+
+          final created = <FoodDto>[
+            for (var i = 0; i < inputs.length; i++)
+              FoodDto.fromModel(
+                foodModels[i].copyWith(id: Nullable(foodIds[i])),
+                portions: [
+                  for (
+                    var j = portionRanges[i].start;
+                    j < portionRanges[i].start + portionRanges[i].length;
+                    j++
+                  )
+                    FoodPortionDto.fromModel(
+                      allPortions[j].copyWith(id: Nullable(portionIds[j])),
+                    ),
+                ],
+              ),
+          ];
           return ok(created);
         } catch (e, st) {
           _logger.severe('Failed to create foods', e, st);
@@ -232,14 +256,27 @@ final class FoodRepository implements Repository {
         }
       }
 
-      final result = transaction != null
-          ? await create(transaction)
-          : await _foodDao.startTransaction((txn) async {
-              final res = await create(txn);
-              if (res.isErr()) throw res.error;
-              return res;
-            });
-      return result;
+      if (transaction == null) {
+        return await _foodDao.startTransaction((txn) async {
+          final res = await create(txn);
+          if (res.isErr()) throw res.error;
+          return res;
+        });
+      }
+      const savepoint = 'mft_create_foods';
+      await transaction.execute('SAVEPOINT $savepoint');
+      try {
+        final res = await create(transaction);
+        if (res.isErr()) {
+          await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
+        }
+        await transaction.execute('RELEASE SAVEPOINT $savepoint');
+        return res;
+      } catch (_) {
+        await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
+        await transaction.execute('RELEASE SAVEPOINT $savepoint');
+        rethrow;
+      }
     } on ServiceError<OperationErrorTypes> catch (error) {
       return err(error);
     } catch (e, st) {
@@ -296,7 +333,7 @@ final class FoodRepository implements Repository {
     if (uniqueIds.isEmpty) return const {};
 
     final grouped = <int, List<FoodPortionDto>>{};
-    const chunkSize = 500;
+    const chunkSize = kMaxSqlVariables;
     for (var i = 0; i < uniqueIds.length; i += chunkSize) {
       final chunk = uniqueIds.sublist(i, min(i + chunkSize, uniqueIds.length));
       final portions = await _portionDao.selectMany(
@@ -382,7 +419,7 @@ final class FoodRepository implements Repository {
     _logger.info('Getting foods by ids: $uniqueIds');
     try {
       final foods = <Food>[];
-      const chunkSize = 500;
+      const chunkSize = kMaxSqlVariables;
       for (var i = 0; i < uniqueIds.length; i += chunkSize) {
         final chunk = uniqueIds.sublist(
           i,

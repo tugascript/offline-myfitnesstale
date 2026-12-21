@@ -369,13 +369,17 @@ final class WorkoutPlanRepository implements Repository {
     CreatedBy createdBy = CreatedBy.user,
     Transaction? transaction,
   }) async {
-    _logger.info('Creating ${plans.length} workout plans...');
+    _logger.info(() => 'Creating ${plans.length} workout plans...');
 
     try {
       Future<Result<List<WorkoutPlanDto>, ServiceError<OperationErrorTypes>>>
       create(Transaction txn) async {
         try {
-          final List<WorkoutPlanDto> createdPlans = [];
+          if (plans.isEmpty) return ok(const []);
+
+          final planModels = <WorkoutPlan>[];
+          final allWeekTotals = <List<({int totalDays, int totalWorkouts})>>[];
+          final allResolvedModes = <List<WorkoutPlanWeekScheduleMode>>[];
 
           for (final planInput in plans) {
             int totalWeeks = 0;
@@ -425,106 +429,185 @@ final class WorkoutPlanRepository implements Repository {
               weekTotals.add(templateTotals);
             }
 
-            final plan = WorkoutPlan.create(
-              name: planInput.name,
-              totalWeeks: totalWeeks,
-              difficulty: planInput.difficulty,
-              scheduleType: planInput.scheduleType,
-              description: planInput.description,
-              picture: planInput.picture,
-              video: planInput.video,
-              totalDays: totalDays,
-              totalWorkouts: totalWorkouts,
-              createdBy: createdBy,
-            );
-
-            final int planId = await _workoutPlanDao.insert(plan, txn);
-            final List<WorkoutPlanWeekDto> createdWeeks = [];
-
-            for (int wIdx = 0; wIdx < planInput.weeks.length; wIdx++) {
-              final weekInput = planInput.weeks[wIdx];
-              final weekMetric = weekTotals[wIdx];
-              final effectiveScheduleMode = resolvedModes[wIdx];
-              final week = WorkoutPlanWeek.create(
-                workoutPlanId: planId,
-                planVersion: plan.version,
-                startWeek: weekInput.startWeek,
-                endWeek: weekInput.endWeek,
-                phase: weekInput.phase,
-                totalDays: weekMetric.totalDays,
-                totalWorkouts: weekMetric.totalWorkouts,
-                scheduleMode: effectiveScheduleMode,
+            allWeekTotals.add(weekTotals);
+            allResolvedModes.add(resolvedModes);
+            planModels.add(
+              WorkoutPlan.create(
+                name: planInput.name,
+                totalWeeks: totalWeeks,
+                difficulty: planInput.difficulty,
+                scheduleType: planInput.scheduleType,
+                description: planInput.description,
+                picture: planInput.picture,
+                video: planInput.video,
+                totalDays: totalDays,
+                totalWorkouts: totalWorkouts,
                 createdBy: createdBy,
-              );
+              ),
+            );
+          }
 
-              final int weekId = await _weekDao.insert(week, txn);
-              final List<WorkoutPlanDayDto> createdDays = [];
+          final planIds = await _workoutPlanDao.insertManyReturningIds(
+            planModels,
+            txn,
+          );
 
-              for (int i = 0; i < weekInput.days.length; i++) {
-                final dayInput = weekInput.days[i];
-                final day = WorkoutPlanDay.create(
+          final weekModels = <WorkoutPlanWeek>[];
+          final weekRanges = <({int start, int length})>[];
+          for (var pIdx = 0; pIdx < plans.length; pIdx++) {
+            final start = weekModels.length;
+            final planInput = plans[pIdx];
+            final planId = planIds[pIdx];
+            final planVersion = planModels[pIdx].version;
+            for (var wIdx = 0; wIdx < planInput.weeks.length; wIdx++) {
+              final weekInput = planInput.weeks[wIdx];
+              final weekMetric = allWeekTotals[pIdx][wIdx];
+              weekModels.add(
+                WorkoutPlanWeek.create(
                   workoutPlanId: planId,
-                  workoutPlanWeekId: weekId,
-                  planVersion: plan.version,
-                  day: i + 1,
+                  planVersion: planVersion,
+                  startWeek: weekInput.startWeek,
+                  endWeek: weekInput.endWeek,
+                  phase: weekInput.phase,
+                  totalDays: weekMetric.totalDays,
+                  totalWorkouts: weekMetric.totalWorkouts,
+                  scheduleMode: allResolvedModes[pIdx][wIdx],
                   createdBy: createdBy,
-                  totalWorkouts: dayInput.workouts.length,
-                  isRestDay: dayInput.isRestDay,
-                  isOptional: dayInput.isOptional,
-                );
+                ),
+              );
+            }
+            weekRanges.add((start: start, length: weekModels.length - start));
+          }
 
-                final int dayId = await _dayDao.insert(day, txn);
-                final List<WorkoutPlanWorkoutDto> createdWorkouts = [];
+          final weekIds = weekModels.isNotEmpty
+              ? await _weekDao.insertManyReturningIds(weekModels, txn)
+              : const <int>[];
 
-                for (int j = 0; j < dayInput.workouts.length; j++) {
-                  final workoutInput = dayInput.workouts[j];
-                  final workout = WorkoutPlanWorkout.create(
-                    position: j + 1,
+          final dayModels = <WorkoutPlanDay>[];
+          final dayRanges = <({int start, int length})>[];
+          for (var pIdx = 0; pIdx < plans.length; pIdx++) {
+            final planInput = plans[pIdx];
+            final planId = planIds[pIdx];
+            final planVersion = planModels[pIdx].version;
+            final wRange = weekRanges[pIdx];
+            for (var wIdx = 0; wIdx < planInput.weeks.length; wIdx++) {
+              final weekInput = planInput.weeks[wIdx];
+              final weekId = weekIds[wRange.start + wIdx];
+              final start = dayModels.length;
+              for (var dIdx = 0; dIdx < weekInput.days.length; dIdx++) {
+                final dayInput = weekInput.days[dIdx];
+                dayModels.add(
+                  WorkoutPlanDay.create(
                     workoutPlanId: planId,
                     workoutPlanWeekId: weekId,
-                    workoutPlanDayId: dayId,
-                    planVersion: plan.version,
-                    workoutId: workoutInput.workout.id,
-                    isOptional: WorkoutPlanScheduleUtils.effectiveOptional(
-                      isDayOptional: dayInput.isOptional,
-                      isWorkoutOptional: workoutInput.isOptional,
-                    ),
-                    timeOfDay: workoutInput.timeOfDay,
+                    planVersion: planVersion,
+                    day: dIdx + 1,
                     createdBy: createdBy,
-                  );
+                    totalWorkouts: dayInput.workouts.length,
+                    isRestDay: dayInput.isRestDay,
+                    isOptional: dayInput.isOptional,
+                  ),
+                );
+              }
+              dayRanges.add((start: start, length: dayModels.length - start));
+            }
+          }
 
-                  final int planWorkoutId = await _planWorkoutDao.insert(
-                    workout,
-                    txn,
-                  );
+          final dayIds = dayModels.isNotEmpty
+              ? await _dayDao.insertManyReturningIds(dayModels, txn)
+              : const <int>[];
 
-                  createdWorkouts.add(
-                    WorkoutPlanWorkoutDto.fromModel(
-                      workout.copyWith(id: Nullable(planWorkoutId)),
-                      workout: workoutInput.workout,
+          final slotModels = <WorkoutPlanWorkout>[];
+          final slotRanges = <({int start, int length})>[];
+          var flatWeekIdx = 0;
+          for (var pIdx = 0; pIdx < plans.length; pIdx++) {
+            final planInput = plans[pIdx];
+            final planId = planIds[pIdx];
+            final planVersion = planModels[pIdx].version;
+            final wRange = weekRanges[pIdx];
+            for (var wIdx = 0; wIdx < planInput.weeks.length; wIdx++) {
+              final weekInput = planInput.weeks[wIdx];
+              final weekId = weekIds[wRange.start + wIdx];
+              final dRange = dayRanges[flatWeekIdx++];
+              for (var dIdx = 0; dIdx < weekInput.days.length; dIdx++) {
+                final dayInput = weekInput.days[dIdx];
+                final dayId = dayIds[dRange.start + dIdx];
+                final start = slotModels.length;
+                for (var j = 0; j < dayInput.workouts.length; j++) {
+                  final workoutInput = dayInput.workouts[j];
+                  slotModels.add(
+                    WorkoutPlanWorkout.create(
+                      position: j + 1,
+                      workoutPlanId: planId,
+                      workoutPlanWeekId: weekId,
+                      workoutPlanDayId: dayId,
+                      planVersion: planVersion,
+                      workoutId: workoutInput.workout.id,
+                      isOptional: WorkoutPlanScheduleUtils.effectiveOptional(
+                        isDayOptional: dayInput.isOptional,
+                        isWorkoutOptional: workoutInput.isOptional,
+                      ),
+                      timeOfDay: workoutInput.timeOfDay,
+                      createdBy: createdBy,
                     ),
                   );
                 }
+                slotRanges.add((
+                  start: start,
+                  length: slotModels.length - start,
+                ));
+              }
+            }
+          }
 
+          final slotIds = slotModels.isNotEmpty
+              ? await _planWorkoutDao.insertManyReturningIds(slotModels, txn)
+              : const <int>[];
+
+          final createdPlans = <WorkoutPlanDto>[];
+          flatWeekIdx = 0;
+          var flatDayIdx = 0;
+          for (var pIdx = 0; pIdx < plans.length; pIdx++) {
+            final planInput = plans[pIdx];
+            final wRange = weekRanges[pIdx];
+            final createdWeeks = <WorkoutPlanWeekDto>[];
+            for (var wIdx = 0; wIdx < planInput.weeks.length; wIdx++) {
+              final weekInput = planInput.weeks[wIdx];
+              final gWeekIdx = wRange.start + wIdx;
+              final dRange = dayRanges[flatWeekIdx++];
+              final createdDays = <WorkoutPlanDayDto>[];
+              for (var dIdx = 0; dIdx < weekInput.days.length; dIdx++) {
+                final dayInput = weekInput.days[dIdx];
+                final gDayIdx = dRange.start + dIdx;
+                final sRange = slotRanges[flatDayIdx++];
+                final createdWorkouts = <WorkoutPlanWorkoutDto>[
+                  for (var j = 0; j < dayInput.workouts.length; j++)
+                    WorkoutPlanWorkoutDto.fromModel(
+                      slotModels[sRange.start + j].copyWith(
+                        id: Nullable(slotIds[sRange.start + j]),
+                      ),
+                      workout: dayInput.workouts[j].workout,
+                    ),
+                ];
                 createdDays.add(
                   WorkoutPlanDayDto.fromModel(
-                    day.copyWith(id: Nullable(dayId)),
+                    dayModels[gDayIdx].copyWith(id: Nullable(dayIds[gDayIdx])),
                     planWorkouts: createdWorkouts,
                   ),
                 );
               }
-
               createdWeeks.add(
                 WorkoutPlanWeekDto.fromModel(
-                  week.copyWith(id: Nullable(weekId)),
+                  weekModels[gWeekIdx].copyWith(
+                    id: Nullable(weekIds[gWeekIdx]),
+                  ),
                   days: createdDays,
                 ),
               );
             }
-
             createdPlans.add(
               WorkoutPlanDto.fromModel(
-                plan.copyWith(id: Nullable(planId)),
+                planModels[pIdx].copyWith(id: Nullable(planIds[pIdx])),
                 weeks: createdWeeks,
               ),
             );
@@ -544,7 +627,22 @@ final class WorkoutPlanRepository implements Repository {
       }
 
       final result = transaction != null
-          ? await create(transaction)
+          ? await () async {
+              const savepoint = 'mft_create_workout_plans';
+              await transaction.execute('SAVEPOINT $savepoint');
+              try {
+                final res = await create(transaction);
+                if (res.isErr()) {
+                  await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
+                }
+                await transaction.execute('RELEASE SAVEPOINT $savepoint');
+                return res;
+              } catch (_) {
+                await transaction.execute('ROLLBACK TO SAVEPOINT $savepoint');
+                await transaction.execute('RELEASE SAVEPOINT $savepoint');
+                rethrow;
+              }
+            }()
           : await _workoutPlanDao.startTransaction((txn) async {
               final result = await create(txn);
               // A partial batch must roll back before returning its error.
